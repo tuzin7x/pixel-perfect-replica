@@ -46,6 +46,37 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
         <FormLine name={team1Name} {...insight.form1}/>
         <FormLine name={team2Name} {...insight.form2}/>
       </div>}
+      {anyForm&&<div className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground">
+        {[{name:team1Name,form:insight.form1},{name:team2Name,form:insight.form2}].map(({name,form})=>(
+          <div key={name} className="space-y-1 rounded-md border border-border/60 px-2.5 py-2">
+            <p className="truncate font-medium text-foreground">{name}</p>
+            <p>30 dias: {form.last30Days.wins}V em {form.last30Days.played} jogos</p>
+            <p>90 dias: {form.last90Days.wins}V em {form.last90Days.played} jogos</p>
+            <p>Tendência: {form.trend==="up"?"Melhora":form.trend==="down"?"Queda":
+              form.trend==="stable"?"Estável":"Amostra insuficiente"}</p>
+          </div>
+        ))}
+      </div>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        <details open className="rounded-md border border-emerald-500/20 bg-emerald-500/5">
+          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+            Por que esta equipe pode vencer?
+          </summary>
+          <ul className="space-y-1.5 border-t border-emerald-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+            {insight.strengths.length?
+              insight.strengths.map((line,i)=><li key={i}>{line}</li>):
+              <li>Faltam dados para sustentar uma vantagem estatística.</li>}
+          </ul>
+        </details>
+        <details open className="rounded-md border border-amber-500/20 bg-amber-500/5">
+          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+            Como a previsão pode falhar?
+          </summary>
+          <ul className="space-y-1.5 border-t border-amber-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+            {insight.risks.map((line,i)=><li key={i}>{line}</li>)}
+          </ul>
+        </details>
+      </div>
       {(insight.rank1||insight.rank2||insight.h2h.total>0)&&
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
           {insight.rank1&&insight.rank2&&<span>
