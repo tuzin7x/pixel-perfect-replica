@@ -79,6 +79,21 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               titleStatus=await backfillPandascoreTournamentTitles(15);
             } catch { /* Stage names remain pending; never fabricate a title. */ }
           }
+          // A live refresh must also settle/publish official bot ledger
+          // entries, even when there are no newly finished PandaScore matches.
+          // Otherwise the Bot WinRate history can lag until the next full sync.
+          // Do not run twice when the model pipeline already refreshed it.
+          let independentLedger:import("@/lib/bot-winrate.server").BotRefreshStatus|null=null;
+          let independentLedgerIssue:string|null=null;
+          if(!modelStatus?.botLedgerReady){
+            try{
+              const {refreshBotWinrate}=await import("@/lib/bot-winrate.server");
+              independentLedger=await refreshBotWinrate(supabaseAdmin);
+            }catch(error){
+              independentLedgerIssue=error instanceof Error?error.message.slice(0,180):
+                "Falha na sincronização do histórico Bot WinRate.";
+            }
+          }
           // Independently capture Gamma-only opinions before kickoff, also
           // during live refreshes. This ledger cannot alter the official
           // bookmaker/ROI pick history and never reconstructs old picks.
@@ -133,10 +148,11 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 learnedHoldoutAccuracy: modelStatus?.learnedHoldoutAccuracy ?? null,
                 learnedBaselineAccuracy: modelStatus?.learnedBaselineAccuracy ?? null,
                 eloChallenger: modelStatus?.eloChallenger ?? null,
-                botLedgerReady: modelStatus?.botLedgerReady ?? null,
-                botPicksAdded: modelStatus?.botPicksAdded ?? null,
-                botPicksSettled: modelStatus?.botPicksSettled ?? null,
-                botLedgerIssue: modelStatus?.botLedgerIssue ?? null,
+                botLedgerReady: independentLedger?.enabled ?? modelStatus?.botLedgerReady ?? null,
+                botPicksAdded: (modelStatus?.botPicksAdded ?? 0)+(independentLedger?.added ?? 0),
+                botPicksSettled: (modelStatus?.botPicksSettled ?? 0)+(independentLedger?.settled ?? 0),
+                botLedgerIssue: independentLedgerIssue??independentLedger?.reason??
+                  modelStatus?.botLedgerIssue??null,
                 catalogSignalsAdded:catalogSignals?.added??null,
                 catalogSignalsSettled:catalogSignals?.settled??null,
                 catalogSignalsAbstained:catalogSignals?.abstained??null,
@@ -154,7 +170,13 @@ export const Route = createFileRoute("/api/cron/pandascore")({
             }).eq("id", "pandascore"),
           ]);
           if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
-          return Response.json({ status: "success", mode, ...result, modelStatus, modelIssue, catalogSignals, catalogIssue, titleStatus });
+          return Response.json({
+            status:"success",mode,...result,modelStatus,modelIssue,
+            botLedger:independentLedger,
+            botLedgerIssue:independentLedgerIssue??independentLedger?.reason??
+              modelStatus?.botLedgerIssue??null,
+            catalogSignals,catalogIssue,titleStatus,
+          });
         } catch (error) {
           // Never expose secrets or upstream payloads in HTTP errors.
           const message = error instanceof Error ? error.message.slice(0, 300) : "Erro desconhecido";
