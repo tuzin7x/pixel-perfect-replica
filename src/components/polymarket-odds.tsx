@@ -72,23 +72,31 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream}:{
   </Card>;
 }
 
-export function PolymarketMatchOdds({matchId,team1,team2}:{
-  matchId:string;team1:string;team2:string;
+export function PolymarketMatchOddsView({quote,team1,team2,stream,pending,error}:{
+  quote:QuoteResult|undefined;team1:string;team2:string;
+  stream:OddsStreamStatus;pending:boolean;error:boolean;
 }){
-  const {query,stream}=usePolymarketLiveQuotes();
-  const q=query.data?.quotes[matchId];
-  if(q)return <PolymarketQuoteCard quote={q} team1={team1} team2={team2} stream={stream}/>;
+  if(quote)return <PolymarketQuoteCard quote={quote} team1={team1} team2={team2} stream={stream}/>;
   return <Card className="border-border/70 p-3">
     <div className="flex items-center gap-2 text-xs font-semibold">
       <Activity className="size-4 text-primary"/> Odds Polymarket
     </div>
     <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
-      {query.isPending?"Buscando cotação pública para este confronto…":
-        query.isError?"API temporariamente indisponível. Nenhuma cotação será inventada.":
+      {pending?"Buscando cotação pública para este confronto…":
+        error?"API temporariamente indisponível. Nenhuma cotação será inventada.":
         "Sem mercado de vencedor da série confirmado para esta partida."}
     </p>
     <p className="mt-1 text-[10px] text-muted-foreground">
       WebSocket público em tempo real, com reconexão automática e REST como reserva.
     </p>
   </Card>;
+}
+
+export function PolymarketMatchOdds({matchId,team1,team2}:{
+  matchId:string;team1:string;team2:string;
+}){
+  const {query,stream}=usePolymarketLiveQuotes();
+  return <PolymarketMatchOddsView quote={query.data?.quotes[matchId]}
+    team1={team1} team2={team2} stream={stream}
+    pending={query.isPending} error={query.isError}/>;
 }
