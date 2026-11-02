@@ -56,6 +56,16 @@ export async function recordVerifiedFirecrawlWebhook(raw:string,event:Record<str
     items_fetched:0,items_upserted:0,error_message:null,details,
   },{onConflict:"id",ignoreDuplicates:true});
   if(error)throw new Error("Não foi possível registrar a autenticação do webhook.");
+  // A signed monitor receipt proves transport/authentication, not permission
+  // to reuse HLTV data and not a successful ranking import. Keep the source
+  // connection status separate from its zero-import ranking snapshots.
+  const {error:sourceError}=await supabaseAdmin.from("data_sources").update({
+    status:"connected",
+    enabled:true,
+    last_sync_at:new Date().toISOString(),
+    last_error:null,
+  }).eq("id","firecrawl");
+  if(sourceError)throw new Error("Não foi possível atualizar o status do webhook Firecrawl.");
   return true;
 }
 
