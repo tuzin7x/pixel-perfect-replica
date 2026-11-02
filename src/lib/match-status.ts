@@ -10,12 +10,16 @@ const MAX_VISIBLE_LIVE_AGE_MS = 12 * 60 * 60 * 1000;
 export type MatchStatusInput = {
   status:string;
   live_updated_at:string|null;
+  format?:string|null;
+  team1_score?:number|null;
+  team2_score?:number|null;
 };
 export type DisplayStatus = "live"|"unconfirmed"|"upcoming"|"finished"|"cancelled"|"postponed"|string;
 
 export function displayMatchStatus(
   match:MatchStatusInput,now:number=Date.now(),
 ):DisplayStatus {
+  if(match.status==="live" && seriesHasWinner(match))return "finished";
   if(match.status!=="live")return match.status;
   const last=match.live_updated_at?Date.parse(match.live_updated_at):NaN;
   return Number.isFinite(last) && last<=now+60_000 && now-last<=LIVE_STATUS_FRESH_MS
