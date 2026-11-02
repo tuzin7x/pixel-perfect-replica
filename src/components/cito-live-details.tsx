@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Map as MapIcon, RefreshCw, Shield, Swords, Users } from "lucide-react";
@@ -58,18 +58,49 @@ function TeamPlayers({title,players}:{title:string;players:CitoPlayer[]}) {
   </div>;
 }
 
-export function CitoLiveDetails({matchId}:{matchId:string}) {
+export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automatic?:boolean}) {
   const loadFn=useServerFn(fetchCitoDetails);
   const [results,setResults]=useState<DataMap>({});
   const [tab,setTab]=useState<CitoDetailKind>("overview");
+  const [autoPaused,setAutoPaused]=useState(false);
+  const attempted=useRef(new Set<CitoDetailKind>());
+  const tick=useRef(0);
   const fetcher=useMutation({
-    mutationFn:async (kind:CitoDetailKind)=>loadFn({data:{matchId,kind}}),
+    mutationFn:async (request:{kind:CitoDetailKind;automatic:boolean})=>
+      loadFn({data:{matchId,kind:request.kind,automatic:request.automatic}}),
     onSuccess:(data)=>setResults(prev=>({...prev,[data.kind]:data})),
+    onError:(error:Error,request)=>{
+      if(request.automatic && /cota|quota|pausada|chave|limite|429/i.test(error.message))
+        setAutoPaused(true);
+    },
+    retry:false,
   });
+  // Initially collect all five views sequentially, avoiding parallel bursts.
+  useEffect(()=>{
+    if(!automatic||autoPaused||fetcher.isPending||typeof document!=="undefined"&&document.hidden) return;
+    const order:CitoDetailKind[]=["overview","scoreboard","player-stats","veto","state"];
+    const next=order.find(kind=>!attempted.current.has(kind));
+    if(!next) return;
+    attempted.current.add(next);
+    fetcher.mutate({kind:next,automatic:true});
+  },[automatic,autoPaused,fetcher.isPending,fetcher.isSuccess,fetcher.isError,results]);
+
+  // Once loaded, refresh one endpoint each 5 minutes while viewing the page.
+  // Alternating overview/scoreboard yields current maps, rounds and players.
+  useEffect(()=>{
+    if(!automatic) return;
+    const timer=window.setInterval(()=>{
+      if(autoPaused||fetcher.isPending||document.hidden||!navigator.onLine||
+        attempted.current.size<5) return;
+      const kind:CitoDetailKind=tick.current++%2===0?"overview":"scoreboard";
+      fetcher.mutate({kind,automatic:true});
+    },5*60_000);
+    return ()=>window.clearInterval(timer);
+  },[automatic,autoPaused,fetcher.isPending]);
   const get=(kind:CitoDetailKind)=>results[kind];
   const request=(kind:CitoDetailKind,force=false)=>{
     setTab(kind);
-    if((!results[kind]||force)&&!fetcher.isPending)fetcher.mutate(kind);
+    if((!results[kind]||force)&&!fetcher.isPending)fetcher.mutate({kind,automatic:false});
   };
   const overview=get("overview"), score=get("scoreboard"),
     player=get("player-stats"), state=get("state"), veto=get("veto");
@@ -92,7 +123,11 @@ export function CitoLiveDetails({matchId}:{matchId:string}) {
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted-foreground">Painel CitoAPI privado · sem polling automático</p>
+      <p className="text-xs text-muted-foreground">
+        {automatic ? autoPaused?"Automação pausada para preservar a cota da CitoAPI":
+          "CitoAPI privada · carregamento automático · 1 consulta a cada 5 min enquanto a aba estiver aberta"
+          : "Painel CitoAPI privado · consulta manual"}
+      </p>
       <Button size="sm" variant="outline" disabled={fetcher.isPending}
         onClick={()=>request(tab,true)}>
         <RefreshCw className={fetcher.isPending?"mr-1 size-4 animate-spin":"mr-1 size-4"}/>
@@ -211,7 +246,9 @@ export function CitoLiveDetails({matchId}:{matchId:string}) {
     </p>}
     <p className="text-[11px] leading-5 text-muted-foreground">
       A CitoAPI atualiza conforme a cobertura e o delay do seu plano. Esta área é privada.
-      Cada seção solicita dados separadamente para preservar sua cota.
+      {automatic
+        ? " Os detalhes são carregados sequencialmente. Depois, rounds e scoreboard alternam a atualização a cada 5 minutos. A automação reserva 100 chamadas do plano."
+        : " Cada seção solicita dados separadamente para preservar sua cota."}
     </p>
   </div>;
 }
