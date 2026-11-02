@@ -1,17 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-async function assertPrivateTester(context: { supabase: any; userId: string }) {
-  const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId, _role: "admin",
-  });
-  if (error || !data) throw new Error("CitoAPI está restrita a testes privados do administrador.");
-}
-
+// Access is limited to signed-in users by requireSupabaseAuth.
+ // No client ever sees the provider key; all calls remain on the backend.
 export const getCitoStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertPrivateTester(context);
+  .handler(async () => {
     const { hasCitoKey, citoQuota } = await import("@/lib/cito.server");
     const configured=hasCitoKey();
     if (!configured) return { configured, privateMode: true, autoPolling: true,
@@ -33,8 +27,7 @@ export const fetchCitoLive = createServerFn({ method: "POST" })
   .inputValidator((input: {automatic?: boolean}) => ({
     automatic:input?.automatic===true,
   }))
-  .handler(async ({ context,data }) => {
-    await assertPrivateTester(context);
+  .handler(async ({ data }) => {
     const { citoLiveList } = await import("@/lib/cito.server");
     return citoLiveList(data.automatic);
   });
@@ -50,8 +43,7 @@ export const fetchCitoDetails = createServerFn({ method: "POST" })
     }
     return { matchId, kind, automatic: input?.automatic===true };
   })
-  .handler(async ({ data, context }) => {
-    await assertPrivateTester(context);
+  .handler(async ({ data }) => {
     const { citoMatchDetail } = await import("@/lib/cito.server");
     return citoMatchDetail(data.matchId,data.kind,data.automatic);
   });
