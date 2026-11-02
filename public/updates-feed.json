@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.31",
-  "generatedAt": "2026-11-02T18:07:06.196Z",
+  "version": "v0.16.33",
+  "generatedAt": "2026-11-02T18:07:45.354Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5b7c4976ac17",
+      "publishedAt": "2026-11-02T18:07:41Z",
+      "kind": "feature",
+      "title": "surface actual bot-training readiness in admin dashboard",
+      "summary": "feat(admin): surface actual bot-training readiness in admin dashboard",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.33"
+    },
+    {
+      "id": "commit-e9072d06acce",
+      "publishedAt": "2026-11-02T18:07:32Z",
+      "kind": "feature",
+      "title": "show live model training, Polymarket coverage and per-match rejection reasons",
+      "summary": "feat(admin): show live model training, Polymarket coverage and per-match rejection reasons",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.32"
+    },
     {
       "id": "commit-a00a3c3c25e9",
       "publishedAt": "2026-11-02T18:06:57Z",
