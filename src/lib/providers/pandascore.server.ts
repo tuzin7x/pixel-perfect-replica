@@ -86,7 +86,11 @@ async function fetch2026ArchiveBatch(token:string,at:string,startPage:number){
     if(selection.oldest && (!oldestSeen||selection.oldest<oldestSeen))
       oldestSeen=selection.oldest;
     lastPage=page;
-    if(selection.reachedStart || raw.length<HISTORY_2026_PAGE_SIZE){
+    // A lone older outlier on a full API page does NOT prove all later
+    // pages lack 2026 games. Require the next page to contain no 2026
+    // matches before marking the archive exhausted.
+    if(raw.length<HISTORY_2026_PAGE_SIZE ||
+      (selection.reachedStart&&selection.matches.length===0)){
       complete=true;
       break;
     }
@@ -212,6 +216,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     historySourceRows:archive?.sourceRows??0,
     historyUndated:archive?.missingYearDate??0,
     historyOldestSeen:archive?.oldestSeen??null,
+    historyBoundaryConfirmed:archive?.complete??archiveExhausted,
   }:null;
   // Report training-quality coverage separately from rows fetched/imported.
   // A match without start time, two opponents and a decisive series result
