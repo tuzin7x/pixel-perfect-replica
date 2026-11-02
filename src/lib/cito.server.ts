@@ -25,7 +25,8 @@ export type CitoLiveMatch = {
 
 const cache = new Map<string,{ at: number; value: CitoResult }>();
 const CACHE_MS = 120_000;
-const NUM_CACHE_KEYS = 10;
+const PORTRAIT_CACHE_MS = 24 * 60 * 60_000;
+const NUM_CACHE_KEYS = 40;
 
 export type CitoJson = string | number | boolean | null | CitoJson[] | { [key: string]: CitoJson };
 export type CitoResult = {
@@ -106,7 +107,9 @@ async function get(path: string, automatic = false): Promise<CitoResult> {
   const token = process.env["CITO_API_KEY"]?.trim();
   if (!token) throw new Error("Adicione CITO_API_KEY aos Secrets do Lovable.");
   const cached = cache.get(path);
-  if (cached && Date.now() - cached.at < CACHE_MS) return { ...cached.value, cached: true };
+  if (cached && Date.now() - cached.at <
+    (path.startsWith("/players?teamId=") ? PORTRAIT_CACHE_MS : CACHE_MS))
+    return { ...cached.value, cached: true };
   if (automatic) {
     const quota = await citoQuota();
     if (!quota.automaticAllowed) {
@@ -187,6 +190,34 @@ export function normalizeCitoLiveList(value: unknown): CitoLiveMatch[] {
 export async function citoLiveList(automatic = false) {
   const result = await get("/live",automatic);
   return { ...result, matches: normalizeCitoLiveList(result.data), data: null };
+}
+
+/** Catalog photos are matched to the five verified live participants on the client. */
+export type CitoPortrait = { id: string | null; teamId: string; nickname: string; imageUrl: string };
+const CITO_TEAM_ID = /^cs2-team-[0-9]{1,16}$/;
+const CITO_PLAYER_IMAGE = /^https:\/\/api\.citoapi\.com\/api\/v1\/public\/images\/cs2\/[a-z0-9/_-]+\.(?:webp|png|jpe?g)$/i;
+
+export async function citoTeamPortraits(teamIds: [string, string], automatic = true) {
+  if (teamIds[0] === teamIds[1] || teamIds.some(id => !CITO_TEAM_ID.test(id)))
+    throw new Error("As equipes da CitoAPI são inválidas.");
+  const responses = await Promise.allSettled(teamIds.map(id=>
+    get("/players?teamId=" + encodeURIComponent(id) + "&limit=50",automatic)));
+  const portraits: CitoPortrait[]=[];
+  for (let index=0;index<teamIds.length;index++) {
+    const result=responses[index];
+    if (result?.status !== "fulfilled" || !Array.isArray(result.value.data)) continue;
+    for (const value of result.value.data.slice(0,50)) {
+      const p=object(value), url=asString(p["imageUrl"]) ?? asString(p["playerImageUrl"]);
+      const nickname=asString(p["nickname"]);
+      const id=asString(p["id"]);
+      // currentTeamId identifies the current team. A missing ID does not
+      // authenticate the record, so do not substitute a photo by nickname alone.
+      if (!url || !CITO_PLAYER_IMAGE.test(url) || !nickname ||
+          asString(p["currentTeamId"]) !== teamIds[index]) continue;
+      portraits.push({id, teamId:teamIds[index]!, nickname, imageUrl:url});
+    }
+  }
+  return {portraits, fromCache:responses.every(r=>r.status==="fulfilled"&&r.value.cached)};
 }
 
 export type CitoDetailKind = "overview" | "state" | "scoreboard" | "player-stats" | "veto";
