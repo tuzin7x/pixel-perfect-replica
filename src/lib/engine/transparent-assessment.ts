@@ -73,7 +73,11 @@ export function assessPregame(insight:PregameInsight, team1:string,team2:string)
   const summary=lean
     ?(kind==="recorded_model"?"Modelo registrado antes do jogo favorece ":"Forma histórica exploratória inclina para ")+leader+
       ". Avaliar elenco, vetos e notícias antes de confiar."
-    :"Confronto próximo de 50/50: evidência atual insuficiente para apontar favorito com segurança.";
+    :kind==="recorded_model"
+      ?"O modelo registrado não encontrou vantagem significativa. Isso não garante um jogo 50/50."
+      :kind==="exploratory_form"
+        ?"As amostras recentes são limitadas e não apontam vantagem consistente."
+        :"Não foi possível estimar a chance de vitória: faltam resultados confiáveis para ambas as equipes. O valor neutro interno não é uma previsão de 50/50.";
   return {
     probability1:p,probability2:round(1-p),kind,evidenceCount,
     confidence,summary,botViews:views,
