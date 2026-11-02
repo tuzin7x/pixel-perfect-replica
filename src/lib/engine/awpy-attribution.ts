@@ -4,9 +4,9 @@ import type {AwpyPlayer} from "../awpy-report";
  * Never infer organization from CT/T side or a player's display name.
  */
 export function validateAwpySides(raw:unknown,team1:string[],team2:string[]){
-  if(!Array.isArray(raw)||raw.length<6||raw.length>30||
-    team1.length<3||team2.length<3||team1.length>12||team2.length>12)
-    throw new Error("É necessário identificar pelo menos três jogadores de cada equipe.");
+  if(!Array.isArray(raw)||raw.length<10||raw.length>30||
+    team1.length<5||team2.length<5||team1.length>12||team2.length>12)
+    throw new Error("É necessário identificar no mínimo cinco Steam IDs distintos de cada equipe.");
   const all=[...team1,...team2];
   if(all.some(id=>typeof id!=="string"||!/^\d{16,18}$/.test(id))||
     new Set(all).size!==all.length)
@@ -20,7 +20,7 @@ export function validateAwpySides(raw:unknown,team1:string[],team2:string[]){
       const v=mapped.get(id)?.[column];
       return typeof v==="number"&&Number.isFinite(v)?[v]:[];
     });
-    return values.length>=3?
+    return values.length>=5?
       Math.round(values.reduce((s,n)=>s+n,0)/values.length*100)/100:null;
   };
   return {team1SteamIds:team1,team2SteamIds:team2,
