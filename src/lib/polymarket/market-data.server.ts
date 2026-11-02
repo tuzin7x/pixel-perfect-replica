@@ -11,7 +11,7 @@ let marketCache:{at:number;data:GammaEvent[]}|null=null;
 let marketPromise:Promise<GammaEvent[]>|null=null;
 const bookCache=new Map<string,{at:number;value:CLOBBook|null}>();
 const bookInflight=new Map<string,Promise<CLOBBook|null>>();
-const MAX_OPEN_MARKETS=24;
+const MAX_OPEN_MARKETS=80;
 
 async function getPublicJson(url:string,deadline=12000):Promise<unknown>{
   const response=await fetch(url,{
@@ -97,9 +97,9 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[]):
     .slice(0,MAX_OPEN_MARKETS);
   const quotes:Record<string,QuoteResult>={};
   let withBooks=0;
-  // At most 2*24 public book requests, with five markets in parallel.
-  for(let i=0;i<matches.length;i+=5){
-    const batch=await Promise.all(matches.slice(i,i+5).map(async match=>{
+  // Bounded to 80 matched fixtures, with eight markets in parallel and TTL caches.
+  for(let i=0;i<matches.length;i+=8){
+    const batch=await Promise.all(matches.slice(i,i+8).map(async match=>{
       const [book1,book2]=await Promise.all([loadBook(match.token1),loadBook(match.token2)]);
       // Honor the actual time the oldest of the two cached CLOB snapshots
       // was fetched. Reusing an in-memory book never makes it look newer.
