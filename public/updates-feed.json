@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.129",
-  "generatedAt": "2026-11-02T20:06:17.137Z",
+  "version": "v0.16.130",
+  "generatedAt": "2026-11-02T20:06:51.765Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-7d00881f1c76",
+      "publishedAt": "2026-11-02T20:06:30Z",
+      "kind": "feature",
+      "title": "share historical team evaluator with audited pregame bot signals",
+      "summary": "refactor(catalog): share historical team evaluator with audited pregame bot signals",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.130"
+    },
     {
       "id": "commit-20bec10e0f48",
       "publishedAt": "2026-11-02T20:06:05Z",
