@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.91",
-  "generatedAt": "2026-11-02T19:01:45.836Z",
+  "version": "v0.16.92",
+  "generatedAt": "2026-11-02T19:11:06.866Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5438f54fac1c",
+      "publishedAt": "2026-11-02T19:10:56Z",
+      "kind": "feature",
+      "title": "expose market-implied probability and honest model disagreement for live and pregame",
+      "summary": "feat(cs2): expose market-implied probability and honest model disagreement for live and pregame",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.92"
+    },
     {
       "id": "commit-b5dbe21d4de8",
       "publishedAt": "2026-11-02T19:01:32Z",
