@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.82",
-  "generatedAt": "2026-11-02T18:56:12.545Z",
+  "version": "v0.16.83",
+  "generatedAt": "2026-11-02T18:56:37.194Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-eb22ef1fde5d",
+      "publishedAt": "2026-11-02T18:56:26Z",
+      "kind": "feature",
+      "title": "preserve historical time direction in schedule load and repeated H2H",
+      "summary": "test(cs2): preserve historical time direction in schedule load and repeated H2H",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.83"
+    },
     {
       "id": "commit-2ae8938734c0",
       "publishedAt": "2026-11-02T18:55:59Z",
