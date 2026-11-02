@@ -2,6 +2,7 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {buildEloReport} from "@/lib/engine/elo";
 import {trainLearningModel} from "@/lib/engine/learning";
+import {compareChronologicalElo,type ChallengerReport} from "@/lib/engine/elo-challenger";
 import {loadFixtures} from "@/lib/engine/prediction-jobs.server";
 import {trainingGate,GATE_LABELS,type TrainingGate} from "@/lib/engine/training-readiness";
 import {verifiedPolymarketMarket} from "@/lib/polymarket/pick-eligibility";
@@ -14,6 +15,7 @@ export type TrainingCandidate={
 };
 export type TrainingDiagnostics={
   checkedAt:string;validResults:number;walkForwardSamples:number;
+  challenger:ChallengerReport;
   model:{evaluated:boolean;eligible:boolean;trainSize:number;holdoutSize:number;
     brier:number|null;baselineBrier:number|null;logLoss:number|null;
     accuracy:number|null;baselineAccuracy:number|null;
@@ -52,6 +54,7 @@ export const getTrainingDiagnostics=createServerFn({method:"GET"})
       throw new Error("Falha ao consultar a integridade dos dados de treinamento.");
     const report=buildEloReport(fixtures);
     const trained=trainLearningModel(fixtures,now);
+    const challenger=compareChronologicalElo(fixtures,now);
     const rows=(upcoming.data??[]) as Array<{
       id:string;status:string;scheduled_at:string;format:string|null;
       team1_id:string|null;team2_id:string|null;
@@ -96,6 +99,7 @@ export const getTrainingDiagnostics=createServerFn({method:"GET"})
     });
     const value:TrainingDiagnostics={
       checkedAt:new Date(now).toISOString(),
+      challenger,
       validResults:report.finishedCount,
       walkForwardSamples:report.evaluation.count,
       model:{
