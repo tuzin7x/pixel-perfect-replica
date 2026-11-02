@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.120",
-  "generatedAt": "2026-11-02T19:45:38.355Z",
+  "version": "v0.16.121",
+  "generatedAt": "2026-11-02T19:46:05.172Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-27e3cadf1ee9",
+      "publishedAt": "2026-11-02T19:45:53Z",
+      "kind": "feature",
+      "title": "request evidence-led team analysis for standalone Polymarket markets",
+      "summary": "feat(painel): request evidence-led team analysis for standalone Polymarket markets",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.121"
+    },
     {
       "id": "commit-eacdc483a559",
       "publishedAt": "2026-11-02T19:45:27Z",
