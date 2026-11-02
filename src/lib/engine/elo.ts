@@ -79,7 +79,9 @@ export function isResolvedMatch(m: EloFixture): boolean {
   return m.status === "finished" && !!m.scheduledAt && !!m.team1Id && !!m.team2Id
     && m.team1Id !== m.team2Id
     && m.team1Score !== null && m.team2Score !== null
-    && Number.isFinite(m.team1Score) && Number.isFinite(m.team2Score)
+    && Number.isInteger(m.team1Score) && Number.isInteger(m.team2Score)
+    && m.team1Score >= 0 && m.team2Score >= 0
+    && Number.isFinite(Date.parse(m.scheduledAt))
     && m.team1Score !== m.team2Score;
 }
 
