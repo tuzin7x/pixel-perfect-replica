@@ -153,6 +153,26 @@ export function citoVeto(raw: Raw):{status:string|null;steps:CitoVeto[]} {
     }).sort((a,b)=>a.order-b.order),
   };
 }
+/** Organizer's public watch link from a Cito official broadcast record. */
+export function citoOfficialStream(raw: Raw): {platform:string;watchUrl:string}|null {
+  const source=obj(obj(raw)["streams"]);
+  const official=obj(source["official"]);
+  const platform=str(official["platform"])?.toLowerCase();
+  const channel=str(official["channel"]);
+  const videoId=str(official["videoId"]);
+  const safeChannel=!!channel && /^[A-Za-z0-9_-]{2,35}$/.test(channel);
+  if(platform==="twitch" && safeChannel) return {
+    platform:"Twitch",watchUrl:"https://www.twitch.tv/"+channel,
+  };
+  if(platform==="kick" && safeChannel) return {
+    platform:"Kick",watchUrl:"https://kick.com/"+channel,
+  };
+  if(platform==="youtube" && videoId && /^[A-Za-z0-9_-]{6,20}$/.test(videoId)) return {
+    platform:"YouTube",watchUrl:"https://www.youtube.com/watch?v="+videoId,
+  };
+  return null;
+}
+
 export const display = (v:number|null,suffix="")=>v===null?"—":String(v)+suffix;
 export const pct=(v:number|null):string =>v===null?"—":(v*100).toFixed(0)+"%";
 export const cleanTeamName=(v:string):string=>v.toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^(the)/,"");
