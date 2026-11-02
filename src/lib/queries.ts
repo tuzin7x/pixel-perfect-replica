@@ -186,6 +186,10 @@ export const modelVersionsQuery = queryOptions({
 
 export const predictionsQuery = queryOptions({
   queryKey: ["predictions"],
+  staleTime:60_000,
+  refetchInterval:3*60_000,
+  refetchIntervalInBackground:false,
+  refetchOnWindowFocus:true,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("predictions")
