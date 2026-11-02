@@ -88,11 +88,11 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     status:"active",
   },{onConflict:"id"});
   if(modelError)throw new Error("Não foi possível registrar a versão do modelo.");
-  if(learned?.eligible) {
+  if(learned) {
     const {error:learningError}=await db.from("model_versions").upsert({
       id:LEARNED_VERSION,
       name:"Regressão logística Elo + forma (aprendizado histórico)",
-      description:"Treinada com resultados reais e validada em 25% finais dos jogos, sem odds. Publicada apenas quando não piora os indicadores do Elo.",
+      description:"Treinada sem odds; ativa somente quando supera Elo em calibração e acurácia no teste cronológico.",
       params:{
         coefficients:learned.coefficients,trainedThrough:learned.trainedThrough,
         trainingCount:learned.trainingCount,holdoutCount:learned.holdoutCount,
@@ -101,9 +101,15 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         holdoutAccuracy:learned.testAccuracy,eloBaselineAccuracy:learned.eloAccuracy,
         embargoHours:24,
       },
-      status:"active",
+      status:learned.eligible?"active":"draft",
     },{onConflict:"id"});
     if(learningError) throw new Error("Falha ao registrar o modelo treinado.");
+  } else {
+    // Do not keep yesterday's learned model active after evidence disappears.
+    const {error:retireError}=await db.from("model_versions").update({
+      status:"draft",
+    }).eq("id",LEARNED_VERSION).eq("status","active");
+    if(retireError)throw new Error("Falha ao suspender modelo sem validação suficiente.");
   }
 
   const nowMs=Date.now();
