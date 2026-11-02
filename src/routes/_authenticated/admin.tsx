@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syncLogsQuery } from "@/lib/queries";
-import { getProviderEnvStatus, runManualSync, importHistoricalMatches } from "@/lib/admin.functions";
+import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
@@ -51,6 +51,8 @@ function Admin() {
 
   const fetchEnv = useServerFn(getProviderEnvStatus);
   const env = useQuery({ queryKey: ["provider_env"], queryFn: () => fetchEnv() });
+  const getAutomation = useServerFn(getAutomationSetupStatus);
+  const cron = useQuery({ queryKey: ["cron_setup_status"], queryFn: () => getAutomation() });
 
   const [searchQuery, setSearchQuery] = useState("próximas partidas profissionais de CS2");
   const firecrawlSearchFn = useServerFn(searchCS2WebSources);
@@ -193,6 +195,27 @@ function Admin() {
               )}
             </div>
           )}
+        </Card>
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Automação" title="Sincronização 24/7" />
+        <Card className="space-y-3 p-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge variant={cron.data?.serverSecretReady ? "success" : "warning"}>
+              {cron.data?.serverSecretReady ? "Chave do servidor configurada" : "CS2_CRON_SECRET pendente"}
+            </Badge>
+            <Badge variant="muted">Agenda: 15 min · Status ao vivo: 5 min</Badge>
+          </div>
+          <p className="text-xs leading-5 text-muted-foreground">
+            A rotina do GitHub Actions só ativa após definir no Lovable o segredo CS2_CRON_SECRET,
+            repetir o mesmo valor em GitHub Actions Secrets e configurar a variável CS2_SYNC_BASE_URL
+            com o endereço publicado do site.
+          </p>
+          <a href="https://github.com/tuzin7x/pixel-perfect-replica/blob/main/docs/cs2-automatic-sync.md"
+            target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-primary hover:underline">
+            Como ativar a automação
+          </a>
         </Card>
       </section>
 
