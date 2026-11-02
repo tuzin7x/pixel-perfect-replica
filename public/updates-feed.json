@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.131",
-  "generatedAt": "2026-11-02T20:07:19.476Z",
+  "version": "v0.16.132",
+  "generatedAt": "2026-11-02T20:07:48.542Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-b8878bccbf20",
+      "publishedAt": "2026-11-02T20:07:33Z",
+      "kind": "feature",
+      "title": "auditably save pregame catalog bot opinions every five-minute live/full sync",
+      "summary": "feat(cron): auditably save pregame catalog bot opinions every five-minute live/full sync",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.132"
+    },
     {
       "id": "commit-7282ba972140",
       "publishedAt": "2026-11-02T20:07:06Z",
