@@ -18,6 +18,8 @@ export type BotHistoryRow={
   oddsCapturedAt:string|null;units:number;profit:number|null;
   reasoning:string;evidence:string[];modelVersion:string;
   score:string|null;stakeReason:string;
+  postgameReview:{summary:string;confirmedMaps:Array<{map:string;team1Score:number;team2Score:number}>;
+    missingEvidence:string[];calendarNotes:string[]}|null;
 };
 export type BotWinratePayload={
   ready:boolean;reason:string|null;
@@ -112,11 +114,25 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
         if(m.team2_id)teamNames.set(m.team2_id,m.team2?.name??"Equipe 2");
       }
     }
+    const pickIds:string[]=(rows??[]).map((p:any)=>p.id);
+    let reviewsById=new Map<string,any>();
+    if(pickIds.length){
+      const {data:reviews,error:reviewError}=await db.from("bot_pick_reviews")
+        .select("pick_id,summary,observed,missing_evidence").in("pick_id",pickIds);
+      if(reviewError)throw new Error("Falha ao consultar análises pós-jogo.");
+      reviewsById=new Map((reviews??[]).map((x:any)=>[x.pick_id,x]));
+    }
     const history:BotHistoryRow[]=(rows??[]).map((p:any)=>{
       const m=matchesById.get(p.match_id);
       const score=m&&m.status==="finished"&&
         Number.isInteger(m.team1_score)&&Number.isInteger(m.team2_score)
         ?m.team1_score+" : "+m.team2_score:null;
+      const r=reviewsById.get(p.id);
+      const calendarNotes=Array.isArray(r?.observed?.calendarBeforeKickoff?.evidence)
+        ?r.observed.calendarBeforeKickoff.evidence.filter((x:unknown)=>typeof x==="string"):[];
+      const confirmedMaps=Array.isArray(r?.observed?.confirmedMaps)
+        ?r.observed.confirmedMaps.filter((x:any)=>typeof x.map==="string"&&
+          Number.isInteger(x.team1Score)&&Number.isInteger(x.team2Score)):[];
       return {
         id:p.id,mode:p.mode,matchId:p.match_id,
         matchName:m?(m.team1?.name??"A definir")+" vs "+(m.team2?.name??"A definir"):"Partida registrada",
@@ -130,6 +146,11 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
         reasoning:p.reason,evidence:Array.isArray(p.evidence)
           ?p.evidence.filter((v:unknown)=>typeof v==="string").slice(0,8):[],
         modelVersion:p.model_version,score,stakeReason:p.stake_reason,
+        postgameReview:r?{
+          summary:r.summary,confirmedMaps,calendarNotes,
+          missingEvidence:Array.isArray(r.missing_evidence)
+            ?r.missing_evidence.filter((v:unknown)=>typeof v==="string"):[],
+        }:null,
       };
     });
     return {
