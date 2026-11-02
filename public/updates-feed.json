@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.23",
-  "generatedAt": "2026-11-02T17:55:19.445Z",
+  "version": "v0.16.25",
+  "generatedAt": "2026-11-02T17:55:37.695Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-8d83a916a7f2",
+      "publishedAt": "2026-11-02T17:55:31Z",
+      "kind": "feature",
+      "title": "expose old-year page verification progress in logs",
+      "summary": "chore(sync): expose old-year page verification progress in logs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.25"
+    },
+    {
+      "id": "commit-1236b13fae88",
+      "publishedAt": "2026-11-02T17:55:23Z",
+      "kind": "fix",
+      "title": "persist verified older-page streak between archive batches",
+      "summary": "fix(history): persist verified older-page streak between archive batches",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.24"
+    },
     {
       "id": "commit-6af69ab48445",
       "publishedAt": "2026-11-02T17:55:09Z",
