@@ -108,7 +108,8 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
   const maps=citoMaps(overview?.data);
   const officialStream=citoOfficialStream(overview?.data);
   const scoreboard=citoScoreboard(score?.data);
-  const people=player?citoPlayers(player.data):scoreboard.players;
+  const people=player && (!score || player.fetchedAt >= score.fetchedAt)
+    ? citoPlayers(player.data) : scoreboard.players;
   const vetoInfo=citoVeto(veto?.data);
   const phase=obj(state?.data), bombPlanted=phase["bombPlanted"];
   const scoreState=obj(phase["score"]);
