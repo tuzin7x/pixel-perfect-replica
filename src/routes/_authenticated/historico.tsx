@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, SectionTitle } from "@/components/status";
@@ -117,7 +117,38 @@ function History() {
 
       <section>
         <SectionTitle title="Previsões registradas" right={<span className="tabular text-xs text-muted-foreground">{predictions.length} total · {resolved.length} resolvidas</span>} />
-        {predictions.length === 0 && <EmptyState title="Nenhuma previsão registrada" />}
+        {predictions.length === 0
+          ? <EmptyState title="Nenhuma previsão pré-jogo registrada"
+              description="O motor só salva previsões futuras com pelo menos 50 resultados históricos e 5 jogos por equipe. Resultados não são inventados." />
+          : <Card className="overflow-x-auto">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Registrada em</TableHead>
+                  <TableHead>Partida</TableHead>
+                  <TableHead>Modelo</TableHead>
+                  <TableHead className="text-right">Equipe 1</TableHead>
+                  <TableHead className="text-right">Equipe 2</TableHead>
+                  <TableHead className="text-right">Resultado</TableHead>
+                  <TableHead className="text-right">Brier</TableHead>
+                </TableRow></TableHeader>
+                <TableBody>{predictions.map(p=>(
+                  <TableRow key={p.id}>
+                    <TableCell className="whitespace-nowrap text-xs">{formatDateTime(p.created_at)}</TableCell>
+                    <TableCell><Link to="/partidas/$matchId" params={{matchId:p.match_id}}
+                      className="text-xs font-semibold text-primary hover:underline">Ver confronto</Link></TableCell>
+                    <TableCell className="whitespace-nowrap text-xs">{p.model_version_id}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatPct(p.team1_win_prob,1)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatPct(p.team2_win_prob,1)}</TableCell>
+                    <TableCell className="text-right text-xs">{p.resolved_at?"Conferido":"Aguardando"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{p.brier!=null?Number(p.brier).toFixed(4):"—"}</TableCell>
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+            </Card>}
+        <p className="mt-2 text-xs text-muted-foreground">
+          As probabilidades armazenadas não são alteradas depois do registro.
+          Quando a fonte confirmar o resultado, a avaliação será acrescentada à previsão original.
+        </p>
       </section>
     </AppShell>
   );
