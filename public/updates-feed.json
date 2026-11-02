@@ -1,9 +1,75 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.50",
-  "generatedAt": "2026-11-02T18:28:27.342Z",
+  "version": "v0.16.56",
+  "generatedAt": "2026-11-02T18:30:06.322Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-ebf303550e26",
+      "publishedAt": "2026-11-02T18:29:44Z",
+      "kind": "feature",
+      "title": "detail actual form-based split, three bot filters and cited current CS2 news",
+      "summary": "feat(pregame): detail actual form-based split, three bot filters and cited current CS2 news",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.56"
+    },
+    {
+      "id": "commit-d635b6ee9fcb",
+      "publishedAt": "2026-11-02T18:29:23Z",
+      "kind": "feature",
+      "title": "show source-aware probability split and three bot lenses on every match",
+      "summary": "feat(cards): show source-aware probability split and three bot lenses on every match",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.55"
+    },
+    {
+      "id": "commit-5153a2301208",
+      "publishedAt": "2026-11-02T18:29:07Z",
+      "kind": "feature",
+      "title": "fetch recent sourced CS2 news only on a single detailed match page",
+      "summary": "feat(match): fetch recent sourced CS2 news only on a single detailed match page",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.54"
+    },
+    {
+      "id": "commit-9cf2727d39c9",
+      "publishedAt": "2026-11-02T18:29:04Z",
+      "kind": "fix",
+      "title": "expand documented market coverage to 80 fixtures with bounded CLOB concurrency",
+      "summary": "feat(markets): expand documented market coverage to 80 fixtures with bounded CLOB concurrency",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.53"
+    },
+    {
+      "id": "commit-5cf7bd220ca6",
+      "publishedAt": "2026-11-02T18:29:01Z",
+      "kind": "fix",
+      "title": "analyze every Polymarket fixture rather than first 24",
+      "summary": "feat(dashboard): analyze every Polymarket fixture rather than first 24",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.52"
+    },
+    {
+      "id": "commit-58c558a8e5b3",
+      "publishedAt": "2026-11-02T18:28:42Z",
+      "kind": "fix",
+      "title": "analyze every market fixture with transparent three-bot reasons and safe news links",
+      "summary": "feat(pregame): analyze every market fixture with transparent three-bot reasons and safe news links",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.51"
+    },
     {
       "id": "commit-df6790d635a3",
       "publishedAt": "2026-11-02T18:28:12Z",
