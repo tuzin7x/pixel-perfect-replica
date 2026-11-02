@@ -7,7 +7,7 @@ import type { CitoScoreboard } from "./cito-view";
 export type ConfirmedLiveLineup = {
   teamId: string;
   teamName: string;
-  players: { id: string | null; nickname: string }[];
+  players: { id: string | null; nickname: string; imageUrl: string | null }[];
 };
 
 export type ConfirmedLiveLineups = {
@@ -24,11 +24,11 @@ export function confirmedLineupsFromScoreboard(
 
   for (const team of scoreboard.teams) {
     if (!team.id || !team.name) return null;
-    const byId = new Map<string, { id: string | null; nickname: string }>();
+    const byId = new Map<string, { id: string | null; nickname: string; imageUrl: string | null }>();
     for (const player of scoreboard.players) {
       if (player.teamId !== team.id || !player.nick || player.nick === "Jogador") continue;
       const key = player.id || player.nick.trim().toLocaleLowerCase();
-      if (!byId.has(key)) byId.set(key, { id: player.id, nickname: player.nick });
+      if (!byId.has(key)) byId.set(key, { id: player.id, nickname: player.nick, imageUrl: player.imageUrl });
     }
     // Only exactly five identified scoreboard participants are confirmed.
     // Some sources include substitutes and coaches: never silently pick five.
@@ -55,4 +55,28 @@ export function orderLineupsForMatch(
   if (normalize(first.teamName) === normalize(rightName) &&
       normalize(second.teamName) === normalize(leftName)) return [second, first];
   return null;
+}
+
+
+type Portrait = { id:string|null;teamId:string;nickname:string;imageUrl:string };
+
+/** Add portraits to live-confirmed participants only, never create new players. */
+export function enrichConfirmedLineups(
+  live: ConfirmedLiveLineups,
+  portraits: Portrait[],
+): ConfirmedLiveLineups {
+  const canonical=(name:string)=>name.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLocaleLowerCase().replace(/[^a-z0-9]/g,"");
+  return {
+    ...live,
+    teams: live.teams.map(team=>({
+      ...team,
+      players:team.players.map(player=>{
+        const match=portraits.find(photo=>photo.teamId===team.teamId && (
+          player.id && photo.id && player.id===photo.id ||
+          canonical(photo.nickname)===canonical(player.nickname)));
+        return {...player,imageUrl:player.imageUrl??match?.imageUrl??null};
+      }),
+    })) as [ConfirmedLiveLineup,ConfirmedLiveLineup],
+  };
 }
