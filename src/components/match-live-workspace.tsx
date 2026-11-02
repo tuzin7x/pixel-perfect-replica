@@ -26,6 +26,9 @@ import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
+import { buildPregameInsight } from "@/lib/engine/pregame";
+import { PregameInsightPanel } from "@/components/pregame-insight";
+import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Match = MatchRow;
@@ -308,6 +311,14 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
   const canPreviewElo=match.status==="upcoming"&&Boolean(match.scheduled_at) &&
     Date.parse(match.scheduled_at!)>Date.now();
+  const getVrs=useServerFn(getValveRanking);
+  const vrs=useQuery({
+    queryKey:["valve_vrs_global_official"],
+    queryFn:()=>getVrs(),
+    enabled:canPreviewElo,
+    staleTime:6*60*60_000,
+    refetchOnWindowFocus:false,retry:1,
+  });
   const isFavorite = favorites.settings.favoriteMatchIds.includes(match.id);
   const teamIds = useMemo(() => [match.team1_id, match.team2_id].filter((id): id is string => !!id),
     [match.team1_id, match.team2_id]);
@@ -354,6 +365,32 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       .filter((game) => !match.scheduled_at || (game.scheduled_at && game.scheduled_at < match.scheduled_at))
       .sort((a, b) => (b.scheduled_at ?? "").localeCompare(a.scheduled_at ?? ""));
   }, [recent.data, pandaContext.data, match.scheduled_at, match.team1_id, match.team2_id]);
+  const pregame=useMemo(()=>buildPregameInsight({
+    match:{
+      id:match.id,status:match.status,scheduledAt:match.scheduled_at,
+      team1Id:match.team1_id,team2Id:match.team2_id,
+      team1Name:match.team1?.name??null,team2Name:match.team2?.name??null,
+      format:match.format,
+    },
+    history:finished.map(game=>({
+      id:game.id,status:"finished",scheduledAt:game.scheduled_at,
+      team1Id:game.team1_id,team2Id:game.team2_id,
+      team1Score:game.team1_score,team2Score:game.team2_score,
+    })),
+    ranking:vrs.data??null,
+    model:savedPreMatch ? {
+      team1Probability:Number(savedPreMatch.team1_win_prob),
+      sufficientData:true,modelName:savedPreMatch.model_version_id,
+      recordedAt:savedPreMatch.created_at,
+    }:canPreviewElo&&eloPrediction?.sufficientData?{
+      team1Probability:eloPrediction.probability1,
+      sufficientData:true,modelName:"Elo série v1",
+    }:null,
+  }),[
+    match.id,match.status,match.scheduled_at,match.team1_id,match.team2_id,
+    match.team1?.name,match.team2?.name,match.format,finished,vrs.data,
+    savedPreMatch,canPreviewElo,eloPrediction,
+  ]);
   const h2h = useMemo(() => finished.filter((m) =>
     !!match.team1_id && !!match.team2_id &&
     ((m.team1_id === match.team1_id && m.team2_id === match.team2_id)
@@ -476,7 +513,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               <TabsTrigger value="h2h">Confrontos</TabsTrigger>
               <TabsTrigger value="model">Modelo</TabsTrigger>
             </TabsList>
-            <TabsContent value="overview" className="pt-2">
+            <TabsContent value="overview" className="space-y-2 pt-2">
+              {canPreviewElo&&<PregameInsightPanel insight={pregame}
+                team1Name={match.team1?.name??"Equipe 1"}
+                team2Name={match.team2?.name??"Equipe 2"} />}
               <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">Formato</p><strong>{match.format??"—"}</strong></div>
