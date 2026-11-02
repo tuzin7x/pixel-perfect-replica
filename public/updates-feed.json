@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.86",
-  "generatedAt": "2026-11-02T18:57:58.316Z",
+  "version": "v0.16.87",
+  "generatedAt": "2026-11-02T18:58:14.656Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-2525a1042e0b",
+      "publishedAt": "2026-11-02T18:58:02Z",
+      "kind": "feature",
+      "title": "explain match congestion and repeated H2H directly in pregame scouting card",
+      "summary": "feat(match): explain match congestion and repeated H2H directly in pregame scouting card",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.87"
+    },
     {
       "id": "commit-59ca9a6e9598",
       "publishedAt": "2026-11-02T18:57:49Z",
