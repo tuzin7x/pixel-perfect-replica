@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {displayMatchStatus,LIVE_STATUS_FRESH_MS,visibleOnMatchBoard} from "./match-status";
+import {displayMatchStatus,LIVE_STATUS_FRESH_MS,visibleOnMatchBoard,seriesHasWinner} from "./match-status";
 const now=Date.parse("2026-11-02T12:00:00Z");
 describe("confirmed live status",()=>{
   it("only shows AO VIVO for recently verified running games",()=>{
@@ -16,6 +16,19 @@ describe("confirmed live status",()=>{
   it("hides overdue upcoming games without falsely writing a final result",()=>{
     expect(visibleOnMatchBoard({status:"upcoming",live_updated_at:null,scheduled_at:new Date(now-8*60*60_000).toISOString()},now)).toBe(false);
     expect(visibleOnMatchBoard({status:"upcoming",live_updated_at:null,scheduled_at:new Date(now-20*60_000).toISOString()},now)).toBe(true);
+  });
+  it("hides BO1, BO3 and BO5 when a team has enough map victories",()=>{
+    expect(seriesHasWinner({format:"BO3",team1_score:2,team2_score:1})).toBe(true);
+    expect(seriesHasWinner({format:"BO5",team1_score:2,team2_score:2})).toBe(false);
+    expect(seriesHasWinner({format:"BO5",team1_score:3,team2_score:2})).toBe(true);
+    expect(seriesHasWinner({format:"BO1",team1_score:0,team2_score:1})).toBe(true);
+    expect(seriesHasWinner({format:"BO3",team1_score:1,team2_score:1})).toBe(false);
+    expect(seriesHasWinner({format:"BO3",team1_score:null,team2_score:null})).toBe(false);
+    expect(visibleOnMatchBoard({
+      status:"live",live_updated_at:new Date(now-60_000).toISOString(),
+      scheduled_at:new Date(now-60*60_000).toISOString(),
+      format:"BO3",team1_score:2,team2_score:0,
+    },now)).toBe(false);
   });
   it("never guesses a finished game from its age",()=>{
     expect(displayMatchStatus({status:"finished",live_updated_at:null},now)).toBe("finished");
