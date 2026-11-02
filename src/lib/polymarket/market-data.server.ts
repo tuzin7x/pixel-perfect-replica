@@ -101,7 +101,14 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[]):
   for(let i=0;i<matches.length;i+=5){
     const batch=await Promise.all(matches.slice(i,i+5).map(async match=>{
       const [book1,book2]=await Promise.all([loadBook(match.token1),loadBook(match.token2)]);
-      return buildQuoteResult(match,book1,book2,new Date().toISOString(),Date.now());
+      // Honor the actual time the oldest of the two cached CLOB snapshots
+      // was fetched. Reusing an in-memory book never makes it look newer.
+      const observedAt=Math.min(
+        bookCache.get(match.token1)?.at??Date.now(),
+        bookCache.get(match.token2)?.at??Date.now(),
+      );
+      return buildQuoteResult(match,book1,book2,
+        new Date(observedAt).toISOString(),Date.now());
     }));
     for(const q of batch){
       quotes[q.matchId]=q;
