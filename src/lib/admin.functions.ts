@@ -162,6 +162,7 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
           learnedBaselineBrier: modelStatus?.learnedBaselineBrier ?? null,
           learnedHoldoutAccuracy: modelStatus?.learnedHoldoutAccuracy ?? null,
           learnedBaselineAccuracy: modelStatus?.learnedBaselineAccuracy ?? null,
+          eloChallenger: modelStatus?.eloChallenger ?? null,
           modelError,
         },
       }).eq("id", job.id);
