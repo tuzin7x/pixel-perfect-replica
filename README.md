@@ -31,6 +31,32 @@ HLTV: conteúdo automatizado somente com direitos e autorização compatíveis.
 
 O cron usa **OIDC assinado pelo GitHub** e não necessita de \`CS2_CRON_SECRET\`.
 
+## CS2 Intelligence AI V2: bot único com agentes agendados
+
+- Apenas o modo `ai` gera novos sinais e palpites; `sniper`, `analyst`
+  e `underdog` permanecem no banco somente como registros legados imutáveis.
+- O modelo de controle continua sendo Elo/regressão logística, treinados em
+  séries reais antes do início de cada confronto. Um challenger `cs2-enriched-evidence-v2`
+  acrescenta **somente snapshots com coleta datada e identidade verificada**.
+- FACEIT: vinculação manual de perfis da API com ID permanente de equipe/jogador
+  da base; coletor revalida esses IDs e armazena estatísticas como observações
+  imutáveis a cada seis horas por entidade. Exige `FACEIT_API_KEY` no backend.
+- Awpy: além do JSON de um jogo concluído, exige atribuição manual de SteamIDs
+  às duas equipes e auditoria de quando essa associação ficou disponível.
+  Demos `.dem` ficam no computador do operador.
+- **Sem vazamento temporal:** para uma partida às T, só entram resultados
+  maturados há 24h e observações externas registradas antes de T-24h.
+  O challenger usa os 70% cronologicamente anteriores para treino e os últimos
+  30% como holdout. Só ativa ao superar Elo em Brier, LogLoss, acurácia e
+  limite inferior de 95% para a diferença no Brier, com >=150 jogos de treino
+  e >=80 do holdout. Sem evidência suficiente, continua inativo.
+- Agentes finitos: GitHub Actions a cada quatro horas em
+  `.github/workflows/cs2-ai-agents.yml`. Não há processo de IA rodando 24h
+  continuamente nem custo de GPU. Agendamento sujeito ao GitHub.
+- Aplicar `drizzle/migrations/0007_single_ai_enrichment.sql` à base
+  Supabase **antes** de habilitar a coleta e importar vínculos. Não altera
+  previsões anteriores. Chaves e direitos de redistribuição são necessários.
+
 ## FACEIT e Awpy (opcionais)
 
 - FACEIT Data API v4: configure `FACEIT_API_KEY` **somente no servidor**
