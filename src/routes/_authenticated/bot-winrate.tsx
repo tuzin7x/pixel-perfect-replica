@@ -331,9 +331,11 @@ function BotWinratePage(){
               Stakes virtuais são limitadas a 2u. Sem odds capturadas, 0u.</p>
           </div>
           {(current?.staked??0)===0&&<div className="rounded-lg border border-warning/25 bg-warning/5 p-3 text-xs leading-5 text-muted-foreground">
-            <p className="font-semibold text-warning">Odds ainda não integradas</p>
-            Não há fonte de cotações licenciadas ligada à carteira virtual.
-            Palpites podem acertar ou errar, mas não geram P&L fictício.
+            <p className="font-semibold text-warning">Mercados Polymarket em observação</p>
+            As odds de CS2 já estão disponíveis para consulta na aba Odds CS2.
+            O livro-caixa só registra stakes maiores que 0u depois de
+            confirmação dos direitos de uso dos preços, validação do modelo
+            e captura de uma cotação anterior ao jogo. Não criamos lucro fictício.
           </div>}
         </Card>
       </section>
