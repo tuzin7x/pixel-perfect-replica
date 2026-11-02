@@ -5,12 +5,13 @@ import type { NormalizedMatch, NormalizedTeam } from "./types";
 const SOURCE = "pandascore";
 
 /** Keep all PandaScore access on the server. Never expose tokens in URL or logs. */
-async function fetchMatches(status: "upcoming" | "running", token: string, timestamp: string) {
+async function fetchMatches(status: "upcoming" | "running" | "past", token: string, timestamp: string) {
   const output: NormalizedMatch[] = [];
-  for (let page = 1; page <= 2; page++) {
+  for (let page = 1; page <= (status === "past" ? 1 : 2); page++) {
     const url = new URL("https://api.pandascore.co/csgo/matches/" + status);
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", "100");
+    url.searchParams.set("per_page", status === "past" ? "50" : "100");
+    if (status === "past") url.searchParams.set("sort", "-begin_at");
     let response: Response;
     try {
       response = await fetch(url.toString(), {
@@ -85,7 +86,7 @@ async function persistTournament(db: any, match: NormalizedMatch) {
 }
 
 /** Updates real fixtures in PostgreSQL, idempotent by provider IDs. */
-export async function syncPandascoreSchedule() {
+export async function syncPandascoreSchedule(mode: "full" | "live" = "full") {
   const token = process.env.PANDASCORE_API_KEY;
   if (!token) throw new Error("Configure PANDASCORE_API_KEY em Settings > Secrets.");
   if (process.env.PANDASCORE_BETTING_LICENSE_APPROVED !== "true") {
@@ -94,12 +95,14 @@ export async function syncPandascoreSchedule() {
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const fetchedAt = new Date().toISOString();
-  const [upcoming, running] = await Promise.all([
-    fetchMatches("upcoming", token, fetchedAt),
+  const [upcoming, running, past] = await Promise.all([
+    mode === "full" ? fetchMatches("upcoming", token, fetchedAt) : Promise.resolve([]),
     fetchMatches("running", token, fetchedAt),
+    // Recent results let matches move from live to finished automatically.
+    fetchMatches("past", token, fetchedAt),
   ]);
   const deduped = new Map<string, NormalizedMatch>();
-  for (const match of [...upcoming, ...running]) deduped.set(match.externalId, match);
+  for (const match of [...upcoming, ...past, ...running]) deduped.set(match.externalId, match);
   // Consultas e gravações em lotes: evita centenas de operações individuais.
   const fixtures = [...deduped.values()];
   if (fixtures.length === 0) return { fetched: 0, imported: 0 };
