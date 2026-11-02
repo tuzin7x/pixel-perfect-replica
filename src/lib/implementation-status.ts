@@ -14,6 +14,7 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area: "Arquitetura de provedores", stage: 1, state: "done", note: "Contrato comum, registro, normalização e IDs entre fontes." },
   { area: "Cálculo de séries BO1/BO3/BO5 e métricas (Brier, Log Loss)", stage: 1, state: "done", note: "Funções testadas; aguardam dados reais para serem usadas." },
   { area: "Fonte primária de dados (PandaScore ou GRID)", stage: 2, state: "done", note: "PandaScore conectada ao banco para partidas e resultados básicos; estatísticas premium e licença de uso exigem atenção específica." },
+  { area: "CitoAPI (teste privado)", stage: 2, state: "pending_integration", note: "Adapter server-only e área admin de consulta manual para live/state/scoreboard/jogadores/vetos implementados; CITO_API_KEY e validação real ainda pendentes. Não publicado comercialmente." },
   { area: "Firecrawl", stage: 2, state: "pending_integration", note: "Busca web manual implementada; exige FIRECRAWL_API_KEY. Importação de partidas ainda não existe." },
   { area: "HLTV.org", stage: 2, state: "pending_integration", note: "Bloqueado até haver autorização ou licença." },
   { area: "Importação de partidas, equipes e resultados", stage: 2, state: "done", note: "Sincronização de jogos agendados e recentes implementada; calendário no banco. Agendamento externo exige configuração." },
