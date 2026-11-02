@@ -30,19 +30,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Generate safe release notes from merged PRs and direct commits
+      - name: Refresh and safely publish notes (handles concurrent pushes)
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/generate-updates.mjs
-      - name: Save new release notes into the app
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/updates-feed.json
-          if git diff --cached --quiet; then
-            echo "Release notes already up to date."
-            exit 0
-          fi
-          git commit -m "chore(updates): refresh public release feed [skip ci]"
-          git push origin HEAD:main
+          # Rebuild from the newest main on each retry, never force push.
+          # A fast-moving branch previously caused non-fast-forward failures.
+          for attempt in 1 2 3 4 5 6; do
+            git fetch origin main
+            git reset --hard origin/main
+            node scripts/generate-updates.mjs
+            git add public/updates-feed.json
+            if git diff --cached --quiet; then
+              echo "Release notes already up to date."
+              exit 0
+            fi
+            git commit -m "chore(updates): refresh public release feed [skip ci]"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "Main moved during release generation (attempt $attempt). Retrying."
+            sleep $((attempt * 2))
+          done
+          echo "::error::Release notes could not be pushed after six safe attempts."
+          exit 1
