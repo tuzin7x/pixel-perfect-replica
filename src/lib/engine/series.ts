@@ -77,9 +77,11 @@ export function projectSeries(format: SeriesFormat, mapProbs: number[]): SeriesP
     }
   }
 
-  const list = [...outcomes.values()].sort((x, y) =>
-    x.winner !== y.winner ? (x.winner === "A" ? -1 : 1) : x.winner === "A" ? y.winsA - y.winsB - (x.winsA - x.winsB) : x.winsB - x.winsA - (y.winsB - y.winsA),
-  );
+  // Ordem: vitórias de A (2-0, 2-1...), depois vitórias de B (0-2, 1-2...).
+  const list = [...outcomes.values()].sort((x, y) => {
+    if (x.winner !== y.winner) return x.winner === "A" ? -1 : 1;
+    return x.winner === "A" ? x.winsB - y.winsB : x.winsA - y.winsA;
+  });
   const probA = list.filter((o) => o.winner === "A").reduce((s, o) => s + o.probability, 0);
   return { format, probA, probB: 1 - probA, outcomes: list };
 }
