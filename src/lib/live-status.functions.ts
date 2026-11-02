@@ -1,0 +1,80 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+/**
+ * A consulta de status só é acionada na interface por um administrador.
+ * Restrição no banco reduz chamadas desnecessárias entre abas/reloads.
+ * Não substitui um scheduler em produção; funciona também no Preview.
+ */
+export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: isAdmin, error: roleError } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId, _role: "admin",
+    });
+    if (roleError || !isAdmin) throw new Error("Atualização ao vivo restrita à administração.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const since = new Date(Date.now() - 2 * 60_000).toISOString();
+    const { data: last, error: checkError } = await supabaseAdmin.from("data_sync_logs")
+      .select("id,status,started_at")
+      .eq("source_id", "pandascore")
+      .eq("job_type", "browser_live")
+      .gte("started_at", since)
+      .order("started_at", { ascending: false })
+      .limit(1);
+    if (checkError) throw new Error("Não foi possível verificar a última atualização.");
+    if (last?.length) {
+      return { status: "cached" as const, updated: 0, checked: 0, running: null };
+    }
+
+    // Avoid issuing a second request during a scheduled/manual full sync.
+    const activeSince = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { data: active, error: activeError } = await supabaseAdmin.from("data_sync_logs")
+      .select("id")
+      .eq("source_id", "pandascore")
+      .eq("status", "running")
+      .gte("started_at", activeSince)
+      .limit(1);
+    if (activeError) throw new Error("Não foi possível conferir a sincronização.");
+    if (active?.length) {
+      return { status: "busy" as const, updated: 0, checked: 0, running: null };
+    }
+
+    const startedAt = new Date().toISOString();
+    const { data: log, error: logError } = await supabaseAdmin.from("data_sync_logs")
+      .insert({
+        source_id: "pandascore",
+        status: "running",
+        job_type: "browser_live",
+        started_at: startedAt,
+        triggered_by: context.userId,
+      }).select("id").single();
+    if (logError || !log) throw new Error("Falha ao registrar atualização ao vivo.");
+
+    try {
+      const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
+      const result = await refreshPandascoreLiveMatches();
+      await Promise.all([
+        supabaseAdmin.from("data_sync_logs").update({
+          status: "success",
+          finished_at: new Date().toISOString(),
+          items_fetched: result.checked,
+          items_upserted: result.updated,
+          error_message: "Verificação de partidas em andamento e encerradas.",
+        }).eq("id", log.id),
+        supabaseAdmin.from("data_sources").update({
+          last_sync_at: new Date().toISOString(),
+          last_error: null,
+          status: "connected",
+        }).eq("id", "pandascore"),
+      ]);
+      return { status: "success" as const, ...result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 200) : "Falha ao consultar status.";
+      await supabaseAdmin.from("data_sync_logs").update({
+        status: "error", finished_at: new Date().toISOString(), error_message: message,
+      }).eq("id", log.id);
+      throw new Error(message);
+    }
+  });
