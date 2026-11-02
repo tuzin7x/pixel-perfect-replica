@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.136",
-  "generatedAt": "2026-11-02T20:10:01.891Z",
+  "version": "v0.16.137",
+  "generatedAt": "2026-11-02T20:10:48.935Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-310d24f9f27c",
+      "publishedAt": "2026-11-02T20:10:37Z",
+      "kind": "fix",
+      "title": "include real team IDs in typed catalog fixtures",
+      "summary": "test(research): include real team IDs in typed catalog fixtures",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.137"
+    },
     {
       "id": "commit-58e567164c09",
       "publishedAt": "2026-11-02T20:09:44Z",
