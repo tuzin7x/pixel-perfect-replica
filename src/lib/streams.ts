@@ -8,7 +8,7 @@ export type SupportedStream = {
   embedUrl: string | null;
 };
 
-export function parseOfficialStream(input: string, parentHostname?: string): SupportedStream | null {
+export function parseOfficialStream(input: string, parentHostnames?: string | string[]): SupportedStream | null {
   const value = input.trim();
   if (!value || value.length > 2048) return null;
   let url: URL;
@@ -39,17 +39,23 @@ export function parseOfficialStream(input: string, parentHostname?: string): Sup
     if (!safeChannel(first)) return null;
     const videoId = first === "videos" ? parts[1] || "" : null;
     if (videoId !== null && !/^\d{6,20}$/.test(videoId)) return null;
-    // The required parent must be the actual rendering hostname, not a guessed domain.
-    const parent = parentHostname && /^[a-z0-9.-]+$/i.test(parentHostname)
-      ? parentHostname.toLowerCase() : null;
+    // Twitch validates ALL ancestor frame domains, not only the app's hostname.
+    // Hostnames are supplied by the browser, never by an untrusted stream URL.
+    const parents = (Array.isArray(parentHostnames)
+      ? parentHostnames : parentHostnames ? [parentHostnames] : [])
+      .map((host) => host.toLowerCase().trim())
+      .filter((host) => /^(?=.{1,253}$)[a-z0-9.-]+$/.test(host))
+      .filter((host, index, values) => values.indexOf(host) === index);
     const watchUrl = videoId ? "https://www.twitch.tv/videos/" + videoId
       : "https://www.twitch.tv/" + first;
     const params = videoId ? "video=v" + videoId : "channel=" + encodeURIComponent(first);
     return {
       platform: "Twitch",
       watchUrl,
-      embedUrl: parent ? "https://player.twitch.tv/?" + params +
-        "&parent=" + encodeURIComponent(parent) + "&autoplay=false" : null,
+      embedUrl: parents.length
+        ? "https://player.twitch.tv/?" + params +
+          parents.map((host) => "&parent=" + encodeURIComponent(host)).join("") +
+          "&autoplay=false" : null,
     };
   }
 
