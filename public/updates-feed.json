@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.128",
-  "generatedAt": "2026-11-02T20:05:29.736Z",
+  "version": "v0.16.129",
+  "generatedAt": "2026-11-02T20:06:17.137Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-20bec10e0f48",
+      "publishedAt": "2026-11-02T20:06:05Z",
+      "kind": "feature",
+      "title": "share genuine historical CS2 evidence between catalog display and signed pick ledger",
+      "summary": "refactor(research): share genuine historical CS2 evidence between catalog display and signed pick ledger",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.129"
+    },
     {
       "id": "commit-5d06c3c0856c",
       "publishedAt": "2026-11-02T20:05:11Z",
