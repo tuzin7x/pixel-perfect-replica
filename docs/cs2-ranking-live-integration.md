@@ -32,4 +32,6 @@
 ## Limites
 - Sem conexão direta às chaves do servidor neste ChatGPT, presença e permissões não podem ser confirmadas apenas lendo o código.
 - A CitoAPI é fonte não oficial e pode ter atraso ou cobertura parcial; a data exibida evita confundir snapshot com classificação instantânea.
+- No VRS, mais de um elenco da mesma organização pode aparecer em posições diferentes. O validador aceita nomes repetidos apenas nesta categoria, nunca posições repetidas.
+- Quando o VRS da CitoAPI falha, o servidor tenta a última edição oficial datada no repositório ValveSoftware/counter-strike_regional_standings. A tela distingue explicitamente a fonte ValveSoftware da CitoAPI; os pontos oficiais nunca são apresentados como ranking dinâmico atualizado em tempo real.
 - O parser exige ao menos 10 times ordenados, posição única, pontos íntegros e data. Não aceita edições misturadas.
