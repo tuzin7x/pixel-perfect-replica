@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.80",
-  "generatedAt": "2026-11-02T18:55:39.900Z",
+  "version": "v0.16.81",
+  "generatedAt": "2026-11-02T18:55:57.668Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5b945bd48dd6",
+      "publishedAt": "2026-11-02T18:55:48Z",
+      "kind": "feature",
+      "title": "remove obsolete model gating so baseline can issue verifiable picks",
+      "summary": "refactor(bot): remove obsolete model gating so baseline can issue verifiable picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.81"
+    },
     {
       "id": "commit-d748bb8e81fe",
       "publishedAt": "2026-11-02T18:55:29Z",
