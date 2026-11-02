@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.137",
-  "generatedAt": "2026-11-02T20:10:48.935Z",
+  "version": "v0.16.138",
+  "generatedAt": "2026-11-02T20:12:56.788Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-0e8026616092",
+      "publishedAt": "2026-11-02T20:12:45Z",
+      "kind": "feature",
+      "title": "exercise signed historical catalog-signal recording and bot winrate sync",
+      "summary": "chore(audit): exercise signed historical catalog-signal recording and bot winrate sync",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.138"
+    },
     {
       "id": "commit-310d24f9f27c",
       "publishedAt": "2026-11-02T20:10:37Z",
