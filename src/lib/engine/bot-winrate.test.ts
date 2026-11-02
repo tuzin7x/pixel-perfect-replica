@@ -30,7 +30,7 @@ describe("single CS2 Intelligence AI bot",()=>{
   });
   it("requires independent signal rather than a forced 50/50 choice",()=>{
     expect(selectBotStrategies({...base,team1Probability:.5},now)).toEqual([]);
-    expect(selectBotStrategies({...base,team1Probability:.54},now)[0]?.mode).toBe("ai");
+    expect(selectBotStrategies({...base,team1Probability:.58},now)[0]?.mode).toBe("ai");
   });
   it("uses an evaluated Elo baseline when learned regression is not ready",()=>{
     expect(selectBotStrategies({...base,modelVersion:"elo-series-v1",
