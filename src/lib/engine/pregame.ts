@@ -43,6 +43,7 @@ export type FormSummary = {
 export type RankedSummary = {position:number;points:number};
 export type PregameInsight = {
   assessment?:TransparentAssessment;
+  isLiveAnalysis?:boolean;
   calendarContext?:MatchContext;
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
