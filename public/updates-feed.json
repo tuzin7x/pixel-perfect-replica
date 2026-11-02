@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.10",
-  "generatedAt": "2026-11-02T17:44:27.812Z",
+  "version": "v0.16.11",
+  "generatedAt": "2026-11-02T17:44:55.395Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-308cd96b276f",
+      "publishedAt": "2026-11-02T17:44:46Z",
+      "kind": "fix",
+      "title": "default to verified Polymarket fixtures with opt-in full schedule",
+      "summary": "feat(dashboard): default to verified Polymarket fixtures with opt-in full schedule",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.11"
+    },
     {
       "id": "commit-a1005fd8efbf",
       "publishedAt": "2026-11-02T17:44:15Z",
