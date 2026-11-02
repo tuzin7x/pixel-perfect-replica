@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/status";
 import { MatchLiveWorkspace } from "@/components/match-live-workspace";
+import { AwpyMatchReport } from "@/components/awpy-match-report";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
@@ -57,6 +58,7 @@ function MatchPage() {
         </p>
       )}
       <MatchLiveWorkspace match={match} tz={tz} showCito={Boolean(me?.id && citoEligible)} />
+      {match.status==="finished"&&<AwpyMatchReport matchId={match.id}/>}
     </AppShell>
   );
 }
