@@ -1,29 +1,16 @@
-import { timingSafeEqual } from "node:crypto";
+import { authorizedCronRequest } from "@/lib/cron-oidc.server";
 import { createFileRoute } from "@tanstack/react-router";
-
-function authorized(request: Request): boolean {
-  const secret = process.env.CS2_CRON_SECRET;
-  if (!secret || Buffer.byteLength(secret) < 32) return false;
-  const header = request.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const left = Buffer.from(token);
-  const right = Buffer.from(secret);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
 
 /**
  * Endpoint exclusivo para cron, nunca para o navegador.
  * Agendamento: GitHub Actions (veja .github/workflows/cs2-sync.yml).
- * Requer um site publicado e CS2_CRON_SECRET configurado no backend.
+ * Requer site publicado; valida token OIDC assinado pelo GitHub Actions.
  */
 export const Route = createFileRoute("/api/cron/pandascore")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!process.env.CS2_CRON_SECRET || Buffer.byteLength(process.env.CS2_CRON_SECRET) < 32) {
-          return Response.json({ error: "Agendamento não configurado." }, { status: 503 });
-        }
-        if (!authorized(request)) {
+        if (!(await authorizedCronRequest(request))) {
           return Response.json({ error: "Não autorizado." }, { status: 401 });
         }
 
