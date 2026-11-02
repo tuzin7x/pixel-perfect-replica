@@ -19,6 +19,7 @@ import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { TrainingReadinessPanel } from "@/components/training-readiness-panel";
+import { FaceitAwpyAdminPanel } from "@/components/faceit-awpy-admin-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -135,6 +136,7 @@ function Admin() {
       </div>
 
       <TrainingReadinessPanel />
+      <FaceitAwpyAdminPanel />
 
       <section className="mb-10">
         <SectionTitle eyebrow="Provedores" title="Integrações" />
@@ -170,7 +172,7 @@ function Admin() {
                     <p>Última sincronização: {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}</p>
                     {s.last_error && <p className="mt-1 text-destructive">{s.last_error}</p>}
                   </div>
-                  <Button size="sm" variant="outline" disabled={syncMut.isPending || s.id==="firecrawl" || s.id==="hltv"} onClick={() => syncMut.mutate(s.id)}>
+                  <Button size="sm" variant="outline" disabled={syncMut.isPending || s.id==="firecrawl" || s.id==="hltv" || s.id==="faceit"} onClick={() => syncMut.mutate(s.id)}>
                     <RefreshCw className={syncMut.isPending && syncMut.variables === s.id ? "animate-spin" : ""} /> Atualizar
                   </Button>
                 </div>
