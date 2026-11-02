@@ -8,3 +8,11 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Project rules
+- UI copy is Brazilian Portuguese; dates are stored in UTC and shown in the user's profile timezone (`src/lib/format.ts`). Why: product requirement.
+- Prediction math lives in `src/lib/engine/` as pure, tested functions, separate from UI; generative AI may only explain results, never produce probabilities. Why: probabilities must be verifiable.
+- Odds never feed the model; manual odds live only in `odds_comparisons` and `predictions` rows are immutable (DB trigger) except outcome columns. Why: odds independence and no retroactive edits.
+- Data providers implement `CS2DataProvider` (`src/lib/providers/`) and run server-side only; every stored entity carries `source_id`, `source_url`, `fetched_at`, and cross-provider IDs go in `external_ids`. Why: provenance and no duplicates.
+- Never seed or simulate competitive data; when a source is missing, show an explicit empty/pending state. `src/lib/implementation-status.ts` is the single list of done / pending / not-built features. Why: honesty requirement.
+- Competitive tables: signed-in users read, admins (`has_role`) and service role write. The first account created becomes admin via the signup trigger. Why: sync jobs and admin panel own writes.
