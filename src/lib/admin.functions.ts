@@ -41,9 +41,22 @@ export const runManualSync = createServerFn({ method: "POST" })
     const provider = PROVIDERS[data.sourceId];
     const startedAt = new Date().toISOString();
 
-    const status = "error" as "success" | "error";
+    let status: "success" | "error" = "error";
     let message: string;
-    if (data.sourceId === "hltv") {
+    let fetched = 0;
+    let imported = 0;
+    if (data.sourceId === "pandascore") {
+      try {
+        const { syncPandascoreSchedule } = await import("@/lib/providers/pandascore.server");
+        const result = await syncPandascoreSchedule();
+        fetched = result.fetched;
+        imported = result.imported;
+        status = "success";
+        message = "PandaScore: " + imported + " partidas reais importadas/atualizadas.";
+      } catch (err) {
+        message = err instanceof Error ? err.message : "Erro inesperado na PandaScore.";
+      }
+    } else if (data.sourceId === "hltv") {
       message = "Coleta bloqueada: a HLTV.org só pode ser acessada com autorização ou licença.";
     } else if (!provider?.implemented) {
       message = "Integração ainda não implementada para esta fonte (Etapa 2). Nenhum dado foi coletado.";
@@ -55,6 +68,8 @@ export const runManualSync = createServerFn({ method: "POST" })
       source_id: data.sourceId,
       job_type: "manual",
       status,
+      items_fetched: fetched,
+      items_upserted: imported,
       started_at: startedAt,
       finished_at: new Date().toISOString(),
       error_message: message,
@@ -63,7 +78,12 @@ export const runManualSync = createServerFn({ method: "POST" })
     if (error) throw new Error(`Falha ao registrar sincronização: ${error.message}`);
     await supabaseAdmin
       .from("data_sources")
-      .update({ last_error: message })
+      .update(status === "success" ? {
+        status: "connected",
+        enabled: true,
+        last_sync_at: new Date().toISOString(),
+        last_error: null,
+      } : { last_error: message })
       .eq("id", data.sourceId);
     return { status, message };
   });
