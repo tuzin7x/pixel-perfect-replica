@@ -626,7 +626,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             </TabsContent>
 
             <TabsContent value="model" className="space-y-4 pt-3">
-              <SectionCard title="Modelo Elo série v1" icon={<Activity className="size-4" />}>
+              <SectionCard title="Projeção quantitativa pré-jogo" icon={<Activity className="size-4" />}>
                 {savedPreMatch ? <div className="space-y-3">
                   <p className="text-xs font-semibold text-primary">Previsão pré-jogo registrada</p>
                   <div className="grid grid-cols-2 gap-2">
