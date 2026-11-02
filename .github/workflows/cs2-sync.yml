@@ -8,7 +8,7 @@ on:
   schedule:
     - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
     - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
-    - cron: "32 3 * * *"       # Rotate one historical results page daily for model training
+    - cron: "32 1,5,9,13,17,21 * * *" # One distinct past-results page per run, six daily, without revisiting old pages
   workflow_dispatch:
     inputs:
       mode:
@@ -19,6 +19,7 @@ on:
         options:
           - full
           - live
+          - history_daily
 
 permissions:
   contents: read
@@ -46,14 +47,14 @@ jobs:
             exit 1
           fi
 
-          if [[ "${SCHEDULE}" == "32 3 * * *" ]]; then
+          if [[ "${SCHEDULE}" == "32 1,5,9,13,17,21 * * *" ]]; then
             MODE="history_daily"
           elif [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then
             MODE="live"
           elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
             MODE="full"
           elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            MODE="full" # Verify end-to-end agenda, model and championship pipeline after workflow changes
+            MODE="history_daily" # Prime historical dataset after an update to this workflow
           else
             MODE="${REQUESTED_MODE:-full}"
           fi
