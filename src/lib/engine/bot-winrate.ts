@@ -66,7 +66,7 @@ export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[
   // Single evidence-led decision. Market prices and ranking may be used
   // only AFTER this point for odds/value diagnostics, never to choose a side.
   // A near-even model is not automatically a high-conviction signal.
-  if(Math.max(p,1-p)<.52)return [];
+  if(Math.max(p,1-p)<.58)return [];
   const pick1=p>.5;
   const teamId=pick1?input.team1Id:input.team2Id;
   const teamName=pick1?input.team1Name:input.team2Name;
