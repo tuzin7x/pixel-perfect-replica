@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.93",
-  "generatedAt": "2026-11-02T19:11:32.102Z",
+  "version": "v0.16.94",
+  "generatedAt": "2026-11-02T19:11:47.439Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-17ecd056ae92",
+      "publishedAt": "2026-11-02T19:11:37Z",
+      "kind": "feature",
+      "title": "compute historical baseline for live matches only from pre-kickoff embargoed results",
+      "summary": "feat(cs2 live): compute historical baseline for live matches only from pre-kickoff embargoed results",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.94"
+    },
     {
       "id": "commit-33cf37a0399d",
       "publishedAt": "2026-11-02T19:11:22Z",
