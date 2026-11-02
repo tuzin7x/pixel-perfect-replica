@@ -29,6 +29,6 @@ jobs:
       - name: TypeScript
         run: bunx tsc --noEmit
       - name: Tests
-        run: bun test
+        run: bun run test
       - name: Build
         run: bun run build
