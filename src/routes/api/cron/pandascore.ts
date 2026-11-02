@@ -79,6 +79,20 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               titleStatus=await backfillPandascoreTournamentTitles(15);
             } catch { /* Stage names remain pending; never fabricate a title. */ }
           }
+          // Independently capture Gamma-only opinions before kickoff, also
+          // during live refreshes. This ledger cannot alter the official
+          // bookmaker/ROI pick history and never reconstructs old picks.
+          let catalogSignals:import("@/lib/bot-catalog-ledger.server").CatalogLedgerSync|null=null;
+          let catalogIssue:string|null=null;
+          if(mode==="live"||mode==="full"){
+            try{
+              const {refreshCatalogBotSignals}=await import("@/lib/bot-catalog-ledger.server");
+              catalogSignals=await refreshCatalogBotSignals(supabaseAdmin);
+            }catch(error){
+              catalogIssue=error instanceof Error?error.message.slice(0,180):
+                "Falha ao atualizar o histórico dos sinais dos bots.";
+            }
+          }
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
@@ -123,6 +137,11 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 botPicksAdded: modelStatus?.botPicksAdded ?? null,
                 botPicksSettled: modelStatus?.botPicksSettled ?? null,
                 botLedgerIssue: modelStatus?.botLedgerIssue ?? null,
+                catalogSignalsAdded:catalogSignals?.added??null,
+                catalogSignalsSettled:catalogSignals?.settled??null,
+                catalogSignalsAbstained:catalogSignals?.abstained??null,
+                catalogSignalsEligible:catalogSignals?.eligible??null,
+                catalogSignalsIssue:catalogIssue,
                 modelIssue,
                 titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
               },
@@ -135,7 +154,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
             }).eq("id", "pandascore"),
           ]);
           if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
-          return Response.json({ status: "success", mode, ...result, modelStatus, modelIssue, titleStatus });
+          return Response.json({ status: "success", mode, ...result, modelStatus, modelIssue, catalogSignals, catalogIssue, titleStatus });
         } catch (error) {
           // Never expose secrets or upstream payloads in HTTP errors.
           const message = error instanceof Error ? error.message.slice(0, 300) : "Erro desconhecido";
