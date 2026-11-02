@@ -66,16 +66,16 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
               :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
           </p>
         </div>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2">
           {insight.assessment.botViews.map(bot=><div key={bot.mode}
             className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
-              {bot.basis==="hypothesis"?"HIPÓTESE RECREATIVA: ":"MEU PALPITE: "}
+              {bot.side?"PALPITE: ":"SEM PALPITE FUNDAMENTADO: "}
               {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Opinião indisponível"}
             </p>
-            {bot.basis==="hypothesis"&&<p className="text-[10px] font-semibold text-warning">
-              Sem evidência competitiva · não é previsão de vitória
+            {!bot.side&&<p className="text-[10px] font-semibold text-warning">
+              A IA não escolhe um time sem dados suficientes; não inventa confiança.
             </p>}
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}
