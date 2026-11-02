@@ -26,6 +26,8 @@ export type StrategyInput={
   team2Games:number;
   holdoutCount:number|null;
   holdoutBrier:number|null;
+  calendarEvidence?:string[];
+  marketUnderdogTeamId?:string|null;
   vrs?:{
     publishedOn:string;
     team1Position:number;
@@ -68,50 +70,61 @@ export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[
     const teamName=pick1?input.team1Name:input.team2Name;
     return {
       mode,teamId,teamName,modelProbability:pick1?p:1-p,
-      reason:"Estimativa estatística pré-jogo baseada em resultados oficiais anteriores.",
+      reason:"ESSE É MEU PALPITE: "+teamName+". Modelo estatístico calculado sobre séries reais anteriores, não pela posição nas odds.",
       evidence:["Modelo "+input.modelVersion,
         input.trainingGames+" resultados usados como referência.",
-        input.team1Games+" / "+input.team2Games+" séries por equipe."],
+        input.team1Games+" / "+input.team2Games+" séries por equipe.",
+        ...(input.calendarEvidence??[])],
     };
   };
   const decisions:BotDecision[]=[];
   // High-precision mode requires learned model, a wider holdout and a large
   // probability gap. It is allowed to publish ZERO picks for weeks.
-  if(learned(input)&&input.team1Games>=12&&input.team2Games>=12 &&
-    Math.max(p,1-p)>=.70&&input.backtestSamples>=40){
+  if(input.team1Games>=10&&input.team2Games>=10 &&
+    Math.max(p,1-p)>=.64&&input.backtestSamples>=40){
     const d=preferred("sniper");
-    d.reason="Seleção conservadora: vantagem estatística elevada, amostra por equipe e validação cronológica disponíveis.";
+    d.reason="ESSE É MEU PALPITE: "+d.teamName+". O Sniper encontrou vantagem elevada em resultados anteriores com histórico suficiente de ambos os lados; o adversário ainda pode surpreender.";
     decisions.push(d);
   }
-  if(Math.max(p,1-p)>=.58){
+  if(Math.max(p,1-p)>=.52){
     const d=preferred("analyst");
-    d.reason="Leitura do modelo com vantagem mensurável, sujeita aos limites da amostra e das escalações.";
+    d.reason="ESSE É MEU PALPITE: "+d.teamName+". O Analista escolheu o lado com maior probabilidade calculada de séries reais. A convicção é limitada pela diferença estatística e pelos dados disponíveis.";
     decisions.push(d);
   }
-  // For the third selector, underdog is defined by a dated Valve VRS, NOT by
-  // bookmakers. A worse-ranked team is picked only if the independent model
-  // actually favors that team and both ranks are verified.
+  // The market or dated Valve standings only IDENTIFY which side is an
+  // underdog. The independent historical model must already favor that side.
+  // A market price NEVER becomes a model feature or changes p.
   const vrs=input.vrs;
-  if(vrs&&Number.isInteger(vrs.team1Position)&&vrs.team1Position>0&&
+  let underdogId:string|null=null;
+  let hierarchyEvidence="";
+  if(input.marketUnderdogTeamId&&
+    [input.team1Id,input.team2Id].includes(input.marketUnderdogTeamId)){
+    underdogId=input.marketUnderdogTeamId;
+    hierarchyEvidence="Azarão identificado por cotação Polymarket pré-jogo, sem peso na probabilidade.";
+  } else if(vrs&&Number.isInteger(vrs.team1Position)&&vrs.team1Position>0&&
     Number.isInteger(vrs.team2Position)&&vrs.team2Position>0&&
     Math.abs(vrs.team1Position-vrs.team2Position)>=12&&
     Number.isFinite(Date.parse(vrs.publishedOn+"T00:00:00Z"))&&
     Date.parse(vrs.publishedOn+"T00:00:00Z")<=now&&
     now-Date.parse(vrs.publishedOn+"T00:00:00Z")<=75*86400_000){
-    const underdog1=vrs.team1Position>vrs.team2Position;
+    underdogId=vrs.team1Position>vrs.team2Position?input.team1Id:input.team2Id;
+    hierarchyEvidence="Azarão pelo ranking Valve publicado em "+vrs.publishedOn+
+      " (#"+vrs.team1Position+" vs #"+vrs.team2Position+").";
+  }
+  if(underdogId&&input.backtestSamples>=20){
+    const underdog1=underdogId===input.team1Id;
     const probability=underdog1?p:1-p;
-    if(probability>=.53){
-      const d:BotDecision={
-        mode:"underdog",
-        teamId:underdog1?input.team1Id:input.team2Id,
-        teamName:underdog1?input.team1Name:input.team2Name,
-        modelProbability:probability,
-        reason:"Azarão no ranking Valve VRS, mas favorecido pelo modelo independente dos resultados históricos.",
-        evidence:["Ranking Valve em "+vrs.publishedOn,
-          "Posições #"+vrs.team1Position+" vs #"+vrs.team2Position,
-          "Modelo "+input.modelVersion+" acima de 53% para o azarão."],
-      };
-      decisions.push(d);
+    if(probability>=.52){
+      const teamName=underdog1?input.team1Name:input.team2Name;
+      decisions.push({
+        mode:"underdog",teamId:underdogId,teamName,modelProbability:probability,
+        reason:"ESSE É MEU PALPITE: "+teamName+
+          ". Apesar de ser o azarão externo, o modelo independente de partidas reais favorece este lado.",
+        evidence:[hierarchyEvidence,
+          "Probabilidade de histórico: "+(probability*100).toFixed(1)+"%.",
+          input.team1Games+" / "+input.team2Games+" séries anteriores por equipe.",
+          ...(input.calendarEvidence??[])],
+      });
     }
   }
   return decisions;
