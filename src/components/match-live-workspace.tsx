@@ -337,10 +337,20 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Dossiê investigativo · fontes verificáveis</p>
-        <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
-          disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
-          {isFavorite ? "★ Nos favoritos" : "☆ Adicionar aos favoritos"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {[match.team1, match.team2].map((team) =>
+            team ? <Button key={team.id} type="button" size="sm"
+              variant={favorites.settings.favoriteTeamIds.includes(team.id) ? "secondary" : "outline"}
+              disabled={favorites.isPending} onClick={() => favorites.toggleTeam(team.id)}>
+              {favorites.settings.favoriteTeamIds.includes(team.id) ? "★ " : "☆ "}
+              {team.short_name ?? team.name}
+            </Button> : null
+          )}
+          <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
+            disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
+            {isFavorite ? "★ Partida favorita" : "☆ Favoritar partida"}
+          </Button>
+        </div>
       </div>
       <Card className="overflow-hidden border-primary/15">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3 text-xs">
