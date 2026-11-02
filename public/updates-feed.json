@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.72",
-  "generatedAt": "2026-11-02T18:44:10.430Z",
+  "version": "v0.16.73",
+  "generatedAt": "2026-11-02T18:52:57.655Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-41f6c4e5948c",
+      "publishedAt": "2026-11-02T18:52:49Z",
+      "kind": "fix",
+      "title": "derive factual fixture congestion, turnaround and repeat H2H context",
+      "summary": "feat(cs2): derive factual fixture congestion, turnaround and repeat H2H context",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.73"
+    },
     {
       "id": "commit-bffb345b69fb",
       "publishedAt": "2026-11-02T18:43:59Z",
