@@ -66,6 +66,16 @@ export function marketOpinion(
         ?"ESSE É MEU PALPITE de zebra pelo modelo histórico, contra o mercado; exige cautela."
         :"Nenhuma zebra comprovada por resultados reais."},
   ];
+  // Keep the three independent historical/editorial opinions visible.
+  // Market comparison may change in-play but never rewrite a model choice.
+  if(assessment?.botViews?.length){
+    for(const bot of bots){
+      const independent=assessment.botViews.find(view=>view.mode===bot.mode);
+      if(!independent)continue;
+      bot.pick=independent.side;
+      bot.reason=independent.evidence.join(" ");
+    }
+  }
   const marketNote=status==="live"?"Preço do mercado DURANTE a série, não previsão estatística baseada no placar. "
     :"Preço atual do mercado pré-jogo. ";
   const headline=relationship==="conflict"?"Modelo e mercado discordam":
