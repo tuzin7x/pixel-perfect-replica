@@ -44,6 +44,8 @@ describe("CS2 pregame: archived and just-finished results",()=>{
     const newer=[
       ...Array.from({length:10},(_,i)=>row("win"+i,
         new Date(now-(10+i)*60_000).toISOString(),"alpha",true)),
+      ...Array.from({length:10},(_,i)=>row("loss"+i,
+        new Date(now-(10+i)*60_000).toISOString(),"beta",false)),
       ...older,
     ];
     const second=buildPregameInsight({match:fixture,history:verifiedPregameResults(newer,now),now});
