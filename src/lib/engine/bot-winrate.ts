@@ -53,9 +53,6 @@ const modelValid=(x:StrategyInput)=>Number.isFinite(x.team1Probability)&&
   x.team1Probability>0&&x.team1Probability<1&&
   x.trainingGames>=50&&x.backtestSamples>=20&&
   x.team1Games>=5&&x.team2Games>=5;
-const learned=(x:StrategyInput)=>x.modelVersion==="logit-elo-form-v1" &&
-  x.holdoutCount!==null&&x.holdoutCount>=40&&
-  x.holdoutBrier!==null&&Number.isFinite(x.holdoutBrier)&&x.holdoutBrier<=.25;
 
 export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[]{
   const kickoff=Date.parse(input.kickoffAt);
