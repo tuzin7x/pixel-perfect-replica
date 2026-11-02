@@ -32,7 +32,7 @@ const current=(map:Map<string,FormTeam>,id:string):FormTeam=>{
   if(!team){team=fresh();map.set(id,team)}
   return team;
 };
-const form=(t:FormTeam)=>t.recent.length?t.recent.reduce((a,b)=>a+b,0)/t.recent.length:.5;
+const form=(t:FormTeam)=>t.recent.length?t.recent.reduce<number>((a,b)=>a+b,0)/t.recent.length:.5;
 const features=(a:FormTeam,b:FormTeam):Features=>[
   1,(a.rating-b.rating)/400,form(a)-form(b),
 ];
