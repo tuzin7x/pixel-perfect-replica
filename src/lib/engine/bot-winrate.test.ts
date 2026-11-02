@@ -16,45 +16,31 @@ const base:StrategyInput={
 const quote={decimalOdds:1.7,source:"Licensed Provider",
   capturedAt:"2026-11-02T11:58:00Z",licensed:true};
 
-describe("three independent selectors",()=>{
-  it("allows Sniper, Analyst and ranked underdog to pick the same team without changing its probability",()=>{
+describe("single CS2 Intelligence AI bot",()=>{
+  it("registers one prediction only, never three filters",()=>{
     const picks=selectBotStrategies(base,now);
-    expect(picks.map(x=>x.mode)).toEqual(["sniper","analyst","underdog"]);
-    expect(new Set(picks.map(x=>x.teamId))).toEqual(new Set(["team-a"]));
-    expect(picks.every(x=>x.modelProbability===.78)).toBe(true);
+    expect(picks.map(x=>x.mode)).toEqual(["ai"]);
+    expect(picks[0]?.teamId).toBe("team-a");
+    expect(picks[0]?.modelProbability).toBeCloseTo(.78);
   });
-  it("refuses pregame recommendations after kickoff or with weak samples",()=>{
+  it("does not fabricate a prediction after kickoff or with insufficient history",()=>{
     expect(selectBotStrategies(base,Date.parse(base.kickoffAt))).toEqual([]);
     expect(selectBotStrategies({...base,trainingGames:25},now)).toEqual([]);
     expect(selectBotStrategies({...base,team1Games:2},now)).toEqual([]);
   });
-  it("Sniper can use a validated Elo baseline with historical series evidence",()=>{
-    const picks=selectBotStrategies({...base,modelVersion:"elo-series-v1",holdoutCount:null,holdoutBrier:null},now);
-    expect(picks.map(x=>x.mode)).toEqual(["sniper","analyst","underdog"]);
-    expect(picks.every(x=>x.reason.startsWith("ESSE É MEU PALPITE"))).toBe(true);
+  it("requires independent signal rather than a forced 50/50 choice",()=>{
+    expect(selectBotStrategies({...base,team1Probability:.5},now)).toEqual([]);
+    expect(selectBotStrategies({...base,team1Probability:.54},now)[0]?.mode).toBe("ai");
   });
-  it("Analyst publishes a modest evidence-led lean, never a fabricated 50/50 winner",()=>{
-    const a=selectBotStrategies({...base,team1Probability:.54,vrs:null},now);
-    expect(a.map(x=>x.mode)).toEqual(["analyst"]);
-    expect(a[0]?.modelProbability).toBeCloseTo(.54);
-    const balanced=selectBotStrategies({...base,team1Probability:.5},now);
-    expect(balanced).toEqual([]);
+  it("uses an evaluated Elo baseline when learned regression is not ready",()=>{
+    expect(selectBotStrategies({...base,modelVersion:"elo-series-v1",
+      holdoutCount:null,holdoutBrier:null},now).map(p=>p.mode)).toEqual(["ai"]);
   });
-  it("Polymarket can identify an underdog, but cannot override independent historical probability",()=>{
-    const market=selectBotStrategies({...base,vrs:null,marketUnderdogTeamId:"team-a"},now);
-    expect(market.some(p=>p.mode==="underdog")).toBe(true);
-    const opposite=selectBotStrategies({...base,vrs:null,marketUnderdogTeamId:"team-b"},now);
-    expect(opposite.some(p=>p.mode==="underdog")).toBe(false);
-  });
-  it("a Valve favorite is never mislabelled as an underdog",()=>{
-    const picks=selectBotStrategies({...base,
-      vrs:{publishedOn:"2026-10-20",team1Position:4,team2Position:30}},now);
-    expect(picks.map(x=>x.mode)).not.toContain("underdog");
-  });
-  it("doesn't classify a stale or absent Valve VRS as a zebra",()=>{
-    expect(selectBotStrategies({...base,vrs:null},now).some(x=>x.mode==="underdog")).toBe(false);
-    expect(selectBotStrategies({...base,vrs:{publishedOn:"2026-01-01",
-      team1Position:30,team2Position:4}},now).some(x=>x.mode==="underdog")).toBe(false);
+  it("never changes picks based on odds, underdog or ranking",()=>{
+    const a=selectBotStrategies({...base,marketUnderdogTeamId:"team-b"},now);
+    const b=selectBotStrategies({...base,marketUnderdogTeamId:"team-a",
+      vrs:{publishedOn:"2026-11-01",team1Position:1,team2Position:200}},now);
+    expect(a.map(p=>p.teamId)).toEqual(b.map(p=>p.teamId));
   });
 });
 describe("strict paper trading, never invented market odds",()=>{
