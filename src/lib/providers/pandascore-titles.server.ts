@@ -94,7 +94,13 @@ export async function backfillPandascoreTournamentTitles(maxIds=40) {
   for(const t of selected) {
     const id=parseId(t.slug)!;
     const payload=byId.get(id);
-    if(!payload) continue; // Doesn't count against cache if the provider omitted it.
+    if(!payload) {
+      // Provider did not return this ID. Rotate it to the back of the queue
+      // so another tournament gets an opportunity in the next pass.
+      await supabaseAdmin.from("tournaments").update({fetched_at:now})
+        .eq("id",t.id).eq("name",t.name);
+      continue;
+    }
     const identity=pandaTournamentIdentity(payload);
     checked++;
     if(identity.title && !looksLikeCompetitionStage(identity.title)) {
