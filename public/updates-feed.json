@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.105",
-  "generatedAt": "2026-11-02T19:23:32.645Z",
+  "version": "v0.16.106",
+  "generatedAt": "2026-11-02T19:24:02.261Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-e8755ac18535",
+      "publishedAt": "2026-11-02T19:23:50Z",
+      "kind": "feature",
+      "title": "display genuine CS2 Polymarket events omitted by strict PandaScore matching",
+      "summary": "feat(ui): display genuine CS2 Polymarket events omitted by strict PandaScore matching",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.106"
+    },
     {
       "id": "commit-bac545588355",
       "publishedAt": "2026-11-02T19:23:05Z",
