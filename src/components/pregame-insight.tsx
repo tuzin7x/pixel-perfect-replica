@@ -67,7 +67,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
           </p>
         </div>
         <div className="grid gap-2">
-          {insight.assessment.botViews.map(bot=><div key={bot.mode}
+          {insight.assessment.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
             className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
