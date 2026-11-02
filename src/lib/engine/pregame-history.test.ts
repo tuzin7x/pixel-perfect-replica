@@ -54,6 +54,21 @@ describe("CS2 pregame: archived and just-finished results",()=>{
     expect(second.pickTeamName).toBe("Alpha");
     expect(second.probability1).toBeNull();
   });
+  it("does not force a pick from only very old 2026 form",()=>{
+    const january=[
+      ...Array.from({length:6},(_,i)=>row("ja"+i,
+        new Date(Date.parse("2026-01-12T11:00:00Z")+i*86400_000).toISOString(),
+        "alpha",true)),
+      ...Array.from({length:6},(_,i)=>row("jb"+i,
+        new Date(Date.parse("2026-01-12T11:00:00Z")+i*86400_000).toISOString(),
+        "beta",false)),
+    ];
+    const dossier=buildPregameInsight({match:fixture,history:verifiedPregameResults(january,now),now});
+    expect(dossier.type).toBe("insufficient");
+    expect(dossier.pickTeamName).toBeNull();
+    expect(dossier.form1.played).toBe(6);
+    expect(dossier.evidence.join(" ")).toContain("histórico antigo");
+  });
   it("does not learn from canceled games, fabricated ties or incomplete outcomes",()=>{
     const cases:HistoricResult[]=[
       {...row("cancel","2026-10-05T12:00:00Z","alpha",true),status:"cancelled"},
