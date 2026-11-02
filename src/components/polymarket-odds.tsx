@@ -1,9 +1,7 @@
-import {useQuery} from "@tanstack/react-query";
-import {useServerFn} from "@tanstack/react-start";
 import {Activity,Clock3,ExternalLink,Radio,ShieldAlert} from "lucide-react";
 import {Badge} from "@/components/ui/badge";
 import {Card} from "@/components/ui/card";
-import {getPolymarketCs2Odds} from "@/lib/polymarket.functions";
+import {usePolymarketLiveQuotes,type OddsStreamStatus} from "@/lib/polymarket/use-live-odds";
 import type {MarketSide,QuoteResult} from "@/lib/polymarket/market-data";
 
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{
@@ -25,8 +23,8 @@ function OddsSide({label,side}:{label:string;side:MarketSide|null}){
   </div>;
 }
 /** An informational quote, not a trading button or a sportsbook price. */
-export function PolymarketQuoteCard({quote,team1,team2,compact=false}:{
-  quote:QuoteResult;team1:string;team2:string;compact?:boolean;
+export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream}:{
+  quote:QuoteResult;team1:string;team2:string;compact?:boolean;stream?:OddsStreamStatus;
 }){
   const stale=Date.now()-Date.parse(quote.capturedAt)>120_000;
   return <Card className="overflow-hidden border-primary/15 bg-primary/5">
@@ -34,6 +32,15 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false}:{
       <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
         <Activity className="size-3.5 text-primary"/> Odds Polymarket · Série
       </span>
+      {stream&&<span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+        <span className={stream==="connected"?
+          "size-1.5 rounded-full bg-success":
+          "size-1.5 rounded-full bg-warning"}/>
+        {stream==="connected"?"WebSocket conectado":
+          stream==="fallback"?"Reconectando • REST de reserva":
+          stream==="reconnecting"?"Reconectando…":
+          stream==="connecting"?"Conectando ao mercado…":"Sem stream"}
+      </span>}
       <Badge variant={!stale&&quote.tradeable?"success":"warning"}>
         {!stale&&quote.tradeable?<Radio className="mr-1 size-3"/>:
           <ShieldAlert className="mr-1 size-3"/>}
@@ -68,16 +75,9 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false}:{
 export function PolymarketMatchOdds({matchId,team1,team2}:{
   matchId:string;team1:string;team2:string;
 }){
-  const load=useServerFn(getPolymarketCs2Odds);
-  const query=useQuery({
-    queryKey:["polymarket_cs2",matchId],
-    queryFn:()=>load({data:{matchIds:[matchId]}}),
-    staleTime:30_000,refetchInterval:60_000,
-    refetchIntervalInBackground:false,
-    refetchOnWindowFocus:true,retry:0,
-  });
+  const {query,stream}=usePolymarketLiveQuotes();
   const q=query.data?.quotes[matchId];
-  if(q)return <PolymarketQuoteCard quote={q} team1={team1} team2={team2}/>;
+  if(q)return <PolymarketQuoteCard quote={q} team1={team1} team2={team2} stream={stream}/>;
   return <Card className="border-border/70 p-3">
     <div className="flex items-center gap-2 text-xs font-semibold">
       <Activity className="size-4 text-primary"/> Odds Polymarket
@@ -88,7 +88,7 @@ export function PolymarketMatchOdds({matchId,team1,team2}:{
         "Sem mercado de vencedor da série confirmado para esta partida."}
     </p>
     <p className="mt-1 text-[10px] text-muted-foreground">
-      Atualização sob demanda a cada 60 segundos. Mercados suspensos não oferecem cotação utilizável.
+      WebSocket público em tempo real, com reconexão automática e REST como reserva.
     </p>
   </Card>;
 }
