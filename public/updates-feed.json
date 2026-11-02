@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.26",
-  "generatedAt": "2026-11-02T17:56:08.764Z",
+  "version": "v0.16.27",
+  "generatedAt": "2026-11-02T18:06:06.986Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-f8fb3f39a496",
+      "publishedAt": "2026-11-02T18:05:56Z",
+      "kind": "feature",
+      "title": "expose auditable pregame quality gates for bots",
+      "summary": "feat(training): expose auditable pregame quality gates for bots",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.27"
+    },
     {
       "id": "commit-c9419edd3b65",
       "publishedAt": "2026-11-02T17:55:46Z",
