@@ -52,10 +52,20 @@ function Dashboard() {
   const [team, setTeam] = useState("");
   const [date, setDate] = useState("");
 
+  // The provider can assign different database IDs to the same tournament
+  // name. Group by normalized display name, not the internal record ID.
+  const tournamentNameKey = (name: string) =>
+    name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase();
   const tournaments = useMemo(() => {
-    const m = new Map<string, string>();
-    matches.forEach((x) => x.tournament && m.set(x.tournament.id, x.tournament.name));
-    return [...m.entries()];
+    const names = new Map<string, string>();
+    matches.forEach((match) => {
+      const name = match.tournament?.name?.trim();
+      if (!name) return;
+      const key = tournamentNameKey(name);
+      if (!names.has(key)) names.set(key, name);
+    });
+    return [...names.entries()].sort((a, b) =>
+      a[1].localeCompare(b[1], "pt-BR", { sensitivity: "base" }));
   }, [matches]);
 
   const now = Date.now();
@@ -65,7 +75,8 @@ function Dashboard() {
         // Never show an expired live match in any main-board collection,
         // including followed teams and favorites.
         if (!visibleOnMatchBoard(m, now)) return false;
-        if (tournament !== "all" && m.tournament?.id !== tournament) return false;
+        if (tournament !== "all" &&
+          (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
         if (format !== "all" && m.format !== format) return false;
         if (team) {
           const q = team.toLowerCase();
@@ -164,8 +175,8 @@ function Dashboard() {
           <SelectTrigger aria-label="Torneio"><SelectValue placeholder="Torneio" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos os torneios</SelectItem>
-            {tournaments.map(([id, name]) => (
-              <SelectItem key={id} value={id}>{name}</SelectItem>
+            {tournaments.map(([key, name]) => (
+              <SelectItem key={key} value={key}>{name}</SelectItem>
             ))}
           </SelectContent>
         </Select>
