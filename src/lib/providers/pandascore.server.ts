@@ -285,12 +285,16 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     for(const row of matchRows){
       const prev=stored.get(row.id);
       if(!prev)continue;
-      if(["finished","cancelled"].includes(prev.status) &&
-          ["live","upcoming"].includes(row.status)) {
+      // Do not overwrite a finished/forfeit result or restore an old start
+      // time when PandaScore briefly serves a stale not_started response.
+      if ((["finished","cancelled"].includes(prev.status) &&
+            !["finished","cancelled"].includes(row.status)) ||
+          (prev.status==="postponed" && row.status==="upcoming")) {
         row.status=prev.status as typeof row.status;
-        row.team1_score=prev.team1_score;
-        row.team2_score=prev.team2_score;
+        row.team1_score=prev.status==="postponed"?null:prev.team1_score;
+        row.team2_score=prev.status==="postponed"?null:prev.team2_score;
         row.live_updated_at=null;
+        if(prev.status==="postponed")row.scheduled_at=null;
       }
     }
   }
