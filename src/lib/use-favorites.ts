@@ -5,6 +5,7 @@ import { currentUserQuery } from "@/lib/queries";
 
 export type MatchPreferences = {
   favoriteMatchIds: string[];
+  favoriteTeamIds: string[];
   alertBeforeMatch: boolean;
 };
 
@@ -15,7 +16,11 @@ export function readMatchPreferences(value: unknown): MatchPreferences {
     ? [...new Set(prefs.favoriteMatchIds.filter((v): v is string =>
       typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)))].slice(0, 100)
     : [];
-  return { favoriteMatchIds, alertBeforeMatch: prefs.alertBeforeMatch === true };
+  const favoriteTeamIds = Array.isArray(prefs.favoriteTeamIds)
+    ? [...new Set(prefs.favoriteTeamIds.filter((v): v is string =>
+      typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v)))].slice(0, 100)
+    : [];
+  return { favoriteMatchIds, favoriteTeamIds, alertBeforeMatch: prefs.alertBeforeMatch === true };
 }
 
 export function useMatchFavorites() {
@@ -29,7 +34,7 @@ export function useMatchFavorites() {
       const base = original && typeof original === "object" && !Array.isArray(original)
         ? original as Record<string, unknown> : {};
       const { error } = await supabase.from("profiles").update({
-        preferences: { ...base, favoriteMatchIds: next.favoriteMatchIds, alertBeforeMatch: next.alertBeforeMatch },
+        preferences: { ...base, favoriteMatchIds: next.favoriteMatchIds, favoriteTeamIds: next.favoriteTeamIds, alertBeforeMatch: next.alertBeforeMatch },
       }).eq("id", me.id);
       if (error) throw error;
     },
@@ -44,6 +49,12 @@ export function useMatchFavorites() {
         ? settings.favoriteMatchIds.filter((v) => v !== id)
         : [...settings.favoriteMatchIds, id].slice(-100);
       change.mutate({ ...settings, favoriteMatchIds: next });
+    },
+    toggleTeam: (id: string) => {
+      const next = settings.favoriteTeamIds.includes(id)
+        ? settings.favoriteTeamIds.filter((v) => v !== id)
+        : [...settings.favoriteTeamIds, id].slice(-100);
+      change.mutate({ ...settings, favoriteTeamIds: next });
     },
     changeAlerts: (value: boolean) => change.mutate({ ...settings, alertBeforeMatch: value }),
   };
