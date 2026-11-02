@@ -154,6 +154,12 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
           modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,
           modelPredictionsResolved: modelStatus?.predictionsResolved ?? null,
           modelSkippedReason: modelStatus?.skippedReason ?? null,
+          learnedModelEvaluated: modelStatus?.learnedModelEvaluated ?? null,
+          learnedModelEligible: modelStatus?.learnedModelEligible ?? null,
+          learnedTrainSize: modelStatus?.learnedTrainSize ?? null,
+          learnedHoldoutSize: modelStatus?.learnedHoldoutSize ?? null,
+          learnedHoldoutBrier: modelStatus?.learnedHoldoutBrier ?? null,
+          learnedBaselineBrier: modelStatus?.learnedBaselineBrier ?? null,
           modelError,
         },
       }).eq("id", job.id);
