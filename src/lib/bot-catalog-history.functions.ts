@@ -32,7 +32,7 @@ export const getResearchSignalHistory=createServerFn({method:"POST"})
     const now=Date.now();
     const empty=(mode:BotMode):ResearchStats=>({
       mode,total:0,won:0,lost:0,pending:0,abstained:0,accuracy:null});
-    const stats={sniper:empty("sniper"),analyst:empty("analyst"),
+    const stats={ai:empty("ai"),sniper:empty("sniper"),analyst:empty("analyst"),
       underdog:empty("underdog")};
     const response:ResearchDashboard={
       ready:false,reason:null,period:data.period,mode:data.mode,
