@@ -7,9 +7,10 @@ import type { NormalizedMatch, NormalizedTeam } from "./types";
 const SOURCE = "pandascore";
 
 /** Keep all PandaScore access on the server. Never expose tokens in URL or logs. */
-async function fetchMatches(status: "upcoming" | "running" | "past", token: string, timestamp: string, historical = false) {
+async function fetchMatches(status: "upcoming" | "running" | "past", token: string, timestamp: string, historical = false, pageStart = 1, pageCount?: number) {
   const output: NormalizedMatch[] = [];
-  for (let page = 1; page <= (historical ? 6 : status === "past" ? 1 : 2); page++) {
+  const totalPages=pageCount??(historical ? 6 : status === "past" ? 1 : 2);
+  for (let page = pageStart; page < pageStart + totalPages; page++) {
     const url = new URL("https://api.pandascore.co/csgo/matches/" + status);
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", status === "past" && !historical ? "50" : "100");
@@ -88,7 +89,7 @@ async function persistTournament(db: any, match: NormalizedMatch) {
 }
 
 /** Updates real fixtures in PostgreSQL, idempotent by provider IDs. */
-export async function syncPandascoreSchedule(mode: "full" | "live" | "history" = "full") {
+export async function syncPandascoreSchedule(mode: "full" | "live" | "history" | "history_daily" = "full") {
   const token = process.env.PANDASCORE_API_KEY;
   if (!token) throw new Error("Configure PANDASCORE_API_KEY em Settings > Secrets.");
   if (process.env.PANDASCORE_BETTING_LICENSE_APPROVED !== "true") {
@@ -97,11 +98,15 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const fetchedAt = new Date().toISOString();
+  // Daily history: one page per day, rotating over 12 pages to expand the
+  // training corpus gradually without a long-running bulk import.
+  const dailyPage=1+(Math.floor(Date.now()/86_400_000)%12);
   const [upcoming, running, past] = await Promise.all([
     mode === "full" ? fetchMatches("upcoming", token, fetchedAt) : Promise.resolve([]),
-    mode !== "history" ? fetchMatches("running", token, fetchedAt) : Promise.resolve([]),
-    // Import up to 600 recent historical fixtures on demand; ordinary refreshes stay cheap.
-    fetchMatches("past", token, fetchedAt, mode === "history"),
+    mode === "full" || mode === "live" ? fetchMatches("running", token, fetchedAt) : Promise.resolve([]),
+    mode === "history_daily"
+      ? fetchMatches("past",token,fetchedAt,true,dailyPage,1)
+      : fetchMatches("past", token, fetchedAt, mode === "history"),
   ]);
   const deduped = new Map<string, NormalizedMatch>();
   // A recent official finish beats a delayed running/upcoming snapshot.
