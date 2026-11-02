@@ -10,7 +10,7 @@ import { trainLearningModel, LEARNED_VERSION } from "./learning";
  */
 const MAX_TRAINING_ROWS = 5000;
 const MODEL_ID = ELO_VERSION;
-const MAX_NEW_PREDICTIONS = 35;
+const MAX_NEW_PREDICTIONS = 24;
 
 type Db = any;
 const safeNumber = (n:unknown) => typeof n==="number" && Number.isFinite(n) ? n : null;
@@ -94,17 +94,45 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const match=fixtures.find(m=>m.id===p.matchId);
       const ms=match?.scheduledAt?Date.parse(match.scheduledAt):NaN;
       return match?.status==="upcoming" && Number.isFinite(ms) &&
-        ms>nowMs+60_000 && ms<=nowMs+14*24*60*60_000;
+        ms>nowMs+60_000 && ms<=nowMs+4*24*60*60_000;
     })
-    .slice(0,MAX_NEW_PREDICTIONS);
+    .slice(0,200);
   if(qualifying.length) {
-    const ids=qualifying.map(p=>p.matchId);
+    // Historical results remain eligible for odds-independent training.
+    // Only *publication* of new picks is gated by fresh Polymarket markets.
+    const candidateIds=qualifying.map(p=>p.matchId);
+    const {data:marketFixtures,error:fixtureError}=await db.from("matches")
+      .select("id,status,scheduled_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .in("id",candidateIds).eq("status","upcoming");
+    if(fixtureError)throw new Error("Falha ao verificar os confrontos para o filtro Polymarket.");
+    const fixtureList=(marketFixtures??[]).map((m:any)=>({
+      id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
+      team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
+    }));
+    const {verifiedPolymarketMarket}=await import("@/lib/polymarket/pick-eligibility");
+    let approved=new Set<string>();
+    try {
+      const {getPolymarketQuotesForFixtures}=await import("@/lib/polymarket/market-data.server");
+      const result=await getPolymarketQuotesForFixtures(fixtureList);
+      approved=new Set(Object.entries(result.quotes)
+        .filter(([id,quote])=>verifiedPolymarketMarket(quote,id,Date.now()))
+        .map(([id])=>id));
+    } catch {
+      // Fail closed: the model keeps training but no undocumented picks
+      // are published when the market API is down.
+      out.skippedReason="Polymarket indisponível: nenhum palpite pré-jogo publicado.";
+    }
+    const selected=qualifying.filter(p=>approved.has(p.matchId))
+      .slice(0,MAX_NEW_PREDICTIONS);
+    if(!selected.length&&!out.skippedReason)
+      out.skippedReason="Sem partida com mercado de vencedor de série Polymarket aberto, líquido e verificado.";
+    const ids=selected.map(p=>p.matchId);
     const {data:already,error}=await db.from("predictions")
       .select("match_id").in("match_id",ids);
     if(error)throw new Error("Não foi possível verificar previsões já registradas.");
     const predicted=new Set((already??[]).map((x:{match_id:string})=>x.match_id));
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
-    for(const p of qualifying){
+    for(const p of selected){
       if(predicted.has(p.matchId))continue;
       const m=fixtureById.get(p.matchId)!;
       const learnedEstimate=learned?.eligible
