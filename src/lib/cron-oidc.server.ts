@@ -70,7 +70,7 @@ export async function verifyGithubCronJwt(token:string):Promise<boolean> {
     const jwk=keys.find(key=>key.kid===header.kid && key.kty==="RSA" &&
       (!key.use||key.use==="sig") && (!key.alg||key.alg==="RS256"));
     if(!jwk)return false;
-    const key=createPublicKey({key:jwk,format:"jwk"});
+    const key=createPublicKey({key:jwk,format:"jwk"} as Parameters<typeof createPublicKey>[0]);
     return verify("RSA-SHA256",Buffer.from(head+"."+data),key,Buffer.from(sig,"base64url"));
   } catch { return false; }
 }
