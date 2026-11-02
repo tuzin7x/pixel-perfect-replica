@@ -70,7 +70,7 @@ export function BotResearchHistory({mode,period}:{mode:BotMode;period:ResearchPe
       </div>
       {!result.history.length?<Card className="p-5 text-center text-xs text-muted-foreground">
         <CalendarDays className="mx-auto mb-2 size-5"/>
-        Nenhuma análise registrada para este filtro ainda. O cron só grava
+        Nenhuma análise registrada para o bot único ainda. O cron só grava
         novas partidas futuras; não cria palpites retroativos.
       </Card>:<div className="space-y-2">
         {result.history.map(row=><details key={row.id}
