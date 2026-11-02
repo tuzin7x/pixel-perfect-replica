@@ -11,6 +11,8 @@ import {SectionTitle} from "@/components/status";
 import {getFaceitResearch} from "@/lib/faceit.functions";
 import {importAwpyDemoReport} from "@/lib/awpy.functions";
 import {validateAwpyDemoReport,type AwpyDemoReport} from "@/lib/awpy-report";
+import {findCanonicalFaceitTargets,linkFaceitToCanonical} from "@/lib/faceit-link.functions";
+import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 
 export function FaceitAwpyAdminPanel(){
   const [kind,setKind]=useState<"player"|"team">("player");
@@ -32,6 +34,40 @@ export function FaceitAwpyAdminPanel(){
     onError:(error:Error)=>toast.error(error.message),
   });
   const r=research.data?.result;
+  const [targetName,setTargetName]=useState("");
+  const [targetId,setTargetId]=useState("");
+  const [confirmedLink,setConfirmedLink]=useState(false);
+  const targetSearchFn=useServerFn(findCanonicalFaceitTargets);
+  const targets=useMutation({
+    mutationFn:()=>targetSearchFn({data:{kind,query:targetName.trim()||r?.name||""}}),
+    onError:(err:Error)=>toast.error(err.message),
+  });
+  const linkFn=useServerFn(linkFaceitToCanonical);
+  const link=useMutation({
+    mutationFn:()=>{
+      if(!r||!targetId||!confirmedLink)throw new Error("Confirme a identidade manualmente.");
+      return linkFn({data:{kind,entityId:targetId,faceitId:r.id}});
+    },
+    onSuccess:(v)=>toast.success(v.already?
+      "Vínculo já existia.":"Identidade FACEIT vinculada e auditada."),
+    onError:(e:Error)=>toast.error(e.message),
+  });
+  const [ids1,setIds1]=useState("");
+  const [ids2,setIds2]=useState("");
+  const [confirmedAwpy,setConfirmedAwpy]=useState(false);
+  const attestFn=useServerFn(confirmAwpyTeamAttribution);
+  const attest=useMutation({
+    mutationFn:()=>{
+      if(!parsed)throw new Error("Importe primeiro o relatório.");
+      const list=(v:string)=>v.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+      return attestFn({data:{
+        demoSha256:parsed.demoSha256,team1SteamIds:list(ids1),
+        team2SteamIds:list(ids2),confirmed:confirmedAwpy,
+      }});
+    },
+    onSuccess:()=>toast.success("Jogadores atribuídos e disponíveis ao treinamento futuro."),
+    onError:(e:Error)=>toast.error(e.message),
+  });
   return <section className="mb-10 space-y-3">
     <SectionTitle eyebrow="Fontes complementares de CS2"
       title="Pesquisa FACEIT e análise de demos Awpy"/>
@@ -91,6 +127,32 @@ export function FaceitAwpyAdminPanel(){
           </div>)}
           <p className="text-muted-foreground">Estatísticas FACEIT são descritivas,
             não um palpite nem percentual de vitória profissional.</p>
+          <div className="space-y-2 border-t pt-3">
+            <strong>Vincular a um registro real do histórico</strong>
+            <p className="text-muted-foreground">Confira manualmente os dois perfis.
+              Nicknames iguais não comprovam que sejam a mesma pessoa ou equipe.</p>
+            <div className="flex gap-2">
+              <Input value={targetName} onChange={e=>setTargetName(e.target.value)}
+                maxLength={60} placeholder="Buscar nome no PandaScore"/>
+              <Button size="sm" variant="outline" disabled={targets.isPending}
+                onClick={()=>targets.mutate()}>Localizar</Button>
+            </div>
+            {targets.data&&<select className="w-full rounded-md border bg-background p-2"
+              value={targetId} aria-label="Identidade canônica"
+              onChange={e=>{setTargetId(e.target.value);setConfirmedLink(false);}}>
+              <option value="">Escolha a identidade correta</option>
+              {targets.data.targets.map(t=><option key={t.id} value={t.id}>
+                {t.name} ({t.id.slice(0,8)})
+              </option>)}
+            </select>}
+            <label className="flex items-start gap-2 text-xs">
+              <input type="checkbox" checked={confirmedLink}
+                onChange={e=>setConfirmedLink(e.target.checked)}/>
+              Confirmei a identidade comparando os perfis e a equipe/jogador real.
+            </label>
+            <Button size="sm" disabled={!targetId||!confirmedLink||link.isPending}
+              onClick={()=>link.mutate()}>Confirmar vínculo FACEIT</Button>
+          </div>
         </div>}
       </Card>
       <Card className="space-y-3 p-4">
@@ -139,6 +201,30 @@ export function FaceitAwpyAdminPanel(){
         <Button disabled={!parsed||upload.isPending} onClick={()=>upload.mutate()}>
           {upload.isPending?"Importando…":"Importar análise para o banco"}
         </Button>
+        {parsed&&<div className="space-y-2 border-t pt-3 text-xs">
+          <strong>Atribuir jogadores às duas equipes do jogo</strong>
+          <p className="text-muted-foreground">Depois de importar o relatório,
+            confira manualmente quem representou cada equipe. Awpy não
+            reconhece automaticamente as organizações por CT/T.</p>
+          <div className="max-h-32 overflow-y-auto rounded-md border p-2">
+            {parsed.players.map((p,i)=><p key={i} className="font-mono text-[10px]">
+              {p.name} · {p.steamId??"Steam ID ausente"}
+            </p>)}
+          </div>
+          <label className="block font-semibold">Steam IDs da equipe 1 (separados por vírgula)</label>
+          <Input value={ids1} onChange={e=>setIds1(e.target.value)}
+            placeholder="76561198..., 76561198..."/>
+          <label className="block font-semibold">Steam IDs da equipe 2 (separados por vírgula)</label>
+          <Input value={ids2} onChange={e=>setIds2(e.target.value)}
+            placeholder="76561198..., 76561198..."/>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={confirmedAwpy}
+              onChange={e=>setConfirmedAwpy(e.target.checked)}/>
+            Confirmei os jogadores e suas equipes na partida concluída original.
+          </label>
+          <Button size="sm" disabled={!confirmedAwpy||!upload.isSuccess||attest.isPending}
+            onClick={()=>attest.mutate()}>Validar atribuição para treinamento</Button>
+        </div>}
       </Card>
     </div>
   </section>;
