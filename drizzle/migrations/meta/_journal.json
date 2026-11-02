@@ -15,6 +15,13 @@
       "when": 1793622700000,
       "tag": "0001_bot_winrate_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793641500000,
+      "tag": "0002_cs2_realtime_publication",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,8 @@ export type QuoteResult={
   matchId:string;fixtureStatus:"upcoming"|"live";eventId:string;marketId:string;marketUrl:string;
   team1Label:string;team2Label:string;
   marketTitle:string;gameStartTime:string;capturedAt:string;
+  /** Public Polymarket outcome tokens for authenticated read-only WS subscriptions. */
+  token1:string;token2:string;
   source:"Polymarket CLOB";
   status:"open"|"suspended";
   team1:MarketSide|null;team2:MarketSide|null;
@@ -171,6 +173,7 @@ export function buildQuoteResult(match:MarketMatch,
     marketUrl:"https://polymarket.com/event/"+match.slug,
     team1Label:match.outcome1,team2Label:match.outcome2,
     marketTitle:match.title,gameStartTime:match.gameStartTime,
+    token1:match.token1,token2:match.token2,
     capturedAt,source:"Polymarket CLOB",
     status:a&&b?"open":"suspended",
     team1:a?.side??null,team2:b?.side??null,

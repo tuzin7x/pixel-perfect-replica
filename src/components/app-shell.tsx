@@ -7,6 +7,7 @@ import { currentUserQuery } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { MatchAlerts } from "@/components/match-alerts";
+import { useCs2DatabaseRealtime } from "@/lib/use-cs2-database-realtime";
 
 const NAV = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
@@ -36,6 +37,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const { data: me } = useQuery(currentUserQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const dbLive=useCs2DatabaseRealtime(me?.id);
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -65,6 +67,13 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
           ))}
         </nav>
         <div className="space-y-2 border-t border-sidebar-border pt-4">
+          <div className="flex items-center gap-2 rounded-md border border-border/60 bg-background/40 px-2 py-2 text-[11px] text-muted-foreground">
+            <span className={cn("size-1.5 shrink-0 rounded-full",
+              dbLive==="connected"?"bg-success shadow-[0_0_8px_var(--success)]":
+              "bg-warning")}/>
+            {dbLive==="connected"?"Canal Realtime conectado":
+              dbLive==="connecting"?"Conectando ao Realtime…":"Reconectando dados…"}
+          </div>
           <p className="truncate px-2 text-xs text-muted-foreground">{me?.email}</p>
           <Button variant="ghost" size="sm" className="w-full justify-start" onClick={signOut}>
             <LogOut /> Sair
@@ -75,6 +84,11 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-background/90 px-4 py-3 backdrop-blur md:hidden">
           <Brand />
+          <span className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span className={cn("size-1.5 rounded-full",
+              dbLive==="connected"?"bg-success":"bg-warning")}/>
+            {dbLive==="connected"?"Conectado":"Reconectando"}
+          </span>
           <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sair">
             <LogOut />
           </Button>
