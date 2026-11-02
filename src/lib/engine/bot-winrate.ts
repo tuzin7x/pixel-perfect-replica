@@ -110,7 +110,7 @@ export function virtualStake(input:{
   }
   const p=input.modelProbability;
   if(!Number.isFinite(p)||p<=0||p>=1||
-    input.modelVersion!=="logit-elo-form-v1"||
+    !["logit-elo-form-v1","cs2-enriched-evidence-v2"].includes(input.modelVersion)||
     (input.holdoutCount??0)<40||
     input.holdoutBrier===null||!Number.isFinite(input.holdoutBrier)||
     input.holdoutBrier>.25)
