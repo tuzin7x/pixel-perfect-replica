@@ -24,7 +24,7 @@ import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
-import { displayMatchStatus } from "@/lib/match-status";
+import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { buildPregameInsight } from "@/lib/engine/pregame";
 import { PregameInsightPanel } from "@/components/pregame-insight";
@@ -409,10 +409,11 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       teamId:s.team_id,mapId:s.map_id,mapsPlayed:s.maps_played,wins:s.wins,
     })),
   });
-  const hasSeriesScore = match.team1_score != null && match.team2_score != null;
-  const seriesScore = hasSeriesScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
+  const seriesScore = matchSeriesScore(match);
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const effectiveStatus = displayMatchStatus(match);
+  const postponed = effectiveStatus === "postponed";
+  const revisedTime = postponed && match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
   const status = effectiveStatus==="unconfirmed" ? "STATUS A CONFIRMAR" : awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[effectiveStatus] || effectiveStatus;
   const heading=matchHeading({tournamentName:match.tournament?.name,stage:match.stage,liveEventName:citoEvent?.matchId===match.id?citoEvent.name:null});
 
@@ -454,11 +455,17 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               {match.format && <div className="mt-1"><Badge variant="muted">{match.format}</Badge></div>}
             </div>
           </div>
-          <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
+          <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive || postponed ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
             {effectiveStatus === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
           </Badge>
         </div>
+        {postponed && (
+          <div role="status" className="border-b border-warning/30 bg-warning/5 px-4 py-3 text-xs font-semibold text-warning">
+            {revisedTime ? "Partida adiada · Novo horário: " + revisedTime
+              : "Partida adiada · Horário ainda não disponível"}
+          </div>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 sm:gap-4 sm:px-4 sm:py-4">
           <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 text-center">
             <TeamMark team={match.team1} size="small" />
@@ -481,7 +488,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         </div>
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />
-            {formatDateTime(match.scheduled_at, tz)}</span>
+            {postponed ? (revisedTime ? "Novo horário: " + revisedTime
+              : "Horário ainda não disponível") : formatDateTime(match.scheduled_at, tz)}</span>
           <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
             Atualizado: {formatDateTime(match.fetched_at, tz)}</span>
         </div>
