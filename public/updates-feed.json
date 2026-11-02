@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.73",
-  "generatedAt": "2026-11-02T18:52:57.655Z",
+  "version": "v0.16.74",
+  "generatedAt": "2026-11-02T18:53:26.464Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-25d164c8eeb2",
+      "publishedAt": "2026-11-02T18:53:16Z",
+      "kind": "feature",
+      "title": "publish evidence-backed firm three-strategy opinions with market as context only",
+      "summary": "feat(bot): publish evidence-backed firm three-strategy opinions with market as context only",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.74"
+    },
     {
       "id": "commit-41f6c4e5948c",
       "publishedAt": "2026-11-02T18:52:49Z",
