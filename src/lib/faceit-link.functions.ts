@@ -75,14 +75,3 @@ export const linkFaceitToCanonical=createServerFn({method:"POST"})
       canonicalName:String((entity as any)[localColumn]),
       faceitName:identity.name};
   });
-    if(error)throw new Error("Não foi possível gravar o vínculo exclusivo FACEIT.");
-    const {error:reviewError}=await (db as any).from("faceit_identity_reviews").insert({
-      kind:data.kind,entity_id:data.entityId,faceit_id:data.faceitId,
-      canonical_name:String((entity as any)[localColumn]),
-      faceit_name:identity.name,verified_by:context.userId,
-      source_url:identity.sourceUrl,
-    });
-    if(reviewError)throw new Error("Vínculo salvo, mas falhou auditoria de identidade; confira o banco.");
-    return {linked:true,already:false,canonicalName:String((entity as any)[localColumn]),
-      faceitName:identity.name};
-  });
