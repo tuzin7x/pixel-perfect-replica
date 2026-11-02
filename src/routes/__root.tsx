@@ -122,8 +122,15 @@ function RootComponent() {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      router.invalidate();
-      if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      // Never keep a verified-user cache after a session or identity change.
+      if (event === "SIGNED_OUT") {
+        queryClient.clear();
+      } else {
+        queryClient.removeQueries({ queryKey: ["auth", "verified_user"] });
+        // Avoid refetching every match, ranking and dossier on a routine auth event.
+        void queryClient.invalidateQueries({ queryKey: ["me"] });
+      }
+      void router.invalidate();
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);
