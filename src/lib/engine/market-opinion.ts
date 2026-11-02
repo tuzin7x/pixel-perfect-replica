@@ -50,11 +50,16 @@ export function marketOpinion(
       reason:aligned&&independentConfidence
         ?"Mercado e modelo histórico concordam, e a evidência estatística é forte."
         :"Sem confirmação forte e independente para um palpite Sniper."},
-    {mode:"analyst",pick:independentSide,
+    {mode:"analyst",pick:independentSide??(
+      assessment?.evidenceCount&&assessment.evidenceCount>=2&&
+      marketFavorite&&Math.max(implied1,implied2)>=.70?marketFavorite:null),
       reason:independentSide
         ?aligned?"ESSE É MEU PALPITE pela estimativa histórica: confirmação pelo mercado."
           :"ESSE É MEU PALPITE pelo histórico, mas o mercado discorda. Confiança reduzida."
-        :"O modelo histórico não mostrou vantagem suficiente. O favorito de mercado é contexto, não justificativa independente."},
+        :assessment?.evidenceCount&&assessment.evidenceCount>=2&&marketFavorite&&
+          Math.max(implied1,implied2)>=.70
+          ?"LEITURA PROVISÓRIA AO VIVO: o mercado favorece este lado, mas o histórico ainda não confirma a vantagem. Não é convicção técnica nem percentual calibrado."
+          :"O histórico não mostrou vantagem suficiente. Sem escolha independente apenas pelas odds."},
     {mode:"underdog",pick:marketFavorite&&independentSide&&
       marketFavorite!==independentSide?independentSide:null,
       reason:marketFavorite&&independentSide&&marketFavorite!==independentSide
