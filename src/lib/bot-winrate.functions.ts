@@ -1,6 +1,7 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
+import {missingBotLedgerSchema} from "@/lib/bot-ledger-errors";
 
 const PAGE_SIZE=30;
 const PERIODS=["7d","30d","90d","all"] as const;
@@ -43,9 +44,6 @@ const number=(v:unknown,fall=0)=>{
 };
 const optionalNumber=(v:unknown):number|null=>
   v===null||v===undefined?null:number(v,NaN);
-const schemaMissing=(error:{code?:string;message?:string})=>
-  ["42P01","42883","PGRST202","PGRST205"].includes(error.code??"")||
-  /bot_winrate_metrics|bot_picks/i.test(error.message??"");
 
 export const getBotWinrateDashboard=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
@@ -72,7 +70,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     const db=context.supabase as any;
     const {data:metrics,error:metricsError}=await db.rpc("bot_winrate_metrics",{p_since:since});
     if(metricsError){
-      if(schemaMissing(metricsError))return base;
+      if(missingBotLedgerSchema(metricsError))return base;
       throw new Error("Falha ao consultar o desempenho dos bots.");
     }
     const stats=emptyStats();
@@ -120,8 +118,12 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     if(pickIds.length){
       const {data:reviews,error:reviewError}=await db.from("bot_pick_reviews")
         .select("pick_id,summary,observed,missing_evidence").in("pick_id",pickIds);
-      if(reviewError)throw new Error("Falha ao consultar análises pós-jogo.");
-      reviewsById=new Map((reviews??[]).map((x:any)=>[x.pick_id,x]));
+      // Review migration is optional: do not hide an otherwise valid pick
+      // history. Authentication, RLS and unexpected query errors still fail.
+      if(reviewError&&!missingBotLedgerSchema(reviewError))
+        throw new Error("Falha ao consultar análises pós-jogo.");
+      if(!reviewError)
+        reviewsById=new Map((reviews??[]).map((x:any)=>[x.pick_id,x]));
     }
     const history:BotHistoryRow[]=(rows??[]).map((p:any)=>{
       const m=matchesById.get(p.match_id);
