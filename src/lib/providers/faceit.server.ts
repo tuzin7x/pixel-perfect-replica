@@ -1,0 +1,51 @@
+import {faceitUniqueTeam,normalizeFaceitResearch,
+  type FaceitResearch,type FaceitResearchKind} from "./faceit";
+
+const API="https://open.faceit.com/data/v4";
+const TTL=90_000;
+const cache=new Map<string,{at:number;value:FaceitResearch|null}>();
+async function request(path:string,key:string):Promise<unknown>{
+  // Fixed paths only. No user-controlled hosts and no freeform URL path input.
+  let response:Response;
+  try{
+    response=await fetch(API+path,{headers:{
+      Authorization:"Bearer "+key,Accept:"application/json",
+    },cache:"no-store",signal:AbortSignal.timeout(11_000)});
+  }catch{throw new Error("FACEIT indisponível ou demorou a responder.");}
+  if(response.status===404)return null;
+  if(response.status===401||response.status===403)
+    throw new Error("A FACEIT recusou a chave ou o acesso solicitado.");
+  if(response.status===429)
+    throw new Error("Limite de chamadas FACEIT atingido; tente novamente depois.");
+  if(!response.ok)throw new Error("Falha na consulta FACEIT (HTTP "+response.status+").");
+  return response.json();
+}
+
+/** On-demand, read-only research. No unverified cross-provider team merge. */
+export async function researchFaceit(kind:FaceitResearchKind,
+  query:string):Promise<FaceitResearch|null>{
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("Configure FACEIT_API_KEY no ambiente do servidor.");
+  const q=query.trim();
+  if(q.length<2||q.length>60||!/^[-\p{L}\p{N}_. ]+$/u.test(q))
+    throw new Error("Nome FACEIT inválido para pesquisa.");
+  const cachedKey=kind+":"+q.toLowerCase();
+  const cached=cache.get(cachedKey);
+  if(cached&&Date.now()-cached.at<TTL)return cached.value;
+  // Only an exact nickname lookup may identify a FACEIT team.
+  const identity=kind==="player"?
+    await request("/players?nickname="+encodeURIComponent(q)+"&game=cs2",key):
+    await request("/search/teams?nickname="+encodeURIComponent(q)+"&game=cs2&limit=25",key);
+  const raw=kind==="team"&&identity&&typeof identity==="object"?
+    faceitUniqueTeam((identity as {items?:unknown}).items,q):identity;
+  if(!raw||typeof raw!=="object")return null;
+  const id=kind==="player"?(raw as {player_id?:unknown}).player_id:
+    (raw as {team_id?:unknown}).team_id;
+  if(typeof id!=="string"||!/^[a-zA-Z0-9-]{8,100}$/.test(id))return null;
+  const stats=await request((kind==="player"?"/players/":"/teams/")+
+    encodeURIComponent(id)+"/stats/cs2",key);
+  const result=normalizeFaceitResearch(kind,raw,stats,new Date().toISOString());
+  if(cache.size>=64)cache.clear();
+  cache.set(cachedKey,{at:Date.now(),value:result});
+  return result;
+}
