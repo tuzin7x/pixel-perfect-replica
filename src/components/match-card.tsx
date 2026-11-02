@@ -15,6 +15,7 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
 export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
+  const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const hasScore = match.team1_score != null && match.team2_score != null;
   const score = hasScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
   return (
@@ -27,6 +28,7 @@ export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
         <span className="truncate">{match.tournament?.name ?? "Torneio não informado"}</span>
         <div className="flex shrink-0 items-center gap-1.5">
           {match.status === "live" && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
+          {awaitingLive && <Badge variant="warning">INÍCIO A CONFIRMAR</Badge>}
           {match.format && <Badge variant="muted">{match.format}</Badge>}
         </div>
       </div>
