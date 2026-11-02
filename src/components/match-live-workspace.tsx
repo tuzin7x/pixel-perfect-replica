@@ -352,7 +352,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
   return (
     <div className="space-y-2">
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
         <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Dossiê da partida</p>
