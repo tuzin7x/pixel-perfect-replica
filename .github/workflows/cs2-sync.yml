@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   refresh:
+    # Do not consume runner minutes before the site has been published/configured.
+    if: ${{ vars.CS2_SYNC_BASE_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
