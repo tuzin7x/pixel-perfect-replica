@@ -2,6 +2,7 @@ import { buildEloReport, ELO_VERSION, type EloFixture } from "./elo";
 import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
+import {competitiveContext} from "./competitive-context";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -167,6 +168,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     for(const p of selected){
       if(predicted.has(p.matchId))continue;
       const m=fixtureById.get(p.matchId)!;
+      const calendar=competitiveContext(fixtures,{
+        id:m.id,team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
+      });
       const learnedEstimate=learned?.eligible
         ?learned.predict(p.team1.id,p.team2.id):null;
       const useLearning=Boolean(learnedEstimate &&
@@ -188,7 +192,8 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         // Calibrated confidence requires substantial external validation.
         confidence:null,
         score_distribution:{},map_probabilities:[],
-        factors:[{type:"elo_difference",value:p.ratingDifference}],
+        factors:[{type:"elo_difference",value:p.ratingDifference},
+          {type:"verified_calendar_load",value:calendar.team1.last7d-calendar.team2.last7d}],
         data_quality:quality,
         inputs_snapshot:{
           source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
@@ -198,10 +203,12 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
           team1Rating:p.team1.rating,team2Rating:p.team2.rating,
           team1Games:p.team1.games,team2Games:p.team2.games,
           embargoHours:24,
+          calendarContext:calendar,
+          calendarIsDescriptiveOnly:true,
         },
         explanation:useLearning
           ? "Regressão logística treinada com Elo e forma histórica. Validação cronológica fora da amostra; não incorpora odds ou mapas sem dados."
-          : "Estimativa Elo pré-jogo com histórico real. Não incorpora odds nem mapas sem dados.",
+          : "ESSE É MEU PALPITE estatístico: o lado de maior probabilidade segundo Elo sobre séries reais. O calendário é evidência contextual, não ajuste de chance sem validação. Odds não definem o favorito do modelo.",
       };
       const {error:writeError}=await db.from("predictions").insert(values);
       if(writeError)throw new Error("Falha ao registrar uma previsão imutável.");
