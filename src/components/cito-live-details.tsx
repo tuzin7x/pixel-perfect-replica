@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchCitoDetails } from "@/lib/cito.functions";
 import {
   citoMaps, citoPlayers, citoScoreboard, citoSummary, citoVeto,
-  display, pct, readableMap, obj, str, num, type CitoPlayer,
+  display, pct, readableMap, obj, str, num, citoOfficialStream, type CitoPlayer,
 } from "@/lib/cito-view";
 import { formatDateTime } from "@/lib/format";
 import type { CitoResult, CitoDetailKind } from "@/lib/cito.server";
@@ -75,6 +75,7 @@ export function CitoLiveDetails({matchId}:{matchId:string}) {
     player=get("player-stats"), state=get("state"), veto=get("veto");
   const overviewData=obj(overview?.data),summary=citoSummary(overview?.data);
   const maps=citoMaps(overview?.data);
+  const officialStream=citoOfficialStream(overview?.data);
   const scoreboard=citoScoreboard(score?.data);
   const people=player?citoPlayers(player.data):scoreboard.players;
   const vetoInfo=citoVeto(veto?.data);
@@ -95,7 +96,7 @@ export function CitoLiveDetails({matchId}:{matchId:string}) {
       <Button size="sm" variant="outline" disabled={fetcher.isPending}
         onClick={()=>request(tab,true)}>
         <RefreshCw className={fetcher.isPending?"mr-1 size-4 animate-spin":"mr-1 size-4"}/>
-        {fetcher.isPending?"Consultando…":"Atualizar seção"}
+        {fetcher.isPending?"Consultando…":get(tab)?"Atualizar seção":"Carregar "+(tab==="overview"?"mapas e rounds":tab==="player-stats"?"jogadores":tab)}
       </Button>
     </div>
 
@@ -106,6 +107,10 @@ export function CitoLiveDetails({matchId}:{matchId:string}) {
       <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <span className="text-sm font-semibold">{summary.team1} {display(summary.score1)} : {display(summary.score2)} {summary.team2}</span>
         <span className="text-[11px] text-muted-foreground">{summary.event??"Evento não informado"}</span>
+        {officialStream&&<a href={officialStream.watchUrl} target="_blank" rel="noopener noreferrer"
+          className="text-xs font-semibold text-primary hover:underline">
+          Assistir transmissão oficial ({officialStream.platform})
+        </a>}
       </div>
     </div>}
 
