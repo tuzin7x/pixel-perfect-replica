@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Map as MapIcon, RefreshCw, Shield, Swords, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fetchCitoDetails } from "@/lib/cito.functions";
+import { fetchCitoDetails, fetchCitoTeamPortraits } from "@/lib/cito.functions";
 import {
   citoMaps, citoPlayers, citoScoreboard, citoSummary, citoVeto,
   display, pct, readableMap, obj, str, num, citoOfficialStream, type CitoPlayer,
 } from "@/lib/cito-view";
 import { formatDateTime } from "@/lib/format";
 import type { CitoResult, CitoDetailKind } from "@/lib/cito.server";
-import { confirmedLineupsFromScoreboard, type ConfirmedLiveLineups } from "@/lib/live-lineup";
+import { confirmedLineupsFromScoreboard, enrichConfirmedLineups, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Detail = CitoResult & { kind: CitoDetailKind; matchId: string };
 type DataMap = Partial<Record<CitoDetailKind,Detail>>;
@@ -62,6 +62,7 @@ function TeamPlayers({title,players,compact=false}:{title:string;players:CitoPla
 
 export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream,onConfirmedLineups}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:((url:string)=>void)|undefined;onConfirmedLineups?:((lineups:ConfirmedLiveLineups)=>void)|undefined}) {
   const loadFn=useServerFn(fetchCitoDetails);
+  const portraitFn=useServerFn(fetchCitoTeamPortraits);
   const [results,setResults]=useState<DataMap>({});
   const [tab,setTab]=useState<CitoDetailKind>("overview");
   const [autoPaused,setAutoPaused]=useState(false);
@@ -113,11 +114,21 @@ export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficia
     if(officialStream?.watchUrl) onOfficialStream?.(officialStream.watchUrl);
   },[officialStream?.watchUrl,onOfficialStream]);
   const scoreboard=citoScoreboard(score?.data);
-  useEffect(() => {
-    if (!score || !onConfirmedLineups) return;
-    const verified = confirmedLineupsFromScoreboard(scoreboard, score.fetchedAt);
-    if (verified) onConfirmedLineups(verified);
-  }, [score?.fetchedAt, onConfirmedLineups, matchId]);
+  const confirmed = score ? confirmedLineupsFromScoreboard(scoreboard,score.fetchedAt) : null;
+  const portraitIds = confirmed?.teams.map(t=>t.teamId) as [string,string]|undefined;
+  const portraitsQuery=useQuery({
+    queryKey:["cito_player_photos",...(portraitIds??[])],
+    queryFn:()=>portraitFn({data:{teamIds:portraitIds!}}),
+    enabled:Boolean(confirmed && confirmed.teams.some(t=>t.players.some(p=>!p.imageUrl))),
+    staleTime:24*60*60_000,
+    gcTime:24*60*60_000,
+    refetchOnWindowFocus:false,
+    retry:false,
+  });
+  useEffect(()=>{
+    if (!confirmed || !onConfirmedLineups) return;
+    onConfirmedLineups(enrichConfirmedLineups(confirmed,portraitsQuery.data?.portraits??[]));
+  },[score?.fetchedAt,portraitsQuery.data,onConfirmedLineups,matchId]);
   const people=player && (!score || player.fetchedAt >= score.fetchedAt)
     ? citoPlayers(player.data) : scoreboard.players;
   const vetoInfo=citoVeto(veto?.data);
