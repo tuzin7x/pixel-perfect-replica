@@ -74,17 +74,24 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
           </div>:<div className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 truncate text-[11px] font-semibold">{insight?.title}</span>
             <span className="font-mono text-[11px] font-bold tabular-nums">
-              {(100*(insight?.assessment?.probability1??.5)).toFixed(0)}% /
-              {" "}{(100*(insight?.assessment?.probability2??.5)).toFixed(0)}%
+              {insight?.assessment?.kind==="neutral"?"Sem percentual confiável":
+                (100*(insight?.assessment?.probability1??.5)).toFixed(0)+"% / "+
+                (100*(insight?.assessment?.probability2??.5)).toFixed(0)+"%"}
             </span>
           </div>}
-          {insight?.assessment&&<p className="text-[10px] text-muted-foreground">
+          {insight?.assessment&&insight.assessment.kind!=="neutral"&&
+            <p className="text-[10px] text-muted-foreground">
             Modelo/forma histórica: {(insight.assessment.probability1*100).toFixed(0)}% /
             {" "}{(insight.assessment.probability2*100).toFixed(0)}%
             {market?.gapPercentagePoints!==null&&market?.gapPercentagePoints!==undefined&&
               market.gapPercentagePoints>=15?
               " · Divergência de "+market.gapPercentagePoints.toFixed(1)+" p.p.":""}
           </p>}
+          {insight?.assessment?.kind==="neutral"&&
+            <p className="text-[10px] text-muted-foreground">
+              Sem dados históricos suficientes, não é uma estimativa de 50/50.
+              {market?" Os percentuais acima representam somente o mercado.":""}
+            </p>}
           {match.status==="live"&&<p className="text-[10px] font-semibold text-primary">
             LEITURA AO VIVO · mercado em tempo real, histórico pré-jogo congelado
           </p>}
@@ -96,7 +103,7 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
                   {bot.mode==="sniper"?"Sniper":bot.mode==="analyst"?"Analista":"Caçador"}:
                 </strong>
                 {" "}{("side" in bot?bot.side:bot.pick)==="team1"?t1:
-                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem sinal"}
+                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem evidência"}
               </span>)}
           </div>
         </div>}
