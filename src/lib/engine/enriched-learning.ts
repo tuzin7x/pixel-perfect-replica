@@ -174,18 +174,29 @@ export function trainEnrichedModel(args:{
     formBaselineBrier=brier(formBaseline);
     formBaselineLogLoss=loss(formBaseline);
     formBaselineAccuracy=correct(formBaseline);
-    const differences=model.map((x,i)=>
-      (baseline[i]!.p-x.y)**2-(x.p-x.y)**2);
-    const mean=differences.reduce((s,n)=>s+n,0)/differences.length;
-    const variance=differences.reduce((s,d)=>s+(d-mean)**2,0)/(differences.length-1);
-    improvementLower95=mean-1.96*Math.sqrt(variance/differences.length);
-    // A tested challenger must beat Elo on Brier, log loss and accuracy;
-    // an uncertainty bound prevents promotion based on apparent noise.
-    eligible=modelBrier<=eloBrier-.002&&modelLogLoss<eloLogLoss&&
-      modelAccuracy>=eloAccuracy&&improvementLower95>0;
-    reason=eligible?
-      "Modelo enriquecido superou Elo na amostra posterior lacrada.":
-      "Modelo enriquecido não comprovou melhora cronológica sobre Elo; permanece em pesquisa.";
+    improvementLower95=pairedImprovementLower95(model,baseline);
+    formImprovementLower95=pairedImprovementLower95(model,formBaseline);
+    const teamsTrain=new Set(train.flatMap(i=>[i.team1Id,i.team2Id])).size;
+    const teamsTest=new Set(test.flatMap(i=>[i.team1Id,i.team2Id])).size;
+    const diverse=teamsTrain>=12&&teamsTest>=8;
+    const middle=Math.floor(test.length/2);
+    const stable=[0,middle].every((start,j)=>{
+      const end=j===0?middle:test.length;
+      const cand=model.slice(start,end);
+      return cand.length>=25&&brier(cand)<=Math.min(
+        brier(baseline.slice(start,end)),
+        brier(formBaseline.slice(start,end)))+.003;
+    });
+    eligible=diverse&&stable&&
+      modelBrier<=Math.min(eloBrier,formBaselineBrier)-.002&&
+      modelLogLoss<Math.min(eloLogLoss,formBaselineLogLoss)&&
+      modelAccuracy>=Math.max(eloAccuracy,formBaselineAccuracy)&&
+      improvementLower95!==null&&improvementLower95>0&&
+      formImprovementLower95!==null&&formImprovementLower95>0;
+    reason=!diverse?"Amostra concentrada em poucas equipes.":
+      !stable?"Desempenho instável entre períodos de teste.":
+      eligible?"Melhora contra Elo e Elo + forma demonstrada no teste.":
+      "Sem ganho confiável contra os modelos de referência.";
     if(eligible)w=fit(items);
   }
   return {
@@ -195,6 +206,8 @@ export function trainEnrichedModel(args:{
     awpySamples:items.filter(i=>i.hasAwpy).length,
     modelBrier,eloBrier,modelLogLoss,eloLogLoss,
     modelAccuracy,eloAccuracy,improvementLower95,
+    formImprovementLower95,formBaselineBrier,formBaselineLogLoss,
+    formBaselineAccuracy,diverseTeamCount,
     coefficients:w,trainedThrough:games.at(-1)?.scheduledAt??null,
     predict:(team1Id,team2Id,at)=>{
       if(!eligible||!w||!Number.isFinite(at)||at<=now||team1Id===team2Id)return null;
