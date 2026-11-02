@@ -8,7 +8,7 @@ export function MatchAlerts() {
   const { data: me } = useQuery(currentUserQuery);
   const { data: matches } = useQuery(matchesQuery);
   const preferences = readMatchPreferences(me?.profile?.preferences);
-  const favoritesKey = preferences.favoriteMatchIds.join(",");
+  const favoritesKey = preferences.favoriteMatchIds.join(",") + "|" + preferences.favoriteTeamIds.join(",");
 
   useEffect(() => {
     if (!preferences.alertBeforeMatch || !favoritesKey || !matches?.length) return;
@@ -16,7 +16,10 @@ export function MatchAlerts() {
     const check = () => {
       const now = Date.now();
       for (const match of matches) {
-        if (!preferences.favoriteMatchIds.includes(match.id) || match.status !== "upcoming" || !match.scheduled_at) continue;
+        const watched = preferences.favoriteMatchIds.includes(match.id) ||
+          (match.team1_id !== null && preferences.favoriteTeamIds.includes(match.team1_id)) ||
+          (match.team2_id !== null && preferences.favoriteTeamIds.includes(match.team2_id));
+        if (!watched || match.status !== "upcoming" || !match.scheduled_at) continue;
         const delta = new Date(match.scheduled_at).getTime() - now;
         if (delta <= 0 || delta > 10 * 60_000) continue;
         const key = "cs2-alerted-" + match.id + "-" + match.scheduled_at;
