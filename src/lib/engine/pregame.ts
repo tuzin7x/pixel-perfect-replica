@@ -1,3 +1,6 @@
+import type {TransparentAssessment} from "./transparent-assessment";
+import type {FirecrawlResult} from "../providers/firecrawl";
+
 /**
  * Auditable, deterministic pre-match dossier, without odds or AI-made numbers.
  * A "palpite" is a conditional evidence-weighted lean, NOT betting advice.
@@ -38,6 +41,8 @@ export type FormSummary = {
 };
 export type RankedSummary = {position:number;points:number};
 export type PregameInsight = {
+  assessment?:TransparentAssessment;
+  newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
   pickTeamId:string|null;
   pickTeamName:string|null;
