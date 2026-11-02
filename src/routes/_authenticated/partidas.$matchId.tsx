@@ -53,17 +53,12 @@ function MatchPage() {
         </p>
       )}
       {me?.isAdmin && match.status === "live" && (
-        <details className="mb-5 rounded-xl border border-primary/25 bg-card/50">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-primary">
-            <span className="mr-2">●</span>Ver rounds, placar detalhado, jogadores e vetos (CitoAPI privada)
-          </summary>
-          <div className="border-t p-3">
-            <CitoTestPanel
-              compact
-              suggestedTeams={[match.team1?.name ?? "Equipe 1", match.team2?.name ?? "Equipe 2"]}
-            />
-          </div>
-        </details>
+        <section className="mb-5 space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-widest text-primary">
+            ● CitoAPI ao vivo · sincronização automática privada
+          </p>
+          <CitoTestPanel compact suggestedTeams={[match.team1?.name ?? "Equipe 1", match.team2?.name ?? "Equipe 2"]}/>
+        </section>
       )}
       <MatchLiveWorkspace match={match} tz={tz} />
     </AppShell>
