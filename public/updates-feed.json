@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.108",
-  "generatedAt": "2026-11-02T19:24:48.171Z",
+  "version": "v0.16.109",
+  "generatedAt": "2026-11-02T19:33:53.643Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-b4ccba0e9509",
+      "publishedAt": "2026-11-02T19:33:43Z",
+      "kind": "fix",
+      "title": "retry release feed generation from current main instead of failing on concurrent pushes",
+      "summary": "fix(ci): retry release feed generation from current main instead of failing on concurrent pushes",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.109"
+    },
     {
       "id": "commit-3faacc2f8554",
       "publishedAt": "2026-11-02T19:24:30Z",
