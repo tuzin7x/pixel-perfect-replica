@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -12,10 +12,11 @@ import { CitoLiveDetails } from "@/components/cito-live-details";
 import { sameMatchTeams, readableMap, display } from "@/lib/cito-view";
 import type { ConfirmedLiveLineups } from "@/lib/live-lineup";
 
-export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStream, onConfirmedLineups }: {
+export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStream, onConfirmedLineups, onEventName }: {
   suggestedTeams?: [string, string]; compact?: boolean;
   onOfficialStream?:(url:string)=>void;
   onConfirmedLineups?:((lineups:ConfirmedLiveLineups)=>void)|undefined;
+  onEventName?:((name:string)=>void)|undefined;
 }) {
   const statusFn = useServerFn(getCitoStatus);
   const listFn = useServerFn(fetchCitoLive);
@@ -54,6 +55,9 @@ export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStrea
   const selected=matches.find(m=>m.id===activeId);
   const goodMatch = selected && suggestedTeams &&
     sameMatchTeams(selected.team1,selected.team2,...suggestedTeams);
+  useEffect(()=>{
+    if(goodMatch && selected?.event) onEventName?.(selected.event);
+  },[goodMatch, selected?.event, onEventName]);
 
   if (compact) {
     return <div className="overflow-hidden rounded-lg border bg-card">
