@@ -1,9 +1,24 @@
 {
   "schemaVersion": 1,
-  "version": "v0.12.0",
-  "generatedAt": "2026-11-02T15:29:20Z",
+  "version": "v0.13.0",
+  "generatedAt": "2026-11-02T15:44:53.770Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-13",
+      "publishedAt": "2026-11-02T15:44:43Z",
+      "kind": "feature",
+      "title": "Nova aba Updates: notas de versão ao vivo, histórico e horário de cada lançamento",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [
+        "Estreia a aba Updates abaixo de Painel, com visual profissional inspirado em notas de atualização de jogos.",
+        "Acompanhe versão atual, novidades, correções, melhorias e integrações, com data e horário reais em Brasília.",
+        "O histórico reúne 12 atualizações já feitas e marcos iniciais; novas alterações integradas no GitHub geram notas automaticamente e a página consulta novidades a cada 60 s"
+      ],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.13.0"
+    },
     {
       "id": "pr-12",
       "version": "v0.12.0",
