@@ -6,6 +6,7 @@ function report(overrides:Partial<CatalogGameAnalysis>={}):CatalogGameAnalysis {
   return {
     marketId:"m1",status:"analyzed",team1Matches:10,team1Wins:7,
     team2Matches:10,team2Wins:3,
+    team1Id:"a",team2Id:"b",
     h2h:{total:0,team1Wins:0,team2Wins:0},
     source:"PandaScore historical series",explanation:"Resultados históricos.",
     assessment:{
