@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "scripts/**"
       - "package.json"
       - "bun.lock"
       - "tsconfig.json"
@@ -28,6 +29,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
+      - name: Python Awpy extractor syntax
+        run: python -m py_compile scripts/awpy_extract.py
       - name: Build and generate route types
         run: bun run build
       - name: TypeScript
