@@ -18,6 +18,7 @@ import type { PregameInsight } from "@/lib/engine/pregame";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
+import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
 import { useServerFn } from "@tanstack/react-start";
 
@@ -53,6 +54,9 @@ function Dashboard() {
   const [format, setFormat] = useState("all");
   const [team, setTeam] = useState("");
   const [date, setDate] = useState("");
+  const [marketOnly, setMarketOnly] = useState(true);
+  const {query:marketQuery}=usePolymarketLiveQuotes();
+  const oddsByMatch=useMemo(()=>marketQuery.data?.quotes??{},[marketQuery.data?.quotes]);
 
   // The provider can assign different database IDs to the same tournament
   // name. Group by normalized display name, not the internal record ID.
@@ -77,6 +81,8 @@ function Dashboard() {
         // Never show an expired live match in any main-board collection,
         // including followed teams and favorites.
         if (!visibleOnMatchBoard(m, now)) return false;
+        if (marketOnly && !verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now,
+          m.status==="live"?"live":"upcoming")) return false;
         if (tournament !== "all" &&
           (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
         if (format !== "all" && m.format !== format) return false;
@@ -87,7 +93,7 @@ function Dashboard() {
         if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
         return true;
       }),
-    [matches, tournament, format, team, date, tz, now],
+    [matches, tournament, format, team, date, tz, now, marketOnly, oddsByMatch],
   );
 
   const today = dayKey(new Date(now), tz);
@@ -104,10 +110,10 @@ function Dashboard() {
 
   const eligibleIds=useMemo(()=>filtered
     .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
-      Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id)
-    .map(m=>m.id),[filtered,now]);
-  const {query:marketQuery}=usePolymarketLiveQuotes();
-  const oddsByMatch=marketQuery.data?.quotes??{};
+      Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id&&
+      verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now))
+    .slice(0,24)
+    .map(m=>m.id),[filtered,now,oddsByMatch]);
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
   // Recheck every three minutes to include newly confirmed finishes.
@@ -144,9 +150,9 @@ function Dashboard() {
         </p>
       )}
       <p className="mb-2 text-xs text-muted-foreground">
-        Palpites pré-jogo: históricos concluídos de 2026, incluindo as partidas
-        que acabaram recentemente, mais ranking Valve publicado e previsões
-        registradas quando disponíveis. Análises revisadas a cada três minutos.
+        Os bots só recomendam confrontos com mercado de vencedor da série na
+        Polymarket e ofertas verificadas. Probabilidades continuam independentes
+        das odds. O histórico inclui partidas menores para melhorar o treinamento.
       </p>
       {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
         Não foi possível atualizar os palpites históricos nesta consulta.
@@ -199,6 +205,29 @@ function Dashboard() {
         </Select>
         <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
       </Card>
+
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={()=>setMarketOnly(true)}
+          aria-pressed={marketOnly}
+          className={marketOnly
+            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
+            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
+          Com odds Polymarket
+        </button>
+        <button type="button" onClick={()=>setMarketOnly(false)}
+          aria-pressed={!marketOnly}
+          className={!marketOnly
+            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
+            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
+          Todas as partidas
+        </button>
+        <p className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
+          {marketQuery.isPending?"Verificando mercados…":
+            marketQuery.isError?"Falha ao consultar a Polymarket; nenhum mercado é presumido ativo.":
+            marketOnly?filtered.length+" confrontos com mercado verificado":
+            "Jogos sem mercado ficam disponíveis só para consulta."}
+        </p>
+      </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
