@@ -11,8 +11,8 @@ import { fetchCitoLive, getCitoStatus } from "@/lib/cito.functions";
 import { CitoLiveDetails } from "@/components/cito-live-details";
 import { sameMatchTeams, readableMap, display } from "@/lib/cito-view";
 
-export function CitoTestPanel({ suggestedTeams, compact = false }: {
-  suggestedTeams?: [string, string]; compact?: boolean;
+export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStream }: {
+  suggestedTeams?: [string, string]; compact?: boolean; onOfficialStream?:(url:string)=>void;
 }) {
   const statusFn = useServerFn(getCitoStatus);
   const listFn = useServerFn(fetchCitoLive);
@@ -51,6 +51,55 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
   const selected=matches.find(m=>m.id===activeId);
   const goodMatch = selected && suggestedTeams &&
     sameMatchTeams(selected.team1,selected.team2,...suggestedTeams);
+
+  if (compact) {
+    return <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/10 px-3 py-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide">Estatísticas ao vivo</h3>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-muted-foreground">CitoAPI · ~60s</span>
+          {selected&&<Badge variant="danger">LIVE</Badge>}
+        </div>
+      </div>
+      <div className="space-y-2 p-2.5">
+        {!status.data?.configured && !status.isPending &&
+          <p className="text-xs text-muted-foreground">CitoAPI indisponível. Verifique a chave.</p>}
+        {autoList.isFetching&&!matchList&&
+          <p className="animate-pulse text-xs text-muted-foreground">Localizando o jogo ao vivo…</p>}
+        {autoList.isError&&<p role="status" className="text-xs text-destructive">
+          {autoList.error instanceof Error?autoList.error.message:"Erro na consulta ao vivo."}
+        </p>}
+        {status.data?.configured && !status.data.automaticAllowed &&
+          <p className="text-xs text-warning">Atualização automática pausada para preservar a cota.</p>}
+        {selected ? <>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate font-semibold">{selected.team1} <span className="text-muted-foreground">vs</span> {selected.team2}</span>
+            <span className="shrink-0 tabular-nums font-semibold text-primary">{display(selected.mapScore1)}:{display(selected.mapScore2)}</span>
+          </div>
+          <CitoLiveDetails key={selected.id} matchId={selected.id}
+            automatic={automatic && activeId === autoId} compact onOfficialStream={onOfficialStream}/>
+        </> : matches.length ? <>
+          <p className="text-[11px] text-muted-foreground">
+            {matched.length===0?"Partida não localizada automaticamente. Selecione o confronto correto.":
+              "Há partidas semelhantes. Escolha a correta:"}
+          </p>
+          <div className="space-y-1.5">
+            {matches.slice(0,6).map(m=><button type="button" key={m.id}
+              className="flex w-full items-center justify-between gap-2 rounded border px-2 py-2 text-left text-xs hover:border-primary/60"
+              onClick={()=>setSelectedMatch(m.id)}>
+              <span className="min-w-0 truncate">{m.team1} vs {m.team2}</span>
+              <span className="shrink-0 tabular-nums">{display(m.score1)}:{display(m.score2)}</span>
+            </button>)}
+          </div>
+        </> : status.data?.configured && !autoList.isFetching &&
+          <p className="text-xs text-muted-foreground">Sem jogo correspondente ao vivo na CitoAPI.</p>}
+        {matchList&&<div className="flex items-center justify-between border-t pt-2 text-[10px] text-muted-foreground">
+          <span>Fonte: CitoAPI · {matchList.delaySeconds??"~60"}s atraso</span>
+          <span>{formatDateTime(matchList.fetchedAt)}</span>
+        </div>}
+      </div>
+    </div>;
+  }
 
   return <Card className={"space-y-4 p-5 "+(compact?"border-primary/15":"")}>
     <div className="flex flex-wrap items-center justify-between gap-3">
