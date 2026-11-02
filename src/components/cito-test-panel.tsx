@@ -17,17 +17,38 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
   const statusFn = useServerFn(getCitoStatus);
   const listFn = useServerFn(fetchCitoLive);
   const status = useQuery({queryKey:["cito_api_status"],queryFn:()=>statusFn(),staleTime:60_000});
-  const list = useMutation({mutationFn:()=>listFn(),onError:(error:Error)=>toast.error(error.message)});
+  const automatic=Boolean(suggestedTeams);
+  const autoList=useQuery({
+    queryKey:["cito_private_live_list"],
+    queryFn:()=>listFn({data:{automatic:true}}),
+    enabled:automatic&&status.data?.automaticAllowed===true,
+    staleTime:5*60_000,
+    refetchInterval:15*60_000,
+    refetchIntervalInBackground:false,
+    refetchOnWindowFocus:false,
+    retry:false,
+  });
+  const list = useMutation({
+    mutationFn:()=>listFn({data:{automatic:false}}),
+    onError:(error:Error)=>toast.error(error.message),
+  });
+  const matchList = list.data ?? autoList.data;
   const [selectedMatch,setSelectedMatch]=useState<string|null>(null);
 
   const matches=useMemo(()=>{
-    const values=list.data?.matches ?? [];
+    const values=matchList?.matches ?? [];
     if (!suggestedTeams) return values;
     return [...values].sort((a,b)=>
       Number(sameMatchTeams(b.team1,b.team2,...suggestedTeams))-
       Number(sameMatchTeams(a.team1,a.team2,...suggestedTeams)));
-  },[list.data,suggestedTeams?.[0],suggestedTeams?.[1]]);
-  const selected=matches.find(m=>m.id===selectedMatch);
+  },[matchList,suggestedTeams?.[0],suggestedTeams?.[1]]);
+  // Only auto-select when precisely one live fixture has both matching team names.
+  // Multiple matches or no match require human inspection.
+  const matched=suggestedTeams
+    ?matches.filter(m=>sameMatchTeams(m.team1,m.team2,...suggestedTeams)):[];
+  const autoId=automatic&&matched.length===1?matched[0]?.id:null;
+  const activeId=selectedMatch??autoId;
+  const selected=matches.find(m=>m.id===activeId);
   const goodMatch = selected && suggestedTeams &&
     sameMatchTeams(selected.team1,selected.team2,...suggestedTeams);
 
@@ -58,13 +79,24 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
         <RefreshCw className={list.isPending?"size-4 animate-spin":"size-4"}/>
         {list.isPending?"Consultando…":"Consultar partidas ao vivo"}
       </Button>
-      {list.data&&<span className="text-xs text-muted-foreground">
-        {list.data.matches.length} partidas · {formatDateTime(list.data.fetchedAt)}
-        {list.data.delaySeconds!==null?" · delay "+list.data.delaySeconds+"s":""}
-        {list.data.cached?" · cache":""}
+      {matchList&&<span className="text-xs text-muted-foreground">
+        {matchList.matches.length} partidas · {formatDateTime(matchList.fetchedAt)}
+        {matchList.delaySeconds!==null?" · delay "+matchList.delaySeconds+"s":""}
+        {matchList.cached?" · cache":""}
       </span>}
     </div>
-    {list.data&&<div className="space-y-3">
+    {automatic&&status.data?.configured&&<p className="text-xs text-muted-foreground">
+      {status.data.automaticAllowed
+        ? "Ativado: busca automática da partida (a cada 15 min) e detalhes atualizados enquanto você assiste."
+        : "Automação pausada pela cota CitoAPI; preserve 100 consultas para testes manuais."}
+      {status.data.remaining!==null?" · Restantes: "+status.data.remaining+" / "+(status.data.limit??"?"):""}
+      {status.data.quotaError?" · "+status.data.quotaError:""}
+    </p>}
+    {autoList.isFetching&&!matchList&&automatic&&<p className="text-xs text-muted-foreground">Localizando partida na CitoAPI…</p>}
+    {autoList.isError&&!matchList&&<p role="status" className="text-xs text-destructive">
+      {autoList.error instanceof Error?autoList.error.message:"Não foi possível consultar a CitoAPI."}
+    </p>}
+    {matchList&&<div className="space-y-3">
       {!matches.length&&<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
         A CitoAPI não informou partidas ao vivo neste momento.
       </p>}
@@ -100,7 +132,7 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
         Atenção: os nomes não correspondem aos da partida PandaScore aberta.
         Confirme manualmente a partida antes de usar essas estatísticas.
       </p>}
-      <CitoLiveDetails key={selected.id} matchId={selected.id}/>
+      <CitoLiveDetails key={selected.id} matchId={selected.id} automatic={automatic&&activeId===autoId}/>
     </div>}
   </Card>;
 }
