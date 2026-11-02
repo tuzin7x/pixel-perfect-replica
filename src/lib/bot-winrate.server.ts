@@ -153,8 +153,12 @@ async function addFuturePicks(db:Db):Promise<number>{
       trainingGames:num(quality.trainingGames),
       backtestSamples:num(quality.historicalBacktestSample),
       team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
-      holdoutCount:quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
-      holdoutBrier:quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
+      holdoutCount:f.model_version_id==="cs2-enriched-evidence-v2"?
+        num(quality.enrichmentHoldoutSize):
+        quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
+      holdoutBrier:f.model_version_id==="cs2-enriched-evidence-v2"?
+        num(quality.enrichmentBrier,NaN):
+        quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
       calendarEvidence:Array.isArray(f.inputs_snapshot?.calendarContext?.evidence)
         ?f.inputs_snapshot.calendarContext.evidence.filter((x:unknown)=>typeof x==="string").slice(0,6):[],
       marketUnderdogTeamId:observed?.team1&&observed?.team2&&
