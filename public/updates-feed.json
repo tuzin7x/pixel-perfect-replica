@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.56",
-  "generatedAt": "2026-11-02T18:30:06.322Z",
+  "version": "v0.16.57",
+  "generatedAt": "2026-11-02T18:30:23.299Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-7acfaa372b38",
+      "publishedAt": "2026-11-02T18:30:09Z",
+      "kind": "feature",
+      "title": "never invent win probability or favor fame/rank on no evidence",
+      "summary": "test(analysis): never invent win probability or favor fame/rank on no evidence",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.57"
+    },
     {
       "id": "commit-ebf303550e26",
       "publishedAt": "2026-11-02T18:29:44Z",
