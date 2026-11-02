@@ -261,7 +261,7 @@ function BotWinratePage(){
         onChoose={()=>{setMode(id);setPage(0);}}/>)}
     </div>
 
-    <BotResearchHistory mode={mode} period={period}/>
+    <BotResearchHistory key={mode+":"+period} mode={mode} period={period}/>
         {!result&&query.isPending&&<Card className="mb-5 p-6 text-sm text-muted-foreground">
       Consultando registros reais dos três bots…
     </Card>}

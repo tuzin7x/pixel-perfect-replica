@@ -4,15 +4,11 @@ import {
 } from "./engine/bot-winrate";
 import {rankingKey} from "./engine/pregame";
 import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
+import {missingBotLedgerSchema} from "./bot-ledger-errors";
 
 type Db=any;
 export type BotRefreshStatus={
   enabled:boolean;added:number;settled:number;reviewed:number;reason:string|null;
-};
-const unavailable=(error:unknown)=> {
-  const e=error as {code?:string;message?:string}|null;
-  return e?.code==="42P01"||e?.code==="PGRST205"||
-    /bot_picks.*(not exist|schema cache|does not exist)/i.test(e?.message??"");
 };
 const num=(value:unknown,defaultValue=0)=>{
   const n=typeof value==="number"?value:typeof value==="string"?Number(value):NaN;
@@ -210,10 +206,13 @@ async function addFuturePicks(db:Db):Promise<number>{
   let added=0;
   for(let i=0;i<freshRows.length;i+=60){
     const slice=freshRows.slice(i,i+60);
-    const {error}=await db.from("bot_picks")
-      .upsert(slice,{onConflict:"mode,match_id",ignoreDuplicates:true});
+    const {data:inserted,error}=await db.from("bot_picks")
+      .upsert(slice,{onConflict:"mode,match_id",ignoreDuplicates:true})
+      .select("id");
     if(error)throw error;
-    added+=slice.length;
+    // Ignore-duplicates can skip rows added by another cron invocation.
+    // Count only actual writes, never inflate the published sync totals.
+    added+=(inserted??[]).length;
   }
   return added;
 }
@@ -225,7 +224,7 @@ export async function refreshBotWinrate(db:Db):Promise<BotRefreshStatus>{
   // performance statistics.
   const {error}=await db.from("bot_picks").select("id").limit(1);
   if(error){
-    if(unavailable(error))return {
+    if(missingBotLedgerSchema(error))return {
       enabled:false,added:0,settled:0,reviewed:0,
       reason:"Migração 0001_bot_winrate_ledger.sql ainda não aplicada.",
     };

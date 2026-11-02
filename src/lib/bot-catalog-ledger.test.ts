@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {selectVerifiedCatalogResult} from "./bot-catalog-ledger.server";
+import {catalogSignalMayBeRecorded,selectVerifiedCatalogResult} from "./bot-catalog-ledger.server";
 const pick={team1_id:"a",team2_id:"b",scheduled_at:"2026-11-04T12:00:00Z"};
 const finished=(id:string,at:string,a="a",b="b",s1=2,s2=0)=>({
   id,status:"finished",format:"BO3",
@@ -28,5 +28,15 @@ describe("real-result settlement of Gamma pregame opinions",()=>{
       finished("tie","2026-11-04T12:30:00Z","a","b",1,1),
       finished("distant","2026-11-04T18:00:00Z"),
     ])).toBeNull();
+  });
+});
+
+describe("pregame research must remain pregame",()=>{
+  const start="2026-11-04T12:00:00Z";
+  it("refuses to insert a signal after kickoff or in the last 30 seconds",()=>{
+    expect(catalogSignalMayBeRecorded(start,Date.parse("2026-11-04T11:58:00Z"))).toBe(true);
+    expect(catalogSignalMayBeRecorded(start,Date.parse("2026-11-04T11:59:31Z"))).toBe(false);
+    expect(catalogSignalMayBeRecorded(start,Date.parse("2026-11-04T12:01:00Z"))).toBe(false);
+    expect(catalogSignalMayBeRecorded("invalid",Date.now())).toBe(false);
   });
 });
