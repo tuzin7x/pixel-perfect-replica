@@ -45,4 +45,25 @@ describe("real as-of training with 24h embargo",()=>{
     expect(result.diverseTeamCount).toBe(2);
     expect(result.eligible).toBe(false);
   });
+  it("never promotes a FACEIT-only learner as a hybrid FACEIT/Awpy model",()=>{
+    const games=Array.from({length:480},(_,i):EloFixture=>({
+      id:"fixture-"+i,
+      team1Id:"t"+i%20,team2Id:"t"+(i+5)%20,
+      team1Score:i%4===0?1:2,team2Score:i%4===0?2:1,
+      status:"finished",
+      scheduledAt:new Date(Date.UTC(2025,0,15+i,12)).toISOString(),
+    }));
+    const faceit=Array.from({length:25},(_,j)=>Array.from({length:20},(_,k)=>({
+      teamId:"t"+k,
+      observedAt:new Date(Date.UTC(2025,0,1+j*25,12)).toISOString(),
+      matchesPlayed:100,winRate:k%2===0?.6:.4,
+    }))).flat();
+    const evaluation=trainEnrichedModel({fixtures:games,faceit,awpy:[],
+      now:Date.UTC(2027,0,1)});
+    expect(evaluation.trainCount).toBeGreaterThanOrEqual(150);
+    expect(evaluation.holdoutCount).toBeGreaterThanOrEqual(80);
+    expect(evaluation.awpySamples).toBe(0);
+    expect(evaluation.eligible).toBe(false);
+    expect(evaluation.reason).toMatch(/FACEIT e Awpy/);
+  });
 });
