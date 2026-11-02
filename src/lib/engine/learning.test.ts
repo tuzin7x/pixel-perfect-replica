@@ -28,6 +28,10 @@ describe("trained quantitative model",()=>{
     expect(model?.coefficients.every(Number.isFinite)).toBe(true);
     expect(Number.isFinite(model?.testBrier)).toBe(true);
     expect(Number.isFinite(model?.testLogLoss)).toBe(true);
+    expect(model?.testAccuracy===null||
+      (model!.testAccuracy>=0&&model!.testAccuracy<=1)).toBe(true);
+    expect(model?.eloAccuracy===null||
+      (model!.eloAccuracy>=0&&model!.eloAccuracy<=1)).toBe(true);
     const projected=model?.predict("team1","team5");
     expect(projected?.probability1).toBeGreaterThan(0);
     expect(projected?.probability1).toBeLessThan(1);
