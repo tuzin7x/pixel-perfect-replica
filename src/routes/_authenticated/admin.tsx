@@ -15,6 +15,7 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syn
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
+import { CitoTestPanel } from "@/components/cito-test-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -138,6 +139,11 @@ function Admin() {
             );
           })}
         </div>
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Teste autorizado · CS2" title="CitoAPI ao vivo" />
+        <CitoTestPanel />
       </section>
 
       <section className="mb-10">
