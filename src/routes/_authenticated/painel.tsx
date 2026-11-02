@@ -8,7 +8,7 @@ import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, eloReportQuery, type MatchRow } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
@@ -29,7 +29,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
       context.queryClient.ensureQueryData(dataSourcesQuery),
       context.queryClient.ensureQueryData(predictionsQuery),
       context.queryClient.ensureQueryData(backtestQuery),
-      context.queryClient.ensureQueryData(eloReportQuery),
     ]),
   component: Dashboard,
 });
@@ -39,7 +38,6 @@ function Dashboard() {
   const { data: sources } = useSuspenseQuery(dataSourcesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
   const { data: backtests } = useSuspenseQuery(backtestQuery);
-  const { data: elo } = useSuspenseQuery(eloReportQuery);
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const liveStatus = useLiveStatus(Boolean(me?.isAdmin));
@@ -173,18 +171,15 @@ function Dashboard() {
           </section>
 
           <section>
-            <SectionTitle eyebrow="Elo v1" title="Inteligência quantitativa" />
-            <Card className="space-y-3 p-4">
-              <div className="grid grid-cols-2 gap-2">
-                <div><p className="text-xl font-bold tabular-nums">{elo.finishedCount}</p><p className="text-[11px] text-muted-foreground">Séries encerradas</p></div>
-                <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.count}</p><p className="text-[11px] text-muted-foreground">Testes cronológicos</p></div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {elo.finishedCount >= 50
-                  ? "Ranking Elo atualizado pelos resultados disponíveis, independente de odds."
-                  : "Histórico insuficiente. Importe resultados anteriores para ativar estimativas com amostra mínima."}
+            <SectionTitle eyebrow="Valve" title="Ranking oficial VRS" />
+            <Card className="space-y-2 p-4">
+              <p className="text-xs leading-5 text-muted-foreground">
+                Posição mundial, pontos e elenco publicados pela Valve. Mostramos
+                sempre a data do último ranking disponível no documento oficial.
               </p>
-              <Link to="/ranking" className="text-sm font-semibold text-primary hover:underline">Abrir ranking Elo</Link>
+              <Link to="/ranking" className="text-sm font-semibold text-primary hover:underline">
+                Abrir ranking Valve VRS
+              </Link>
             </Card>
           </section>
 
