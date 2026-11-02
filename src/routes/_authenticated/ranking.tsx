@@ -75,6 +75,7 @@ function RankingsPage(){
         uma cópia direta da HLTV nem uma publicação oficial da Valve.
         A edição e a última consulta aparecem separadamente.
         O servidor consulta a API usando cache de até 12 horas para preservar a cota.
+        {tab==="vrs"&&" O VRS classifica elencos, não organizações. Uma mesma equipe pode aparecer em duas posições se tiver duas formações ranqueadas."}
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
         <a href="https://docs.citoapi.com/cs2-api/" target="_blank" rel="noopener noreferrer"
@@ -138,7 +139,10 @@ function RankingsPage(){
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{team.name}</p>
                   <p className="truncate text-[11px] text-muted-foreground">
-                    {team.region??"Região não informada"}
+                    {team.alsoRankedAt!==null
+                      ?"Outro elenco · melhor posição #"+team.alsoRankedAt+
+                        (team.region?" · "+team.region:"")
+                      :team.region??"Região não informada"}
                   </p>
                 </div>
               </div>
