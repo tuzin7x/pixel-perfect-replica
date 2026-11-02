@@ -28,6 +28,10 @@ function MatchPage() {
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const liveStatus = useLiveStatus(Boolean(me?.isAdmin), matchId);
+  const scheduledMs = match?.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
+  const nearStart = match?.status === "upcoming" && Number.isFinite(scheduledMs)
+    && scheduledMs <= Date.now()+15*60_000 && scheduledMs >= Date.now()-6*60*60_000;
+  const citoEligible = match?.status === "live" || nearStart;
 
   if (!match) {
     return (
@@ -52,7 +56,7 @@ function MatchPage() {
           Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
         </p>
       )}
-      {me?.isAdmin && match.status === "live" && (
+      {me?.isAdmin && citoEligible && (
         <section className="mb-5 space-y-2">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">
             ● CitoAPI ao vivo · sincronização automática privada
