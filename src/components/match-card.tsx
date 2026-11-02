@@ -6,6 +6,7 @@ import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
+import {marketOpinion} from "@/lib/engine/market-opinion";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -21,6 +22,10 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
   const effectiveStatus = displayMatchStatus(match);
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const score = matchSeriesScore(match);
+  const liveOrUpcoming=match.status==="live"?"live":"upcoming";
+  const market=marketOpinion(quote,match.id,liveOrUpcoming,insight?.assessment,Date.now());
+  const marketFavorite=market?.marketFavorite==="team1"?t1:
+    market?.marketFavorite==="team2"?t2:null;
   const postponed = effectiveStatus === "postponed";
   const newSchedule = postponed && match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
   return (
@@ -56,37 +61,45 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
           <span className="min-w-0 truncate text-right text-sm font-semibold text-team-b">{t2}</span>
         </div>
       </div>
-      {effectiveStatus==="upcoming" && match.scheduled_at &&
-        Date.parse(match.scheduled_at)>Date.now() && (
-        <div className="mt-3 space-y-2 rounded-md border border-primary/15 bg-primary/5 px-2.5 py-2">
-          {insight?.assessment ? <>
-            <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">
-                {insight.title}
-              </span>
-              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-primary">
-                {(100*insight.assessment.probability1).toFixed(0)}% /
-                {" "}{(100*insight.assessment.probability2).toFixed(0)}%
-              </span>
-            </div>
-            <p className="text-[10px] text-muted-foreground" title={insight.assessment.summary}>
-              {insight.assessment.kind==="recorded_model"?"Probabilidade de modelo registrado":
-                insight.assessment.kind==="exploratory_form"?"Índice de forma exploratório, não calibrado":
-                "Base neutra 50/50 · sem evidência suficiente"}
-            </p>
-            <div className="grid grid-cols-3 gap-1 border-t border-primary/10 pt-2">
-              {insight.assessment.botViews.map(bot=>
-                <span key={bot.mode} className="truncate text-[9px] text-muted-foreground"
-                  title={bot.evidence.join(" ")}>
-                  <strong className="text-foreground">{bot.label}:</strong>
-                  {" "}{bot.side==="team1"?t1:bot.side==="team2"?t2:"50/50"}
-                </span>)}
-            </div>
-          </> : <p className="text-[11px] text-muted-foreground">
-            Analisando resultados e sinais pré-jogo…
+      {(effectiveStatus==="upcoming"||effectiveStatus==="live")&&
+        (insight?.assessment||market)&&
+        <div className="mt-3 space-y-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2">
+          {market?<div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] font-semibold">
+              {market.marketFavorite?"Mercado favorece "+marketFavorite:"Mercado sem favorito claro"}
+            </span>
+            <span className="font-mono text-[11px] font-bold tabular-nums text-primary">
+              {(100*market.implied1).toFixed(0)}% / {(100*market.implied2).toFixed(0)}%
+            </span>
+          </div>:<div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] font-semibold">{insight?.title}</span>
+            <span className="font-mono text-[11px] font-bold tabular-nums">
+              {(100*(insight?.assessment?.probability1??.5)).toFixed(0)}% /
+              {" "}{(100*(insight?.assessment?.probability2??.5)).toFixed(0)}%
+            </span>
+          </div>}
+          {insight?.assessment&&<p className="text-[10px] text-muted-foreground">
+            Modelo/forma histórica: {(insight.assessment.probability1*100).toFixed(0)}% /
+            {" "}{(insight.assessment.probability2*100).toFixed(0)}%
+            {market?.gapPercentagePoints!==null&&market?.gapPercentagePoints!==undefined&&
+              market.gapPercentagePoints>=15?
+              " · Divergência de "+market.gapPercentagePoints.toFixed(1)+" p.p.":""}
           </p>}
-        </div>
-      )}
+          {match.status==="live"&&<p className="text-[10px] font-semibold text-primary">
+            LEITURA AO VIVO · mercado em tempo real, histórico pré-jogo congelado
+          </p>}
+          <div className="grid grid-cols-3 gap-1 border-t border-primary/10 pt-2">
+            {(market?.bots??insight?.assessment?.botViews??[]).map(bot=>
+              <span key={bot.mode} className="truncate text-[9px] text-muted-foreground"
+                title={"reason" in bot?bot.reason:bot.evidence.join(" ")}>
+                <strong className="text-foreground">
+                  {bot.mode==="sniper"?"Sniper":bot.mode==="analyst"?"Analista":"Caçador"}:
+                </strong>
+                {" "}{("side" in bot?bot.side:bot.pick)==="team1"?t1:
+                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem sinal"}
+              </span>)}
+          </div>
+        </div>}
       {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&
         <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
           <span className="min-w-0 text-[10px] font-semibold text-muted-foreground">
