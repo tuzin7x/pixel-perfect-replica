@@ -71,7 +71,19 @@ async function addFuturePicks(db:Db):Promise<number>{
     .order("created_at",{ascending:false}).limit(300);
   if(predictionError)throw predictionError;
   if(!forecasts?.length)return 0;
-  const ids=[...new Set(forecasts.map((p:{match_id:string})=>p.match_id))];
+  // Old predictions are immutable, but can no longer supply new picks when
+  // their model was demoted after an out-of-sample regression.
+  const versions=[...new Set<string>(forecasts.map((p:{model_version_id:string})=>p.model_version_id))];
+  const {data:models,error:modelsError}=await db.from("model_versions")
+    .select("id,status").in("id",versions);
+  if(modelsError)throw modelsError;
+  const activeVersions=new Set<string>((models??[])
+    .filter((m:{id:string;status:string})=>m.status==="active")
+    .map((m:{id:string})=>m.id));
+  const approvedForecasts=forecasts.filter((p:{model_version_id:string})=>
+    activeVersions.has(p.model_version_id));
+  if(!approvedForecasts.length)return 0;
+  const ids=[...new Set(approvedForecasts.map((p:{match_id:string})=>p.match_id))];
   const {data:matches,error:matchError}=await db.from("matches")
     .select("id,status,format,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id",ids).eq("status","upcoming")
@@ -79,7 +91,7 @@ async function addFuturePicks(db:Db):Promise<number>{
   if(matchError)throw matchError;
   const active=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
   if(!active.size)return 0;
-  const valid=forecasts.filter((p:any)=>active.has(p.match_id)&&
+  const valid=approvedForecasts.filter((p:any)=>active.has(p.match_id)&&
     Date.parse(p.created_at)<Date.parse(active.get(p.match_id)!.scheduled_at));
   const uniqueForecasts=new Map<string,any>();
   for(const f of valid)if(!uniqueForecasts.has(f.match_id))
