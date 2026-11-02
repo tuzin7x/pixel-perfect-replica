@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.102",
-  "generatedAt": "2026-11-02T19:15:21.308Z",
+  "version": "v0.16.103",
+  "generatedAt": "2026-11-02T19:22:49.763Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-236ab0535930",
+      "publishedAt": "2026-11-02T19:22:38Z",
+      "kind": "feature",
+      "title": "list safe Polymarket CS2 series markets independent of PandaScore coverage",
+      "summary": "feat(markets): list safe Polymarket CS2 series markets independent of PandaScore coverage",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.103"
+    },
     {
       "id": "commit-2a7086af09ac",
       "publishedAt": "2026-11-02T19:15:09Z",
