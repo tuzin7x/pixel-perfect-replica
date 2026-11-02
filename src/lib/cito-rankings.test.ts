@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {parseCitoRanking} from "./cito-rankings";
+import {parseCitoRanking,adaptOfficialValveRanking} from "./cito-rankings";
 const make=(kind:"world"|"vrs"="world",length=20)=>{
   const data=Array.from({length},(_,i)=>({
     teamId:"cs2-team-"+(i+100),teamName:"Team "+(i+1),rank:i+1,
@@ -59,6 +59,28 @@ describe("Cito ranked team data from two independent endpoints",()=>{
     const first=body.data[0] as {change?:number};
     delete first.change;
     expect(parseCitoRanking(body,"world","2026-11-02T12:00:00Z")?.teams[0]?.change).toBeNull();
+  });
+  it("adapts the dated official Valve VRS while preserving repeated roster organisations",()=>{
+    const teams=Array.from({length:30},(_,i)=>({
+      position:i+1,points:2100-i*10,name:i===25?"Spirit":"Team "+i,
+      roster:["p1","p2","p3","p4","p5"],
+    }));
+    teams[0]!.name="Spirit";
+    const official={
+      source:"ValveSoftware",ranking:"VRS Global",
+      publishedOn:"2026-10-05",
+      sourceUrl:"https://raw.githubusercontent.com/ValveSoftware/counter-strike_regional_standings/main/invitation/2026/standings_global_2026_10_05.md",
+      teams,
+    };
+    const converted=adaptOfficialValveRanking(official,"2026-11-02T14:00:00Z");
+    expect(converted?.source).toBe("ValveSoftware");
+    expect(converted?.kind).toBe("vrs");
+    expect(converted?.teams).toHaveLength(30);
+    expect(converted?.teams[25]?.name).toBe("Spirit");
+    expect(converted?.rankingDate).toBe("2026-10-05");
+    expect(converted?.teams[0]?.change).toBeNull();
+    expect(adaptOfficialValveRanking({...official,sourceUrl:"https://example.com/fake.md"},
+      "2026-11-02T14:00:00Z")).toBeNull();
   });
   it("refuses provider errors and unavailable editions",()=>{
     const failed=make();failed.success=false;

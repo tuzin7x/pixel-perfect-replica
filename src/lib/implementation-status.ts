@@ -35,8 +35,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Snapshot pré-jogo, resolução por resultado, Brier/Log Loss, backtest cronológico e tabela de histórico; resultados aparecem após coleta de amostra real." },
   { area:"Inteligência ao vivo e vídeo",stage:7,state:"pending_integration",
     note:"Central de rounds/jogadores/vetos e player integrados. Probabilidades ajustadas a eventos ao vivo não são oferecidas sem modelo validado para essa finalidade." },
-  { area:"Ranking mundial e Valve VRS via CitoAPI",stage:3,state:"done",
-    note:"Tela independente de scraping HLTV: API de rankings CitoAPI, validação de posições/pontos/data, cache de 12h e respeito à cota; dados aparecem quando o plano e a chave permitem. Agregador não oficial." },
+  { area:"Ranking mundial CitoAPI e Valve VRS com fonte oficial de reserva",stage:3,state:"done",
+    note:"Ranking mundial via CitoAPI. VRS aceita elencos diferentes da mesma organização e usa, quando a CitoAPI falha, edição oficial datada da ValveSoftware com fonte e data explícitas. Sem scraping HLTV." },
   { area:"Sincronização 24/7",stage:2,state:"done",
     note:"GitHub Actions OIDC: live 5 min, agenda 15 min e histórico 1 página/dia. Pode atrasar por limites do GitHub/provedor." },
 ];

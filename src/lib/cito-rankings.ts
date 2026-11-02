@@ -12,7 +12,7 @@ export type CitoRankedTeam={
 export type CitoRanking={
   kind:CitoRankingKind;
   rankingDate:string;
-  source:"CitoAPI";
+  source:"CitoAPI"|"ValveSoftware";
   sourceUrl:string;
   teams:CitoRankedTeam[];
   checkedAt:string;
@@ -71,4 +71,36 @@ export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:st
   if(teams.some((t,i)=>i>0 && t.position<=teams[i-1]!.position))return null;
   if(teams[0]!.position!==1)return null;
   return {kind,rankingDate:date,source:"CitoAPI",sourceUrl,teams,checkedAt,complete:true};
+}
+
+
+/** Explicitly marked fallback to the dated standings published by Valve. */
+export function adaptOfficialValveRanking(input:unknown,checkedAt:string):CitoRanking|null {
+  const doc=obj(input);
+  if(!doc||doc.source!=="ValveSoftware"||doc.ranking!=="VRS Global"||
+    typeof doc.publishedOn!=="string"||!isoDay(doc.publishedOn)||
+    typeof doc.sourceUrl!=="string"||
+    !/^https:\/\/raw\.githubusercontent\.com\/ValveSoftware\/counter-strike_regional_standings\/main\/invitation\/\d{4}\/standings_global_\d{4}_\d{2}_\d{2}\.md$/.test(doc.sourceUrl)||
+    !Array.isArray(doc.teams)||doc.teams.length<20||doc.teams.length>1200) return null;
+  const teams:CitoRankedTeam[]=[];
+  const ranks=new Set<number>();
+  for(const item of doc.teams){
+    const row=obj(item);
+    if(!row)return null;
+    const position=row.position;
+    const points=row.points;
+    const name=typeof row.name==="string"?row.name.trim():"";
+    if(typeof position!=="number"||!Number.isInteger(position)||
+      position<1||position>2000||ranks.has(position)||
+      typeof points!=="number"||!Number.isFinite(points)||points<0||
+      points>1000000||name.length<1||name.length>110) return null;
+    if(teams.length && position<=teams[teams.length-1]!.position)return null;
+    ranks.add(position);
+    teams.push({name,position,points,change:null,region:null,teamId:null,alsoRankedAt:null});
+  }
+  if(teams[0]?.position!==1)return null;
+  return {
+    kind:"vrs",rankingDate:doc.publishedOn.slice(0,10),
+    source:"ValveSoftware",sourceUrl:doc.sourceUrl,teams,checkedAt,complete:true,
+  };
 }

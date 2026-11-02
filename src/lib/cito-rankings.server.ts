@@ -1,5 +1,5 @@
 import {citoQuota,hasCitoKey} from "@/lib/cito.server";
-import {parseCitoRanking,type CitoRanking,type CitoRankingKind} from "@/lib/cito-rankings";
+import {parseCitoRanking,adaptOfficialValveRanking,type CitoRanking,type CitoRankingKind} from "@/lib/cito-rankings";
 
 const CACHE_MS=12*60*60_000;
 const cache=new Map<CitoRankingKind,{at:number;ranking:CitoRanking}>();
@@ -90,20 +90,39 @@ async function cachedRead(kind:CitoRankingKind){
   return task;
 }
 /**
+ * Valve publishes dated, publicly readable VRS documents. This is a fallback,
+ * not the continuously updated aggregator VRS. Always show its publication date.
+ */
+async function officialVrsFallback(why:string):Promise<{ranking:CitoRanking|null;error:string|null}>{
+  try{
+    const {latestValveRanking}=await import("@/lib/valve-ranking.server");
+    const data=await latestValveRanking();
+    const ranking=adaptOfficialValveRanking(data,new Date().toISOString());
+    if(ranking)return {ranking,error:why};
+  }catch{ /* The dated Valve release may be missing or GitHub may be unavailable. */ }
+  return {ranking:null,error:why+" O documento oficial da Valve também está indisponível."};
+}
+
+/**
  * Accessed by authenticated users only, not public APIs. At most two provider
  * ranking refreshes per 12h per warm server instance (each may be paginated). Quota guard fails closed.
  * Do not persist or expose raw provider responses.
  */
 export async function readCitoRankings(){
-  if(!hasCitoKey())return {
-    configured:false,
-    world:null as CitoRanking|null,vrs:null as CitoRanking|null,
-    worldError:"Configure CITO_API_KEY nos Secrets do servidor.",
-    vrsError:"Configure CITO_API_KEY nos Secrets do servidor.",
-  };
+  if(!hasCitoKey()){
+    const official=await officialVrsFallback("CitoAPI não configurada. Exibindo a última edição publicada pela Valve.");
+    return {
+      configured:false,world:null as CitoRanking|null,vrs:official.ranking,
+      worldError:"Configure CITO_API_KEY nos Secrets do servidor.",
+      vrsError:official.error,
+    };
+  }
   const [world,vrs]=await Promise.all([cachedRead("world"),cachedRead("vrs")]);
+  const resolvedVrs=vrs.ranking? vrs:
+    await officialVrsFallback((vrs.error??"Ranking VRS CitoAPI indisponível.")+
+      " Exibindo a última edição publicada pela Valve.");
   return {
-    configured:true,world:world.ranking,vrs:vrs.ranking,
-    worldError:world.error,vrsError:vrs.error,
+    configured:true,world:world.ranking,vrs:resolvedVrs.ranking,
+    worldError:world.error,vrsError:resolvedVrs.error,
   };
 }
