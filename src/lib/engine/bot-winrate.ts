@@ -50,6 +50,11 @@ export type QuoteSnapshot={
   capturedAt:string;
   licensed:boolean;
 };
+export function quoteTimestampValid(capturedAt:string,recordedAt:string):boolean{
+  const captured=Date.parse(capturedAt),recorded=Date.parse(recordedAt);
+  return Number.isFinite(captured)&&Number.isFinite(recorded)&&
+    captured<=recorded&&recorded-captured<=15*60_000;
+}
 
 const modelValid=(x:StrategyInput)=>Number.isFinite(x.team1Probability)&&
   x.team1Probability>0&&x.team1Probability<1&&
