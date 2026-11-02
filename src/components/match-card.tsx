@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
+import type { QuoteResult } from "@/lib/polymarket/market-data";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -14,7 +15,7 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   </span>;
 }
 
-export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string; insight?: PregameInsight | undefined }) {
+export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: string; insight?: PregameInsight | undefined; quote?: QuoteResult | undefined }) {
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match);
@@ -67,6 +68,17 @@ export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string;
           </span>
         </div>
       )}
+      {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
+          <span className="min-w-0 text-[10px] font-semibold text-muted-foreground">
+            Polymarket · Vencedor da série
+          </span>
+          <div className="flex shrink-0 gap-3 font-mono text-xs font-bold tabular-nums text-primary">
+            <span>{quote.team1?.decimalOdds.toFixed(2)??"—"}</span>
+            <span className="text-muted-foreground">/</span>
+            <span>{quote.team2?.decimalOdds.toFixed(2)??"—"}</span>
+          </div>
+        </div>}
       <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
         <span className="tabular">
           {postponed ? (newSchedule ? "Novo horário: " + newSchedule : "Horário ainda não disponível")

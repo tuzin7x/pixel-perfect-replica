@@ -16,6 +16,8 @@ import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
+import { getPolymarketCs2Odds } from "@/lib/polymarket.functions";
+import type { QuoteResult } from "@/lib/polymarket/market-data";
 
 import { useServerFn } from "@tanstack/react-start";
 
@@ -104,6 +106,18 @@ function Dashboard() {
     .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
       Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id)
     .map(m=>m.id),[filtered,now]);
+  const quoteIds=useMemo(()=>filtered.filter(m=>
+    (m.status==="upcoming"||m.status==="live")&&m.team1_id&&m.team2_id)
+    .slice(0,80).map(m=>m.id),[filtered]);
+  const fetchPolymarket=useServerFn(getPolymarketCs2Odds);
+  const marketQuery=useQuery({
+    queryKey:["polymarket_panel",quoteIds.join(",")],
+    queryFn:()=>fetchPolymarket({data:{matchIds:quoteIds}}),
+    enabled:quoteIds.length>0,staleTime:30_000,
+    refetchInterval:60_000,refetchIntervalInBackground:false,
+    refetchOnWindowFocus:true,retry:0,
+  });
+  const oddsByMatch=marketQuery.data?.quotes??{};
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
   // Recheck every three minutes to include newly confirmed finishes.
@@ -199,12 +213,12 @@ function Dashboard() {
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
           {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
-            tz={tz} insights={insightByMatchId} empty="Nenhuma partida favorita." />}
-          <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
-          <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} tz={tz} empty="Nenhuma partida registrada para hoje." />
+            tz={tz} insights={insightByMatchId} odds={oddsByMatch} empty="Nenhuma partida favorita." />}
+          <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
+          <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida registrada para hoje." />
           {postponed.length>0 && <MatchSection title="Partidas adiadas" eyebrow="Agenda alterada"
-            items={postponed} insights={insightByMatchId} tz={tz} empty="Nenhuma partida adiada." />}
-          <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} insights={insightByMatchId} tz={tz} empty="Nenhuma partida futura registrada." />
+            items={postponed} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida adiada." />}
+          <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida futura registrada." />
         </div>
 
         <div className="space-y-8">
@@ -289,7 +303,7 @@ function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: n
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty, insights }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight> }) {
+function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult> }) {
   return (
     <section>
       <SectionTitle eyebrow={eyebrow} title={title} right={<span className="tabular text-xs text-muted-foreground">{items.length}</span>} />
@@ -298,7 +312,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights }: { title: s
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {items.map((m) => (
-            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} />
+            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
           ))}
         </div>
       )}

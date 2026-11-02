@@ -100,8 +100,26 @@ async function addFuturePicks(db:Db):Promise<number>{
     const current=positions.get(key);
     if(current===undefined||t.position<current)positions.set(key,t.position);
   }
+  // Read-only Polymarket prices are visible to users without creating
+  // financial performance. Virtual stakes require the operator to explicitly
+  // confirm the project's data-use rights. Never assume that a public API
+  // automatically grants resale/redistribution rights to a commercial app.
+  let quoteByMatch:Record<string,import("./polymarket/market-data").QuoteResult>={};
+  if(process.env["POLYMARKET_PAPER_QUOTES_RIGHTS_APPROVED"]==="true"){
+    try{
+      const {getPolymarketQuotesForFixtures}=
+        await import("./polymarket/market-data.server");
+      const forOdds=[...uniqueForecasts.keys()].slice(0,24)
+        .map(id=>active.get(id))
+        .filter(Boolean)
+        .map((m:any)=>({
+          id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
+          team1Name:idName(m.team1),team2Name:idName(m.team2),
+        }));
+      quoteByMatch=(await getPolymarketQuotesForFixtures(forOdds)).quotes;
+    }catch{ /* A price provider outage must never fabricate paper profit. */ }
+  }
   const freshRows:any[]=[];
-  const recordedAt=new Date(now).toISOString();
   for(const [matchId,f] of uniqueForecasts){
     const match=active.get(matchId)!;
     const quality=(f.data_quality&&typeof f.data_quality==="object")?
@@ -132,12 +150,22 @@ async function addFuturePicks(db:Db):Promise<number>{
       if(seen.has(key))continue;
       // No licensed odds source has been connected. NEVER fabricate odds,
       // retroactively import manual user quotes, or invent paper profits.
+      const observed=quoteByMatch[matchId];
+      const side=observed&&observed.tradeable?
+        decision.teamId===match.team1_id?observed.team1:observed.team2:null;
+      const quote=side&&observed?{
+        decimalOdds:side.decimalOdds,
+        source:"Polymarket CLOB ASK (simulação)",
+        capturedAt:observed.capturedAt,
+        licensed:true, // Only after explicit rights approval env flag above.
+      }:null;
+      const recordedAt=new Date().toISOString();
       const allocation=virtualStake({
         modelProbability:decision.modelProbability,
         modelVersion:f.model_version_id,
         holdoutCount:input.holdoutCount,
         holdoutBrier:input.holdoutBrier,
-        quote:null,kickoffAt:match.scheduled_at,recordedAt,
+        quote,kickoffAt:match.scheduled_at,recordedAt,
       });
       freshRows.push({
         mode:decision.mode,match_id:matchId,prediction_id:f.id,
@@ -145,8 +173,11 @@ async function addFuturePicks(db:Db):Promise<number>{
         model_version:f.model_version_id,model_probability:decision.modelProbability,
         scheduled_at:match.scheduled_at,reason:decision.reason,
         evidence:decision.evidence,
-        odds_decimal:null,odds_source:null,odds_captured_at:null,
-        expected_edge:null,stake_units:allocation.units,
+        odds_decimal:quote?.decimalOdds??null,
+        odds_source:quote?.source??null,
+        odds_captured_at:quote?.capturedAt??null,
+        expected_edge:allocation.edge,
+        stake_units:allocation.units,
         stake_reason:allocation.reason,
       });
       seen.add(key);
