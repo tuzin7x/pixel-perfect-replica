@@ -28,9 +28,23 @@ describe("three independent selectors",()=>{
     expect(selectBotStrategies({...base,trainingGames:25},now)).toEqual([]);
     expect(selectBotStrategies({...base,team1Games:2},now)).toEqual([]);
   });
-  it("Sniper requires a learned out-of-sample model while analyst can describe Elo",()=>{
+  it("Sniper can use a validated Elo baseline with historical series evidence",()=>{
     const picks=selectBotStrategies({...base,modelVersion:"elo-series-v1",holdoutCount:null,holdoutBrier:null},now);
-    expect(picks.map(x=>x.mode)).toEqual(["analyst","underdog"]);
+    expect(picks.map(x=>x.mode)).toEqual(["sniper","analyst","underdog"]);
+    expect(picks.every(x=>x.reason.startsWith("ESSE É MEU PALPITE"))).toBe(true);
+  });
+  it("Analyst publishes a modest evidence-led lean, never a fabricated 50/50 winner",()=>{
+    const a=selectBotStrategies({...base,team1Probability:.54,vrs:null},now);
+    expect(a.map(x=>x.mode)).toEqual(["analyst"]);
+    expect(a[0]?.modelProbability).toBeCloseTo(.54);
+    const balanced=selectBotStrategies({...base,team1Probability:.5},now);
+    expect(balanced).toEqual([]);
+  });
+  it("Polymarket can identify an underdog, but cannot override independent historical probability",()=>{
+    const market=selectBotStrategies({...base,vrs:null,marketUnderdogTeamId:"team-a"},now);
+    expect(market.some(p=>p.mode==="underdog")).toBe(true);
+    const opposite=selectBotStrategies({...base,vrs:null,marketUnderdogTeamId:"team-b"},now);
+    expect(opposite.some(p=>p.mode==="underdog")).toBe(false);
   });
   it("a Valve favorite is never mislabelled as an underdog",()=>{
     const picks=selectBotStrategies({...base,
