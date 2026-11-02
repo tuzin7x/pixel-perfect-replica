@@ -46,7 +46,8 @@ function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 function deepClean(value: unknown, depth = 0): CitoJson {
-  if (depth > 5) return null;
+  // mapRounds[].rounds[] and game/player metadata nest deeper than five levels.
+  if (depth > 10) return null;
   if (Array.isArray(value)) return value.slice(0, 80).map(v => deepClean(v, depth + 1));
   if (value && typeof value === "object") {
     const target: Record<string,CitoJson> = {};
@@ -95,7 +96,8 @@ async function get(path: string): Promise<CitoResult> {
   const parsed = object(responseBody);
   if (parsed["success"] !== true) throw new Error("A CitoAPI retornou falha na consulta.");
   const payload = deepClean(parsed["data"]);
-  const header = Number(response.headers.get("X-Cito-Data-Delay-Seconds"));
+  const rawDelay = response.headers.get("X-Cito-Data-Delay-Seconds");
+  const header = rawDelay === null ? NaN : Number(rawDelay);
   const result: CitoResult = {
     data: payload,
     fetchedAt: new Date().toISOString(),
@@ -143,10 +145,11 @@ export async function citoLiveList() {
   return { ...result, matches: normalizeCitoLiveList(result.data), data: null };
 }
 
-export type CitoDetailKind = "state" | "scoreboard" | "player-stats" | "veto";
+export type CitoDetailKind = "overview" | "state" | "scoreboard" | "player-stats" | "veto";
 export async function citoMatchDetail(id: string, kind: CitoDetailKind) {
   citoMatchId(id);
   const suffix = kind === "veto" ? "/matches/" + id + "/veto"
+    : kind === "overview" ? "/live/" + id + "?include=rounds"
     : "/live/" + id + "/" + kind;
   return { kind, matchId: id, ...await get(suffix) };
 }
