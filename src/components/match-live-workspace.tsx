@@ -28,7 +28,9 @@ import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
-import { PolymarketMatchOdds } from "@/components/polymarket-odds";
+import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
+import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
+import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
 
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
@@ -310,8 +312,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
   const savedPredictions=useQuery(predictionsQuery);
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
-  const canPreviewElo=match.status==="upcoming"&&Boolean(match.scheduled_at) &&
-    Date.parse(match.scheduled_at!)>Date.now();
+  const canPreviewElo=(match.status==="upcoming"&&Boolean(match.scheduled_at)&&
+    Date.parse(match.scheduled_at!)>Date.now())||match.status==="live";
+  const {query:liveOdds,stream:oddsStream}=usePolymarketLiveQuotes();
+  const quote=liveOdds.data?.quotes[match.id];
   const requestPregame=useServerFn(getPregameInsights);
   const confirmedPregame=useQuery({
     queryKey:["match_pregame_2026",match.id],
@@ -486,8 +490,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       </Card>
 
       {(match.status==="live"||match.status==="upcoming")&&
-        <PolymarketMatchOdds
-          matchId={match.id}
+        <PolymarketMatchOddsView
+          quote={quote} stream={oddsStream}
+          pending={liveOdds.isPending} error={liveOdds.isError}
           team1={match.team1?.name??"Equipe 1"}
           team2={match.team2?.name??"Equipe 2"} />}
 
@@ -510,6 +515,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               <TabsTrigger value="model">Modelo</TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="space-y-2 pt-2">
+              {canPreviewElo&&pregame&&<MarketAnalysisPanel
+                matchId={match.id}
+                status={match.status==="live"?"live":"upcoming"}
+                quote={quote} assessment={pregame.assessment}
+                team1={match.team1?.name??"Equipe 1"}
+                team2={match.team2?.name??"Equipe 2"}/>}
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
                 team1Name={match.team1?.name??"Equipe 1"}
                 team2Name={match.team2?.name??"Equipe 2"} />}
