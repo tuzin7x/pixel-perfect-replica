@@ -154,10 +154,17 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context);
-    const secret = process.env["CS2_CRON_SECRET"];
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: lastJob } = await supabaseAdmin.from("data_sync_logs")
+      .select("status, job_type, started_at, finished_at, error_message")
+      .eq("source_id","pandascore")
+      .in("job_type",["scheduled_full","scheduled_live"])
+      .order("started_at",{ascending:false}).limit(1).maybeSingle();
     return {
-      serverSecretReady: typeof secret === "string" && secret.length >= 32,
+      authMode:"GitHub OIDC",
+      endpointReady:true,
+      lastRun:lastJob??null,
       frequency: { liveMinutes: 5, scheduleMinutes: 15 },
-      configuredGitHubSecretsMustMatch: true,
+      publishedUrl:"https://screenshot-to-story-504.lovable.app",
     };
   });
