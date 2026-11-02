@@ -51,7 +51,7 @@ const OUTCOME={
   void:{name:"Anulado",variant:"warning" as const},
 };
 function StatTile({label,value,hint,tone}:{label:string;value:string;
-  hint:string;tone?:"positive"|"negative"}){
+  hint:string;tone?:"positive"|"negative"|undefined}){
   return <Card className="space-y-1.5 p-4">
     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
     <p className={cn("font-mono text-2xl font-bold tracking-tight tabular-nums",
