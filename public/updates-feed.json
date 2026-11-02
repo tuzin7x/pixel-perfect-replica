@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.119",
-  "generatedAt": "2026-11-02T19:44:56.838Z",
+  "version": "v0.16.120",
+  "generatedAt": "2026-11-02T19:45:38.355Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-eacdc483a559",
+      "publishedAt": "2026-11-02T19:45:27Z",
+      "kind": "fix",
+      "title": "analyze verified historical series for Gamma-only markets without PandaScore fixture",
+      "summary": "feat(catalog): analyze verified historical series for Gamma-only markets without PandaScore fixture",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.120"
+    },
     {
       "id": "commit-f6d09513c6fc",
       "publishedAt": "2026-11-02T19:44:47Z",
