@@ -106,6 +106,10 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
                   ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem evidência"}
               </span>)}
           </div>
+          {insight?.assessment?.botViews.some(bot=>bot.basis==="hypothesis")&&
+            <p className="text-[10px] text-warning">
+              Palpites sem dados são hipóteses recreativas, não sinais de aposta.
+            </p>}
         </div>}
       {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&
         <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
