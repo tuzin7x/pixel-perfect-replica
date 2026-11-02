@@ -47,9 +47,15 @@ O cron usa **OIDC assinado pelo GitHub** e não necessita de \`CS2_CRON_SECRET\`
 - **Sem vazamento temporal:** para uma partida às T, só entram resultados
   maturados há 24h e observações externas registradas antes de T-24h.
   O challenger usa os 70% cronologicamente anteriores para treino e os últimos
-  30% como holdout. Só ativa ao superar Elo em Brier, LogLoss, acurácia e
-  limite inferior de 95% para a diferença no Brier, com >=150 jogos de treino
-  e >=80 do holdout. Sem evidência suficiente, continua inativo.
+  30% como holdout. Só ativa ao superar tanto Elo quanto Elo + forma em
+  Brier, LogLoss e acurácia, com limites de incerteza positivos e variedade
+  de equipes (>=12 no treino, >=8 no teste), pelo menos 150 jogos de treino
+  e 80 de teste. Sem evidência suficiente, continua inativo.
+- Previsões estatísticas são registradas independentemente da existência
+  de mercado Polymarket. O bot prioriza partidas próximas que ainda não
+  têm previsão. Quando não há cotação licenciada válida, stake virtual é 0u.
+- Auditorias imutáveis passam a registrar cada ciclo, não apenas uma linha
+  por dia. Migração adicional: `0008_ai_model_audit_history.sql`.
 - Agentes finitos: GitHub Actions a cada quatro horas em
   `.github/workflows/cs2-ai-agents.yml`. Não há processo de IA rodando 24h
   continuamente nem custo de GPU. Agendamento sujeito ao GitHub.
