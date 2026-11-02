@@ -225,6 +225,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
     team2_id: m.team2 ? teamIdByExternal.get(m.team2.externalId) ?? null : null,
     tournament_id: m.tournament ? tournamentIds.get(m.tournament.externalId) ?? null : null,
     status: m.status, scheduled_at: m.scheduledAt, format: m.format,
+    stage: m.stage ?? null,
     team1_score: m.team1Score, team2_score: m.team2Score,
     source_id: SOURCE, source_url: m.sourceUrl, fetched_at: fetchedAt,
     is_lan: m.isLan, live_updated_at: m.status === "live" ? fetchedAt : null,
