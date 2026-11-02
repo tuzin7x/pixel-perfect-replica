@@ -4,7 +4,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, SectionTitle } from "@/components/status";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { backtestQuery, predictionsQuery } from "@/lib/queries";
+import { backtestQuery, predictionsQuery, eloReportQuery } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/historico")({
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/historico")({
     ],
   }),
   loader: ({ context }) =>
-    Promise.all([context.queryClient.ensureQueryData(backtestQuery), context.queryClient.ensureQueryData(predictionsQuery)]),
+    Promise.all([context.queryClient.ensureQueryData(backtestQuery), context.queryClient.ensureQueryData(predictionsQuery), context.queryClient.ensureQueryData(eloReportQuery)]),
   component: History,
 });
 
@@ -31,6 +31,7 @@ const METRICS = [
 function History() {
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
+  const { data: elo } = useSuspenseQuery(eloReportQuery);
   const resolved = predictions.filter((p) => p.resolved_at);
 
   return (
@@ -49,6 +50,36 @@ function History() {
           </Card>
         ))}
       </div>
+
+      <section className="mb-8">
+        <SectionTitle eyebrow="Walk-forward · Elo v1" title="Validação cronológica do ranking"/>
+        <Card className="p-5">
+          <p className="mb-4 text-xs leading-5 text-muted-foreground">
+            Cada resultado é previsto antes de atualizar o Elo com ele. Somente partidas encerradas, sem odds e sem utilizar resultados futuros.
+            Comparação ainda exploratória: não representa modelo de Machine Learning treinado.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.count}</p><p className="text-xs text-muted-foreground">Partidas avaliadas</p></div>
+            <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.brier?.toFixed(4) ?? "—"}</p><p className="text-xs text-muted-foreground">Brier</p></div>
+            <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.logLoss?.toFixed(4) ?? "—"}</p><p className="text-xs text-muted-foreground">Log Loss</p></div>
+            <div><p className="text-xl font-bold tabular-nums">{formatPct(elo.evaluation.accuracy)}</p><p className="text-xs text-muted-foreground">Acerto</p></div>
+          </div>
+          {elo.evaluation.count < 20 ? <p className="mt-4 text-xs text-warning">Histórico de teste ainda insuficiente para afirmar qualidade preditiva.</p> :
+            <div className="mt-5 grid grid-cols-5 gap-2">
+              {elo.evaluation.calibration.map((bin, i) => (
+                <div key={i} className="rounded-lg bg-muted/20 p-2 text-center">
+                  <p className="text-xs font-semibold">{i*20}–{(i+1)*20}%</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{bin.count ? formatPct(bin.observedRate,0) : "—"} observado</p>
+                  <p className="text-[10px] text-muted-foreground">n={bin.count}</p>
+                </div>
+              ))}
+            </div>}
+          <p className="mt-4 text-[11px] text-muted-foreground">
+            A amostra vai de {formatDateTime(elo.evaluation.from)} até {formatDateTime(elo.evaluation.to)}.
+            O ranking é atualizado com novas partidas, mas esses testes não são previsões salvas antes do evento na tabela de previsões.
+          </p>
+        </Card>
+      </section>
 
       <section className="mb-8">
         <SectionTitle title="Resultados de backtest" />
