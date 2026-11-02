@@ -10,6 +10,7 @@ import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
  *
  * IMPORTANT: Games beginning in the next 6h are eligible only while in the
  * future. The model applies its 24h result embargo to avoid data leakage.
+ * Predictions are independent of third-party market coverage and odds.
  */
 const MAX_TRAINING_ROWS = 5000;
 const MODEL_ID = ELO_VERSION;
@@ -157,34 +158,11 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   if(!qualifying.length)
     out.skippedReason="Nenhum confronto futuro possui histórico validado suficiente por equipe (mínimo de cinco séries por lado, embargo de 24h).";
   if(qualifying.length) {
-    // Historical results remain eligible for odds-independent training.
-    // Only *publication* of new picks is gated by fresh Polymarket markets.
-    const candidateIds=qualifying.map(p=>p.matchId);
-    const {data:marketFixtures,error:fixtureError}=await db.from("matches")
-      .select("id,status,scheduled_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-      .in("id",candidateIds).eq("status","upcoming");
-    if(fixtureError)throw new Error("Falha ao verificar os confrontos para o filtro Polymarket.");
-    const fixtureList=(marketFixtures??[]).map((m:any)=>({
-      id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
-      team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
-    }));
-    const {verifiedPolymarketMarket}=await import("@/lib/polymarket/pick-eligibility");
-    let approved=new Set<string>();
-    try {
-      const {getPolymarketQuotesForFixtures}=await import("@/lib/polymarket/market-data.server");
-      const result=await getPolymarketQuotesForFixtures(fixtureList);
-      approved=new Set(Object.entries(result.quotes)
-        .filter(([id,quote])=>verifiedPolymarketMarket(quote,id,Date.now()))
-        .map(([id])=>id));
-    } catch {
-      // Fail closed: the model keeps training but no undocumented picks
-      // are published when the market API is down.
-      out.skippedReason="Polymarket indisponível: nenhum palpite pré-jogo publicado.";
-    }
-    const selected=qualifying.filter(p=>approved.has(p.matchId))
-      .slice(0,MAX_NEW_PREDICTIONS);
-    if(!selected.length&&!out.skippedReason)
-      out.skippedReason="Sem partida com mercado de vencedor de série Polymarket aberto, líquido e verificado.";
+    // The model and its pre-match history must NOT depend on the existence,
+    // licensing or uptime of a betting/prediction market. We record statistical
+    // forecasts independently. Market quotes are a separate, optional service
+    // used only later for explicitly licensed paper-trading calculations.
+    const selected=qualifying.slice(0,MAX_NEW_PREDICTIONS);
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
     const {data:already,error}=await db.from("predictions")
