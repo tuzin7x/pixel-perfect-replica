@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.77",
-  "generatedAt": "2026-11-02T18:54:43.771Z",
+  "version": "v0.16.78",
+  "generatedAt": "2026-11-02T18:55:02.831Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-d37b11dd26f0",
+      "publishedAt": "2026-11-02T18:54:52Z",
+      "kind": "feature",
+      "title": "automatically register odds-aware independent picks and generate postgame reviews",
+      "summary": "feat(bot): automatically register odds-aware independent picks and generate postgame reviews",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.78"
+    },
     {
       "id": "commit-328087c21d08",
       "publishedAt": "2026-11-02T18:54:34Z",
