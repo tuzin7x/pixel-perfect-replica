@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS public.awpy_team_attestations (
  CONSTRAINT awpy_attestation_sides_nonempty CHECK(
  cardinality(team1_steam_ids)>=5 AND cardinality(team2_steam_ids)>=5)
 );
+-- Strengthen older environments that initially allowed three identified
+-- Steam IDs. Existing confirmed rows remain intact; if old rows violate the
+-- stronger gate, the migration deliberately fails for manual review.
+ALTER TABLE public.awpy_team_attestations
+ DROP CONSTRAINT IF EXISTS awpy_attestation_sides_nonempty;
+ALTER TABLE public.awpy_team_attestations
+ ADD CONSTRAINT awpy_attestation_sides_nonempty CHECK (
+  cardinality(team1_steam_ids)>=5 AND cardinality(team2_steam_ids)>=5
+ );
 CREATE INDEX IF NOT EXISTS awpy_team_attestations_match_idx
  ON public.awpy_team_attestations(match_id,attested_at DESC);
 
