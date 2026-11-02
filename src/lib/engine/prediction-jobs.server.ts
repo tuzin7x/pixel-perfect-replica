@@ -127,6 +127,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     if(!selected.length&&!out.skippedReason)
       out.skippedReason="Sem partida com mercado de vencedor de série Polymarket aberto, líquido e verificado.";
     const ids=selected.map(p=>p.matchId);
+    if(ids.length){
     const {data:already,error}=await db.from("predictions")
       .select("match_id").in("match_id",ids);
     if(error)throw new Error("Não foi possível verificar previsões já registradas.");
@@ -174,6 +175,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const {error:writeError}=await db.from("predictions").insert(values);
       if(writeError)throw new Error("Falha ao registrar uma previsão imutável.");
       out.predictionsInserted++;
+    }
     }
   }
 
