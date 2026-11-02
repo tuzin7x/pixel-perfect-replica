@@ -65,3 +65,19 @@ export async function researchFaceitById(kind:FaceitResearchKind,id:string):
   const normalized=normalizeFaceitResearch(kind,identity,stats,new Date().toISOString());
   return normalized?.id===id?normalized:null;
 }
+
+/** Key-only connectivity probe. The official CS2 game endpoint is stable and
+ * does not require any player/team identity. Exposes no credential or raw data.
+ * Important: a configured key is not proof of authentication until this
+ * request succeeds against FACEIT.
+ */
+export async function probeFaceitConnection():Promise<{
+  authenticated:boolean;game:"cs2";checkedAt:string;
+}>{
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente do servidor.");
+  const game=await request("/games/cs2",key);
+  if(!game||typeof game!=="object"||Array.isArray(game))
+    throw new Error("FACEIT retornou resposta de jogo inválida.");
+  return {authenticated:true,game:"cs2",checkedAt:new Date().toISOString()};
+}
