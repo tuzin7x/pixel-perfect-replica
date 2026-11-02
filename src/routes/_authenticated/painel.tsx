@@ -19,6 +19,7 @@ import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { getPolymarketMarketCatalog } from "@/lib/polymarket.functions";
 import { PolymarketExtraCatalog } from "@/components/polymarket-extra-catalog";
+import {getCatalogTeamAnalyses} from "@/lib/polymarket-catalog-analyses.functions";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
@@ -64,6 +65,19 @@ function Dashboard() {
     queryKey:["cs2_polymarket_catalog_v1"],
     queryFn:()=>fetchCatalog(),
     staleTime:90_000,refetchInterval:2*60_000,
+    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
+  });
+  // Gamma-only CS2 events also deserve a research dossier. Resolve teams
+  // against imported official series without requiring a local fixture ID.
+  const standaloneMarketIds=useMemo(()=>(catalogQuery.data?.games??[])
+    .filter(g=>Date.parse(g.gameStartTime)>Date.now())
+    .slice(0,80).map(g=>g.marketId),[catalogQuery.data]);
+  const research=useServerFn(getCatalogTeamAnalyses);
+  const extraResearchQuery=useQuery({
+    queryKey:["cs2_catalog_research_v1",standaloneMarketIds.join(",")],
+    queryFn:()=>research({data:{marketIds:standaloneMarketIds}}),
+    enabled:marketOnly&&standaloneMarketIds.length>0,
+    staleTime:3*60_000,refetchInterval:5*60_000,
     refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
   });
 
@@ -246,6 +260,9 @@ function Dashboard() {
           {marketOnly&&catalogQuery.data&&
             <PolymarketExtraCatalog
               games={catalogQuery.data.games} quotes={oddsByMatch}
+              analyses={extraResearchQuery.data?.analyses??{}}
+              loading={extraResearchQuery.isPending}
+              researchError={extraResearchQuery.isError}
               tz={tz} team={team} date={date} format={format} tournament={tournament}/>}
           {marketOnly&&catalogQuery.isError&&
             <Card className="p-3 text-xs text-warning">
