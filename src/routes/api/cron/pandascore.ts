@@ -42,8 +42,16 @@ export const Route = createFileRoute("/api/cron/pandascore")({
         }
 
         try {
-          const { syncPandascoreSchedule } = await import("@/lib/providers/pandascore.server");
-          const result = await syncPandascoreSchedule(mode);
+          const result = mode === "live"
+            ? await (async () => {
+                const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
+                const live = await refreshPandascoreLiveMatches();
+                return {fetched:live.checked,imported:live.updated,...live};
+              })()
+            : await (async () => {
+                const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
+                return syncPandascoreSchedule("full");
+              })();
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
