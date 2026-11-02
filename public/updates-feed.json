@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.22",
-  "generatedAt": "2026-11-02T17:54:04.854Z",
+  "version": "v0.16.23",
+  "generatedAt": "2026-11-02T17:55:19.445Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-6af69ab48445",
+      "publishedAt": "2026-11-02T17:55:09Z",
+      "kind": "fix",
+      "title": "require three consecutive old-year pages to confirm unsorted PandaScore boundary",
+      "summary": "fix(history): require three consecutive old-year pages to confirm unsorted PandaScore boundary",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.23"
+    },
     {
       "id": "commit-ff362bbf8501",
       "publishedAt": "2026-11-02T17:53:45Z",
