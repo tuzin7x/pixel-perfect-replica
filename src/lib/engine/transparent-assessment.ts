@@ -33,7 +33,7 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string):
   if(model){
     p=round(insight.probability1!);
     kind="recorded_model";
-    if(Math.abs(p-.5)>=.02){side=p>.5?"team1":"team2";basis="model";}
+    if(Math.abs(p-.5)>=.08){side=p>.5?"team1":"team2";basis="model";}
   }else if(formAvailable){
     p=round(Math.max(.44,Math.min(.56,.5+gap*.23)));
     kind=Math.abs(p-.5)>=.012?"exploratory_form":"neutral";
