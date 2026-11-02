@@ -8,6 +8,26 @@ export type SupportedStream = {
   embedUrl: string | null;
 };
 
+/** Build the Twitch parent list from the actual browser frame chain. */
+export function getTwitchParentDomains(
+  currentHost: string,
+  ancestorOrigins: readonly string[] = [],
+  embeddedReferrer: string | null = null,
+): string[] {
+  const hosts = [currentHost.toLowerCase()];
+  for (const origin of [...ancestorOrigins, ...(embeddedReferrer ? [embeddedReferrer] : [])]) {
+    try {
+      const url = new URL(origin);
+      if (url.protocol === "https:") hosts.push(url.hostname.toLowerCase());
+    } catch {
+      // Browsers may omit referrers or provide an opaque ancestor origin.
+    }
+  }
+  return [...new Set(hosts.filter((host) =>
+    /^(?=.{1,253}$)[a-z0-9.-]+$/.test(host) && !host.startsWith(".") && !host.endsWith(".")
+  ))];
+}
+
 export function parseOfficialStream(input: string, parentHostnames?: string | string[]): SupportedStream | null {
   const value = input.trim();
   if (!value || value.length > 2048) return null;
