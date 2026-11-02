@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.33",
-  "generatedAt": "2026-11-02T18:07:45.354Z",
+  "version": "v0.16.34",
+  "generatedAt": "2026-11-02T18:08:03.945Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-17ffe18c41a5",
+      "publishedAt": "2026-11-02T18:07:54Z",
+      "kind": "feature",
+      "title": "verify market fail-closed and minimum sample gates",
+      "summary": "test(training): verify market fail-closed and minimum sample gates",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.34"
+    },
     {
       "id": "commit-5b7c4976ac17",
       "publishedAt": "2026-11-02T18:07:41Z",
