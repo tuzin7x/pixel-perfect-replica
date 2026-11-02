@@ -18,6 +18,7 @@ import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
+import { TrainingReadinessPanel } from "@/components/training-readiness-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -132,6 +133,8 @@ function Admin() {
         <Card className="p-4"><p className="tabular text-2xl font-semibold">{predictions.length}</p><p className="text-xs text-muted-foreground">Previsões registradas</p></Card>
         <Card className="p-4"><p className="truncate text-base font-semibold" title={latestActive?.name ?? "Aguardando validação"}>{latestActive?.name ?? "Aguardando histórico"}</p><p className="text-xs text-muted-foreground">Modelo registrado · {activeModels.length} ativo(s)</p></Card>
       </div>
+
+      <TrainingReadinessPanel />
 
       <section className="mb-10">
         <SectionTitle eyebrow="Provedores" title="Integrações" />
