@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.66",
-  "generatedAt": "2026-11-02T18:40:50.540Z",
+  "version": "v0.16.69",
+  "generatedAt": "2026-11-02T18:41:26.347Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-4f2a1dd70b0a",
+      "publishedAt": "2026-11-02T18:41:15Z",
+      "kind": "feature",
+      "title": "expose sealed Elo challenger and BO1/BO3 test metrics",
+      "summary": "feat(admin): expose sealed Elo challenger and BO1/BO3 test metrics",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.69"
+    },
+    {
+      "id": "commit-6559969cc1af",
+      "publishedAt": "2026-11-02T18:41:12Z",
+      "kind": "feature",
+      "title": "persist sealed challenger evaluations in sync audit log",
+      "summary": "feat(training): persist sealed challenger evaluations in sync audit log",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.68"
+    },
+    {
+      "id": "commit-73b953487d23",
+      "publishedAt": "2026-11-02T18:41:09Z",
+      "kind": "feature",
+      "title": "persist sealed challenger evaluations in sync audit log",
+      "summary": "feat(training): persist sealed challenger evaluations in sync audit log",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.67"
+    },
     {
       "id": "commit-a29f434ebbdb",
       "publishedAt": "2026-11-02T18:40:42Z",
