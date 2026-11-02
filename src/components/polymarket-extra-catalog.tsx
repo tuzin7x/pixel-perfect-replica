@@ -17,29 +17,40 @@ export function PolymarketExtraCatalog({games,quotes,tz,team,date,format,tournam
   tz:string;team:string;date:string;format:string;tournament:string;
 }){
   const [showAll,setShowAll]=useState(false);
+  const [includeStarted,setIncludeStarted]=useState(false);
   const known=new Set(Object.values(quotes).map(x=>x.marketId));
   const remaining=useMemo(()=>games.filter(g=>{
     if(known.has(g.marketId))return false;
     if(format!=="all"&&g.format!==format)return false;
     if(team&&!([g.team1,g.team2].join(" ").toLowerCase().includes(team.toLowerCase())))return false;
     if(date&&dayKey(g.gameStartTime,tz)!==date)return false;
-    // Tournament lists come from the local PandaScore catalogue. Do not hide
-    // unlinked Gamma markets just because their provider uses another spelling.
-    if(tournament!=="all")return true;
+    if(tournament!=="all"){
+      const normalized=(value:string)=>value.normalize("NFKC").trim()
+        .replace(/\s+/g," ").toLowerCase();
+      if(normalized(g.tournament)!==tournament)return false;
+    }
     return true;
   }),[games,quotes,tz,team,date,format,tournament]);
-  const visible=showAll?remaining:remaining.slice(0,16);
+  const started=remaining.filter(g=>g.startedBySchedule);
+  const selectable=includeStarted?remaining:remaining.filter(g=>!g.startedBySchedule);
+  const visible=showAll?selectable:selectable.slice(0,16);
   return <section className="space-y-3">
     <SectionTitle eyebrow="Descoberta direta da Polymarket"
       title="Outros mercados de CS2"
-      right={<span className="text-xs tabular-nums text-muted-foreground">{remaining.length}</span>}/>
+      right={<span className="text-xs tabular-nums text-muted-foreground">{selectable.length}</span>}/>
     <p className="text-xs leading-5 text-muted-foreground">
-      Partidas reais identificadas na Polymarket que ainda não têm correspondência
-      com odds CLOB verificadas no nosso painel. Elas aparecem aqui mesmo sem
-      cadastro completo na PandaScore. Sem histórico vinculado, não inventamos
-      percentual, palpite ou stake para os bots.
+      Eventos de vencedor da série publicados na Polymarket, ainda sem
+      cotação e correspondência completas na PandaScore. Eventos que já atingiram
+      o horário marcado ficam ocultos inicialmente, pois não sabemos se ainda
+      estão ao vivo. Nenhuma probabilidade ou stake é inventada.
     </p>
-    {!remaining.length?<Card className="p-3 text-xs text-muted-foreground">
+    {started.length>0&&<label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+      <input type="checkbox" checked={includeStarted}
+        onChange={e=>{setIncludeStarted(e.target.checked);setShowAll(false);}}
+        className="accent-primary"/>
+      Mostrar {started.length} mercados com início previsto já ultrapassado (status não confirmado)
+    </label>}
+    {!selectable.length?<Card className="p-3 text-xs text-muted-foreground">
       Nenhum mercado adicional para os filtros selecionados.
     </Card>:<>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -72,9 +83,9 @@ export function PolymarketExtraCatalog({games,quotes,tz,team,date,format,tournam
           </div>
         </a>)}
       </div>
-      {remaining.length>16&&<button type="button" onClick={()=>setShowAll(v=>!v)}
+      {selectable.length>16&&<button type="button" onClick={()=>setShowAll(v=>!v)}
         className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
-        {showAll?"Mostrar menos":"Mostrar todos os "+remaining.length+" mercados adicionais"}
+        {showAll?"Mostrar menos":"Mostrar todos os "+selectable.length+" mercados adicionais"}
       </button>}
     </>}
     <p className="text-[10px] leading-4 text-muted-foreground">
