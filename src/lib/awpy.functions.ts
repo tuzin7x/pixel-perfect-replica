@@ -1,10 +1,10 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
-import {validateAwpyDemoReport} from "./awpy-report";
+import {validateAwpyDemoReport,type AwpyPlayer} from "./awpy-report";
 
 export type SavedAwpyReport={
   id:string;match_id:string;map_name:string;round_count:number;kill_count:number;
-  player_stats:unknown;parsed_at:string;imported_at:string;demo_sha256:string;
+  player_stats:AwpyPlayer[];parsed_at:string;imported_at:string;demo_sha256:string;
 };
 export type AwpyMatchLookup={ready:boolean;reports:SavedAwpyReport[]};
 
@@ -27,7 +27,14 @@ export const getAwpyMatchReports=createServerFn({method:"POST"})
         return {ready:false,reports:[]};
       throw new Error("Não foi possível carregar os relatórios Awpy.");
     }
-    return {ready:true,reports:(rows??[]) as SavedAwpyReport[]};
+    return {ready:true,reports:(rows??[]).map((row:any)=>({
+      id:String(row.id),match_id:String(row.match_id),
+      map_name:String(row.map_name),round_count:Number(row.round_count),
+      kill_count:Number(row.kill_count),
+      player_stats:(Array.isArray(row.player_stats)?row.player_stats:[]) as AwpyPlayer[],
+      parsed_at:String(row.parsed_at),imported_at:String(row.imported_at),
+      demo_sha256:String(row.demo_sha256),
+    }))};
   });
 
 /** The demo was processed OFFLINE by Awpy. Only a verified admin may attach
