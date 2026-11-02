@@ -97,6 +97,8 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         ms>nowMs+60_000 && ms<=nowMs+4*24*60*60_000;
     })
     .slice(0,200);
+  if(!qualifying.length)
+    out.skippedReason="Nenhum confronto futuro possui histórico validado suficiente por equipe (mínimo de cinco séries por lado, embargo de 24h).";
   if(qualifying.length) {
     // Historical results remain eligible for odds-independent training.
     // Only *publication* of new picks is gated by fresh Polymarket markets.
