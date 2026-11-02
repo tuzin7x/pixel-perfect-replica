@@ -1,16 +1,19 @@
+import { useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CheckCircle2, KeyRound, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, KeyRound, RefreshCw, Search, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, ImplBadge, SectionTitle, SourceStatusBadge } from "@/components/status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syncLogsQuery } from "@/lib/queries";
 import { getProviderEnvStatus, runManualSync } from "@/lib/admin.functions";
+import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 
@@ -48,6 +51,13 @@ function Admin() {
 
   const fetchEnv = useServerFn(getProviderEnvStatus);
   const env = useQuery({ queryKey: ["provider_env"], queryFn: () => fetchEnv() });
+
+  const [searchQuery, setSearchQuery] = useState("próximas partidas profissionais de CS2");
+  const firecrawlSearchFn = useServerFn(searchCS2WebSources);
+  const firecrawlSearch = useMutation({
+    mutationFn: (query: string) => firecrawlSearchFn({ data: { query } }),
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const sync = useServerFn(runManualSync);
   const syncMut = useMutation({
@@ -113,6 +123,64 @@ function Admin() {
             );
           })}
         </div>
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Etapa 2 · consulta web" title="Busca Firecrawl" />
+        <Card className="space-y-4 p-5">
+          <p className="text-sm text-muted-foreground">
+            Consulte links de fontes web permitidas. Esta busca pode consumir créditos do Firecrawl;
+            resultados ainda não são importados para o banco de partidas. HLTV está excluída.
+          </p>
+          <form
+            className="flex flex-col gap-3 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (searchQuery.trim().length >= 3) firecrawlSearch.mutate(searchQuery);
+            }}
+          >
+            <Input
+              aria-label="Pesquisar informações de CS2 na web"
+              value={searchQuery}
+              maxLength={120}
+              placeholder="Ex.: torneios de CS2 nesta semana"
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <Button type="submit" disabled={firecrawlSearch.isPending || searchQuery.trim().length < 3}>
+              <Search className="size-4" />
+              {firecrawlSearch.isPending ? "Pesquisando…" : "Pesquisar"}
+            </Button>
+          </form>
+          {firecrawlSearch.data && (
+            <div className="space-y-3 border-t pt-4">
+              <p className="text-xs text-muted-foreground">
+                {firecrawlSearch.data.results.length} resultado(s) · consulta em{" "}
+                {formatDateTime(firecrawlSearch.data.fetchedAt, tz)}
+                {firecrawlSearch.data.creditsUsed !== null
+                  ? ` · créditos usados: ${firecrawlSearch.data.creditsUsed}`
+                  : ""}
+              </p>
+              {firecrawlSearch.data.results.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhuma página elegível encontrada.</p>
+              ) : (
+                firecrawlSearch.data.results.map((result) => (
+                  <div key={result.url} className="rounded-lg border p-3">
+                    <a
+                      href={result.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                      {result.title}
+                    </a>
+                    <p className="mt-1 text-sm text-muted-foreground">{result.description}</p>
+                    <p className="mt-1 break-all text-xs text-muted-foreground">{result.url}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </Card>
       </section>
 
       <section className="mb-10">

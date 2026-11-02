@@ -14,7 +14,7 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area: "Arquitetura de provedores", stage: 1, state: "done", note: "Contrato comum, registro, normalização e IDs entre fontes." },
   { area: "Cálculo de séries BO1/BO3/BO5 e métricas (Brier, Log Loss)", stage: 1, state: "done", note: "Funções testadas; aguardam dados reais para serem usadas." },
   { area: "Fonte primária de dados (PandaScore ou GRID)", stage: 2, state: "pending_integration", note: "Depende de chave de API / licença." },
-  { area: "Firecrawl", stage: 2, state: "pending_integration", note: "Conector ainda não vinculado ao projeto." },
+  { area: "Firecrawl", stage: 2, state: "pending_integration", note: "Busca web manual implementada; exige FIRECRAWL_API_KEY. Importação de partidas ainda não existe." },
   { area: "HLTV.org", stage: 2, state: "pending_integration", note: "Bloqueado até haver autorização ou licença." },
   { area: "Importação de partidas, equipes e resultados", stage: 2, state: "not_started", note: "" },
   { area: "Comparações estatísticas entre equipes e jogadores", stage: 3, state: "not_started", note: "" },

@@ -23,7 +23,7 @@ export const PROVIDERS: Record<string, CS2DataProvider> = {
   firecrawl: {
     id: "firecrawl",
     capabilities: ["web_pages"],
-    implemented: false,
+    implemented: true,
   },
 };
 
