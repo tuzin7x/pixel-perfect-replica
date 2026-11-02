@@ -133,3 +133,29 @@ BEGIN
   EXECUTE format('CREATE TRIGGER enrichment_guard BEFORE UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.reject_enrichment_changes()',tbl);
  END LOOP;
 END $$;
+
+CREATE TABLE IF NOT EXISTS public.faceit_identity_reviews (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ kind text NOT NULL CHECK(kind IN ('team','player')),
+ entity_id uuid NOT NULL,
+ faceit_id text NOT NULL,
+ canonical_name text NOT NULL,
+ faceit_name text NOT NULL,
+ source_url text NOT NULL,
+ verified_at timestamptz NOT NULL DEFAULT now(),
+ verified_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+ UNIQUE(kind,entity_id,faceit_id)
+);
+ALTER TABLE public.faceit_identity_reviews ENABLE ROW LEVEL SECURITY;
+GRANT SELECT ON public.faceit_identity_reviews TO authenticated;
+GRANT ALL ON public.faceit_identity_reviews TO service_role;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public'
+    AND tablename='faceit_identity_reviews' AND policyname='Read sourced FACEIT identity reviews') THEN
+  CREATE POLICY "Read sourced FACEIT identity reviews"
+    ON public.faceit_identity_reviews FOR SELECT TO authenticated USING(true);
+ END IF;
+END $$;
+CREATE TRIGGER faceit_identity_reviews_guard
+ BEFORE UPDATE OR DELETE ON public.faceit_identity_reviews FOR EACH ROW
+ EXECUTE FUNCTION public.reject_enrichment_changes();
