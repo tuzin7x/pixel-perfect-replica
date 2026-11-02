@@ -16,6 +16,49 @@ export function verifyFirecrawlSignature(raw:string, header:string|null, secret:
   return received.length===expected.length && timingSafeEqual(received,expected);
 }
 
+/**
+ * Record that a Firecrawl delivery passed HMAC authentication.
+ * It contains only event metadata, never HLTV page contents.
+ * An authenticated webhook receipt is NOT a successful ranking import.
+ */
+export async function recordVerifiedFirecrawlWebhook(raw:string,event:Record<string,unknown>){
+  const eventType=event.type;
+  if(eventType!=="monitor.page"&&eventType!=="monitor.check.completed")return false;
+  const declaredMonitor=typeof event.monitorId==="string"?event.monitorId:null;
+  if(declaredMonitor && declaredMonitor!==(process.env["FIRECRAWL_RANKING_MONITOR_ID"]||RANKING_MONITOR_ID))
+    return false;
+  const digest=createHash("sha256").update("cs2-firecrawl-webhook:"+raw).digest();
+  digest[6]=(digest[6]!&15)|64;
+  digest[8]=(digest[8]!&63)|128;
+  const hex=digest.subarray(0,16).toString("hex");
+  const id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),
+    hex.slice(16,20),hex.slice(20)].join("-");
+  const data=obj(event.data);
+  const summary=obj(event.summary)??obj(data?.summary);
+  const checkId=typeof event.id==="string"&&event.id.length<90?event.id:null;
+  const count=(value:unknown)=>typeof value==="number"&&Number.isInteger(value)&&
+    value>=0&&value<=10000?value:null;
+  const details:Json={
+    eventType,
+    monitorId:declaredMonitor,
+    checkId,
+    verifiedSignature:true,
+    pageEvents:Array.isArray(event.data)?event.data.length:null,
+    pagesSame:count(summary?.same),
+    pagesChanged:count(summary?.changed),
+    pagesNew:count(summary?.new),
+    pagesError:count(summary?.error),
+  };
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const {error}=await supabaseAdmin.from("data_sync_logs").upsert({
+    id,source_id:"firecrawl",job_type:"ranking_webhook_receipt",
+    status:"success",started_at:new Date().toISOString(),finished_at:new Date().toISOString(),
+    items_fetched:0,items_upserted:0,error_message:null,details,
+  },{onConflict:"id",ignoreDuplicates:true});
+  if(error)throw new Error("Não foi possível registrar a autenticação do webhook.");
+  return true;
+}
+
 /** A technical switch, not proof of a legal agreement. Disabled by default. */
 export function firecrawlRankingsAuthorized():boolean {
   return process.env["HLTV_RANKING_REUSE_APPROVED"]==="true";

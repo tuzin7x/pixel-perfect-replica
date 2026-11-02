@@ -1,0 +1,67 @@
+/**
+ * CitoAPI's two separate CS2 ranking endpoints.
+ * This is an independent aggregator, not HLTV or ValveSoftware themselves.
+ * Every value comes from the provider's response; never infer missing scores.
+ */
+export type CitoRankingKind="world"|"vrs";
+export type CitoRankedTeam={
+  name:string;position:number;points:number;change:number|null;
+  region:string|null;teamId:string|null;
+};
+export type CitoRanking={
+  kind:CitoRankingKind;
+  rankingDate:string;
+  source:"CitoAPI";
+  sourceUrl:string;
+  teams:CitoRankedTeam[];
+  checkedAt:string;
+};
+
+const obj=(v:unknown):Record<string,unknown>|null=>
+  v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:null;
+const isoDay=(value:unknown):string|null=>
+  typeof value==="string" && /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value) &&
+  Number.isFinite(Date.parse(value))?value.slice(0,10):null;
+
+export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:string):CitoRanking|null {
+  const body=obj(value);
+  if(!body || body.success!==true || !Array.isArray(body.data)) return null;
+  const meta=obj(body.meta);
+  if(meta?.availability && meta.availability!=="available") return null;
+  if(meta?.ranking && meta.ranking!==kind) return null;
+  const date=isoDay(meta?.rankingDate)??isoDay(obj(body.data[0])?.rankingDate);
+  if(!date || date>"2100-01-01") return null;
+  const sourceUrl="https://api.citoapi.com/api/v1/cs2/rankings/"+kind;
+  const raw=body.data;
+  if(raw.length<10 || raw.length>100) return null;
+  const teams:CitoRankedTeam[]=[];
+  const ranks=new Set<number>();
+  const names=new Set<string>();
+  for(const item of raw) {
+    const row=obj(item);
+    if(!row) return null;
+    const name=typeof row.teamName==="string"?row.teamName.trim():"";
+    const position=row.rank;
+    const points=row.points;
+    if(!name || name.length>110 || typeof position!=="number" ||
+      !Number.isInteger(position) || position<1 || position>1500 ||
+      typeof points!=="number" || !Number.isInteger(points) ||
+      points<0 || points>1000000) return null;
+    const key=name.toLocaleLowerCase();
+    if(ranks.has(position)||names.has(key))return null;
+    ranks.add(position);names.add(key);
+    const changed=row.change;
+    const change=typeof changed==="number"&&Number.isInteger(changed)&&
+      Math.abs(changed)<=1500?changed:null;
+    const region=typeof row.region==="string"&&row.region.length<=70?row.region:null;
+    const teamId=typeof row.teamId==="string"&&/^cs2-team-\d{1,16}$/.test(row.teamId)?
+      row.teamId:null;
+    const rowDate=isoDay(row.rankingDate);
+    if(rowDate && rowDate!==date)return null;
+    teams.push({name,position,points,change,region,teamId});
+  }
+  // Prevent silently using a partial/unsorted page as a live world ranking.
+  if(teams.some((t,i)=>i>0 && t.position<=teams[i-1]!.position))return null;
+  if(teams[0]!.position!==1)return null;
+  return {kind,rankingDate:date,source:"CitoAPI",sourceUrl,teams,checkedAt};
+}

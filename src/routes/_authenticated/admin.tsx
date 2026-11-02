@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery, eloReportQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
-import { getRankingIntegrationStatus, importRankingCheck } from "@/lib/firecrawl-ranking.functions";
+import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
@@ -64,18 +64,6 @@ function Admin() {
 
   const rankingSetupFn=useServerFn(getRankingIntegrationStatus);
   const rankingSetup=useQuery({queryKey:["firecrawl_rankings_setup"],queryFn:()=>rankingSetupFn()});
-  const importCheckFn=useServerFn(importRankingCheck);
-  const [rankingCheckId,setRankingCheckId]=useState("01a19c4f-426f-728a-8afd-6f32bf88a9b2");
-  const rankingImport=useMutation({
-    mutationFn:()=>importCheckFn({data:{checkId:rankingCheckId}}),
-    onSuccess:(result)=>{
-      if(result.saved)toast.success(result.saved+" ranking(s) importado(s) da verificação existente.");
-      else toast.warning("Nenhum snapshot validado. Confira extração, autorização e cobertura dos times.");
-      qc.invalidateQueries({queryKey:["firecrawl_rankings_monitor_v1"]});
-      qc.invalidateQueries({queryKey:["data_sync_logs"]});
-    },
-    onError:(err:Error)=>toast.error(err.message),
-  });
 
   const [searchQuery, setSearchQuery] = useState("próximas partidas profissionais de CS2");
   const firecrawlSearchFn = useServerFn(searchCS2WebSources);
@@ -171,7 +159,7 @@ function Admin() {
                     <p>Última sincronização: {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}</p>
                     {s.last_error && <p className="mt-1 text-destructive">{s.last_error}</p>}
                   </div>
-                  <Button size="sm" variant="outline" disabled={syncMut.isPending} onClick={() => syncMut.mutate(s.id)}>
+                  <Button size="sm" variant="outline" disabled={syncMut.isPending || s.id==="firecrawl" || s.id==="hltv"} onClick={() => syncMut.mutate(s.id)}>
                     <RefreshCw className={syncMut.isPending && syncMut.variables === s.id ? "animate-spin" : ""} /> Atualizar
                   </Button>
                 </div>
@@ -190,11 +178,15 @@ function Admin() {
         <SectionTitle eyebrow="Rankings CS2" title="Integração Firecrawl Monitor" />
         <Card className="space-y-4 p-5">
           <p className="text-sm leading-6 text-muted-foreground">
-            Substitui o antigo ranking que não funcionava por duas classificações independentes:
-            HLTV World e Valve VRS dinâmico hospedado na HLTV. Os dados são publicados no
-            CS2 Intelligence apenas após validação de origem, assinatura, cobertura e autorização.
+            O ranking da página principal usa a CitoAPI: rankings Mundial e Valve VRS
+            independentes, com consulta autenticada, cache e controle de cota.
+            O Firecrawl monitora as páginas da HLTV separadamente. Receber um webhook
+            assinado não significa importar dados ou confirmar licença de republicação.
           </p>
           <div className="flex flex-wrap gap-2">
+            <Badge variant={rankingSetup.data?.citoRankingKeyConfigured?"success":"warning"}>
+              CitoAPI Rankings: {rankingSetup.data?.citoRankingKeyConfigured?"chave configurada":"chave ausente"}
+            </Badge>
             <Badge variant={rankingSetup.data?.licenseApproved?"success":"warning"}>
               Uso autorizado: {rankingSetup.data?.licenseApproved?"habilitado":"não confirmado"}
             </Badge>
@@ -210,24 +202,19 @@ function Admin() {
             Ative o webhook em Notifications no Firecrawl e use os eventos monitor.page.
             A assinatura é gerada com o segredo da conta Firecrawl, nunca com a chave da API.
           </p>
-          <p className="text-xs text-warning">
-            Configurar HLTV_RANKING_REUSE_APPROVED=true é apenas um bloqueio técnico;
-            faça isso somente depois de confirmar os direitos necessários para coleta e republicação.
-            Não compartilhe segredos ou tokens no chat.
+          <p className="text-xs text-muted-foreground">
+            Último webhook autenticado: {rankingSetup.data?.lastAuthenticatedWebhookAt
+              ? formatDateTime(rankingSetup.data.lastAuthenticatedWebhookAt,tz)
+              : "nenhum evento assinado recebido"}
+            {rankingSetup.data?.lastAuthenticatedWebhookEvent
+              ? " · "+rankingSetup.data.lastAuthenticatedWebhookEvent : ""}.
+            Um webhook autenticado prova somente o recebimento do evento, não a importação de rankings.
           </p>
-          <div className="space-y-2 border-t pt-3">
-            <p className="text-xs font-medium">Importar verificação já realizada (sem iniciar nova coleta)</p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input aria-label="ID da verificação Firecrawl" value={rankingCheckId}
-                onChange={e=>setRankingCheckId(e.target.value)} placeholder="Check ID" />
-              <Button variant="outline" disabled={!rankingSetup.data?.licenseApproved||
-                !rankingSetup.data?.firecrawlKeyConfigured||rankingImport.isPending}
-                onClick={()=>rankingImport.mutate()}>
-                <RefreshCw className={rankingImport.isPending?"size-4 animate-spin":"size-4"}/>
-                Importar snapshot
-              </Button>
-            </div>
-          </div>
+          <p className="text-xs text-warning">
+            O monitor da HLTV é independente e não alimenta os rankings CitoAPI. A HLTV
+            restringe scraping e republicação. Não habilite HLTV_RANKING_REUSE_APPROVED
+            sem autorização adequada. Nunca exponha segredos ou tokens.
+          </p>
         </Card>
       </section>
 
