@@ -162,17 +162,14 @@ export function buildQuoteResult(match:MarketMatch,
     b.side.ask>=.02&&b.side.ask<=.98&&
     a.spread!==null&&a.spread<=.12&&
     b.spread!==null&&b.spread<=.12);
-  const observed=[book1?.timestamp,book2?.timestamp]
-    .map(value=>value===undefined?NaN:Number(value))
-    .filter(value=>Number.isFinite(value)&&value<=now+120_000);
-  const actualCapture=observed.length?
-    new Date(Math.min(...observed)).toISOString():capturedAt;
+  // capturedAt is when our server actually observed the complete orderbook,
+  // not the market's last modification timestamp.
   return {
     matchId:match.fixtureId,eventId:match.eventId,marketId:match.marketId,
     marketUrl:"https://polymarket.com/event/"+match.slug,
     team1Label:match.outcome1,team2Label:match.outcome2,
     marketTitle:match.title,gameStartTime:match.gameStartTime,
-    capturedAt:actualCapture,source:"Polymarket CLOB",
+    capturedAt,source:"Polymarket CLOB",
     status:a&&b?"open":"suspended",
     team1:a?.side??null,team2:b?.side??null,
     spread1:a?.spread??null,spread2:b?.spread??null,
