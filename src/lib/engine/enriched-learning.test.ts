@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {trainEnrichedModel} from "./enriched-learning";
+import {trainEnrichedModel,pairedImprovementLower95} from "./enriched-learning";
 import type {EloFixture} from "./elo";
 const fixtures=(n:number):EloFixture[]=>
   Array.from({length:n},(_,i)=>({
@@ -31,5 +31,22 @@ describe("real as-of training with 24h embargo",()=>{
       awpy:[{teamId:"a",observedAt:"2026-06-01T12:00:00Z",
         sourceMatchAt:"2026-01-01T12:00:00Z",adr:80,kast:70}],now});
     expect(r.awpySamples).toBe(0);
+  });
+  it("cannot claim improvement on identical chronological forecasts",()=>{
+    const actual=[{p:.7,y:1 as const},{p:.2,y:0 as const},{p:.6,y:1 as const}];
+    expect(pairedImprovementLower95(actual,actual)).toBe(0);
+    expect(pairedImprovementLower95([],[])).toBeNull();
+  });
+  it("rejects a model concentrated in only two teams",()=>{
+    const from="2026-01-08T12:00:00Z";
+    const faceit=[
+      {teamId:"a",observedAt:from,matchesPlayed:100,winRate:.65},
+      {teamId:"b",observedAt:from,matchesPlayed:100,winRate:.35},
+    ];
+    const result=trainEnrichedModel({fixtures:fixtures(360),faceit,awpy:[],
+      now:Date.UTC(2028,0,1)});
+    expect(result.holdoutCount).toBeGreaterThanOrEqual(80);
+    expect(result.diverseTeamCount).toBe(2);
+    expect(result.eligible).toBe(false);
   });
 });
