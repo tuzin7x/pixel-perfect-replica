@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/status";
 import { getOfficialMatchStreams } from "@/lib/streams.functions";
+import { getPandascoreMatchContext } from "@/lib/match-context.functions";
 import { parseOfficialStream } from "@/lib/streams";
 import {
   activeRostersQuery, matchMapsQuery, recentFinishedMatchesQuery,
@@ -22,6 +23,11 @@ import { formatDateTime, formatPct } from "@/lib/format";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
+type HistoricGame = Pick<Match, "id" | "scheduled_at" | "team1_id" | "team2_id" | "team1_score" | "team2_score"> & {
+  team1?: { name: string } | null;
+  team2?: { name: string } | null;
+  source_url?: string | null;
+};
 
 const statusLabel: Record<string, string> = {
   live: "AO VIVO", upcoming: "AGENDADA", finished: "ENCERRADA",
@@ -71,14 +77,14 @@ function Placeholder({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function outcome(m: Match, teamId: string): "W" | "L" | null {
+function outcome(m: HistoricGame, teamId: string): "W" | "L" | null {
   if (m.team1_score == null || m.team2_score == null || m.team1_score === m.team2_score) return null;
   if (m.team1_id === teamId) return m.team1_score > m.team2_score ? "W" : "L";
   if (m.team2_id === teamId) return m.team2_score > m.team1_score ? "W" : "L";
   return null;
 }
 
-function FormStrip({ label, teamId, games }: { label: string; teamId: string | null; games: Match[] }) {
+function FormStrip({ label, teamId, games }: { label: string; teamId: string | null; games: HistoricGame[] }) {
   const form = teamId ? games.filter((m) =>
     m.team1_id === teamId || m.team2_id === teamId,
   ).map((m) => outcome(m, teamId)).filter((r): r is "W" | "L" => r !== null).slice(0, 5) : [];
@@ -234,9 +240,46 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
   const rosters = useQuery(activeRostersQuery(teamIds));
   const stats = useQuery(teamStatisticsQuery(teamIds));
   const recent = useQuery(recentFinishedMatchesQuery);
-  const finished = useMemo(() => (recent.data ?? []).filter((m) =>
-    !match.scheduled_at || (m.scheduled_at && m.scheduled_at < match.scheduled_at)
-  ), [recent.data, match.scheduled_at]);
+  const fetchContext = useServerFn(getPandascoreMatchContext);
+  const pandaContext = useQuery({
+    queryKey: ["pandascore_match_context", match.id],
+    queryFn: () => fetchContext({ data: { matchId: match.id } }),
+    enabled: match.source_id === "pandascore",
+    staleTime: 15 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const finished = useMemo(() => {
+    const collected = new Map<string, HistoricGame>();
+    for (const row of recent.data ?? []) {
+      collected.set(row.source_url ?? row.id, row);
+    }
+    const context = pandaContext.data;
+    if (context) {
+      const localId = (externalId: string | undefined): string | null => {
+        if (!externalId) return null;
+        if (externalId === context.teamExternalIds.left) return match.team1_id;
+        if (externalId === context.teamExternalIds.right) return match.team2_id;
+        return "pandascore-team-" + externalId;
+      };
+      for (const entry of context.history) {
+        collected.set(entry.sourceUrl ?? entry.externalId, {
+          id: "pandascore-" + entry.externalId,
+          source_url: entry.sourceUrl,
+          scheduled_at: entry.scheduledAt,
+          team1_id: localId(entry.team1?.externalId),
+          team2_id: localId(entry.team2?.externalId),
+          team1_score: entry.team1Score,
+          team2_score: entry.team2Score,
+          team1: entry.team1 ? { name: entry.team1.name } : null,
+          team2: entry.team2 ? { name: entry.team2.name } : null,
+        });
+      }
+    }
+    return [...collected.values()]
+      .filter((game) => !match.scheduled_at || (game.scheduled_at && game.scheduled_at < match.scheduled_at))
+      .sort((a, b) => (b.scheduled_at ?? "").localeCompare(a.scheduled_at ?? ""));
+  }, [recent.data, pandaContext.data, match.scheduled_at, match.team1_id, match.team2_id]);
   const h2h = useMemo(() => finished.filter((m) =>
     !!match.team1_id && !!match.team2_id &&
     ((m.team1_id === match.team1_id && m.team2_id === match.team2_id)
@@ -307,6 +350,15 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
         </div>
       </Card>
 
+      {pandaContext.isPending && match.source_id === "pandascore" && (
+        <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
+      )}
+      {pandaContext.isError && (
+        <p role="status" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning">
+          Não foi possível carregar os dados complementares: {pandaContext.error instanceof Error
+            ? pandaContext.error.message : "Fonte temporariamente indisponível"}.
+        </p>
+      )}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(400px,0.85fr)]">
         <div className="min-w-0 space-y-5">
           <Tabs defaultValue="overview" className="min-w-0">
@@ -374,7 +426,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                 <FormStrip label={match.team1?.name ?? "Equipe 1"} teamId={match.team1_id} games={finished} />
                 <div className="border-t" />
                 <FormStrip label={match.team2?.name ?? "Equipe 2"} teamId={match.team2_id} games={finished} />
-                <p className="mt-3 text-[11px] text-muted-foreground">W = vitória, L = derrota. Somente partidas finalizadas existentes no banco.</p>
+                <p className="mt-3 text-[11px] text-muted-foreground">W = vitória, L = derrota. Resultados finalizados da PandaScore ou do banco, sem odds.</p>
               </SectionCard>
             </TabsContent>
 
@@ -398,7 +450,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                     ))}
                   </div>
                 ) : <Placeholder title="Mapas e vetos ainda não informados"
-                  detail="Os dados de mapa aparecerão aqui quando estiverem disponíveis no banco." />}
+                  detail="A API gratuita da PandaScore fornece partidas e resultados, mas os mapas individuais e os vetos da série exigem uma fonte ou licença específica. Ainda não temos esses registros." />}
               </SectionCard>
               <SectionCard title="Map pool das equipes" icon={<Map className="size-4" />}>
                 <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} />
@@ -411,6 +463,8 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                   {[match.team1, match.team2].map((team, i) => {
                     const teamId = i === 0 ? match.team1_id : match.team2_id;
                     const members = (rosters.data ?? []).filter((r) => r.team_id === teamId);
+                    const publicPlayers = i === 0 ? pandaContext.data?.players.left ?? []
+                      : pandaContext.data?.players.right ?? [];
                     return (
                       <div key={teamId || i} className="space-y-2">
                         <p className="border-b pb-2 text-sm font-semibold">{team?.name ?? "A definir"}</p>
@@ -421,7 +475,16 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                               {member.is_standin ? "Stand-in" : member.role ?? "Titular"}
                             </span>
                           </div>
-                        )) : <p className="py-4 text-xs text-muted-foreground">Elenco ainda não importado.</p>}
+                        )) : publicPlayers.length ? publicPlayers.map((player) => (
+                          <div key={player.id} className="flex items-center gap-2 rounded-md bg-muted/20 px-3 py-2">
+                            {player.imageUrl && (
+                              <img alt="" src={player.imageUrl} loading="lazy" className="size-7 rounded-full object-cover" />
+                            )}
+                            <span className="text-sm">{player.nickname}</span>
+                          </div>
+                        )) : <p className="py-4 text-xs text-muted-foreground">
+                          {pandaContext.isFetching ? "Consultando elenco…" : "Elenco não disponível pela fonte."}
+                        </p>}
                       </div>
                     );
                   })}
@@ -529,10 +592,10 @@ function MapPool({ mapIds, rows, team1Id, team2Id, compact = false }: {
   );
 }
 
-function HeadToHead({ matches, tz }: { matches: Match[]; tz: string }) {
+function HeadToHead({ matches, tz }: { matches: HistoricGame[]; tz: string }) {
   if (!matches.length) {
     return <Placeholder title="Sem confrontos diretos registrados"
-      detail="A importação atual ainda não contém resultados históricos suficientes para exibir um retrospecto." />;
+      detail="Nenhum confronto confirmado apareceu nos resultados consultados. A PandaScore gratuita não fornece detalhes de mapas e vetos." />;
   }
   return (
     <div className="space-y-2">
