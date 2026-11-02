@@ -100,75 +100,146 @@ export async function syncPandascoreSchedule() {
   ]);
   const deduped = new Map<string, NormalizedMatch>();
   for (const match of [...upcoming, ...running]) deduped.set(match.externalId, match);
-  // A versão anterior consultava os mesmos IDs, times e torneios repetidamente,
-  // em sequência, gerando centenas de round-trips para uma única agenda.
+  // Consultas e gravações em lotes: evita centenas de operações individuais.
   const fixtures = [...deduped.values()];
-  const knownMatchIds = new Map<string, string>();
-  for (let i = 0; i < fixtures.length; i += 100) {
-    const ids = fixtures.slice(i, i + 100).map((m) => m.externalId);
+  if (fixtures.length === 0) return { fetched: 0, imported: 0 };
+
+  const batches = <T>(items: T[], size = 100): T[][] => {
+    const parts: T[][] = [];
+    for (let i = 0; i < items.length; i += size) parts.push(items.slice(i, i + size));
+    return parts;
+  };
+
+  const allTeams = new Map<string, NormalizedTeam>();
+  const allTournaments = new Map<string, NonNullable<NormalizedMatch["tournament"]>>();
+  for (const match of fixtures) {
+    if (match.team1) allTeams.set(match.team1.externalId, match.team1);
+    if (match.team2) allTeams.set(match.team2.externalId, match.team2);
+    if (match.tournament) allTournaments.set(match.tournament.externalId, match.tournament);
+  }
+
+  // Preserve existing entity IDs, including teams that may have changed names.
+  const teamIdByExternal = new Map<string, string>();
+  for (const chunk of batches([...allTeams.keys()])) {
     const { data, error } = await supabaseAdmin.from("external_ids")
       .select("external_id,entity_id")
-      .eq("source_id", SOURCE)
-      .eq("entity_type", "match")
-      .in("external_id", ids);
-    if (error) throw new Error("Falha ao consultar IDs existentes de partidas.");
-    for (const item of data ?? []) knownMatchIds.set(item.external_id, item.entity_id);
+      .eq("source_id", SOURCE).eq("entity_type", "team").in("external_id", chunk);
+    if (error) throw new Error("Falha ao carregar IDs de equipes.");
+    for (const item of data ?? []) teamIdByExternal.set(item.external_id, item.entity_id);
   }
 
-  // Guardar a Promise evita gravar duas vezes a mesma equipe ou torneio,
-  // mesmo quando partidas do mesmo evento são processadas em paralelo.
-  const teams = new Map<string, Promise<string | null>>();
-  const tournaments = new Map<string, Promise<string | null>>();
-  const teamId = (team: NormalizedTeam | null): Promise<string | null> => {
-    if (!team) return Promise.resolve(null);
-    const cached = teams.get(team.externalId);
-    if (cached) return cached;
-    const pending = persistTeam(supabaseAdmin, team);
-    teams.set(team.externalId, pending);
-    return pending;
-  };
-  const tournamentId = (match: NormalizedMatch): Promise<string | null> => {
-    if (!match.tournament) return Promise.resolve(null);
-    const id = match.tournament.externalId;
-    const cached = tournaments.get(id);
-    if (cached) return cached;
-    const pending = persistTournament(supabaseAdmin, match);
-    tournaments.set(id, pending);
-    return pending;
-  };
+  const existingTeamSlugById = new Map<string, string>();
+  const knownTeamIds = [...new Set(teamIdByExternal.values())];
+  for (const chunk of batches(knownTeamIds)) {
+    const { data, error } = await supabaseAdmin.from("teams")
+      .select("id,slug").in("id", chunk);
+    if (error) throw new Error("Falha ao carregar equipes existentes.");
+    for (const item of data ?? []) existingTeamSlugById.set(item.id, item.slug);
+  }
 
-  let imported = 0;
-  const persistMatch = async (match: NormalizedMatch) => {
-    const [team1Id, team2Id, tournamentIdValue] = await Promise.all([
-      teamId(match.team1),
-      teamId(match.team2),
-      tournamentId(match),
-    ]);
-    const values = {
-      team1_id: team1Id, team2_id: team2Id, tournament_id: tournamentIdValue,
-      status: match.status, scheduled_at: match.scheduledAt, format: match.format,
-      team1_score: match.team1Score, team2_score: match.team2Score,
-      source_id: SOURCE, source_url: match.sourceUrl, fetched_at: fetchedAt,
-      is_lan: match.isLan,
-      live_updated_at: match.status === "live" ? fetchedAt : null,
+  const newTeamRows = new Map<string, {
+    slug: string; name: string; short_name: string | null;
+    logo_url: string | null; country: string | null;
+    source_id: string; source_url: string; fetched_at: string;
+  }>();
+  const existingTeamRows = new Map<string, {
+    id: string; slug: string; name: string; short_name: string | null;
+    logo_url: string | null; country: string | null;
+    source_id: string; source_url: string; fetched_at: string;
+  }>();
+  const desiredSlug = new Map<string, string>();
+  for (const team of allTeams.values()) {
+    const slug = slugify(team.name);
+    if (!slug) continue;
+    const row = {
+      slug, name: team.name, short_name: team.shortName,
+      logo_url: team.logoUrl, country: team.country,
+      source_id: SOURCE, source_url: team.sourceUrl, fetched_at: fetchedAt,
     };
-    const knownId = knownMatchIds.get(match.externalId);
-    if (knownId) {
-      const { error } = await supabaseAdmin.from("matches").update(values).eq("id", knownId);
-      if (error) throw new Error("Falha ao atualizar partida.");
+    const known = teamIdByExternal.get(team.externalId);
+    if (known && existingTeamSlugById.has(known)) {
+      existingTeamRows.set(known, { ...row, id: known, slug: existingTeamSlugById.get(known)! });
     } else {
-      const { data, error } = await supabaseAdmin.from("matches").insert(values).select("id").single();
-      if (error || !data?.id) throw new Error("Falha ao inserir partida.");
-      await link(supabaseAdmin, "match", match.externalId, data.id);
-      knownMatchIds.set(match.externalId, data.id);
+      newTeamRows.set(slug, row);
+      desiredSlug.set(team.externalId, slug);
     }
-    imported++;
-  };
-
-  // Lotes pequenos evitam sobrecarregar o banco e são muito mais rápidos
-  // do que executar todo o trabalho estritamente em série.
-  for (let i = 0; i < fixtures.length; i += 6) {
-    await Promise.all(fixtures.slice(i, i + 6).map(persistMatch));
   }
-  return { fetched: fixtures.length, imported };
+  for (const chunk of batches([...existingTeamRows.values()])) {
+    const { error } = await supabaseAdmin.from("teams").upsert(chunk, { onConflict: "id" });
+    if (error) throw new Error("Falha ao atualizar equipes em lote.");
+  }
+  const idBySlug = new Map<string, string>();
+  for (const chunk of batches([...newTeamRows.values()])) {
+    const { data, error } = await supabaseAdmin.from("teams")
+      .upsert(chunk, { onConflict: "slug" }).select("id,slug");
+    if (error) throw new Error("Falha ao salvar equipes em lote.");
+    for (const row of data ?? []) idBySlug.set(row.slug, row.id);
+  }
+
+  const teamLinks: { source_id: string; entity_type: string; external_id: string; entity_id: string }[] = [];
+  for (const team of allTeams.values()) {
+    if (teamIdByExternal.has(team.externalId) && existingTeamSlugById.has(teamIdByExternal.get(team.externalId)!)) continue;
+    const slug = desiredSlug.get(team.externalId);
+    const id = slug ? idBySlug.get(slug) : undefined;
+    if (!id) continue;
+    teamIdByExternal.set(team.externalId, id);
+    teamLinks.push({ source_id: SOURCE, entity_type: "team", external_id: team.externalId, entity_id: id });
+  }
+  for (const chunk of batches(teamLinks)) {
+    const { error } = await supabaseAdmin.from("external_ids")
+      .upsert(chunk, { onConflict: "source_id,entity_type,external_id" });
+    if (error) throw new Error("Falha ao vincular IDs de equipes.");
+  }
+
+  const tournamentIds = new Map<string, string>();
+  const tournamentRows = [...allTournaments.values()].map((t) => ({
+    slug: "pandascore-" + t.externalId,
+    name: t.name,
+    tier: t.tier,
+    source_id: SOURCE,
+    source_url: "https://api.pandascore.co/tournaments/" + encodeURIComponent(t.externalId),
+    fetched_at: fetchedAt,
+  }));
+  for (const chunk of batches(tournamentRows)) {
+    const { data, error } = await supabaseAdmin.from("tournaments")
+      .upsert(chunk, { onConflict: "slug" }).select("id,slug");
+    if (error) throw new Error("Falha ao salvar torneios em lote.");
+    for (const t of data ?? []) tournamentIds.set(t.slug.slice("pandascore-".length), t.id);
+  }
+
+  const matchIdByExternal = new Map<string, string>();
+  for (const chunk of batches(fixtures.map((m) => m.externalId))) {
+    const { data, error } = await supabaseAdmin.from("external_ids")
+      .select("external_id,entity_id")
+      .eq("source_id", SOURCE).eq("entity_type", "match").in("external_id", chunk);
+    if (error) throw new Error("Falha ao carregar IDs de partidas.");
+    for (const item of data ?? []) matchIdByExternal.set(item.external_id, item.entity_id);
+  }
+
+  const matchRows = fixtures.map((m) => ({
+    id: matchIdByExternal.get(m.externalId) ?? crypto.randomUUID(),
+    team1_id: m.team1 ? teamIdByExternal.get(m.team1.externalId) ?? null : null,
+    team2_id: m.team2 ? teamIdByExternal.get(m.team2.externalId) ?? null : null,
+    tournament_id: m.tournament ? tournamentIds.get(m.tournament.externalId) ?? null : null,
+    status: m.status, scheduled_at: m.scheduledAt, format: m.format,
+    team1_score: m.team1Score, team2_score: m.team2Score,
+    source_id: SOURCE, source_url: m.sourceUrl, fetched_at: fetchedAt,
+    is_lan: m.isLan, live_updated_at: m.status === "live" ? fetchedAt : null,
+  }));
+  // Match UUIDs are retained from external_ids on later imports.
+  for (const chunk of batches(matchRows)) {
+    const { error } = await supabaseAdmin.from("matches").upsert(chunk, { onConflict: "id" });
+    if (error) throw new Error("Falha ao salvar partidas em lote.");
+  }
+
+  const matchLinks = fixtures.map((m, i) => ({
+    source_id: SOURCE, entity_type: "match",
+    external_id: m.externalId, entity_id: matchRows[i].id,
+  }));
+  for (const chunk of batches(matchLinks)) {
+    const { error } = await supabaseAdmin.from("external_ids")
+      .upsert(chunk, { onConflict: "source_id,entity_type,external_id" });
+    if (error) throw new Error("Falha ao vincular IDs das partidas.");
+  }
+  return { fetched: fixtures.length, imported: matchRows.length };
 }
