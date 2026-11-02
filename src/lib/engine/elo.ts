@@ -17,6 +17,7 @@ export interface EloFixture {
   team2Score: number | null;
   scheduledAt: string | null;
   status: string;
+  format?: string | null;
 }
 
 export interface EloTeam {
