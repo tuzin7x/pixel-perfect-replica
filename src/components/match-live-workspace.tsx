@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -16,13 +16,14 @@ import { getOfficialMatchStreams } from "@/lib/streams.functions";
 import { getPandascoreMatchContext } from "@/lib/match-context.functions";
 import { getTwitchParentDomains, parseOfficialStream } from "@/lib/streams";
 import {
-  activeRostersQuery, matchMapsQuery, recentFinishedMatchesQuery,
+  matchMapsQuery, recentFinishedMatchesQuery,
   teamStatisticsQuery, type MatchRow,
 } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
 import { CitoTestPanel } from "@/components/cito-test-panel";
+import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
@@ -278,6 +279,13 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
 
 export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Match; tz: string; showCito?: boolean }) {
   const [citoStream,setCitoStream]=useState<string|null>(null);
+  const [liveLineups,setLiveLineups]=useState<{matchId:string;lineups:ConfirmedLiveLineups}|null>(null);
+  const saveLiveLineups=useCallback((lineups:ConfirmedLiveLineups)=>{
+    setLiveLineups({matchId:match.id,lineups});
+  },[match.id]);
+  const orderedLiveLineups = liveLineups?.matchId===match.id
+    ? orderLineupsForMatch(liveLineups.lineups,match.team1?.name??"",match.team2?.name??"")
+    : null;
   const favorites = useMatchFavorites();
   const elo = useQuery(eloReportQuery);
   const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
@@ -285,7 +293,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const teamIds = useMemo(() => [match.team1_id, match.team2_id].filter((id): id is string => !!id),
     [match.team1_id, match.team2_id]);
   const maps = useQuery(matchMapsQuery(match.id));
-  const rosters = useQuery(activeRostersQuery(teamIds));
   const stats = useQuery(teamStatisticsQuery(teamIds));
   const recent = useQuery(recentFinishedMatchesQuery);
   const fetchContext = useServerFn(getPandascoreMatchContext);
@@ -476,41 +483,35 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               </SectionCard>
             </TabsContent>
 
-            <TabsContent value="players" className="space-y-4 pt-3">
-              <SectionCard title="Elencos confirmados" icon={<Users className="size-4" />}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {[match.team1, match.team2].map((team, i) => {
-                    const teamId = i === 0 ? match.team1_id : match.team2_id;
-                    const members = (rosters.data ?? []).filter((r) => r.team_id === teamId);
-                    const publicPlayers = i === 0 ? pandaContext.data?.players.left ?? []
-                      : pandaContext.data?.players.right ?? [];
-                    return (
-                      <div key={teamId || i} className="space-y-2">
-                        <p className="border-b pb-2 text-sm font-semibold">{team?.name ?? "A definir"}</p>
-                        {members.length ? members.map((member) => (
-                          <div key={member.player_id} className="flex items-center justify-between gap-2 rounded-md bg-muted/20 px-3 py-2">
-                            <span className="text-sm">{member.player?.nickname ?? "Jogador"}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {member.is_standin ? "Stand-in" : member.role ?? "Titular"}
-                            </span>
+            <TabsContent value="players" className="pt-2">
+              <SectionCard title="Jogadores desta partida" icon={<Users className="size-4" />}>
+                <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  {[match.team1,match.team2].map((team,i)=>{
+                    const players=orderedLiveLineups?.[i]?.players??[];
+                    return <div key={team?.id??i} className="min-w-0">
+                      <p className="mb-2 truncate border-b pb-2 text-xs font-semibold">{team?.name??"Equipe"}</p>
+                      {players.length===5
+                        ? <div className="space-y-1">
+                            {players.map((player)=>(
+                              <div key={player.id??player.nickname}
+                                className="truncate rounded-md bg-muted/20 px-2 py-2 text-xs font-medium">
+                                {player.nickname}
+                              </div>
+                            ))}
                           </div>
-                        )) : publicPlayers.length ? publicPlayers.map((player) => (
-                          <div key={player.id} className="flex items-center gap-2 rounded-md bg-muted/20 px-3 py-2">
-                            {player.imageUrl && (
-                              <img alt="" src={player.imageUrl} loading="lazy" className="size-7 rounded-full object-cover" />
-                            )}
-                            <span className="text-sm">{player.nickname}</span>
-                          </div>
-                        )) : <p className="py-4 text-xs text-muted-foreground">
-                          {pandaContext.isFetching ? "Consultando elenco…" : "Elenco não disponível pela fonte."}
-                        </p>}
-                      </div>
-                    );
+                        : <p className="rounded-md border border-dashed px-3 py-5 text-center text-xs text-muted-foreground">
+                            {showCito
+                              ? "Aguardando 5 jogadores identificados no placar ao vivo."
+                              : "Titulares desta partida não confirmados."}
+                          </p>}
+                    </div>;
                   })}
                 </div>
+                {orderedLiveLineups&&<p className="mt-2 text-[10px] text-muted-foreground">
+                  Cinco participantes por equipe, conforme o scoreboard desta partida na CitoAPI.
+                  Atualizado: {formatDateTime(liveLineups?.lineups.observedAt??null,tz)}.
+                </p>}
               </SectionCard>
-              <Placeholder title="Estatísticas individuais ainda indisponíveis"
-                detail="Kills, ADR, KAST e rating aparecerão após integrar uma fonte autorizada de estatísticas de jogadores." />
             </TabsContent>
 
             <TabsContent value="h2h" className="space-y-4 pt-3">
@@ -560,7 +561,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {showCito && <CitoTestPanel compact
             suggestedTeams={[match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"]}
-            onOfficialStream={setCitoStream}/>}
+            onOfficialStream={setCitoStream} onConfirmedLineups={saveLiveLineups}/>}
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
