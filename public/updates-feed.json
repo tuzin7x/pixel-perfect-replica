@@ -1,9 +1,75 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.1",
-  "generatedAt": "2026-11-02T17:18:03.772Z",
+  "version": "v0.16.7",
+  "generatedAt": "2026-11-02T17:26:04.351Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-213abd7125ac",
+      "publishedAt": "2026-11-02T17:25:09Z",
+      "kind": "feature",
+      "title": "reuse warm query and route-preload caches across navigation",
+      "summary": "perf(router): reuse warm query and route-preload caches across navigation",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.7"
+    },
+    {
+      "id": "commit-5346341ef1ee",
+      "publishedAt": "2026-11-02T17:24:54Z",
+      "kind": "feature",
+      "title": "invalidate only session-dependent queries on auth events",
+      "summary": "perf(auth): invalidate only session-dependent queries on auth events",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.6"
+    },
+    {
+      "id": "commit-460b85862dad",
+      "publishedAt": "2026-11-02T17:24:44Z",
+      "kind": "feature",
+      "title": "keep live socket stable and preload sidebar pages on intent",
+      "summary": "perf(nav): keep live socket stable and preload sidebar pages on intent",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.5"
+    },
+    {
+      "id": "commit-2ff45bd804be",
+      "publishedAt": "2026-11-02T17:24:35Z",
+      "kind": "feature",
+      "title": "expose stable stream state through parent layout context",
+      "summary": "perf(realtime): expose stable stream state through parent layout context",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.4"
+    },
+    {
+      "id": "commit-afb7ce5eaf5e",
+      "publishedAt": "2026-11-02T17:24:26Z",
+      "kind": "feature",
+      "title": "persist Realtime and alerts across pages; reuse verified auth query",
+      "summary": "perf(nav): persist Realtime and alerts across pages; reuse verified auth query",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.3"
+    },
+    {
+      "id": "commit-7da3b273fedd",
+      "publishedAt": "2026-11-02T17:24:17Z",
+      "kind": "feature",
+      "title": "cache verified user briefly to avoid repeated navigation round trips",
+      "summary": "perf(auth): cache verified user briefly to avoid repeated navigation round trips",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.2"
+    },
     {
       "id": "commit-3e1b1aedffe9",
       "publishedAt": "2026-11-02T17:17:54Z",
