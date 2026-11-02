@@ -29,7 +29,7 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { data: me } = useQuery(currentUserQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -88,7 +88,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className={cn("mx-auto w-full flex-1 px-3 py-4 md:px-5 md:py-5", wide ? "max-w-[1680px]" : "max-w-7xl md:px-8 md:py-8")}>{children}</main>
       </div>
     </div>
   );
