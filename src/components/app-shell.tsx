@@ -71,7 +71,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             <span className={cn("size-1.5 shrink-0 rounded-full",
               dbLive==="connected"?"bg-success shadow-[0_0_8px_var(--success)]":
               "bg-warning")}/>
-            {dbLive==="connected"?"Banco conectado em tempo real":
+            {dbLive==="connected"?"Canal Realtime conectado":
               dbLive==="connecting"?"Conectando ao Realtime…":"Reconectando dados…"}
           </div>
           <p className="truncate px-2 text-xs text-muted-foreground">{me?.email}</p>
