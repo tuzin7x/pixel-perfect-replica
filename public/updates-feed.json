@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.114",
-  "generatedAt": "2026-11-02T19:35:51.148Z",
+  "version": "v0.16.116",
+  "generatedAt": "2026-11-02T19:36:33.743Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-49ee075bb0d3",
+      "publishedAt": "2026-11-02T19:36:28Z",
+      "kind": "fix",
+      "title": "show observed live series score in market-vs-model analysis",
+      "summary": "fix(match): show observed live series score in market-vs-model analysis",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.116"
+    },
+    {
+      "id": "commit-071d85a44734",
+      "publishedAt": "2026-11-02T19:36:18Z",
+      "kind": "fix",
+      "title": "display verified series score as separate evidence without pretending calibrated in-play model",
+      "summary": "fix(live): display verified series score as separate evidence without pretending calibrated in-play model",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.115"
+    },
     {
       "id": "commit-c8a3da50ecd7",
       "publishedAt": "2026-11-02T19:35:40Z",
