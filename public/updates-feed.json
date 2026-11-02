@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.16",
-  "generatedAt": "2026-11-02T17:48:07.528Z",
+  "version": "v0.16.17",
+  "generatedAt": "2026-11-02T17:49:41.253Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-3e66c8c94537",
+      "publishedAt": "2026-11-02T17:49:31Z",
+      "kind": "fix",
+      "title": "recheck unverified full first page before closing 2026 archive",
+      "summary": "fix(history): recheck unverified full first page before closing 2026 archive",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.17"
+    },
     {
       "id": "commit-445e41019b73",
       "publishedAt": "2026-11-02T17:47:44Z",
