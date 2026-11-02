@@ -15,8 +15,10 @@ export const Route = createFileRoute("/api/cron/pandascore")({
         }
 
         const requested=new URL(request.url).searchParams.get("mode");
-        const mode: "live"|"full"|"history_daily" =
-          requested==="live"?"live":requested==="history_daily"?"history_daily":"full";
+        const mode: "live"|"full"|"history_daily"|"history_2026" =
+          requested==="live"?"live":
+          requested==="history_2026"?"history_2026":
+          requested==="history_daily"?"history_daily":"full";
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const runningAfter = new Date(Date.now() - 10 * 60_000).toISOString();
         const { data: active, error: queryError } = await supabaseAdmin
@@ -34,6 +36,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           .insert({
             source_id: "pandascore",
             job_type: mode === "live" ? "scheduled_live" :
+              mode === "history_2026" ? "scheduled_history_2026" :
               mode === "history_daily" ? "scheduled_history" : "scheduled_full",
             started_at: startedAt,
             status: "running",
@@ -53,7 +56,8 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               })()
             : await (async () => {
                 const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
-                return syncPandascoreSchedule(mode === "history_daily" ? "history_daily" : "full");
+                return syncPandascoreSchedule(mode === "history_2026" ? "history_2026" :
+                  mode === "history_daily" ? "history_daily" : "full");
               })();
           // Non-critical enrichment runs after the main provider sync.
           // Never fail the schedule because premium fields or historical training
@@ -61,7 +65,8 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
           let modelIssue: string | null = null;
           let titleStatus: unknown = null;
-          if (mode === "full" || mode === "history_daily") {
+          if (mode === "full" || mode === "history_daily" ||
+              (mode === "history_2026" && result.fetched>0)) {
             try {
               const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
               modelStatus=await updatePredictionHistory();
@@ -86,6 +91,11 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               details: {
                 mode,
                 historyPage: "historyPage" in result ? result.historyPage : null,
+                historyYear: mode === "history_2026" ? 2026 : null,
+                historyPagesFetched: "historyPagesFetched" in result ? result.historyPagesFetched : null,
+                historySourceRows: "historySourceRows" in result ? result.historySourceRows : null,
+                historyUndated: "historyUndated" in result ? result.historyUndated : null,
+                historyOldestSeen: "historyOldestSeen" in result ? result.historyOldestSeen : null,
                 historyExhausted: "historyExhausted" in result ? result.historyExhausted : null,
                 historyEligible: "historyEligible" in result ? result.historyEligible : null,
                 historyMissingDate: "historyMissingDate" in result ? result.historyMissingDate : null,
