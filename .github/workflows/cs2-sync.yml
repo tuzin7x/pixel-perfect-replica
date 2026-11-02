@@ -58,7 +58,7 @@ jobs:
           elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
             MODE="full"
           elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            MODE="history_2026" # Start 2026 archive with a signed OIDC request after this workflow update
+            MODE="full" # One signed end-to-end audit of prediction and research ledger recording
           else
             MODE="${REQUESTED_MODE:-full}"
           fi
