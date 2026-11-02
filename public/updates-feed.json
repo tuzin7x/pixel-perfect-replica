@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.43",
-  "generatedAt": "2026-11-02T18:15:50.627Z",
+  "version": "v0.16.45",
+  "generatedAt": "2026-11-02T18:16:17.818Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-a13e4cc32a14",
+      "publishedAt": "2026-11-02T18:16:09Z",
+      "kind": "fix",
+      "title": "block new picks from demoted or retired statistical models",
+      "summary": "fix(bot): block new picks from demoted or retired statistical models",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.45"
+    },
+    {
+      "id": "commit-411a93fe683c",
+      "publishedAt": "2026-11-02T18:15:56Z",
+      "kind": "fix",
+      "title": "mark failed learned models draft instead of leaving stale active status",
+      "summary": "fix(training): mark failed learned models draft instead of leaving stale active status",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.44"
+    },
     {
       "id": "commit-33ce6c2c9ece",
       "publishedAt": "2026-11-02T18:15:41Z",
