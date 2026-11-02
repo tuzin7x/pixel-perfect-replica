@@ -1,9 +1,24 @@
 {
   "schemaVersion": 1,
-  "version": "v0.13.0",
-  "generatedAt": "2026-11-02T15:44:53.770Z",
+  "version": "v0.14.0",
+  "generatedAt": "2026-11-02T16:15:56.978Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-14",
+      "publishedAt": "2026-11-02T16:15:45Z",
+      "kind": "feature",
+      "title": "Bot WinRate: liga virtual de três bots com picks auditáveis, winrate, ROI e unidades",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [
+        "Nova aba Bot WinRate com Sniper, Analista Equilibrado e Caçador de Zebras, históricos separados e gráficos de desempenho.",
+        "Compare winrate, unidades virtuais, ROI, maior drawdown e resultados detalhados com data e horário dos palpites.",
+        "Cada palpite é registrado antes do início e liquidado automaticamente após o resultado oficial, sem alterar a escolha original."
+      ],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.14.0"
+    },
     {
       "id": "pr-13",
       "publishedAt": "2026-11-02T15:44:43Z",
