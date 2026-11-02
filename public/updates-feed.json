@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.75",
-  "generatedAt": "2026-11-02T18:53:41.561Z",
+  "version": "v0.16.76",
+  "generatedAt": "2026-11-02T18:54:23.105Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-0345421f5ad9",
+      "publishedAt": "2026-11-02T18:54:12Z",
+      "kind": "fix",
+      "title": "generate immutable fact-based postgame loss reviews with confirmed maps and fixture congestion",
+      "summary": "feat(bot): generate immutable fact-based postgame loss reviews with confirmed maps and fixture congestion",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.76"
+    },
     {
       "id": "commit-1bbd853a0077",
       "publishedAt": "2026-11-02T18:53:31Z",
