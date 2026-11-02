@@ -22,6 +22,7 @@ import {
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
+import { CitoTestPanel } from "@/components/cito-test-panel";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
@@ -55,7 +56,7 @@ function SectionCard({ title, eyebrow, children, icon }: {
 }) {
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between gap-3 border-b bg-muted/15 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 border-b bg-muted/15 px-3 py-2">
         <div className="flex items-center gap-2">
           {icon && <span className="text-primary">{icon}</span>}
           <div>
@@ -64,14 +65,14 @@ function SectionCard({ title, eyebrow, children, icon }: {
           </div>
         </div>
       </div>
-      <div className="p-4">{children}</div>
+      <div className="p-3">{children}</div>
     </Card>
   );
 }
 
 function Placeholder({ title, detail }: { title: string; detail: string }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-background/25 px-4 py-8 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed bg-background/25 px-3 py-4 text-center">
       <Info className="size-5 text-muted-foreground" />
       <p className="text-sm font-semibold">{title}</p>
       <p className="max-w-xs text-xs leading-5 text-muted-foreground">{detail}</p>
@@ -107,8 +108,9 @@ function FormStrip({ label, teamId, games }: { label: string; teamId: string | n
   );
 }
 
-function StreamPanel({ matchId }: { matchId: string }) {
+function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: string | null }) {
   const [draftUrl, setDraftUrl] = useState("");
+  const streamProvidedRef = useRef<string | null>(null);
   const [activeUrl, setActiveUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [validation, setValidation] = useState<string | null>(null);
@@ -145,6 +147,14 @@ function StreamPanel({ matchId }: { matchId: string }) {
     : [];
   const stream = activeUrl ? parseOfficialStream(activeUrl, twitchParents) : null;
   const tooNarrowForTwitch = stream?.platform === "Twitch" && playerWidth !== null && playerWidth < 400;
+  useEffect(()=>{
+    if(!officialUrl || streamProvidedRef.current===officialUrl) return;
+    if(!parseOfficialStream(officialUrl,twitchParents)) return;
+    streamProvidedRef.current=officialUrl;
+    setActiveUrl(officialUrl);
+    setIsPlaying(true);
+  },[officialUrl]);
+
   const activate = (url: string) => {
     const valid = parseOfficialStream(url, twitchParents);
     if (!valid) {
@@ -157,7 +167,12 @@ function StreamPanel({ matchId }: { matchId: string }) {
   };
 
   return (
-    <SectionCard title="Transmissão ao vivo" eyebrow="Player oficial" icon={<Video className="size-4" />}>
+    <Card className="overflow-hidden border-border/80">
+      <div className="flex h-9 items-center justify-between gap-2 border-b bg-muted/10 px-3">
+        <span className="flex items-center gap-2 text-xs font-semibold"><Video className="size-3.5 text-primary"/>Transmissão ao vivo</span>
+        <span className="text-[10px] text-muted-foreground">Twitch · YouTube · Kick</span>
+      </div>
+      <div className="p-2">
       <div ref={playerContainerRef} className="overflow-hidden rounded-lg border bg-[#070b10]">
         {isPlaying && stream?.embedUrl && !tooNarrowForTwitch ? (
           <div className="aspect-video min-h-[300px] w-full bg-black">
@@ -173,9 +188,9 @@ function StreamPanel({ matchId }: { matchId: string }) {
             />
           </div>
         ) : (
-          <div className="flex aspect-video min-h-[240px] flex-col items-center justify-center gap-3 px-6 text-center">
-            <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <CirclePlay className="size-8" />
+          <div className="flex aspect-video min-h-[235px] flex-col items-center justify-center gap-2 px-6 text-center">
+            <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <CirclePlay className="size-5" />
             </div>
             <p className="font-semibold">{stream ? "Assista pelo canal oficial" : "Nenhuma transmissão selecionada"}</p>
             <p className="max-w-xs text-xs leading-5 text-muted-foreground">
@@ -203,10 +218,13 @@ function StreamPanel({ matchId }: { matchId: string }) {
           </div>
         </div>
       )}
+      <details className="mt-2 rounded-md border border-border/70">
+        <summary className="cursor-pointer px-3 py-2 text-[11px] text-muted-foreground hover:text-foreground">Escolher outra transmissão</summary>
+        <div className="space-y-2 border-t p-2">
       <Button
         type="button"
         variant="outline"
-        className="mt-4 w-full"
+        className="w-full"
         disabled={lookup.isPending}
         onClick={() => lookup.mutate()}
       >
@@ -251,16 +269,15 @@ function StreamPanel({ matchId }: { matchId: string }) {
         </Button>
       </form>
       {validation && <p role="alert" className="mt-2 text-xs text-destructive">{validation}</p>}
-      <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
-        A Twitch exige HTTPS, todos os domínios envolvidos no player e tamanho mínimo de 400 × 300 px.
-        No Preview do Lovable, tente também abrir o site publicado diretamente.
-        Se a transmissão continuar bloqueada, use <strong>Abrir oficial</strong>, pois algumas restrições vêm do navegador ou da plataforma.
-      </p>
-    </SectionCard>
+        </div>
+      </details>
+      </div>
+    </Card>
   );
 }
 
-export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) {
+export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Match; tz: string; showCito?: boolean }) {
+  const [citoStream,setCitoStream]=useState<string|null>(null);
   const favorites = useMatchFavorites();
   const elo = useQuery(eloReportQuery);
   const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
@@ -334,9 +351,11 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
   const status = awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[match.status] || match.status;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-2">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
+        <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">Dossiê investigativo · fontes verificáveis</p>
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Dossiê da partida</p>
         <div className="flex flex-wrap items-center gap-2">
           {[match.team1, match.team2].map((team) =>
             team ? <Button key={team.id} type="button" size="sm"
@@ -353,7 +372,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
         </div>
       </div>
       <Card className="overflow-hidden border-primary/15">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-3 py-2 text-xs">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Trophy className="size-4 text-primary" />
             <span className="font-semibold">{match.tournament?.name ?? "Torneio não informado"}</span>
@@ -365,25 +384,25 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             {status}
           </Badge>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-7 sm:gap-5 sm:px-6">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:text-left">
-            <TeamMark team={match.team1} />
-            <h1 className="min-w-0 break-words text-base font-bold text-team-a sm:text-xl">
+            <TeamMark team={match.team1} size="small" />
+            <h1 className="min-w-0 break-words text-base font-bold text-team-a sm:text-base">
               {match.team1?.name ?? "A definir"}
             </h1>
           </div>
           <div className="flex flex-col items-center gap-1">
-            <span className="text-xl font-bold tabular-nums sm:text-3xl">{seriesScore}</span>
+            <span className="text-xl font-bold tabular-nums sm:text-2xl">{seriesScore}</span>
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Série</span>
           </div>
           <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row-reverse sm:text-right">
-            <TeamMark team={match.team2} />
+            <TeamMark team={match.team2} size="small" />
             <h1 className="min-w-0 break-words text-base font-bold text-team-b sm:text-xl">
               {match.team2?.name ?? "A definir"}
             </h1>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-3 border-t bg-muted/10 px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-center gap-3 border-t bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />
             {formatDateTime(match.scheduled_at, tz)}</span>
           <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
@@ -407,74 +426,26 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             ? pandaContext.error.message : "Fonte temporariamente indisponível"}.
         </p>
       )}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(466px,0.9fr)]">
-        <div className="min-w-0 space-y-5">
+
           <Tabs defaultValue="overview" className="min-w-0">
-            <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border bg-card p-1.5">
+            <TabsList className="flex h-auto w-full justify-start gap-0.5 overflow-x-auto rounded-md border bg-card p-1 [&_button]:px-2.5 [&_button]:text-xs">
               <TabsTrigger value="overview">Resumo</TabsTrigger>
               <TabsTrigger value="maps">Mapas</TabsTrigger>
               <TabsTrigger value="players">Jogadores</TabsTrigger>
               <TabsTrigger value="h2h">Confrontos</TabsTrigger>
               <TabsTrigger value="model">Modelo</TabsTrigger>
             </TabsList>
-            <TabsContent value="overview" className="space-y-4 pt-3">
-              <SectionCard title="Panorama da partida" icon={<Swords className="size-4" />}>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-lg bg-muted/25 p-3">
-                    <p className="text-xs text-muted-foreground">Formato</p>
-                    <p className="mt-1 font-semibold">{match.format ?? "Não definido"}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/25 p-3">
-                    <p className="text-xs text-muted-foreground">Situação</p>
-                    <p className="mt-1 font-semibold">{status}</p>
-                  </div>
-                  <div className="rounded-lg bg-muted/25 p-3">
-                    <p className="text-xs text-muted-foreground">Local</p>
-                    <p className="mt-1 font-semibold">{match.is_lan === null ? "Não informado" : match.is_lan ? "LAN" : "Online"}</p>
-                  </div>
+            <TabsContent value="overview" className="pt-2">
+              <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
+                <div className="grid grid-cols-3 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">Formato</p><strong>{match.format??"—"}</strong></div>
+                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">Status</p><strong>{status}</strong></div>
+                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">LAN / Online</p><strong>{match.is_lan===null?"—":match.is_lan?"LAN":"Online"}</strong></div>
                 </div>
-                {awaitingLive && (
-                  <p className="mt-4 flex items-start gap-2 text-xs text-warning">
-                    <Clock3 className="mt-0.5 size-4 shrink-0" />
-                    O horário previsto já passou, mas a PandaScore ainda não confirmou o jogo como em andamento. A verificação automática tenta atualizar o status.
-                  </p>
-                )}
-                {match.status === "live" && (
-                  <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
-                    <Radio className="mt-0.5 size-4 shrink-0 text-red-400" />
-                    Placar da série conforme a última consulta à fonte. Rounds e kills exigem outra integração.
-                  </p>
-                )}
-              </SectionCard>
-              <SectionCard title="Comparativo de desempenho" icon={<Activity className="size-4" />}>
-                {rate1 != null && rate2 != null ? (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-3 text-sm font-semibold">
-                      <span className="truncate text-team-a">{match.team1?.name ?? "Equipe 1"}</span>
-                      <span className="text-xs text-muted-foreground">Taxa de vitórias registrada</span>
-                      <span className="truncate text-right text-team-b">{match.team2?.name ?? "Equipe 2"}</span>
-                    </div>
-                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
-                      <span className="text-sm font-bold tabular-nums">{formatPct(rate1, 0)}</span>
-                      <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full bg-team-a" style={{ width: String(rate1 * 100) + "%" }} />
-                        <div className="ml-auto h-full bg-team-b" style={{ width: String(rate2 * 100) + "%" }} />
-                      </div>
-                      <span className="text-sm font-bold tabular-nums">{formatPct(rate2, 0)}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Amostras: {first?.matches_played} vs {second?.matches_played} partidas.
-                      São estatísticas históricas da fonte, não probabilidades de vitória.
-                    </p>
-                  </div>
-                ) : <Placeholder title="Estatísticas de equipes indisponíveis"
-                  detail="A agenda já está conectada, mas ainda faltam registros estatísticos licenciados para comparar as equipes." />}
-              </SectionCard>
-              <SectionCard title="Forma recente" icon={<Activity className="size-4" />}>
-                <FormStrip label={match.team1?.name ?? "Equipe 1"} teamId={match.team1_id} games={finished} />
-                <div className="border-t" />
-                <FormStrip label={match.team2?.name ?? "Equipe 2"} teamId={match.team2_id} games={finished} />
-                <p className="mt-3 text-[11px] text-muted-foreground">W = vitória, L = derrota. Resultados finalizados da PandaScore ou do banco, sem odds.</p>
+                <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                  {showCito ? "Mapa atual, rounds e jogadores aparecem na coluna ao vivo. Use as abas para explorar os dados."
+                    : "Histórico, vetos e dados competitivos aparecem quando a fonte disponibiliza."}
+                </p>
               </SectionCard>
             </TabsContent>
 
@@ -585,48 +556,46 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
           </Tabs>
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <StreamPanel key={match.id} matchId={match.id} />
-          <SectionCard title="Comparativo das equipes" eyebrow="Dados competitivos" icon={<Activity className="size-4" />}>
-            <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
-              <div className="flex items-center gap-2">
-                <TeamMark team={match.team1} size="small" />
-                <span className="truncate font-semibold">{match.team1?.short_name ?? match.team1?.name ?? "Equipe 1"}</span>
-              </div>
-              <span className="text-xs text-muted-foreground">VS</span>
-              <div className="flex items-center justify-end gap-2">
-                <span className="truncate text-right font-semibold">{match.team2?.short_name ?? match.team2?.name ?? "Equipe 2"}</span>
-                <TeamMark team={match.team2} size="small" />
-              </div>
+        <aside className="min-w-0 space-y-2.5">
+          <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
+          {showCito && <CitoTestPanel compact
+            suggestedTeams={[match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"]}
+            onOfficialStream={setCitoStream}/>}
+          <Card className="overflow-hidden">
+            <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
+              <span className="text-[10px] text-muted-foreground">Dados verificados</span>
             </div>
-            {rate1 != null && rate2 != null ? (
-              <div className="space-y-2">
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>Vitórias: {formatPct(rate1, 0)}</span><span>Vitórias: {formatPct(rate2, 0)}</span>
-                </div>
-                <div className="flex h-2 gap-1 overflow-hidden rounded-full bg-muted">
-                  <div className="rounded-l-full bg-primary" style={{ width: String(rate1 * 100) + "%" }} />
-                  <div className="ml-auto rounded-r-full bg-sky-400" style={{ width: String(rate2 * 100) + "%" }} />
-                </div>
+            <Tabs defaultValue="form">
+              <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:px-2.5 [&_button]:text-[11px]">
+                <TabsTrigger value="form">Forma</TabsTrigger>
+                <TabsTrigger value="map">Map pool</TabsTrigger>
+                <TabsTrigger value="h2h">H2H</TabsTrigger>
+                <TabsTrigger value="teams">Equipes</TabsTrigger>
+              </TabsList>
+              <div className="border-t px-3 pb-2">
+                <TabsContent value="form" className="mt-1">
+                  <FormStrip label={match.team1?.name??"Equipe 1"} teamId={match.team1_id} games={finished}/>
+                  <div className="border-t"/>
+                  <FormStrip label={match.team2?.name??"Equipe 2"} teamId={match.team2_id} games={finished}/>
+                </TabsContent>
+                <TabsContent value="map" className="mt-2">
+                  <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact/>
+                </TabsContent>
+                <TabsContent value="h2h" className="mt-2"><HeadToHead matches={h2h.slice(0,3)} tz={tz}/></TabsContent>
+                <TabsContent value="teams" className="mt-2">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team1?.name}</p>
+                      <strong>{rate1!==null?formatPct(rate1,0):"—"}</strong></div>
+                    <div className="rounded-md bg-muted/20 p-2"><p className="truncate text-muted-foreground">{match.team2?.name}</p>
+                      <strong>{rate2!==null?formatPct(rate2,0):"—"}</strong></div>
+                  </div>
+                  <p className="mt-1 text-[10px] text-muted-foreground">Vitórias históricas registradas, não probabilidades.</p>
+                </TabsContent>
               </div>
-            ) : <p className="text-xs text-muted-foreground">Taxas de vitória ainda não disponíveis pela fonte conectada.</p>}
-          </SectionCard>
-          <SectionCard title="Map pool" icon={<MapIcon className="size-4" />}>
-            <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact />
-          </SectionCard>
-          <SectionCard title="Forma recente" icon={<Activity className="size-4" />}>
-            <FormStrip label={match.team1?.name ?? "Equipe 1"} teamId={match.team1_id} games={finished} />
-            <div className="border-t" />
-            <FormStrip label={match.team2?.name ?? "Equipe 2"} teamId={match.team2_id} games={finished} />
-          </SectionCard>
-          <SectionCard title="Head to head" icon={<Swords className="size-4" />}>
-            <HeadToHead matches={h2h.slice(0, 3)} tz={tz} />
-          </SectionCard>
-          <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-            Os dados vêm do banco e da fonte identificada. A página consulta atualizações a cada 30 segundos enquanto está aberta.
-          </div>
-        </div>
+            </Tabs>
+          </Card>
+        </aside>
       </div>
     </div>
   );
