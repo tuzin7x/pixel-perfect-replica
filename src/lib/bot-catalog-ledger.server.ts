@@ -1,0 +1,130 @@
+import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
+import {researchGammaGames} from "./polymarket/catalog-research.server";
+import {BOT_MODES,type BotMode} from "./engine/bot-winrate";
+
+type Db=any;
+export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
+
+export function selectVerifiedCatalogResult(pick:{
+  team1_id:string;team2_id:string;scheduled_at:string;
+},matches:Array<{
+  id:string;status:string;format:string|null;scheduled_at:string|null;
+  team1_id:string|null;team2_id:string|null;
+  team1_score:number|null;team2_score:number|null;
+}>):{matchId:string;winnerId:string}|null{
+  const scheduled=Date.parse(pick.scheduled_at);
+  if(!Number.isFinite(scheduled))return null;
+  const eligible=matches.filter(m=>
+    m.status==="finished"&&m.team1_id&&m.team2_id&&
+    m.team1_id!==m.team2_id&&
+    Number.isInteger(m.team1_score)&&Number.isInteger(m.team2_score)&&
+    m.team1_score!==m.team2_score&&m.scheduled_at&&
+    Math.abs(Date.parse(m.scheduled_at)-scheduled)<=3*3600_000&&
+    ((m.team1_id===pick.team1_id&&m.team2_id===pick.team2_id)||
+     (m.team1_id===pick.team2_id&&m.team2_id===pick.team1_id)));
+  // An ambiguous event cannot be settled by picking a convenient result.
+  if(eligible.length!==1)return null;
+  const m=eligible[0]!;
+  return {matchId:m.id,winnerId:
+    m.team1_score!>m.team2_score!?m.team1_id!:m.team2_id!};
+}
+
+async function settleCatalogSignals(db:Db):Promise<number>{
+  const {data:pending,error}=await db.from("bot_catalog_signals")
+    .select("id,team1_id,team2_id,scheduled_at,picked_team_id,outcome")
+    .eq("outcome","pending")
+    .lt("scheduled_at",new Date(Date.now()-60_000).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(180);
+  if(error)throw error;
+  if(!pending?.length)return 0;
+  const since=Math.min(...pending.map((p:any)=>Date.parse(p.scheduled_at)))-3*3600_000;
+  const {data:finished,error:resultError}=await db.from("matches")
+    .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+    .eq("status","finished")
+    .gte("scheduled_at",new Date(since).toISOString())
+    .lte("scheduled_at",new Date().toISOString())
+    .order("scheduled_at",{ascending:false}).limit(1600);
+  if(resultError)throw resultError;
+  let settled=0;
+  for(const pick of pending){
+    const matched=selectVerifiedCatalogResult(pick,finished??[]);
+    if(!matched)continue;
+    const {error:updateError}=await db.from("bot_catalog_signals").update({
+      outcome:matched.winnerId===pick.picked_team_id?"won":"lost",
+      winner_team_id:matched.winnerId,matched_result_id:matched.matchId,
+      settled_at:new Date().toISOString(),
+    }).eq("id",pick.id).eq("outcome","pending");
+    if(updateError)throw updateError;
+    settled++;
+  }
+  return settled;
+}
+
+/** Executed only from authenticated server cron. Never run from the browser.
+ * Snapshot each bot opinion once before kickoff. A missing pick is recorded
+ * as an abstention (no hit/miss) rather than a fictional 50/50 prediction.
+ */
+export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>{
+  const {error:tableError}=await db.from("bot_catalog_signals")
+    .select("id").limit(1);
+  if(tableError)throw new Error("Cadastro de sinais de pesquisa indisponível.");
+  const settled=await settleCatalogSignals(db);
+  const now=Date.now();
+  const catalog=await getPolymarketCs2Catalog();
+  const games=catalog.games.filter(g=>{
+    const kickoff=Date.parse(g.gameStartTime);
+    return Number.isFinite(kickoff)&&kickoff>now+3*60_000&&
+      kickoff<=now+7*86400_000;
+  }).slice(0,80);
+  if(!games.length)return {added:0,settled,abstained:0,eligible:0};
+  const {data:existing,error:existingError}=await db.from("bot_catalog_signals")
+    .select("market_id,mode").in("market_id",games.map(g=>g.marketId));
+  if(existingError)throw existingError;
+  const seen=new Set((existing??[]).map((x:any)=>x.market_id+":"+x.mode));
+  const toProcess=games.filter(g=>BOT_MODES.some(mode=>!seen.has(g.marketId+":"+mode)));
+  if(!toProcess.length)return {added:0,settled,abstained:0,eligible:0};
+  const analyses=await researchGammaGames(db,toProcess,now);
+  const rows:any[]=[];
+  let eligible=0,abstained=0;
+  for(const g of toProcess){
+    const report=analyses[g.marketId];
+    if(!report||!report.team1Id||!report.team2Id||
+      report.team1Id===report.team2Id||!report.assessment||
+      report.status!=="analyzed")continue;
+    eligible++;
+    for(const mode of BOT_MODES){
+      if(seen.has(g.marketId+":"+mode))continue;
+      const opinion=report.assessment.botViews.find(b=>b.mode===mode);
+      if(!opinion)continue;
+      const picked=opinion.side==="team1"?report.team1Id:
+        opinion.side==="team2"?report.team2Id:null;
+      if(!picked)abstained++;
+      const probability=picked?(opinion.side==="team1"?
+        report.assessment.probability1:report.assessment.probability2):null;
+      rows.push({
+        market_id:g.marketId,event_id:g.eventId,mode,
+        team1_name:g.team1,team2_name:g.team2,
+        team1_id:report.team1Id,team2_id:report.team2Id,
+        picked_team_id:picked,scheduled_at:g.gameStartTime,
+        form_index:probability,reason:picked
+          ?"ESSE É MEU PALPITE EXPLORATÓRIO: "+
+            (opinion.side==="team1"?g.team1:g.team2)+
+            ". Histórico real das equipes; a estimativa não foi calibrada."
+          :"Filtro "+opinion.label+" não encontrou vantagem verificável para selecionar.",
+        evidence:[...opinion.evidence,report.explanation].slice(0,12),
+        source:"pandascore_real_history",
+        outcome:picked?"pending":"abstained",
+      });
+    }
+  }
+  let added=0;
+  for(let i=0;i<rows.length;i+=60){
+    const {data,error}=await db.from("bot_catalog_signals")
+      .upsert(rows.slice(i,i+60),{
+        onConflict:"market_id,mode",ignoreDuplicates:true,
+      }).select("id");
+    if(error)throw error;
+    added+=(data??[]).length;
+  }
+  return {added,settled,abstained,eligible};
+}
