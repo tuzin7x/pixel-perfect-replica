@@ -61,7 +61,7 @@ export function projectSeries(format: SeriesFormat, mapProbs: number[]): SeriesP
       else outcomes.set(key, { score: key, winsA: a, winsB: b, winner: a === need ? "A" : "B", probability: prob });
       return;
     }
-    const p = mapProbs[index];
+    const p = mapProbs[index] ?? 0.5;
     walk(index + 1, a + 1, b, prob * p);
     walk(index + 1, a, b + 1, prob * (1 - p));
   };

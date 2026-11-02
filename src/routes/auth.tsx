@@ -22,7 +22,9 @@ function safeRedirect(r: unknown): string {
 }
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>) => ({ redirect: typeof s.redirect === "string" ? s.redirect : undefined }),
+  validateSearch: (s: Record<string, unknown>): { redirect?: string } => ({
+    redirect: typeof s["redirect"] === "string" ? s["redirect"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Entrar — CS2 Intelligence" },
@@ -76,7 +78,10 @@ function AuthPage() {
       options: { emailRedirectTo: window.location.origin, data: { display_name: String(f.get("name") || "") } },
     });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     if (!data.session) setSent(email);
   };
 

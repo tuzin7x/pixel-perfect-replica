@@ -49,7 +49,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <p className="mt-2 text-sm text-muted-foreground">
           Ocorreu um erro. Tente novamente ou volte ao início.
         </p>
-        <p className="mt-2 font-mono text-xs text-destructive">{error.message}</p>
+        <p className="mt-2 font-mono text-xs text-destructive">{error instanceof Error ? error.message : String(error)}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
