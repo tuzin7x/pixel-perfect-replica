@@ -69,7 +69,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
-              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Sem palpite"}
+              {bot.side==="team1"?"ESSE É MEU PALPITE: "+team1Name:
+                bot.side==="team2"?"ESSE É MEU PALPITE: "+team2Name:"50/50: sem vantagem comprovada"}
             </p>
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}
