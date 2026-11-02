@@ -25,6 +25,7 @@ import { eloReportQuery } from "@/lib/queries";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus } from "@/lib/match-status";
+import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Match = MatchRow;
@@ -366,6 +367,15 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     !!s.map_id && s.maps_played != null && s.maps_played > 0 && s.wins != null
   );
   const mapIds = [...new Set(mapStatRows.map((s) => s.map_id))].slice(0, 7);
+  const mapProjection=projectSeriesFromConfirmedMaps({
+    format:match.format,team1Id:match.team1_id,team2Id:match.team2_id,
+    confirmedMaps:(maps.data??[]).map(m=>({
+      mapId:m.map_id,order:m.order_index,confirmed:m.confirmed,
+    })),
+    history:mapStatRows.map(s=>({
+      teamId:s.team_id,mapId:s.map_id,mapsPlayed:s.maps_played,wins:s.wins,
+    })),
+  });
   const hasSeriesScore = match.team1_score != null && match.team2_score != null;
   const seriesScore = hasSeriesScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
@@ -500,6 +510,31 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               </SectionCard>
               <SectionCard title="Map pool das equipes" icon={<MapIcon className="size-4" />}>
                 <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} />
+              </SectionCard>
+              <SectionCard title="Cenários da série por mapas" icon={<Activity className="size-4" />}>
+                {mapProjection ? <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Projeção exploratória dos vetos confirmados com no mínimo oito mapas de histórico por equipe.
+                    Esta estimativa é separada do Elo e ainda não foi calibrada externamente.
+                  </p>
+                  <div className="space-y-1">
+                    {mapProjection.maps.map(map=><div key={map.mapId}
+                      className="flex justify-between gap-2 rounded-md bg-muted/15 px-3 py-2 text-xs">
+                      <span className="truncate">Mapa {map.order}: {map.mapId}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {formatPct(map.probabilityTeam1,1)} · {formatPct(1-map.probabilityTeam1,1)}
+                      </span>
+                    </div>)}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {mapProjection.series.outcomes.map(outcome=><div key={outcome.score}
+                      className="flex justify-between gap-2 rounded-md border p-2 text-xs">
+                      <strong>{outcome.score}</strong>
+                      <span className="tabular-nums">{formatPct(outcome.probability,1)}</span>
+                    </div>)}
+                  </div>
+                </div> : <Placeholder title="Projeção por mapas ainda indisponível"
+                  detail="Precisamos de vetos/mapas confirmados e de ao menos oito mapas históricos por equipe em cada mapa da série. Não projetamos mapas aleatórios."/>}
               </SectionCard>
             </TabsContent>
 
