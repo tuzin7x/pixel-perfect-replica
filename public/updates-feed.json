@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.122",
-  "generatedAt": "2026-11-02T19:46:31.318Z",
+  "version": "v0.16.123",
+  "generatedAt": "2026-11-02T19:46:53.992Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-543b65c3fbe7",
+      "publishedAt": "2026-11-02T19:46:43Z",
+      "kind": "feature",
+      "title": "match documented CS2 aliases, reject ambiguous or lookalike teams",
+      "summary": "test(catalog): match documented CS2 aliases, reject ambiguous or lookalike teams",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.123"
+    },
     {
       "id": "commit-a0f620273f12",
       "publishedAt": "2026-11-02T19:46:20Z",
