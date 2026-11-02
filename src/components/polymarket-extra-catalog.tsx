@@ -1,18 +1,162 @@
 import {useMemo,useState} from "react";
-import {ExternalLink,CalendarDays} from "lucide-react";
+import {CalendarDays,ExternalLink,Eye} from "lucide-react";
 import {Card} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
 import {SectionTitle} from "@/components/status";
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogTrigger} from "@/components/ui/dialog";
 import type {PolymarketCatalogGame} from "@/lib/polymarket/market-catalog";
 import type {CatalogGameAnalysis} from "@/lib/polymarket-catalog-analyses.functions";
 import type {QuoteResult} from "@/lib/polymarket/market-data";
+import {getCatalogPrimaryPick} from "@/lib/polymarket/catalog-primary-pick";
 import {dayKey,formatDateTime} from "@/lib/format";
 
-/**
- * These are real, individually identified Gamma CS2 SERIES markets, but they
- * have not been matched to a fully verified local PandaScore + CLOB fixture.
- * Showing the market does NOT assert a bot prediction or executable odds.
- */
+function CatalogMatchCard({game,report,loading,researchError,tz}:{
+  game:PolymarketCatalogGame;
+  report:CatalogGameAnalysis|undefined;
+  loading:boolean;researchError:boolean;tz:string;
+}){
+  const pick=getCatalogPrimaryPick(report);
+  const chosen=pick?(pick.team==="team1"?game.team1:game.team2):null;
+  const assessment=report?.assessment;
+  const date=game.startedBySchedule?"Início previsto já passou":formatDateTime(game.gameStartTime,tz);
+  return <Dialog>
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border/70 bg-surface p-3 transition-colors hover:border-primary/35">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="truncate text-[10px] text-muted-foreground" title={game.tournament}>
+          {game.tournament}
+        </span>
+        <Badge variant="muted">{game.format}</Badge>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs font-bold">
+        <span className="min-w-0 truncate text-team-a" title={game.team1}>{game.team1}</span>
+        <span className="text-[10px] font-normal text-muted-foreground">vs</span>
+        <span className="min-w-0 truncate text-right text-team-b" title={game.team2}>{game.team2}</span>
+      </div>
+      <div className="flex min-h-12 items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
+        <div className="min-w-0">
+          <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
+            {pick?"Meu palpite · "+pick.label:loading&&!report?"Analisando":"Sem palpite"}
+          </p>
+          <p className="truncate text-sm font-bold text-foreground" title={chosen??undefined}>
+            {chosen??(researchError?"Análise indisponível":
+              loading&&!report?"Buscando histórico…":"Sem sinal suficiente")}
+          </p>
+        </div>
+        {pick?.percent!==null&&pick?.percent!==undefined&&
+          <div className="shrink-0 text-right">
+            <p className="font-mono text-base font-bold tabular-nums text-primary">
+              {pick.percent.toFixed(1)}%
+            </p>
+            <p className="text-[9px] text-muted-foreground">
+              {pick.exploratory?"Exploratório":"Modelo registrado"}
+            </p>
+          </div>}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+        <span className="inline-flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground"
+          title={date}><CalendarDays className="size-3 shrink-0"/>{date}</span>
+        <DialogTrigger asChild>
+          <button type="button" className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            aria-label={"Ver jogo e análise de "+game.team1+" contra "+game.team2}>
+            <Eye className="size-3.5"/> Ver jogo
+          </button>
+        </DialogTrigger>
+      </div>
+    </div>
+    <DialogContent className="max-h-[85vh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto p-4 sm:p-6">
+      <DialogHeader>
+        <DialogTitle className="pr-6 text-left text-base">
+          {game.team1} vs {game.team2}
+        </DialogTitle>
+        <DialogDescription className="text-left text-xs">
+          {game.tournament} · {game.format} · {date}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-3">
+        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+            {pick?"ESSE É MEU PALPITE · "+pick.label:"Sem palpite fundamentado"}
+          </p>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <p className="text-base font-bold">{chosen??"Sem vantagem demonstrada"}</p>
+            {pick?.percent!==null&&pick?.percent!==undefined&&
+              <span className="font-mono text-lg font-bold tabular-nums text-primary">
+                {pick.percent.toFixed(1)}%
+              </span>}
+          </div>
+          {pick&&<p className="mt-1 text-[11px] text-muted-foreground">
+            {pick.exploratory
+              ?"Índice de forma histórica exploratório, não é uma probabilidade calibrada."
+              :"Probabilidade histórica registrada. Não garante vitória."}
+          </p>}
+        </div>
+        {report&&<div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="rounded-md border p-3">
+              <p className="truncate font-semibold" title={game.team1}>{game.team1}</p>
+              <p className="mt-1 text-muted-foreground">
+                {report.team1Wins} vitórias / {report.team1Matches} séries
+              </p>
+            </div>
+            <div className="rounded-md border p-3">
+              <p className="truncate font-semibold" title={game.team2}>{game.team2}</p>
+              <p className="mt-1 text-muted-foreground">
+                {report.team2Wins} vitórias / {report.team2Matches} séries
+              </p>
+            </div>
+          </div>
+          {assessment&&assessment.kind!=="neutral"&&
+            <p className="text-xs font-semibold">
+              Índice histórico: {game.team1} {(assessment.probability1*100).toFixed(1)}% /
+              {" "}{game.team2} {(assessment.probability2*100).toFixed(1)}%
+            </p>}
+          <div className="space-y-2">
+            <p className="text-xs font-bold">Opinião dos três bots</p>
+            {assessment?.botViews.map(bot=><div key={bot.mode}
+              className="space-y-1 rounded-md border p-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <strong>{bot.label}</strong>
+                <span className={bot.side?"font-semibold text-primary":"text-muted-foreground"}>
+                  {bot.side==="team1"?game.team1:
+                    bot.side==="team2"?game.team2:"Sem seleção"}
+                </span>
+              </div>
+              {bot.evidence.map((e,i)=><p key={i} className="text-[11px] leading-4 text-muted-foreground">
+                {e}
+              </p>)}
+            </div>)}
+            {!assessment&&<p className="text-xs text-muted-foreground">
+              Sem informações suficientes para calcular os filtros.
+            </p>}
+          </div>
+          <div className="rounded-md border p-3 text-xs">
+            <p className="mb-1 font-semibold">Análise completa</p>
+            <p className="leading-5 text-muted-foreground">{report.explanation}</p>
+            {report.h2h.total>0&&<p className="mt-2 leading-5 text-muted-foreground">
+              Confrontos diretos registrados: {report.h2h.team1Wins} a
+              {" "}{report.h2h.team2Wins} em {report.h2h.total} séries.
+            </p>}
+          </div>
+        </div>}
+        {!report&&<p className="text-xs text-muted-foreground">
+          {researchError?"A pesquisa histórica não está disponível agora.":
+            loading?"Consultando partidas históricas reais…":
+            "Aguardando vinculação das equipes ao histórico."}
+        </p>}
+        <p className="text-[11px] leading-5 text-muted-foreground">
+          Fonte: histórico real PandaScore e catálogo da Polymarket.
+          A leitura exploratória não é aposta registrada no Bot WinRate e
+          não inclui odds executáveis até a verificação do mercado.
+        </p>
+        <a href={game.marketUrl} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">
+          Ver mercado na Polymarket <ExternalLink className="size-3.5"/>
+        </a>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchError,tz,team,date,format,tournament}:{
   games:PolymarketCatalogGame[];quotes:Record<string,QuoteResult>;
   analyses:Record<string,CatalogGameAnalysis>;
@@ -21,7 +165,7 @@ export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchEr
 }){
   const [showAll,setShowAll]=useState(false);
   const [includeStarted,setIncludeStarted]=useState(false);
-  const known=new Set(Object.values(quotes).map(x=>x.marketId));
+  const known=useMemo(()=>new Set(Object.values(quotes).map(x=>x.marketId)),[quotes]);
   const remaining=useMemo(()=>games.filter(g=>{
     if(known.has(g.marketId))return false;
     if(format!=="all"&&g.format!==format)return false;
@@ -33,7 +177,7 @@ export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchEr
       if(normalized(g.tournament)!==tournament)return false;
     }
     return true;
-  }),[games,quotes,tz,team,date,format,tournament]);
+  }),[games,known,tz,team,date,format,tournament]);
   const now=Date.now();
   const isStarted=(g:PolymarketCatalogGame)=>
     g.startedBySchedule||Date.parse(g.gameStartTime)<=now;
@@ -41,103 +185,26 @@ export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchEr
   const selectable=includeStarted?remaining:remaining.filter(g=>!isStarted(g));
   const visible=showAll?selectable:selectable.slice(0,16);
   return <section className="space-y-3">
-    <SectionTitle eyebrow="Descoberta direta da Polymarket"
-      title="Outros mercados de CS2"
+    <SectionTitle eyebrow="Descoberta direta da Polymarket" title="Outros mercados de CS2"
       right={<span className="text-xs tabular-nums text-muted-foreground">{selectable.length}</span>}/>
-    <p className="text-xs leading-5 text-muted-foreground">
-      Partidas encontradas na Polymarket com análise das equipes baseada em
-      partidas anteriores registradas na PandaScore, quando seus IDs podem
-      ser identificados com segurança. Sem vínculo com a ficha da partida,
-      a avaliação é exploratória e não cria uma aposta oficial.
-    </p>
     {started.length>0&&<label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
       <input type="checkbox" checked={includeStarted}
         onChange={e=>{setIncludeStarted(e.target.checked);setShowAll(false);}}
         className="accent-primary"/>
-      Mostrar {started.length} mercados com início previsto já ultrapassado (status não confirmado)
+      Mostrar {started.length} mercados com início previsto já ultrapassado
     </label>}
     {!selectable.length?<Card className="p-3 text-xs text-muted-foreground">
       Nenhum mercado adicional para os filtros selecionados.
     </Card>:<>
       <div className="grid gap-3 sm:grid-cols-2">
-        {visible.map(g=><div key={g.marketId}
-          className="min-w-0 rounded-lg border bg-surface p-3 transition-colors hover:border-primary/50 hover:bg-surface-raised">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={g.tournament}>
-              {g.tournament}
-            </span>
-            <Badge variant="muted">{g.format}</Badge>
-          </div>
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold">
-            <span className="min-w-0 truncate text-team-a" title={g.team1}>{g.team1}</span>
-            <span className="shrink-0 font-normal text-muted-foreground">vs</span>
-            <span className="min-w-0 truncate text-team-b" title={g.team2}>{g.team2}</span>
-          </div>
-          {(()=>{
-            const report=analyses[g.marketId];
-            if(!report)return <p className="mt-2 text-[10px] text-muted-foreground">
-              {researchError?"Análise histórica indisponível nesta consulta.":
-                loading?"Buscando histórico real das equipes…":
-                "Aguardando associação segura do histórico à partida."}
-            </p>;
-            const playable=report.status==="analyzed"||report.status==="limited";
-            const estimate=report.assessment;
-            return <div className="mt-3 space-y-2 rounded-md border border-primary/15 bg-primary/5 p-2.5">
-              <p className="text-[11px] font-semibold">
-                {playable?"Análise histórica das equipes":
-                  report.status==="started"?"Status da partida não confirmado":
-                    "Histórico ainda não vinculado"}
-              </p>
-              {playable&&<p className="text-[10px] text-muted-foreground">
-                Últimos resultados: {g.team1} {report.team1Wins}V/{report.team1Matches} ·
-                {" "}{g.team2} {report.team2Wins}V/{report.team2Matches}
-              </p>}
-              {playable&&estimate&&<p className="text-[11px] font-semibold">
-                {estimate.kind==="exploratory_form"
-                  ?g.team1+" "+(100*estimate.probability1).toFixed(1)+"% / "+
-                   g.team2+" "+(100*estimate.probability2).toFixed(1)+"%"
-                  :"Sem probabilidade estatística confiável"}
-              </p>}
-              {playable&&estimate&&<div className="grid grid-cols-3 gap-1 border-t border-primary/10 pt-2">
-                {estimate.botViews.map(bot=><div key={bot.mode}
-                  className="min-w-0 text-[10px]" title={bot.evidence.join(" ")}>
-                  <p className="truncate font-semibold">{bot.label}</p>
-                  <p className="break-words text-muted-foreground">
-                    {bot.side==="team1"?g.team1:
-                      bot.side==="team2"?g.team2:"Sem seleção"}
-                  </p>
-                </div>)}
-              </div>}
-              <p className="text-[10px] leading-4 text-muted-foreground">
-                {report.explanation}
-              </p>
-              {playable&&<p className="text-[10px] text-muted-foreground">
-                Pesquisa exploratória com resultados reais; não registra aposta no Bot WinRate.
-              </p>}
-            </div>;
-          })()}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays className="size-3"/>
-              {g.startedBySchedule?"Horário marcado já passou · status não confirmado":
-                formatDateTime(g.gameStartTime,tz)}
-            </span>
-            <a href={g.marketUrl} target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-primary hover:underline"
-              aria-label={"Abrir mercado "+g.team1+" contra "+g.team2+" na Polymarket"}>
-              Polymarket <ExternalLink className="size-3"/>
-            </a>
-          </div>
-        </div>)}
+        {visible.map(g=><CatalogMatchCard key={g.marketId} game={g}
+          report={analyses[g.marketId]} loading={loading}
+          researchError={researchError} tz={tz}/>)}
       </div>
       {selectable.length>16&&<button type="button" onClick={()=>setShowAll(v=>!v)}
         className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
         {showAll?"Mostrar menos":"Mostrar todos os "+selectable.length+" mercados adicionais"}
       </button>}
     </>}
-    <p className="text-[10px] leading-4 text-muted-foreground">
-      Catálogo do vencedor da série, sem contar mercados de mapas, handicaps ou totais.
-      Uma partida listada aqui não representa uma odd executável conferida nos dois lados.
-    </p>
   </section>;
 }
