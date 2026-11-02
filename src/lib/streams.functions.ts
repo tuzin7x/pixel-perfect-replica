@@ -39,7 +39,7 @@ export const getOfficialMatchStreams = createServerFn({ method: "POST" })
 
     let response: Response;
     try {
-      response = await fetch("https://api.pandascore.co/csgo/matches/" + matchId, {
+      response = await fetch("https://api.pandascore.co/matches/" + matchId, {
         headers: { Authorization: "Bearer " + key, Accept: "application/json" },
         signal: AbortSignal.timeout(12000),
         cache: "no-store",
