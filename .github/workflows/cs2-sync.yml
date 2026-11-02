@@ -8,6 +8,7 @@ on:
   schedule:
     - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
     - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
+    - cron: "32 3 * * *"       # Rotate one historical results page daily for model training
   workflow_dispatch:
     inputs:
       mode:
@@ -45,7 +46,9 @@ jobs:
             exit 1
           fi
 
-          if [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then
+          if [[ "${SCHEDULE}" == "32 3 * * *" ]]; then
+            MODE="history_daily"
+          elif [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then
             MODE="live"
           elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
             MODE="full"
