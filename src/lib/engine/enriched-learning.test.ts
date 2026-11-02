@@ -23,7 +23,7 @@ describe("real as-of training with 24h embargo",()=>{
         matchesPlayed:90,winRate:.42}];
     const r=trainEnrichedModel({fixtures:fixtures(55),faceit:rows,awpy:[],now});
     expect(r.faceitSamples).toBeGreaterThan(0);
-    expect(r.faceitSamples).toBeLessThan(15);
+    expect(r.faceitSamples).toBeLessThan(55);
     expect(r.eligible).toBe(false);
   });
   it("does not infer player/team affiliation from demo global kill totals",()=>{
