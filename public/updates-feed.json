@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.116",
-  "generatedAt": "2026-11-02T19:36:33.743Z",
+  "version": "v0.16.118",
+  "generatedAt": "2026-11-02T19:37:29.458Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5c949808f142",
+      "publishedAt": "2026-11-02T19:37:23Z",
+      "kind": "fix",
+      "title": "use current clock to hide already-started Gamma events despite cached response",
+      "summary": "fix(catalog): use current clock to hide already-started Gamma events despite cached response",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.118"
+    },
+    {
+      "id": "commit-6a700ff5e886",
+      "publishedAt": "2026-11-02T19:37:11Z",
+      "kind": "feature",
+      "title": "prohibit neutral-no-data result from being presented as evidence-backed 50/50",
+      "summary": "test(analysis): prohibit neutral-no-data result from being presented as evidence-backed 50/50",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.117"
+    },
     {
       "id": "commit-49ee075bb0d3",
       "publishedAt": "2026-11-02T19:36:28Z",
