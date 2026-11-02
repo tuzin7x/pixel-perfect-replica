@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.78",
-  "generatedAt": "2026-11-02T18:55:02.831Z",
+  "version": "v0.16.79",
+  "generatedAt": "2026-11-02T18:55:27.042Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-fbfe071d3be7",
+      "publishedAt": "2026-11-02T18:55:16Z",
+      "kind": "feature",
+      "title": "expose factual postgame debriefs alongside immutable picks",
+      "summary": "feat(winrate): expose factual postgame debriefs alongside immutable picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.79"
+    },
     {
       "id": "commit-d37b11dd26f0",
       "publishedAt": "2026-11-02T18:54:52Z",
