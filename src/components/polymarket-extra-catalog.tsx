@@ -18,6 +18,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
   const pick=getCatalogPrimaryPick(report);
   const chosen=pick?(pick.team==="team1"?game.team1:game.team2):null;
   const assessment=report?.assessment;
+  const speculative=assessment?.botViews.find(v=>v.mode==="analyst")?.basis==="hypothesis";
   const date=game.startedBySchedule?"Início previsto já passou":formatDateTime(game.gameStartTime,tz);
   return <Dialog>
     <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border/70 bg-surface p-3 transition-colors hover:border-primary/35">
@@ -35,7 +36,8 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
       <div className="flex min-h-12 items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
         <div className="min-w-0">
           <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
-            {pick?"Meu palpite · "+pick.label:loading&&!report?"Analisando":"Sem palpite"}
+            {pick?(speculative?"Hipótese sem dados":"Palpite exploratório")+" · "+pick.label:
+              loading&&!report?"Analisando":"Sem análise disponível"}
           </p>
           <p className="truncate text-sm font-bold text-foreground" title={chosen??undefined}>
             {chosen??(researchError?"Análise indisponível":
@@ -75,7 +77,8 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
       <div className="space-y-3">
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
-            {pick?"ESSE É MEU PALPITE · "+pick.label:"Sem palpite fundamentado"}
+            {pick?(speculative?"HIPÓTESE SEM DADOS · ":"PALPITE EXPLORATÓRIO · ")+pick.label:
+              "Pesquisa ainda indisponível"}
           </p>
           <div className="mt-1 flex items-center justify-between gap-2">
             <p className="text-base font-bold">{chosen??"Sem vantagem demonstrada"}</p>
@@ -85,9 +88,11 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
               </span>}
           </div>
           {pick&&<p className="mt-1 text-[11px] text-muted-foreground">
-            {pick.exploratory
-              ?"Índice de forma histórica exploratório, não é uma probabilidade calibrada."
-              :"Probabilidade histórica registrada. Não garante vitória."}
+            {speculative
+              ?"Escolha recreativa por desempate nominal, sem evidência de superioridade e sem stake. Não registrar como probabilidade."
+              :pick.exploratory
+                ?"Preferência exploratória, sem probabilidade calibrada ou garantia."
+                :"Probabilidade histórica registrada. Não garante vitória."}
           </p>}
         </div>
         {report&&<div className="space-y-3">
@@ -121,6 +126,9 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
                     bot.side==="team2"?game.team2:"Sem seleção"}
                 </span>
               </div>
+              {bot.basis==="hypothesis"&&<p className="text-[10px] font-semibold text-warning">
+                SEM HISTÓRICO · opinião ilustrativa, 0u de stake
+              </p>}
               {bot.evidence.map((e,i)=><p key={i} className="text-[11px] leading-4 text-muted-foreground">
                 {e}
               </p>)}
