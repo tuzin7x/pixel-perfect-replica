@@ -141,7 +141,7 @@ export function FaceitAwpyAdminPanel(){
               value={targetId} aria-label="Identidade canônica"
               onChange={e=>{setTargetId(e.target.value);setConfirmedLink(false);}}>
               <option value="">Escolha a identidade correta</option>
-              {targets.data.targets.map(t=><option key={t.id} value={t.id}>
+              {targets.data.targets.map((t:{id:string;name:string})=><option key={t.id} value={t.id}>
                 {t.name} ({t.id.slice(0,8)})
               </option>)}
             </select>}
