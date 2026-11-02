@@ -1,9 +1,24 @@
 {
   "schemaVersion": 1,
-  "version": "v0.15.0",
-  "generatedAt": "2026-11-02T16:39:43.028Z",
+  "version": "v0.16.0",
+  "generatedAt": "2026-11-02T16:59:17.488Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-16",
+      "publishedAt": "2026-11-02T16:59:06Z",
+      "kind": "feature",
+      "title": "CS2 em tempo real: odds por WebSocket + partidas e Bot WinRate via Supabase Realtime",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [
+        "Odds de CS2 agora recebem atualizações por WebSocket público Polymarket sempre que o livro de ofertas muda, sem esperar 60 segundos.",
+        "Reconexão automática, indicador de conectividade, proteção contra preços desatualizados e consultas REST de reserva caso o stream caia.",
+        "Canal Supabase Realtime para avisar todas as telas imediatamente quando partidas, placares, previsões, estatísticas e registros dos três bots forem atualizados no banco."
+      ],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.16.0"
+    },
     {
       "id": "pr-15",
       "publishedAt": "2026-11-02T16:39:31Z",
