@@ -3,6 +3,7 @@ import { CirclePlay, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
+import { displayMatchStatus } from "@/lib/match-status";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -15,6 +16,7 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
 export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
+  const effectiveStatus = displayMatchStatus(match);
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const hasScore = match.team1_score != null && match.team2_score != null;
   const score = hasScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
@@ -27,7 +29,8 @@ export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
       <div className="mb-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{match.tournament?.name ?? "Torneio não informado"}</span>
         <div className="flex shrink-0 items-center gap-1.5">
-          {match.status === "live" && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
+          {effectiveStatus === "live" && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
+          {effectiveStatus === "unconfirmed" && <Badge variant="warning">STATUS A CONFIRMAR</Badge>}
           {awaitingLive && <Badge variant="warning">INÍCIO A CONFIRMAR</Badge>}
           {match.format && <Badge variant="muted">{match.format}</Badge>}
         </div>
