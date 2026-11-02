@@ -17,7 +17,7 @@ import { getPandascoreMatchContext } from "@/lib/match-context.functions";
 import { getTwitchParentDomains, parseOfficialStream } from "@/lib/streams";
 import {
   matchMapsQuery, recentFinishedMatchesQuery,
-  teamStatisticsQuery, type MatchRow,
+  teamStatisticsQuery, predictionsQuery, type MatchRow,
 } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
@@ -304,6 +304,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const favorites = useMatchFavorites();
   const elo = useQuery(eloReportQuery);
   const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
+  const savedPredictions=useQuery(predictionsQuery);
+  const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
+  const canPreviewElo=match.status==="upcoming"&&Boolean(match.scheduled_at) &&
+    Date.parse(match.scheduled_at!)>Date.now();
   const isFavorite = favorites.settings.favoriteMatchIds.includes(match.id);
   const teamIds = useMemo(() => [match.team1_id, match.team2_id].filter((id): id is string => !!id),
     [match.team1_id, match.team2_id]);
@@ -583,7 +587,24 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
             <TabsContent value="model" className="space-y-4 pt-3">
               <SectionCard title="Modelo Elo série v1" icon={<Activity className="size-4" />}>
-                {eloPrediction?.sufficientData ? (
+                {savedPreMatch ? <div className="space-y-3">
+                  <p className="text-xs font-semibold text-primary">Previsão pré-jogo registrada</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-md bg-muted/20 p-3">
+                      <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team1_win_prob),1)}</p>
+                    </div>
+                    <div className="rounded-md bg-muted/20 p-3">
+                      <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team2_win_prob),1)}</p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Versão: {savedPreMatch.model_version_id} · Registrada em {formatDateTime(savedPreMatch.created_at,tz)}.
+                    Valores imutáveis, independentes de odds.
+                    {savedPreMatch.resolved_at?" Resultado avaliado.":" Aguardando resultado oficial."}
+                  </p>
+                </div> : canPreviewElo && eloPrediction?.sufficientData ? (
                   <div className="space-y-4">
                     <p className="text-xs leading-5 text-muted-foreground">
                       Estimativa exploratória a partir de séries encerradas reais. Não usa odds, mas ainda não considera vetos nem alterações de escalação.
