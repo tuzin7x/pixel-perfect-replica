@@ -21,7 +21,7 @@ async function getPublicJson(url:string,deadline=12000):Promise<unknown>{
   if(response.status===429)throw new Error("Polymarket atingiu o limite temporário de consultas.");
   if(!response.ok)throw new Error("Polymarket indisponível (HTTP "+response.status+").");
   const text=await response.text();
-  if(text.length>1_500_000)throw new Error("Resposta Polymarket excedeu o limite.");
+  if(text.length>8_000_000)throw new Error("Resposta Polymarket excedeu o limite.");
   try{return JSON.parse(text);}catch{throw new Error("Polymarket retornou dados inválidos.");}
 }
 async function loadMarkets():Promise<GammaEvent[]>{
