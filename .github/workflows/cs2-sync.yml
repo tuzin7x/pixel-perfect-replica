@@ -1,0 +1,59 @@
+name: CS2 PandaScore sync
+
+on:
+  schedule:
+    - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
+    - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode"
+        type: choice
+        required: true
+        default: full
+        options:
+          - full
+          - live
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pandascore-sync
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Call authenticated sync endpoint
+        env:
+          CS2_SYNC_BASE_URL: ${{ vars.CS2_SYNC_BASE_URL }}
+          CS2_CRON_SECRET: ${{ secrets.CS2_CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          REQUESTED_MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CS2_SYNC_BASE_URL}" || -z "${CS2_CRON_SECRET}" ]]; then
+            echo "::error::Configure CS2_SYNC_BASE_URL in repository Variables and CS2_CRON_SECRET in repository Secrets."
+            exit 1
+          fi
+
+          if [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then
+            MODE="live"
+          elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
+            MODE="full"
+          else
+            MODE="${REQUESTED_MODE:-full}"
+          fi
+
+          curl --fail --silent --show-error \
+            --connect-timeout 15 --max-time 180 \
+            --retry 1 --retry-delay 5 \
+            --request POST \
+            --header "Authorization: Bearer ${CS2_CRON_SECRET}" \
+            "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}"
+
+          echo "Sync request finished (${MODE})."
