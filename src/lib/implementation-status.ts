@@ -11,6 +11,10 @@ export interface ImplItem {
 export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area:"Interface, navegação, autenticação e PostgreSQL",stage:1,state:"done",
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
+  { area:"FACEIT Data API: pesquisa de jogadores e equipes",stage:3,state:"pending_integration",
+    note:"Consulta autenticada por nickname exato, com dados e métricas reais no painel admin. Requer FACEIT_API_KEY e não faz vínculo automático com equipes profissionais nem altera probabilidades." },
+  { area:"Awpy: processamento de demos de CS2",stage:3,state:"pending_integration",
+    note:"Script Python offline exporta resultados de demo autorizada; painel admin importa JSON vinculado a partida concluída. Depende de arquivo .dem real e da migração 0005 no Supabase. Não alimenta o modelo até validação." },
   { area:"PandaScore: agenda, resultados e reconciliação",stage:2,state:"done",
     note:"Rotinas full/live via GitHub OIDC, status de jogos por ID e importação histórica incremental diária. Uso sujeito ao contrato da fonte." },
   { area:"Campeonatos e fases reais",stage:2,state:"done",
