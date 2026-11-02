@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.101",
-  "generatedAt": "2026-11-02T19:14:55.044Z",
+  "version": "v0.16.102",
+  "generatedAt": "2026-11-02T19:15:21.308Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-2a7086af09ac",
+      "publishedAt": "2026-11-02T19:15:09Z",
+      "kind": "feature",
+      "title": "4.35 vs 1.23 implies 22/78 and live disagreement is explicit",
+      "summary": "test(cs2): 4.35 vs 1.23 implies 22/78 and live disagreement is explicit",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.102"
+    },
     {
       "id": "commit-93560a92d95d",
       "publishedAt": "2026-11-02T19:14:42Z",
