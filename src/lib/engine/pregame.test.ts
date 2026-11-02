@@ -58,6 +58,21 @@ describe("pregame dossier",()=>{
     expect(p.form1.losses).toBe(6);
     expect(p.form2.wins).toBe(6);
   });
+  it("separates 5/10 recent form from 30/90-day windows and never uses future results",()=>{
+    const history=[
+      ...Array.from({length:5},(_,i)=>result("r"+i,"legacy","rival",2,0,i)),
+      ...Array.from({length:5},(_,i)=>result("s"+i,"legacy","rival",0,2,i+15)),
+      result("old","legacy","rival",2,0,100),
+    ];
+    const insight=buildPregameInsight({match,history,ranking,now});
+    expect(insight.form1.played).toBe(10);
+    expect(insight.form1.lastFive).toEqual(["W","W","W","W","W"]);
+    expect(insight.form1.trend).toBe("up");
+    expect(insight.form1.last30Days.played).toBe(10);
+    expect(insight.form1.last90Days.played).toBe(10);
+    expect(insight.strengths.length).toBeGreaterThan(0);
+    expect(insight.risks.length).toBeGreaterThan(0);
+  });
   it("never counts cancelled, drawn or future outcomes toward form",()=>{
     const future=result("future","legacy","rival",2,0,0);
     future.scheduledAt="2026-11-08T12:00:00Z";
