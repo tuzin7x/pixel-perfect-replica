@@ -35,10 +35,25 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     if (!m || !externalId) return [];
     const opponents = Array.isArray(m.opponents) ? m.opponents : [];
     const teams = opponents.map((x) => teamFromApi(obj(x)?.opponent, fetchedAt));
+    // PandaScore: League (competition) > Serie (edition) > Tournament (group/stage).
+    // A tournament named "Group A" is not the name of the competition.
     const tournament = obj(m.tournament);
     const league = obj(m.league);
-    const tournamentId = ident(tournament?.id) || ident(league?.id);
-    const tournamentName = str(tournament?.name) || str(league?.name);
+    const serie = obj(m.serie);
+    const tournamentId = ident(tournament?.id) || ident(serie?.id) || ident(league?.id);
+    const leagueName = str(league?.name);
+    const serieName = str(serie?.full_name) || str(serie?.name);
+    const tournamentStage = str(tournament?.name);
+    const stageLooksLikeStage = (name: string) =>
+      /^(?:groups?(?:\\s+stage)?(?:\\s+[a-z0-9-]+)?|play[-\\s]?offs?|regular\\s+season|(?:quarter|semi)[-\\s]?finals?|finals?|swiss(?:\\s+stage)?|qualifiers?|(?:last|round)\\s+\\d+|stage\\s+\\d+)$/i.test(name);
+    // Some series already include the full league name in full_name.
+    const eventName = serieName && leagueName
+      ? serieName.toLocaleLowerCase().includes(leagueName.toLocaleLowerCase())
+        ? serieName : leagueName + " " + serieName
+      : serieName || leagueName || (tournamentStage && !stageLooksLikeStage(tournamentStage) ? tournamentStage : null);
+    const eventStage = str(m.stage) ||
+      (tournamentStage && (stageLooksLikeStage(tournamentStage) || eventName !== tournamentStage)
+        ? tournamentStage : null);
     const score = (team: NormalizedTeam | null): number | null => {
       if (!team || !Array.isArray(m.results)) return null;
       const result = m.results.find((r) => ident(obj(r)?.team_id) === team.externalId);
@@ -52,8 +67,9 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
       sourceUrl: "https://api.pandascore.co/csgo/matches/" + encodeURIComponent(externalId),
       fetchedAt,
       externalId,
-      tournament: tournamentId && tournamentName
-        ? { externalId: tournamentId, name: tournamentName, tier: null } : null,
+      tournament: tournamentId && eventName
+        ? { externalId: tournamentId, name: eventName, tier: null } : null,
+      stage: eventStage,
       team1, team2,
       scheduledAt: toUtcIso(str(m.begin_at) || str(m.scheduled_at) || str(m.original_scheduled_at)),
       format: normalizeFormat(m.number_of_games as string | number | null),
