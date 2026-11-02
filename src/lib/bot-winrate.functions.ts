@@ -1,0 +1,138 @@
+import {createServerFn} from "@tanstack/react-start";
+import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
+
+const PAGE_SIZE=30;
+const PERIODS=["7d","30d","90d","all"] as const;
+export type BotPeriod=typeof PERIODS[number];
+export type BotStat={
+  mode:BotMode;total:number;pending:number;wins:number;losses:number;voids:number;
+  winrate:number|null;units:number;staked:number;roi:number|null;
+  bankroll:number;drawdown:number;averageOdds:number|null;averageStake:number|null;
+};
+export type BotHistoryRow={
+  id:string;mode:BotMode;matchId:string;matchName:string;format:string|null;
+  matchScheduledAt:string|null;predictedTeamName:string;
+  createdAt:string;resolvedAt:string|null;outcome:"pending"|"won"|"lost"|"void";
+  probability:number;odds:number|null;oddsSource:string|null;
+  oddsCapturedAt:string|null;units:number;profit:number|null;
+  reasoning:string;evidence:string[];modelVersion:string;
+  score:string|null;stakeReason:string;
+};
+export type BotWinratePayload={
+  ready:boolean;reason:string|null;
+  stats:Record<BotMode,BotStat>;
+  mode:BotMode;period:BotPeriod;page:number;totalRows:number;
+  history:BotHistoryRow[];checkedAt:string;
+};
+
+const zero=(mode:BotMode):BotStat=>({
+  mode,total:0,pending:0,wins:0,losses:0,voids:0,
+  winrate:null,units:0,staked:0,roi:null,bankroll:100,drawdown:0,
+  averageOdds:null,averageStake:null,
+});
+const emptyStats=():Record<BotMode,BotStat>=>({
+  sniper:zero("sniper"),analyst:zero("analyst"),underdog:zero("underdog"),
+});
+const number=(v:unknown,fall=0)=>{
+  const n=typeof v==="number"?v:typeof v==="string"?Number(v):NaN;
+  return Number.isFinite(n)?n:fall;
+};
+const optionalNumber=(v:unknown):number|null=>
+  v===null||v===undefined?null:number(v,NaN);
+const schemaMissing=(error:{code?:string;message?:string})=>
+  ["42P01","42883","PGRST202","PGRST205"].includes(error.code??"")||
+  /bot_winrate_metrics|bot_picks/i.test(error.message??"");
+
+export const getBotWinrateDashboard=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input:{mode:BotMode;period:BotPeriod;page:number})=>{
+    if(!BOT_MODES.includes(input?.mode)||!PERIODS.includes(input?.period)||
+      !Number.isInteger(input?.page)||input.page<0||input.page>200)
+      throw new Error("Filtro Bot WinRate inválido.");
+    return input;
+  })
+  .handler(async({context,data}):Promise<BotWinratePayload>=>{
+    const now=Date.now();
+    const base:BotWinratePayload={
+      ready:false,
+      reason:"Banco do Bot WinRate ainda não ativado.",
+      stats:emptyStats(),mode:data.mode,period:data.period,
+      page:data.page,totalRows:0,history:[],
+      checkedAt:new Date(now).toISOString(),
+    };
+    const since=data.period==="all"?null:new Date(
+      now-(data.period==="7d"?7:data.period==="30d"?30:90)*86400_000,
+    ).toISOString();
+    // RLS-enabled database reads as the signed-in viewer, not service role.
+    // Supabase schema type generation will follow the database migration.
+    const db=context.supabase as any;
+    const {data:metrics,error:metricsError}=await db.rpc("bot_winrate_metrics",{p_since:since});
+    if(metricsError){
+      if(schemaMissing(metricsError))return base;
+      throw new Error("Falha ao consultar o desempenho dos bots.");
+    }
+    const stats=emptyStats();
+    for(const metric of metrics??[]){
+      const mode=metric.mode as BotMode;
+      if(!BOT_MODES.includes(mode))continue;
+      const wins=number(metric.wins),losses=number(metric.losses);
+      const staked=number(metric.staked_units),units=number(metric.net_units);
+      stats[mode]={
+        mode,total:number(metric.total_picks),pending:number(metric.pending_picks),
+        wins,losses,voids:number(metric.voids),
+        winrate:wins+losses?wins/(wins+losses):null,
+        units,staked,roi:staked>0?units/staked:null,
+        bankroll:100+units,
+        drawdown:number(metric.max_drawdown_units),
+        averageOdds:optionalNumber(metric.average_odds),
+        averageStake:optionalNumber(metric.average_stake),
+      };
+    }
+
+    let query=db.from("bot_picks")
+      .select("id,mode,match_id,predicted_team_id,created_at,scheduled_at,model_version,model_probability,reason,evidence,odds_decimal,odds_source,odds_captured_at,stake_units,stake_reason,outcome,settled_at,profit_units",{count:"exact"})
+      .eq("mode",data.mode);
+    if(since)query=query.gte("created_at",since);
+    const {data:rows,count,error:rowsError}=await query
+      .order("created_at",{ascending:false})
+      .range(data.page*PAGE_SIZE,(data.page+1)*PAGE_SIZE-1);
+    if(rowsError)throw new Error("Falha ao consultar o histórico do bot.");
+    const matchesById=new Map<string,any>();
+    const teamNames=new Map<string,string>();
+    const matchIds:string[]=[...new Set<string>((rows??[]).map((r:{match_id:string})=>r.match_id))];
+    if(matchIds.length){
+      const {data:matches,error:matchError}=await context.supabase.from("matches")
+        .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+        .in("id",matchIds);
+      if(matchError)throw new Error("Falha ao identificar as partidas registradas.");
+      for(const m of matches??[]){
+        matchesById.set(m.id,m);
+        if(m.team1_id)teamNames.set(m.team1_id,m.team1?.name??"Equipe 1");
+        if(m.team2_id)teamNames.set(m.team2_id,m.team2?.name??"Equipe 2");
+      }
+    }
+    const history:BotHistoryRow[]=(rows??[]).map((p:any)=>{
+      const m=matchesById.get(p.match_id);
+      const score=m&&m.status==="finished"&&
+        Number.isInteger(m.team1_score)&&Number.isInteger(m.team2_score)
+        ?m.team1_score+" : "+m.team2_score:null;
+      return {
+        id:p.id,mode:p.mode,matchId:p.match_id,
+        matchName:m?(m.team1?.name??"A definir")+" vs "+(m.team2?.name??"A definir"):"Partida registrada",
+        format:m?.format??null,matchScheduledAt:m?.scheduled_at??null,
+        predictedTeamName:teamNames.get(p.predicted_team_id)??"Equipe registrada",
+        createdAt:p.created_at,resolvedAt:p.settled_at??null,
+        outcome:p.outcome,probability:number(p.model_probability),
+        odds:optionalNumber(p.odds_decimal),
+        oddsSource:p.odds_source??null,oddsCapturedAt:p.odds_captured_at??null,
+        units:number(p.stake_units),profit:optionalNumber(p.profit_units),
+        reasoning:p.reason,evidence:Array.isArray(p.evidence)
+          ?p.evidence.filter((v:unknown)=>typeof v==="string").slice(0,8):[],
+        modelVersion:p.model_version,score,stakeReason:p.stake_reason,
+      };
+    });
+    return {
+      ...base,ready:true,reason:null,stats,totalRows:count??0,history,
+    };
+  });

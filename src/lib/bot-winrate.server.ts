@@ -1,0 +1,183 @@
+import {
+  selectBotStrategies,settleVirtualPick,virtualStake,
+  type StrategyInput,
+} from "./engine/bot-winrate";
+import {rankingKey} from "./engine/pregame";
+
+type Db=any;
+export type BotRefreshStatus={
+  enabled:boolean;added:number;settled:number;reason:string|null;
+};
+const unavailable=(error:unknown)=> {
+  const e=error as {code?:string;message?:string}|null;
+  return e?.code==="42P01"||e?.code==="PGRST205"||
+    /bot_picks.*(not exist|schema cache|does not exist)/i.test(e?.message??"");
+};
+const num=(value:unknown,defaultValue=0)=>{
+  const n=typeof value==="number"?value:typeof value==="string"?Number(value):NaN;
+  return Number.isFinite(n)?n:defaultValue;
+};
+const idName=(v:unknown)=>v&&typeof v==="object"?
+  String((v as {name?:string}).name??"").trim():"";
+
+async function findMaturedPicks(db:Db):Promise<number> {
+  const {data:open,error}=await db.from("bot_picks")
+    .select("id,match_id,predicted_team_id,created_at,scheduled_at,odds_decimal,stake_units")
+    .eq("outcome","pending").order("created_at",{ascending:true}).limit(250);
+  if(error)throw error;
+  if(!open?.length)return 0;
+  const ids=[...new Set(open.map((p:{match_id:string})=>p.match_id))];
+  const {data:matches,error:matchError}=await db.from("matches")
+    .select("id,status,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+    .in("id",ids);
+  if(matchError)throw matchError;
+  const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+  let settled=0;
+  for(const pick of open){
+    const match=byId.get(pick.match_id);
+    if(!match)continue;
+    const hasVerifiedScore=match.status==="finished"&&
+      Number.isInteger(match.team1_score)&&Number.isInteger(match.team2_score)&&
+      match.team1_score!==match.team2_score&&
+      match.team1_id&&match.team2_id&&match.team1_id!==match.team2_id;
+    const mismatch=(pick.scheduled_at!==match.scheduled_at)||
+      ![match.team1_id,match.team2_id].includes(pick.predicted_team_id);
+    const cancelled=["cancelled","postponed"].includes(match.status);
+    if(!cancelled&&!mismatch&&!hasVerifiedScore)continue;
+    const winner=hasVerifiedScore?(
+      match.team1_score>match.team2_score?match.team1_id:match.team2_id):null;
+    const decided=settleVirtualPick(pick.predicted_team_id,winner,
+      pick.odds_decimal===null?null:num(pick.odds_decimal),
+      num(pick.stake_units),cancelled||mismatch);
+    if(decided.status==="pending")continue;
+    // A prediction is never rewritten. Only the outcome is updated, once.
+    const {error:updateError}=await db.from("bot_picks").update({
+      outcome:decided.status,actual_winner_team_id:
+        decided.status==="void"?null:winner,
+      settled_at:new Date().toISOString(),profit_units:decided.profitUnits,
+    }).eq("id",pick.id).eq("outcome","pending");
+    if(updateError)throw updateError;
+    settled++;
+  }
+  return settled;
+}
+
+async function addFuturePicks(db:Db):Promise<number>{
+  const now=Date.now();
+  const {data:forecasts,error:predictionError}=await db.from("predictions")
+    .select("id,match_id,model_version_id,created_at,team1_win_prob,data_quality")
+    .eq("is_pre_match",true)
+    .order("created_at",{ascending:false}).limit(300);
+  if(predictionError)throw predictionError;
+  if(!forecasts?.length)return 0;
+  const ids=[...new Set(forecasts.map((p:{match_id:string})=>p.match_id))];
+  const {data:matches,error:matchError}=await db.from("matches")
+    .select("id,status,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .in("id",ids).eq("status","upcoming")
+    .gt("scheduled_at",new Date(now+60_000).toISOString());
+  if(matchError)throw matchError;
+  const active=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+  if(!active.size)return 0;
+  const valid=forecasts.filter((p:any)=>active.has(p.match_id)&&
+    Date.parse(p.created_at)<Date.parse(active.get(p.match_id)!.scheduled_at));
+  const uniqueForecasts=new Map<string,any>();
+  for(const f of valid)if(!uniqueForecasts.has(f.match_id))
+    uniqueForecasts.set(f.match_id,f);
+  const {data:existing,error:existingError}=await db.from("bot_picks")
+    .select("match_id,mode").in("match_id",[...uniqueForecasts.keys()]);
+  if(existingError)throw existingError;
+  const seen=new Set((existing??[]).map((x:{match_id:string;mode:string})=>
+    x.match_id+":"+x.mode));
+
+  let ranking:import("./valve-ranking.server").ValveRanking|null=null;
+  try{
+    const {latestValveRanking}=await import("./valve-ranking.server");
+    ranking=await latestValveRanking();
+  }catch{ /* Sniper and analyst must work without Valve VRS availability. */ }
+  const positions=new Map<string,number>();
+  for(const t of ranking?.teams??[]){
+    const key=rankingKey(t.name);
+    const current=positions.get(key);
+    if(current===undefined||t.position<current)positions.set(key,t.position);
+  }
+  const freshRows:any[]=[];
+  const recordedAt=new Date(now).toISOString();
+  for(const [matchId,f] of uniqueForecasts){
+    const match=active.get(matchId)!;
+    const quality=(f.data_quality&&typeof f.data_quality==="object")?
+      f.data_quality as Record<string,unknown>:{};
+    const p=num(f.team1_win_prob,NaN);
+    const team1Name=idName(match.team1);
+    const team2Name=idName(match.team2);
+    if(!team1Name||!team2Name||!match.team1_id||!match.team2_id||
+      !Number.isFinite(p))continue;
+    const position1=positions.get(rankingKey(team1Name));
+    const position2=positions.get(rankingKey(team2Name));
+    const input:StrategyInput={
+      matchId,kickoffAt:match.scheduled_at,
+      team1Id:match.team1_id,team2Id:match.team2_id,
+      team1Name,team2Name,team1Probability:p,
+      modelVersion:f.model_version_id,
+      trainingGames:num(quality.trainingGames),
+      backtestSamples:num(quality.historicalBacktestSample),
+      team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
+      holdoutCount:quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
+      holdoutBrier:quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
+      vrs:ranking&&position1!==undefined&&position2!==undefined
+        ?{publishedOn:ranking.publishedOn,team1Position:position1,team2Position:position2}
+        :null,
+    };
+    for(const decision of selectBotStrategies(input,now)){
+      const key=matchId+":"+decision.mode;
+      if(seen.has(key))continue;
+      // No licensed odds source has been connected. NEVER fabricate odds,
+      // retroactively import manual user quotes, or invent paper profits.
+      const allocation=virtualStake({
+        modelProbability:decision.modelProbability,
+        modelVersion:f.model_version_id,
+        holdoutCount:input.holdoutCount,
+        holdoutBrier:input.holdoutBrier,
+        quote:null,kickoffAt:match.scheduled_at,recordedAt,
+      });
+      freshRows.push({
+        mode:decision.mode,match_id:matchId,prediction_id:f.id,
+        predicted_team_id:decision.teamId,
+        model_version:f.model_version_id,model_probability:decision.modelProbability,
+        scheduled_at:match.scheduled_at,reason:decision.reason,
+        evidence:decision.evidence,
+        odds_decimal:null,odds_source:null,odds_captured_at:null,
+        expected_edge:null,stake_units:allocation.units,
+        stake_reason:allocation.reason,
+      });
+      seen.add(key);
+    }
+  }
+  // Never overwrite settled or pending picks when a model is retrained.
+  let added=0;
+  for(let i=0;i<freshRows.length;i+=60){
+    const slice=freshRows.slice(i,i+60);
+    const {error}=await db.from("bot_picks")
+      .upsert(slice,{onConflict:"mode,match_id",ignoreDuplicates:true});
+    if(error)throw error;
+    added+=slice.length;
+  }
+  return added;
+}
+
+/** Called from authenticated PandaScore cron after predictions refresh. */
+export async function refreshBotWinrate(db:Db):Promise<BotRefreshStatus>{
+  // The database migration is a separate operation on the connected Supabase
+  // project. Missing schema is a diagnosable not-ready state, not synthetic
+  // performance statistics.
+  const {error}=await db.from("bot_picks").select("id").limit(1);
+  if(error){
+    if(unavailable(error))return {
+      enabled:false,added:0,settled:0,
+      reason:"Migração 0001_bot_winrate_ledger.sql ainda não aplicada.",
+    };
+    throw error;
+  }
+  const settled=await findMaturedPicks(db);
+  const added=await addFuturePicks(db);
+  return {enabled:true,added,settled,reason:null};
+}
