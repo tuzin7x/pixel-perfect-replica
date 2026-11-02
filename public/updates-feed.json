@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.109",
-  "generatedAt": "2026-11-02T19:33:53.643Z",
+  "version": "v0.16.111",
+  "generatedAt": "2026-11-02T19:34:35.410Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-4d7b3853e12f",
+      "publishedAt": "2026-11-02T19:34:27Z",
+      "kind": "fix",
+      "title": "no fake 50/50 titles when team history is missing",
+      "summary": "fix(insights): no fake 50/50 titles when team history is missing",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.111"
+    },
+    {
+      "id": "commit-7070a8d3cb57",
+      "publishedAt": "2026-11-02T19:34:13Z",
+      "kind": "fix",
+      "title": "distinguish missing historical evidence from proven 50/50 match",
+      "summary": "fix(analysis): distinguish missing historical evidence from proven 50/50 match",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.110"
+    },
     {
       "id": "commit-b4ccba0e9509",
       "publishedAt": "2026-11-02T19:33:43Z",
