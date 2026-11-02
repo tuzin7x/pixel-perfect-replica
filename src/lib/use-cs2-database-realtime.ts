@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {createContext,useEffect,useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
 import {POLYMARKET_LIVE_QUERY} from "@/lib/polymarket/use-live-odds";
@@ -13,6 +13,7 @@ import {POLYMARKET_LIVE_QUERY} from "@/lib/polymarket/use-live-odds";
  * backend outages, or sources without upstream streaming.
  */
 export type DbStreamState="connecting"|"connected"|"reconnecting";
+export const DbStreamContext=createContext<DbStreamState>("connecting");
 const KEYS_BY_TABLE:Record<string,readonly (readonly string[])[]>={
   matches:[
     ["matches"],["match"],["finished_matches_for_comparison"],
