@@ -12,6 +12,7 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, bac
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
+import { displayMatchStatus } from "@/lib/match-status";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -75,7 +76,8 @@ function Dashboard() {
   const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id) ||
     (m.team1_id !== null && preferred.favoriteTeamIds.includes(m.team1_id)) ||
     (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)));
-  const live = filtered.filter((m) => m.status === "live");
+  const live = filtered.filter((m) => displayMatchStatus(m,now) === "live");
+  const unconfirmed = filtered.filter((m) => displayMatchStatus(m,now) === "unconfirmed");
   const todays = filtered.filter((m) => m.status === "upcoming" && m.scheduled_at && dayKey(m.scheduled_at, tz) === today);
   const upcoming = filtered.filter(
     (m) => m.status === "upcoming" && m.scheduled_at && new Date(m.scheduled_at).getTime() > now && dayKey(m.scheduled_at, tz) !== today,
@@ -147,6 +149,7 @@ function Dashboard() {
           {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
             tz={tz} empty="Nenhuma partida favorita." />}
           <MatchSection title="Ao vivo" eyebrow="Agora" items={live} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
+          {unconfirmed.length>0 && <MatchSection title="Status a confirmar" eyebrow="Verificação pendente" items={unconfirmed} tz={tz} empty="Aguardando confirmação da fonte." />}
           <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} tz={tz} empty="Nenhuma partida registrada para hoje." />
           <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} tz={tz} empty="Nenhuma partida futura registrada." />
         </div>
