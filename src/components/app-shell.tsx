@@ -10,7 +10,7 @@ import { MatchAlerts } from "@/components/match-alerts";
 
 const NAV = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
-  { to: "/ranking", label: "Ranking Valve", icon: Medal },
+  { to: "/ranking", label: "Rankings CS2", icon: Medal },
   { to: "/azaroes", label: "Azarões", icon: TrendingUp },
   { to: "/historico", label: "Histórico e backtest", icon: FlaskConical },
   { to: "/configuracoes", label: "Configurações", icon: Settings },

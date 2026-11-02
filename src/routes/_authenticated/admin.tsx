@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery, eloReportQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
+import { getRankingIntegrationStatus, importRankingCheck } from "@/lib/firecrawl-ranking.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
@@ -60,6 +61,21 @@ function Admin() {
   const env = useQuery({ queryKey: ["provider_env"], queryFn: () => fetchEnv() });
   const getAutomation = useServerFn(getAutomationSetupStatus);
   const cron = useQuery({ queryKey: ["cron_setup_status"], queryFn: () => getAutomation() });
+
+  const rankingSetupFn=useServerFn(getRankingIntegrationStatus);
+  const rankingSetup=useQuery({queryKey:["firecrawl_rankings_setup"],queryFn:()=>rankingSetupFn()});
+  const importCheckFn=useServerFn(importRankingCheck);
+  const [rankingCheckId,setRankingCheckId]=useState("01a19c4f-426f-728a-8afd-6f32bf88a9b2");
+  const rankingImport=useMutation({
+    mutationFn:()=>importCheckFn({data:{checkId:rankingCheckId}}),
+    onSuccess:(result)=>{
+      if(result.saved)toast.success(result.saved+" ranking(s) importado(s) da verificação existente.");
+      else toast.warning("Nenhum snapshot validado. Confira extração, autorização e cobertura dos times.");
+      qc.invalidateQueries({queryKey:["firecrawl_rankings_monitor_v1"]});
+      qc.invalidateQueries({queryKey:["data_sync_logs"]});
+    },
+    onError:(err:Error)=>toast.error(err.message),
+  });
 
   const [searchQuery, setSearchQuery] = useState("próximas partidas profissionais de CS2");
   const firecrawlSearchFn = useServerFn(searchCS2WebSources);
@@ -168,6 +184,51 @@ function Admin() {
       <section className="mb-10">
         <SectionTitle eyebrow="Dados em tempo real" title="CitoAPI ao vivo" />
         <CitoTestPanel />
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Rankings CS2" title="Integração Firecrawl Monitor" />
+        <Card className="space-y-4 p-5">
+          <p className="text-sm leading-6 text-muted-foreground">
+            Substitui o antigo ranking que não funcionava por duas classificações independentes:
+            HLTV World e Valve VRS dinâmico hospedado na HLTV. Os dados são publicados no
+            CS2 Intelligence apenas após validação de origem, assinatura, cobertura e autorização.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Badge variant={rankingSetup.data?.licenseApproved?"success":"warning"}>
+              Uso autorizado: {rankingSetup.data?.licenseApproved?"habilitado":"não confirmado"}
+            </Badge>
+            <Badge variant={rankingSetup.data?.webhookSecretConfigured?"success":"warning"}>
+              Webhook assinado: {rankingSetup.data?.webhookSecretConfigured?"configurado":"secret ausente"}
+            </Badge>
+            <Badge variant={rankingSetup.data?.firecrawlKeyConfigured?"success":"warning"}>
+              Chave Firecrawl: {rankingSetup.data?.firecrawlKeyConfigured?"configurada":"ausente"}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Monitor: {rankingSetup.data?.monitorId??"verificando…"} · Endpoint: /api/webhooks/firecrawl-ranking.
+            Ative o webhook em Notifications no Firecrawl e use os eventos monitor.page.
+            A assinatura é gerada com o segredo da conta Firecrawl, nunca com a chave da API.
+          </p>
+          <p className="text-xs text-warning">
+            Configurar HLTV_RANKING_REUSE_APPROVED=true é apenas um bloqueio técnico;
+            faça isso somente depois de confirmar os direitos necessários para coleta e republicação.
+            Não compartilhe segredos ou tokens no chat.
+          </p>
+          <div className="space-y-2 border-t pt-3">
+            <p className="text-xs font-medium">Importar verificação já realizada (sem iniciar nova coleta)</p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input aria-label="ID da verificação Firecrawl" value={rankingCheckId}
+                onChange={e=>setRankingCheckId(e.target.value)} placeholder="Check ID" />
+              <Button variant="outline" disabled={!rankingSetup.data?.licenseApproved||
+                !rankingSetup.data?.firecrawlKeyConfigured||rankingImport.isPending}
+                onClick={()=>rankingImport.mutate()}>
+                <RefreshCw className={rankingImport.isPending?"size-4 animate-spin":"size-4"}/>
+                Importar snapshot
+              </Button>
+            </div>
+          </div>
+        </Card>
       </section>
 
       <section className="mb-10">
