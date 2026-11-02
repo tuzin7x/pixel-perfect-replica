@@ -1,0 +1,173 @@
+import {ELO_INITIAL,ELO_K,ELO_RESULT_EMBARGO_MS,eloProbability,isResolvedMatch,
+  type EloFixture} from "./elo";
+
+/** A feature exists only after its source was actually observed, not after a
+ * retroactive claim about an earlier fixture. The embargo is applied to BOTH
+ * competitive results and third-party evidence. */
+export const ENRICHED_MODEL_VERSION="cs2-enriched-evidence-v2";
+export type FaceitTeamEvidence={
+  teamId:string;observedAt:string;matchesPlayed:number;winRate:number;
+};
+export type AwpyTeamEvidence={
+  teamId:string;observedAt:string;sourceMatchAt:string;adr:number;kast:number|null;
+};
+type Feature=[number,number,number,number,number,number];
+type Item={at:number;features:Feature;y:0|1;elo:number;hasFaceit:boolean;hasAwpy:boolean};
+const sigmoid=(v:number)=>1/(1+Math.exp(-Math.max(-25,Math.min(25,v))));
+const dot=(a:Feature,b:Feature)=>a.reduce((s,w,i)=>s+w*b[i]!,0);
+const brier=(rows:Array<{p:number;y:0|1}>)=>
+  rows.reduce((sum,r)=>sum+(r.p-r.y)**2,0)/rows.length;
+const loss=(rows:Array<{p:number;y:0|1}>)=>
+  rows.reduce((sum,r)=>sum-(r.y*Math.log(Math.max(1e-8,r.p))+
+    (1-r.y)*Math.log(Math.max(1e-8,1-r.p))),0)/rows.length;
+const correct=(rows:Array<{p:number;y:0|1}>)=>
+  rows.filter(r=>Number(r.p>=.5)===r.y).length/rows.length;
+const fit=(items:Item[]):Feature=>{
+  let w:Feature=[0,1,0,0,0,0];const rate=.15,regularization=.13;
+  for(let round=0;round<240;round++){
+    const grad:Feature=[0,0,0,0,0,0];
+    for(const item of items){
+      const delta=sigmoid(dot(w,item.features))-item.y;
+      for(let j=0;j<6;j++)grad[j]+=delta*item.features[j]!;
+    }
+    for(let j=0;j<6;j++)
+      w[j]=Math.max(-8,Math.min(8,
+        w[j]!-rate*(grad[j]!/items.length+(j===0?0:regularization*w[j]!))));
+  }
+  return w;
+};
+const asOf=(date:string)=>Date.parse(date);
+const valid=(v:number)=>Number.isFinite(v);
+type Point={at:number;winRate?:number;matchesPlayed?:number;adr?:number;kast?:number|null};
+const index=<T extends {teamId:string}>(data:T[],date:(v:T)=>number)=>{
+  const result=new Map<string,T[]>();
+  for(const v of data){
+    const at=date(v);
+    if(!valid(at))continue;
+    const group=result.get(v.teamId)??[];
+    group.push(v);result.set(v.teamId,group);
+  }
+  for(const values of result.values())values.sort((a,b)=>date(a)-date(b));
+  return result;
+};
+function latest<T>(map:Map<string,T[]>,team:string,at:number,date:(v:T)=>number):T|null{
+  const rows=map.get(team);
+  if(!rows?.length)return null;
+  let l=0,r=rows.length;
+  while(l<r){const m=(l+r)>>>1;
+    if(date(rows[m]!)<=at)l=m+1;else r=m;
+  }
+  return l?rows[l-1]!:null;
+}
+export type EnrichedTrainingReport={
+  version:typeof ENRICHED_MODEL_VERSION;eligible:boolean;reason:string;
+  trainCount:number;holdoutCount:number;faceitSamples:number;awpySamples:number;
+  modelBrier:number|null;eloBrier:number|null;modelLogLoss:number|null;
+  eloLogLoss:number|null;modelAccuracy:number|null;eloAccuracy:number|null;
+  improvementLower95:number|null;coefficients:Feature|null;
+  trainedThrough:string|null;
+  predict:(team1Id:string,team2Id:string,at:number)=>number|null;
+};
+export function trainEnrichedModel(args:{
+  fixtures:EloFixture[];faceit:FaceitTeamEvidence[];awpy:AwpyTeamEvidence[];
+  now?:number;
+}):EnrichedTrainingReport{
+  const now=args.now??Date.now();
+  const faceit=index(args.faceit,v=>asOf(v.observedAt));
+  const awpy=index(args.awpy,v=>asOf(v.observedAt));
+  const ratings=new Map<string,{rating:number;games:number}>();
+  const get=(id:string)=>{let row=ratings.get(id);
+    if(!row){row={rating:ELO_INITIAL,games:0};ratings.set(id,row);}return row;};
+  const evidence=(team1:string,team2:string,cutoff:number):Feature|null=>{
+    const fa=latest(faceit,team1,cutoff,v=>asOf(v.observedAt));
+    const fb=latest(faceit,team2,cutoff,v=>asOf(v.observedAt));
+    const a1=latest(awpy,team1,cutoff,v=>asOf(v.observedAt));
+    const a2=latest(awpy,team2,cutoff,v=>asOf(v.observedAt));
+    const freshFaceit=(v:FaceitTeamEvidence|null)=>Boolean(v&&
+      asOf(v!.observedAt)>cutoff-90*86400_000&&v!.matchesPlayed>=20&&
+      valid(v!.winRate)&&v!.winRate>=0&&v!.winRate<=1);
+    const freshAwpy=(v:AwpyTeamEvidence|null)=>Boolean(v&&
+      asOf(v!.observedAt)>cutoff-180*86400_000&&
+      asOf(v!.sourceMatchAt)+ELO_RESULT_EMBARGO_MS<=cutoff&&
+      valid(v!.adr)&&v!.adr>=0&&v!.adr<=1000);
+    const f=freshFaceit(fa)&&freshFaceit(fb);
+    const a=freshAwpy(a1)&&freshAwpy(a2);
+    if(!f&&!a)return null;
+    const elo=eloProbability(get(team1).rating,get(team2).rating);
+    return [1,Math.log(elo/(1-elo)),f?fa!.winRate-fb!.winRate:0,
+      a?(a1!.adr-a2!.adr)/100:0,f?1:0,a?1:0];
+  };
+  const games=args.fixtures.filter(isResolvedMatch)
+    .filter(m=>asOf(m.scheduledAt!)+ELO_RESULT_EMBARGO_MS<=now)
+    .sort((a,b)=>a.scheduledAt!.localeCompare(b.scheduledAt!)||a.id.localeCompare(b.id));
+  const matured:EloFixture[]=[];
+  const apply=(m:EloFixture)=>{const a=get(m.team1Id!),b=get(m.team2Id!);
+    const p=eloProbability(a.rating,b.rating);
+    const win=m.team1Score!>m.team2Score!?1:0;
+    const delta=ELO_K*(win-p);
+    a.rating+=delta;b.rating-=delta;a.games++;b.games++;
+  };
+  const items:Item[]=[];
+  for(const game of games){
+    const kickoff=asOf(game.scheduledAt!);
+    while(matured.length&&asOf(matured[0]!.scheduledAt!)+
+      ELO_RESULT_EMBARGO_MS<=kickoff)apply(matured.shift()!);
+    const team1=game.team1Id!,team2=game.team2Id!;
+    const cutoff=kickoff-ELO_RESULT_EMBARGO_MS;
+    const x=evidence(team1,team2,cutoff);
+    if(x&&get(team1).games>=5&&get(team2).games>=5){
+      items.push({at:kickoff,features:x,
+        y:game.team1Score!>game.team2Score!?1:0,
+        elo:sigmoid(x[1]),hasFaceit:Boolean(x[4]),hasAwpy:Boolean(x[5])});
+    }
+    matured.push(game);
+  }
+  while(matured.length&&asOf(matured[0]!.scheduledAt!)+
+    ELO_RESULT_EMBARGO_MS<=now)apply(matured.shift()!);
+  const count=items.length;
+  const split=Math.floor(count*.7);
+  const train=items.slice(0,split),test=items.slice(split);
+  let w:Feature|null=null;
+  let modelBrier:number|null=null,eloBrier:number|null=null;
+  let modelLogLoss:number|null=null,eloLogLoss:number|null=null;
+  let modelAccuracy:number|null=null,eloAccuracy:number|null=null;
+  let improvementLower95:number|null=null;
+  let eligible=false;
+  let reason="FACEIT/Awpy: amostra pré-jogo insuficiente para validar um modelo novo.";
+  if(train.length>=150&&test.length>=80){
+    const fitted=fit(train);
+    const model=test.map(i=>({p:sigmoid(dot(fitted,i.features)),y:i.y}));
+    const baseline=test.map(i=>({p:i.elo,y:i.y}));
+    modelBrier=brier(model);eloBrier=brier(baseline);
+    modelLogLoss=loss(model);eloLogLoss=loss(baseline);
+    modelAccuracy=correct(model);eloAccuracy=correct(baseline);
+    const differences=model.map((x,i)=>
+      (baseline[i]!.p-x.y)**2-(x.p-x.y)**2);
+    const mean=differences.reduce((s,n)=>s+n,0)/differences.length;
+    const variance=differences.reduce((s,d)=>s+(d-mean)**2,0)/(differences.length-1);
+    improvementLower95=mean-1.96*Math.sqrt(variance/differences.length);
+    // A tested challenger must beat Elo on Brier, log loss and accuracy;
+    // an uncertainty bound prevents promotion based on apparent noise.
+    eligible=modelBrier<=eloBrier-.002&&modelLogLoss<eloLogLoss&&
+      modelAccuracy>=eloAccuracy&&improvementLower95>0;
+    reason=eligible?
+      "Modelo enriquecido superou Elo na amostra posterior lacrada.":
+      "Modelo enriquecido não comprovou melhora cronológica sobre Elo; permanece em pesquisa.";
+    if(eligible)w=fit(items);
+  }
+  return {
+    version:ENRICHED_MODEL_VERSION,eligible,reason,
+    trainCount:train.length,holdoutCount:test.length,
+    faceitSamples:items.filter(i=>i.hasFaceit).length,
+    awpySamples:items.filter(i=>i.hasAwpy).length,
+    modelBrier,eloBrier,modelLogLoss,eloLogLoss,
+    modelAccuracy,eloAccuracy,improvementLower95,
+    coefficients:w,trainedThrough:games.at(-1)?.scheduledAt??null,
+    predict:(team1Id,team2Id,at)=>{
+      if(!eligible||!w||!Number.isFinite(at)||at<=now||team1Id===team2Id)return null;
+      const cutoff=Math.min(at,Date.now())-ELO_RESULT_EMBARGO_MS;
+      const x=evidence(team1Id,team2Id,cutoff);
+      return x?sigmoid(dot(w,x)):null;
+    },
+  };
+}
