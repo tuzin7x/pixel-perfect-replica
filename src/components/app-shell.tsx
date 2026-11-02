@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Crosshair, FlaskConical, LayoutDashboard, LogOut, Settings, ShieldCheck, TrendingUp } from "lucide-react";
+import { Crosshair, FlaskConical, LayoutDashboard, LogOut, Medal, Settings, ShieldCheck, TrendingUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
+  { to: "/ranking", label: "Ranking Elo", icon: Medal },
   { to: "/azaroes", label: "Azarões", icon: TrendingUp },
   { to: "/historico", label: "Histórico e backtest", icon: FlaskConical },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
