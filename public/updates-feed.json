@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.17",
-  "generatedAt": "2026-11-02T17:49:41.253Z",
+  "version": "v0.16.19",
+  "generatedAt": "2026-11-02T17:50:02.560Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-330de29fc6bc",
+      "publishedAt": "2026-11-02T17:49:53Z",
+      "kind": "feature",
+      "title": "record confirmed year boundary in sync diagnostics",
+      "summary": "chore(history): record confirmed year boundary in sync diagnostics",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.19"
+    },
+    {
+      "id": "commit-4f67ca55d266",
+      "publishedAt": "2026-11-02T17:49:45Z",
+      "kind": "fix",
+      "title": "confirm old-year boundary on a second page before ending archive",
+      "summary": "fix(history): confirm old-year boundary on a second page before ending archive",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.18"
+    },
     {
       "id": "commit-3e66c8c94537",
       "publishedAt": "2026-11-02T17:49:31Z",
