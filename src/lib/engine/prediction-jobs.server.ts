@@ -5,6 +5,7 @@ import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
+import {verifyForecastIntegrity} from "./forecast-integrity";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -240,7 +241,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   // Resolve only predictions recorded BEFORE the fixture started and with
   // an unequivocal final result. Never edit a recorded probability.
   const {data:open,error:openError}=await db.from("predictions")
-    .select("id,match_id,created_at,team1_win_prob")
+    .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
     .in("model_version_id",[MODEL_ID,LEARNED_VERSION,ENRICHED_MODEL_VERSION]).is("resolved_at",null)
     .order("created_at",{ascending:true}).limit(150);
   if(openError)throw new Error("Não foi possível carregar previsões pendentes.");
@@ -261,8 +262,15 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       if(!m?.team1_id||!m?.team2_id||!m.scheduled_at||
         m.team1_score===null||m.team2_score===null ||
         m.team1_score===m.team2_score)continue;
-      // Reject post-start predictions even if they were marked "pre-match".
-      if(Date.parse(row.created_at)>=Date.parse(m.scheduled_at))continue;
+      // Score only the exact original fixture and team positions used by
+      // the immutable probability. A provider can swap teams or move kickoff.
+      // In that case leave the prediction unresolved for manual audit.
+      const integrity=verifyForecastIntegrity({
+        createdAt:row.created_at,scheduledAt:m.scheduled_at,
+        team1Id:m.team1_id,team2Id:m.team2_id,
+        snapshot:row.inputs_snapshot,
+      });
+      if(!integrity.ok)continue;
       const p=Number(row.team1_win_prob);
       if(!Number.isFinite(p)||p<0||p>1)continue;
       const outcome=m.team1_score>m.team2_score?1:0;
