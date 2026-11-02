@@ -57,7 +57,7 @@ export async function readCitoRankings(){
     worldError:"Configure CITO_API_KEY nos Secrets do servidor.",
     vrsError:"Configure CITO_API_KEY nos Secrets do servidor.",
   };
-  const [world,vrs]=await Promise.all(allowed.map(kind=>cachedRead(kind)));
+  const [world,vrs]=await Promise.all([cachedRead("world"),cachedRead("vrs")]);
   return {
     configured:true,world:world.ranking,vrs:vrs.ranking,
     worldError:world.error,vrsError:vrs.error,
