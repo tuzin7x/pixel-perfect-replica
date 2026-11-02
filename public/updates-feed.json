@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.133",
-  "generatedAt": "2026-11-02T20:08:37.697Z",
+  "version": "v0.16.135",
+  "generatedAt": "2026-11-02T20:09:36.507Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5ee896a6538b",
+      "publishedAt": "2026-11-02T20:09:27Z",
+      "kind": "feature",
+      "title": "display new audited exploratory history before official virtual bankroll",
+      "summary": "feat(winrate): display new audited exploratory history before official virtual bankroll",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.135"
+    },
+    {
+      "id": "commit-5cfd4c4b1ed4",
+      "publishedAt": "2026-11-02T20:09:16Z",
+      "kind": "feature",
+      "title": "show pending, settled and abstained research picks alongside official ledger",
+      "summary": "feat(winrate ui): show pending, settled and abstained research picks alongside official ledger",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.134"
+    },
     {
       "id": "commit-8a5e11619760",
       "publishedAt": "2026-11-02T20:08:19Z",
