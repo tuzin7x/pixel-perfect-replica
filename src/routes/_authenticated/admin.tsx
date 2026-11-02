@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syncLogsQuery } from "@/lib/queries";
-import { getProviderEnvStatus, runManualSync } from "@/lib/admin.functions";
+import { getProviderEnvStatus, runManualSync, importHistoricalMatches } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
@@ -57,6 +57,18 @@ function Admin() {
   const firecrawlSearch = useMutation({
     mutationFn: (query: string) => firecrawlSearchFn({ data: { query } }),
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const historySync = useServerFn(importHistoricalMatches);
+  const historyMut = useMutation({
+    mutationFn: () => historySync(),
+    onSuccess: (result) => {
+      toast.success(`${result.imported} resultados históricos processados.`);
+      qc.invalidateQueries({ queryKey: ["elo_report_v1"] });
+      qc.invalidateQueries({ queryKey: ["matches"] });
+      qc.invalidateQueries({ queryKey: ["data_sync_logs"] });
+    },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const sync = useServerFn(runManualSync);
@@ -181,6 +193,24 @@ function Admin() {
               )}
             </div>
           )}
+        </Card>
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Elo · Etapa histórica" title="Importar resultados antigos"/>
+        <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-sm font-semibold">Base histórica para ranking e previsões</p>
+            <p className="mt-1 max-w-xl text-xs text-muted-foreground">
+              Busca até seis páginas (600 jogos) anteriores de CS2 e grava no Supabase.
+              É uma operação manual que pode consumir a cota da PandaScore. Jogos incompletos não entram no cálculo Elo.
+            </p>
+          </div>
+          <Button disabled={historyMut.isPending || syncMut.isPending} variant="outline"
+            onClick={() => historyMut.mutate()}>
+            <RefreshCw className={historyMut.isPending ? "size-4 animate-spin" : "size-4"}/>
+            {historyMut.isPending ? "Importando…" : "Importar histórico"}
+          </Button>
         </Card>
       </section>
 
