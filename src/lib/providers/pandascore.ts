@@ -60,7 +60,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     const officialSchedule = toUtcIso(str(m.scheduled_at));
     const originalSchedule = toUtcIso(str(m.original_scheduled_at));
     const newTimeConfirmed = m.rescheduled === true && officialSchedule !== null &&
-      originalSchedule !== null && officialSchedule !== originalSchedule;
+      (originalSchedule === null || officialSchedule !== originalSchedule);
     const delayed = state === "postponed" ||
       (state === "not_started" && newTimeConfirmed);
     const status: NormalizedMatch["status"] =
