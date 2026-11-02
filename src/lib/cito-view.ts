@@ -10,6 +10,10 @@ export const num = (x: Raw): number | null =>
   typeof x === "number" && Number.isFinite(x) ? x : null;
 export const label = (x: Raw, fallback = "Não informado"): string => str(x) ?? fallback;
 const number = (a: Raw,b: Raw): number | null => num(a) ?? num(b);
+export const safePlayerImage = (value: unknown): string | null => {
+  const url = str(value);
+  return url && /^https:\/\/api\.citoapi\.com\/api\/v1\/public\/images\/cs2\/[a-z0-9/_-]+\.(?:webp|png|jpe?g)$/i.test(url) ? url : null;
+};
 export const readableMap = (map: string | null): string =>
   map ? map.replace(/^de_/,"").replace(/^./,s=>s.toUpperCase()) : "Mapa não informado";
 
@@ -89,7 +93,7 @@ export type CitoTeamLive = {
   seriesScore:number|null; alive:number|null; money:number|null; equipment:number|null;
 };
 export type CitoPlayer = {
-  id: string|null; teamId:string|null; nick:string; side:string|null; alive:boolean|null;
+  id: string|null; teamId:string|null; nick:string; imageUrl:string|null; side:string|null; alive:boolean|null;
   kills:number|null; deaths:number|null; assists:number|null; adr:number|null; kast:number|null;
   rating:number|null; money:number|null; hp:number|null; headshots:number|null;
   entryKills:number|null; entryDeaths:number|null; weapon:string|null;
@@ -106,6 +110,7 @@ export function citoPlayers(raw: Raw): CitoPlayer[] {
     return {
       id:str(p["playerId"]) ?? str(p["id"]),
       teamId:str(p["teamId"]), nick: label(p["nickname"] ?? p["nick"] ?? p["name"],"Jogador"),
+      imageUrl:safePlayerImage(p["imageUrl"] ?? p["playerImageUrl"] ?? p["avatarUrl"]),
       side:str(p["side"]), alive: typeof p["alive"]==="boolean" ? p["alive"] : null,
       kills:num(p["kills"]), deaths:num(p["deaths"]), assists:num(p["assists"]),
       adr:num(p["adr"]), kast:num(p["kast"]), rating:num(p["rating"]),
