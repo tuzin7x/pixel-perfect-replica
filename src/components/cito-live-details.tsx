@@ -12,6 +12,7 @@ import {
 } from "@/lib/cito-view";
 import { formatDateTime } from "@/lib/format";
 import type { CitoResult, CitoDetailKind } from "@/lib/cito.server";
+import { confirmedLineupsFromScoreboard, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Detail = CitoResult & { kind: CitoDetailKind; matchId: string };
 type DataMap = Partial<Record<CitoDetailKind,Detail>>;
@@ -59,7 +60,7 @@ function TeamPlayers({title,players,compact=false}:{title:string;players:CitoPla
   </div>;
 }
 
-export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:((url:string)=>void)|undefined}) {
+export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream,onConfirmedLineups}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:((url:string)=>void)|undefined;onConfirmedLineups?:((lineups:ConfirmedLiveLineups)=>void)|undefined}) {
   const loadFn=useServerFn(fetchCitoDetails);
   const [results,setResults]=useState<DataMap>({});
   const [tab,setTab]=useState<CitoDetailKind>("overview");
@@ -112,6 +113,11 @@ export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficia
     if(officialStream?.watchUrl) onOfficialStream?.(officialStream.watchUrl);
   },[officialStream?.watchUrl,onOfficialStream]);
   const scoreboard=citoScoreboard(score?.data);
+  useEffect(() => {
+    if (!score || !onConfirmedLineups) return;
+    const verified = confirmedLineupsFromScoreboard(scoreboard, score.fetchedAt);
+    if (verified) onConfirmedLineups(verified);
+  }, [score?.fetchedAt, onConfirmedLineups, matchId]);
   const people=player && (!score || player.fetchedAt >= score.fetchedAt)
     ? citoPlayers(player.data) : scoreboard.players;
   const vetoInfo=citoVeto(veto?.data);
