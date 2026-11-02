@@ -138,7 +138,8 @@ export const getPregameInsights=createServerFn({method:"POST"})
       insight.pickTeamName=side==="team1"?match.team1?.name??null:
         side==="team2"?match.team2?.name??null:null;
       insight.title=insight.pickTeamName?"Tendência: "+insight.pickTeamName:
-        "50/50 · sem vantagem comprovada";
+        estimate.kind==="neutral"?"Sem dados suficientes para estimar":
+        "Modelo sem vantagem estatística clara";
       insight.reason=estimate.summary;
       // Remove a ranking-only claim from the case for choosing a winner.
       // Results and verified head-to-head, not prestige, are the rationale.
@@ -159,7 +160,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
         insight.risks.push(...calendar.uncertainties);
       }
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
-        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"50/50 · dados insuficientes";
+        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"Sem estimativa confiável";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";
         insight.probability1=null;
