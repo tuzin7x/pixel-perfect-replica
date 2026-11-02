@@ -44,3 +44,11 @@ Verifique também a permissão SELECT e RLS das tabelas para o usuário autentic
 - https://github.com/Polymarket/agent-skills/blob/main/websocket.md
 - https://supabase.com/docs/guides/realtime/postgres-changes
 - https://developers.pandascore.co/docs/introduction
+
+## Ativação verificada no banco em 2026-11-02
+
+A publicação `supabase_realtime` foi verificada diretamente no PostgreSQL conectado ao projeto e a migração `0002_cs2_realtime_publication.sql` foi aplicada em 2026-11-02, sem recriar tabelas nem modificar registros. Uma consulta posterior a `pg_publication_tables` confirmou as seis tabelas: `bot_picks`, `data_sources`, `match_maps`, `matches`, `predictions` e `team_statistics`. Todas tinham RLS ativado antes da migração.
+
+A migração `0001_bot_winrate_ledger.sql` **já estava aplicada**: `bot_picks`, `bot_winrate_metrics`, a política RLS e o trigger `bot_picks_protect_update` estavam presentes, portanto não foram recriados. A função de métricas retornou os três modos com zero palpites reais registrados.
+
+**Limite desta verificação:** publicação de tabelas não comprova que o deploy Lovable está na v0.16.0 ou que uma sessão autenticada esteja recebendo notificações. É necessário verificar o canal na versão publicada e um evento real antes de afirmar streaming ponta a ponta.
