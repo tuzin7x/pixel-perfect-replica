@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, ExternalLink, Info,
-  Link2, LoaderCircle, Map, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
+  Link2, LoaderCircle, Map as MapIcon, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -431,7 +431,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             </TabsContent>
 
             <TabsContent value="maps" className="space-y-4 pt-3">
-              <SectionCard title="Mapas desta série" icon={<Map className="size-4" />}>
+              <SectionCard title="Mapas desta série" icon={<MapIcon className="size-4" />}>
                 {maps.data?.length ? (
                   <div className="space-y-2">
                     {maps.data.map((item) => (
@@ -452,7 +452,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                 ) : <Placeholder title="Mapas e vetos ainda não informados"
                   detail="A API gratuita da PandaScore fornece partidas e resultados, mas os mapas individuais e os vetos da série exigem uma fonte ou licença específica. Ainda não temos esses registros." />}
               </SectionCard>
-              <SectionCard title="Map pool das equipes" icon={<Map className="size-4" />}>
+              <SectionCard title="Map pool das equipes" icon={<MapIcon className="size-4" />}>
                 <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} />
               </SectionCard>
             </TabsContent>
@@ -540,7 +540,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
               </div>
             ) : <p className="text-xs text-muted-foreground">Taxas de vitória ainda não disponíveis pela fonte conectada.</p>}
           </SectionCard>
-          <SectionCard title="Map pool" icon={<Map className="size-4" />}>
+          <SectionCard title="Map pool" icon={<MapIcon className="size-4" />}>
             <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact />
           </SectionCard>
           <SectionCard title="Forma recente" icon={<Activity className="size-4" />}>
