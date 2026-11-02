@@ -1,6 +1,6 @@
 import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import {researchGammaGames} from "./polymarket/catalog-research.server";
-import {BOT_MODES,type BotMode} from "./engine/bot-winrate";
+import {ACTIVE_BOT_MODES} from "./engine/bot-winrate";
 
 type Db=any;
 export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
@@ -87,7 +87,7 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
     .select("market_id,mode").in("market_id",games.map(g=>g.marketId));
   if(existingError)throw existingError;
   const seen=new Set((existing??[]).map((x:any)=>x.market_id+":"+x.mode));
-  const toProcess=games.filter(g=>BOT_MODES.some(mode=>!seen.has(g.marketId+":"+mode)));
+  const toProcess=games.filter(g=>ACTIVE_BOT_MODES.some(mode=>!seen.has(g.marketId+":"+mode)));
   if(!toProcess.length)return {added:0,settled,abstained:0,eligible:0};
   const analyses=await researchGammaGames(db,toProcess,now);
   const rows:any[]=[];
@@ -96,11 +96,11 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
     const report=analyses[g.marketId];
     if(!report||!report.team1Id||!report.team2Id||
       report.team1Id===report.team2Id||!report.assessment)continue;
-    // Record all three displayed opinions when a verified team ID exists;
+    // Record only the AI V2 opinion for future games, preserving legacy entries;
     // keep their evidence quality separate from validated model ROI.
     const canSelect=report.status==="analyzed"||report.status==="limited";
     if(canSelect)eligible++;
-    for(const mode of BOT_MODES){
+    for(const mode of ACTIVE_BOT_MODES){
       if(seen.has(g.marketId+":"+mode))continue;
       const opinion=report.assessment.botViews.find(b=>b.mode===mode);
       if(!opinion)continue;
