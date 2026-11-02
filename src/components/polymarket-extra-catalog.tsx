@@ -31,8 +31,11 @@ export function PolymarketExtraCatalog({games,quotes,tz,team,date,format,tournam
     }
     return true;
   }),[games,quotes,tz,team,date,format,tournament]);
-  const started=remaining.filter(g=>g.startedBySchedule);
-  const selectable=includeStarted?remaining:remaining.filter(g=>!g.startedBySchedule);
+  const now=Date.now();
+  const isStarted=(g:PolymarketCatalogGame)=>
+    g.startedBySchedule||Date.parse(g.gameStartTime)<=now;
+  const started=remaining.filter(isStarted);
+  const selectable=includeStarted?remaining:remaining.filter(g=>!isStarted(g));
   const visible=showAll?selectable:selectable.slice(0,16);
   return <section className="space-y-3">
     <SectionTitle eyebrow="Descoberta direta da Polymarket"
