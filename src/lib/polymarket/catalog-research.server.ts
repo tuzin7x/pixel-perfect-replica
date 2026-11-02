@@ -70,8 +70,16 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       continue;
     }
     if(!t1||!t2||t1.id===t2.id){
-      out[g.marketId]={...base,explanation:
-        "Não há correspondência única e segura para ambas as equipes."};
+      // Display three unmistakably speculative opinions without pretending
+      // that an unidentified club has an official historical identity.
+      const empty=buildPregameInsight({
+        match:{id:g.marketId,status:"upcoming",scheduledAt:g.gameStartTime,
+          team1Id:null,team2Id:null,team1Name:g.team1,
+          team2Name:g.team2,format:g.format},
+        history:[],ranking:null,model:null,now,
+      });
+      out[g.marketId]={...base,assessment:assessPregame(empty,g.team1,g.team2),
+        explanation:"Sem identificação histórica segura. Escolhas meramente recreativas, sem percentual, stake ou registro de acerto."};
       continue;
     }
     const history=verified.filter(r=>Date.parse(r.scheduledAt!)<kickoff-24*3600_000);
