@@ -132,7 +132,10 @@ export function FaceitAwpyAdminPanel(){
         </Badge>
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-        <p>FACEIT: <strong>{status.data.configured?"Chave presente":"Chave pendente"}</strong></p>
+        <p>FACEIT: <strong>{status.data.apiAuthenticated?"API autenticada":
+          status.data.configured?"Chave presente, teste pendente":"Chave pendente"}</strong></p>
+        <p>Jogadores importados: <strong>{status.data.playersImported}</strong></p>
+        <p>Elencos observados: <strong>{status.data.rosterObservations}</strong></p>
         <p>Vínculos FACEIT: <strong>{status.data.faceitLinked}</strong></p>
         <p>Snapshots: <strong>{status.data.faceitSnapshots}</strong></p>
         <p>Demos atribuídas: <strong>{status.data.verifiedDemos}/{status.data.demoReports}</strong></p>
@@ -143,6 +146,10 @@ export function FaceitAwpyAdminPanel(){
       </div>
       {status.data.challengerBrier!==null&&<p className="text-xs">Brier da V2: {status.data.challengerBrier.toFixed(4)} · Elo: {status.data.eloBrier?.toFixed(4)??"—"} · Elo + forma: {status.data.formBrier?.toFixed(4)??"—"} · Equipes distintas: {status.data.distinctTeams??"—"}</p>}
       <p className="text-xs text-muted-foreground">{status.data.reason}</p>
+      {status.data.apiAuthenticated&&<p className="text-xs text-emerald-500">
+        A chave foi validada por consulta autenticada à FACEIT CS2.
+        A identidade de cada jogador ainda requer confirmação separada.
+      </p>}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <Badge variant={status.data.lastCollectorStatus==="success"?"success":"muted"}>
           {status.data.lastCollectorStatus==="success"?"Agente executou":
