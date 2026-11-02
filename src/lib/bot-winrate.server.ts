@@ -3,6 +3,7 @@ import {
   type StrategyInput,
 } from "./engine/bot-winrate";
 import {rankingKey} from "./engine/pregame";
+import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -72,7 +73,7 @@ async function addFuturePicks(db:Db):Promise<number>{
   if(!forecasts?.length)return 0;
   const ids=[...new Set(forecasts.map((p:{match_id:string})=>p.match_id))];
   const {data:matches,error:matchError}=await db.from("matches")
-    .select("id,status,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .select("id,status,format,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id",ids).eq("status","upcoming")
     .gt("scheduled_at",new Date(now+60_000).toISOString());
   if(matchError)throw matchError;
@@ -100,28 +101,33 @@ async function addFuturePicks(db:Db):Promise<number>{
     const current=positions.get(key);
     if(current===undefined||t.position<current)positions.set(key,t.position);
   }
-  // Read-only Polymarket prices are visible to users without creating
-  // financial performance. Virtual stakes require the operator to explicitly
-  // confirm the project's data-use rights. Never assume that a public API
-  // automatically grants resale/redistribution rights to a commercial app.
+  // Public read-only odds determine whether a match is publishable, not
+  // the forecast probability. The rights flag gates monetary accounting
+  // separately; a free public quote does not imply permission to resell it.
   let quoteByMatch:Record<string,import("./polymarket/market-data").QuoteResult>={};
-  if(process.env["POLYMARKET_PAPER_QUOTES_RIGHTS_APPROVED"]==="true"){
-    try{
-      const {getPolymarketQuotesForFixtures}=
-        await import("./polymarket/market-data.server");
-      const forOdds=[...uniqueForecasts.keys()].slice(0,24)
-        .map(id=>active.get(id))
-        .filter(Boolean)
-        .map((m:any)=>({
-          id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
-          team1Name:idName(m.team1),team2Name:idName(m.team2),
-        }));
-      quoteByMatch=(await getPolymarketQuotesForFixtures(forOdds)).quotes;
-    }catch{ /* A price provider outage must never fabricate paper profit. */ }
+  try{
+    const {getPolymarketQuotesForFixtures}=
+      await import("./polymarket/market-data.server");
+    const forOdds=[...uniqueForecasts.keys()]
+      .map(id=>active.get(id))
+      .filter(Boolean)
+      .sort((a:any,b:any)=>String(a.scheduled_at).localeCompare(String(b.scheduled_at)))
+      .slice(0,200)
+      .map((m:any)=>({
+        id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
+        team1Name:idName(m.team1),team2Name:idName(m.team2),
+      }));
+    quoteByMatch=(await getPolymarketQuotesForFixtures(forOdds)).quotes;
+  }catch{
+    // Fail closed on outages; never invent a matched event or liquid quote.
+    return 0;
   }
+  const rightsApproved=process.env["POLYMARKET_PAPER_QUOTES_RIGHTS_APPROVED"]==="true";
   const freshRows:any[]=[];
   for(const [matchId,f] of uniqueForecasts){
     const match=active.get(matchId)!;
+    const observed=quoteByMatch[matchId];
+    if(!verifiedPolymarketMarket(observed,matchId,Date.now()))continue;
     const quality=(f.data_quality&&typeof f.data_quality==="object")?
       f.data_quality as Record<string,unknown>:{};
     const p=num(f.team1_win_prob,NaN);
@@ -150,8 +156,7 @@ async function addFuturePicks(db:Db):Promise<number>{
       if(seen.has(key))continue;
       // No licensed odds source has been connected. NEVER fabricate odds,
       // retroactively import manual user quotes, or invent paper profits.
-      const observed=quoteByMatch[matchId];
-      const side=observed&&observed.tradeable?
+      const side=rightsApproved&&observed&&observed.tradeable?
         decision.teamId===match.team1_id?observed.team1:observed.team2:null;
       const quote=side&&observed?{
         decimalOdds:side.decimalOdds,
@@ -172,7 +177,7 @@ async function addFuturePicks(db:Db):Promise<number>{
         predicted_team_id:decision.teamId,
         model_version:f.model_version_id,model_probability:decision.modelProbability,
         scheduled_at:match.scheduled_at,reason:decision.reason,
-        evidence:decision.evidence,
+        evidence:[...decision.evidence,"Mercado série: "+observed.marketUrl],
         odds_decimal:quote?.decimalOdds??null,
         odds_source:quote?.source??null,
         odds_captured_at:quote?.capturedAt??null,
