@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.112",
-  "generatedAt": "2026-11-02T19:35:12.544Z",
+  "version": "v0.16.113",
+  "generatedAt": "2026-11-02T19:35:28.673Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-31766ec44b6d",
+      "publishedAt": "2026-11-02T19:35:18Z",
+      "kind": "fix",
+      "title": "never display no-data fallback as real 50/50 or firm bot prediction",
+      "summary": "fix(cards): never display no-data fallback as real 50/50 or firm bot prediction",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.113"
+    },
     {
       "id": "commit-fdc781d6d019",
       "publishedAt": "2026-11-02T19:35:02Z",
