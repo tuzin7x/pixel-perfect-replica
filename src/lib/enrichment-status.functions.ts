@@ -15,7 +15,8 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
     const {data:isAdmin,error}=await context.supabase.rpc("has_role",
       {_user_id:context.userId,_role:"admin"});
     if(error||!isAdmin)throw new Error("Apenas administradores consultam as fontes.");
-    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const db=supabaseAdmin as any;
     const base:AiEnrichmentStatus={
       configured:Boolean(process.env.FACEIT_API_KEY),faceitLinked:0,
       faceitSnapshots:0,demoReports:0,verifiedDemos:0,
