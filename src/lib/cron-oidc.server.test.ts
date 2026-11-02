@@ -47,7 +47,9 @@ describe("GitHub Actions OIDC cron authorization",()=>{
   });
   it("rejects mismatched signature and claims",async()=>{
     expect(await verifyGithubCronJwt(jwt({ref:"refs/heads/other"}))).toBe(false);
-    expect(await verifyGithubCronJwt(jwt().replace(/.$/,"A"))).toBe(false);
+    const signed=jwt().split(".");
+    const tamperedPayload=Buffer.from(JSON.stringify({...claims,extra:"modified"})).toString("base64url");
+    expect(await verifyGithubCronJwt([signed[0],tamperedPayload,signed[2]].join("."))).toBe(false);
     expect(await verifyGithubCronJwt("untrusted")).toBe(false);
     expect(await authorizedCronRequest(new Request("https://example.test/api/cron/pandascore")))
       .toBe(false);
