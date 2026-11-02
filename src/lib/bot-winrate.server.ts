@@ -102,16 +102,16 @@ async function addFuturePicks(db:Db):Promise<number>{
   try{
     const {latestValveRanking}=await import("./valve-ranking.server");
     ranking=await latestValveRanking();
-  }catch{ /* Sniper and analyst must work without Valve VRS availability. */ }
+  }catch{ /* AI works without the current Valve VRS snapshot. */ }
   const positions=new Map<string,number>();
   for(const t of ranking?.teams??[]){
     const key=rankingKey(t.name);
     const current=positions.get(key);
     if(current===undefined||t.position<current)positions.set(key,t.position);
   }
-  // Public read-only odds determine whether a match is publishable, not
-  // the forecast probability. The rights flag gates monetary accounting
-  // separately; a free public quote does not imply permission to resell it.
+  // Public market data is OPTIONAL and never determines whether the model
+  // records a pre-match pick. A missing/failed quote means zero stake and
+  // no recorded market price; it does not erase the statistical forecast.
   let quoteByMatch:Record<string,import("./polymarket/market-data").QuoteResult>={};
   try{
     const {getPolymarketQuotesForFixtures}=
@@ -127,15 +127,17 @@ async function addFuturePicks(db:Db):Promise<number>{
       }));
     quoteByMatch=(await getPolymarketQuotesForFixtures(forOdds)).quotes;
   }catch{
-    // Fail closed on outages; never invent a matched event or liquid quote.
-    return 0;
+    // Fail closed for ODDS ONLY: no quote, no stake and no phantom ROI.
+    // Pre-match predictions still reach their immutable winrate ledger.
+    quoteByMatch={};
   }
   const rightsApproved=process.env["POLYMARKET_PAPER_QUOTES_RIGHTS_APPROVED"]==="true";
   const freshRows:any[]=[];
   for(const [matchId,f] of uniqueForecasts){
     const match=active.get(matchId)!;
-    const observed=quoteByMatch[matchId];
-    if(!verifiedPolymarketMarket(observed,matchId,Date.now()))continue;
+    const candidateQuote=quoteByMatch[matchId];
+    const observed=verifiedPolymarketMarket(candidateQuote,matchId,Date.now())
+      ?candidateQuote:null;
     const quality=(f.data_quality&&typeof f.data_quality==="object")?
       f.data_quality as Record<string,unknown>:{};
     const p=num(f.team1_win_prob,NaN);
@@ -195,7 +197,9 @@ async function addFuturePicks(db:Db):Promise<number>{
         predicted_team_id:decision.teamId,
         model_version:f.model_version_id,model_probability:decision.modelProbability,
         scheduled_at:match.scheduled_at,reason:decision.reason,
-        evidence:[...decision.evidence,"Mercado série: "+(observed?.marketUrl??"indisponível")],
+        evidence:[...decision.evidence,
+          observed?"Mercado disponível no momento: "+observed.marketUrl:
+          "Odds não disponíveis/verificadas no momento; nenhum valor monetário estimado."],
         odds_decimal:quote?.decimalOdds??null,
         odds_source:quote?.source??null,
         odds_captured_at:quote?.capturedAt??null,
