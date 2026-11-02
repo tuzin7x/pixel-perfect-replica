@@ -1,0 +1,38 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
+import {researchFaceit} from "./faceit.server";
+describe("FACEIT server research security",()=>{
+  const old=process.env.FACEIT_API_KEY;
+  beforeEach(()=>{process.env.FACEIT_API_KEY="unit-test-key";vi.restoreAllMocks();});
+  afterEach(()=>{if(old===undefined)delete process.env.FACEIT_API_KEY;
+    else process.env.FACEIT_API_KEY=old;vi.unstubAllGlobals();});
+  it("never calls arbitrary hosts or exposes the server key in the URL",async()=>{
+    const calls:string[]=[];
+    vi.stubGlobal("fetch",vi.fn(async(url:string,options:RequestInit)=>{
+      calls.push(url);
+      expect(options.headers).toEqual({
+        Authorization:"Bearer unit-test-key",Accept:"application/json",
+      });
+      return new Response(JSON.stringify(url.includes("/stats/")?
+        {lifetime:{"Matches":"52"}}:{
+          player_id:"abcdef12-3456-7890-abcd-123456789012",nickname:"test-sample",
+          games:{cs2:{faceit_elo:2010}},
+        }),{status:200});
+    }));
+    const r=await researchFaceit("player","test-sample");
+    expect(r?.statistics).toEqual([{name:"Matches",value:"52"}]);
+    expect(calls).toHaveLength(2);
+    expect(calls.every(s=>s.startsWith("https://open.faceit.com/data/v4/"))).toBe(true);
+    expect(calls.every(s=>!s.includes("unit-test-key"))).toBe(true);
+  });
+  it("rejects request names that could become URL/path injections",async()=>{
+    await expect(researchFaceit("player","https://example.org/x")).rejects.toThrow(/inválido/);
+  });
+  it("returns no team if FACEIT search is ambiguous",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({items:[
+      {team_id:"aaaabbbb-1111",nickname:"Furia"},
+      {team_id:"cccdddee-2222",nickname:"Furia"},
+    ]}),{status:200})));
+    expect(await researchFaceit("team","Furia")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});

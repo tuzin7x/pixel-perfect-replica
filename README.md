@@ -31,6 +31,28 @@ HLTV: conteúdo automatizado somente com direitos e autorização compatíveis.
 
 O cron usa **OIDC assinado pelo GitHub** e não necessita de \`CS2_CRON_SECRET\`.
 
+## FACEIT e Awpy (opcionais)
+
+- FACEIT Data API v4: configure `FACEIT_API_KEY` **somente no servidor**
+  (App Studio: chave Server-side). Em Administração, pesquise pelo nickname
+  exato de um jogador ou equipe FACEIT. Sem chave, a busca informa que está
+  pendente. FACEIT não substitui o histórico profissional PandaScore.
+- Awpy: Python >=3.11, `python -m pip install awpy`. Com uma demo CS2
+  **obtida legalmente**, escolha o ID de uma partida já concluída no site e rode:
+
+  ```bash
+  python scripts/awpy_extract.py caminho/partida.dem --match-id UUID_DA_PARTIDA --output report.json
+  ```
+
+- No Supabase, aplique **manualmente** a migração
+  `drizzle/migrations/0005_awpy_demo_reports.sql`. GitHub não aplica DDL.
+  Entre em Administração, importe o JSON gerado (máximo 64 KB). A demo
+  original não é transmitida ao site. O resumo aparecerá na partida concluída.
+- A identificação FACEIT/Steam/torneio ainda **não é automaticamente
+  vinculada** à PandaScore. Dados de FACEIT e Awpy são pesquisa descritiva,
+  sem alteração silenciosa de previsões pré-jogo, unidades ou histórico.
+- Confirme termos e direitos de uso das fontes e gravações.
+
 ## Execução local
 
 Requer Node.js e npm.
