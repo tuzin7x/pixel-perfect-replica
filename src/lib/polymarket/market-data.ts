@@ -17,7 +17,7 @@ export type GammaEvent={
   active?:boolean;closed?:boolean;
 };
 export type MarketMatch={
-  fixtureId:string;eventId:string;slug:string;marketId:string;
+  fixtureId:string;fixtureStatus:"upcoming"|"live";eventId:string;slug:string;marketId:string;
   title:string;gameStartTime:string;token1:string;token2:string;
   outcome1:string;outcome2:string;
 };
@@ -25,7 +25,7 @@ export type MarketSide={
   ask:number;bid:number|null;askSize:number;decimalOdds:number;
 };
 export type QuoteResult={
-  matchId:string;eventId:string;marketId:string;marketUrl:string;
+  matchId:string;fixtureStatus:"upcoming"|"live";eventId:string;marketId:string;marketUrl:string;
   team1Label:string;team2Label:string;
   marketTitle:string;gameStartTime:string;capturedAt:string;
   source:"Polymarket CLOB";
@@ -107,7 +107,8 @@ export function matchGammaEvent(events:GammaEvent[],fixture:LocalFixture,now:num
       if(!Number.isFinite(gameTime)||Math.abs(when-gameTime)>150*60_000)continue;
       const first=a===t1?0:1;
       candidates.push({
-        fixtureId:fixture.id,eventId:event.id,slug:event.slug,marketId:m.id,
+        fixtureId:fixture.id,fixtureStatus:fixture.status as "upcoming"|"live",
+        eventId:event.id,slug:event.slug,marketId:m.id,
         title:event.title,gameStartTime:new Date(gameTime).toISOString(),
         token1:tokens[first]!,token2:tokens[1-first]!,
         outcome1:labels[first]!,outcome2:labels[1-first]!,
@@ -165,7 +166,8 @@ export function buildQuoteResult(match:MarketMatch,
   // capturedAt is when our server actually observed the complete orderbook,
   // not the market's last modification timestamp.
   return {
-    matchId:match.fixtureId,eventId:match.eventId,marketId:match.marketId,
+    matchId:match.fixtureId,fixtureStatus:match.fixtureStatus,
+    eventId:match.eventId,marketId:match.marketId,
     marketUrl:"https://polymarket.com/event/"+match.slug,
     team1Label:match.outcome1,team2Label:match.outcome2,
     marketTitle:match.title,gameStartTime:match.gameStartTime,
