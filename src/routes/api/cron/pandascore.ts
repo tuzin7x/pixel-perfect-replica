@@ -80,7 +80,17 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               finished_at: finishedAt,
               items_fetched: result.fetched,
               items_upserted: result.imported,
-              error_message: null,
+              // Sync success and model readiness are separate outcomes.
+              // Keep the model warning visible to administrators.
+              error_message: modelIssue ? "Falha no modelo: " + modelIssue : null,
+              details: {
+                mode,
+                historyPage: "historyPage" in result ? result.historyPage : null,
+                historyExhausted: "historyExhausted" in result ? result.historyExhausted : null,
+                modelStatus,
+                modelIssue,
+                titleStatus,
+              },
             }).eq("id", job.id),
             supabaseAdmin.from("data_sources").update({
               status: "connected",
