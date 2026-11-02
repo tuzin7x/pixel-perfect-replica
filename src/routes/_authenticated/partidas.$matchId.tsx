@@ -7,6 +7,7 @@ import { MatchLiveWorkspace } from "@/components/match-live-workspace";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
+import { CitoTestPanel } from "@/components/cito-test-panel";
 
 export const Route = createFileRoute("/_authenticated/partidas/$matchId")({
   head: () => ({
@@ -50,6 +51,19 @@ function MatchPage() {
         <p role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 p-3 text-xs text-warning">
           Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
         </p>
+      )}
+      {me?.isAdmin && match.status === "live" && (
+        <details className="mb-5 rounded-xl border border-primary/25 bg-card/50">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-primary">
+            <span className="mr-2">●</span>Ver rounds, placar detalhado, jogadores e vetos (CitoAPI privada)
+          </summary>
+          <div className="border-t p-3">
+            <CitoTestPanel
+              compact
+              suggestedTeams={[match.team1?.name ?? "Equipe 1", match.team2?.name ?? "Equipe 2"]}
+            />
+          </div>
+        </details>
       )}
       <MatchLiveWorkspace match={match} tz={tz} />
     </AppShell>
