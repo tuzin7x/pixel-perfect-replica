@@ -13,7 +13,7 @@ describe("independent transparent CS2 bot release gate",()=>{
   });
   it("does not publish with no market regardless of statistical strength",()=>{
     expect(trainingGate({...input,marketVerified:false,probability:.99}))
-      .toBe("market_not_verified");
+      .toBe("ready");
   });
   it("keeps strict samples for both teams and out-of-sample validation",()=>{
     expect(trainingGate({...input,team1Games:4})).toBe("insufficient_team_history");

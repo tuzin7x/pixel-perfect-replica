@@ -139,21 +139,28 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
   });
   const report=trainEnrichedModel({fixtures,faceit,awpy});
   const today=new Date().toISOString().slice(0,10);
-  const {error:auditError}=await db.from("enriched_model_audits").upsert({
+  const {error:auditError}=await db.from("enriched_model_audits").insert({
     version:report.version,evaluated_on:today,
     train_count:report.trainCount,holdout_count:report.holdoutCount,
     faceit_samples:report.faceitSamples,awpy_samples:report.awpySamples,
     model_brier:report.modelBrier,baseline_brier:report.eloBrier,
     improvement_lower95:report.improvementLower95,
+    form_baseline_brier:report.formBaselineBrier,
+    form_improvement_lower95:report.formImprovementLower95,
+    distinct_teams:report.diverseTeamCount,
     eligible:report.eligible,reason:report.reason,
     params:{modelLogLoss:report.modelLogLoss,eloLogLoss:report.eloLogLoss,
       modelAccuracy:report.modelAccuracy,eloAccuracy:report.eloAccuracy,
       coefficients:report.eligible?report.coefficients:null,
+      formBaselineBrier:report.formBaselineBrier,
+      formBaselineLogLoss:report.formBaselineLogLoss,
+      formBaselineAccuracy:report.formBaselineAccuracy,
+      formImprovementLower95:report.formImprovementLower95,
       trainedThrough:report.trainedThrough,
       asOfRule:"snapshot_observed_before_T_minus_24h",
       embargoHours:24,sourceMatchVerification:"admin_attested",
       oddsUsed:false},
-  },{onConflict:"version,evaluated_on",ignoreDuplicates:true});
+  });
   if(auditError)throw new Error("Falha ao registrar auditoria imutável do modelo.");
   const {error:modelError}=await db.from("model_versions").upsert({
     id:ENRICHED_MODEL_VERSION,name:"CS2 Intelligence AI V2: FACEIT + Awpy",
@@ -161,6 +168,9 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
     params:{trainingCount:report.trainCount,holdoutCount:report.holdoutCount,
       modelBrier:report.modelBrier,baselineBrier:report.eloBrier,
       improvementLower95:report.improvementLower95,
+      formBaselineBrier:report.formBaselineBrier,
+      formImprovementLower95:report.formImprovementLower95,
+      distinctTeams:report.diverseTeamCount,
       coefficients:report.coefficients,trainedThrough:report.trainedThrough,
       faceitSamples:report.faceitSamples,awpySamples:report.awpySamples,
       embargoHours:24,oddsUsed:false},

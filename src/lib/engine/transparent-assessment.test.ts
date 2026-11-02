@@ -43,6 +43,12 @@ describe("single evidence-led AI pregame assessment",()=>{
     expect(r.kind).toBe("recorded_model");
     expect(r.botViews[0]?.side).toBeNull();
  });
+ it("abstains when statistical difference is below the recorded pick threshold",()=>{
+    const x=insight(12,7,12,5);x.probability1=.54;
+    const r=assessPregame(x,"A","B");
+    expect(r.kind).toBe("recorded_model");
+    expect(r.botViews[0]?.side).toBeNull();
+  });
  it("uses a registered pregame model when strong enough",()=>{
     const x=insight(12,9,12,3);x.probability1=.72;
     const r=assessPregame(x,"A","B");

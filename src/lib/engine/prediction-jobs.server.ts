@@ -4,12 +4,14 @@ import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
+import {selectUpcoming} from "./prediction-publication";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
  *
  * IMPORTANT: Games beginning in the next 6h are eligible only while in the
  * future. The model applies its 24h result embargo to avoid data leakage.
+ * Predictions are independent of third-party market coverage and odds.
  */
 const MAX_TRAINING_ROWS = 5000;
 const MODEL_ID = ELO_VERSION;
@@ -145,55 +147,28 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   }
 
   const nowMs=Date.now();
-  const qualifying=report.predictions
-    .filter(p=>p.sufficientData)
-    .filter(p=>{
-      const match=fixtures.find(m=>m.id===p.matchId);
-      const ms=match?.scheduledAt?Date.parse(match.scheduledAt):NaN;
-      return match?.status==="upcoming" && Number.isFinite(ms) &&
-        ms>nowMs+60_000 && ms<=nowMs+4*24*60*60_000;
-    })
-    .slice(0,200);
+  // Collect enough upcoming candidates first; previously registered fixtures
+  // are filtered out BEFORE the batch limit is applied.
+  const qualifying=selectUpcoming(report.predictions,fixtures,new Set<string>(),
+    nowMs,500);
   if(!qualifying.length)
-    out.skippedReason="Nenhum confronto futuro possui histórico validado suficiente por equipe (mínimo de cinco séries por lado, embargo de 24h).";
+    out.skippedReason="Nenhum confronto futuro com histórico suficiente e equipes verificadas.";
   if(qualifying.length) {
-    // Historical results remain eligible for odds-independent training.
-    // Only *publication* of new picks is gated by fresh Polymarket markets.
-    const candidateIds=qualifying.map(p=>p.matchId);
-    const {data:marketFixtures,error:fixtureError}=await db.from("matches")
-      .select("id,status,scheduled_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-      .in("id",candidateIds).eq("status","upcoming");
-    if(fixtureError)throw new Error("Falha ao verificar os confrontos para o filtro Polymarket.");
-    const fixtureList=(marketFixtures??[]).map((m:any)=>({
-      id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
-      team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
-    }));
-    const {verifiedPolymarketMarket}=await import("@/lib/polymarket/pick-eligibility");
-    let approved=new Set<string>();
-    try {
-      const {getPolymarketQuotesForFixtures}=await import("@/lib/polymarket/market-data.server");
-      const result=await getPolymarketQuotesForFixtures(fixtureList);
-      approved=new Set(Object.entries(result.quotes)
-        .filter(([id,quote])=>verifiedPolymarketMarket(quote,id,Date.now()))
-        .map(([id])=>id));
-    } catch {
-      // Fail closed: the model keeps training but no undocumented picks
-      // are published when the market API is down.
-      out.skippedReason="Polymarket indisponível: nenhum palpite pré-jogo publicado.";
-    }
-    const selected=qualifying.filter(p=>approved.has(p.matchId))
-      .slice(0,MAX_NEW_PREDICTIONS);
-    if(!selected.length&&!out.skippedReason)
-      out.skippedReason="Sem partida com mercado de vencedor de série Polymarket aberto, líquido e verificado.";
+    const selected=qualifying;
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
-    const {data:already,error}=await db.from("predictions")
-      .select("match_id").in("match_id",ids);
-    if(error)throw new Error("Não foi possível verificar previsões já registradas.");
-    const predicted=new Set((already??[]).map((x:{match_id:string})=>x.match_id));
+    const predicted=new Set<string>();
+    // Avoid oversize PostgREST URLs if hundreds of future fixtures are loaded.
+    for(let i=0;i<ids.length;i+=80){
+      const {data:already,error}=await db.from("predictions")
+        .select("match_id").in("match_id",ids.slice(i,i+80));
+      if(error)throw new Error("Não foi possível verificar previsões já registradas.");
+      for(const p of already??[])predicted.add(p.match_id);
+    }
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
-    for(const p of selected){
-      if(predicted.has(p.matchId))continue;
+    const remaining=selectUpcoming(selected,fixtures,predicted,Date.now(),
+      MAX_NEW_PREDICTIONS);
+    for(const p of remaining){
       const m=fixtureById.get(p.matchId)!;
       const calendar=competitiveContext(fixtures,{
         id:m.id,team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,

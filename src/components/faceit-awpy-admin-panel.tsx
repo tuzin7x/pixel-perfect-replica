@@ -93,6 +93,7 @@ export function FaceitAwpyAdminPanel(){
         <p>Exemplos FACEIT: <strong>{status.data.faceitSamples}</strong></p>
         <p>Exemplos Awpy: <strong>{status.data.awpySamples}</strong></p>
       </div>
+      {status.data.challengerBrier!==null&&<p className="text-xs">Brier da V2: {status.data.challengerBrier.toFixed(4)} · Elo: {status.data.eloBrier?.toFixed(4)??"—"} · Elo + forma: {status.data.formBrier?.toFixed(4)??"—"} · Equipes distintas: {status.data.distinctTeams??"—"}</p>}
       <p className="text-xs text-muted-foreground">{status.data.reason}</p>
       <p className="text-[11px] text-muted-foreground">
         Agente agendado a cada 4 horas via GitHub Actions. O ciclo pode atrasar.

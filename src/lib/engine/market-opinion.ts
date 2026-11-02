@@ -38,7 +38,7 @@ export function marketOpinion(
   const historical1=assessment?.kind==="recorded_model"?assessment.probability1:null;
   const gapPercentagePoints=historical1===null?null:
     Math.round(Math.abs(implied1-historical1)*1000)/10;
-  const independentSide=historical1!==null&&Math.abs(historical1-.5)>=.06
+  const independentSide=historical1!==null&&Math.abs(historical1-.5)>=.08
     ?historical1>.5?"team1":"team2":null;
   const independentConfidence=assessment?.kind==="recorded_model"&&
     historical1!==null&&Math.max(historical1,1-historical1)>=.68;

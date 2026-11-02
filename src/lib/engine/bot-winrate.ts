@@ -50,6 +50,11 @@ export type QuoteSnapshot={
   capturedAt:string;
   licensed:boolean;
 };
+export function quoteTimestampValid(capturedAt:string,recordedAt:string):boolean{
+  const captured=Date.parse(capturedAt),recorded=Date.parse(recordedAt);
+  return Number.isFinite(captured)&&Number.isFinite(recorded)&&
+    captured<=recorded&&recorded-captured<=15*60_000;
+}
 
 const modelValid=(x:StrategyInput)=>Number.isFinite(x.team1Probability)&&
   x.team1Probability>0&&x.team1Probability<1&&
@@ -66,7 +71,7 @@ export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[
   // Single evidence-led decision. Market prices and ranking may be used
   // only AFTER this point for odds/value diagnostics, never to choose a side.
   // A near-even model is not automatically a high-conviction signal.
-  if(Math.max(p,1-p)<.52)return [];
+  if(Math.max(p,1-p)<.58)return [];
   const pick1=p>.5;
   const teamId=pick1?input.team1Id:input.team2Id;
   const teamName=pick1?input.team1Name:input.team2Name;

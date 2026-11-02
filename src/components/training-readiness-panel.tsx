@@ -23,7 +23,7 @@ export function TrainingReadinessPanel(){
   });
   const d=q.data;
   return <section className="mb-10">
-    <SectionTitle eyebrow="Inteligência verificável" title="Treinamento e elegibilidade dos bots"
+    <SectionTitle eyebrow="Inteligência verificável" title="Treinamento e elegibilidade do bot"
       right={<Button variant="outline" size="sm" disabled={q.isFetching}
         onClick={()=>void q.refetch()}>
         <RefreshCw className={q.isFetching?"animate-spin":""}/>Verificar
@@ -31,11 +31,11 @@ export function TrainingReadinessPanel(){
     <Card className="space-y-4 p-5">
       <p className="text-sm text-muted-foreground">
         Treino automatizado Elo + regressão logística com resultados reais e teste cronológico.
-        Nenhuma odd entra no modelo. Os mercados Polymarket servem somente para
-        selecionar jogos publicáveis; sem mercado verificável, sem palpite novo.
+        Nenhuma odd entra no modelo. Palpites estatísticos independem de mercados disponíveis.
+        Odds verificadas são usadas apenas em comparações separadas.
       </p>
       {q.isError&&<p className="text-sm text-destructive">
-        Diagnóstico indisponível: não é possível comprovar a prontidão dos bots nesta consulta.
+        Diagnóstico indisponível: não é possível comprovar a prontidão do bot nesta consulta.
       </p>}
       {!d&&!q.isError&&<p className="text-sm text-muted-foreground">
         Consultando treinamento e liquidez dos próximos jogos…
@@ -46,7 +46,7 @@ export function TrainingReadinessPanel(){
             ["Resultados válidos",String(d.validResults)],
             ["Backtest cronológico",String(d.walkForwardSamples)],
             ["Mercados verificados",String(d.candidates.filter(m=>m.marketVerified).length)],
-            ["Palpites dos bots",String(d.botPicksRegistered)],
+            ["Palpites do bot",String(d.botPicksRegistered)],
           ].map(([label,value])=><div key={label} className="rounded-lg border bg-muted/20 p-3">
             <p className="font-mono text-xl font-bold tabular-nums">{value}</p>
             <p className="text-xs text-muted-foreground">{label}</p>
