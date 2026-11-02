@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { citoScoreboard } from "./cito-view";
-import { confirmedLineupsFromScoreboard, orderLineupsForMatch } from "./live-lineup";
+import { confirmedLineupsFromScoreboard, enrichConfirmedLineups, orderLineupsForMatch } from "./live-lineup";
 
 function scoreboard(left = 5, right = 5) {
   return citoScoreboard({
@@ -33,6 +33,20 @@ describe("live starters", () => {
     const reversed = orderLineupsForMatch(actual, "The Mongolz", "Legacy");
     expect(reversed?.[0].teamName).toBe("The MongolZ");
     expect(reversed?.[1].teamName).toBe("Legacy");
+  });
+  it("uses exact team-scoped photo identities and never adds bench players",()=>{
+    const live=confirmedLineupsFromScoreboard(scoreboard(),"now")!;
+    const url="https://api.citoapi.com/api/v1/public/images/cs2/logos/example.webp";
+    const withPhotos=enrichConfirmedLineups(live,[
+      {id:"legacy-0",teamId:"legacy-id",nickname:"Legacy player 0",imageUrl:url},
+      {id:"legacy-1",teamId:"mongolz-id",nickname:"Legacy player 1",imageUrl:url},
+      {id:"legacy-6",teamId:"legacy-id",nickname:"Bench player",imageUrl:url},
+    ]);
+    expect(withPhotos.teams[0].players).toHaveLength(5);
+    expect(withPhotos.teams[0].players[0]?.imageUrl).toBe(url);
+    expect(withPhotos.teams[0].players[1]?.imageUrl).toBeNull();
+    expect(withPhotos.teams[1].players).toHaveLength(5);
+    expect(withPhotos.teams[1].players.every(p=>p.imageUrl===null)).toBe(true);
   });
   it("won't use a different match's players", () => {
     const actual = confirmedLineupsFromScoreboard(scoreboard(), "now");
