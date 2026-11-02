@@ -1,7 +1,7 @@
 # Roadmap — CS2 Intelligence
 
 - [x] Etapa 1: interface, navegação, autenticação, banco e estrutura de integrações
-- [ ] Etapa 2: conectar fonte autorizada (aguarda escolha/credencial: PandaScore, GRID ou outra) e importar partidas/equipes/resultados; rotinas agendadas
+- [ ] Etapa 2: integração de agenda PandaScore implementada (importação manual de próximas partidas e partidas em andamento). Não ativada: depende de licença adequada ao uso relacionado a apostas e nova chave privada. Importação de histórico e atualização agendada continuam pendentes.
 - [ ] Etapa 3: comparações estatísticas reais
 - [ ] Etapa 4: modelo quantitativo de probabilidades
 - [ ] Etapa 5: análise por mapa/vetos e detector de azarões
