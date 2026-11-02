@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { eloReportQuery, matchesQuery } from "@/lib/queries";
 import { formatPct } from "@/lib/format";
+import { useMatchFavorites } from "@/lib/use-favorites";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/ranking")({
   head: () => ({ meta: [{ title: "Ranking Elo — CS2 Intelligence" }] }),
@@ -20,6 +22,7 @@ export const Route = createFileRoute("/_authenticated/ranking")({
 function Ranking() {
   const { data: report } = useSuspenseQuery(eloReportQuery);
   const { data: matches } = useSuspenseQuery(matchesQuery);
+  const favorites = useMatchFavorites();
   const names = new Map<string, { name: string; logo: string | null }>();
   for (const match of matches) {
     if (match.team1) names.set(match.team1.id, { name: match.team1.name, logo: match.team1.logo_url });
@@ -60,7 +63,13 @@ function Ranking() {
                 </div>
               </div>
               <span className="text-sm font-semibold tabular-nums">{Math.round(t.rating)}</span>
-              <Badge variant={t.games >= 5 ? "success" : "warning"}>{t.games >= 5 ? "Amostra" : "Poucos jogos"}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant={t.games >= 5 ? "success" : "warning"}>{t.games >= 5 ? "Amostra" : "Poucos jogos"}</Badge>
+                <Button size="sm" variant="outline" disabled={favorites.isPending}
+                  onClick={() => favorites.toggleTeam(t.id)}>
+                  {favorites.settings.favoriteTeamIds.includes(t.id) ? "★ Seguindo" : "☆ Seguir"}
+                </Button>
+              </div>
             </div>;
           })}
         </div>
