@@ -34,6 +34,7 @@ export interface NormalizedTeam extends Provenance {
 export interface NormalizedMatch extends Provenance {
   externalId: string;
   tournament: { externalId: string; name: string; tier: string | null } | null;
+  stage?: string | null; // Source-defined group/phase, separate from the competition title.
   team1: NormalizedTeam | null;
   team2: NormalizedTeam | null;
   scheduledAt: string | null; // ISO UTC
