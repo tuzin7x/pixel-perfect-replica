@@ -14,7 +14,7 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   </span>;
 }
 
-export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string; insight?: PregameInsight }) {
+export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string; insight?: PregameInsight | undefined }) {
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match);
