@@ -7,6 +7,7 @@ export type CitoRankingKind="world"|"vrs";
 export type CitoRankedTeam={
   name:string;position:number;points:number;change:number|null;
   region:string|null;teamId:string|null;
+  alsoRankedAt:number|null;
 };
 export type CitoRanking={
   kind:CitoRankingKind;
@@ -49,7 +50,9 @@ export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:st
       typeof points!=="number" || !Number.isInteger(points) ||
       points<0 || points>1000000) return null;
     const key=name.toLocaleLowerCase();
-    if(ranks.has(position)||names.has(key))return null;
+    // Valve VRS ranks five-player rosters, so one organisation can legitimately
+    // occupy more than one position after a lineup change. World ranking does not.
+    if(ranks.has(position)||(kind==="world"&&names.has(key)))return null;
     ranks.add(position);names.add(key);
     const changed=row.change;
     const change=typeof changed==="number"&&Number.isInteger(changed)&&
@@ -57,9 +60,12 @@ export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:st
     const region=typeof row.region==="string"&&row.region.length<=70?row.region:null;
     const teamId=typeof row.teamId==="string"&&/^cs2-team-\d{1,16}$/.test(row.teamId)?
       row.teamId:null;
+    const rankedAt=row.alsoRankedAt;
+    const alsoRankedAt=kind==="vrs"&&typeof rankedAt==="number"&&
+      Number.isInteger(rankedAt)&&rankedAt>=1&&rankedAt<position?rankedAt:null;
     const rowDate=isoDay(row.rankingDate);
     if(rowDate && rowDate!==date)return null;
-    teams.push({name,position,points,change,region,teamId});
+    teams.push({name,position,points,change,region,teamId,alsoRankedAt});
   }
   // Prevent silently using a partial/unsorted page as a live world ranking.
   if(teams.some((t,i)=>i>0 && t.position<=teams[i-1]!.position))return null;

@@ -17,9 +17,30 @@ describe("Cito ranked team data from two independent endpoints",()=>{
     expect(parsed?.rankingDate).toBe("2026-11-02");
     expect(parsed?.teams[0]).toEqual({
       name:"Team 1",position:1,points:1800,change:2,
-      region:"Europe",teamId:"cs2-team-100",
+      region:"Europe",teamId:"cs2-team-100",alsoRankedAt:null,
     });
     expect(parsed?.source).toBe("CitoAPI");
+  });
+  it("allows legitimate duplicate team names in Valve VRS with distinct positions",()=>{
+    const ranking=make("vrs",26);
+    ranking.data[25]!.teamName=ranking.data[0]!.teamName;
+    ranking.data[25]!.teamId=ranking.data[0]!.teamId;
+    const withRosters=ranking as typeof ranking & {data:Array<(typeof ranking.data)[number]&{alsoRankedAt?:number|null}>};
+    withRosters.data[25]!.alsoRankedAt=1;
+    const parsed=parseCitoRanking(withRosters,"vrs","2026-11-02T12:00:00Z");
+    expect(parsed?.teams).toHaveLength(26);
+    expect(parsed?.teams[0]?.name).toBe("Team 1");
+    expect(parsed?.teams[25]).toMatchObject({
+      name:"Team 1",position:26,alsoRankedAt:1,points:1675,
+    });
+    expect(parseCitoRanking({...withRosters,meta:{...ranking.meta,ranking:"world"}},
+      "world","2026-11-02T12:00:00Z")).toBeNull();
+  });
+  it("still rejects duplicate VRS positions even for separate roster entries",()=>{
+    const ranking=make("vrs",26);
+    ranking.data[25]!.teamName=ranking.data[0]!.teamName;
+    ranking.data[25]!.rank=1;
+    expect(parseCitoRanking(ranking,"vrs","2026-11-02T12:00:00Z")).toBeNull();
   });
   it("does not accept a VRS response as world ranking",()=>{
     expect(parseCitoRanking(make("vrs"),"world","2026-11-02T12:00:00Z")).toBeNull();
