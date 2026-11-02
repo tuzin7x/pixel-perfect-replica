@@ -53,7 +53,7 @@ async function readOne(kind:CitoRankingKind):Promise<{ranking:CitoRanking|null;e
         meta.ranking&&meta.ranking!==kind)
         return {ranking:stored?.ranking??null,error:"Metadados do ranking inválidos."};
       const date=typeof meta.rankingDate==="string"?meta.rankingDate.slice(0,10):null;
-      if(!date||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))
+      if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))
         return {ranking:stored?.ranking??null,error:"Edição do ranking não identificada."};
       if(edition&&edition!==date)
         return {ranking:stored?.ranking??null,error:"A edição do ranking mudou durante a paginação. Aguarde a próxima atualização."};
