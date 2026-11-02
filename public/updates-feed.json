@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.45",
-  "generatedAt": "2026-11-02T18:16:17.818Z",
+  "version": "v0.16.46",
+  "generatedAt": "2026-11-02T18:16:41.070Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-2704c4557825",
+      "publishedAt": "2026-11-02T18:16:25Z",
+      "kind": "feature",
+      "title": "reject live 46 percent holdout model versus 50 percent Elo",
+      "summary": "test(model): reject live 46 percent holdout model versus 50 percent Elo",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.46"
+    },
     {
       "id": "commit-a13e4cc32a14",
       "publishedAt": "2026-11-02T18:16:09Z",
