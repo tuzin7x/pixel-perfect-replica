@@ -52,6 +52,21 @@ export function select2026FromPandascorePage(raw:unknown,normalized:NormalizedMa
 }
 
 /**
+ * PandaScore pages can intermingle 2026 and much older fixtures even when
+ * sort=-begin_at is requested. Do not stop after just one out-of-year page.
+ * Persist a streak across batches; three full old-year pages provide a
+ * conservative, bounded confirmation of the archive boundary.
+ */
+export function archiveBoundaryAfterPage(
+  priorStreak:number,selection:Year2026Selection,rawCount:number,
+):{olderOnlyPages:number;complete:boolean}{
+  const olderOnlyPages=selection.reachedStart&&selection.matches.length===0
+    ?Math.max(0,priorStreak)+1:0;
+  return {olderOnlyPages,
+    complete:rawCount<HISTORY_2026_PAGE_SIZE||olderOnlyPages>=3};
+}
+
+/**
  * Historical archive uses a separate checkpoint from daily background jobs.
  * Never reset to the beginning once all 2026 pages have been reached.
  * The cursor denotes the last fully persisted API page, not the next.
