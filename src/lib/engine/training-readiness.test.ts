@@ -9,7 +9,7 @@ const input:ReadinessInput={
 describe("independent transparent CS2 bot release gate",()=>{
   it("approves an upcoming verified match with sufficient evidence",()=>{
     expect(trainingGate(input)).toBe("ready");
-    expect(GATE_LABELS.ready).toMatch(/Analista/);
+    expect(GATE_LABELS.ready).toMatch(/CS2 Intelligence AI/);
   });
   it("does not publish with no market regardless of statistical strength",()=>{
     expect(trainingGate({...input,marketVerified:false,probability:.99}))
