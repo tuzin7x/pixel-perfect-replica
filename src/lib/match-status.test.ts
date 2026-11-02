@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {displayMatchStatus,LIVE_STATUS_FRESH_MS,visibleOnMatchBoard,seriesHasWinner} from "./match-status";
+import {displayMatchStatus,LIVE_STATUS_FRESH_MS,visibleOnMatchBoard,seriesHasWinner,matchSeriesScore} from "./match-status";
 const now=Date.parse("2026-11-02T12:00:00Z");
 describe("confirmed live status",()=>{
   it("only shows AO VIVO for recently verified running games",()=>{
@@ -30,6 +30,21 @@ describe("confirmed live status",()=>{
       scheduled_at:new Date(now-60*60_000).toISOString(),
       format:"BO3",team1_score:2,team2_score:0,
     },now)).toBe(false);
+  });
+  it("shows VS instead of placeholder scores until a verified series begins",()=>{
+    const zero={team1_score:0,team2_score:0,live_updated_at:null};
+    expect(matchSeriesScore({...zero,status:"upcoming"},now)).toBe("VS");
+    expect(matchSeriesScore({...zero,status:"postponed"},now)).toBe("VS");
+    expect(matchSeriesScore({...zero,status:"cancelled"},now)).toBe("VS");
+    expect(matchSeriesScore({...zero,status:"live"},now)).toBe("VS");
+    expect(matchSeriesScore({...zero,status:"live",live_updated_at:new Date(now-1000).toISOString()},now)).toBe("0 : 0");
+    expect(matchSeriesScore({...zero,status:"finished"},now)).toBe("0 : 0");
+    expect(matchSeriesScore({...zero,status:"live",live_updated_at:new Date(now-1000).toISOString(),
+      team2_score:null},now)).toBe("VS");
+  });
+  it("keeps postponed fixtures with no time on the board",()=>{
+    expect(visibleOnMatchBoard({status:"postponed",scheduled_at:null,live_updated_at:null,
+      team1_score:0,team2_score:0},now)).toBe(true);
   });
   it("never guesses a finished game from its age",()=>{
     expect(displayMatchStatus({status:"finished",live_updated_at:null},now)).toBe("finished");
