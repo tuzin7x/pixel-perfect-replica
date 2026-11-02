@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/cs2-sync.yml" # Signed archived-history validation after sourced multi-bot analyses
+      - ".github/workflows/cs2-sync.yml" # Signed history batch for sealed Elo challenger diagnostics
   schedule:
     - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
     - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
