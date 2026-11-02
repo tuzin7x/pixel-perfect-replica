@@ -150,6 +150,29 @@ function PickHistoryCard({pick}:{pick:BotHistoryRow}){
           {pick.evidence.map((reason,i)=><li key={i}>• {reason}</li>)}
         </ul>}
       </div>
+      {pick.postgameReview&&<div className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+        <p className="text-xs font-semibold">Análise pós-jogo: o que aconteceu?</p>
+        <p className="text-xs leading-5 text-muted-foreground">{pick.postgameReview.summary}</p>
+        {pick.postgameReview.confirmedMaps.length>0&&<div className="space-y-1 text-[11px] text-muted-foreground">
+          <p className="font-semibold text-foreground">Mapas confirmados</p>
+          {pick.postgameReview.confirmedMaps.map((m,i)=><p key={i}>
+            {m.map}: {m.team1Score}–{m.team2Score}
+          </p>)}
+        </div>}
+        {pick.postgameReview.calendarNotes.length>0&&<details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer font-medium">Agenda e confrontos anteriores</summary>
+          <ul className="mt-2 space-y-1">
+            {pick.postgameReview.calendarNotes.map((v,i)=><li key={i}>• {v}</li>)}
+          </ul>
+        </details>}
+        <p className="text-[11px] text-muted-foreground">
+          Sem prova individual da atuação de jogadores nesta partida, não há atribuição de culpa.
+        </p>
+      </div>}
+      {(pick.outcome==="lost"||pick.outcome==="won")&&!pick.postgameReview&&
+        <p className="text-xs text-muted-foreground">
+          A revisão factual pós-jogo será anexada na próxima sincronização.
+        </p>}
       <p className="text-xs text-muted-foreground">Stake virtual: {pick.stakeReason}</p>
       <Link to="/partidas/$matchId" params={{matchId:pick.matchId}}
         className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
