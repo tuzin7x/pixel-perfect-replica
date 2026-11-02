@@ -1,9 +1,97 @@
 {
   "schemaVersion": 1,
-  "version": "v0.23.0",
-  "generatedAt": "2026-11-02T23:00:35.980Z",
+  "version": "v0.24.0",
+  "generatedAt": "2026-11-02T23:56:11.401Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-24",
+      "publishedAt": "2026-11-02T23:55:59Z",
+      "kind": "feature",
+      "title": "FACEIT live credential verification and PandaScore player/roster onboarding",
+      "summary": "Take ownership of source onboarding without exposing secrets: authenticate the configured FACEIT key against /games/cs2 in the signed server-only scheduled agent, import bounded current PandaScore player identities and provis",
+      "details": [],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.24.0"
+    },
+    {
+      "id": "commit-bd2b4e56ddea",
+      "publishedAt": "2026-11-02T23:54:13Z",
+      "kind": "feature",
+      "title": "show live authenticated FACEIT state and imported PandaScore rosters",
+      "summary": "feat(ui): show live authenticated FACEIT state and imported PandaScore rosters",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.7"
+    },
+    {
+      "id": "commit-bae3948df9d4",
+      "publishedAt": "2026-11-02T23:53:56Z",
+      "kind": "feature",
+      "title": "report actual FACEIT authentication and imported player/roster counts",
+      "summary": "feat(admin): report actual FACEIT authentication and imported player/roster counts",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.6"
+    },
+    {
+      "id": "commit-2302a4423432",
+      "publishedAt": "2026-11-02T23:53:25Z",
+      "kind": "integration",
+      "title": "verify real CS2 API authentication and reject invalid credential",
+      "summary": "test(faceit): verify real CS2 API authentication and reject invalid credential",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.5"
+    },
+    {
+      "id": "commit-00d8fdb89655",
+      "publishedAt": "2026-11-02T23:53:11Z",
+      "kind": "feature",
+      "title": "require exact official team when seeding professional player identities",
+      "summary": "test(faceit): require exact official team when seeding professional player identities",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.4"
+    },
+    {
+      "id": "commit-ea37929a6891",
+      "publishedAt": "2026-11-02T23:52:50Z",
+      "kind": "feature",
+      "title": "run live FACEIT credential probe and seed PandaScore player identities before training",
+      "summary": "feat(agent): run live FACEIT credential probe and seed PandaScore player identities before training",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.3"
+    },
+    {
+      "id": "commit-fdf6a62b3385",
+      "publishedAt": "2026-11-02T23:52:28Z",
+      "kind": "feature",
+      "title": "seed actual professional players and unconfirmed rosters from verified PandaScore IDs",
+      "summary": "feat(faceit): seed actual professional players and unconfirmed rosters from verified PandaScore IDs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.2"
+    },
+    {
+      "id": "commit-55e134d42718",
+      "publishedAt": "2026-11-02T23:51:23Z",
+      "kind": "integration",
+      "title": "authenticate key with official CS2 API probe before reading roster links",
+      "summary": "feat(faceit): authenticate key with official CS2 API probe before reading roster links",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.23.1"
+    },
     {
       "id": "pr-23",
       "publishedAt": "2026-11-02T23:00:24Z",
