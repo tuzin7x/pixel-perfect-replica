@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.92",
-  "generatedAt": "2026-11-02T19:11:06.866Z",
+  "version": "v0.16.93",
+  "generatedAt": "2026-11-02T19:11:32.102Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-33cf37a0399d",
+      "publishedAt": "2026-11-02T19:11:22Z",
+      "kind": "feature",
+      "title": "present independent model vs CLOB odds and live three-bot position with disagreement",
+      "summary": "feat(ui): present independent model vs CLOB odds and live three-bot position with disagreement",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.93"
+    },
     {
       "id": "commit-5438f54fac1c",
       "publishedAt": "2026-11-02T19:10:56Z",
