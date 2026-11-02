@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".github/workflows/cs2-sync.yml" # One-time signed history_2026 batch after workflow change, with checkpoint
+      - ".github/workflows/cs2-sync.yml" # Signed checkpoint continuation: validate second page of 2026 archive
   schedule:
     - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
     - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
