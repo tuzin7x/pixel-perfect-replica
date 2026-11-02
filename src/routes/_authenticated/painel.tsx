@@ -8,11 +8,14 @@ import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, recentFinishedMatchesQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
+import { buildPregameInsight, type PregameInsight } from "@/lib/engine/pregame";
+import { getValveRanking } from "@/lib/valve-ranking.functions";
+import { useServerFn } from "@tanstack/react-start";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -28,6 +31,7 @@ export const Route = createFileRoute("/_authenticated/painel")({
       context.queryClient.ensureQueryData(matchesQuery),
       context.queryClient.ensureQueryData(dataSourcesQuery),
       context.queryClient.ensureQueryData(predictionsQuery),
+      context.queryClient.ensureQueryData(recentFinishedMatchesQuery),
       context.queryClient.ensureQueryData(backtestQuery),
     ]),
   component: Dashboard,
@@ -37,6 +41,13 @@ function Dashboard() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { data: sources } = useSuspenseQuery(dataSourcesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
+  const { data: finishedHistory } = useSuspenseQuery(recentFinishedMatchesQuery);
+  const getRanking=useServerFn(getValveRanking);
+  const ranking=useQuery({
+    queryKey:["valve_vrs_global_official"],
+    queryFn:()=>getRanking(),
+    staleTime:6*60*60_000,refetchOnWindowFocus:false,retry:1,
+  });
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
@@ -82,6 +93,38 @@ function Dashboard() {
   const upcoming = filtered.filter(
     (m) => m.status === "upcoming" && m.scheduled_at && new Date(m.scheduled_at).getTime() > now && dayKey(m.scheduled_at, tz) !== today,
   );
+
+  const insightByMatchId=useMemo(()=>{
+    const knownHistory=finishedHistory.map(m=>({
+      id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
+      team1Score:m.team1_score,team2Score:m.team2_score,
+      scheduledAt:m.scheduled_at,status:m.status,
+    }));
+    const forecasts=new Map(predictions.filter(p=>p.is_pre_match)
+      .map(p=>[p.match_id,p]));
+    const insights=new Map<string,PregameInsight>();
+    for(const m of filtered) {
+      if(m.status!=="upcoming"||!m.scheduled_at||Date.parse(m.scheduled_at)<=now)continue;
+      const forecast=forecasts.get(m.id);
+      insights.set(m.id,buildPregameInsight({
+        match:{
+          id:m.id,status:m.status,scheduledAt:m.scheduled_at,
+          team1Id:m.team1_id,team2Id:m.team2_id,
+          team1Name:m.team1?.name??null,team2Name:m.team2?.name??null,
+          format:m.format,
+        },
+        history:knownHistory,
+        ranking:ranking.data??null,
+        model:forecast?{
+          team1Probability:Number(forecast.team1_win_prob),
+          sufficientData:true,modelName:forecast.model_version_id,
+          recordedAt:forecast.created_at,
+        }:null,
+        now,
+      }));
+    }
+    return insights;
+  },[filtered,finishedHistory,predictions,ranking.data,now]);
 
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
@@ -147,10 +190,10 @@ function Dashboard() {
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
           {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
-            tz={tz} empty="Nenhuma partida favorita." />}
-          <MatchSection title="Ao vivo" eyebrow="Agora" items={live} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
-          <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} tz={tz} empty="Nenhuma partida registrada para hoje." />
-          <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} tz={tz} empty="Nenhuma partida futura registrada." />
+            tz={tz} insights={insightByMatchId} empty="Nenhuma partida favorita." />}
+          <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
+          <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} tz={tz} empty="Nenhuma partida registrada para hoje." />
+          <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} insights={insightByMatchId} tz={tz} empty="Nenhuma partida futura registrada." />
         </div>
 
         <div className="space-y-8">
@@ -187,7 +230,7 @@ function Dashboard() {
           <section>
             <SectionTitle eyebrow="Modelo" title="Últimas análises" />
             {predictions.length === 0 ? (
-              <EmptyState title="Nenhuma previsão registrada" description="O modelo quantitativo será implementado na Etapa 4 e só roda com dados reais." />
+              <EmptyState title="Nenhuma previsão registrada" description="O modelo quantitativo está ativo, mas precisa de amostra mínima para registrar probabilidades. Os resumos pré-jogo por ranking e forma já aparecem nos confrontos." />
             ) : (
               <Card className="divide-y">
                 {predictions.slice(0, 5).map((p) => (
@@ -225,7 +268,7 @@ function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: n
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string }) {
+function MatchSection({ title, eyebrow, items, tz, empty, insights }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight> }) {
   return (
     <section>
       <SectionTitle eyebrow={eyebrow} title={title} right={<span className="tabular text-xs text-muted-foreground">{items.length}</span>} />
@@ -234,7 +277,7 @@ function MatchSection({ title, eyebrow, items, tz, empty }: { title: string; eye
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {items.map((m) => (
-            <MatchCard key={m.id} match={m} tz={tz} />
+            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} />
           ))}
         </div>
       )}
