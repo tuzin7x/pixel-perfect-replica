@@ -128,6 +128,22 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       ? fetchMatches("past",token,fetchedAt,true,dailyPage,1)
       : fetchMatches("past", token, fetchedAt, mode === "history"),
   ]);
+  // Report training-quality coverage separately from rows fetched/imported.
+  // A match without start time, two opponents and a decisive series result
+  // cannot be used for Elo even when PandaScore returns it successfully.
+  const historyEligible = past.filter(m=>
+    m.status==="finished" && m.scheduledAt!==null &&
+    m.team1!==null && m.team2!==null && m.team1.externalId!==m.team2.externalId &&
+    m.team1Score!==null && m.team2Score!==null &&
+    m.team1Score!==m.team2Score).length;
+  const historyMissingDate=past.filter(m=>m.status==="finished"&&!m.scheduledAt).length;
+  const historyMissingScore=past.filter(m=>m.status==="finished" &&
+    (m.team1Score===null||m.team2Score===null||m.team1Score===m.team2Score)).length;
+  const historyMissingTeams=past.filter(m=>m.status==="finished" &&
+    (!m.team1||!m.team2||m.team1.externalId===m.team2.externalId)).length;
+  const historyQuality={
+    historyEligible,historyMissingDate,historyMissingScore,historyMissingTeams,
+  };
   const deduped = new Map<string, NormalizedMatch>();
   // A recent official finish beats a delayed running/upcoming snapshot.
   for (const match of [...upcoming, ...running, ...past]) deduped.set(match.externalId, match);
@@ -135,7 +151,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   const fixtures = [...deduped.values()];
   const historyPage = mode === "history_daily" ? dailyPage : null;
   const historyExhausted = mode === "history_daily" && past.length < 100;
-  if (fixtures.length === 0) return { fetched: 0, imported: 0, historyPage, historyExhausted };
+  if (fixtures.length === 0) return { fetched: 0, imported: 0, historyPage, historyExhausted, ...historyQuality };
 
   const batches = <T>(items: T[], size = 100): T[][] => {
     const parts: T[][] = [];
@@ -197,9 +213,14 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       desiredSlug.set(team.externalId, slug);
     }
   }
-  for (const chunk of batches([...existingTeamRows.values()])) {
-    const { error } = await supabaseAdmin.from("teams").upsert(chunk, { onConflict: "id" });
-    if (error) throw new Error("Falha ao atualizar equipes em lote.");
+  // Historical records may carry old names, acronyms and logos. Link them
+  // by PandaScore external ID but never let old snapshots overwrite the
+  // currently displayed team identity.
+  if(mode!=="history_daily"&&mode!=="history"){
+    for (const chunk of batches([...existingTeamRows.values()])) {
+      const { error } = await supabaseAdmin.from("teams").upsert(chunk, { onConflict: "id" });
+      if (error) throw new Error("Falha ao atualizar equipes em lote.");
+    }
   }
   const idBySlug = new Map<string, string>();
   for (const chunk of batches([...newTeamRows.values()])) {
@@ -313,5 +334,5 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       .upsert(chunk, { onConflict: "source_id,entity_type,external_id" });
     if (error) throw new Error("Falha ao vincular IDs das partidas.");
   }
-  return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted };
+  return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted, ...historyQuality };
 }
