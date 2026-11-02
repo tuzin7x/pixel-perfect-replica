@@ -50,7 +50,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     const eventName = serieName && leagueName
       ? serieName.toLocaleLowerCase().includes(leagueName.toLocaleLowerCase())
         ? serieName : leagueName + " " + serieName
-      : serieName || leagueName || (tournamentStage && !stageLooksLikeStage(tournamentStage) ? tournamentStage : null);
+      : serieName || leagueName || tournamentStage;
     const eventStage = str(m.stage) ||
       (tournamentStage && (stageLooksLikeStage(tournamentStage) || eventName !== tournamentStage)
         ? tournamentStage : null);
