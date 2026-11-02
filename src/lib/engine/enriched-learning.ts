@@ -23,6 +23,16 @@ const loss=(rows:Array<{p:number;y:0|1}>)=>
     (1-r.y)*Math.log(Math.max(1e-8,1-r.p))),0)/rows.length;
 const correct=(rows:Array<{p:number;y:0|1}>)=>
   rows.filter(r=>Number(r.p>=.5)===r.y).length/rows.length;
+export function pairedImprovementLower95(model:Array<{p:number;y:0|1}>,
+  baseline:Array<{p:number;y:0|1}>):number|null{
+  if(model.length<2||baseline.length!==model.length)return null;
+  const diff=model.map((row,i)=>
+    (baseline[i]!.p-row.y)**2-(row.p-row.y)**2);
+  const mean=diff.reduce((a,v)=>a+v,0)/diff.length;
+  const variance=diff.reduce((a,v)=>a+(v-mean)**2,0)/(diff.length-1);
+  return Number.isFinite(variance)?
+    mean-1.96*Math.sqrt(variance/diff.length):null;
+}
 const fit=(items:Item[]):Feature=>{
   let w:Feature=[0,1,0,0,0,0];const rate=.15,regularization=.13;
   for(let round=0;round<240;round++){
