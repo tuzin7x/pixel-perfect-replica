@@ -8,6 +8,8 @@ export type AiEnrichmentStatus={
   eligible:boolean;trainingRows:number;holdoutRows:number;
   faceitSamples:number;awpySamples:number;
   lastEvaluated:string|null;lastCollector:string|null;reason:string;
+  challengerBrier:number|null;eloBrier:number|null;formBrier:number|null;
+  pairedLower95:number|null;formLower95:number|null;distinctTeams:number|null;
 };
 export const getAiEnrichmentStatus=createServerFn({method:"GET"})
   .middleware([requireSupabaseAuth])
@@ -23,6 +25,8 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       eligible:false,trainingRows:0,holdoutRows:0,faceitSamples:0,
       awpySamples:0,lastEvaluated:null,lastCollector:null,
       reason:"Aguardando estatísticas com identidade e data verificadas.",
+      challengerBrier:null,eloBrier:null,formBrier:null,
+      pairedLower95:null,formLower95:null,distinctTeams:null,
     };
     const [links,snapshots,demos,verified,audits,runs]=await Promise.all([
       db.from("external_ids").select("id",{count:"exact",head:true})
@@ -31,7 +35,7 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       db.from("awpy_demo_reports").select("id",{count:"exact",head:true}),
       (db as any).from("awpy_team_attestations").select("id",{count:"exact",head:true}),
       (db as any).from("enriched_model_audits")
-        .select("evaluated_at,eligible,train_count,holdout_count,faceit_samples,awpy_samples,reason")
+        .select("*")
         .eq("version",ENRICHED_MODEL_VERSION)
         .order("evaluated_at",{ascending:false}).limit(1),
       db.from("data_sync_logs").select("started_at")
@@ -51,5 +55,11 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       lastEvaluated:row?.evaluated_at??null,
       lastCollector:runs.data?.[0]?.started_at??null,
       reason:row?.reason??base.reason,
+      challengerBrier:row?.model_brier??null,
+      eloBrier:row?.baseline_brier??null,
+      formBrier:row?.form_baseline_brier??row?.params?.formBaselineBrier??null,
+      pairedLower95:row?.improvement_lower95??null,
+      formLower95:row?.form_improvement_lower95??row?.params?.formImprovementLower95??null,
+      distinctTeams:row?.distinct_teams??null,
     };
   });
