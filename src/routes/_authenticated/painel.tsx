@@ -78,6 +78,10 @@ function Dashboard() {
   return (
     <AppShell>
       <PageHeader eyebrow="Visão geral" title="Painel" description="Somente dados de fontes conectadas são exibidos. Horários no fuso configurado." />
+      <p className="mb-5 text-xs text-muted-foreground">
+        O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
+        Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
+      </p>
 
       {noSource && (
         <div className="mb-6">
