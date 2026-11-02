@@ -157,10 +157,14 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     const selected=qualifying;
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
-    const {data:already,error}=await db.from("predictions")
-      .select("match_id").in("match_id",ids);
-    if(error)throw new Error("Não foi possível verificar previsões já registradas.");
-    const predicted=new Set((already??[]).map((x:{match_id:string})=>x.match_id));
+    const predicted=new Set<string>();
+    // Avoid oversize PostgREST URLs if hundreds of future fixtures are loaded.
+    for(let i=0;i<ids.length;i+=80){
+      const {data:already,error}=await db.from("predictions")
+        .select("match_id").in("match_id",ids.slice(i,i+80));
+      if(error)throw new Error("Não foi possível verificar previsões já registradas.");
+      for(const p of already??[])predicted.add(p.match_id);
+    }
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
     const remaining=selectUpcoming(selected,fixtures,predicted,Date.now(),
       MAX_NEW_PREDICTIONS);
