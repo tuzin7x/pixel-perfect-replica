@@ -1,5 +1,7 @@
 import { normalizePandascoreMatches } from "./pandascore";
 import { slugify } from "./normalize";
+import { pandaTournamentIdentity } from "./tournament-name";
+import { looksLikeCompetitionStage } from "@/lib/match-heading";
 import type { NormalizedMatch, NormalizedTeam } from "./types";
 
 const SOURCE = "pandascore";
@@ -203,6 +205,21 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
     source_url: "https://api.pandascore.co/tournaments/" + encodeURIComponent(t.externalId),
     fetched_at: fetchedAt,
   }));
+  // Re-imported PandaScore fixtures sometimes lack serie/league details.
+  // Never downgrade a previously resolved event title back to "Group A".
+  const previouslyResolved = new Map<string, string>();
+  for (const chunk of batches(tournamentRows.map(t => t.slug))) {
+    const { data, error } = await supabaseAdmin.from("tournaments")
+      .select("slug,name").in("slug",chunk);
+    if (error) throw new Error("Falha ao proteger nomes de campeonatos já identificados.");
+    for (const t of data ?? [])
+      if (t.name && !looksLikeCompetitionStage(t.name))
+        previouslyResolved.set(t.slug,t.name);
+  }
+  for (const row of tournamentRows) {
+    if (looksLikeCompetitionStage(row.name) && previouslyResolved.has(row.slug))
+      row.name=previouslyResolved.get(row.slug)!;
+  }
   for (const chunk of batches(tournamentRows)) {
     const { data, error } = await supabaseAdmin.from("tournaments")
       .upsert(chunk, { onConflict: "slug" }).select("id,slug");
