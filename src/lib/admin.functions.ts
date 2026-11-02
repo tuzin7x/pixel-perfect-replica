@@ -41,6 +41,29 @@ export const runManualSync = createServerFn({ method: "POST" })
     const provider = PROVIDERS[data.sourceId];
     const startedAt = new Date().toISOString();
 
+    // Log at the start instead of after a potentially long import.
+    // This makes a running sync visible when the admin page is refreshed.
+    const recent = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { data: active, error: activeError } = await supabaseAdmin.from("data_sync_logs")
+      .select("id")
+      .eq("source_id", data.sourceId)
+      .eq("status", "running")
+      .gte("started_at", recent)
+      .limit(1);
+    if (activeError) throw new Error("Falha ao verificar sincronizações ativas.");
+    if (active?.length) {
+      return { status: "error" as const, message: "Já existe uma sincronização em andamento. Aguarde sua conclusão antes de iniciar outra." };
+    }
+
+    const { data: run, error: startError } = await supabaseAdmin.from("data_sync_logs").insert({
+      source_id: data.sourceId,
+      job_type: "manual",
+      status: "running",
+      started_at: startedAt,
+      triggered_by: context.userId,
+    }).select("id").single();
+    if (startError || !run) throw new Error("Falha ao iniciar o registro de sincronização.");
+
     let status: "success" | "error" = "error";
     let message: string;
     let fetched = 0;
@@ -64,17 +87,13 @@ export const runManualSync = createServerFn({ method: "POST" })
       message = "Sem rotina de sincronização registrada.";
     }
 
-    const { error } = await supabaseAdmin.from("data_sync_logs").insert({
-      source_id: data.sourceId,
-      job_type: "manual",
+    const { error } = await supabaseAdmin.from("data_sync_logs").update({
       status,
       items_fetched: fetched,
       items_upserted: imported,
-      started_at: startedAt,
       finished_at: new Date().toISOString(),
       error_message: message,
-      triggered_by: context.userId,
-    });
+    }).eq("id", run.id);
     if (error) throw new Error(`Falha ao registrar sincronização: ${error.message}`);
     await supabaseAdmin
       .from("data_sources")
