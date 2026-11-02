@@ -1,9 +1,112 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.142",
-  "generatedAt": "2026-11-02T20:18:20.842Z",
+  "version": "v0.17.0",
+  "generatedAt": "2026-11-02T20:37:59.602Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-17",
+      "publishedAt": "2026-11-02T20:37:46Z",
+      "kind": "fix",
+      "title": "fix: sincronizar Bot WinRate no cron e preservar histórico com migrações parciais",
+      "summary": "Aguardar build, TypeScript e Vitest de CI. Não publicar sem testes aprovados. Não realiza apostas reais nem inventa odds.",
+      "details": [
+        "Executa sincronização independente de Bot WinRate durante refresh live e nos demais modos quando a atualização do modelo não cobriu o ledger.",
+        "Mantém persistência e liquidação dos palpites idempotentes sem dupla execução quando modelo já atualizou.",
+        "Distingue migração ausente de erros reais de autorização/RLS e consulta."
+      ],
+      "featured": false,
+      "source": "merged-pr",
+      "version": "v0.17.0"
+    },
+    {
+      "id": "commit-f42e594c287f",
+      "publishedAt": "2026-11-02T20:36:03Z",
+      "kind": "feature",
+      "title": "prevent late catalog decisions",
+      "summary": "test(history): prevent late catalog decisions",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.150"
+    },
+    {
+      "id": "commit-084484b1f115",
+      "publishedAt": "2026-11-02T20:35:52Z",
+      "kind": "fix",
+      "title": "record honest abstentions and skip expired research batches",
+      "summary": "fix(history): record honest abstentions and skip expired research batches",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.149"
+    },
+    {
+      "id": "commit-d71a86c93a42",
+      "publishedAt": "2026-11-02T20:34:39Z",
+      "kind": "fix",
+      "title": "reset research history pagination when changing bot or period",
+      "summary": "fix(ui): reset research history pagination when changing bot or period",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.148"
+    },
+    {
+      "id": "commit-8b17a95f4055",
+      "publishedAt": "2026-11-02T20:33:05Z",
+      "kind": "fix",
+      "title": "refresh settled and upcoming Bot WinRate picks on every sync",
+      "summary": "fix(cron): refresh settled and upcoming Bot WinRate picks on every sync",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.147"
+    },
+    {
+      "id": "commit-6572b6714259",
+      "publishedAt": "2026-11-02T20:32:50Z",
+      "kind": "fix",
+      "title": "preserve history and report real database errors and inserts",
+      "summary": "fix(bot-winrate): preserve history and report real database errors and inserts",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.146"
+    },
+    {
+      "id": "commit-064d77c849a6",
+      "publishedAt": "2026-11-02T20:32:47Z",
+      "kind": "fix",
+      "title": "preserve history and report real database errors and inserts",
+      "summary": "fix(bot-winrate): preserve history and report real database errors and inserts",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.145"
+    },
+    {
+      "id": "commit-56fb6e558d63",
+      "publishedAt": "2026-11-02T20:32:23Z",
+      "kind": "fix",
+      "title": "distinguish missing schema from permission and query failures",
+      "summary": "fix(bot-ledger): distinguish missing schema from permission and query failures",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.144"
+    },
+    {
+      "id": "commit-4dd437c518e7",
+      "publishedAt": "2026-11-02T20:32:19Z",
+      "kind": "fix",
+      "title": "distinguish missing schema from permission and query failures",
+      "summary": "fix(bot-ledger): distinguish missing schema from permission and query failures",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.143"
+    },
     {
       "id": "commit-b4174a13cbec",
       "publishedAt": "2026-11-02T20:17:52Z",
