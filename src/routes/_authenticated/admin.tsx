@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery, eloReportQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
@@ -38,6 +38,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
       context.queryClient.ensureQueryData(matchesQuery),
       context.queryClient.ensureQueryData(predictionsQuery),
       context.queryClient.ensureQueryData(modelVersionsQuery),
+      context.queryClient.ensureQueryData(eloReportQuery),
     ]),
   component: Admin,
 });
@@ -49,6 +50,7 @@ function Admin() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
   const { data: modelVersions } = useSuspenseQuery(modelVersionsQuery);
+  const { data: elo } = useSuspenseQuery(eloReportQuery);
   const activeModels = modelVersions.filter((model) => model.status === "active");
   const latestActive = activeModels[0] ?? null;
   const { data: me } = useQuery(currentUserQuery);
@@ -84,9 +86,14 @@ function Admin() {
     mutationFn: () => historySync(),
     onSuccess: (result) => {
       toast.success(`${result.imported} resultados históricos processados.`);
+      if (result.modelError) toast.warning("Modelo: " + result.modelError);
+      else if (result.modelStatus?.skippedReason) toast.warning(result.modelStatus.skippedReason);
       qc.invalidateQueries({ queryKey: ["elo_report_v1"] });
       qc.invalidateQueries({ queryKey: ["matches"] });
       qc.invalidateQueries({ queryKey: ["data_sync_logs"] });
+      qc.invalidateQueries({ queryKey: ["predictions"] });
+      qc.invalidateQueries({ queryKey: ["model_versions"] });
+      qc.invalidateQueries({ queryKey: ["backtest_results"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -256,9 +263,9 @@ function Admin() {
           <div>
             <p className="text-sm font-semibold">Base histórica para ranking e previsões</p>
             <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-              Consulta até seis páginas de partidas anteriores e atualiza o banco.
-              A coleta também ocorre gradualmente pelo agendamento diário. A consulta manual consome a cota da PandaScore.
-              Partidas canceladas, empatadas ou sem vencedor confirmado não entram no cálculo.
+              Consulta até seis páginas de partidas oficialmente finalizadas na PandaScore.
+              A coleta diária avança pelas páginas de resultados e grava seu checkpoint; a consulta manual consome a cota da fonte.
+              Jogos cancelados, empatados ou sem vencedor confirmado não entram no modelo.
             </p>
           </div>
           <Button disabled={historyMut.isPending || syncMut.isPending} variant="outline"
@@ -271,6 +278,20 @@ function Admin() {
 
       <section className="mb-10">
         <SectionTitle eyebrow="Modelo quantitativo" title="Previsões e validação" />
+        <Card className="mb-3 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div><p className="text-xl font-semibold tabular-nums">{elo.finishedCount}</p>
+            <p className="text-xs text-muted-foreground">Resultados válidos para Elo</p></div>
+          <div><p className="text-xl font-semibold tabular-nums">{Math.max(0, 50 - elo.finishedCount)}</p>
+            <p className="text-xs text-muted-foreground">Resultados que faltam para o mínimo global</p></div>
+          <div><p className="text-xl font-semibold tabular-nums">{elo.predictions.filter((p) => p.sufficientData).length}</p>
+            <p className="text-xs text-muted-foreground">Confrontos com amostra mínima por equipe</p></div>
+          <div><p className="text-xl font-semibold tabular-nums">{elo.evaluation.count}</p>
+            <p className="text-xs text-muted-foreground">Partidas avaliadas cronologicamente</p></div>
+          {elo.finishedCount < 50 && <p className="text-xs text-warning sm:col-span-2 lg:col-span-4">
+            Sem histórico suficiente para previsões numéricas auditáveis: são exigidos 50 resultados oficiais válidos
+            e pelo menos 5 partidas por equipe. A coleta gradual não garante que todos os confrontos se qualifiquem.
+          </p>}
+        </Card>
         <Card className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-semibold">Modelo independente de odds</p>

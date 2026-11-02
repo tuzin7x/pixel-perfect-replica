@@ -1,6 +1,8 @@
 name: CS2 Intelligence checks
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -15,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-main
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

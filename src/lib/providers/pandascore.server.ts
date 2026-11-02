@@ -1,4 +1,5 @@
 import { normalizePandascoreMatches } from "./pandascore";
+import { nextHistoricalPage } from "./history-pagination";
 import { slugify } from "./normalize";
 import { pandaTournamentIdentity } from "./tournament-name";
 import { looksLikeCompetitionStage } from "@/lib/match-heading";
@@ -14,7 +15,12 @@ async function fetchMatches(status: "upcoming" | "running" | "past", token: stri
     const url = new URL("https://api.pandascore.co/csgo/matches/" + status);
     url.searchParams.set("page", String(page));
     url.searchParams.set("per_page", status === "past" && !historical ? "50" : "100");
-    if (status === "past") url.searchParams.set("sort", "-begin_at");
+    if (status === "past") {
+      url.searchParams.set("sort", "-begin_at");
+      // Past includes canceled/forfeit fixtures. Historical training needs
+      // the official finished state, never an inferred final result.
+      url.searchParams.set("filter[status]", "finished");
+    }
     let response: Response;
     try {
       response = await fetch(url.toString(), {
@@ -98,9 +104,23 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const fetchedAt = new Date().toISOString();
-  // Daily history: one page per day, rotating over 12 pages to expand the
-  // training corpus gradually without a long-running bulk import.
-  const dailyPage=1+(Math.floor(Date.now()/86_400_000)%12);
+  // Continue from the last successfully saved daily page, rather than
+  // revisiting the same twelve pages forever. The checkpoint is stored
+  // alongside the job result, so no new table or shared secret is needed.
+  let dailyPage = 1;
+  if (mode === "history_daily") {
+    const { data: lastHistory, error: cursorError } = await supabaseAdmin
+      .from("data_sync_logs")
+      .select("details")
+      .eq("source_id", SOURCE)
+      .eq("job_type", "scheduled_history")
+      .eq("status", "success")
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (cursorError) throw new Error("Falha ao consultar o checkpoint do histórico.");
+    dailyPage = nextHistoricalPage(lastHistory);
+  }
   const [upcoming, running, past] = await Promise.all([
     mode === "full" ? fetchMatches("upcoming", token, fetchedAt) : Promise.resolve([]),
     mode === "full" || mode === "live" ? fetchMatches("running", token, fetchedAt) : Promise.resolve([]),
@@ -113,7 +133,9 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   for (const match of [...upcoming, ...running, ...past]) deduped.set(match.externalId, match);
   // Consultas e gravações em lotes: evita centenas de operações individuais.
   const fixtures = [...deduped.values()];
-  if (fixtures.length === 0) return { fetched: 0, imported: 0 };
+  const historyPage = mode === "history_daily" ? dailyPage : null;
+  const historyExhausted = mode === "history_daily" && past.length < 100;
+  if (fixtures.length === 0) return { fetched: 0, imported: 0, historyPage, historyExhausted };
 
   const batches = <T>(items: T[], size = 100): T[][] => {
     const parts: T[][] = [];
@@ -287,5 +309,5 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       .upsert(chunk, { onConflict: "source_id,entity_type,external_id" });
     if (error) throw new Error("Falha ao vincular IDs das partidas.");
   }
-  return { fetched: fixtures.length, imported: matchRows.length };
+  return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted };
 }

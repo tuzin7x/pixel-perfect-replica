@@ -133,13 +133,32 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
     try {
       const { syncPandascoreSchedule } = await import("@/lib/providers/pandascore.server");
       const result = await syncPandascoreSchedule("history");
+      // Import and model evaluation are separate outcomes. An unavailable
+      // prediction model does not make a successful API import look like a failure.
+      let modelStatus: Awaited<ReturnType<typeof import("@/lib/engine/prediction-jobs.server")["updatePredictionHistory"]>> | null = null;
+      let modelError: string | null = null;
+      try {
+        const { updatePredictionHistory } = await import("@/lib/engine/prediction-jobs.server");
+        modelStatus = await updatePredictionHistory();
+      } catch (err) {
+        modelError = err instanceof Error ? err.message.slice(0, 200) : "Erro ao avaliar o modelo.";
+      }
       const { error } = await supabaseAdmin.from("data_sync_logs").update({
         status: "success", finished_at: new Date().toISOString(),
         items_fetched: result.fetched, items_upserted: result.imported,
-        error_message: "Histórico importado para cálculos Elo; ainda não é modelo validado.",
+        error_message: modelError ?? modelStatus?.skippedReason ?? null,
+        details: {
+          mode: "history",
+          modelHistoricFixtures: modelStatus?.historicFixtures ?? null,
+          modelEvaluated: modelStatus?.evaluated ?? null,
+          modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,
+          modelPredictionsResolved: modelStatus?.predictionsResolved ?? null,
+          modelSkippedReason: modelStatus?.skippedReason ?? null,
+          modelError,
+        },
       }).eq("id", job.id);
       if (error) throw new Error("Falha ao registrar fim da importação.");
-      return result;
+      return { ...result, modelStatus, modelError };
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 260) : "Erro desconhecido";
       await supabaseAdmin.from("data_sync_logs").update({
