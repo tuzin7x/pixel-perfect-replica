@@ -7,6 +7,7 @@ import { MatchLiveWorkspace } from "@/components/match-live-workspace";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
+import { displayMatchStatus } from "@/lib/match-status";
 
 export const Route = createFileRoute("/_authenticated/partidas/$matchId")({
   head: () => ({
@@ -30,7 +31,7 @@ function MatchPage() {
   const scheduledMs = match?.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const nearStart = match?.status === "upcoming" && Number.isFinite(scheduledMs)
     && scheduledMs <= Date.now()+15*60_000 && scheduledMs >= Date.now()-6*60*60_000;
-  const citoEligible = match?.status === "live" || nearStart;
+  const citoEligible = (match && displayMatchStatus(match) === "live") || nearStart;
 
   if (!match) {
     return (
