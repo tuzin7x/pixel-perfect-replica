@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trainLearningModel,LEARNED_VERSION } from "./learning";
+import { trainLearningModel,LEARNED_VERSION,learningReleaseEligible } from "./learning";
 import type { EloFixture } from "./elo";
 
 // Synthetic fixtures exist ONLY in these unit tests; the application never
@@ -17,6 +17,18 @@ const fixtures=(count:number):EloFixture[]=>
   });
 
 describe("trained quantitative model",()=>{
+  it("rejects historically weak accuracy even if a tolerance gate would pass",()=>{
+    const weak={
+      holdoutCount:115,testBrier:0.253978431,eloBrier:0.250049544,
+      testLogLoss:0.70112,eloLogLoss:0.7001,
+      testAccuracy:0.46087,eloAccuracy:0.50,
+    };
+    expect(learningReleaseEligible(weak)).toBe(false);
+    expect(learningReleaseEligible({...weak,testBrier:.222,eloBrier:.24,
+      testLogLoss:.62,eloLogLoss:.67,testAccuracy:.61,eloAccuracy:.55})).toBe(true);
+    expect(learningReleaseEligible({...weak,holdoutCount:20,testBrier:.222,
+      eloBrier:.24,testLogLoss:.62,eloLogLoss:.67,testAccuracy:.61,eloAccuracy:.55})).toBe(false);
+  });
   it("refuses to train on insufficient verified history",()=>{
     expect(trainLearningModel(fixtures(80),Date.parse("2026-12-01T00:00:00Z"))).toBeNull();
   });
