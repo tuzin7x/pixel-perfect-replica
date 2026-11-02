@@ -51,7 +51,12 @@ export function useCs2DatabaseRealtime(userId:string|undefined):DbStreamState{
     };
     const channel=supabase.channel("cs2-intelligence-db-live");
     for(const table of Object.keys(KEYS_BY_TABLE)){
-      channel.on("postgres_changes",{event:"*",schema:"public",table},()=>{
+      // INSERT/UPDATE respect RLS. Avoid DELETE broadcasts because Postgres
+      // cannot apply row-level policies to deleted-record payloads.
+      channel.on("postgres_changes",{event:"INSERT",schema:"public",table},()=>{
+        mark(table);
+      });
+      channel.on("postgres_changes",{event:"UPDATE",schema:"public",table},()=>{
         mark(table);
       });
     }
