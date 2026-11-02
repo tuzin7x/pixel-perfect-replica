@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.79",
-  "generatedAt": "2026-11-02T18:55:27.042Z",
+  "version": "v0.16.80",
+  "generatedAt": "2026-11-02T18:55:39.900Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-d748bb8e81fe",
+      "publishedAt": "2026-11-02T18:55:29Z",
+      "kind": "fix",
+      "title": "show settled match post-mortems, maps and verified fixture congestion",
+      "summary": "feat(winrate): show settled match post-mortems, maps and verified fixture congestion",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.80"
+    },
     {
       "id": "commit-fbfe071d3be7",
       "publishedAt": "2026-11-02T18:55:16Z",
