@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {
   BOT_BANKROLL_UNITS,BOT_MAX_STAKE_UNITS,
-  calculateBotMetrics,selectBotStrategies,settleVirtualPick,virtualStake,
+  calculateBotMetrics,selectBotStrategies,settleVirtualPick,virtualStake,quoteTimestampValid,
   type StrategyInput,type BotLedgerItem,
 } from "./bot-winrate";
 const now=Date.parse("2026-11-02T12:00:00Z");
@@ -41,6 +41,15 @@ describe("single CS2 Intelligence AI bot",()=>{
     const b=selectBotStrategies({...base,marketUnderdogTeamId:"team-a",
       vrs:{publishedOn:"2026-11-01",team1Position:1,team2Position:200}},now);
     expect(a.map(p=>p.teamId)).toEqual(b.map(p=>p.teamId));
+  });
+});
+describe("recorded source time",()=>{
+  it("accepts earlier snapshots only within fifteen minutes",()=>{
+    const time="2026-11-02T12:00:00Z";
+    expect(quoteTimestampValid("2026-11-02T11:58:00Z",time)).toBe(true);
+    expect(quoteTimestampValid("2026-11-02T12:01:00Z",time)).toBe(false);
+    expect(quoteTimestampValid("2026-11-02T11:30:00Z",time)).toBe(false);
+    expect(quoteTimestampValid("invalid",time)).toBe(false);
   });
 });
 describe("strict paper trading, never invented market odds",()=>{
