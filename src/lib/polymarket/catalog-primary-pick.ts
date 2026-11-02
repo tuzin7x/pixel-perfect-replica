@@ -8,15 +8,14 @@ export type CatalogPrimaryPick={
   exploratory:boolean;
 };
 
-/** Only show a pick when an actual bot selected a side.
- * A 51/49 index without a bot selection is NOT a prediction.
- */
+/** Select the editorial analyst view when available; weak-data choices are
+ * visibly speculative and NEVER masquerade as calibrated percentages. */
 export function getCatalogPrimaryPick(
   report:CatalogGameAnalysis|null|undefined,
 ):CatalogPrimaryPick|null{
-  if(!report||report.status!=="analyzed"||!report.assessment)return null;
+  if(!report||report.status==="started"||!report.assessment)return null;
   const {assessment}=report;
-  const chosen=["sniper","analyst","underdog"]
+  const chosen=["analyst","sniper","underdog"]
     .map(mode=>assessment.botViews.find(b=>b.mode===mode))
     .find(b=>b?.side==="team1"||b?.side==="team2");
   if(!chosen||!chosen.side)return null;
