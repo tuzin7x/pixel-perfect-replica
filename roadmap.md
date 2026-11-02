@@ -1,9 +1,36 @@
-# Roadmap — CS2 Intelligence
+# Roadmap e critérios de conclusão — CS2 Intelligence
 
-- [x] Etapa 1: interface, navegação, autenticação, banco e estrutura de integrações
-- [ ] Etapa 2: integração de agenda PandaScore implementada (importação manual de próximas partidas e partidas em andamento). Não ativada: depende de licença adequada ao uso relacionado a apostas e nova chave privada. Importação de histórico e atualização agendada continuam pendentes.
-- [ ] Etapa 3: comparações estatísticas reais
-- [ ] Etapa 4: modelo quantitativo de probabilidades
-- [ ] Etapa 5: análise por mapa/vetos e detector de azarões
-- [ ] Etapa 6: histórico de previsões e backtest
-- [ ] Etapa 7: análise ao vivo (só com fonte e modelo validados)
+Atualizado em 2026-11-02. Projeto privado de testes. "Implementado" significa código pronto,
+não uma autorização de redistribuição comercial nem resultados estatísticos já validados.
+
+## Funcionalidades concluídas em código
+
+- [x] **Etapa 1**: interface dark mode, login, RLS, PostgreSQL, painel, fichas de partidas
+- [x] **Etapa 2**: PandaScore para agenda e resultados, CitoAPI para dados ao vivo de usuários autenticados, liga/edição separada de grupo
+- [x] **Etapa 2**: sincronização 24/7 GitHub OIDC sem secrets compartilhados: jogos a cada 5 minutos, agenda a cada 15 minutos
+- [x] **Etapa 2**: histórico PandaScore incremental (1 página/dia), títulos antigos corrigidos por ID real
+- [x] **Etapa 3**: retrospecto, forma, partidas da equipe, H2H, elenco confirmado pelo scoreboard, fotos quando fornecidas
+- [x] **Etapa 3**: favoritos/avisos locais com consentimento; ranking VRS global publicado oficialmente pela Valve
+- [x] **Etapa 4**: Elo independente de odds com embargo de 24 horas; modelo logístico treinável em dados históricos, bloqueado se holdout ruim ou insuficiente
+- [x] **Etapa 5**: cálculo exato BO1/BO3/BO5 e análise de mapas/vetos confirmados; não inferir vetos não informados
+- [x] **Etapa 5**: detector de azarões independente de odds, exige mínimo de amostra
+- [x] **Etapa 6**: previsão pré-jogo imutável, resolução posterior pelo resultado, Brier, Log Loss e backtests cronológicos salvos
+- [x] **Etapa 7**: rounds, mapa, bomba, economia, jogadores, score e transmissão via CitoAPI quando a fonte disponibiliza
+
+## O que ainda depende de dados, licença ou execução real
+
+- [ ] **Etapa 3/5**: estatísticas por mapa/round e jogadores em quantidade suficiente para alimentar o comparativo e prever mapas; não há licença premium PandaScore/GRID confirmada aqui
+- [ ] **Etapa 4/6**: demonstrar amostra suficiente, confirmar ativação real do modelo treinado e conferir resultados de backtest fora da amostra no banco; ausência de amostra é mostrada como indisponível
+- [ ] **Etapa 7**: modelo *in-play* validado para alterar probabilidades durante os rounds, diferente de simplesmente exibir estatísticas ao vivo
+- [ ] **HLTV/Firecrawl**: automatizar scraping/importação apenas depois de documentar autorização de coleta e redistribuição; pesquisa Firecrawl manual permanece separada
+- [ ] **Distribuição comercial**: revisar contratos/licenças antes de liberar conteúdo restrito publicamente ou vincular a produto de apostas
+- [ ] **Alertas push reais com aplicativo fechado**: requer serviço de push/permissão e política de notificações, além dos avisos locais atuais
+
+## Regras de qualidade
+
+1. Nenhum dado fictício: ausência de informação retorna estado indisponível.
+2. Odds nunca entram nas entradas do modelo.
+3. Previsões futuras são salvas antes da partida e permanecem imutáveis.
+4. Nunca declarar uma partida finalizada apenas por idade; confirmação da fonte ou score vencedor.
+5. Estatísticas só aparecem com origem e intervalo de amostra verificáveis.
+6. CI GitHub: build, TypeScript e testes, antes de publicar.
