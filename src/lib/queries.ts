@@ -47,6 +47,8 @@ export const matchesQuery = queryOptions({
     const { data, error } = await supabase
       .from("matches")
       .select(MATCH_SELECT)
+      // Historical imports must NOT crowd live/upcoming fixtures out of the dashboard.
+      .in("status", ["upcoming", "live", "postponed"])
       .order("scheduled_at", { ascending: true })
       .limit(500);
     if (error) throw error;
@@ -131,6 +133,17 @@ export const activeRostersQuery = (teamIds: string[]) => queryOptions({
 
 
 /** Historical samples are loaded in bounded pages; never count unfinished matches as training data. */
+export const teamsQuery = queryOptions({
+  queryKey: ["teams_directory"],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const { data, error } = await supabase.from("teams")
+      .select("id,name,short_name,logo_url").order("name").limit(1000);
+    if (error) throw error;
+    return data;
+  },
+});
+
 export const eloReportQuery = queryOptions({
   queryKey: ["elo_report_v1"],
   staleTime: 120_000,
