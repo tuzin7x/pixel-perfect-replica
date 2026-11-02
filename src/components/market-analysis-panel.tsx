@@ -2,9 +2,10 @@ import type {QuoteResult} from "@/lib/polymarket/market-data";
 import type {TransparentAssessment} from "@/lib/engine/transparent-assessment";
 import {marketOpinion} from "@/lib/engine/market-opinion";
 
-export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2}:{
+export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2,score}:{
   matchId:string;status:"live"|"upcoming";quote:QuoteResult|undefined;
   assessment:TransparentAssessment|undefined;team1:string;team2:string;
+  score?:{team1:number|null;team2:number|null};
 }){
   const reading=marketOpinion(quote,matchId,status,assessment,Date.now());
   if(!reading)return <div className="rounded-lg border p-3 text-xs text-muted-foreground">
@@ -24,6 +25,11 @@ export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2
       </span>
     </div>
     <p className="text-xs font-semibold">{reading.headline}</p>
+    {status==="live"&&score&&Number.isInteger(score.team1)&&Number.isInteger(score.team2)&&
+      <p className="text-[11px] leading-5 text-muted-foreground">
+        Placar confirmado da série: {team1} {score.team1} a {score.team2} {team2}.
+        {" "}Isso descreve o andamento, mas não é uma probabilidade calculada pelo modelo.
+      </p>}
     <div className="grid grid-cols-2 gap-2 text-xs">
       <div className="rounded-md border bg-background/40 p-2">
         <p className="font-semibold">Mercado Polymarket {status==="live"?"ao vivo":""}</p>
