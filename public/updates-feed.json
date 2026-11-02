@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "version": "v0.12.0",
+  "generatedAt": "2026-11-02T15:29:20Z",
+  "source": "github-main",
+  "entries": [
+    {
+      "id": "pr-12",
+      "version": "v0.12.0",
+      "publishedAt": "2026-11-02T15:29:20Z",
+      "kind": "feature",
+      "title": "Os palpites ganharam memória de jogo",
+      "summary": "O bot agora cruza resultados históricos de 2026 com partidas recém-finalizadas para analisar os próximos confrontos.",
+      "details": [
+        "Forma e confrontos anteriores são buscados por equipe, sem depender dos últimos 350 jogos globais.",
+        "Novos resultados entram nas análises automaticamente após confirmação da fonte.",
+        "Resultados recentes têm mais peso; probabilidades só aparecem quando existe modelo validado."
+      ],
+      "featured": true
+    },
+    {
+      "id": "pr-11",
+      "version": "v0.11.0",
+      "publishedAt": "2026-11-02T15:15:09Z",
+      "kind": "feature",
+      "title": "O histórico completo de 2026 começou a ganhar vida",
+      "summary": "Criamos uma importação progressiva de partidas de todas as equipes cobertas pela PandaScore e uma página para consultar os resultados.",
+      "details": [
+        "Coleta paginada de janeiro a dezembro, com checkpoint para retomar o progresso.",
+        "Pesquisa por equipe e navegação por páginas no histórico de resultados.",
+        "A tela de administração mostra cobertura e avanço da coleta, sem prometer jogos fora da fonte."
+      ],
+      "featured": true
+    },
+    {
+      "id": "pr-10",
+      "version": "v0.10.0",
+      "publishedAt": "2026-11-02T15:05:00Z",
+      "kind": "improvement",
+      "title": "Mais dados para palpites melhores",
+      "summary": "Corrigimos as datas de partidas antigas e aceleramos a recuperação do histórico para o treinamento.",
+      "details": [
+        "Resultados finalizados usam o horário de início confirmado pela PandaScore quando necessário.",
+        "Histórico de jogos válidos agora é auditado antes de alimentar o modelo.",
+        "Snapshots antigos não substituem nomes e escudos atuais das equipes."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-9",
+      "version": "v0.9.0",
+      "publishedAt": "2026-11-02T14:55:25Z",
+      "kind": "integration",
+      "title": "Firecrawl conectado, status transparente",
+      "summary": "O painel agora reconhece os webhooks autenticados do monitor sem confundir conexão com importação de rankings.",
+      "details": [
+        "Registra a última entrega com assinatura verificada.",
+        "Mostra o estado real da integração no painel.",
+        "Mantém a distinção entre monitoramento HLTV e rankings via fontes independentes."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-8",
+      "version": "v0.8.0",
+      "publishedAt": "2026-11-02T14:50:31Z",
+      "kind": "fix",
+      "title": "Adeus, torneios duplicados!",
+      "summary": "O filtro de campeonatos ficou mais limpo e preciso, sem repetir o mesmo evento diversas vezes.",
+      "details": [
+        "Campeonatos são agrupados pelo nome normalizado, mesmo quando possuem IDs diferentes.",
+        "Selecionar um campeonato inclui todas as suas partidas.",
+        "A lista passou a ser organizada alfabeticamente."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-7",
+      "version": "v0.7.0",
+      "publishedAt": "2026-11-02T14:45:13Z",
+      "kind": "fix",
+      "title": "Placar certo, na hora certa",
+      "summary": "O falso 0:0 desapareceu das partidas não iniciadas, e os adiamentos ganharam tratamento completo.",
+      "details": [
+        "Antes do início o card mostra VS, não placar numérico.",
+        "Partidas adiadas exibem o novo horário confirmado ou avisam que ele ainda não está disponível.",
+        "O sincronizador revisita jogos adiados para atualizar a agenda automaticamente."
+      ],
+      "featured": true
+    },
+    {
+      "id": "pr-6",
+      "version": "v0.6.0",
+      "publishedAt": "2026-11-02T14:33:17Z",
+      "kind": "improvement",
+      "title": "Valve VRS com fonte oficial de reserva",
+      "summary": "Quando a CitoAPI não disponibiliza o VRS, o site tenta a última classificação datada publicada pela Valve.",
+      "details": [
+        "A interface identifica claramente se os dados vêm da CitoAPI ou da ValveSoftware.",
+        "Datas de publicação ficam visíveis para evitar rankings apresentados como instantâneos.",
+        "O ranking mundial permanece independente."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-5",
+      "version": "v0.5.0",
+      "publishedAt": "2026-11-02T14:28:40Z",
+      "kind": "fix",
+      "title": "Valve VRS: elencos diferentes, posições corretas",
+      "summary": "Resolvemos a falha que descartava equipes repetidas no ranking por causa de formações distintas.",
+      "details": [
+        "Aceita múltiplos elencos de uma organização no Valve VRS.",
+        "Continua rejeitando posições duplicadas ou inválidas.",
+        "Diferencia elencos secundários na apresentação."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-4",
+      "version": "v0.4.0",
+      "publishedAt": "2026-11-02T14:23:23Z",
+      "kind": "improvement",
+      "title": "O ranking não termina mais no top 100",
+      "summary": "Adicionamos paginação para mostrar mais equipes conforme a cobertura disponibilizada pela API.",
+      "details": [
+        "O sistema percorre páginas adicionais dos rankings Mundial e VRS.",
+        "Valida posições, pontuações e datas antes de publicar.",
+        "Evita exibir uma lista parcial como se estivesse completa."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-3",
+      "version": "v0.3.0",
+      "publishedAt": "2026-11-02T14:15:21Z",
+      "kind": "integration",
+      "title": "Rankings reais e integração Firecrawl revisada",
+      "summary": "A página de classificações passou a usar a CitoAPI e ganhou uma integração mais transparente com o monitor Firecrawl.",
+      "details": [
+        "Ranking Mundial e Valve VRS têm fontes e metodologias identificadas.",
+        "A conexão Firecrawl registra webhooks assinados e oferece diagnóstico.",
+        "O carregamento usa cache e proteção de cota da API."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-2",
+      "version": "v0.2.0",
+      "publishedAt": "2026-11-02T13:38:16Z",
+      "kind": "integration",
+      "title": "Nova estrutura de rankings e monitoramento",
+      "summary": "Substituímos o ranking antigo por uma estrutura capaz de receber snapshots validados com segurança.",
+      "details": [
+        "Adicionado endpoint de webhook com verificação de assinatura.",
+        "Criado painel administrativo para acompanhar integração e importações.",
+        "A coleta e republicação HLTV continuam condicionadas a autorização."
+      ],
+      "featured": false
+    },
+    {
+      "id": "pr-1",
+      "version": "v0.1.0",
+      "publishedAt": "2026-11-02T12:22:53Z",
+      "kind": "fix",
+      "title": "Histórico e previsões com base mais confiável",
+      "summary": "Melhoramos a ingestão de partidas terminadas, o acompanhamento das importações e a avaliação do modelo.",
+      "details": [
+        "Jogos cancelados deixam de ser interpretados como vitórias.",
+        "A paginação histórica passou a usar checkpoints persistentes.",
+        "Diagnósticos do modelo ganharam mais clareza."
+      ],
+      "featured": false
+    },
+    {
+      "id": "milestone-pregame",
+      "version": "v0.0.4",
+      "publishedAt": "2026-11-02T12:16:38Z",
+      "kind": "feature",
+      "title": "Pré-jogo mais inteligente, sem seguir odds",
+      "summary": "Adicionamos resumos dos dois lados, tendências recentes e um detector de azarões orientado por dados.",
+      "details": [
+        "Análise de forma em janelas de 30 e 90 dias, com riscos e pontos fortes.",
+        "Confrontos sem evidências suficientes não recebem porcentagens inventadas.",
+        "O detector compara sinais independentes para destacar possíveis surpresas."
+      ],
+      "featured": false
+    },
+    {
+      "id": "milestone-automation",
+      "version": "v0.0.3",
+      "publishedAt": "2026-11-02T05:30:30Z",
+      "kind": "integration",
+      "title": "Sincronizações automáticas com autenticação segura",
+      "summary": "Conectamos rotinas agendadas para manter calendário, resultados e fontes do site em atualização.",
+      "details": [
+        "GitHub Actions usa identidade OIDC em vez de senhas compartilhadas.",
+        "Campeonatos, fases e nomes são reconciliados com a fonte.",
+        "O painel administrativo ganhou indicadores de execução."
+      ],
+      "featured": false
+    },
+    {
+      "id": "milestone-elo",
+      "version": "v0.0.2",
+      "publishedAt": "2026-11-02T03:27:57Z",
+      "kind": "feature",
+      "title": "Nasce o motor de análise independente",
+      "summary": "Criamos o primeiro modelo histórico de séries com avaliações cronológicas e uma área para detectar azarões.",
+      "details": [
+        "Modelo Elo de séries sem depender das odds das casas.",
+        "Avaliações com Brier Score, Log Loss e verificações temporais.",
+        "Base inicial de histórico, favoritos e acompanhamento de partidas."
+      ],
+      "featured": false
+    },
+    {
+      "id": "milestone-foundation",
+      "version": "v0.0.1",
+      "publishedAt": "2026-11-02T00:31:38Z",
+      "kind": "feature",
+      "title": "A fundação do CS2 Intelligence",
+      "summary": "Primeira estrutura da plataforma de Counter-Strike: dados de partidas, navegação e a base do painel.",
+      "details": [
+        "Interface escura com foco em partidas, campeonatos e informações competitivas.",
+        "Estrutura de banco, autenticação e fontes de dados.",
+        "Este marco agrupa a fase inicial do projeto, anterior às notas de versão automatizadas."
+      ],
+      "featured": false
+    }
+  ]
+}
