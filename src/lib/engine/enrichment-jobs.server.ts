@@ -1,0 +1,172 @@
+import {trainEnrichedModel,ENRICHED_MODEL_VERSION,
+  type FaceitTeamEvidence,type AwpyTeamEvidence,
+  type EnrichedTrainingReport} from "./enriched-learning";
+import type {EloFixture} from "./elo";
+import {researchFaceitById} from "../providers/faceit.server";
+
+type Db=any;
+const validNumber=(x:unknown):number|null=>{
+  if(x===null||x===undefined||x==="")return null;
+  const n=Number(x);
+  return Number.isFinite(n)?n:null;
+};
+const missing=(e:any)=>["42P01","PGRST205"].includes(e?.code);
+function faceitMetric(metrics:Array<{name:string;value:string}>,key:RegExp){
+  const item=metrics.find(x=>key.test(x.name));
+  return item?validNumber(item.value.replace("%","").replace(",",".")):null;
+}
+export function parseFaceitTeamMetrics(stats:Array<{name:string;value:string}>):
+  {matchesPlayed:number|null;winRate:number|null}{
+  const played=faceitMetric(stats,/^matches$/i);
+  const rawRate=faceitMetric(stats,/^win rate\s*%?$/i);
+  return {
+    matchesPlayed:played!==null&&Number.isInteger(played)&&played>=0&&played<=100000?played:null,
+    winRate:rawRate!==null&&rawRate>=0&&rawRate<=100?
+      rawRate/100:null,
+  };
+}
+export type FaceitSync={ready:boolean;scanned:number;stored:number;
+  reason:string|null;failures:number};
+/** Bounded authenticated snapshot collection from previously verified links.
+ * NEVER links teams by nickname. It does not need odds or a public endpoint. */
+export async function refreshFaceitEvidence(db:Db,now=Date.now()):Promise<FaceitSync>{
+  if(!process.env.FACEIT_API_KEY)return {
+    ready:false,scanned:0,stored:0,failures:0,
+    reason:"FACEIT_API_KEY ainda não configurada no servidor.",
+  };
+  const {data:links,error:linkError}=await db.from("external_ids")
+    .select("entity_type,entity_id,external_id")
+    .eq("source_id","faceit").in("entity_type",["team","player"])
+    .order("created_at",{ascending:true}).limit(800);
+  if(linkError)throw new Error("Não foi possível consultar vínculos FACEIT.");
+  if(!links?.length)return {ready:false,scanned:0,stored:0,failures:0,
+    reason:"Nenhuma identidade FACEIT associada a uma equipe/jogador verificado."};
+  const names=[
+    {type:"team" as const,table:"faceit_team_snapshots",id:"team_id"},
+    {type:"player" as const,table:"faceit_player_snapshots",id:"player_id"},
+  ];
+  const last=new Map<string,number>();
+  for(const n of names){
+    const {data,error}=await db.from(n.table)
+      .select(n.id+",observed_at")
+      .order("observed_at",{ascending:false}).limit(1500);
+    if(error){
+      if(missing(error))return {ready:false,scanned:0,stored:0,failures:0,
+        reason:"Migração de snapshots FACEIT ainda não aplicada."};
+      throw new Error("Falha ao verificar horário do último snapshot FACEIT.");
+    }
+    for(const r of data??[]){
+      const k=n.type+":"+r[n.id];
+      if(!last.has(k))last.set(k,Date.parse(r.observed_at));
+    }
+  }
+  let scanned=0,stored=0,failures=0;
+  for(const link of links){
+    if(stored+failures>=8)break; // Bound API calls per scheduled run.
+    if(!["team","player"].includes(link.entity_type))continue;
+    const k=link.entity_type+":"+link.entity_id;
+    if(now-(last.get(k)??0)<6*3600_000)continue;
+    scanned++;
+    try{
+      const result=await researchFaceitById(link.entity_type,link.external_id);
+      if(!result){failures++;continue;}
+      const at=new Date().toISOString();
+      const fields=link.entity_type==="team"?
+        parseFaceitTeamMetrics(result.statistics):null;
+      const values=link.entity_type==="team"?{
+        team_id:link.entity_id,faceit_team_id:link.external_id,
+        observed_at:at,matches_played:fields!.matchesPlayed,
+        win_rate:fields!.winRate,source_url:result.sourceUrl,
+        metrics:{lifetime:result.statistics},
+      }:{
+        player_id:link.entity_id,faceit_player_id:link.external_id,
+        observed_at:at,elo:result.elo,skill_level:result.skillLevel,
+        source_url:result.sourceUrl,metrics:{lifetime:result.statistics},
+      };
+      const table=link.entity_type==="team"?
+        "faceit_team_snapshots":"faceit_player_snapshots";
+      const {error}=await db.from(table).insert(values);
+      if(error)throw new Error("Falha ao salvar snapshot FACEIT.");
+      last.set(k,Date.parse(at));stored++;
+    }catch{failures++;}
+  }
+  return {ready:stored>0||failures===0,scanned,stored,failures,
+    reason:failures?"Alguns snapshots FACEIT falharam; consulte a fonte e as credenciais.":null};
+}
+export type EnrichmentOutcome={
+  ready:boolean;reason:string;faceitRows:number;awpyRows:number;
+  report:EnrichedTrainingReport|null;
+};
+export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
+  Promise<EnrichmentOutcome>{
+  const {data:faceitRaw,error:fError}=await db.from("faceit_team_snapshots")
+    .select("team_id,observed_at,matches_played,win_rate")
+    .order("observed_at",{ascending:false}).limit(3000);
+  if(fError){
+    if(missing(fError))return {ready:false,reason:"Migração 0007 ainda pendente.",
+      faceitRows:0,awpyRows:0,report:null};
+    throw new Error("Falha ao ler estatísticas históricas FACEIT.");
+  }
+  const {data:awpyRaw,error:aError}=await db.from("awpy_team_attestations")
+    .select("team1_id,team2_id,team1_adr,team2_adr,team1_kast,team2_kast,attested_at,match:matches(scheduled_at)")
+    .order("attested_at",{ascending:false}).limit(3000);
+  if(aError){
+    if(missing(aError))return {ready:false,reason:"Migração 0007 ainda pendente.",
+      faceitRows:0,awpyRows:0,report:null};
+    throw new Error("Falha ao ler attestados Awpy.");
+  }
+  // A limit is not evidence of full historical coverage.
+  if((faceitRaw??[]).length===3000||(awpyRaw??[]).length===3000)
+    return {ready:false,reason:"Snapshots atingiram limite de leitura; paginação necessária antes de treinar.",
+      faceitRows:faceitRaw?.length??0,awpyRows:awpyRaw?.length??0,report:null};
+  const faceit:FaceitTeamEvidence[]=(faceitRaw??[]).flatMap((r:any)=>{
+    const played=validNumber(r.matches_played),rate=validNumber(r.win_rate);
+    return typeof r.team_id==="string"&&played!==null&&rate!==null?
+      [{teamId:r.team_id,observedAt:r.observed_at,
+        matchesPlayed:played,winRate:rate}]:[];
+  });
+  const awpy:AwpyTeamEvidence[]=(awpyRaw??[]).flatMap((r:any)=>{
+    const match=Array.isArray(r.match)?r.match[0]:r.match;
+    const sourceMatchAt=match?.scheduled_at;
+    const a=validNumber(r.team1_adr),b=validNumber(r.team2_adr);
+    if(!sourceMatchAt||a===null||b===null)return [];
+    return [
+      {teamId:r.team1_id,observedAt:r.attested_at,sourceMatchAt,
+        adr:a,kast:validNumber(r.team1_kast)},
+      {teamId:r.team2_id,observedAt:r.attested_at,sourceMatchAt,
+        adr:b,kast:validNumber(r.team2_kast)},
+    ];
+  });
+  const report=trainEnrichedModel({fixtures,faceit,awpy});
+  const today=new Date().toISOString().slice(0,10);
+  const {error:auditError}=await db.from("enriched_model_audits").upsert({
+    version:report.version,evaluated_on:today,
+    train_count:report.trainCount,holdout_count:report.holdoutCount,
+    faceit_samples:report.faceitSamples,awpy_samples:report.awpySamples,
+    model_brier:report.modelBrier,baseline_brier:report.eloBrier,
+    improvement_lower95:report.improvementLower95,
+    eligible:report.eligible,reason:report.reason,
+    params:{modelLogLoss:report.modelLogLoss,eloLogLoss:report.eloLogLoss,
+      modelAccuracy:report.modelAccuracy,eloAccuracy:report.eloAccuracy,
+      coefficients:report.eligible?report.coefficients:null,
+      trainedThrough:report.trainedThrough,
+      asOfRule:"snapshot_observed_before_T_minus_24h",
+      embargoHours:24,sourceMatchVerification:"admin_attested",
+      oddsUsed:false},
+  },{onConflict:"version,evaluated_on",ignoreDuplicates:true});
+  if(auditError)throw new Error("Falha ao registrar auditoria imutável do modelo.");
+  const {error:modelError}=await db.from("model_versions").upsert({
+    id:ENRICHED_MODEL_VERSION,name:"CS2 Intelligence AI V2: FACEIT + Awpy",
+    description:"Modelo supervisionado de evidências datadas e Elo; somente ativo após teste cronológico com melhora demonstrada.",
+    params:{trainingCount:report.trainCount,holdoutCount:report.holdoutCount,
+      modelBrier:report.modelBrier,baselineBrier:report.eloBrier,
+      improvementLower95:report.improvementLower95,
+      coefficients:report.coefficients,trainedThrough:report.trainedThrough,
+      faceitSamples:report.faceitSamples,awpySamples:report.awpySamples,
+      embargoHours:24,oddsUsed:false},
+    status:report.eligible?"active":"draft",
+  },{onConflict:"id"});
+  if(modelError)throw new Error("Falha ao registrar versão enriquecida.");
+  return {ready:true,reason:report.reason,
+    faceitRows:faceit.length,awpyRows:awpy.length,report};
+}
