@@ -65,3 +65,14 @@ export function visibleOnMatchBoard(
       now-scheduled>UPCOMING_START_GRACE_MS) return false;
   return status==="live" || status==="upcoming" || status==="postponed";
 }
+
+
+/** Only a confirmed started/finished series may show a numeric scoreboard. */
+export function matchSeriesScore(match:MatchStatusInput,now:number=Date.now()):string {
+  const status=displayMatchStatus(match,now);
+  if(status!=="live" && status!=="finished")return "VS";
+  const left=match.team1_score,right=match.team2_score;
+  if(typeof left!=="number" || !Number.isInteger(left) || left<0 ||
+     typeof right!=="number" || !Number.isInteger(right) || right<0) return "VS";
+  return left+" : "+right;
+}

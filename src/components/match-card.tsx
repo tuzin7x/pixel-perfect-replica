@@ -3,7 +3,7 @@ import { CirclePlay, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
-import { displayMatchStatus } from "@/lib/match-status";
+import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
@@ -19,8 +19,9 @@ export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string;
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match);
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
-  const hasScore = match.team1_score != null && match.team2_score != null;
-  const score = hasScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
+  const score = matchSeriesScore(match);
+  const postponed = effectiveStatus === "postponed";
+  const newSchedule = postponed && match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
   return (
     <Link
       to="/partidas/$matchId"
@@ -32,10 +33,17 @@ export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string;
         <div className="flex shrink-0 items-center gap-1.5">
           {effectiveStatus === "live" && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
           {effectiveStatus === "unconfirmed" && <Badge variant="warning">STATUS A CONFIRMAR</Badge>}
+          {postponed && <Badge variant="warning">ADIADA</Badge>}
           {awaitingLive && <Badge variant="warning">INÍCIO A CONFIRMAR</Badge>}
           {match.format && <Badge variant="muted">{match.format}</Badge>}
         </div>
       </div>
+      {postponed && (
+        <div role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-2 text-[11px] font-medium text-warning">
+          {newSchedule ? "ADIADA · Novo horário: " + newSchedule
+            : "ADIADA · Horário ainda não disponível"}
+        </div>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Logo url={match.team1?.logo_url} name={t1} />
@@ -60,7 +68,10 @@ export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string;
         </div>
       )}
       <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-        <span className="tabular">{formatDateTime(match.scheduled_at, tz)}</span>
+        <span className="tabular">
+          {postponed ? (newSchedule ? "Novo horário: " + newSchedule : "Horário ainda não disponível")
+            : formatDateTime(match.scheduled_at, tz)}
+        </span>
         <span className="flex items-center gap-1 text-primary">
           <CirclePlay className="size-3.5" /> Ver partida
         </span>

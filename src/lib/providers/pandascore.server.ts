@@ -279,18 +279,22 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   const existingIds=matchRows.filter(m=>matchIdByExternal.size>0).map(m=>m.id);
   for (const chunk of batches(existingIds)) {
     const {data,error}=await supabaseAdmin.from("matches")
-      .select("id,status,team1_score,team2_score").in("id",chunk);
+      .select("id,status,scheduled_at,team1_score,team2_score").in("id",chunk);
     if(error)throw new Error("Falha ao conferir resultados anteriores.");
     const stored=new Map((data??[]).map(m=>[m.id,m]));
     for(const row of matchRows){
       const prev=stored.get(row.id);
       if(!prev)continue;
-      if(["finished","cancelled"].includes(prev.status) &&
-          ["live","upcoming"].includes(row.status)) {
+      // Do not overwrite a finished/forfeit result or restore an old start
+      // time when PandaScore briefly serves a stale not_started response.
+      if ((["finished","cancelled"].includes(prev.status) &&
+            !["finished","cancelled"].includes(row.status)) ||
+          (prev.status==="postponed" && row.status==="upcoming")) {
         row.status=prev.status as typeof row.status;
-        row.team1_score=prev.team1_score;
-        row.team2_score=prev.team2_score;
+        row.team1_score=prev.status==="postponed"?null:prev.team1_score;
+        row.team2_score=prev.status==="postponed"?null:prev.team2_score;
         row.live_updated_at=null;
+        if(prev.status==="postponed")row.scheduled_at=prev.scheduled_at;
       }
     }
   }

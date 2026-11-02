@@ -55,6 +55,21 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     };
     const team1 = teams[0] || null, team2 = teams[1] || null;
     const state = str(m.status);
+    // PandaScore: postponed retains the OLD scheduled_at, so it is not a
+    // newly confirmed time. A new time is announced only with rescheduled=true.
+    const officialSchedule = toUtcIso(str(m.scheduled_at));
+    const originalSchedule = toUtcIso(str(m.original_scheduled_at));
+    const newTimeConfirmed = m.rescheduled === true && officialSchedule !== null &&
+      (originalSchedule === null || officialSchedule !== originalSchedule);
+    const delayed = state === "postponed" ||
+      (state === "not_started" && newTimeConfirmed);
+    const status: NormalizedMatch["status"] =
+      state === "running" ? "live" : state === "finished" ? "finished" :
+      state === "cancelled" || state === "canceled" ? "cancelled" :
+      delayed ? "postponed" : "upcoming";
+    // Pending matches may return a placeholder 0:0 in results. Never persist
+    // those as a score until PandaScore confirms the match is running/finished.
+    const hasStarted = status === "live" || status === "finished";
     return [{
       sourceId: "pandascore",
       sourceUrl: "https://api.pandascore.co/csgo/matches/" + encodeURIComponent(externalId),
@@ -64,12 +79,15 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
         ? { externalId: tournamentId, name: eventName, tier: null } : null,
       stage: eventStage,
       team1, team2,
-      scheduledAt: toUtcIso(str(m.begin_at) || str(m.scheduled_at) || str(m.original_scheduled_at)),
+      // Scheduled_at is the organizer's planned time; begin_at becomes the
+      // ACTUAL kickoff for running fixtures. Never use it as a postponement time.
+      scheduledAt: delayed
+        ? (newTimeConfirmed ? officialSchedule : null)
+        : (officialSchedule ?? (status === "upcoming" ? toUtcIso(str(m.begin_at)) : null)),
       format: normalizeFormat(m.number_of_games as string | number | null),
-      status: state === "running" ? "live" : state === "finished" ? "finished"
-        : state === "cancelled" || state === "canceled" ? "cancelled"
-        : state === "postponed" ? "postponed" : "upcoming",
-      team1Score: score(team1), team2Score: score(team2),
+      status,
+      team1Score: hasStarted ? score(team1) : null,
+      team2Score: hasStarted ? score(team2) : null,
       isLan: typeof m.is_lan === "boolean" ? m.is_lan : null,
     }];
   });

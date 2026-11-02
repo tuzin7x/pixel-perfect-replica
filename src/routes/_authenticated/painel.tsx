@@ -84,6 +84,7 @@ function Dashboard() {
     (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)));
   const live = filtered.filter((m) => displayMatchStatus(m,now) === "live");
   const todays = filtered.filter((m) => m.status === "upcoming" && m.scheduled_at && dayKey(m.scheduled_at, tz) === today);
+  const postponed = filtered.filter((m) => displayMatchStatus(m,now) === "postponed");
   const upcoming = filtered.filter(
     (m) => m.status === "upcoming" && m.scheduled_at && new Date(m.scheduled_at).getTime() > now && dayKey(m.scheduled_at, tz) !== today,
   );
@@ -187,6 +188,8 @@ function Dashboard() {
             tz={tz} insights={insightByMatchId} empty="Nenhuma partida favorita." />}
           <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
           <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} tz={tz} empty="Nenhuma partida registrada para hoje." />
+          {postponed.length>0 && <MatchSection title="Partidas adiadas" eyebrow="Agenda alterada"
+            items={postponed} insights={insightByMatchId} tz={tz} empty="Nenhuma partida adiada." />}
           <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} insights={insightByMatchId} tz={tz} empty="Nenhuma partida futura registrada." />
         </div>
 

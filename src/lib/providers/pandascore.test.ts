@@ -31,6 +31,63 @@ describe("PandaScore fixture adapter", () => {
     }], at);
     expect(m?.tournament?.name).toBe("IEM Beijing 2026");
   });
+  it("does not persist placeholder 0:0 for a not-started match",()=>{
+    const [match]=normalizePandascoreMatches([{
+      id:120,status:"not_started",scheduled_at:"2026-11-02T21:00:00Z",
+      opponents:[{opponent:{id:1,name:"Alpha"}},{opponent:{id:2,name:"Beta"}}],
+      results:[{team_id:1,score:0},{team_id:2,score:0}],
+    }],at);
+    expect(match?.status).toBe("upcoming");
+    expect(match?.team1Score).toBeNull();
+    expect(match?.team2Score).toBeNull();
+    expect(match?.scheduledAt).toBe("2026-11-02T21:00:00.000Z");
+  });
+  it("leaves a postponed match without a new playing time even when PandaScore retains the old time",()=>{
+    const [match]=normalizePandascoreMatches([{
+      id:121,status:"postponed",
+      scheduled_at:"2026-11-02T18:00:00Z",
+      original_scheduled_at:"2026-11-02T18:00:00Z",
+      rescheduled:false,
+      results:[{team_id:1,score:0},{team_id:2,score:0}],
+      opponents:[{opponent:{id:1,name:"Alpha"}},{opponent:{id:2,name:"Beta"}}],
+    }],at);
+    expect(match?.status).toBe("postponed");
+    expect(match?.scheduledAt).toBeNull();
+    expect(match?.team1Score).toBeNull();
+    expect(match?.team2Score).toBeNull();
+  });
+  it("uses the newly announced date and keeps an official reschedule visibly postponed",()=>{
+    const [match]=normalizePandascoreMatches([{
+      id:122,status:"not_started",rescheduled:true,
+      begin_at:"2026-11-02T18:00:00Z",
+      original_scheduled_at:"2026-11-02T18:00:00Z",
+      scheduled_at:"2026-11-04T22:30:00Z",
+    }],at);
+    expect(match?.status).toBe("postponed");
+    expect(match?.scheduledAt).toBe("2026-11-04T22:30:00.000Z");
+  });
+  it("does not treat a rescheduled flag with no changed date as an announced new time",()=>{
+    const [match]=normalizePandascoreMatches([{
+      id:123,status:"postponed",rescheduled:true,
+      original_scheduled_at:"2026-11-02T18:00:00Z",
+      scheduled_at:"2026-11-02T18:00:00Z",
+    }],at);
+    expect(match?.status).toBe("postponed");
+    expect(match?.scheduledAt).toBeNull();
+  });
+  it("shows real live 0:0 only after PandaScore confirms running, and clears it on postponement",()=>{
+    const base={
+      id:124,begin_at:"2026-11-02T18:00:00Z",
+      opponents:[{opponent:{id:1,name:"Alpha"}},{opponent:{id:2,name:"Beta"}}],
+      results:[{team_id:1,score:0},{team_id:2,score:0}],
+    };
+    const [live]=normalizePandascoreMatches([{...base,status:"running"}],at);
+    const [delayed]=normalizePandascoreMatches([{...base,status:"postponed"}],at);
+    expect(live?.team1Score).toBe(0);
+    expect(live?.team2Score).toBe(0);
+    expect(delayed?.team1Score).toBeNull();
+    expect(delayed?.team2Score).toBeNull();
+  });
   it("never invents missing opponents", () => {
     const [m] = normalizePandascoreMatches([{ id: 10, number_of_games: 5, opponents: [] }], at);
     expect(m?.team1).toBeNull();

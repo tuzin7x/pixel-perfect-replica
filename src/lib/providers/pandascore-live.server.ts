@@ -82,6 +82,58 @@ async function reconcileStoredLive(
   return resolved;
 }
 
+
+/**
+ * A postponed match may disappear from /upcoming, while its old scheduled_at
+ * is retained by PandaScore. Revisit stored fixture IDs until a new official
+ * time is published. Also check a few near-kickoff upcoming games for delays.
+ * Bounded to eight detail GETs per 5-minute cron run, spread over old rows.
+ */
+async function reconcileStoredPending(db:any,apiKey:string,at:string):Promise<NormalizedMatch[]>{
+  const now=Date.now();
+  const threshold=new Date(now-5*60_000).toISOString();
+  const [postponed,nearby]=await Promise.all([
+    db.from("matches").select("id")
+      .eq("source_id","pandascore").eq("status","postponed")
+      .lt("fetched_at",threshold)
+      .order("fetched_at",{ascending:true}).limit(4),
+    db.from("matches").select("id")
+      .eq("source_id","pandascore").eq("status","upcoming")
+      .gte("scheduled_at",new Date(now-6*60*60_000).toISOString())
+      .lte("scheduled_at",new Date(now+3*60*60_000).toISOString())
+      .lt("fetched_at",threshold)
+      .order("scheduled_at",{ascending:true}).limit(4),
+  ]);
+  if(postponed.error||nearby.error)throw new Error("Falha ao conferir partidas adiadas.");
+  const ids=[...new Set([...(postponed.data??[]),...(nearby.data??[])].map(
+    (row:{id:string})=>row.id))];
+  if(!ids.length)return [];
+  const {data:linked,error}=await db.from("external_ids")
+    .select("external_id,entity_id").eq("source_id","pandascore")
+    .eq("entity_type","match").in("entity_id",ids);
+  if(error)throw new Error("Falha ao localizar partidas reagendadas.");
+  const idMap=new Map<string,string>((linked??[]).map(
+    (row:{entity_id:string;external_id:string})=>[row.entity_id,row.external_id]));
+  const output:NormalizedMatch[]=[];
+  for(let i=0;i<ids.length;i+=4) {
+    await Promise.all(ids.slice(i,i+4).map(async(id:string)=>{
+      const externalId=idMap.get(id);
+      if(!externalId)return;
+      try {
+        const response=await fetch("https://api.pandascore.co/csgo/matches/"+
+          encodeURIComponent(externalId),{
+            headers:{Authorization:"Bearer "+apiKey,Accept:"application/json"},
+            cache:"no-store",signal:AbortSignal.timeout(12000),
+          });
+        if(!response.ok)return;
+        const [match]=normalizePandascoreMatches([await response.json()],at);
+        if(match && match.externalId===externalId)output.push(match);
+      }catch{ /* Keep prior confirmed DB status on transient provider failures. */ }
+    }));
+  }
+  return output;
+}
+
 /**
  * Verifica jogos em andamento e concluídos recentemente sem reinserir todo
  * o calendário, equipes e torneios. Atualiza SOMENTE partidas existentes.
@@ -100,16 +152,23 @@ export async function refreshPandascoreLiveMatches() {
     readStatus("running", apiKey, fetchedAt),
     readStatus("past", apiKey, fetchedAt),
   ]);
-  const confirmed=await reconcileStoredLive(
-    supabaseAdmin,
-    new Set(running.map(m=>m.externalId)),
-    new Set(past.map(m=>m.externalId)),
-    apiKey,fetchedAt,
-  );
+  const [confirmed,pending] = await Promise.all([
+    reconcileStoredLive(supabaseAdmin,
+      new Set(running.map(m=>m.externalId)),
+      new Set(past.map(m=>m.externalId)),apiKey,fetchedAt),
+    reconcileStoredPending(supabaseAdmin,apiKey,fetchedAt),
+  ]);
 
-  // Terminal states win over stale running snapshots.
+  // An explicit result or running match takes precedence over a delayed
+  // provider fixture. Individual ID checks refresh postponed schedules.
   const byExternalId = new Map<string, NormalizedMatch>();
-  for (const m of [...running, ...past, ...confirmed]) byExternalId.set(m.externalId, m);
+  for (const m of [...past, ...confirmed, ...pending, ...running]) {
+    const old=byExternalId.get(m.externalId);
+    if(old && ["finished","cancelled"].includes(old.status) &&
+        !["finished","cancelled"].includes(m.status))continue;
+    byExternalId.set(m.externalId,m);
+  }
+  const individuallyChecked=new Set([...confirmed,...pending].map(m=>m.externalId));
   const externalIds = [...byExternalId.keys()];
   const externalToLocal = new Map<string, string>();
   for (let offset = 0; offset < externalIds.length; offset += 100) {
@@ -124,12 +183,12 @@ export async function refreshPandascoreLiveMatches() {
 
   const ids = [...new Set(externalToLocal.values())];
   const current = new Map<string, {
-    id: string; status: string; team1_score: number | null;
-    team2_score: number | null;
+    id: string; status: string; scheduled_at: string | null;
+    team1_score: number | null; team2_score: number | null;
   }>();
   for (let offset = 0; offset < ids.length; offset += 100) {
     const { data, error } = await supabaseAdmin.from("matches")
-      .select("id,status,team1_score,team2_score")
+      .select("id,status,scheduled_at,team1_score,team2_score")
       .in("id", ids.slice(offset, offset + 100));
     if (error) throw new Error("Falha ao consultar status armazenados.");
     for (const row of data ?? []) current.set(row.id, row);
@@ -141,16 +200,20 @@ export async function refreshPandascoreLiveMatches() {
     if (!id) continue;
     const row = current.get(id);
     if (!row) continue;
-    // Never revive a completed game because of delayed provider snapshots.
+    // Never revive a completed game from a late provider snapshot.
     if (["finished","cancelled"].includes(row.status) &&
-        (match.status==="live" || match.status==="upcoming")) continue;
+        !["finished","cancelled"].includes(match.status)) continue;
+    // A postponed game cannot silently become upcoming at its OLD time.
+    // PandaScore's new schedule has rescheduled=true and normalizes to postponed.
+    if(row.status==="postponed" && match.status==="upcoming")continue;
     const stateChanged = row.status !== match.status;
-    const scoreChanged =
-      (match.team1Score != null && row.team1_score !== match.team1Score) ||
-      (match.team2Score != null && row.team2_score !== match.team2Score);
-    // A running game should have its freshness renewed on every confirmed
-    // poll, not just when the series score changes.
-    if (stateChanged || scoreChanged || match.status==="live") changes.push({ id, match });
+    const scheduleChanged = row.scheduled_at !== match.scheduledAt;
+    const scoreChanged = row.team1_score !== match.team1Score ||
+      row.team2_score !== match.team2Score;
+    // Refresh freshness on each individual detail check, even if its
+    // postponement still has no confirmed new time.
+    if (stateChanged || scheduleChanged || scoreChanged || match.status==="live" ||
+        individuallyChecked.has(externalId)) changes.push({ id, match });
   }
 
   let updated = 0;
@@ -159,17 +222,20 @@ export async function refreshPandascoreLiveMatches() {
     await Promise.all(chunk.map(async ({ id, match }) => {
       const values: {
         status: NormalizedMatch["status"]; fetched_at: string;
-        live_updated_at?: string | null;
-        team1_score?: number; team2_score?: number;
-      } = { status: match.status, fetched_at: fetchedAt };
-      values.live_updated_at = match.status === "live" ? fetchedAt : null;
-      if (match.team1Score != null) values.team1_score = match.team1Score;
-      if (match.team2Score != null) values.team2_score = match.team2Score;
+        live_updated_at: string | null;
+        scheduled_at: string | null;
+        team1_score: number | null; team2_score: number | null;
+      } = {
+        status: match.status,fetched_at: fetchedAt,
+        scheduled_at:match.scheduledAt,
+        live_updated_at:match.status==="live"?fetchedAt:null,
+        team1_score:match.team1Score,team2_score:match.team2Score,
+      };
       const { error } = await supabaseAdmin.from("matches").update(values).eq("id", id);
       if (error) throw new Error("Falha ao atualizar status de uma partida.");
       updated++;
     }));
   }
 
-  return { checked: byExternalId.size, running: running.length, individuallyChecked:confirmed.length, updated, fetchedAt };
+  return { checked: byExternalId.size, running: running.length, individuallyChecked:confirmed.length, scheduleRechecked:pending.length, updated, fetchedAt };
 }
