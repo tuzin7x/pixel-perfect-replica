@@ -14,19 +14,20 @@ import {Button} from "@/components/ui/button";
 import {cn} from "@/lib/utils";
 import {getBotWinrateDashboard,type BotPeriod,type BotStat,
   type BotHistoryRow} from "@/lib/bot-winrate.functions";
-import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
+import type {BotMode} from "@/lib/engine/bot-winrate";
 import {BotResearchHistory} from "@/components/bot-research-history";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
   head:()=>({
     meta:[{title:"Bot WinRate | CS2 Intelligence"},
-      {name:"description",content:"Desempenho auditável dos bots Sniper, Analista e Caçador de Zebras: palpites, ROI, unidades virtuais e histórico."}],
+      {name:"description",content:"Desempenho auditável do CS2 Intelligence AI: palpites, ROI, unidades virtuais e histórico."}],
   }),
   component:BotWinratePage,
 });
 
 const BOTS:Record<BotMode,{title:string;subtitle:string;symbol:typeof Target}> = {
-  sniper:{title:"Sniper",subtitle:"Apenas sinais fortes",symbol:Crosshair},
+  ai:{title:"CS2 Intelligence AI",subtitle:"Um modelo, histórico auditável",symbol:BrainCircuit},
+  sniper:{title:"Sniper (legado)",subtitle:"Histórico arquivado",symbol:Crosshair},
   analyst:{title:"Analista Equilibrado",subtitle:"Avaliação ampla",symbol:BrainCircuit},
   underdog:{title:"Caçador de Zebras",subtitle:"Contra a hierarquia do ranking",symbol:Zap},
 };
@@ -185,7 +186,7 @@ function PickHistoryCard({pick}:{pick:BotHistoryRow}){
 }
 
 function BotWinratePage(){
-  const [mode,setMode]=useState<BotMode>("sniper");
+  const mode:BotMode="ai";
   const [period,setPeriod]=useState<BotPeriod>("all");
   const [page,setPage]=useState(0);
   const fetchDashboard=useServerFn(getBotWinrateDashboard);
@@ -215,7 +216,7 @@ function BotWinratePage(){
       <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-primary/10 blur-3xl"/>
       <div className="relative">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Badge variant="signal"><Activity className="mr-1 size-3"/> BOT LEAGUE</Badge>
+          <Badge variant="signal"><Activity className="mr-1 size-3"/> CS2 INTELLIGENCE AI V2</Badge>
           <Badge variant="info">100% virtual</Badge>
           <Badge variant="muted">Auditável</Badge>
         </div>
@@ -223,9 +224,9 @@ function BotWinratePage(){
           Bot <span className="text-primary">WinRate</span>
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Três estratégias, três históricos independentes. Descubra quem realmente
-          acerta, quem encontra vantagem nas cotações e como cada modelo se comporta
-          ao longo do tempo. Sem inventar lucro, odds ou resultados.
+          Uma única inteligência de CS2, com palpites registrados antes dos jogos.
+          Acompanhe acertos, unidades virtuais, calibração e evidências reais.
+          O histórico antigo dos filtros foi preservado separadamente no banco.
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
           <ShieldCheck className="size-4 text-success"/>
@@ -241,7 +242,7 @@ function BotWinratePage(){
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <p className="label-caps text-primary">Classificação virtual</p>
-        <h2 className="text-lg font-bold">Escolha o seu analista</h2>
+        <h2 className="text-lg font-bold">Desempenho do bot único</h2>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {PERIODS.map(([id,label])=><Button size="sm" key={id}
@@ -251,19 +252,22 @@ function BotWinratePage(){
         </Button>)}
       </div>
     </div>
-    <div className="mb-7 grid gap-3 sm:grid-cols-3">
-      {BOT_MODES.map(id=><BotChoice key={id} id={id} selected={mode===id}
-        stat={stats?.[id]??{
-          mode:id,total:0,pending:0,wins:0,losses:0,voids:0,
-          winrate:null,units:0,staked:0,roi:null,bankroll:100,drawdown:0,
-          averageOdds:null,averageStake:null,
-        }}
-        onChoose={()=>{setMode(id);setPage(0);}}/>)}
+    <div className="mb-7 rounded-xl border border-primary/30 bg-primary/5 p-4">
+      <div className="flex items-center gap-3">
+        <BrainCircuit className="size-7 text-primary"/>
+        <div>
+          <p className="font-semibold">CS2 Intelligence AI</p>
+          <p className="text-xs text-muted-foreground">
+            O bot publica somente previsões pré-jogo fundamentadas.
+            Os três filtros antigos não recebem novas seleções.
+          </p>
+        </div>
+        <Badge variant="success" className="ml-auto">Único bot</Badge>
+      </div>
     </div>
-
     <BotResearchHistory key={mode+":"+period} mode={mode} period={period}/>
         {!result&&query.isPending&&<Card className="mb-5 p-6 text-sm text-muted-foreground">
-      Consultando registros reais dos três bots…
+      Consultando registros auditáveis do CS2 Intelligence AI…
     </Card>}
     {query.isError&&<Card className="mb-5 border-destructive/25 p-5 text-sm text-destructive">
       Não foi possível consultar o Bot WinRate agora. O histórico não será substituído por números fictícios.
@@ -273,8 +277,7 @@ function BotWinratePage(){
         <Clock3 className="size-4 text-warning"/> Ativação do histórico pendente
       </div>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
-        {result.reason} O código dos três bots e suas regras de auditoria já foram
-        preparado, mas a tabela de resultados ainda precisa ser criada no banco
+        {result.reason} O código do bot único está preparado, mas a tabela de resultados precisa estar disponível no banco
         conectado para registrar e conferir palpites reais.
       </p>
     </Card>}
@@ -348,7 +351,7 @@ function BotWinratePage(){
           <h3 className="font-semibold">Regras da liga</h3>
           <div className="space-y-3 text-xs leading-5 text-muted-foreground">
             <p><CheckCircle2 className="mr-1 inline size-3.5 text-success"/>
-              Cada bot registra uma escolha própria antes do início.</p>
+              O bot registra somente uma previsão independente antes do início.</p>
             <p><CheckCircle2 className="mr-1 inline size-3.5 text-success"/>
               As escolhas e a versão do modelo ficam congeladas.</p>
             <p><CheckCircle2 className="mr-1 inline size-3.5 text-success"/>
@@ -379,7 +382,7 @@ function BotWinratePage(){
         </div>
         {history.length===0?<Card className="p-8 text-center">
           <CalendarDays className="mx-auto mb-3 size-6 text-muted-foreground"/>
-          <p className="font-semibold">Nenhum palpite registrado neste filtro</p>
+          <p className="font-semibold">Nenhum palpite do CS2 Intelligence AI ainda</p>
           <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-muted-foreground">
             O bot só registra seleções futuras que atendem aos seus critérios,
             sem reconstruir apostas depois de conhecer o resultado.
@@ -408,8 +411,9 @@ function BotWinratePage(){
       Winrate = acertos / (acertos + erros); ROI = unidades líquidas /
       unidades de stakes liquidadas, quando existem. Palpites sem odd podem
       entrar na taxa de acerto, mas não no retorno financeiro. Comparações
-      entre bots devem considerar amostra, cobertura e risco.
-      Nenhuma estratégia garante lucro real.
+      do novo modelo só ficam comparáveis após amostra suficiente.
+      Os filtros antigos permanecem arquivados, sem misturar métricas.
+      Nenhum modelo garante lucro real.
     </footer>
   </AppShell>;
 }
