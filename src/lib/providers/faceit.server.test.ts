@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {researchFaceit} from "./faceit.server";
+import {researchFaceit,probeFaceitConnection} from "./faceit.server";
 describe("FACEIT server research security",()=>{
   const old=process.env.FACEIT_API_KEY;
   beforeEach(()=>{process.env.FACEIT_API_KEY="unit-test-key";vi.restoreAllMocks();});
@@ -35,4 +35,19 @@ describe("FACEIT server research security",()=>{
     expect(await researchFaceit("team","Furia")).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  it("proves the configured key with a real authenticated game endpoint",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async(url:string,options:RequestInit)=>{
+      expect(url).toBe("https://open.faceit.com/data/v4/games/cs2");
+      expect((options.headers as Record<string,string>).Authorization)
+        .toBe("Bearer unit-test-key");
+      return new Response(JSON.stringify({game_id:"cs2",name:"Counter-Strike 2"}),{status:200});
+    }));
+    expect((await probeFaceitConnection()).authenticated).toBe(true);
+  });
+  it("does not claim authentication when FACEIT rejects the key",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>
+      new Response("Unauthorized",{status:401})));
+    await expect(probeFaceitConnection()).rejects.toThrow(/recusou/);
+  });
+
 });

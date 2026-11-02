@@ -23,6 +23,15 @@ export const Route=createFileRoute("/api/cron/model-agents")({
     }).select("id").single();
     if(startError||!job)return Response.json({error:"Falha no registro do ciclo."},{status:500});
     try{
+      // Verify the FACEIT API key with an actual authenticated GET, rather
+      // than assuming an environment variable means the provider accepted it.
+      const {probeFaceitConnection}=await import("@/lib/providers/faceit.server");
+      const faceitAuth=await probeFaceitConnection();
+      // The canonical PandaScore players table was previously empty.
+      // Import source-linked player identities before attempting any mapping.
+      // These are unconfirmed roster observations, NOT trusted FACEIT links.
+      const {seedPandascoreRosterIdentities}=await import("@/lib/engine/pandascore-rosters.server");
+      const roster=await seedPandascoreRosterIdentities(db);
       const {refreshFaceitEvidence}=await import("@/lib/engine/enrichment-jobs.server");
       const source=await refreshFaceitEvidence(db);
       const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
@@ -37,6 +46,9 @@ export const Route=createFileRoute("/api/cron/model-agents")({
         details:{
           collector:"FACEIT server data v4",trainer:"chronological_24h_embargo",
           training:"Elo + source snapshots",release:"strict challenger gate",
+          faceitAuth:{authenticated:faceitAuth.authenticated,game:faceitAuth.game,
+            checkedAt:faceitAuth.checkedAt},
+          roster,
           faceit:source,
           enrichedModelEligible:model.enrichedModelEligible,
           enrichedModelReason:model.enrichedModelReason,
@@ -53,7 +65,9 @@ export const Route=createFileRoute("/api/cron/model-agents")({
         },
       }).eq("id",job.id);
       if(logError)throw new Error("Falha no registro da auditoria de agentes.");
-      return Response.json({status,faceit:source,
+      return Response.json({status,
+        faceitAuth:{authenticated:faceitAuth.authenticated},
+        roster,faceit:source,
         model:{eligible:model.enrichedModelEligible,
           reason:model.enrichedModelReason,train:model.enrichedTrainSize,
           holdout:model.enrichedHoldoutSize,
