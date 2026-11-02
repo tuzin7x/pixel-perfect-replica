@@ -53,6 +53,8 @@ describe("live Polymarket WebSocket frames",()=>{
         {asset_id:A,side:"BUY",price:"0.52",size:"0"},
         {asset_id:A,side:"BUY",price:"0.50",size:"500"},
         {asset_id:B,side:"SELL",price:"0.43",size:"1600"},
+        {asset_id:B,side:"BUY",price:"0.44",size:"0"},
+        {asset_id:B,side:"BUY",price:"0.42",size:"1500"},
       ],
     },allowed,NOW+500);
     expect(assets.sort()).toEqual([A,B].sort());
