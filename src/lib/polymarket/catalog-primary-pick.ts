@@ -20,7 +20,7 @@ export function getCatalogPrimaryPick(
   if(!chosen||!chosen.side)return null;
   const percent=assessment.kind==="neutral"?null:
     100*(chosen.side==="team1"?assessment.probability1:assessment.probability2);
-  return {team:chosen.side,mode:chosen.mode,label:chosen.label,
+  return {team:chosen.side,mode:"ai",label:chosen.label,
     percent:percent!==null&&Number.isFinite(percent)?Math.round(percent*10)/10:null,
     exploratory:assessment.kind!=="recorded_model"};
 }
