@@ -45,7 +45,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     const serieName = str(serie?.full_name) || str(serie?.name);
     const tournamentStage = str(tournament?.name);
     const stageLooksLikeStage = (name: string) =>
-      /^(?:groups?(?:\\s+stage)?(?:\\s+[a-z0-9-]+)?|play[-\\s]?offs?|regular\\s+season|(?:quarter|semi)[-\\s]?finals?|finals?|swiss(?:\\s+stage)?|qualifiers?|(?:last|round)\\s+\\d+|stage\\s+\\d+)$/i.test(name);
+      /^(?:groups?(?:\s+stage)?(?:\s+[a-z0-9-]+)?|play[-\s]?offs?|regular\s+season|(?:quarter|semi)[-\s]?finals?|finals?|swiss(?:\s+stage)?|qualifiers?|(?:last|round)\s+\d+|stage\s+\d+)$/i.test(name);
     // Some series already include the full league name in full_name.
     const eventName = serieName && leagueName
       ? serieName.toLocaleLowerCase().includes(leagueName.toLocaleLowerCase())
