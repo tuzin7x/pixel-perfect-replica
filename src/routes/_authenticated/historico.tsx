@@ -56,7 +56,7 @@ function History() {
         <Card className="p-5">
           <p className="mb-4 text-xs leading-5 text-muted-foreground">
             Cada resultado é previsto antes de atualizar o Elo com ele. Somente partidas encerradas, sem odds e sem utilizar resultados futuros.
-            Comparação ainda exploratória: não representa modelo de Machine Learning treinado.
+            Esta avaliação corresponde ao Elo de referência. Modelos aprendidos, quando aprovados na validação cronológica, aparecem separadamente nos backtests registrados.
           </p>
           <div className="grid gap-3 sm:grid-cols-4">
             <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.count}</p><p className="text-xs text-muted-foreground">Partidas avaliadas</p></div>
