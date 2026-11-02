@@ -151,11 +151,12 @@ export const eloReportQuery = queryOptions({
   refetchIntervalInBackground: false,
   queryFn: async () => {
     const all: EloFixture[] = [];
-    // Sort chronologically. Cap to 5000 rows and report this cap in documentation.
+    // Load the newest 5000 fixtures after 2026 historical backfill.
+    // Elo itself sorts resolved matches chronologically for walk-forward tests.
     for (let start = 0; start < 5000; start += 1000) {
       const { data, error } = await supabase.from("matches")
         .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status")
-        .order("scheduled_at", { ascending: true, nullsFirst: false })
+        .order("scheduled_at", { ascending: false, nullsFirst: false })
         .range(start, start + 999);
       if (error) throw error;
       for (const m of data ?? []) all.push({
