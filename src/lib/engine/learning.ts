@@ -1,5 +1,5 @@
 import { ELO_INITIAL, ELO_K, ELO_RESULT_EMBARGO_MS, eloProbability, isResolvedMatch, type EloFixture } from "./elo";
-import { brierScore, logLoss, type Resolved } from "./metrics";
+import { accuracy, brierScore, logLoss, type Resolved } from "./metrics";
 
 export const LEARNED_VERSION = "logit-elo-form-v1";
 const MIN_TRAIN = 150;
@@ -16,6 +16,8 @@ export type LearnedModel = {
   holdoutCount:number;
   testBrier:number;
   testLogLoss:number;
+  testAccuracy:number|null;
+  eloAccuracy:number|null;
   eloBrier:number;
   eloLogLoss:number;
   coefficients:Features;
@@ -115,13 +117,16 @@ export function trainLearningModel(fixtures:EloFixture[],now=Date.now()):Learned
   const baseline:Resolved[]=holdout.map(s=>({p:s.eloProbability,outcome:s.outcome}));
   const testBrier=brierScore(tested),testLogLoss=logLoss(tested);
   const eloBrier=brierScore(baseline),eloLogLoss=logLoss(baseline);
+  const rawTestAccuracy=accuracy(tested),rawEloAccuracy=accuracy(baseline);
+  const testAccuracy=Number.isFinite(rawTestAccuracy)?rawTestAccuracy:null;
+  const eloAccuracy=Number.isFinite(rawEloAccuracy)?rawEloAccuracy:null;
   const eligible=testBrier<=eloBrier+0.005 && testLogLoss<=eloLogLoss+0.01;
   const weights=fit(samples);
   const recent=games[games.length-1]!.scheduledAt!;
   return {
     version:LEARNED_VERSION,trainedAt:new Date(now).toISOString(),
     trainedThrough:recent,trainingCount:split,holdoutCount:holdout.length,
-    testBrier,testLogLoss,eloBrier,eloLogLoss,
+    testBrier,testLogLoss,testAccuracy,eloAccuracy,eloBrier,eloLogLoss,
     coefficients:weights,eligible,
     predict:(aId,bId)=>{
       const a=teams.get(aId)??fresh(),b=teams.get(bId)??fresh();
