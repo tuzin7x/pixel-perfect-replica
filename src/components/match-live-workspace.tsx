@@ -315,7 +315,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const requestPregame=useServerFn(getPregameInsights);
   const confirmedPregame=useQuery({
     queryKey:["match_pregame_2026",match.id],
-    queryFn:()=>requestPregame({data:{matchIds:[match.id]}}),
+    queryFn:()=>requestPregame({data:{matchIds:[match.id],includeNews:true}}),
     enabled:canPreviewElo,
     staleTime:60_000,
     refetchInterval:3*60_000,
