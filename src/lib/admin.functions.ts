@@ -106,3 +106,45 @@ export const runManualSync = createServerFn({ method: "POST" })
       .eq("id", data.sourceId);
     return { status, message };
   });
+
+/**
+ * Importação retrospectiva separada: até 600 jogos encerrados da PandaScore.
+ * Disparo consciente pelo admin para respeitar cota de chamadas da API.
+ */
+export const importHistoricalMatches = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const since = new Date(Date.now() - 20 * 60_000).toISOString();
+    const { data: active, error: runningError } = await supabaseAdmin.from("data_sync_logs")
+      .select("id").eq("source_id", "pandascore")
+      .eq("status", "running").gte("started_at", since).limit(1);
+    if (runningError) throw new Error("Falha ao verificar histórico de sincronizações.");
+    if (active?.length) throw new Error("Outra importação PandaScore está em andamento.");
+    const { data: job, error: jobError } = await supabaseAdmin.from("data_sync_logs").insert({
+      source_id: "pandascore",
+      job_type: "historical",
+      status: "running",
+      started_at: new Date().toISOString(),
+      triggered_by: context.userId,
+    }).select("id").single();
+    if (jobError || !job) throw new Error("Falha ao registrar importação histórica.");
+    try {
+      const { syncPandascoreSchedule } = await import("@/lib/providers/pandascore.server");
+      const result = await syncPandascoreSchedule("history");
+      const { error } = await supabaseAdmin.from("data_sync_logs").update({
+        status: "success", finished_at: new Date().toISOString(),
+        items_fetched: result.fetched, items_upserted: result.imported,
+        error_message: "Histórico importado para cálculos Elo; ainda não é modelo validado.",
+      }).eq("id", job.id);
+      if (error) throw new Error("Falha ao registrar fim da importação.");
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 260) : "Erro desconhecido";
+      await supabaseAdmin.from("data_sync_logs").update({
+        status: "error", finished_at: new Date().toISOString(), error_message: message,
+      }).eq("id", job.id);
+      throw new Error(message);
+    }
+  });
