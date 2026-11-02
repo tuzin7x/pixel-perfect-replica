@@ -56,10 +56,10 @@ function MatchPage() {
           Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
         </p>
       )}
-      {me?.isAdmin && citoEligible && (
+      {me?.id && citoEligible && (
         <section className="mb-5 space-y-2">
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">
-            ● CitoAPI ao vivo · sincronização automática privada
+            ● CitoAPI ao vivo · para usuários conectados
           </p>
           <CitoTestPanel compact suggestedTeams={[match.team1?.name ?? "Equipe 1", match.team2?.name ?? "Equipe 2"]}/>
         </section>
