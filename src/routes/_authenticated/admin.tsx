@@ -208,19 +208,27 @@ function Admin() {
         <SectionTitle eyebrow="Automação" title="Sincronização 24/7" />
         <Card className="space-y-3 p-5">
           <div className="flex flex-wrap items-center gap-3">
-            <Badge variant={cron.data?.serverSecretReady ? "success" : "warning"}>
-              {cron.data?.serverSecretReady ? "Chave do servidor configurada" : "CS2_CRON_SECRET pendente"}
-            </Badge>
+            <Badge variant="success">GitHub OIDC · sem senha compartilhada</Badge>
             <Badge variant="muted">Agenda: 15 min · Status ao vivo: 5 min</Badge>
+            <Badge variant={cron.data?.lastRun?.status==="success"?"success":"warning"}>
+              {cron.data?.lastRun?.status==="success"
+                ? "Última execução concluída"
+                : cron.data?.lastRun?.status==="error"?"Última execução falhou"
+                : "Aguardando execução confirmada"}
+            </Badge>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">
-            A rotina do GitHub Actions só ativa após definir no Lovable o segredo CS2_CRON_SECRET,
-            repetir o mesmo valor em GitHub Actions Secrets e configurar a variável CS2_SYNC_BASE_URL
-            com o endereço publicado do site.
+            O GitHub Actions usa um token temporário assinado e o servidor confirma a origem.
+            Não é necessário criar CS2_CRON_SECRET nem configurar variáveis no GitHub.
+            As rotinas só registram sucesso após uma execução real no site publicado.
           </p>
-          <a href="https://github.com/tuzin7x/pixel-perfect-replica/blob/main/docs/cs2-automatic-sync.md"
+          {cron.data?.lastRun&&<p className="text-xs text-muted-foreground">
+            Último job: {cron.data.lastRun.job_type} · {cron.data.lastRun.status}
+            {cron.data.lastRun.started_at?" · "+new Date(cron.data.lastRun.started_at).toLocaleString("pt-BR"):""}
+          </p>}
+          <a href="https://github.com/tuzin7x/pixel-perfect-replica/actions/workflows/cs2-sync.yml"
             target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-primary hover:underline">
-            Como ativar a automação
+            Consultar execuções no GitHub
           </a>
         </Card>
       </section>
