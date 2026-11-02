@@ -119,6 +119,20 @@ export const getPregameInsights=createServerFn({method:"POST"})
       insight.title=insight.pickTeamName?"Tendência: "+insight.pickTeamName:
         "50/50 · sem vantagem comprovada";
       insight.reason=estimate.summary;
+      // Remove a ranking-only claim from the case for choosing a winner.
+      // Results and verified head-to-head, not prestige, are the rationale.
+      insight.strengths=side?[
+        (match.team1?.name??"Equipe A")+": "+insight.form1.wins+" vitórias em "+insight.form1.played+" partidas recentes registradas.",
+        (match.team2?.name??"Equipe B")+": "+insight.form2.wins+" vitórias em "+insight.form2.played+" partidas recentes registradas.",
+        ...(insight.h2h.total>=2?["H2H registrado: "+insight.h2h.team1Wins+" a "+insight.h2h.team2Wins+
+          " em "+insight.h2h.total+" séries."]:[]),
+      ]:[];
+      insight.risks=[
+        "Jogos recentes não revelam automaticamente a qualidade do elenco atual ou o mapa selecionado.",
+        "Substituições, vetos, desempenho dos jogadores e alterações de preparação exigem fontes confirmadas.",
+        ...(estimate.kind!=="recorded_model"?[
+          "Índice exploratório não calibrado; não é estatística de acerto comprovado."]:[]),
+      ];
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
         estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"50/50 · dados insuficientes";
       if(estimate.kind!=="recorded_model"){
