@@ -42,6 +42,15 @@ describe("2026 full CS2 archive",()=>{
     expect(next2026ArchivePage({details:{historyPage:1,historyExhausted:false}})).toBe(2);
     expect(next2026ArchivePage({details:{historyPage:321,historyExhausted:false}})).toBe(322);
     expect(next2026ArchivePage({details:{historyPage:322,historyExhausted:true}})).toBeNull();
+    // A full first page mixing 2026 and earlier years must not silently
+    // terminate a historical import without checking page two.
+    expect(next2026ArchivePage({details:{
+      historyPage:1,historyExhausted:true,historySourceRows:100,
+    }})).toBe(2);
+    expect(next2026ArchivePage({details:{
+      historyPage:1,historyExhausted:true,historySourceRows:100,
+      historyBoundaryConfirmed:true,
+    }})).toBeNull();
     expect(next2026ArchivePage({details:{historyPage:"4"}})).toBe(1);
     expect(HISTORY_2026_PAGES_PER_BATCH).toBe(2);
     expect(HISTORY_2026_PAGE_SIZE).toBe(100);
