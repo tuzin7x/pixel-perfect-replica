@@ -26,6 +26,7 @@ export type MarketSide={
 };
 export type QuoteResult={
   matchId:string;eventId:string;marketId:string;marketUrl:string;
+  team1Label:string;team2Label:string;
   marketTitle:string;gameStartTime:string;capturedAt:string;
   source:"Polymarket CLOB";
   status:"open"|"suspended";
@@ -164,6 +165,7 @@ export function buildQuoteResult(match:MarketMatch,
   return {
     matchId:match.fixtureId,eventId:match.eventId,marketId:match.marketId,
     marketUrl:"https://polymarket.com/event/"+match.slug,
+    team1Label:match.outcome1,team2Label:match.outcome2,
     marketTitle:match.title,gameStartTime:match.gameStartTime,
     capturedAt,source:"Polymarket CLOB",
     status:a&&b?"open":"suspended",
