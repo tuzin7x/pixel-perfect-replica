@@ -67,6 +67,7 @@ function Admin() {
       else toast.error(r.message);
       qc.invalidateQueries({ queryKey: ["data_sync_logs"] });
       qc.invalidateQueries({ queryKey: ["data_sources"] });
+      qc.invalidateQueries({ queryKey: ["matches"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
