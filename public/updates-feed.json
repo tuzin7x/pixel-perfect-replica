@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.27",
-  "generatedAt": "2026-11-02T18:06:06.986Z",
+  "version": "v0.16.30",
+  "generatedAt": "2026-11-02T18:06:41.834Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-6159d62dabdf",
+      "publishedAt": "2026-11-02T18:06:25Z",
+      "kind": "feature",
+      "title": "save real model holdout results in sync audit logs",
+      "summary": "feat(training): save real model holdout results in sync audit logs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.30"
+    },
+    {
+      "id": "commit-02be305e97a7",
+      "publishedAt": "2026-11-02T18:06:22Z",
+      "kind": "feature",
+      "title": "save real model holdout results in sync audit logs",
+      "summary": "feat(training): save real model holdout results in sync audit logs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.29"
+    },
+    {
+      "id": "commit-7541223505b7",
+      "publishedAt": "2026-11-02T18:06:11Z",
+      "kind": "feature",
+      "title": "report real chronological holdout quality on every training run",
+      "summary": "feat(training): report real chronological holdout quality on every training run",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.28"
+    },
     {
       "id": "commit-f8fb3f39a496",
       "publishedAt": "2026-11-02T18:05:56Z",
