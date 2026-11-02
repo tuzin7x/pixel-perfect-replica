@@ -1,9 +1,141 @@
 {
   "schemaVersion": 1,
-  "version": "v0.21.0",
-  "generatedAt": "2026-11-02T22:29:35.963Z",
+  "version": "v0.22.0",
+  "generatedAt": "2026-11-02T22:41:05.612Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-22",
+      "publishedAt": "2026-11-02T22:40:54Z",
+      "kind": "fix",
+      "title": "fix(ai): protect winrate from fixture changes and exclude exploratory opinions",
+      "summary": "Audit reliability hardening for CS2 Intelligence AI V2. Validate the original immutable team IDs, team order, kickoff and creation time before settling recorded probabilities or writing bot picks; reject malformed scores/time",
+      "details": [],
+      "featured": false,
+      "source": "merged-pr",
+      "version": "v0.22.0"
+    },
+    {
+      "id": "commit-20ba7dc4a3a7",
+      "publishedAt": "2026-11-02T22:38:43Z",
+      "kind": "fix",
+      "title": "label successful data sync with failed model as partial, not full success",
+      "summary": "fix(cron): label successful data sync with failed model as partial, not full success",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.11"
+    },
+    {
+      "id": "commit-ddf71addbf70",
+      "publishedAt": "2026-11-02T22:38:33Z",
+      "kind": "feature",
+      "title": "show real agent run status and failures to explain missing training",
+      "summary": "feat(admin): show real agent run status and failures to explain missing training",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.10"
+    },
+    {
+      "id": "commit-ab6d5004aab4",
+      "publishedAt": "2026-11-02T22:38:16Z",
+      "kind": "fix",
+      "title": "surface source/agent query errors instead of misleading empty counts",
+      "summary": "fix(admin): surface source/agent query errors instead of misleading empty counts",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.9"
+    },
+    {
+      "id": "commit-e71d97866336",
+      "publishedAt": "2026-11-02T22:37:52Z",
+      "kind": "feature",
+      "title": "ensure editorial form opinions cannot inflate model winrate",
+      "summary": "test(ai): ensure editorial form opinions cannot inflate model winrate",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.8"
+    },
+    {
+      "id": "commit-359dbbf25d7a",
+      "publishedAt": "2026-11-02T22:37:37Z",
+      "kind": "fix",
+      "title": "exclude unsupported form-only opinions from AI winrate research ledger",
+      "summary": "fix(ai): exclude unsupported form-only opinions from AI winrate research ledger",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.7"
+    },
+    {
+      "id": "commit-a96076b13140",
+      "publishedAt": "2026-11-02T22:36:55Z",
+      "kind": "feature",
+      "title": "adversarial score and timestamp integrity",
+      "summary": "test(elo): adversarial score and timestamp integrity",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.6"
+    },
+    {
+      "id": "commit-8b0b5cfb29b8",
+      "publishedAt": "2026-11-02T22:36:40Z",
+      "kind": "fix",
+      "title": "exclude corrupt scores and invalid timestamps from model training",
+      "summary": "fix(elo): exclude corrupt scores and invalid timestamps from model training",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.5"
+    },
+    {
+      "id": "commit-d55614a5d146",
+      "publishedAt": "2026-11-02T22:36:01Z",
+      "kind": "fix",
+      "title": "never convert stale/reassigned fixtures into new AI ledger picks",
+      "summary": "fix(bot): never convert stale/reassigned fixtures into new AI ledger picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.4"
+    },
+    {
+      "id": "commit-5e212823677e",
+      "publishedAt": "2026-11-02T22:35:49Z",
+      "kind": "fix",
+      "title": "reconcile forecast team order and kickoff before winrate scoring",
+      "summary": "fix(predictions): reconcile forecast team order and kickoff before winrate scoring",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.3"
+    },
+    {
+      "id": "commit-687044b94cea",
+      "publishedAt": "2026-11-02T22:35:32Z",
+      "kind": "feature",
+      "title": "protect winrate when providers reassign teams or kickoff",
+      "summary": "test(ai): protect winrate when providers reassign teams or kickoff",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.2"
+    },
+    {
+      "id": "commit-75ec5235e9a9",
+      "publishedAt": "2026-11-02T22:35:19Z",
+      "kind": "fix",
+      "title": "refuse settling forecasts after team reassignment or kickoff changes",
+      "summary": "fix(ai): refuse settling forecasts after team reassignment or kickoff changes",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.21.1"
+    },
     {
       "id": "pr-21",
       "publishedAt": "2026-11-02T22:29:23Z",
