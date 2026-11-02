@@ -100,7 +100,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     if(rowsError)throw new Error("Falha ao consultar o histórico do bot.");
     const matchesById=new Map<string,any>();
     const teamNames=new Map<string,string>();
-    const matchIds=[...new Set((rows??[]).map((r:{match_id:string})=>r.match_id))];
+    const matchIds:string[]=[...new Set<string>((rows??[]).map((r:{match_id:string})=>r.match_id))];
     if(matchIds.length){
       const {data:matches,error:matchError}=await context.supabase.from("matches")
         .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
