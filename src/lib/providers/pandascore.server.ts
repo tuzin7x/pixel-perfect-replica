@@ -234,7 +234,7 @@ export async function syncPandascoreSchedule() {
 
   const matchLinks = fixtures.map((m, i) => ({
     source_id: SOURCE, entity_type: "match",
-    external_id: m.externalId, entity_id: matchRows[i].id,
+    external_id: m.externalId, entity_id: matchRows[i]!.id,
   }));
   for (const chunk of batches(matchLinks)) {
     const { error } = await supabaseAdmin.from("external_ids")
