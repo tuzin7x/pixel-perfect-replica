@@ -35,6 +35,14 @@ describe("Elo without betting odds", () => {
     expect(isResolvedMatch({...fixture(0,"a"),team1Id:null})).toBe(false);
     expect(isResolvedMatch({...fixture(0,"a"),status:"running"})).toBe(false);
   });
+  it("excludes invalid and fractional provider scores from Elo and training",()=>{
+    const source=fixture(0,"a");
+    expect(isResolvedMatch({...source,team1Score:-1})).toBe(false);
+    expect(isResolvedMatch({...source,team1Score:1.5})).toBe(false);
+    expect(isResolvedMatch({...source,scheduledAt:"not-a-date"})).toBe(false);
+    expect(buildEloReport([source,{...source,id:"bad",team1Score:-2}])
+      .finishedCount).toBe(1);
+  });
   it("reports no credible predictions or metrics without enough confirmed history", () => {
     const list = [...Array.from({length:10}, (_,i) => fixture(i, "a")), {
       ...fixture(11,"b"), status:"upcoming",team1Score:null,team2Score:null,
