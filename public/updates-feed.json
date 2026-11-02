@@ -1,9 +1,53 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.36",
-  "generatedAt": "2026-11-02T18:09:20.709Z",
+  "version": "v0.16.40",
+  "generatedAt": "2026-11-02T18:09:49.496Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-2205ca32230f",
+      "publishedAt": "2026-11-02T18:09:40Z",
+      "kind": "feature",
+      "title": "expose auditable holdout accuracy in reports and admin",
+      "summary": "feat(training): expose auditable holdout accuracy in reports and admin",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.40"
+    },
+    {
+      "id": "commit-88430e063070",
+      "publishedAt": "2026-11-02T18:09:35Z",
+      "kind": "feature",
+      "title": "expose auditable holdout accuracy in reports and admin",
+      "summary": "feat(training): expose auditable holdout accuracy in reports and admin",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.39"
+    },
+    {
+      "id": "commit-a60a4feb5371",
+      "publishedAt": "2026-11-02T18:09:32Z",
+      "kind": "feature",
+      "title": "expose auditable holdout accuracy in reports and admin",
+      "summary": "feat(training): expose auditable holdout accuracy in reports and admin",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.38"
+    },
+    {
+      "id": "commit-eb0fb632adfd",
+      "publishedAt": "2026-11-02T18:09:25Z",
+      "kind": "feature",
+      "title": "expose auditable holdout accuracy in reports and admin",
+      "summary": "feat(training): expose auditable holdout accuracy in reports and admin",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.37"
+    },
     {
       "id": "commit-e6556c0f9d14",
       "publishedAt": "2026-11-02T18:09:10Z",
