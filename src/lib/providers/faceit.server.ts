@@ -49,3 +49,19 @@ export async function researchFaceit(kind:FaceitResearchKind,
   cache.set(cachedKey,{at:Date.now(),value:result});
   return result;
 }
+
+/** IDs come from an explicit reviewed cross-provider mapping. Never resolve
+ * them from approximate names in an unattended job. */
+export async function researchFaceitById(kind:FaceitResearchKind,id:string):
+  Promise<FaceitResearch|null>{
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("Configure FACEIT_API_KEY no backend.");
+  if(!/^[a-zA-Z0-9-]{8,100}$/.test(id))
+    throw new Error("Identidade FACEIT externa inválida.");
+  const root=(kind==="team"?"/teams/":"/players/")+encodeURIComponent(id);
+  const identity=await request(root,key);
+  if(!identity)return null;
+  const stats=await request(root+"/stats/cs2",key);
+  const normalized=normalizeFaceitResearch(kind,identity,stats,new Date().toISOString());
+  return normalized?.id===id?normalized:null;
+}
