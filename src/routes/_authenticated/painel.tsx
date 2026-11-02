@@ -9,12 +9,13 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, recentFinishedMatchesQuery, type MatchRow } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
-import { buildPregameInsight, type PregameInsight } from "@/lib/engine/pregame";
+import type { PregameInsight } from "@/lib/engine/pregame";
+import { getPregameInsights } from "@/lib/pregame-insights.functions";
 
 import { useServerFn } from "@tanstack/react-start";
 
@@ -32,7 +33,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
       context.queryClient.ensureQueryData(matchesQuery),
       context.queryClient.ensureQueryData(dataSourcesQuery),
       context.queryClient.ensureQueryData(predictionsQuery),
-      context.queryClient.ensureQueryData(recentFinishedMatchesQuery),
       context.queryClient.ensureQueryData(backtestQuery),
     ]),
   component: Dashboard,
@@ -42,7 +42,6 @@ function Dashboard() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { data: sources } = useSuspenseQuery(dataSourcesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
-  const { data: finishedHistory } = useSuspenseQuery(recentFinishedMatchesQuery);
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
@@ -101,37 +100,31 @@ function Dashboard() {
     (m) => m.status === "upcoming" && m.scheduled_at && new Date(m.scheduled_at).getTime() > now && dayKey(m.scheduled_at, tz) !== today,
   );
 
-  const insightByMatchId=useMemo(()=>{
-    const knownHistory=finishedHistory.map(m=>({
-      id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
-      team1Score:m.team1_score,team2Score:m.team2_score,
-      scheduledAt:m.scheduled_at,status:m.status,
-    }));
-    const forecasts=new Map(predictions.filter(p=>p.is_pre_match)
-      .map(p=>[p.match_id,p]));
-    const insights=new Map<string,PregameInsight>();
-    for(const m of filtered) {
-      if(m.status!=="upcoming"||!m.scheduled_at||Date.parse(m.scheduled_at)<=now)continue;
-      const forecast=forecasts.get(m.id);
-      insights.set(m.id,buildPregameInsight({
-        match:{
-          id:m.id,status:m.status,scheduledAt:m.scheduled_at,
-          team1Id:m.team1_id,team2Id:m.team2_id,
-          team1Name:m.team1?.name??null,team2Name:m.team2?.name??null,
-          format:m.format,
-        },
-        history:knownHistory,
-        ranking:null,
-        model:forecast?{
-          team1Probability:Number(forecast.team1_win_prob),
-          sufficientData:true,modelName:forecast.model_version_id,
-          recordedAt:forecast.created_at,
-        }:null,
-        now,
-      }));
-    }
-    return insights;
-  },[filtered,finishedHistory,predictions,now]);
+  const eligibleIds=useMemo(()=>filtered
+    .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
+      Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id)
+    .map(m=>m.id),[filtered,now]);
+  const fetchDossiers=useServerFn(getPregameInsights);
+  // Cache just the compact dossiers, not thousands of raw historical records.
+  // Recheck every three minutes to include newly confirmed finishes.
+  const dossierQuery=useQuery({
+    queryKey:["pregame_dossiers_2026",eligibleIds.join(",")],
+    queryFn:async()=>{
+      const groups:string[][]=[];
+      for(let i=0;i<eligibleIds.length;i+=60)
+        groups.push(eligibleIds.slice(i,i+60));
+      const results=await Promise.all(groups.map(matchIds=>
+        fetchDossiers({data:{matchIds}})));
+      return {insights:Object.assign({},...results.map(r=>r.insights)),
+        lastUpdated:results[0]?.updatedAt??null};
+    },
+    enabled:eligibleIds.length>0,
+    staleTime:60_000,refetchInterval:3*60_000,
+    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:0,
+  });
+  const insightByMatchId=useMemo(()=>
+    new Map<string,PregameInsight>(Object.entries(dossierQuery.data?.insights??{})),
+    [dossierQuery.data]);
 
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
@@ -146,6 +139,15 @@ function Dashboard() {
             : "Status de partidas em andamento verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
         </p>
       )}
+      <p className="mb-2 text-xs text-muted-foreground">
+        Palpites pré-jogo: históricos concluídos de 2026, incluindo as partidas
+        que acabaram recentemente, mais ranking Valve publicado e previsões
+        registradas quando disponíveis. Análises revisadas a cada três minutos.
+      </p>
+      {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
+        Não foi possível atualizar os palpites históricos nesta consulta.
+        O placar e a agenda continuam disponíveis.
+      </p>}
       <p className="mb-5 text-xs text-muted-foreground">
         O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
         Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
