@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus } from "@/lib/match-status";
+import type { PregameInsight } from "@/lib/engine/pregame";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -13,7 +14,7 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   </span>;
 }
 
-export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
+export function MatchCard({ match, tz, insight }: { match: MatchRow; tz: string; insight?: PregameInsight }) {
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match);
@@ -46,6 +47,18 @@ export function MatchCard({ match, tz }: { match: MatchRow; tz: string }) {
           <span className="min-w-0 truncate text-right text-sm font-semibold text-team-b">{t2}</span>
         </div>
       </div>
+      {effectiveStatus==="upcoming" && insight && match.scheduled_at &&
+        Date.parse(match.scheduled_at)>Date.now() && (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/15 bg-primary/5 px-2.5 py-2">
+          <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">{insight.title}</span>
+          <span className="shrink-0 text-[10px] text-muted-foreground">
+            {insight.type==="model" && insight.probability1!==null && insight.pickTeamName
+              ?(100*(insight.pickTeamId===match.team1_id?
+                 insight.probability1:1-insight.probability1)).toFixed(1)+"%"
+              :insight.type==="ranking"?"Valve VRS":insight.type==="form"?"Forma recente":"Pré-jogo"}
+          </span>
+        </div>
+      )}
       <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
         <span className="tabular">{formatDateTime(match.scheduled_at, tz)}</span>
         <span className="flex items-center gap-1 text-primary">
