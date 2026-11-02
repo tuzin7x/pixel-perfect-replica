@@ -58,6 +58,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     // PandaScore: postponed retains the OLD scheduled_at, so it is not a
     // newly confirmed time. A new time is announced only with rescheduled=true.
     const officialSchedule = toUtcIso(str(m.scheduled_at));
+    const actualKickoff = toUtcIso(str(m.begin_at));
     const originalSchedule = toUtcIso(str(m.original_scheduled_at));
     const newTimeConfirmed = m.rescheduled === true && officialSchedule !== null &&
       (originalSchedule === null || officialSchedule !== originalSchedule);
@@ -79,11 +80,15 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
         ? { externalId: tournamentId, name: eventName, tier: null } : null,
       stage: eventStage,
       team1, team2,
-      // Scheduled_at is the organizer's planned time; begin_at becomes the
-      // ACTUAL kickoff for running fixtures. Never use it as a postponement time.
+      // PandaScore supplies the actual kickoff in begin_at for running AND
+      // finished matches. Historical /past rows can lack scheduled_at entirely.
+      // Without this fallback, valid older results have no date and the Elo
+      // model rejects them. Never borrow begin_at for an unconfirmed delay.
       scheduledAt: delayed
         ? (newTimeConfirmed ? officialSchedule : null)
-        : (officialSchedule ?? (status === "upcoming" ? toUtcIso(str(m.begin_at)) : null)),
+        : status === "live" || status === "finished"
+          ? (actualKickoff ?? officialSchedule)
+          : (officialSchedule ?? (status === "upcoming" ? actualKickoff : null)),
       format: normalizeFormat(m.number_of_games as string | number | null),
       status,
       team1Score: hasStarted ? score(team1) : null,
