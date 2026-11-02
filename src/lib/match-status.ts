@@ -29,10 +29,28 @@ export function displayMatchStatus(
  * board sections, including favorites. We do NOT mark them "finished" without
  * a confirmed result; the cron reconciles the actual outcome separately.
  */
+export function seriesHasWinner(match:{
+  format?:string|null;
+  team1_score?:number|null;
+  team2_score?:number|null;
+}):boolean {
+  const format=(match.format??"").toUpperCase();
+  const bo=/^BO(1|3|5)$/.exec(format);
+  if(!bo)return false;
+  const winsNeeded=Math.floor(Number(bo[1])/2)+1;
+  const left=match.team1_score,right=match.team2_score;
+  return (typeof left==="number" && Number.isInteger(left) && left>=winsNeeded)
+    || (typeof right==="number" && Number.isInteger(right) && right>=winsNeeded);
+}
+
 export function visibleOnMatchBoard(
-  match:MatchStatusInput & {scheduled_at:string|null},now:number=Date.now(),
+  match:MatchStatusInput & {
+    scheduled_at:string|null; format?:string|null;
+    team1_score?:number|null; team2_score?:number|null;
+  },now:number=Date.now(),
 ):boolean {
   const status=displayMatchStatus(match,now);
+  if(seriesHasWinner(match))return false; // Confirmed winner in BO1/BO3/BO5, even if provider status lags.
   if(status==="finished" || status==="cancelled" || status==="unconfirmed")
     return false;
   const scheduled=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
