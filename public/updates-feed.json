@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.62",
-  "generatedAt": "2026-11-02T18:33:20.104Z",
+  "version": "v0.16.63",
+  "generatedAt": "2026-11-02T18:34:27.505Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-9da5fef1f3de",
+      "publishedAt": "2026-11-02T18:34:17Z",
+      "kind": "feature",
+      "title": "execute another authenticated history backfill and model evaluation",
+      "summary": "chore(training): execute another authenticated history backfill and model evaluation",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.63"
+    },
     {
       "id": "commit-8a1ba4b0ed6f",
       "publishedAt": "2026-11-02T18:33:09Z",
