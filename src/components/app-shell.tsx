@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Crosshair, FlaskConical, LayoutDashboard, LogOut, Medal, ScrollText, Settings, ShieldCheck, Target, TrendingUp } from "lucide-react";
@@ -6,8 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { MatchAlerts } from "@/components/match-alerts";
-import { useCs2DatabaseRealtime } from "@/lib/use-cs2-database-realtime";
+import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
 
 const NAV = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
@@ -37,7 +36,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const { data: me } = useQuery(currentUserQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const dbLive=useCs2DatabaseRealtime(me?.id);
+  const dbLive=useContext(DbStreamContext);
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -50,7 +49,6 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
   return (
     <div className="flex min-h-screen bg-background">
-      <MatchAlerts />
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-4 md:flex">
         <Brand className="mb-8 px-2" />
         <nav className="flex flex-1 flex-col gap-1">
@@ -58,6 +56,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             <Link
               key={to}
               to={to}
+              preload="intent"
               className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               activeProps={{ className: "bg-sidebar-accent text-sidebar-accent-foreground [&_svg]:text-primary" }}
             >
@@ -98,6 +97,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             <Link
               key={to}
               to={to}
+              preload="intent"
               className="whitespace-nowrap rounded-md px-3 py-1.5 text-xs text-muted-foreground"
               activeProps={{ className: "bg-secondary text-foreground" }}
             >
