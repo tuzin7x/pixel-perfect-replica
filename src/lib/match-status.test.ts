@@ -24,6 +24,7 @@ describe("confirmed live status",()=>{
     expect(seriesHasWinner({format:"BO1",team1_score:0,team2_score:1})).toBe(true);
     expect(seriesHasWinner({format:"BO3",team1_score:1,team2_score:1})).toBe(false);
     expect(seriesHasWinner({format:"BO3",team1_score:null,team2_score:null})).toBe(false);
+    expect(displayMatchStatus({status:"live",live_updated_at:new Date(now-60_000).toISOString(),format:"BO3",team1_score:2,team2_score:0},now)).toBe("finished");
     expect(visibleOnMatchBoard({
       status:"live",live_updated_at:new Date(now-60_000).toISOString(),
       scheduled_at:new Date(now-60*60_000).toISOString(),
