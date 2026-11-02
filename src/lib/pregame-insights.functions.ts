@@ -2,6 +2,7 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
 import {teamIdChunks,verifiedPregameResults,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
+import {assessPregame} from "@/lib/engine/transparent-assessment";
 
 /**
  * Authenticated pregame dossier. The historical sample is assembled from
@@ -11,14 +12,14 @@ import {teamIdChunks,verifiedPregameResults,PREGAME_HISTORY_FROM} from "@/lib/en
  */
 export const getPregameInsights=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{matchIds:string[]})=>{
+  .inputValidator((input:{matchIds:string[];includeNews?:boolean})=>{
     const ids=input?.matchIds;
     if(!Array.isArray(ids)||ids.length>60||
       ids.some(id=>typeof id!=="string"||
         !/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(id))) {
       throw new Error("Lista de confrontos inválida.");
     }
-    return {matchIds:[...new Set(ids)]};
+    return {matchIds:[...new Set(ids)],includeNews:input.includeNews===true&&ids.length===1};
   })
   .handler(async({context,data})=>{
     const now=Date.now();
@@ -72,8 +73,12 @@ export const getPregameInsights=createServerFn({method:"POST"})
       .eq("is_pre_match",true)
       .order("created_at",{ascending:false}).limit(100);
     if(predictionError)throw new Error("Falha ao consultar os palpites registrados.");
+    const {data:versions,error:versionsError}=await context.supabase
+      .from("model_versions").select("id,status").eq("status","active");
+    if(versionsError)throw new Error("Não foi possível conferir aprovação dos modelos.");
+    const approved=new Set((versions??[]).map(m=>m.id));
     const byMatch=new Map<string,NonNullable<typeof models>[number]>();
-    for(const saved of models??[])if(!byMatch.has(saved.match_id))
+    for(const saved of models??[])if(approved.has(saved.model_version_id)&&!byMatch.has(saved.match_id))
       byMatch.set(saved.match_id,saved);
 
     // Official dated Valve ranking is a second independent input. Failure
@@ -96,13 +101,36 @@ export const getPregameInsights=createServerFn({method:"POST"})
         ?{team1Probability:Number(recorded.team1_win_prob),sufficientData:true,
           modelName:recorded.model_version_id,recordedAt:recorded.created_at}
         :null;
-      insights[match.id]=buildPregameInsight({
+      const insight=buildPregameInsight({
         match:{id:match.id,status:match.status,
           scheduledAt:match.scheduled_at,format:match.format,
           team1Id:match.team1_id,team2Id:match.team2_id,
           team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
         history,ranking,model:prediction,now,
       });
+      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B");
+      insight.assessment=estimate;
+      // Do not let a VRS-only heuristic masquerade as a data-driven pick.
+      const analyst=estimate.botViews.find(b=>b.mode==="analyst");
+      const side=analyst?.side;
+      insight.pickTeamId=side==="team1"?match.team1_id:side==="team2"?match.team2_id:null;
+      insight.pickTeamName=side==="team1"?match.team1?.name??null:
+        side==="team2"?match.team2?.name??null:null;
+      insight.title=insight.pickTeamName?"Tendência: "+insight.pickTeamName:
+        "50/50 · sem vantagem comprovada";
+      insight.reason=estimate.summary;
+      insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
+        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"50/50 · dados insuficientes";
+      if(estimate.kind!=="recorded_model"){
+        insight.type=side?"form":"balanced";
+        insight.probability1=null;
+      }
+      if(data.includeNews){
+        const {findFreshCS2Context}=await import("@/lib/news-context.server");
+        insight.newsContext=await findFreshCS2Context(
+          match.team1?.name??"",match.team2?.name??"");
+      }
+      insights[match.id]=insight;
     }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
