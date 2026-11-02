@@ -33,7 +33,7 @@ function OddsPage(){
   const rows=useMemo(()=>Object.values(query.data?.quotes??{})
     .filter(q=>!term||q.marketTitle.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
     .filter(q=>filter!=="available"||q.tradeable)
-    .filter(q=>filter!=="live"||Date.parse(q.gameStartTime)<=Date.now())
+    .filter(q=>filter!=="live"||q.fixtureStatus==="live")
     .sort((a,b)=>Date.parse(a.gameStartTime)-Date.parse(b.gameStartTime)),
     [query.data,term,filter]);
   const time=(iso:string)=>new Intl.DateTimeFormat("pt-BR",{
