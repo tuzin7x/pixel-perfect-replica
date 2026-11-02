@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.47",
-  "generatedAt": "2026-11-02T18:18:44.752Z",
+  "version": "v0.16.48",
+  "generatedAt": "2026-11-02T18:27:33.053Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-179e7de95163",
+      "publishedAt": "2026-11-02T18:27:24Z",
+      "kind": "feature",
+      "title": "give every pregame quote an auditable neutral or exploratory three-bot outlook",
+      "summary": "feat(analysis): give every pregame quote an auditable neutral or exploratory three-bot outlook",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.48"
+    },
     {
       "id": "commit-201f060d5a21",
       "publishedAt": "2026-11-02T18:18:33Z",
