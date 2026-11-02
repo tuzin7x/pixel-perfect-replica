@@ -66,7 +66,8 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           let modelIssue: string | null = null;
           let titleStatus: unknown = null;
           if (mode === "full" || mode === "history_daily" ||
-              (mode === "history_2026" && result.fetched>0)) {
+              (mode === "history_2026" && result.fetched>0) ||
+              ("newlyFinished" in result && result.newlyFinished>0)) {
             try {
               const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
               modelStatus=await updatePredictionHistory();
@@ -101,6 +102,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 historyMissingDate: "historyMissingDate" in result ? result.historyMissingDate : null,
                 historyMissingScore: "historyMissingScore" in result ? result.historyMissingScore : null,
                 historyMissingTeams: "historyMissingTeams" in result ? result.historyMissingTeams : null,
+                newlyFinished: "newlyFinished" in result ? result.newlyFinished : null,
                 modelHistoricFixtures: modelStatus?.historicFixtures ?? null,
                 modelEvaluated: modelStatus?.evaluated ?? null,
                 modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,

@@ -216,6 +216,12 @@ export async function refreshPandascoreLiveMatches() {
         individuallyChecked.has(externalId)) changes.push({ id, match });
   }
 
+  // Trigger a forecast refresh only after a stored game becomes
+  // officially finished, not after every running poll or 0:0 update.
+  const newlyFinished=changes.filter(({id,match})=>
+    match.status==="finished" && current.get(id)?.status!=="finished" &&
+    match.team1Score!==null && match.team2Score!==null &&
+    match.team1Score!==match.team2Score).length;
   let updated = 0;
   for (let offset = 0; offset < changes.length; offset += 8) {
     const chunk = changes.slice(offset, offset + 8);
@@ -237,5 +243,7 @@ export async function refreshPandascoreLiveMatches() {
     }));
   }
 
-  return { checked: byExternalId.size, running: running.length, individuallyChecked:confirmed.length, scheduleRechecked:pending.length, updated, fetchedAt };
+  return { checked: byExternalId.size, running: running.length,
+    individuallyChecked:confirmed.length,scheduleRechecked:pending.length,
+    newlyFinished,updated,fetchedAt };
 }

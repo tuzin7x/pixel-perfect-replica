@@ -1,0 +1,109 @@
+import {createServerFn} from "@tanstack/react-start";
+import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
+import {teamIdChunks,verifiedPregameResults,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
+
+/**
+ * Authenticated pregame dossier. The historical sample is assembled from
+ * already-imported 2026 results in the CS2 database, including matches which
+ * finished minutes ago. NEVER call a paid match API for each page impression.
+ * Returned output is small (one explanation per requested upcoming fixture).
+ */
+export const getPregameInsights=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input:{matchIds:string[]})=>{
+    const ids=input?.matchIds;
+    if(!Array.isArray(ids)||ids.length>60||
+      ids.some(id=>typeof id!=="string"||
+        !/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(id))) {
+      throw new Error("Lista de confrontos inválida.");
+    }
+    return {matchIds:[...new Set(ids)]};
+  })
+  .handler(async({context,data})=>{
+    const now=Date.now();
+    const empty={insights:{} as Record<string,PregameInsight>,
+      updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
+    if(!data.matchIds.length)return empty;
+    const {data:upcoming,error:matchError}=await context.supabase.from("matches")
+      .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .in("id",data.matchIds)
+      .eq("status","upcoming")
+      .gt("scheduled_at",new Date(now).toISOString());
+    if(matchError)throw new Error("Falha ao identificar os próximos confrontos.");
+    const fixtures=(upcoming??[]).filter(m=>m.team1_id&&m.team2_id);
+    if(!fixtures.length)return empty;
+    const teamIds=[...new Set(fixtures.flatMap(m=>
+      [m.team1_id,m.team2_id].filter((id):id is string=>!!id)))];
+    const teams=teamIdChunks(teamIds,8);
+    const rawResults:HistoricResult[]=[];
+    // Each chunk searches both match sides, not a capped global ranking list.
+    // Limit only the number of old matches per eight teams. This is enough to
+    // reconstruct last 10 form games and recent H2H without loading the whole
+    // historical archive into every visitor's browser.
+    for(let i=0;i<teams.length;i+=4){
+      const results=await Promise.all(teams.slice(i,i+4).map(async ids=>{
+        const joined=ids.join(",");
+        const {data:history,error}=await context.supabase.from("matches")
+          .select("id,status,team1_id,team2_id,team1_score,team2_score,scheduled_at")
+          .eq("status","finished")
+          .gte("scheduled_at",PREGAME_HISTORY_FROM)
+          .lt("scheduled_at",new Date(now).toISOString())
+          .or("team1_id.in.("+joined+"),team2_id.in.("+joined+")")
+          .order("scheduled_at",{ascending:false})
+          .limit(500);
+        if(error)throw new Error("Falha ao consultar os resultados históricos confirmados.");
+        return (history??[]).map(m=>({
+          id:m.id,status:m.status,scheduledAt:m.scheduled_at,
+          team1Id:m.team1_id,team2Id:m.team2_id,
+          team1Score:m.team1_score,team2Score:m.team2_score,
+        } satisfies HistoricResult));
+      }));
+      for(const group of results)rawResults.push(...group);
+    }
+    const history=verifiedPregameResults(rawResults,now);
+
+    // Numeric models must have been recorded before the fixture. This read
+    // does not run training or produce invented percentages.
+    const {data:models,error:predictionError}=await context.supabase
+      .from("predictions")
+      .select("match_id,created_at,model_version_id,team1_win_prob,is_pre_match")
+      .in("match_id",fixtures.map(m=>m.id))
+      .eq("is_pre_match",true)
+      .order("created_at",{ascending:false}).limit(100);
+    if(predictionError)throw new Error("Falha ao consultar os palpites registrados.");
+    const byMatch=new Map<string,NonNullable<typeof models>[number]>();
+    for(const saved of models??[])if(!byMatch.has(saved.match_id))
+      byMatch.set(saved.match_id,saved);
+
+    // Official dated Valve ranking is a second independent input. Failure
+    // leaves historical form intact and should not block the prediction panel.
+    let ranking:RankedSnapshot|null=null;
+    try{
+      const {latestValveRanking}=await import("@/lib/valve-ranking.server");
+      const current=await latestValveRanking();
+      ranking={publishedOn:current.publishedOn,
+        sourceUrl:current.sourceUrl,
+        teams:current.teams.map(t=>({name:t.name,position:t.position,points:t.points}))};
+    }catch{ /* Historical results are sufficient for a qualitative analysis. */ }
+
+    const insights:Record<string,PregameInsight>={};
+    for(const match of fixtures){
+      const recorded=byMatch.get(match.id);
+      const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
+        Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&
+        Date.parse(recorded.created_at)<=now
+        ?{team1Probability:Number(recorded.team1_win_prob),sufficientData:true,
+          modelName:recorded.model_version_id,recordedAt:recorded.created_at}
+        :null;
+      insights[match.id]=buildPregameInsight({
+        match:{id:match.id,status:match.status,
+          scheduledAt:match.scheduled_at,format:match.format,
+          team1Id:match.team1_id,team2Id:match.team2_id,
+          team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
+        history,ranking,model:prediction,now,
+      });
+    }
+    return {insights,updatedAt:new Date(now).toISOString(),
+      historicGamesUsed:history.length};
+  });
