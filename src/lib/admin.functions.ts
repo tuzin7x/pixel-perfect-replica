@@ -147,7 +147,15 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
         status: "success", finished_at: new Date().toISOString(),
         items_fetched: result.fetched, items_upserted: result.imported,
         error_message: modelError ?? modelStatus?.skippedReason ?? null,
-        details: { modelStatus, modelError, mode: "history" },
+        details: {
+          mode: "history",
+          modelHistoricFixtures: modelStatus?.historicFixtures ?? null,
+          modelEvaluated: modelStatus?.evaluated ?? null,
+          modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,
+          modelPredictionsResolved: modelStatus?.predictionsResolved ?? null,
+          modelSkippedReason: modelStatus?.skippedReason ?? null,
+          modelError,
+        },
       }).eq("id", job.id);
       if (error) throw new Error("Falha ao registrar fim da importação.");
       return { ...result, modelStatus, modelError };
