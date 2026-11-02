@@ -1,5 +1,6 @@
 import { buildEloReport, ELO_VERSION, type EloFixture } from "./elo";
 import { brierScore, logLoss } from "./metrics";
+import { trainLearningModel, LEARNED_VERSION } from "./learning";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -45,6 +46,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
   const fixtures=await loadFixtures(db);
   const report=buildEloReport(fixtures);
+  const learned=trainLearningModel(fixtures);
   const out:PredictionJobResult={
     historicFixtures:report.finishedCount,evaluated:report.evaluation.count,
     predictionsInserted:0,predictionsResolved:0,backtestSaved:false,skippedReason:null,
@@ -61,6 +63,22 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     status:"active",
   },{onConflict:"id"});
   if(modelError)throw new Error("Não foi possível registrar a versão do modelo.");
+  if(learned?.eligible) {
+    const {error:learningError}=await db.from("model_versions").upsert({
+      id:LEARNED_VERSION,
+      name:"Regressão logística Elo + forma (aprendizado histórico)",
+      description:"Treinada com resultados reais e validada em 25% finais dos jogos, sem odds. Publicada apenas quando não piora os indicadores do Elo.",
+      params:{
+        coefficients:learned.coefficients,trainedThrough:learned.trainedThrough,
+        trainingCount:learned.trainingCount,holdoutCount:learned.holdoutCount,
+        holdoutBrier:learned.testBrier,holdoutLogLoss:learned.testLogLoss,
+        eloBaselineBrier:learned.eloBrier,eloBaselineLogLoss:learned.eloLogLoss,
+        embargoHours:24,
+      },
+      status:"active",
+    },{onConflict:"id"});
+    if(learningError) throw new Error("Falha ao registrar o modelo treinado.");
+  }
 
   const nowMs=Date.now();
   const qualifying=report.predictions
@@ -75,35 +93,48 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   if(qualifying.length) {
     const ids=qualifying.map(p=>p.matchId);
     const {data:already,error}=await db.from("predictions")
-      .select("match_id").eq("model_version_id",MODEL_ID).in("match_id",ids);
+      .select("match_id").in("match_id",ids);
     if(error)throw new Error("Não foi possível verificar previsões já registradas.");
     const predicted=new Set((already??[]).map((x:{match_id:string})=>x.match_id));
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
     for(const p of qualifying){
       if(predicted.has(p.matchId))continue;
       const m=fixtureById.get(p.matchId)!;
+      const learnedEstimate=learned?.eligible
+        ?learned.predict(p.team1.id,p.team2.id):null;
+      const useLearning=Boolean(learnedEstimate &&
+        learnedEstimate.team1Games>=5 && learnedEstimate.team2Games>=5);
+      const probability1=useLearning ? learnedEstimate!.probability1 : p.probability1;
+      const predictionVersion=useLearning?LEARNED_VERSION:MODEL_ID;
       const quality={
+        modelKind:useLearning?"trained_logistic":"elo_baseline",
+        learningHoldoutSize:useLearning?learned!.holdoutCount:null,
+        learningHoldoutBrier:useLearning?learned!.testBrier:null,
         trainingGames:report.finishedCount,
         team1Games:p.team1.games,team2Games:p.team2.games,
         historicalCutoff:report.trainingCutoff,
         historicalBacktestSample:report.evaluation.count,
       };
       const values={
-        model_version_id:MODEL_ID,match_id:p.matchId,is_pre_match:true,
-        team1_win_prob:p.probability1,team2_win_prob:p.probability2,
+        model_version_id:predictionVersion,match_id:p.matchId,is_pre_match:true,
+        team1_win_prob:probability1,team2_win_prob:1-probability1,
         // Calibrated confidence requires substantial external validation.
         confidence:null,
         score_distribution:{},map_probabilities:[],
         factors:[{type:"elo_difference",value:p.ratingDifference}],
         data_quality:quality,
         inputs_snapshot:{
-          source:"internal_finished_matches",version:MODEL_ID,fixtureScheduledAt:m.scheduledAt,
+          source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
+          learnedCoefficients:useLearning?learned!.coefficients:null,
+          holdoutTrainUntil:useLearning?learned!.trainedThrough:null,
           team1Id:p.team1.id,team2Id:p.team2.id,
           team1Rating:p.team1.rating,team2Rating:p.team2.rating,
           team1Games:p.team1.games,team2Games:p.team2.games,
           embargoHours:24,
         },
-        explanation:"Estimativa Elo pré-jogo com histórico real. Não incorpora odds nem mapas sem dados.",
+        explanation:useLearning
+          ? "Regressão logística treinada com Elo e forma histórica. Validação cronológica fora da amostra; não incorpora odds ou mapas sem dados."
+          : "Estimativa Elo pré-jogo com histórico real. Não incorpora odds nem mapas sem dados.",
       };
       const {error:writeError}=await db.from("predictions").insert(values);
       if(writeError)throw new Error("Falha ao registrar uma previsão imutável.");
@@ -115,7 +146,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   // an unequivocal final result. Never edit a recorded probability.
   const {data:open,error:openError}=await db.from("predictions")
     .select("id,match_id,created_at,team1_win_prob")
-    .eq("model_version_id",MODEL_ID).is("resolved_at",null)
+    .in("model_version_id",[MODEL_ID,LEARNED_VERSION]).is("resolved_at",null)
     .order("created_at",{ascending:true}).limit(150);
   if(openError)throw new Error("Não foi possível carregar previsões pendentes.");
   if(open?.length){
@@ -175,6 +206,28 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       });
       if(writeError)throw new Error("Falha ao gravar backtest.");
       out.backtestSaved=true;
+    }
+  }
+  if(learned?.eligible) {
+    const today=new Date().toISOString().slice(0,10);
+    const {data:old,error:lookError}=await db.from("backtest_results")
+      .select("id").eq("model_version_id",LEARNED_VERSION)
+      .gte("evaluated_at",today+"T00:00:00.000Z").limit(1);
+    if(lookError)throw new Error("Falha ao consultar validações do modelo treinado.");
+    if(!old?.length) {
+      const {error:saveError}=await db.from("backtest_results").insert({
+        model_version_id:LEARNED_VERSION,train_until:learned.trainedThrough,
+        test_from:null,test_until:learned.trainedThrough,
+        sample_size:learned.holdoutCount,brier:learned.testBrier,
+        log_loss:learned.testLogLoss,accuracy:null,calibration:[],
+        segment:{
+          method:"chronological_holdout_last_25pct",oddsUsed:false,
+          eloBaselineBrier:learned.eloBrier,
+          eloBaselineLogLoss:learned.eloLogLoss,
+          trainingCount:learned.trainingCount,
+        },
+      });
+      if(saveError)throw new Error("Falha ao gravar validação do modelo treinado.");
     }
   }
   return out;
