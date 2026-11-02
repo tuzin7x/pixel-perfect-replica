@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.84",
-  "generatedAt": "2026-11-02T18:56:50.460Z",
+  "version": "v0.16.86",
+  "generatedAt": "2026-11-02T18:57:58.316Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-59ca9a6e9598",
+      "publishedAt": "2026-11-02T18:57:49Z",
+      "kind": "feature",
+      "title": "show actual recent match density and repeated opponents without fatigue speculation",
+      "summary": "feat(pregame): show actual recent match density and repeated opponents without fatigue speculation",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.86"
+    },
+    {
+      "id": "commit-2d618f854361",
+      "publishedAt": "2026-11-02T18:57:46Z",
+      "kind": "feature",
+      "title": "show actual recent match density and repeated opponents without fatigue speculation",
+      "summary": "feat(pregame): show actual recent match density and repeated opponents without fatigue speculation",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.85"
+    },
     {
       "id": "commit-c8270edab36a",
       "publishedAt": "2026-11-02T18:56:39Z",
