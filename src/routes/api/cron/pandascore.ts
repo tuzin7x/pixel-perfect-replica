@@ -52,6 +52,24 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
                 return syncPandascoreSchedule("full");
               })();
+          // Non-critical enrichment runs after the main provider sync.
+          // Never fail the schedule because premium fields or historical training
+          // data are still missing; report explicit reasons instead.
+          let modelStatus: unknown = null;
+          let modelIssue: string | null = null;
+          let titleStatus: unknown = null;
+          if (mode === "full") {
+            try {
+              const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
+              modelStatus=await updatePredictionHistory();
+            } catch(error) {
+              modelIssue=error instanceof Error?error.message.slice(0,180):"Falha na atualização das previsões.";
+            }
+            try {
+              const {backfillPandascoreTournamentTitles}=await import("@/lib/providers/pandascore-titles.server");
+              titleStatus=await backfillPandascoreTournamentTitles(15);
+            } catch { /* Stage names remain pending; never fabricate a title. */ }
+          }
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
@@ -69,7 +87,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
             }).eq("id", "pandascore"),
           ]);
           if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
-          return Response.json({ status: "success", mode, ...result });
+          return Response.json({ status: "success", mode, ...result, modelStatus, modelIssue, titleStatus });
         } catch (error) {
           // Never expose secrets or upstream payloads in HTTP errors.
           const message = error instanceof Error ? error.message.slice(0, 300) : "Erro desconhecido";
