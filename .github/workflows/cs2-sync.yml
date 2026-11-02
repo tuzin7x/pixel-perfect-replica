@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # GitHub supplies a short-lived signed JWT; no shared secret needed.
 
 concurrency:
   group: pandascore-sync
@@ -24,22 +25,19 @@ concurrency:
 
 jobs:
   refresh:
-    # Do not consume runner minutes before the site has been published/configured.
-    if: ${{ vars.CS2_SYNC_BASE_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - name: Call authenticated sync endpoint
         env:
-          CS2_SYNC_BASE_URL: ${{ vars.CS2_SYNC_BASE_URL }}
-          CS2_CRON_SECRET: ${{ secrets.CS2_CRON_SECRET }}
+          CS2_SYNC_BASE_URL: https://screenshot-to-story-504.lovable.app
           SCHEDULE: ${{ github.event.schedule }}
           REQUESTED_MODE: ${{ inputs.mode }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${CS2_SYNC_BASE_URL}" || -z "${CS2_CRON_SECRET}" ]]; then
-            echo "::error::Configure CS2_SYNC_BASE_URL in repository Variables and CS2_CRON_SECRET in repository Secrets."
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::error::GitHub OIDC is unavailable for this workflow."
             exit 1
           fi
 
@@ -51,11 +49,21 @@ jobs:
             MODE="${REQUESTED_MODE:-full}"
           fi
 
+          # GitHub issues a short-lived JWT bound to this specific workflow.
+          # The website verifies its signature, audience, repository ID and branch.
+          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
+          if [[ -z "${OIDC_TOKEN}" ]]; then
+            echo "::error::GitHub did not issue an OIDC token."
+            exit 1
+          fi
+
           curl --fail --silent --show-error \
             --connect-timeout 15 --max-time 180 \
             --retry 1 --retry-delay 5 \
             --request POST \
-            --header "Authorization: Bearer ${CS2_CRON_SECRET}" \
+            --header "Authorization: Bearer ${OIDC_TOKEN}" \
             "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}"
 
           echo "Sync request finished (${MODE})."
