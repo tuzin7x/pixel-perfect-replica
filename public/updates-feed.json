@@ -1,9 +1,24 @@
 {
   "schemaVersion": 1,
-  "version": "v0.14.0",
-  "generatedAt": "2026-11-02T16:15:56.978Z",
+  "version": "v0.15.0",
+  "generatedAt": "2026-11-02T16:39:43.028Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-15",
+      "publishedAt": "2026-11-02T16:39:31Z",
+      "kind": "integration",
+      "title": "Integrar odds gratuitas Polymarket CS2 ao Painel, partidas e nova aba Odds CS2",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [
+        "CS2 Intelligence agora consulta mercados públicos do Polymarket sem chave de API e exibe odds indicativas no Painel e nas fichas de partidas.",
+        "Nova aba Odds CS2 com cotações de vencedor da série, fonte oficial, horário, filtros e mercado aberto/suspenso.",
+        "Preços verificados diretamente no livro de ofertas (CLOB) e atualizados automaticamente a cada minuto com cache no servidor."
+      ],
+      "featured": false,
+      "source": "merged-pr",
+      "version": "v0.15.0"
+    },
     {
       "id": "pr-14",
       "publishedAt": "2026-11-02T16:15:45Z",
