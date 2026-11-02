@@ -1,6 +1,6 @@
 /**
  * Transparent release gates for the automated pre-game CS2 bot.
- * The market is an availability filter only, never a probability input.
+ * Market availability is displayed separately, never part of model eligibility.
  * All checks are performed before kick-off.
  */
 export type TrainingGate =
@@ -19,7 +19,7 @@ export const GATE_LABELS:Record<TrainingGate,string>={
   insufficient_archive:"Histórico total abaixo de 50 resultados",
   insufficient_team_history:"Menos de cinco séries anteriores por equipe",
   insufficient_backtest:"Menos de 20 avaliações cronológicas fora da amostra",
-  market_not_verified:"Sem mercado Polymarket líquido e verificado",
+  market_not_verified:"Mercado não verificado (não afeta análise)",
   weak_signal:"Modelo sem vantagem estatística mínima (58%)",
   ready:"Elegível para seleção pelo CS2 Intelligence AI",
 };
@@ -32,7 +32,6 @@ export function trainingGate(input:ReadinessInput):TrainingGate{
   if(input.finishedGames<50)return "insufficient_archive";
   if(input.team1Games<5||input.team2Games<5)return "insufficient_team_history";
   if(input.backtestSamples<20)return "insufficient_backtest";
-  if(!input.marketVerified)return "market_not_verified";
   const p=input.probability;
   if(p===null||!Number.isFinite(p)||p<=0||p>=1||
     Math.max(p,1-p)<.58)return "weak_signal";
