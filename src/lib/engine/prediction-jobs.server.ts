@@ -15,7 +15,7 @@ const MAX_NEW_PREDICTIONS = 24;
 type Db = any;
 const safeNumber = (n:unknown) => typeof n==="number" && Number.isFinite(n) ? n : null;
 
-async function loadFixtures(db:Db):Promise<EloFixture[]> {
+export async function loadFixtures(db:Db):Promise<EloFixture[]> {
   const fixtures:EloFixture[]=[];
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
@@ -36,6 +36,13 @@ async function loadFixtures(db:Db):Promise<EloFixture[]> {
   return fixtures;
 }
 export interface PredictionJobResult {
+  learnedModelEvaluated:boolean;
+  learnedModelEligible:boolean;
+  learnedTrainSize:number;
+  learnedHoldoutSize:number;
+  learnedHoldoutBrier:number|null;
+  learnedBaselineBrier:number|null;
+  learnedHoldoutLogLoss:number|null;
   historicFixtures:number;
   evaluated:number;
   predictionsInserted:number;
@@ -57,6 +64,13 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     historicFixtures:report.finishedCount,evaluated:report.evaluation.count,
     predictionsInserted:0,predictionsResolved:0,backtestSaved:false,skippedReason:null,
     botPicksAdded:0,botPicksSettled:0,botLedgerReady:false,botLedgerIssue:null,
+    learnedModelEvaluated:learned!==null,
+    learnedModelEligible:learned?.eligible??false,
+    learnedTrainSize:learned?.trainingCount??0,
+    learnedHoldoutSize:learned?.holdoutCount??0,
+    learnedHoldoutBrier:learned?.testBrier??null,
+    learnedBaselineBrier:learned?.eloBrier??null,
+    learnedHoldoutLogLoss:learned?.testLogLoss??null,
   };
   if(report.finishedCount<50) {
     out.skippedReason="Amostra insuficiente: são necessários pelo menos 50 resultados válidos.";
