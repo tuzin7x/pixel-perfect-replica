@@ -72,6 +72,51 @@ export function TrainingReadinessPanel(){
           Elo de referência: <strong>{d.model.baselineAccuracy===null?"—":(d.model.baselineAccuracy*100).toFixed(1)+"%"}</strong>.
           Isso mede o teste estatístico, não o win rate de palpites realmente registrados.
         </p>
+        <div className="space-y-3 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-xs">Experimento Elo: teste cronológico lacrado</strong>
+            <Badge variant={d.challenger.evidencePassed?"success":"muted"}>
+              {d.challenger.evidencePassed?"Melhora comprovada":"Não aprovado para produção"}
+            </Badge>
+          </div>
+          <p className="text-xs leading-5 text-muted-foreground">
+            Comparando K=12, 24 e 36. Seleção apenas na validação:
+            {" "}{d.challenger.validationCount} partidas. Teste posterior reservado:
+            {" "}{d.challenger.testCount} partidas. Melhor parâmetro da validação:
+            {" "}K={d.challenger.chosenK}.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Brier no teste: concorrente <strong>{decimal(d.challenger.testBrier)}</strong>
+            {" "}· Elo K=24 <strong>{decimal(d.challenger.baselineTestBrier)}</strong>.
+            Acurácia: concorrente{" "}
+            <strong>{d.challenger.testAccuracy===null?"—":
+              (d.challenger.testAccuracy*100).toFixed(1)+"%"}</strong>
+            {" "}· Elo{" "}
+            <strong>{d.challenger.baselineTestAccuracy===null?"—":
+              (d.challenger.baselineTestAccuracy*100).toFixed(1)+"%"}</strong>.
+          </p>
+          <p className="text-xs text-muted-foreground">{d.challenger.reason}</p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {d.challenger.byFormat.filter(x=>x.format!=="other").map(x=>
+              <div key={x.format} className="rounded-md bg-muted/20 p-2 text-xs">
+                <strong>{x.format}</strong>
+                <p className="mt-1 text-muted-foreground">{x.count} séries no teste</p>
+                <p className="mt-1 tabular-nums">
+                  Concorrente: {x.challengerAccuracy===null?"—":
+                    (x.challengerAccuracy*100).toFixed(1)+"%"}
+                </p>
+                <p className="tabular-nums">
+                  Elo: {x.baselineAccuracy===null?"—":
+                    (x.baselineAccuracy*100).toFixed(1)+"%"}
+                </p>
+              </div>)}
+          </div>
+          <p className="text-[10px] text-muted-foreground">
+            Comparação somente de pesquisa. Nenhum parâmetro troca automaticamente
+            o modelo ativo nem altera palpites antigos. As melhorias precisam
+            superar também o intervalo de incerteza do teste final.
+          </p>
+        </div>
         <p className="text-xs text-muted-foreground">
           Verificados {d.futureChecked} confrontos futuros nesta amostra. Gamma:
           {d.marketCoverage.matched} correspondências para {d.marketCoverage.requested} jogos,
