@@ -34,8 +34,9 @@ describe("Cito ranked team data from two independent endpoints",()=>{
     expect(parseCitoRanking(shuffled,"world","2026-11-02T12:00:00Z")).toBeNull();
   });
   it("accepts missing movement but never invents it",()=>{
-    const body=make() as ReturnType<typeof make> & {data:Array<Record<string,unknown>>};
-    delete body.data[0]!.change;
+    const body=make();
+    const first=body.data[0] as {change?:number};
+    delete first.change;
     expect(parseCitoRanking(body,"world","2026-11-02T12:00:00Z")?.teams[0]?.change).toBeNull();
   });
   it("refuses provider errors and unavailable editions",()=>{
