@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.135",
-  "generatedAt": "2026-11-02T20:09:36.507Z",
+  "version": "v0.16.136",
+  "generatedAt": "2026-11-02T20:09:49.244Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-58e567164c09",
+      "publishedAt": "2026-11-02T20:09:44Z",
+      "kind": "feature",
+      "title": "refuse ambiguous or future results when settling genuine catalog opinions",
+      "summary": "test(winrate): refuse ambiguous or future results when settling genuine catalog opinions",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.136"
+    },
     {
       "id": "commit-5ee896a6538b",
       "publishedAt": "2026-11-02T20:09:27Z",
