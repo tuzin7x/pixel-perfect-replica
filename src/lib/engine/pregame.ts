@@ -61,7 +61,7 @@ export function rankingKey(name:string):string {
     betboomteam:"betboom",betboom:"betboom",
     g2esports:"g2",g2:"g2",auroragaming:"aurora",
     teamliquid:"liquid",liquid:"liquid",saintsinners:"sinners",
-    100thieves:"100thieves",
+    "100thieves":"100thieves",
   };
   return aliases[key]??key;
 }
