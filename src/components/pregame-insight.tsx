@@ -47,21 +47,23 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="min-w-0 truncate font-semibold">{team1Name}</span>
             <span className="font-mono font-bold tabular-nums text-primary">
-              {(100*insight.assessment.probability1).toFixed(1)}% /
-              {" "}{(100*insight.assessment.probability2).toFixed(1)}%
+              {insight.assessment.kind==="neutral"?"Sem estimativa":
+                (100*insight.assessment.probability1).toFixed(1)+"% / "+
+                (100*insight.assessment.probability2).toFixed(1)+"%"}
             </span>
             <span className="min-w-0 truncate text-right font-semibold">{team2Name}</span>
           </div>
-          <div className="flex h-1.5 overflow-hidden rounded-full bg-team-b/40">
-            <div className="h-full bg-team-a transition-all"
-              style={{width:(insight.assessment.probability1*100)+"%"}}/>
-          </div>
+          {insight.assessment.kind!=="neutral"&&
+            <div className="flex h-1.5 overflow-hidden rounded-full bg-team-b/40">
+              <div className="h-full bg-team-a transition-all"
+                style={{width:(insight.assessment.probability1*100)+"%"}}/>
+            </div>}
           <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
             {insight.assessment.kind==="recorded_model"
               ?"Estimativa de modelo registrada antes do jogo."
               :insight.assessment.kind==="exploratory_form"
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
-              :"50/50 representa ausência de vantagem comprovada, não uma medição estatística."}
+              :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -70,7 +72,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
               {bot.side==="team1"?"ESSE É MEU PALPITE: "+team1Name:
-                bot.side==="team2"?"ESSE É MEU PALPITE: "+team2Name:"50/50: sem vantagem comprovada"}
+                bot.side==="team2"?"ESSE É MEU PALPITE: "+team2Name:"Sem palpite fundamentado"}
             </p>
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}
