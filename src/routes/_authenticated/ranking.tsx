@@ -165,7 +165,7 @@ function RankingsPage(){
         A movimentação vem da última edição comparativa informada pela CitoAPI.
         Edição do ranking: {prettyDate(active.rankingDate)}.
         Consulta registrada: {new Date(active.checkedAt).toLocaleString("pt-BR")}.
-        A listagem exibe no máximo 100 equipes por categoria.
+        A listagem reúne todas as páginas disponíveis na API, com limite de segurança de 1.000 equipes por categoria.
       </p>
     </div>}
   </AppShell>;

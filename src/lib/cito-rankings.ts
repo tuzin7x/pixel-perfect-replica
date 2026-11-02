@@ -15,6 +15,7 @@ export type CitoRanking={
   sourceUrl:string;
   teams:CitoRankedTeam[];
   checkedAt:string;
+  complete:boolean;
 };
 
 const obj=(v:unknown):Record<string,unknown>|null=>
@@ -33,7 +34,7 @@ export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:st
   if(!date || date>"2100-01-01") return null;
   const sourceUrl="https://api.citoapi.com/api/v1/cs2/rankings/"+kind;
   const raw=body.data;
-  if(raw.length<10 || raw.length>100) return null;
+  if(raw.length<10 || raw.length>2000) return null;
   const teams:CitoRankedTeam[]=[];
   const ranks=new Set<number>();
   const names=new Set<string>();
@@ -63,5 +64,5 @@ export function parseCitoRanking(value:unknown,kind:CitoRankingKind,checkedAt:st
   // Prevent silently using a partial/unsorted page as a live world ranking.
   if(teams.some((t,i)=>i>0 && t.position<=teams[i-1]!.position))return null;
   if(teams[0]!.position!==1)return null;
-  return {kind,rankingDate:date,source:"CitoAPI",sourceUrl,teams,checkedAt};
+  return {kind,rankingDate:date,source:"CitoAPI",sourceUrl,teams,checkedAt,complete:true};
 }
