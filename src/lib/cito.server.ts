@@ -27,8 +27,9 @@ const cache = new Map<string,{ at: number; value: CitoResult }>();
 const CACHE_MS = 120_000;
 const NUM_CACHE_KEYS = 10;
 
+export type CitoJson = string | number | boolean | null | CitoJson[] | { [key: string]: CitoJson };
 export type CitoResult = {
-  data: unknown;
+  data: CitoJson;
   fetchedAt: string;
   delaySeconds: number | null;
   cached: boolean;
@@ -44,11 +45,11 @@ function asString(value: unknown): string | null {
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
-function deepClean(value: unknown, depth = 0): unknown {
+function deepClean(value: unknown, depth = 0): CitoJson {
   if (depth > 5) return null;
   if (Array.isArray(value)) return value.slice(0, 80).map(v => deepClean(v, depth + 1));
   if (value && typeof value === "object") {
-    const target: Record<string,unknown> = {};
+    const target: Record<string,CitoJson> = {};
     for (const [key, item] of Object.entries(value).slice(0,100)) {
       if (/odds|betting|bookmaker|polymarket|market|api.?key|secret|token|password|authorization/i.test(key)) continue;
       target[key] = deepClean(item,depth + 1);
