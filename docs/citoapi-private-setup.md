@@ -1,31 +1,30 @@
-# CitoAPI no CS2 Intelligence (modo de teste privado)
+# CitoAPI no CS2 Intelligence (testes com login)
 
-O código da API está implementado, mas **não há chave instalada pelo GitHub**. A CitoAPI usa o cabeçalho \`x-api-key\`, e a credencial deve existir somente no backend hospedado.
+O aplicativo já possui adaptador de backend para CitoAPI. Não coloque a chave em commits: mantenha `CITO_API_KEY` apenas em **Lovable → Settings → Secrets**.
 
-## Configuração segura
+## Acesso
 
-1. Crie ou recupere sua chave CitoAPI usando seu próprio painel. Não envie a chave pelo chat nem por commit.
-2. Em **Lovable → Settings → Secrets**, salve o nome exato \`CITO_API_KEY\` com o valor da chave.
-3. Abra o site publicado e entre na conta **administradora**. No painel Administração, use **CitoAPI ao vivo → Consultar partidas ao vivo**.
-4. Selecione uma partida e faça consultas manuais a **Estado**, **Scoreboard**, **Jogadores**, **Vetos** para verificar os campos.
-5. A consulta nunca é feita do browser: passa por server function autenticada e exige a função \`has_role(..., 'admin')\`.
+- **Todos os usuários autenticados**, administradores ou não, podem consultar CitoAPI na página de uma partida ao vivo ou perto do início.
+- **Visitantes anônimos** não conseguem chamar as funções CitoAPI; o backend exige o token Supabase válido antes de executar consultas.
+- **Administração** continua acessível somente ao administrador, incluindo o painel de testes manuais.
+- Os dados Cito **não são persistidos** nas tabelas públicas e não há endpoint aberto para os visitantes.
+- O site tem **cadastro público e login social** neste momento. Se outras pessoas criarem contas, também poderão ver a CitoAPI, não só os dois usuários previstos. Para restringir estritamente às duas contas, depois que seu amigo concluir o cadastro, desabilite novos cadastros no Supabase/Lovable ou implemente uma lista de contas autorizadas no backend. Esconder apenas o botão de cadastro não impede acesso por API.
 
-## Proteção de cota e licença
+## Como utilizar
 
-- **Atualização automática privada ligada somente na página de partida**, quando o administrador abre um jogo ao vivo ou próximo do horário de início. A aplicação busca automaticamente a partida correspondente na CitoAPI, desde que haja correspondência única dos nomes dos dois times. Se houver ambiguidades, solicita seleção manual, evitando misturar jogos.
-- Ao abrir a partida, carrega sequencialmente os 5 conjuntos disponíveis (mapas/rounds, scoreboard, jogadores, veto e estado). Depois, **uma consulta a cada 5 minutos**, alternando overview e scoreboard, enquanto a aba está aberta. A lista de partidas é reconsultada a cada 15 minutos. A API oferece 60 segundos de delay, mas o intervalo de exibição também depende das consultas.
-- O backend consulta `GET /api/v1/health` (gratuito), e **suspende as chamadas automáticas quando restarem 100 ou menos**. O total restante vale para o plano/account inteiro, inclusive usos externos; não existe franquia reservada por site. Consultas manuais continuam disponíveis.
-- A camada existente mantém cache por processo de 120 segundos; servidores diferentes podem ter caches diferentes. Em múltiplas abas e instâncias do servidor, o provedor continua sendo a fonte final do limite, portanto não é garantido consumo exato de apenas uma consulta por intervalo.
-- Para receber dados a cada 60 segundos continuamente durante muitas horas, são necessárias mais requisições do que o Free comporta. Não ative SSE, que consome requisições continuamente.
-- Os dados da Cito não são gravados nas tabelas públicas nem exibidos nas páginas públicas.
-- Você mencionou licença sem uso comercial. Antes de disponibilizar os dados aos visitantes, confirme o que sua licença permite quanto a publicação, uso pessoal, armazenamento e redistribuição.
-- Os dados Free/Starter podem chegar cerca de 60 segundos atrasados. A API também devolve \`X-Cito-Data-Delay-Seconds\`, apresentado quando disponível.
-- Não use SSE contínuo no plano gratuito: a própria documentação informa cobrança equivalente a uma consulta a cada 15 segundos. Em 500 chamadas mensais, isso esgota a cota rapidamente.
-- Não há relação automática entre o ID PandaScore e o ID CitoAPI. Para combinar jogos com segurança será preciso validar equipes, torneio e horário em vez de adivinhar IDs.
-- Não coletamos odds nem inserimos os dados Cito em modelos de probabilidade neste estágio.
+1. Faça login e abra uma partida que esteja `AO VIVO` ou perto do horário inicial.
+2. O app consulta a CitoAPI e compara os nomes dos dois times. Somente uma correspondência única ativa a importação de dados automaticamente.
+3. Carrega em sequência mapas/rounds, scoreboard, jogadores, vetos e estado. Se a fonte não trouxer algum campo, mostra indisponibilidade e não inventa valores.
+4. Depois alterna rounds/mapas e scoreboard com **uma chamada a cada cinco minutos** enquanto a aba estiver aberta; atualiza a lista de jogos a cada 15 minutos.
+5. Se não houver correspondência única, você pode selecionar manualmente a partida certa.
 
-## MCP
+## Cota e licença
 
-A funcionalidade REST funciona sem configurar um servidor MCP adicional. A instalação do **MCP local** é independente da implantação do site. O script de setup oferecido pelo provedor não foi executado neste projeto porque não foi possível baixá-lo com segurança no ambiente de execução.
+- O plano Free permite 500 chamadas a cada período de 30 dias, compartilhadas por **todas as contas e chaves da CitoAPI**, não 500 por usuário.
+- O backend verifica `GET /api/v1/health` e interrompe consultas automáticas quando restarem 100 chamadas ou menos; requisições manuais ainda podem consumir a reserva.
+- Duas pessoas assistindo durante várias horas podem chegar rapidamente ao limite. O cache é por processo e não é compartilhado entre diferentes instâncias do servidor.
+- Informações live podem ter cerca de 60 segundos de atraso; além disso, o intervalo de consulta adiciona atraso à tela.
+- A CitoAPI permite exibição em aplicativos com atribuição, sujeita ao plano e direitos de terceiros. Não revenda nem exponha a API como serviço público. Este projeto permanece destinado a testes pessoais, sem comercialização.
+- Para acesso comercial, redistribuição de feed ou um produto relacionado a apostas, revise os direitos e as licenças antes de publicar esse uso.
 
-Referências: https://citoapi.com/docs/quickstart/ e https://citoapi.com/docs/api/cs2/live/ .
+Referências: https://docs.citoapi.com/terms/ e https://docs.citoapi.com/docs/rate-limits/
