@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.90",
-  "generatedAt": "2026-11-02T18:59:40.991Z",
+  "version": "v0.16.91",
+  "generatedAt": "2026-11-02T19:01:45.836Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-b5dbe21d4de8",
+      "publishedAt": "2026-11-02T19:01:32Z",
+      "kind": "feature",
+      "title": "run live verified bot-pick and review pipeline after migration",
+      "summary": "chore(cron): run live verified bot-pick and review pipeline after migration",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.91"
+    },
     {
       "id": "commit-af7550b80f09",
       "publishedAt": "2026-11-02T18:58:57Z",
