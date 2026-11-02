@@ -58,7 +58,7 @@ jobs:
           elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
             MODE="full"
           elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            MODE="full" # One signed end-to-end audit of prediction and research ledger recording
+            MODE="history_2026" # Keep the 2026 historical backfill for subsequent workflow changes
           else
             MODE="${REQUESTED_MODE:-full}"
           fi
