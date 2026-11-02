@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.127",
-  "generatedAt": "2026-11-02T19:56:58.777Z",
+  "version": "v0.16.128",
+  "generatedAt": "2026-11-02T20:05:29.736Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-5d06c3c0856c",
+      "publishedAt": "2026-11-02T20:05:11Z",
+      "kind": "feature",
+      "title": "add immutable pregame research-signal ledger separated from virtual odds and ROI",
+      "summary": "feat(winrate): add immutable pregame research-signal ledger separated from virtual odds and ROI",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.128"
+    },
     {
       "id": "commit-1577e9d6a0f2",
       "publishedAt": "2026-11-02T19:56:48Z",
