@@ -30,7 +30,12 @@ export type ModelForecast = {
   modelName:string;
   recordedAt?:string|null;
 };
-export type FormSummary = {played:number;wins:number;losses:number;lastFive:Array<"W"|"L">};
+export type FormSummary = {
+  played:number;wins:number;losses:number;lastFive:Array<"W"|"L">;
+  last30Days:{played:number;wins:number};
+  last90Days:{played:number;wins:number};
+  trend:"up"|"down"|"stable"|"insufficient";
+};
 export type RankedSummary = {position:number;points:number};
 export type PregameInsight = {
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
@@ -41,6 +46,8 @@ export type PregameInsight = {
   probability1:number|null;
   confidenceLabel:string;
   evidence:string[];
+  strengths:string[];
+  risks:string[];
   form1:FormSummary;
   form2:FormSummary;
   h2h:{total:number;team1Wins:number;team2Wins:number};
@@ -50,7 +57,10 @@ export type PregameInsight = {
   rankingSource:string|null;
 };
 
-const emptyForm=():FormSummary=>({played:0,wins:0,losses:0,lastFive:[]});
+const emptyForm=():FormSummary=>({
+  played:0,wins:0,losses:0,lastFive:[],
+  last30Days:{played:0,wins:0},last90Days:{played:0,wins:0},trend:"insufficient",
+});
 export function rankingKey(name:string):string {
   const key=name.toLowerCase().normalize("NFKD")
     .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
@@ -79,23 +89,34 @@ function recentResults(
     Boolean(m.scheduledAt) && Number.isFinite(Date.parse(m.scheduledAt!)) &&
     Date.parse(m.scheduledAt!)<at &&
     (m.team1Id===teamId || m.team2Id===teamId)
-  ).sort((a,b)=>Date.parse(b.scheduledAt!)-Date.parse(a.scheduledAt!))
-    .slice(0,10);
+  ).sort((a,b)=>Date.parse(b.scheduledAt!)-Date.parse(a.scheduledAt!));
   const won=(m:HistoricResult)=>
     m.team1Id===teamId ? m.team1Score!>m.team2Score! : m.team2Score!>m.team1Score!;
-  const wins=filtered.filter(won).length;
+  const recent10=filtered.slice(0,10);
+  const wins=recent10.filter(won).length;
+  const window=(days:number)=>{
+    const recent=filtered.filter(g=>Date.parse(g.scheduledAt!)>=at-days*86400_000);
+    return {played:recent.length,wins:recent.filter(won).length};
+  };
+  const latest5=recent10.slice(0,5);
+  const previous5=recent10.slice(5,10);
+  const newestWins=latest5.filter(won).length;
+  const olderWins=previous5.filter(won).length;
+  const trend=previous5.length<5?"insufficient"
+    :newestWins>olderWins?"up":newestWins<olderWins?"down":"stable";
   return {
     games:filtered,
     form:{
-      played:filtered.length,wins,losses:filtered.length-wins,
-      lastFive:filtered.slice(0,5).map(m=>won(m)?"W":"L"),
+      played:recent10.length,wins,losses:recent10.length-wins,
+      lastFive:latest5.map(m=>won(m)?"W":"L"),
+      last30Days:window(30),last90Days:window(90),trend,
     },
   };
 }
 function empty(reason:string):PregameInsight {
   return {type:"insufficient",pickTeamId:null,pickTeamName:null,
     title:"Palpite ainda não disponível",reason,probability1:null,
-    confidenceLabel:"Dados insuficientes",evidence:[],form1:emptyForm(),form2:emptyForm(),
+    confidenceLabel:"Dados insuficientes",evidence:[],strengths:[],risks:[reason],form1:emptyForm(),form2:emptyForm(),
     h2h:{total:0,team1Wins:0,team2Wins:0},
     rank1:null,rank2:null,rankingDate:null,rankingSource:null,
   };
@@ -123,7 +144,7 @@ export function buildPregameInsight(args:{
   const headToHead=first.games.filter(m=>
     (m.team1Id===match.team1Id && m.team2Id===match.team2Id) ||
     (m.team1Id===match.team2Id && m.team2Id===match.team1Id)
-  );
+  ).slice(0,12);
   const h2h={
     total:headToHead.length,
     team1Wins:headToHead.filter(m=>
@@ -224,13 +245,54 @@ export function buildPregameInsight(args:{
     }
   }
 
+  const strengths:string[]=[];
+  const risks:string[]=[];
+  if(pick!==null){
+    const fav=pick===1?first.form:second.form;
+    const rival=pick===1?second.form:first.form;
+    const favName=pick===1?match.team1Name:match.team2Name;
+    if(type==="model" && probability1!==null)
+      strengths.push("O modelo pré-jogo indica "+
+        (100*(pick===1?probability1:1-probability1)).toFixed(1)+
+        "% de vitória para "+favName+" com os dados históricos disponíveis.");
+    if(rank1&&rank2 && ((pick===1&&rank1.position<rank2.position)||
+        (pick===2&&rank2.position<rank1.position)))
+      strengths.push("A posição oficial Valve VRS é superior no snapshot publicado: #"+
+        (pick===1?rank1.position:rank2.position)+" contra #"+
+        (pick===1?rank2.position:rank1.position)+".");
+    if(fav.played>=5 && rival.played>=5 &&
+       fav.wins/fav.played>rival.wins/rival.played)
+      strengths.push("A forma recente é favorável: "+fav.wins+" vitórias em "+fav.played+
+        " jogos contra "+rival.wins+" em "+rival.played+" do adversário.");
+    if(fav.trend==="up")
+      strengths.push("A equipe melhorou nos últimos cinco jogos em comparação aos cinco anteriores.");
+    if(!strengths.length)
+      strengths.push("O indicador disponível aponta vantagem, mas ainda existem poucos fatores independentes para confirmá-la.");
+    if(rival.trend==="up")
+      risks.push("O adversário melhorou sua sequência recente de resultados.");
+    if(h2h.total && (pick===1?h2h.team2Wins:h2h.team1Wins)>
+      (pick===1?h2h.team1Wins:h2h.team2Wins))
+      risks.push("O retrospecto direto registrado favorece o adversário.");
+    if(fav.played<5 || rival.played<5)
+      risks.push("O histórico recente de uma ou ambas as equipes é pequeno; a conclusão pode mudar com novos resultados.");
+    if(type!=="model")
+      risks.push("Ainda não há uma probabilidade calibrada para este confronto. Ranking e forma não substituem um modelo validado.");
+  } else {
+    risks.push(type==="balanced"
+      ?"Os sinais disponíveis são próximos ou contraditórios. Uma escolha exigiria suposições não verificadas."
+      :"Não há dados suficientes para escolher um lado com consistência.");
+  }
+  if(!rank1||!rank2)
+    risks.push("Sem comparação de ranking Valve válida para as duas equipes nesta data.");
+  risks.push("Vetos, escalações confirmadas e condições do dia podem alterar a vantagem; não são presumidos quando não constam das fontes.");
+
   const pickTeamId=pick===1?match.team1Id:pick===2?match.team2Id:null;
   const pickTeamName=pick===1?match.team1Name:pick===2?match.team2Name:null;
   return {
     type,pickTeamId,pickTeamName,
     title:pickTeamName?"Palpite: "+pickTeamName
       :type==="balanced"?"Jogo equilibrado: sem favorito claro":"Sem palpite fundamentado",
-    reason,probability1,confidenceLabel,evidence,
+    reason,probability1,confidenceLabel,evidence,strengths,risks,
     form1:first.form,form2:second.form,h2h,
     rank1,rank2,
     rankingDate:rankingUsable?ranking!.publishedOn:null,
