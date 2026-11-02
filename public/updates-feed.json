@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.59",
-  "generatedAt": "2026-11-02T18:32:06.826Z",
+  "version": "v0.16.61",
+  "generatedAt": "2026-11-02T18:32:19.456Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-504e5d8d8fe7",
+      "publishedAt": "2026-11-02T18:32:12Z",
+      "kind": "fix",
+      "title": "explain CS2 lean using observed series results, not team fame or rank alone",
+      "summary": "fix(evidence): explain CS2 lean using observed series results, not team fame or rank alone",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.61"
+    },
+    {
+      "id": "commit-f66fc83cb4b0",
+      "publishedAt": "2026-11-02T18:32:09Z",
+      "kind": "fix",
+      "title": "preserve recorded near-50/50 model output as model-derived, not form",
+      "summary": "fix(analysis): preserve recorded near-50/50 model output as model-derived, not form",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.60"
+    },
     {
       "id": "commit-36078e4bf8d4",
       "publishedAt": "2026-11-02T18:31:43Z",
