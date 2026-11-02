@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {useMutation} from "@tanstack/react-query";
+import {useMutation,useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
 import {Database,FileJson,Search} from "lucide-react";
@@ -13,8 +13,13 @@ import {importAwpyDemoReport} from "@/lib/awpy.functions";
 import {validateAwpyDemoReport,type AwpyDemoReport} from "@/lib/awpy-report";
 import {findCanonicalFaceitTargets,linkFaceitToCanonical} from "@/lib/faceit-link.functions";
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
+import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 
 export function FaceitAwpyAdminPanel(){
+  const readStatus=useServerFn(getAiEnrichmentStatus);
+  const status=useQuery({queryKey:["ai_enrichment_status_v2"],
+    queryFn:()=>readStatus(),staleTime:60_000,refetchInterval:3*60_000,
+    refetchIntervalInBackground:false,retry:0});
   const [kind,setKind]=useState<"player"|"team">("player");
   const [query,setQuery]=useState("");
   const search=useServerFn(getFaceitResearch);
@@ -71,6 +76,32 @@ export function FaceitAwpyAdminPanel(){
   return <section className="mb-10 space-y-3">
     <SectionTitle eyebrow="Fontes complementares de CS2"
       title="Pesquisa FACEIT e análise de demos Awpy"/>
+    {status.data&&<Card className="space-y-2 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="text-sm">Agentes de dados e treinamento da IA V2</strong>
+        <Badge variant={status.data.eligible?"success":"muted"}>
+          {status.data.eligible?"Modelo enriquecido aprovado":"Modelo enriquecido em pesquisa"}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+        <p>FACEIT: <strong>{status.data.configured?"Chave presente":"Chave pendente"}</strong></p>
+        <p>Vínculos FACEIT: <strong>{status.data.faceitLinked}</strong></p>
+        <p>Snapshots: <strong>{status.data.faceitSnapshots}</strong></p>
+        <p>Demos atribuídas: <strong>{status.data.verifiedDemos}/{status.data.demoReports}</strong></p>
+        <p>Treino: <strong>{status.data.trainingRows}</strong></p>
+        <p>Teste posterior: <strong>{status.data.holdoutRows}</strong></p>
+        <p>Exemplos FACEIT: <strong>{status.data.faceitSamples}</strong></p>
+        <p>Exemplos Awpy: <strong>{status.data.awpySamples}</strong></p>
+      </div>
+      <p className="text-xs text-muted-foreground">{status.data.reason}</p>
+      <p className="text-[11px] text-muted-foreground">
+        Agente agendado a cada 4 horas via GitHub Actions. O ciclo pode atrasar.
+        Sem dados com horário anterior à partida, o Elo continua sendo referência.
+      </p>
+    </Card>}
+    {status.isError&&<p role="alert" className="text-xs text-warning">
+      Diagnóstico de agentes indisponível. Consulte os registros do servidor.
+    </p>}
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
