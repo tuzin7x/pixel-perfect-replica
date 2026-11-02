@@ -116,6 +116,8 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 learnedHoldoutSize: modelStatus?.learnedHoldoutSize ?? null,
                 learnedHoldoutBrier: modelStatus?.learnedHoldoutBrier ?? null,
                 learnedBaselineBrier: modelStatus?.learnedBaselineBrier ?? null,
+                learnedHoldoutAccuracy: modelStatus?.learnedHoldoutAccuracy ?? null,
+                learnedBaselineAccuracy: modelStatus?.learnedBaselineAccuracy ?? null,
                 botLedgerReady: modelStatus?.botLedgerReady ?? null,
                 botPicksAdded: modelStatus?.botPicksAdded ?? null,
                 botPicksSettled: modelStatus?.botPicksSettled ?? null,
