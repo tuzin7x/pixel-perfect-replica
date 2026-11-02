@@ -42,6 +42,19 @@ function History() {
         description="Cada previsão é registrada antes da partida e não pode ser alterada. Treino e teste são separados cronologicamente."
       />
 
+      <Card className="mb-7 space-y-2 p-4">
+        <p className="text-sm font-semibold">Partidas anteriores de 2026 · todas as equipes</p>
+        <p className="text-xs text-muted-foreground">
+          Consulte os placares históricos de todas as equipes e torneios
+          presentes na PandaScore. A importação avançará pelas páginas do
+          ano e não altera as previsões já registradas.
+        </p>
+        <Link to="/partidas-anteriores"
+          className="inline-block text-sm font-semibold text-primary hover:underline">
+          Ver resultados de 2026
+        </Link>
+      </Card>
+
       <div className="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         {METRICS.map((m) => (
           <Card key={m.name} className="p-4">

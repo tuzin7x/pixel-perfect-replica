@@ -1,5 +1,6 @@
 import { normalizePandascoreMatches } from "./pandascore";
 import { nextHistoricalPage } from "./history-pagination";
+import { HISTORY_2026_PAGE_SIZE,HISTORY_2026_PAGES_PER_BATCH,select2026FromPandascorePage,next2026ArchivePage } from "./history-2026";
 import { slugify } from "./normalize";
 import { pandaTournamentIdentity } from "./tournament-name";
 import { looksLikeCompetitionStage } from "@/lib/match-heading";
@@ -41,6 +42,59 @@ async function fetchMatches(status: "upcoming" | "running" | "past", token: stri
     if (!Array.isArray(data) || data.length < 100) break;
   }
   return output;
+}
+
+/**
+ * Backfill every 2026 PandaScore fixture from newest to oldest, regardless
+ * of league, team, ranking or tier. Deliberately no team/league filters.
+ * One small durable batch per scheduled run, so the archive can resume
+ * if the job is interrupted or the provider enforces a rate limit.
+ */
+async function fetch2026ArchiveBatch(token:string,at:string,startPage:number){
+  const output:NormalizedMatch[]=[];
+  let lastPage=startPage-1;
+  let pagesFetched=0,sourceRows=0,missingYearDate=0;
+  let oldestSeen:string|null=null,complete=false;
+  for(let page=startPage;page<startPage+HISTORY_2026_PAGES_PER_BATCH;page++){
+    const url=new URL("https://api.pandascore.co/csgo/matches/past");
+    url.searchParams.set("page",String(page));
+    url.searchParams.set("per_page",String(HISTORY_2026_PAGE_SIZE));
+    url.searchParams.set("sort","-begin_at");
+    url.searchParams.set("filter[status]","finished");
+    let response:Response;
+    try {
+      response=await fetch(url,{
+        headers:{Authorization:"Bearer "+token,Accept:"application/json"},
+        cache:"no-store",signal:AbortSignal.timeout(20000),
+      });
+    }catch{throw new Error("PandaScore indisponível durante a importação de 2026.");}
+    if(response.status===401||response.status===403)
+      throw new Error("Plano ou credencial PandaScore não autorizou a consulta histórica.");
+    if(response.status===429)
+      throw new Error("Limite PandaScore atingido, importação histórica pausada sem perder checkpoint.");
+    if(!response.ok)throw new Error("PandaScore histórico HTTP "+response.status);
+    const raw:unknown=await response.json();
+    if(!Array.isArray(raw))throw new Error("Resposta histórica inválida.");
+    // A page can contain a mix of Dec/Jan on the 2026 boundary; filter
+    // by each match kickoff, rather than filtering out the entire page.
+    const normalized=normalizePandascoreMatches(raw,at);
+    const selection=select2026FromPandascorePage(raw,normalized);
+    output.push(...selection.matches);
+    pagesFetched++;
+    sourceRows+=selection.examined;
+    missingYearDate+=selection.missingDate;
+    if(selection.oldest && (!oldestSeen||selection.oldest<oldestSeen))
+      oldestSeen=selection.oldest;
+    lastPage=page;
+    if(selection.reachedStart || raw.length<HISTORY_2026_PAGE_SIZE){
+      complete=true;
+      break;
+    }
+  }
+  return {
+    matches:output,lastPage,complete,pagesFetched,sourceRows,
+    missingYearDate,oldestSeen,
+  };
 }
 
 async function entityId(db: any, type: "team" | "match", externalId: string): Promise<string | null> {
@@ -95,7 +149,7 @@ async function persistTournament(db: any, match: NormalizedMatch) {
 }
 
 /** Updates real fixtures in PostgreSQL, idempotent by provider IDs. */
-export async function syncPandascoreSchedule(mode: "full" | "live" | "history" | "history_daily" = "full") {
+export async function syncPandascoreSchedule(mode: "full" | "live" | "history" | "history_daily" | "history_2026" = "full") {
   const token = process.env.PANDASCORE_API_KEY;
   if (!token) throw new Error("Configure PANDASCORE_API_KEY em Settings > Secrets.");
   if (process.env.PANDASCORE_BETTING_LICENSE_APPROVED !== "true") {
@@ -121,13 +175,44 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     if (cursorError) throw new Error("Falha ao consultar o checkpoint do histórico.");
     dailyPage = nextHistoricalPage(lastHistory);
   }
-  const [upcoming, running, past] = await Promise.all([
-    mode === "full" ? fetchMatches("upcoming", token, fetchedAt) : Promise.resolve([]),
-    mode === "full" || mode === "live" ? fetchMatches("running", token, fetchedAt) : Promise.resolve([]),
-    mode === "history_daily"
-      ? fetchMatches("past",token,fetchedAt,true,dailyPage,1)
-      : fetchMatches("past", token, fetchedAt, mode === "history"),
+  // The 2026 archival cursor is independent of the generic historical
+  // training cursor. Completed archives must NOT silently restart at page 1.
+  let archivePage:number|null=1;
+  let archiveLastPage:number|null=null;
+  let archiveExhausted=false;
+  if(mode==="history_2026"){
+    const {data:last,error:cursorError}=await supabaseAdmin.from("data_sync_logs")
+      .select("details")
+      .eq("source_id",SOURCE).eq("job_type","scheduled_history_2026")
+      .eq("status","success").order("started_at",{ascending:false})
+      .limit(1).maybeSingle();
+    if(cursorError)throw new Error("Falha ao consultar checkpoint do histórico de 2026.");
+    archivePage=next2026ArchivePage(last);
+    if(archivePage===null){
+      const details=last?.details && typeof last.details==="object"
+        ?last.details as Record<string,unknown>:{};
+      archiveLastPage=typeof details.historyPage==="number"?details.historyPage:null;
+      archiveExhausted=true;
+    }
+  }
+  const archive=mode==="history_2026"&&archivePage!==null
+    ?await fetch2026ArchiveBatch(token,fetchedAt,archivePage)
+    :null;
+  const [upcoming,running,past]=await Promise.all([
+    mode==="full" ? fetchMatches("upcoming",token,fetchedAt):Promise.resolve([]),
+    mode==="full"||mode==="live" ? fetchMatches("running",token,fetchedAt):Promise.resolve([]),
+    mode==="history_2026" ? Promise.resolve(archive?.matches??[])
+      :mode==="history_daily" ? fetchMatches("past",token,fetchedAt,true,dailyPage,1)
+      :fetchMatches("past",token,fetchedAt,mode==="history"),
   ]);
+  const archiveMetadata=mode==="history_2026"?{
+    historyPage:archive?.lastPage??archiveLastPage,
+    historyExhausted:archive?.complete??archiveExhausted,
+    historyPagesFetched:archive?.pagesFetched??0,
+    historySourceRows:archive?.sourceRows??0,
+    historyUndated:archive?.missingYearDate??0,
+    historyOldestSeen:archive?.oldestSeen??null,
+  }:null;
   // Report training-quality coverage separately from rows fetched/imported.
   // A match without start time, two opponents and a decisive series result
   // cannot be used for Elo even when PandaScore returns it successfully.
@@ -149,9 +234,14 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   for (const match of [...upcoming, ...running, ...past]) deduped.set(match.externalId, match);
   // Consultas e gravações em lotes: evita centenas de operações individuais.
   const fixtures = [...deduped.values()];
-  const historyPage = mode === "history_daily" ? dailyPage : null;
-  const historyExhausted = mode === "history_daily" && past.length < 100;
-  if (fixtures.length === 0) return { fetched: 0, imported: 0, historyPage, historyExhausted, ...historyQuality };
+  const historyPage = archiveMetadata?.historyPage ??
+    (mode === "history_daily" ? dailyPage : null);
+  const historyExhausted = archiveMetadata?.historyExhausted ??
+    (mode === "history_daily" && past.length < 100);
+  if (fixtures.length === 0) return {
+    fetched: 0, imported: 0, historyPage, historyExhausted,
+    ...historyQuality,...archiveMetadata,
+  };
 
   const batches = <T>(items: T[], size = 100): T[][] => {
     const parts: T[][] = [];
@@ -216,7 +306,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   // Historical records may carry old names, acronyms and logos. Link them
   // by PandaScore external ID but never let old snapshots overwrite the
   // currently displayed team identity.
-  if(mode!=="history_daily"&&mode!=="history"){
+  if(mode!=="history_daily"&&mode!=="history"&&mode!=="history_2026"){
     for (const chunk of batches([...existingTeamRows.values()])) {
       const { error } = await supabaseAdmin.from("teams").upsert(chunk, { onConflict: "id" });
       if (error) throw new Error("Falha ao atualizar equipes em lote.");
@@ -334,5 +424,6 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       .upsert(chunk, { onConflict: "source_id,entity_type,external_id" });
     if (error) throw new Error("Falha ao vincular IDs das partidas.");
   }
-  return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted, ...historyQuality };
+  return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted,
+    ...historyQuality,...archiveMetadata };
 }

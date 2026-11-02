@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, KeyRound, RefreshCw, Search, XCircle } from "lucide-react";
@@ -15,6 +15,7 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, mod
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
+import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
@@ -64,6 +65,13 @@ function Admin() {
 
   const rankingSetupFn=useServerFn(getRankingIntegrationStatus);
   const rankingSetup=useQuery({queryKey:["firecrawl_rankings_setup"],queryFn:()=>rankingSetupFn()});
+  const fetchYear2026=useServerFn(get2026ArchiveStatus);
+  const year2026=useQuery({
+    queryKey:["history_2026_status"],
+    queryFn:()=>fetchYear2026(),
+    staleTime:60_000,refetchInterval:120_000,
+    refetchIntervalInBackground:false,
+  });
 
   const [searchQuery, setSearchQuery] = useState("próximas partidas profissionais de CS2");
   const firecrawlSearchFn = useServerFn(searchCS2WebSources);
@@ -307,6 +315,40 @@ function Admin() {
 
       <section className="mb-10">
         <SectionTitle eyebrow="Dados de treinamento" title="Importar resultados históricos"/>
+        <Card className="mb-3 space-y-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Arquivo CS2 2026 · Todas as equipes da PandaScore</p>
+            <Badge variant={year2026.data?.completed?"success":"warning"}>
+              {year2026.data?.completed?"2026 conferido até a fronteira de janeiro":
+                year2026.data?.latestStatus==="not_started"?"Coleta ainda não iniciada":
+                year2026.isPending?"Consultando progresso…":"Coleta em andamento"}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <p><span className="font-bold tabular-nums">
+              {year2026.data?.finished2026Count.toLocaleString("pt-BR")??"—"}
+              </span> partidas de 2026 no banco</p>
+            <p>Página processada: <strong>{year2026.data?.lastPage??"—"}</strong></p>
+            <p>Último lote: <strong>{year2026.data?.lastBatchValid??"—"}</strong> resultados válidos</p>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Importa automaticamente duas páginas por lote, a cada 15 minutos,
+            até encontrar partidas anteriores a 1º de janeiro de 2026.
+            Sem restrição por equipe, ranking ou campeonato. O total depende
+            da cobertura histórica da fonte e cresce conforme os lotes chegam.
+          </p>
+          {year2026.data?.latestError&&
+            <p className="text-xs text-destructive">Última execução: {year2026.data.latestError}</p>}
+          {year2026.isError&&
+            <p className="text-xs text-warning">Não foi possível consultar o andamento da importação.</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to="/partidas-anteriores" className="text-sm font-semibold text-primary hover:underline">
+              Consultar partidas anteriores de 2026
+            </Link>
+            <Button variant="outline" size="sm" disabled={year2026.isFetching}
+              onClick={()=>void year2026.refetch()}>Atualizar contagem</Button>
+          </div>
+        </Card>
         <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-semibold">Base histórica para ranking e previsões</p>
