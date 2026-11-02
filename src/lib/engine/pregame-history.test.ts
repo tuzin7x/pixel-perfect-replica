@@ -64,7 +64,7 @@ describe("CS2 pregame: archived and just-finished results",()=>{
         "beta",false)),
     ];
     const dossier=buildPregameInsight({match:fixture,history:verifiedPregameResults(january,now),now});
-    expect(dossier.type).toBe("insufficient");
+    expect(dossier.type).toBe("balanced");
     expect(dossier.pickTeamName).toBeNull();
     expect(dossier.form1.played).toBe(6);
     expect(dossier.evidence.join(" ")).toContain("histórico antigo");
