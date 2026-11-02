@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
+import { readMatchPreferences } from "@/lib/use-favorites";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -68,6 +69,8 @@ function Dashboard() {
 
   const today = dayKey(new Date(), tz);
   const now = Date.now();
+  const preferred = readMatchPreferences(me?.profile?.preferences);
+  const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id));
   const live = filtered.filter((m) => m.status === "live");
   const todays = filtered.filter((m) => m.status === "upcoming" && m.scheduled_at && dayKey(m.scheduled_at, tz) === today);
   const upcoming = filtered.filter(
@@ -137,6 +140,8 @@ function Dashboard() {
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
+          {favorites.length > 0 && <MatchSection title="Meus favoritos ★" eyebrow="Acompanhando" items={favorites}
+            tz={tz} empty="Nenhuma partida favorita." />}
           <MatchSection title="Ao vivo" eyebrow="Agora" items={live} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
           <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} tz={tz} empty="Nenhuma partida registrada para hoje." />
           <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} tz={tz} empty="Nenhuma partida futura registrada." />
