@@ -30,8 +30,8 @@ export const getPregameInsights=createServerFn({method:"POST"})
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
       .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
       .in("id",data.matchIds)
-      .eq("status","upcoming")
-      .gt("scheduled_at",new Date(now).toISOString());
+      .in("status",["upcoming","live"])
+      .gte("scheduled_at",new Date(now-8*3600_000).toISOString());
     if(matchError)throw new Error("Falha ao identificar os próximos confrontos.");
     const fixtures=(upcoming??[]).filter(m=>m.team1_id&&m.team2_id);
     if(!fixtures.length)return empty;
@@ -95,6 +95,16 @@ export const getPregameInsights=createServerFn({method:"POST"})
 
     const insights:Record<string,PregameInsight>={};
     for(const match of fixtures){
+      const kickoff=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
+      if(!Number.isFinite(kickoff))continue;
+      // Every live analysis uses PRE-kickoff evidence only, and excludes
+      // results within 24 hours of the fixture to prevent result leakage.
+      // A market quote may update in-play, but this baseline never does.
+      const baselineAt=match.status==="live"?Math.min(now,kickoff-1):now;
+      const historyAsOf=history.filter(h=>{
+        const when=h.scheduledAt?Date.parse(h.scheduledAt):NaN;
+        return Number.isFinite(when)&&when<Math.min(now,kickoff-24*3600_000);
+      });
       const recorded=byMatch.get(match.id);
       const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
         Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&
@@ -107,9 +117,9 @@ export const getPregameInsights=createServerFn({method:"POST"})
           scheduledAt:match.scheduled_at,format:match.format,
           team1Id:match.team1_id,team2Id:match.team2_id,
           team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
-        history,ranking,model:prediction,now,
+        history:historyAsOf,ranking,model:prediction,now:baselineAt,
       });
-      const calendar=competitiveContext(history.map(h=>({
+      const calendar=competitiveContext(historyAsOf.map(h=>({
         id:h.id,team1Id:h.team1Id,team2Id:h.team2Id,
         scheduledAt:h.scheduledAt,team1Score:h.team1Score,team2Score:h.team2Score,
         status:h.status,
@@ -120,6 +130,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
       insight.calendarContext=calendar;
       const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B");
       insight.assessment=estimate;
+      insight.isLiveAnalysis=match.status==="live";
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
       const analyst=estimate.botViews.find(b=>b.mode==="analyst");
       const side=analyst?.side;
