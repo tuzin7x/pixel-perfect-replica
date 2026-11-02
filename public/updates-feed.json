@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.140",
-  "generatedAt": "2026-11-02T20:14:27.350Z",
+  "version": "v0.16.142",
+  "generatedAt": "2026-11-02T20:17:56.171Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-b4174a13cbec",
+      "publishedAt": "2026-11-02T20:17:52Z",
+      "kind": "feature",
+      "title": "remove standalone underdogs detector page; retain Bot WinRate underdog mode",
+      "summary": "refactor(routes): remove standalone underdogs detector page; retain Bot WinRate underdog mode",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.142"
+    },
+    {
+      "id": "commit-3c41a42f2ec7",
+      "publishedAt": "2026-11-02T20:17:44Z",
+      "kind": "feature",
+      "title": "remove standalone Azarões tab without changing the three bot strategies",
+      "summary": "refactor(nav): remove standalone Azarões tab without changing the three bot strategies",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.141"
+    },
     {
       "id": "commit-936dc66560d1",
       "publishedAt": "2026-11-02T20:14:12Z",
