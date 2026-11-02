@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.107",
-  "generatedAt": "2026-11-02T19:24:21.655Z",
+  "version": "v0.16.108",
+  "generatedAt": "2026-11-02T19:24:48.171Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-3faacc2f8554",
+      "publishedAt": "2026-11-02T19:24:30Z",
+      "kind": "feature",
+      "title": "ensure real Gamma CS2 match winners display without invented liquidity or live state",
+      "summary": "test(markets): ensure real Gamma CS2 match winners display without invented liquidity or live state",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.108"
+    },
     {
       "id": "commit-17de00bf333e",
       "publishedAt": "2026-11-02T19:24:11Z",
