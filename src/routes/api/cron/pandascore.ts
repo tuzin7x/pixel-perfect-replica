@@ -98,6 +98,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 historyUndated: "historyUndated" in result ? result.historyUndated : null,
                 historyOldestSeen: "historyOldestSeen" in result ? result.historyOldestSeen : null,
                 historyExhausted: "historyExhausted" in result ? result.historyExhausted : null,
+                historyBoundaryConfirmed: "historyBoundaryConfirmed" in result ? result.historyBoundaryConfirmed : null,
                 historyEligible: "historyEligible" in result ? result.historyEligible : null,
                 historyMissingDate: "historyMissingDate" in result ? result.historyMissingDate : null,
                 historyMissingScore: "historyMissingScore" in result ? result.historyMissingScore : null,
