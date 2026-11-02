@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
 
 const TIMEZONES = ["America/Sao_Paulo", "America/Manaus", "America/Fortaleza", "America/Noronha", "Europe/Lisbon", "UTC"];
 
-type Prefs = { showDecimals?: boolean };
+type Prefs = { showDecimals?: boolean; alertBeforeMatch?: boolean; favoriteMatchIds?: string[] };
 
 function Settings() {
   const qc = useQueryClient();
@@ -40,6 +40,20 @@ function Settings() {
     setName(me?.profile?.display_name ?? "");
     setTz(me?.profile?.timezone ?? "America/Sao_Paulo");
   }, [me]);
+
+  const enableBrowserAlerts = async () => {
+    if (typeof Notification === "undefined" || !window.isSecureContext) {
+      toast.error("Seu navegador não permite notificações neste contexto. Abra o site publicado por HTTPS.");
+      return;
+    }
+    const result = await Notification.requestPermission();
+    if (result === "granted") {
+      setPrefs((previous) => ({ ...previous, alertBeforeMatch: true }));
+      toast.info("Permissão concedida. Clique em Salvar para ativar os avisos.");
+    } else {
+      toast.error("Notificações bloqueadas. Você pode liberar nas configurações do navegador.");
+    }
+  };
 
   const save = useMutation({
     mutationFn: async () => {
@@ -82,6 +96,25 @@ function Settings() {
             <p className="text-xs text-muted-foreground">Ex.: 64,83% em vez de 64,8%.</p>
           </div>
           <Switch id="dec" checked={!!prefs.showDecimals} onCheckedChange={(v) => setPrefs({ ...prefs, showDecimals: v })} />
+        </div>
+        <div className="space-y-3 border-t pt-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Label htmlFor="alerts">Alertar 10 minutos antes dos jogos favoritos</Label>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Notificações do navegador para partidas marcadas com ★.
+                Funcionam somente com o site aberto e permissão concedida; não são mensagens push com a aba fechada.
+              </p>
+            </div>
+            <Switch id="alerts" checked={!!prefs.alertBeforeMatch}
+              onCheckedChange={(enabled) => {
+                if (enabled) void enableBrowserAlerts();
+                else setPrefs((previous) => ({ ...previous, alertBeforeMatch: false }));
+              }}/>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Favoritos cadastrados: {Array.isArray(prefs.favoriteMatchIds) ? prefs.favoriteMatchIds.length : 0}.
+          </p>
         </div>
         <Button variant="signal" onClick={() => save.mutate()} disabled={save.isPending}>
           Salvar
