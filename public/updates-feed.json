@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.70",
-  "generatedAt": "2026-11-02T18:41:42.337Z",
+  "version": "v0.16.71",
+  "generatedAt": "2026-11-02T18:42:03.144Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-d408f8c19753",
+      "publishedAt": "2026-11-02T18:41:53Z",
+      "kind": "feature",
+      "title": "verify sealed holdout selection, future-data embargo and format-specific metrics",
+      "summary": "test(model): verify sealed holdout selection, future-data embargo and format-specific metrics",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.71"
+    },
     {
       "id": "commit-cc3be801c8af",
       "publishedAt": "2026-11-02T18:41:31Z",
