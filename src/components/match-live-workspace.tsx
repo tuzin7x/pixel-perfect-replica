@@ -23,6 +23,7 @@ import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
 import { CitoTestPanel } from "@/components/cito-test-panel";
+import { matchHeading } from "@/lib/match-heading";
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Match = MatchRow;
@@ -289,6 +290,8 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
 
 export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Match; tz: string; showCito?: boolean }) {
   const [citoStream,setCitoStream]=useState<string|null>(null);
+  const [citoEvent,setCitoEvent]=useState<{matchId:string;name:string}|null>(null);
+  const setLiveEvent=useCallback((name:string)=>setCitoEvent({matchId:match.id,name}),[match.id]);
   const [liveLineups,setLiveLineups]=useState<{matchId:string;lineups:ConfirmedLiveLineups}|null>(null);
   const saveLiveLineups=useCallback((lineups:ConfirmedLiveLineups)=>{
     setLiveLineups({matchId:match.id,lineups});
@@ -366,6 +369,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const seriesScore = hasSeriesScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const status = awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[match.status] || match.status;
+  const heading=matchHeading({tournamentName:match.tournament?.name,stage:match.stage,liveEventName:citoEvent?.matchId===match.id?citoEvent.name:null});
 
   return (
     <div className="space-y-2">
@@ -393,14 +397,16 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           <div className="flex min-w-0 items-start gap-2.5">
             <Trophy className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="truncate text-sm font-bold leading-5 text-foreground sm:text-base"
-                  title={match.tournament?.name ?? "Torneio não informado"}>
-                {match.tournament?.name ?? "Torneio não informado"}
-              </h2>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {match.stage && <Badge variant="muted">{match.stage}</Badge>}
-                {match.format && <Badge variant="muted">{match.format}</Badge>}
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <h2 className="max-w-full min-w-0 text-sm font-bold leading-5 text-foreground sm:text-base"
+                    title={heading.title}>
+                  {heading.title}
+                </h2>
+                {heading.stage && <span className="whitespace-nowrap text-[10px] font-medium text-muted-foreground">
+                  {heading.stage}
+                </span>}
               </div>
+              {match.format && <div className="mt-1"><Badge variant="muted">{match.format}</Badge></div>}
             </div>
           </div>
           <Badge variant={match.status === "live" ? "danger" : awaitingLive ? "warning" : match.status === "finished" ? "success" : "muted"}>
@@ -574,7 +580,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {showCito && <CitoTestPanel compact
             suggestedTeams={[match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"]}
-            onOfficialStream={setCitoStream} onConfirmedLineups={saveLiveLineups}/>}
+            onOfficialStream={setCitoStream} onConfirmedLineups={saveLiveLineups} onEventName={setLiveEvent}/>}
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
