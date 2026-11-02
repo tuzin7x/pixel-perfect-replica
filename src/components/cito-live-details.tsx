@@ -58,7 +58,7 @@ function TeamPlayers({title,players}:{title:string;players:CitoPlayer[]}) {
   </div>;
 }
 
-export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automatic?:boolean}) {
+export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:(url:string)=>void}) {
   const loadFn=useServerFn(fetchCitoDetails);
   const [results,setResults]=useState<DataMap>({});
   const [tab,setTab]=useState<CitoDetailKind>("overview");
@@ -107,6 +107,9 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
   const overviewData=obj(overview?.data),summary=citoSummary(overview?.data);
   const maps=citoMaps(overview?.data);
   const officialStream=citoOfficialStream(overview?.data);
+  useEffect(()=>{
+    if(officialStream?.watchUrl) onOfficialStream?.(officialStream.watchUrl);
+  },[officialStream?.watchUrl,onOfficialStream]);
   const scoreboard=citoScoreboard(score?.data);
   const people=player && (!score || player.fetchedAt >= score.fetchedAt)
     ? citoPlayers(player.data) : scoreboard.players;
@@ -122,13 +125,13 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
     {id:"state",name:"Estado"},
   ];
 
-  return <div className="space-y-4">
+  return <div className={compact?"space-y-2":"space-y-4"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted-foreground">
+      {!compact && <p className="text-xs text-muted-foreground">
         {automatic ? autoPaused?"Automação pausada para preservar a cota da CitoAPI":
           "CitoAPI privada · carregamento automático · 1 consulta a cada 5 min enquanto a aba estiver aberta"
           : "Painel CitoAPI privado · consulta manual"}
-      </p>
+      </p>}
       <Button size="sm" variant="outline" disabled={fetcher.isPending}
         onClick={()=>request(tab,true)}>
         <RefreshCw className={fetcher.isPending?"mr-1 size-4 animate-spin":"mr-1 size-4"}/>
@@ -136,7 +139,7 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
       </Button>
     </div>
 
-    {overview&&<div className="grid gap-2 rounded-xl border bg-muted/10 p-4 sm:grid-cols-3">
+    {overview&&<div className={compact?"grid grid-cols-3 gap-1.5 rounded-md border bg-muted/10 p-2":"grid gap-2 rounded-xl border bg-muted/10 p-4 sm:grid-cols-3"}>
       <Field title="Série · BO" value={summary.bestOf!==null?"BO"+summary.bestOf:"—"}/>
       <Field title={summary.map?readableMap(summary.map):"Mapa atual"} value={summary.mapScore1!==null&&summary.mapScore2!==null?summary.mapScore1+" : "+summary.mapScore2:"—"}/>
       <Field title="Round atual" value={summary.round}/>
@@ -151,7 +154,7 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
     </div>}
 
     <Tabs value={tab} onValueChange={next=>request(next as CitoDetailKind)}>
-      <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-1">
+      <TabsList className="flex h-auto max-w-full flex-wrap justify-start gap-0.5 p-0.5 [&_button]:px-2 [&_button]:text-[11px]">
         {tabs.map(item=><TabsTrigger key={item.id} value={item.id}>{item.name}</TabsTrigger>)}
       </TabsList>
 
@@ -245,11 +248,11 @@ export function CitoLiveDetails({matchId,automatic=false}:{matchId:string;automa
     {fetcher.isError&&<p role="alert" className="rounded-lg border border-destructive/25 p-3 text-xs text-destructive">
       {fetcher.error instanceof Error?fetcher.error.message:"Não foi possível consultar."}
     </p>}
-    <p className="text-[11px] leading-5 text-muted-foreground">
+    {!compact && <p className="text-[11px] leading-5 text-muted-foreground">
       A CitoAPI atualiza conforme a cobertura e o delay do seu plano. Esta área é privada.
       {automatic
         ? " Os detalhes são carregados sequencialmente. Depois, rounds e scoreboard alternam a atualização a cada 5 minutos. A automação reserva 100 chamadas do plano."
         : " Cada seção solicita dados separadamente para preservar sua cota."}
-    </p>
+    </p>}
   </div>;
 }
