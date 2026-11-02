@@ -27,9 +27,9 @@ describe("live and pregame market disagreement",()=>{
     expect(r.historical1).toBe(.51);
     expect(r.gapPercentagePoints).toBeGreaterThan(25);
     expect(r.headline).toContain("Mercado indica favoritismo");
-    expect(r.bots.find(x=>x.mode==="sniper")?.pick).toBeNull();
-    expect(r.bots.find(x=>x.mode==="analyst")?.pick).toBe("team2");
-    expect(r.bots.find(x=>x.mode==="analyst")?.reason).toContain("PROVISÓRIA");
+    expect(r.bots).toHaveLength(1);
+    expect(r.bots[0]?.mode).toBe("ai");
+    expect(r.bots[0]?.pick).toBeNull();
   });
   it("uses live CLOB odds as context and preserves historical baseline",()=>{
     const live={...odds,fixtureStatus:"live" as const};
@@ -52,10 +52,11 @@ describe("live and pregame market disagreement",()=>{
     expect(r.bots.every(x=>x.pick===null)).toBe(true);
   });
   it("flags real model-market conflict rather than following favorite odds",()=>{
-    const model={...historical,probability1:.72,probability2:.28};
+    const model={...historical,probability1:.72,probability2:.28,
+      botViews:[{mode:"ai" as const,label:"CS2 Intelligence AI",side:"team1" as const,evidence:["pré-jogo"]}]};
     const r=marketOpinion(odds,"series1","upcoming",model,now)!;
     expect(r.relationship).toBe("conflict");
-    expect(r.bots.find(x=>x.mode==="analyst")?.pick).toBe("team1");
-    expect(r.bots.find(x=>x.mode==="underdog")?.pick).toBe("team1");
+    expect(r.bots).toHaveLength(1);
+    expect(r.bots[0]?.pick).toBe("team1");
   });
 });

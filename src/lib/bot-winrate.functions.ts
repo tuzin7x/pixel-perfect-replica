@@ -36,7 +36,7 @@ const zero=(mode:BotMode):BotStat=>({
   averageOdds:null,averageStake:null,
 });
 const emptyStats=():Record<BotMode,BotStat>=>({
-  sniper:zero("sniper"),analyst:zero("analyst"),underdog:zero("underdog"),
+  ai:zero("ai"),sniper:zero("sniper"),analyst:zero("analyst"),underdog:zero("underdog"),
 });
 const number=(v:unknown,fall=0)=>{
   const n=typeof v==="number"?v:typeof v==="string"?Number(v):NaN;

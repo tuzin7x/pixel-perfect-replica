@@ -1,0 +1,55 @@
+import {createServerFn} from "@tanstack/react-start";
+import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {ENRICHED_MODEL_VERSION} from "./engine/enriched-learning";
+
+export type AiEnrichmentStatus={
+  configured:boolean;faceitLinked:number;faceitSnapshots:number;
+  demoReports:number;verifiedDemos:number;
+  eligible:boolean;trainingRows:number;holdoutRows:number;
+  faceitSamples:number;awpySamples:number;
+  lastEvaluated:string|null;lastCollector:string|null;reason:string;
+};
+export const getAiEnrichmentStatus=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async({context}):Promise<AiEnrichmentStatus>=>{
+    const {data:isAdmin,error}=await context.supabase.rpc("has_role",
+      {_user_id:context.userId,_role:"admin"});
+    if(error||!isAdmin)throw new Error("Apenas administradores consultam as fontes.");
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const db=supabaseAdmin as any;
+    const base:AiEnrichmentStatus={
+      configured:Boolean(process.env.FACEIT_API_KEY),faceitLinked:0,
+      faceitSnapshots:0,demoReports:0,verifiedDemos:0,
+      eligible:false,trainingRows:0,holdoutRows:0,faceitSamples:0,
+      awpySamples:0,lastEvaluated:null,lastCollector:null,
+      reason:"Aguardando estatísticas com identidade e data verificadas.",
+    };
+    const [links,snapshots,demos,verified,audits,runs]=await Promise.all([
+      db.from("external_ids").select("id",{count:"exact",head:true})
+        .eq("source_id","faceit"),
+      (db as any).from("faceit_team_snapshots").select("id",{count:"exact",head:true}),
+      db.from("awpy_demo_reports").select("id",{count:"exact",head:true}),
+      (db as any).from("awpy_team_attestations").select("id",{count:"exact",head:true}),
+      (db as any).from("enriched_model_audits")
+        .select("evaluated_at,eligible,train_count,holdout_count,faceit_samples,awpy_samples,reason")
+        .eq("version",ENRICHED_MODEL_VERSION)
+        .order("evaluated_at",{ascending:false}).limit(1),
+      db.from("data_sync_logs").select("started_at")
+        .eq("source_id","faceit").eq("job_type","model_agents")
+        .order("started_at",{ascending:false}).limit(1),
+    ]);
+    if(links.error)throw new Error("Falha ao verificar vínculos FACEIT.");
+    if(demos.error)throw new Error("Falha ao consultar as demos.");
+    const row=(audits.data??[])[0] as any;
+    return {...base,
+      faceitLinked:links.count??0,faceitSnapshots:snapshots.count??0,
+      demoReports:demos.count??0,verifiedDemos:verified.count??0,
+      eligible:Boolean(row?.eligible),trainingRows:Number(row?.train_count??0),
+      holdoutRows:Number(row?.holdout_count??0),
+      faceitSamples:Number(row?.faceit_samples??0),
+      awpySamples:Number(row?.awpy_samples??0),
+      lastEvaluated:row?.evaluated_at??null,
+      lastCollector:runs.data?.[0]?.started_at??null,
+      reason:row?.reason??base.reason,
+    };
+  });

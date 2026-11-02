@@ -3,6 +3,7 @@ import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
+import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -39,6 +40,14 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
 }
 export interface PredictionJobResult {
   eloChallenger:ChallengerReport;
+  enrichedModelEligible:boolean;
+  enrichedModelReason:string|null;
+  enrichedTrainSize:number;
+  enrichedHoldoutSize:number;
+  enrichedBrier:number|null;
+  enrichedEloBrier:number|null;
+  enrichedFaceitSamples:number;
+  enrichedAwpySamples:number;
   learnedModelEvaluated:boolean;
   learnedModelEligible:boolean;
   learnedTrainSize:number;
@@ -66,11 +75,29 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   const report=buildEloReport(fixtures);
   const learned=trainLearningModel(fixtures);
   const challenger=compareChronologicalElo(fixtures);
+  let enriched:import("./enrichment-jobs.server").EnrichmentOutcome|null=null;
+  let enrichmentIssue:string|null=null;
+  try{
+    const {evaluateEnrichedModel}=await import("./enrichment-jobs.server");
+    enriched=await evaluateEnrichedModel(db,fixtures);
+  }catch(error){
+    enrichmentIssue=error instanceof Error?error.message.slice(0,180):
+      "Falha na avaliação de dados externos.";
+  }
+  const enrichedReport=enriched?.report;
   const out:PredictionJobResult={
     eloChallenger:challenger,
     historicFixtures:report.finishedCount,evaluated:report.evaluation.count,
     predictionsInserted:0,predictionsResolved:0,backtestSaved:false,skippedReason:null,
     botPicksAdded:0,botPicksSettled:0,botLedgerReady:false,botLedgerIssue:null,
+    enrichedModelEligible:enrichedReport?.eligible??false,
+    enrichedModelReason:enrichmentIssue??enriched?.reason??"Sem dados externos suficientes.",
+    enrichedTrainSize:enrichedReport?.trainCount??0,
+    enrichedHoldoutSize:enrichedReport?.holdoutCount??0,
+    enrichedBrier:enrichedReport?.modelBrier??null,
+    enrichedEloBrier:enrichedReport?.eloBrier??null,
+    enrichedFaceitSamples:enrichedReport?.faceitSamples??0,
+    enrichedAwpySamples:enrichedReport?.awpySamples??0,
     learnedModelEvaluated:learned!==null,
     learnedModelEligible:learned?.eligible??false,
     learnedTrainSize:learned?.trainingCount??0,
@@ -173,12 +200,25 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       });
       const learnedEstimate=learned?.eligible
         ?learned.predict(p.team1.id,p.team2.id):null;
-      const useLearning=Boolean(learnedEstimate &&
+      const enrichedEstimate=enrichedReport?.eligible&&m.scheduledAt
+        ?enrichedReport.predict(p.team1.id,p.team2.id,Date.parse(m.scheduledAt)):null;
+      const useEnriched=enrichedEstimate!==null&&enrichedEstimate!==undefined&&
+        Number.isFinite(enrichedEstimate)&&enrichedEstimate>0&&enrichedEstimate<1;
+      const useLearning=!useEnriched&&Boolean(learnedEstimate &&
         learnedEstimate.team1Games>=5 && learnedEstimate.team2Games>=5);
-      const probability1=useLearning ? learnedEstimate!.probability1 : p.probability1;
-      const predictionVersion=useLearning?LEARNED_VERSION:MODEL_ID;
+      const probability1=useEnriched?enrichedEstimate!:
+        useLearning?learnedEstimate!.probability1:p.probability1;
+      const predictionVersion=useEnriched?ENRICHED_MODEL_VERSION:
+        useLearning?LEARNED_VERSION:MODEL_ID;
       const quality={
-        modelKind:useLearning?"trained_logistic":"elo_baseline",
+        modelKind:useEnriched?"trained_faceit_awpy":
+          useLearning?"trained_logistic":"elo_baseline",
+        enrichmentUsed:useEnriched,
+        enrichmentHoldoutSize:useEnriched?enrichedReport!.holdoutCount:null,
+        enrichmentBrier:useEnriched?enrichedReport!.modelBrier:null,
+        enrichmentEloBrier:useEnriched?enrichedReport!.eloBrier:null,
+        enrichmentFaceitSamples:useEnriched?enrichedReport!.faceitSamples:null,
+        enrichmentAwpySamples:useEnriched?enrichedReport!.awpySamples:null,
         learningHoldoutSize:useLearning?learned!.holdoutCount:null,
         learningHoldoutBrier:useLearning?learned!.testBrier:null,
         trainingGames:report.finishedCount,
@@ -198,6 +238,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         inputs_snapshot:{
           source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
           learnedCoefficients:useLearning?learned!.coefficients:null,
+          enrichedCoefficients:useEnriched?enrichedReport!.coefficients:null,
+          enrichedTrainedThrough:useEnriched?enrichedReport!.trainedThrough:null,
+          enrichedAsOfRule:useEnriched?"snapshot_observed_before_T_minus_24h":null,
           holdoutTrainUntil:useLearning?learned!.trainedThrough:null,
           team1Id:p.team1.id,team2Id:p.team2.id,
           team1Rating:p.team1.rating,team2Rating:p.team2.rating,
@@ -206,7 +249,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
           calendarContext:calendar,
           calendarIsDescriptiveOnly:true,
         },
-        explanation:useLearning
+        explanation:useEnriched
+          ? "CS2 Intelligence AI V2: Elo + estatísticas FACEIT/Awpy previamente observadas, aprovadas em teste cronológico independente. Sem uso de odds nem dados futuros."
+          :useLearning
           ? "Regressão logística treinada com Elo e forma histórica. Validação cronológica fora da amostra; não incorpora odds ou mapas sem dados."
           : "ESSE É MEU PALPITE estatístico: o lado de maior probabilidade segundo Elo sobre séries reais. O calendário é evidência contextual, não ajuste de chance sem validação. Odds não definem o favorito do modelo.",
       };
@@ -221,7 +266,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   // an unequivocal final result. Never edit a recorded probability.
   const {data:open,error:openError}=await db.from("predictions")
     .select("id,match_id,created_at,team1_win_prob")
-    .in("model_version_id",[MODEL_ID,LEARNED_VERSION]).is("resolved_at",null)
+    .in("model_version_id",[MODEL_ID,LEARNED_VERSION,ENRICHED_MODEL_VERSION]).is("resolved_at",null)
     .order("created_at",{ascending:true}).limit(150);
   if(openError)throw new Error("Não foi possível carregar previsões pendentes.");
   if(open?.length){

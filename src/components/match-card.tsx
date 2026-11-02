@@ -95,20 +95,19 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
           {match.status==="live"&&<p className="text-[10px] font-semibold text-primary">
             LEITURA AO VIVO · mercado em tempo real, histórico pré-jogo congelado
           </p>}
-          <div className="grid grid-cols-3 gap-1 border-t border-primary/10 pt-2">
-            {(market?.bots??insight?.assessment?.botViews??[]).map(bot=>
-              <span key={bot.mode} className="truncate text-[9px] text-muted-foreground"
+          <div className="border-t border-primary/10 pt-2">
+            {(insight?.assessment?.botViews??market?.bots??[])
+              .filter(bot=>bot.mode==="ai").map(bot=>
+              <p key={bot.mode} className="truncate text-[11px] font-semibold"
                 title={"reason" in bot?bot.reason:bot.evidence.join(" ")}>
-                <strong className="text-foreground">
-                  {bot.mode==="sniper"?"Sniper":bot.mode==="analyst"?"Analista":"Caçador"}:
-                </strong>
+                <span className="text-primary">CS2 Intelligence AI:</span>
                 {" "}{("side" in bot?bot.side:bot.pick)==="team1"?t1:
-                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem evidência"}
-              </span>)}
+                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem vantagem validada"}
+              </p>)}
           </div>
-          {insight?.assessment?.botViews.some(bot=>bot.basis==="hypothesis")&&
-            <p className="text-[10px] text-warning">
-              Palpites sem dados são hipóteses recreativas, não sinais de aposta.
+          {insight?.assessment?.kind==="neutral"&&
+            <p className="text-[10px] text-muted-foreground">
+              Nenhum palpite forçado sem evidência; dados e odds não garantem vitória.
             </p>}
         </div>}
       {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&

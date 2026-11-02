@@ -1,0 +1,32 @@
+name: CS2 Intelligence AI evidence agents
+on:
+  schedule:
+    - cron: "17 */4 * * *" # Scheduled background checks, not continuous GPU training.
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: cs2-ai-evidence-agents
+  cancel-in-progress: false
+jobs:
+  collect-train-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run authenticated FACEIT collector and challenger
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::error::OIDC not available"
+            exit 1
+          fi
+          TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
+          [[ -n "${TOKEN}" ]] || { echo "::error::OIDC token missing"; exit 1; }
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 210 \
+            --retry 1 --retry-delay 5 --request POST \
+            --header "Authorization: Bearer ${TOKEN}" \
+            "https://screenshot-to-story-504.lovable.app/api/cron/model-agents"

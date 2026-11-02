@@ -1,13 +1,15 @@
 /**
- * Three selectors operate on ONE pregame probability. They do not alter a
- * match's odds-independent forecast just to make a mode sound confident.
+ * One active AI selector operates on the independently trained pregame model.
+ * Historical filter modes exist solely for immutable past records.
  *
  * No virtual bankroll stake is permitted without a timestamped, licensed
  * odds quote and a learned model with out-of-sample validation.
  */
-export const BOT_MODES=["sniper","analyst","underdog"] as const;
+/** Historical modes remain readable, but only AI receives NEW predictions. */
+export const BOT_MODES=["ai","sniper","analyst","underdog"] as const;
+export const ACTIVE_BOT_MODES=["ai"] as const;
 export type BotMode=typeof BOT_MODES[number];
-export const BOT_MODEL_VERSION="bot-selectors-v1";
+export const BOT_MODEL_VERSION="cs2-intelligence-ai-v2";
 export const BOT_BANKROLL_UNITS=100;
 export const BOT_MAX_STAKE_UNITS=2;
 
@@ -61,70 +63,23 @@ export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[
     !input.team1Id||!input.team2Id||input.team1Id===input.team2Id)
     return [];
   const p=input.team1Probability;
+  // Single evidence-led decision. Market prices and ranking may be used
+  // only AFTER this point for odds/value diagnostics, never to choose a side.
+  // A near-even model is not automatically a high-conviction signal.
+  if(Math.max(p,1-p)<.52)return [];
   const pick1=p>.5;
-  const preferred=(mode:BotMode):BotDecision=>{
-    const teamId=pick1?input.team1Id:input.team2Id;
-    const teamName=pick1?input.team1Name:input.team2Name;
-    return {
-      mode,teamId,teamName,modelProbability:pick1?p:1-p,
-      reason:"ESSE É MEU PALPITE: "+teamName+". Modelo estatístico calculado sobre séries reais anteriores, não pela posição nas odds.",
-      evidence:["Modelo "+input.modelVersion,
-        input.trainingGames+" resultados usados como referência.",
-        input.team1Games+" / "+input.team2Games+" séries por equipe.",
-        ...(input.calendarEvidence??[])],
-    };
-  };
-  const decisions:BotDecision[]=[];
-  // High-precision mode requires learned model, a wider holdout and a large
-  // probability gap. It is allowed to publish ZERO picks for weeks.
-  if(input.team1Games>=10&&input.team2Games>=10 &&
-    Math.max(p,1-p)>=.64&&input.backtestSamples>=40){
-    const d=preferred("sniper");
-    d.reason="ESSE É MEU PALPITE: "+d.teamName+". O Sniper encontrou vantagem elevada em resultados anteriores com histórico suficiente de ambos os lados; o adversário ainda pode surpreender.";
-    decisions.push(d);
-  }
-  if(Math.max(p,1-p)>=.52){
-    const d=preferred("analyst");
-    d.reason="ESSE É MEU PALPITE: "+d.teamName+". O Analista escolheu o lado com maior probabilidade calculada de séries reais. A convicção é limitada pela diferença estatística e pelos dados disponíveis.";
-    decisions.push(d);
-  }
-  // The market or dated Valve standings only IDENTIFY which side is an
-  // underdog. The independent historical model must already favor that side.
-  // A market price NEVER becomes a model feature or changes p.
-  const vrs=input.vrs;
-  let underdogId:string|null=null;
-  let hierarchyEvidence="";
-  if(input.marketUnderdogTeamId&&
-    [input.team1Id,input.team2Id].includes(input.marketUnderdogTeamId)){
-    underdogId=input.marketUnderdogTeamId;
-    hierarchyEvidence="Azarão identificado por cotação Polymarket pré-jogo, sem peso na probabilidade.";
-  } else if(vrs&&Number.isInteger(vrs.team1Position)&&vrs.team1Position>0&&
-    Number.isInteger(vrs.team2Position)&&vrs.team2Position>0&&
-    Math.abs(vrs.team1Position-vrs.team2Position)>=12&&
-    Number.isFinite(Date.parse(vrs.publishedOn+"T00:00:00Z"))&&
-    Date.parse(vrs.publishedOn+"T00:00:00Z")<=now&&
-    now-Date.parse(vrs.publishedOn+"T00:00:00Z")<=75*86400_000){
-    underdogId=vrs.team1Position>vrs.team2Position?input.team1Id:input.team2Id;
-    hierarchyEvidence="Azarão pelo ranking Valve publicado em "+vrs.publishedOn+
-      " (#"+vrs.team1Position+" vs #"+vrs.team2Position+").";
-  }
-  if(underdogId&&input.backtestSamples>=20){
-    const underdog1=underdogId===input.team1Id;
-    const probability=underdog1?p:1-p;
-    if(probability>=.52){
-      const teamName=underdog1?input.team1Name:input.team2Name;
-      decisions.push({
-        mode:"underdog",teamId:underdogId,teamName,modelProbability:probability,
-        reason:"ESSE É MEU PALPITE: "+teamName+
-          ". Apesar de ser o azarão externo, o modelo independente de partidas reais favorece este lado.",
-        evidence:[hierarchyEvidence,
-          "Probabilidade de histórico: "+(probability*100).toFixed(1)+"%.",
-          input.team1Games+" / "+input.team2Games+" séries anteriores por equipe.",
-          ...(input.calendarEvidence??[])],
-      });
-    }
-  }
-  return decisions;
+  const teamId=pick1?input.team1Id:input.team2Id;
+  const teamName=pick1?input.team1Name:input.team2Name;
+  return [{
+    mode:"ai",teamId,teamName,modelProbability:pick1?p:1-p,
+    reason:"CS2 Intelligence AI V2: "+teamName+
+      " é o lado com maior probabilidade no modelo pré-jogo validado. "+
+      "A confiança depende do tamanho da amostra e do desempenho fora da amostra; não é certeza.",
+    evidence:["Modelo "+input.modelVersion,
+      input.trainingGames+" séries históricas verificadas.",
+      input.team1Games+" / "+input.team2Games+" séries anteriores por equipe.",
+      ...(input.calendarEvidence??[])],
+  }];
 }
 
 /**
@@ -155,7 +110,7 @@ export function virtualStake(input:{
   }
   const p=input.modelProbability;
   if(!Number.isFinite(p)||p<=0||p>=1||
-    input.modelVersion!=="logit-elo-form-v1"||
+    !["logit-elo-form-v1","cs2-enriched-evidence-v2"].includes(input.modelVersion)||
     (input.holdoutCount??0)<40||
     input.holdoutBrier===null||!Number.isFinite(input.holdoutBrier)||
     input.holdoutBrier>.25)

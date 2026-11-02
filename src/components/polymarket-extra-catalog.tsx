@@ -18,7 +18,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
   const pick=getCatalogPrimaryPick(report);
   const chosen=pick?(pick.team==="team1"?game.team1:game.team2):null;
   const assessment=report?.assessment;
-  const speculative=assessment?.botViews.find(v=>v.mode==="analyst")?.basis==="hypothesis";
+  const speculative=assessment?.botViews.find(v=>v.mode==="ai")?.basis==="hypothesis";
   const date=game.startedBySchedule?"Início previsto já passou":formatDateTime(game.gameStartTime,tz);
   return <Dialog>
     <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border/70 bg-surface p-3 transition-colors hover:border-primary/35">
@@ -36,12 +36,12 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
       <div className="flex min-h-12 items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
         <div className="min-w-0">
           <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
-            {pick?(speculative?"Hipótese sem dados":"Palpite exploratório")+" · "+pick.label:
+            {pick?"Palpite · "+pick.label:
               loading&&!report?"Analisando":"Sem análise disponível"}
           </p>
           <p className="truncate text-sm font-bold text-foreground" title={chosen??undefined}>
             {chosen??(researchError?"Análise indisponível":
-              loading&&!report?"Buscando histórico…":"Sem sinal suficiente")}
+              loading&&!report?"Buscando histórico…":"Sem vantagem validada")}
           </p>
         </div>
         {pick?.percent!==null&&pick?.percent!==undefined&&
@@ -77,7 +77,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
       <div className="space-y-3">
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
-            {pick?(speculative?"HIPÓTESE SEM DADOS · ":"PALPITE EXPLORATÓRIO · ")+pick.label:
+            {pick?"PALPITE · "+pick.label:
               "Pesquisa ainda indisponível"}
           </p>
           <div className="mt-1 flex items-center justify-between gap-2">
@@ -116,8 +116,8 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
               {" "}{game.team2} {(assessment.probability2*100).toFixed(1)}%
             </p>}
           <div className="space-y-2">
-            <p className="text-xs font-bold">Opinião dos três bots</p>
-            {assessment?.botViews.map(bot=><div key={bot.mode}
+            <p className="text-xs font-bold">Opinião do CS2 Intelligence AI</p>
+            {assessment?.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
               className="space-y-1 rounded-md border p-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <strong>{bot.label}</strong>
@@ -134,7 +134,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
               </p>)}
             </div>)}
             {!assessment&&<p className="text-xs text-muted-foreground">
-              Sem informações suficientes para calcular os filtros.
+              Sem informações suficientes para avaliar o confronto.
             </p>}
           </div>
           <div className="rounded-md border p-3 text-xs">

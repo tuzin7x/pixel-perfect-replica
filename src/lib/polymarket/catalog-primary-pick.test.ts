@@ -12,25 +12,21 @@ function report(overrides:Partial<CatalogGameAnalysis>={}):CatalogGameAnalysis {
     assessment:{
       probability1:.536,probability2:.464,
       kind:"exploratory_form",evidenceCount:2,confidence:"baixa",summary:"",
-      botViews:[
-        {mode:"sniper",label:"Sniper",side:null,evidence:[]},
-        {mode:"analyst",label:"Analista",side:"team1",evidence:[]},
-        {mode:"underdog",label:"Caçador de Zebras",side:null,evidence:[]},
-      ],
+      botViews:[{mode:"ai",label:"CS2 Intelligence AI",side:"team1",evidence:[]}],
     },...overrides,
   };
 }
 describe("compact catalog bot pick",()=>{
-  it("presents a real analyst selection with its exploratory label",()=>{
+  it("presents one AI prediction with its exploratory label",()=>{
     expect(getCatalogPrimaryPick(report())).toEqual({
-      team:"team1",mode:"analyst",label:"Analista",percent:53.6,exploratory:true,
+      team:"team1",mode:"ai",label:"CS2 Intelligence AI",percent:53.6,exploratory:true,
     });
   });
-  it("prioritizes the analyst as the compact editorial summary",()=>{
+  it("only displays the single AI prediction",()=>{
     const r=report();
     r.assessment!.botViews[0]!.side="team2";
-    expect(getCatalogPrimaryPick(r)?.mode).toBe("analyst");
-    expect(getCatalogPrimaryPick(r)?.percent).toBe(53.6);
+    expect(getCatalogPrimaryPick(r)?.mode).toBe("ai");
+    expect(getCatalogPrimaryPick(r)?.percent).toBe(46.4);
   });
   it("never converts a near 50/50 assessment with no selection into a pick",()=>{
     const r=report();

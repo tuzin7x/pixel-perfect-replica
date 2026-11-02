@@ -13,7 +13,7 @@ export type MarketOpinion={
   status:"live"|"upcoming";
   marketFavorite:"team1"|"team2"|null;
   headline:string;reason:string;
-  bots:Array<{mode:"sniper"|"analyst"|"underdog";pick:"team1"|"team2"|null;reason:string}>;
+  bots:Array<{mode:"ai";pick:"team1"|"team2"|null;reason:string}>;
 };
 const FRESH_MS=120_000;
 export function marketOpinion(
@@ -45,37 +45,12 @@ export function marketOpinion(
   const aligned=marketFavorite!==null&&independentSide===marketFavorite;
   const relationship=marketFavorite===null||independentSide===null?"unknown":
     aligned?"aligned":"conflict";
-  const bots:MarketOpinion["bots"]=[
-    {mode:"sniper",pick:aligned&&independentConfidence?marketFavorite:null,
-      reason:aligned&&independentConfidence
-        ?"Mercado e modelo histórico concordam, e a evidência estatística é forte."
-        :"Sem confirmação forte e independente para um palpite Sniper."},
-    {mode:"analyst",pick:independentSide??(
-      assessment?.evidenceCount&&assessment.evidenceCount>=2&&
-      marketFavorite&&Math.max(implied1,implied2)>=.70?marketFavorite:null),
-      reason:independentSide
-        ?aligned?"ESSE É MEU PALPITE pela estimativa histórica: confirmação pelo mercado."
-          :"ESSE É MEU PALPITE pelo histórico, mas o mercado discorda. Confiança reduzida."
-        :assessment?.evidenceCount&&assessment.evidenceCount>=2&&marketFavorite&&
-          Math.max(implied1,implied2)>=.70
-          ?"LEITURA PROVISÓRIA AO VIVO: o mercado favorece este lado, mas o histórico ainda não confirma a vantagem. Não é convicção técnica nem percentual calibrado."
-          :"O histórico não mostrou vantagem suficiente. Sem escolha independente apenas pelas odds."},
-    {mode:"underdog",pick:marketFavorite&&independentSide&&
-      marketFavorite!==independentSide?independentSide:null,
-      reason:marketFavorite&&independentSide&&marketFavorite!==independentSide
-        ?"ESSE É MEU PALPITE de zebra pelo modelo histórico, contra o mercado; exige cautela."
-        :"Nenhuma zebra comprovada por resultados reais."},
-  ];
-  // Keep the three independent historical/editorial opinions visible.
-  // Market comparison may change in-play but never rewrite a model choice.
-  if(assessment?.botViews?.length){
-    for(const bot of bots){
-      const independent=assessment.botViews.find(view=>view.mode===bot.mode);
-      if(!independent)continue;
-      bot.pick=independent.side;
-      bot.reason=independent.evidence.join(" ");
-    }
-  }
+  // The market never decides the bot's choice.
+  const independent=assessment?.botViews.find(v=>v.mode==="ai");
+  const bots:MarketOpinion["bots"]=[{
+    mode:"ai",pick:independent?.side??null,
+    reason:independent?.evidence.join(" ")??"Aguardando modelo independente.",
+  }];
   const marketNote=status==="live"?"Preço do mercado DURANTE a série, não previsão estatística baseada no placar. "
     :"Preço atual do mercado pré-jogo. ";
   const headline=relationship==="conflict"?"Modelo e mercado discordam":
