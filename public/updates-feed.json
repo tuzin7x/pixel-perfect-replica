@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.34",
-  "generatedAt": "2026-11-02T18:08:27.177Z",
+  "version": "v0.16.36",
+  "generatedAt": "2026-11-02T18:09:20.709Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-e6556c0f9d14",
+      "publishedAt": "2026-11-02T18:09:10Z",
+      "kind": "feature",
+      "title": "persist chronological holdout accuracy and Elo baseline",
+      "summary": "feat(model): persist chronological holdout accuracy and Elo baseline",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.36"
+    },
+    {
+      "id": "commit-27ba01ca08b6",
+      "publishedAt": "2026-11-02T18:08:59Z",
+      "kind": "feature",
+      "title": "calculate real out-of-sample model accuracy alongside Brier score",
+      "summary": "feat(training): calculate real out-of-sample model accuracy alongside Brier score",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.35"
+    },
     {
       "id": "commit-17ffe18c41a5",
       "publishedAt": "2026-11-02T18:07:54Z",
