@@ -13,6 +13,7 @@ import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
+import { tournamentFilterOptions, matchesTournamentFilter } from "@/lib/tournament-filter";
 import { buildPregameInsight, type PregameInsight } from "@/lib/engine/pregame";
 
 import { useServerFn } from "@tanstack/react-start";
@@ -52,11 +53,9 @@ function Dashboard() {
   const [team, setTeam] = useState("");
   const [date, setDate] = useState("");
 
-  const tournaments = useMemo(() => {
-    const m = new Map<string, string>();
-    matches.forEach((x) => x.tournament && m.set(x.tournament.id, x.tournament.name));
-    return [...m.entries()];
-  }, [matches]);
+  // Different PandaScore tournament IDs can represent stages of the same
+  // championship. Show its title once and filter by that same normalized name.
+  const tournaments = useMemo(() => tournamentFilterOptions(matches), [matches]);
 
   const now = Date.now();
   const filtered = useMemo(
@@ -65,7 +64,7 @@ function Dashboard() {
         // Never show an expired live match in any main-board collection,
         // including followed teams and favorites.
         if (!visibleOnMatchBoard(m, now)) return false;
-        if (tournament !== "all" && m.tournament?.id !== tournament) return false;
+        if (!matchesTournamentFilter(m, tournament)) return false;
         if (format !== "all" && m.format !== format) return false;
         if (team) {
           const q = team.toLowerCase();
@@ -164,8 +163,8 @@ function Dashboard() {
           <SelectTrigger aria-label="Torneio"><SelectValue placeholder="Torneio" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos os torneios</SelectItem>
-            {tournaments.map(([id, name]) => (
-              <SelectItem key={id} value={id}>{name}</SelectItem>
+            {tournaments.map(({key, name}) => (
+              <SelectItem key={key} value={key}>{name}</SelectItem>
             ))}
           </SelectContent>
         </Select>
