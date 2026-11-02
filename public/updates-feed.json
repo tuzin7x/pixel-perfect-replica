@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.42",
-  "generatedAt": "2026-11-02T18:13:35.204Z",
+  "version": "v0.16.43",
+  "generatedAt": "2026-11-02T18:15:50.627Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-33ce6c2c9ece",
+      "publishedAt": "2026-11-02T18:15:41Z",
+      "kind": "fix",
+      "title": "never approve learned CS2 model worse than held-out Elo baseline",
+      "summary": "fix(model): never approve learned CS2 model worse than held-out Elo baseline",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.43"
+    },
     {
       "id": "commit-bc8d85cc4057",
       "publishedAt": "2026-11-02T18:13:26Z",
