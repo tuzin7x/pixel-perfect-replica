@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {normalizePandascoreMatches} from "./pandascore";
 import {next2026ArchivePage,select2026FromPandascorePage,
-  HISTORY_2026_PAGES_PER_BATCH,HISTORY_2026_PAGE_SIZE} from "./history-2026";
+  HISTORY_2026_PAGES_PER_BATCH,HISTORY_2026_PAGE_SIZE,archiveBoundaryAfterPage} from "./history-2026";
 
 const at="2026-11-02T16:00:00.000Z";
 const match=(id:number,date:string|null,status="finished")=>({
@@ -54,5 +54,16 @@ describe("2026 full CS2 archive",()=>{
     expect(next2026ArchivePage({details:{historyPage:"4"}})).toBe(1);
     expect(HISTORY_2026_PAGES_PER_BATCH).toBe(2);
     expect(HISTORY_2026_PAGE_SIZE).toBe(100);
+  });
+  it("continues despite mixed-date pages and requires three older-only full pages",()=>{
+    const mixed=[match(1,"2026-09-01T12:00:00Z"),match(2,"2021-01-01T12:00:00Z")];
+    const old=[match(3,"2025-09-01T12:00:00Z")];
+    const newer=select2026FromPandascorePage(mixed,normalizePandascoreMatches(mixed,at));
+    const older=select2026FromPandascorePage(old,normalizePandascoreMatches(old,at));
+    expect(archiveBoundaryAfterPage(2,newer,100)).toEqual({olderOnlyPages:0,complete:false});
+    expect(archiveBoundaryAfterPage(0,older,100)).toEqual({olderOnlyPages:1,complete:false});
+    expect(archiveBoundaryAfterPage(1,older,100)).toEqual({olderOnlyPages:2,complete:false});
+    expect(archiveBoundaryAfterPage(2,older,100)).toEqual({olderOnlyPages:3,complete:true});
+    expect(archiveBoundaryAfterPage(0,older,20).complete).toBe(true);
   });
 });
