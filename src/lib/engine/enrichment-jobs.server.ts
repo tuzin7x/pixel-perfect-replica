@@ -139,7 +139,7 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
   });
   const report=trainEnrichedModel({fixtures,faceit,awpy});
   const today=new Date().toISOString().slice(0,10);
-  const {error:auditError}=await db.from("enriched_model_audits").upsert({
+  const {error:auditError}=await db.from("enriched_model_audits").insert({
     version:report.version,evaluated_on:today,
     train_count:report.trainCount,holdout_count:report.holdoutCount,
     faceit_samples:report.faceitSamples,awpy_samples:report.awpySamples,
@@ -153,7 +153,7 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
       asOfRule:"snapshot_observed_before_T_minus_24h",
       embargoHours:24,sourceMatchVerification:"admin_attested",
       oddsUsed:false},
-  },{onConflict:"version,evaluated_on",ignoreDuplicates:true});
+  });
   if(auditError)throw new Error("Falha ao registrar auditoria imutável do modelo.");
   const {error:modelError}=await db.from("model_versions").upsert({
     id:ENRICHED_MODEL_VERSION,name:"CS2 Intelligence AI V2: FACEIT + Awpy",
