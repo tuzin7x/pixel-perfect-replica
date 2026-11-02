@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/status";
 import { MatchLiveWorkspace } from "@/components/match-live-workspace";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
+import { useLiveStatus } from "@/lib/use-live-status";
 
 export const Route = createFileRoute("/_authenticated/partidas/$matchId")({
   head: () => ({
@@ -25,6 +26,7 @@ function MatchPage() {
   const { data: match } = useSuspenseQuery(matchQuery(matchId));
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
+  const liveStatus = useLiveStatus(Boolean(me?.isAdmin), matchId);
 
   if (!match) {
     return (
@@ -44,6 +46,11 @@ function MatchPage() {
         className="mb-5 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
         <ArrowLeft className="size-4" /> Voltar às partidas
       </Link>
+      {me?.isAdmin && liveStatus.isError && (
+        <p role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 p-3 text-xs text-warning">
+          Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
+        </p>
+      )}
       <MatchLiveWorkspace match={match} tz={tz} />
     </AppShell>
   );
