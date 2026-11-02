@@ -34,10 +34,7 @@ async function read2026Archive(page:number,team:string){
   }
   let query=supabase.from("matches")
     .select(
-      "id,scheduled_at,format,team1_score,team2_score,"+
-      "team1:teams!matches_team1_id_fkey(id,name),"+
-      "team2:teams!matches_team2_id_fkey(id,name),"+
-      "tournament:tournaments(id,name)",
+      "id,scheduled_at,format,team1_score,team2_score,team1:teams!matches_team1_id_fkey(id,name),team2:teams!matches_team2_id_fkey(id,name),tournament:tournaments(id,name)",
       {count:"exact"},
     )
     .eq("status","finished")
