@@ -47,3 +47,21 @@ export const fetchCitoDetails = createServerFn({ method: "POST" })
     const { citoMatchDetail } = await import("@/lib/cito.server");
     return citoMatchDetail(data.matchId,data.kind,data.automatic);
   });
+
+
+/** Portraits are requested only for the two teams in a confirmed live scoreboard.
+ * Cito's quota guard and cache remain on the backend; API key never goes to the browser.
+ */
+export const fetchCitoTeamPortraits = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input:{teamIds:[string,string]})=>{
+    const ids=input?.teamIds;
+    if (!Array.isArray(ids) || ids.length!==2 ||
+        ids.some(id=>typeof id!=="string" || !/^cs2-team-\d{1,16}$/.test(id)) ||
+        ids[0]===ids[1]) throw new Error("Selecione duas equipes válidas.");
+    return {teamIds:ids as [string,string]};
+  })
+  .handler(async ({data})=>{
+    const {citoTeamPortraits}=await import("@/lib/cito.server");
+    return citoTeamPortraits(data.teamIds,true);
+  });
