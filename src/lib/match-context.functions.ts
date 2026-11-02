@@ -99,7 +99,7 @@ export const getPandascoreMatchContext = createServerFn({ method: "POST" })
       .eq("source_id", "pandascore").eq("entity_type", "team")
       .in("entity_id", localIds);
     if (mapError) throw new Error("Não foi possível consultar as equipes.");
-    const external = new Map((mapping ?? []).map((item) => [item.entity_id, item.external_id]));
+    const external = new Map<string, string>((mapping ?? []).map((item) => [item.entity_id, item.external_id]));
     const left = match.team1_id ? external.get(match.team1_id) ?? null : null;
     const right = match.team2_id ? external.get(match.team2_id) ?? null : null;
     const ids = [...new Set([left, right].filter((id): id is string => !!id))];
@@ -110,11 +110,19 @@ export const getPandascoreMatchContext = createServerFn({ method: "POST" })
       historyUrl.searchParams.set("sort", "-begin_at");
       historyUrl.searchParams.set("per_page", "100");
       const teamUrl = new URL("https://api.pandascore.co/teams/" + encodeURIComponent(id));
-      const [matches, team] = await Promise.all([
+      // The team roster may be absent even when its match history is accessible.
+      const [matchResult, teamResult] = await Promise.allSettled([
         pandaRequest(historyUrl, key),
         pandaRequest(teamUrl, key),
       ]);
-      return { id, matches, players: parsePlayers(team) };
+      if (matchResult.status === "rejected" && teamResult.status === "rejected") {
+        throw matchResult.reason;
+      }
+      return {
+        id,
+        matches: matchResult.status === "fulfilled" ? matchResult.value : [],
+        players: teamResult.status === "fulfilled" ? parsePlayers(teamResult.value) : [],
+      };
     }));
 
     const historyById = new Map<string, NormalizedMatch>();
