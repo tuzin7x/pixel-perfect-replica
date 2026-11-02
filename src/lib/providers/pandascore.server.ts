@@ -1,6 +1,6 @@
 import { normalizePandascoreMatches } from "./pandascore";
 import { nextHistoricalPage } from "./history-pagination";
-import { HISTORY_2026_PAGE_SIZE,HISTORY_2026_PAGES_PER_BATCH,select2026FromPandascorePage,next2026ArchivePage } from "./history-2026";
+import { HISTORY_2026_PAGE_SIZE,HISTORY_2026_PAGES_PER_BATCH,select2026FromPandascorePage,next2026ArchivePage,archiveBoundaryAfterPage } from "./history-2026";
 import { slugify } from "./normalize";
 import { pandaTournamentIdentity } from "./tournament-name";
 import { looksLikeCompetitionStage } from "@/lib/match-heading";
@@ -50,10 +50,11 @@ async function fetchMatches(status: "upcoming" | "running" | "past", token: stri
  * One small durable batch per scheduled run, so the archive can resume
  * if the job is interrupted or the provider enforces a rate limit.
  */
-async function fetch2026ArchiveBatch(token:string,at:string,startPage:number){
+async function fetch2026ArchiveBatch(token:string,at:string,startPage:number,startingStreak=0){
   const output:NormalizedMatch[]=[];
   let lastPage=startPage-1;
   let pagesFetched=0,sourceRows=0,missingYearDate=0;
+  let olderOnlyPages=startingStreak;
   let oldestSeen:string|null=null,complete=false;
   for(let page=startPage;page<startPage+HISTORY_2026_PAGES_PER_BATCH;page++){
     const url=new URL("https://api.pandascore.co/csgo/matches/past");
@@ -86,18 +87,16 @@ async function fetch2026ArchiveBatch(token:string,at:string,startPage:number){
     if(selection.oldest && (!oldestSeen||selection.oldest<oldestSeen))
       oldestSeen=selection.oldest;
     lastPage=page;
-    // A lone older outlier on a full API page does NOT prove all later
-    // pages lack 2026 games. Require the next page to contain no 2026
-    // matches before marking the archive exhausted.
-    if(raw.length<HISTORY_2026_PAGE_SIZE ||
-      (selection.reachedStart&&selection.matches.length===0)){
+    const boundary=archiveBoundaryAfterPage(olderOnlyPages,selection,raw.length);
+    olderOnlyPages=boundary.olderOnlyPages;
+    if(boundary.complete){
       complete=true;
       break;
     }
   }
   return {
     matches:output,lastPage,complete,pagesFetched,sourceRows,
-    missingYearDate,oldestSeen,
+    missingYearDate,oldestSeen,olderOnlyPages,
   };
 }
 
@@ -183,7 +182,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   // training cursor. Completed archives must NOT silently restart at page 1.
   let archivePage:number|null=1;
   let archiveLastPage:number|null=null;
-  let archiveExhausted=false;
+  let archiveExhausted=false,archiveOlderStreak=0;
   if(mode==="history_2026"){
     const {data:last,error:cursorError}=await supabaseAdmin.from("data_sync_logs")
       .select("details")
@@ -192,6 +191,11 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
       .limit(1).maybeSingle();
     if(cursorError)throw new Error("Falha ao consultar checkpoint do histórico de 2026.");
     archivePage=next2026ArchivePage(last);
+    const prevDetails=last?.details && typeof last.details==="object"
+      ?last.details as Record<string,unknown>:{};
+    archiveOlderStreak=typeof prevDetails.historyOldYearStreak==="number"
+      && Number.isInteger(prevDetails.historyOldYearStreak)
+      ?Math.max(0,prevDetails.historyOldYearStreak):0;
     if(archivePage===null){
       const details=last?.details && typeof last.details==="object"
         ?last.details as Record<string,unknown>:{};
@@ -200,7 +204,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     }
   }
   const archive=mode==="history_2026"&&archivePage!==null
-    ?await fetch2026ArchiveBatch(token,fetchedAt,archivePage)
+    ?await fetch2026ArchiveBatch(token,fetchedAt,archivePage,archiveOlderStreak)
     :null;
   const [upcoming,running,past]=await Promise.all([
     mode==="full" ? fetchMatches("upcoming",token,fetchedAt):Promise.resolve([]),
@@ -217,6 +221,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     historyUndated:archive?.missingYearDate??0,
     historyOldestSeen:archive?.oldestSeen??null,
     historyBoundaryConfirmed:archive?.complete??archiveExhausted,
+    historyOldYearStreak:archive?.olderOnlyPages??archiveOlderStreak,
   }:null;
   // Report training-quality coverage separately from rows fetched/imported.
   // A match without start time, two opponents and a decisive series result
