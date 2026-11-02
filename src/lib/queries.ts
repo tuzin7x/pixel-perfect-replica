@@ -58,12 +58,75 @@ export type MatchRow = Awaited<ReturnType<NonNullable<typeof matchesQuery.queryF
 export const matchQuery = (id: string) =>
   queryOptions({
     queryKey: ["match", id],
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data, error } = await supabase.from("matches").select(MATCH_SELECT).eq("id", id).maybeSingle();
       if (error) throw error;
       return data;
     },
   });
+
+/** Competitive context: only stored, sourced match data, never guessed numbers. */
+export const recentFinishedMatchesQuery = queryOptions({
+  queryKey: ["finished_matches_for_comparison"],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const { data, error } = await supabase.from("matches")
+      .select(MATCH_SELECT)
+      .eq("status", "finished")
+      .order("scheduled_at", { ascending: false })
+      .limit(350);
+    if (error) throw error;
+    return data;
+  },
+});
+
+export const matchMapsQuery = (matchId: string) => queryOptions({
+  queryKey: ["match_maps", matchId],
+  staleTime: 30_000,
+  queryFn: async () => {
+    const { data, error } = await supabase.from("match_maps")
+      .select("*, map:maps(id,display_name)")
+      .eq("match_id", matchId)
+      .order("order_index", { ascending: true });
+    if (error) throw error;
+    return data;
+  },
+});
+
+export const teamStatisticsQuery = (teamIds: string[]) => queryOptions({
+  queryKey: ["team_statistics", ...teamIds],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    if (!teamIds.length) return [];
+    const { data, error } = await supabase.from("team_statistics")
+      .select("*, map:maps(id,display_name)")
+      .in("team_id", teamIds)
+      .order("as_of", { ascending: false })
+      .limit(150);
+    if (error) throw error;
+    return data;
+  },
+});
+
+export const activeRostersQuery = (teamIds: string[]) => queryOptions({
+  queryKey: ["active_rosters", ...teamIds],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    if (!teamIds.length) return [];
+    const { data, error } = await supabase.from("rosters")
+      .select("team_id,player_id,role,is_standin,source_id,player:players(id,nickname,country)")
+      .in("team_id", teamIds)
+      .is("left_at", null)
+      .eq("confirmed", true)
+      .limit(100);
+    if (error) throw error;
+    return data;
+  },
+});
 
 export const predictionsQuery = queryOptions({
   queryKey: ["predictions"],
