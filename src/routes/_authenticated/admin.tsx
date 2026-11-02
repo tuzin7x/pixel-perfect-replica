@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syncLogsQuery } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
@@ -37,6 +37,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
       context.queryClient.ensureQueryData(syncLogsQuery),
       context.queryClient.ensureQueryData(matchesQuery),
       context.queryClient.ensureQueryData(predictionsQuery),
+      context.queryClient.ensureQueryData(modelVersionsQuery),
     ]),
   component: Admin,
 });
@@ -47,6 +48,9 @@ function Admin() {
   const { data: logs } = useSuspenseQuery(syncLogsQuery);
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
+  const { data: modelVersions } = useSuspenseQuery(modelVersionsQuery);
+  const activeModels = modelVersions.filter((model) => model.status === "active");
+  const latestActive = activeModels[0] ?? null;
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
 
@@ -70,6 +74,7 @@ function Admin() {
       else toast.success("Modelo atualizado: "+data.predictionsInserted+
         " previsões novas; "+data.predictionsResolved+" avaliações resolvidas.");
       qc.invalidateQueries({queryKey:["predictions"]});
+      qc.invalidateQueries({queryKey:["model_versions"]});
       qc.invalidateQueries({queryKey:["backtest_results"]});
     },
     onError:(error:Error)=>toast.error(error.message),
@@ -105,8 +110,8 @@ function Admin() {
 
       <div className="mb-8 grid gap-4 sm:grid-cols-3">
         <Card className="p-4"><p className="tabular text-2xl font-semibold">{matches.length}</p><p className="text-xs text-muted-foreground">Partidas no banco</p></Card>
-        <Card className="p-4"><p className="tabular text-2xl font-semibold">{predictions.length}</p><p className="text-xs text-muted-foreground">Partidas analisadas</p></Card>
-        <Card className="p-4"><p className="tabular text-2xl font-semibold">—</p><p className="text-xs text-muted-foreground">Versão do modelo (nenhuma ativa)</p></Card>
+        <Card className="p-4"><p className="tabular text-2xl font-semibold">{predictions.length}</p><p className="text-xs text-muted-foreground">Previsões registradas</p></Card>
+        <Card className="p-4"><p className="truncate text-base font-semibold" title={latestActive?.name ?? "Aguardando validação"}>{latestActive?.name ?? "Aguardando histórico"}</p><p className="text-xs text-muted-foreground">Modelo registrado · {activeModels.length} ativo(s)</p></Card>
       </div>
 
       <section className="mb-10">
@@ -154,12 +159,12 @@ function Admin() {
       </section>
 
       <section className="mb-10">
-        <SectionTitle eyebrow="Teste autorizado · CS2" title="CitoAPI ao vivo" />
+        <SectionTitle eyebrow="Dados em tempo real" title="CitoAPI ao vivo" />
         <CitoTestPanel />
       </section>
 
       <section className="mb-10">
-        <SectionTitle eyebrow="Etapa 2 · consulta web" title="Busca Firecrawl" />
+        <SectionTitle eyebrow="Pesquisa autorizada" title="Busca Firecrawl" />
         <Card className="space-y-4 p-5">
           <p className="text-sm text-muted-foreground">
             Consulte links de fontes web permitidas. Esta busca pode consumir créditos do Firecrawl;
@@ -246,13 +251,14 @@ function Admin() {
       </section>
 
       <section className="mb-10">
-        <SectionTitle eyebrow="Elo · Etapa histórica" title="Importar resultados antigos"/>
+        <SectionTitle eyebrow="Dados de treinamento" title="Importar resultados históricos"/>
         <Card className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
           <div>
             <p className="text-sm font-semibold">Base histórica para ranking e previsões</p>
             <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-              Busca até seis páginas (600 jogos) anteriores de CS2 e grava no Supabase.
-              É uma operação manual que pode consumir a cota da PandaScore. Jogos incompletos não entram no cálculo Elo.
+              Consulta até seis páginas de partidas anteriores e atualiza o banco.
+              A coleta também ocorre gradualmente pelo agendamento diário. A consulta manual consome a cota da PandaScore.
+              Partidas canceladas, empatadas ou sem vencedor confirmado não entram no cálculo.
             </p>
           </div>
           <Button disabled={historyMut.isPending || syncMut.isPending} variant="outline"
@@ -269,9 +275,9 @@ function Admin() {
           <div>
             <p className="text-sm font-semibold">Modelo independente de odds</p>
             <p className="mt-1 max-w-xl text-xs text-muted-foreground">
-              O GitHub já processa automaticamente previsões futuras, Elo e regressão logística
-              quando há histórico e validação suficientes. Aqui você pode conferir imediatamente
-              se a amostra permite gerar e avaliar previsões.
+              Previsões Elo pré-jogo são registradas automaticamente quando há amostra suficiente.
+              O modelo treinado só é usado após validação cronológica aceitável. Confira quantas previsões
+              foram produzidas sem usar resultados futuros ou odds.
             </p>
           </div>
           <Button variant="outline" disabled={predictionJob.isPending} onClick={()=>predictionJob.mutate()}>
@@ -331,14 +337,13 @@ function Admin() {
       </section>
 
       <section>
-        <SectionTitle eyebrow="Transparência" title="Estado de implementação" />
+        <SectionTitle eyebrow="Auditoria" title="Recursos e disponibilidade" />
         <Card>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Funcionalidade</TableHead>
-                <TableHead>Etapa</TableHead>
-                <TableHead>Estado</TableHead>
+                <TableHead>Situação</TableHead>
                 <TableHead>Observação</TableHead>
               </TableRow>
             </TableHeader>
@@ -346,7 +351,6 @@ function Admin() {
               {IMPLEMENTATION_STATUS.map((i) => (
                 <TableRow key={i.area}>
                   <TableCell className="font-medium">{i.area}</TableCell>
-                  <TableCell className="tabular">{i.stage}</TableCell>
                   <TableCell><ImplBadge state={i.state} /></TableCell>
                   <TableCell className="text-xs text-muted-foreground">{i.note || "—"}</TableCell>
                 </TableRow>
