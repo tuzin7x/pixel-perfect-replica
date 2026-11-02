@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.106",
-  "generatedAt": "2026-11-02T19:24:02.261Z",
+  "version": "v0.16.107",
+  "generatedAt": "2026-11-02T19:24:21.655Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-17de00bf333e",
+      "publishedAt": "2026-11-02T19:24:11Z",
+      "kind": "feature",
+      "title": "show complete CS2 Polymarket catalog and clearly split verified odds vs other events",
+      "summary": "feat(painel): show complete CS2 Polymarket catalog and clearly split verified odds vs other events",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.107"
+    },
     {
       "id": "commit-e8755ac18535",
       "publishedAt": "2026-11-02T19:23:50Z",
