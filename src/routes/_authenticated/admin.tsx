@@ -86,9 +86,14 @@ function Admin() {
     mutationFn: () => historySync(),
     onSuccess: (result) => {
       toast.success(`${result.imported} resultados históricos processados.`);
+      if (result.modelError) toast.warning("Modelo: " + result.modelError);
+      else if (result.modelStatus?.skippedReason) toast.warning(result.modelStatus.skippedReason);
       qc.invalidateQueries({ queryKey: ["elo_report_v1"] });
       qc.invalidateQueries({ queryKey: ["matches"] });
       qc.invalidateQueries({ queryKey: ["data_sync_logs"] });
+      qc.invalidateQueries({ queryKey: ["predictions"] });
+      qc.invalidateQueries({ queryKey: ["model_versions"] });
+      qc.invalidateQueries({ queryKey: ["backtest_results"] });
     },
     onError: (err: Error) => toast.error(err.message),
   });
