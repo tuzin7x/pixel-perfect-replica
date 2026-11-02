@@ -57,7 +57,7 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
       <div>
         <h3 className="font-semibold">CitoAPI · central de rounds e estatísticas</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          Dados de mapa, rounds, economia, jogadores e vetos. Acesso privado do administrador.
+          Dados de mapa, rounds, economia, jogadores e vetos. Acesso para usuários conectados.
         </p>
       </div>
       <Badge variant={status.data?.configured?"success":"warning"}>
@@ -68,7 +68,7 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
     {!compact&&<div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-muted-foreground">
       <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning"/>
       <span>
-        A CitoAPI foi ativada apenas para testes privados, sem redistribuição pública.
+        A CitoAPI é exibida apenas para usuários conectados, sem acesso público anônimo.
         Cada consulta pode consumir uma chamada da sua cota. Não há atualização automática.
       </span>
     </div>}
@@ -87,7 +87,7 @@ export function CitoTestPanel({ suggestedTeams, compact = false }: {
     </div>
     {automatic&&status.data?.configured&&<p className="text-xs text-muted-foreground">
       {status.data.automaticAllowed
-        ? "Ativado: busca automática da partida (a cada 15 min) e detalhes atualizados enquanto você assiste."
+        ? "Ativado: partida identificada automaticamente; dados atualizados enquanto você acompanha o jogo."
         : "Automação pausada pela cota CitoAPI; preserve 100 consultas para testes manuais."}
       {status.data.remaining!==null?" · Restantes: "+status.data.remaining+" / "+(status.data.limit??"?"):""}
       {status.data.quotaError?" · "+status.data.quotaError:""}
