@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.0",
-  "generatedAt": "2026-11-02T16:59:17.488Z",
+  "version": "v0.16.1",
+  "generatedAt": "2026-11-02T17:18:03.772Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-3e1b1aedffe9",
+      "publishedAt": "2026-11-02T17:17:54Z",
+      "kind": "feature",
+      "title": "registrar ativacao verificada da publicacao Supabase",
+      "summary": "docs(realtime): registrar ativacao verificada da publicacao Supabase",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.1"
+    },
     {
       "id": "pr-16",
       "publishedAt": "2026-11-02T16:59:06Z",
