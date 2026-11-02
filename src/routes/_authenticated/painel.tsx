@@ -112,7 +112,6 @@ function Dashboard() {
     .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
       Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id&&
       verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now))
-    .slice(0,24)
     .map(m=>m.id),[filtered,now,oddsByMatch]);
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
@@ -150,9 +149,9 @@ function Dashboard() {
         </p>
       )}
       <p className="mb-2 text-xs text-muted-foreground">
-        Os bots só recomendam confrontos com mercado de vencedor da série na
-        Polymarket e ofertas verificadas. Probabilidades continuam independentes
-        das odds. O histórico inclui partidas menores para melhorar o treinamento.
+        Toda partida com mercado Polymarket verificado recebe análise pré-jogo e a leitura dos três bots.
+        Sem evidências, mostramos 50/50; só previsões registradas antes do início entram no histórico
+        de desempenho. Odds não influenciam os percentuais.
       </p>
       {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
         Não foi possível atualizar os palpites históricos nesta consulta.
