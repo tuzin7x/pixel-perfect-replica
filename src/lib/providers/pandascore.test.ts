@@ -88,6 +88,35 @@ describe("PandaScore fixture adapter", () => {
     expect(delayed?.team1Score).toBeNull();
     expect(delayed?.team2Score).toBeNull();
   });
+  it("retains finished historical results when only begin_at is available",()=>{
+    const [game]=normalizePandascoreMatches([{
+      id:9001,status:"finished",scheduled_at:null,begin_at:"2026-09-19T20:23:00Z",
+      opponents:[{opponent:{id:1,name:"Spirit"}},{opponent:{id:2,name:"Vitality"}}],
+      results:[{team_id:1,score:2},{team_id:2,score:1}],
+    }],at);
+    expect(game?.status).toBe("finished");
+    expect(game?.scheduledAt).toBe("2026-09-19T20:23:00.000Z");
+    expect(game?.team1Score).toBe(2);
+    expect(game?.team2Score).toBe(1);
+  });
+  it("prefers actual begin_at over planned time for finished matches",()=>{
+    const [game]=normalizePandascoreMatches([{
+      id:9002,status:"finished",
+      scheduled_at:"2026-09-19T19:00:00Z",
+      begin_at:"2026-09-19T20:23:00Z",
+      opponents:[{opponent:{id:1,name:"Spirit"}},{opponent:{id:2,name:"Vitality"}}],
+      results:[{team_id:1,score:2},{team_id:2,score:0}],
+    }],at);
+    expect(game?.scheduledAt).toBe("2026-09-19T20:23:00.000Z");
+    expect(game?.status).toBe("finished");
+  });
+  it("preserves scheduled_at when the finished match has no actual kickoff",()=>{
+    const [game]=normalizePandascoreMatches([{
+      id:9003,status:"finished",scheduled_at:"2026-09-19T19:00:00Z",
+      begin_at:null,
+    }],at);
+    expect(game?.scheduledAt).toBe("2026-09-19T19:00:00.000Z");
+  });
   it("never invents missing opponents", () => {
     const [m] = normalizePandascoreMatches([{ id: 10, number_of_games: 5, opponents: [] }], at);
     expect(m?.team1).toBeNull();
