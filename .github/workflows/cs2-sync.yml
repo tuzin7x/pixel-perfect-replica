@@ -49,6 +49,8 @@ jobs:
             MODE="live"
           elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
             MODE="full"
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            MODE="live" # Verify stale fixture statuses immediately after workflow changes
           else
             MODE="${REQUESTED_MODE:-full}"
           fi
