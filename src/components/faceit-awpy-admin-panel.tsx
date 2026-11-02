@@ -123,7 +123,7 @@ export function FaceitAwpyAdminPanel(){
         Erro de calibração: {reliability.data.calibrationError===null?
           "indisponível":(100*reliability.data.calibrationError).toFixed(1)+"%"}.
       </p>}
-    </Card>}
+    </Card>
     {status.data&&<Card className="space-y-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-sm">Agentes de dados e treinamento da IA V2</strong>
