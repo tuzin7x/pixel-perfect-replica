@@ -26,6 +26,26 @@ export type LearnedModel = {
   predict:(team1Id:string,team2Id:string)=>{probability1:number;team1Games:number;team2Games:number};
 };
 
+/**
+ * Deployment gate is stricter than "within tolerance": a model must beat
+ * the Elo control on chronological calibration AND measured accuracy.
+ * With weak or absent evidence the model stays in draft, never active.
+ */
+export function learningReleaseEligible(x:{
+  holdoutCount:number;testBrier:number;eloBrier:number;
+  testLogLoss:number;eloLogLoss:number;
+  testAccuracy:number|null;eloAccuracy:number|null;
+}):boolean{
+  return x.holdoutCount>=80&&
+    Number.isFinite(x.testBrier)&&Number.isFinite(x.eloBrier)&&
+    Number.isFinite(x.testLogLoss)&&Number.isFinite(x.eloLogLoss)&&
+    x.testBrier<=.245&&x.testBrier<=x.eloBrier-.002&&
+    x.testLogLoss<x.eloLogLoss&&
+    x.testAccuracy!==null&&x.eloAccuracy!==null&&
+    Number.isFinite(x.testAccuracy)&&Number.isFinite(x.eloAccuracy)&&
+    x.testAccuracy>=.54&&x.testAccuracy>=x.eloAccuracy;
+}
+
 const sigmoid=(x:number)=>1/(1+Math.exp(-Math.max(-30,Math.min(30,x))));
 const dot=(w:Features,x:Features)=>w[0]*x[0]+w[1]*x[1]+w[2]*x[2];
 const fresh=():FormTeam=>({rating:ELO_INITIAL,games:0,recent:[]});
@@ -120,7 +140,10 @@ export function trainLearningModel(fixtures:EloFixture[],now=Date.now()):Learned
   const rawTestAccuracy=accuracy(tested),rawEloAccuracy=accuracy(baseline);
   const testAccuracy=Number.isFinite(rawTestAccuracy)?rawTestAccuracy:null;
   const eloAccuracy=Number.isFinite(rawEloAccuracy)?rawEloAccuracy:null;
-  const eligible=testBrier<=eloBrier+0.005 && testLogLoss<=eloLogLoss+0.01;
+  const eligible=learningReleaseEligible({
+    holdoutCount:holdout.length,testBrier,eloBrier,testLogLoss,eloLogLoss,
+    testAccuracy,eloAccuracy,
+  });
   const weights=fit(samples);
   const recent=games[games.length-1]!.scheduledAt!;
   return {
