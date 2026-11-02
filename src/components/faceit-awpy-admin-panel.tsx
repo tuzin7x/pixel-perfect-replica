@@ -95,6 +95,20 @@ export function FaceitAwpyAdminPanel(){
       </div>
       {status.data.challengerBrier!==null&&<p className="text-xs">Brier da V2: {status.data.challengerBrier.toFixed(4)} · Elo: {status.data.eloBrier?.toFixed(4)??"—"} · Elo + forma: {status.data.formBrier?.toFixed(4)??"—"} · Equipes distintas: {status.data.distinctTeams??"—"}</p>}
       <p className="text-xs text-muted-foreground">{status.data.reason}</p>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Badge variant={status.data.lastCollectorStatus==="success"?"success":"muted"}>
+          {status.data.lastCollectorStatus==="success"?"Agente executou":
+            status.data.lastCollectorStatus==="error"?"Falha no agente":
+            status.data.lastCollectorStatus==="partial"?"Agente parcial":
+            "Agente sem execução confirmada"}
+        </Badge>
+        {status.data.lastCollector&&<span className="text-muted-foreground">
+          Último ciclo: {new Date(status.data.lastCollector).toLocaleString("pt-BR")}
+        </span>}
+      </div>
+      {status.data.lastCollectorIssue&&<p className="text-xs text-warning" role="alert">
+        {status.data.lastCollectorIssue}
+      </p>}
       <p className="text-[11px] text-muted-foreground">
         Agente agendado a cada 4 horas via GitHub Actions. O ciclo pode atrasar.
         Sem dados com horário anterior à partida, o Elo continua sendo referência.
