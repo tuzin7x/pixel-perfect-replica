@@ -14,7 +14,7 @@ import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
 import { buildPregameInsight, type PregameInsight } from "@/lib/engine/pregame";
-import { getValveRanking } from "@/lib/valve-ranking.functions";
+
 import { useServerFn } from "@tanstack/react-start";
 
 export const Route = createFileRoute("/_authenticated/painel")({
@@ -42,12 +42,6 @@ function Dashboard() {
   const { data: sources } = useSuspenseQuery(dataSourcesQuery);
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
   const { data: finishedHistory } = useSuspenseQuery(recentFinishedMatchesQuery);
-  const getRanking=useServerFn(getValveRanking);
-  const ranking=useQuery({
-    queryKey:["valve_vrs_global_official"],
-    queryFn:()=>getRanking(),
-    staleTime:6*60*60_000,refetchOnWindowFocus:false,retry:1,
-  });
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
@@ -114,7 +108,7 @@ function Dashboard() {
           format:m.format,
         },
         history:knownHistory,
-        ranking:ranking.data??null,
+        ranking:null,
         model:forecast?{
           team1Probability:Number(forecast.team1_win_prob),
           sufficientData:true,modelName:forecast.model_version_id,
@@ -124,7 +118,7 @@ function Dashboard() {
       }));
     }
     return insights;
-  },[filtered,finishedHistory,predictions,ranking.data,now]);
+  },[filtered,finishedHistory,predictions,now]);
 
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
@@ -215,14 +209,14 @@ function Dashboard() {
           </section>
 
           <section>
-            <SectionTitle eyebrow="Valve" title="Ranking oficial VRS" />
+            <SectionTitle eyebrow="Classificações" title="HLTV World e Valve VRS" />
             <Card className="space-y-2 p-4">
               <p className="text-xs leading-5 text-muted-foreground">
-                Posição mundial, pontos e elenco publicados pela Valve. Mostramos
-                sempre a data do último ranking disponível no documento oficial.
+                Posições e pontos monitorados via Firecrawl, exibidos apenas após
+                uma coleta validada e autorizada. O ranking antigo foi desativado.
               </p>
               <Link to="/ranking" className="text-sm font-semibold text-primary hover:underline">
-                Abrir ranking Valve VRS
+                Abrir rankings mundiais
               </Link>
             </Card>
           </section>
