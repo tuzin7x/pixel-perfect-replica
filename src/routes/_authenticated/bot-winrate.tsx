@@ -15,6 +15,7 @@ import {cn} from "@/lib/utils";
 import {getBotWinrateDashboard,type BotPeriod,type BotStat,
   type BotHistoryRow} from "@/lib/bot-winrate.functions";
 import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
+import {BotResearchHistory} from "@/components/bot-research-history";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
   head:()=>({
@@ -260,7 +261,8 @@ function BotWinratePage(){
         onChoose={()=>{setMode(id);setPage(0);}}/>)}
     </div>
 
-    {!result&&query.isPending&&<Card className="mb-5 p-6 text-sm text-muted-foreground">
+    <BotResearchHistory mode={mode} period={period}/>
+        {!result&&query.isPending&&<Card className="mb-5 p-6 text-sm text-muted-foreground">
       Consultando registros reais dos três bots…
     </Card>}
     {query.isError&&<Card className="mb-5 border-destructive/25 p-5 text-sm text-destructive">
