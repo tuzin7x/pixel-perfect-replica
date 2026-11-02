@@ -28,6 +28,7 @@ import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
+import { PolymarketMatchOdds } from "@/components/polymarket-odds";
 
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
@@ -483,6 +484,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             Atualizado: {formatDateTime(match.fetched_at, tz)}</span>
         </div>
       </Card>
+
+      {(match.status==="live"||match.status==="upcoming")&&
+        <PolymarketMatchOdds
+          matchId={match.id}
+          team1={match.team1?.name??"Equipe 1"}
+          team2={match.team2?.name??"Equipe 2"} />}
 
       {pandaContext.isPending && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
