@@ -5,6 +5,12 @@ import {BOT_MODES,type BotMode} from "./engine/bot-winrate";
 type Db=any;
 export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
 
+/** Never submit a catalog decision after the market's scheduled kickoff. */
+export function catalogSignalMayBeRecorded(scheduledAt:string,now:number):boolean {
+  const kickoff=Date.parse(scheduledAt);
+  return Number.isFinite(now)&&Number.isFinite(kickoff)&&kickoff>now+30_000;
+}
+
 export function selectVerifiedCatalogResult(pick:{
   team1_id:string;team2_id:string;scheduled_at:string;
 },matches:Array<{
@@ -89,15 +95,16 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
   for(const g of toProcess){
     const report=analyses[g.marketId];
     if(!report||!report.team1Id||!report.team2Id||
-      report.team1Id===report.team2Id||!report.assessment||
-      report.status!=="analyzed")continue;
-    eligible++;
+      report.team1Id===report.team2Id||!report.assessment)continue;
+    // Limited data is a legitimate three-bot abstention, not a missing row.
+    const canSelect=report.status==="analyzed";
+    if(canSelect)eligible++;
     for(const mode of BOT_MODES){
       if(seen.has(g.marketId+":"+mode))continue;
       const opinion=report.assessment.botViews.find(b=>b.mode===mode);
       if(!opinion)continue;
-      const picked=opinion.side==="team1"?report.team1Id:
-        opinion.side==="team2"?report.team2Id:null;
+      const picked=canSelect?(opinion.side==="team1"?report.team1Id:
+        opinion.side==="team2"?report.team2Id:null):null;
       if(!picked)abstained++;
       const probability=picked?(opinion.side==="team1"?
         report.assessment.probability1:report.assessment.probability2):null;
@@ -106,11 +113,13 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
         team1_name:g.team1,team2_name:g.team2,
         team1_id:report.team1Id,team2_id:report.team2Id,
         picked_team_id:picked,scheduled_at:g.gameStartTime,
-        form_index:probability,reason:picked
-          ?"ESSE É MEU PALPITE EXPLORATÓRIO: "+
-            (opinion.side==="team1"?g.team1:g.team2)+
-            ". Histórico real das equipes; a estimativa não foi calibrada."
-          :"Filtro "+opinion.label+" não encontrou vantagem verificável para selecionar.",
+        form_index:probability,reason:!canSelect
+          ?"Abstenção: "+report.explanation
+          :picked
+            ?"ESSE É MEU PALPITE EXPLORATÓRIO: "+
+              (opinion.side==="team1"?g.team1:g.team2)+
+              ". Histórico real das equipes; a estimativa não foi calibrada."
+            :"Filtro "+opinion.label+" não encontrou vantagem verificável para selecionar.",
         evidence:[...opinion.evidence,report.explanation].slice(0,12),
         source:"pandascore_real_history",
         outcome:picked?"pending":"abstained",
@@ -119,8 +128,13 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
   }
   let added=0;
   for(let i=0;i<rows.length;i+=60){
+    // Research is asynchronous. A kickoff may pass while 80 events are
+    // analyzed; exclude expired rows before the DB's pre-start constraint.
+    const fresh=rows.slice(i,i+60).filter(row=>
+      catalogSignalMayBeRecorded(row.scheduled_at,Date.now()));
+    if(!fresh.length)continue;
     const {data,error}=await db.from("bot_catalog_signals")
-      .upsert(rows.slice(i,i+60),{
+      .upsert(fresh,{
         onConflict:"market_id,mode",ignoreDuplicates:true,
       }).select("id");
     if(error)throw error;
