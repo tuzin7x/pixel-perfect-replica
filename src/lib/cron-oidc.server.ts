@@ -10,7 +10,10 @@ import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
 const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 export const CRON_AUDIENCE = "cs2-intelligence-cron-v1";
 const REPO_ID = "1442365526";
-const WORKFLOW_REF = "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-sync.yml@refs/heads/main";
+const WORKFLOW_REFS = [
+  "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-sync.yml@refs/heads/main",
+  "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-ai-agents.yml@refs/heads/main",
+] as const;
 const GITHUB_JWKS_URL = "https://token.actions.githubusercontent.com/.well-known/jwks";
 type Jwk = JsonWebKey & { kid?:string; kty?:string; use?:string; alg?:string };
 type Claims = Record<string,unknown>;
@@ -32,7 +35,7 @@ export function matchesGithubCronClaims(claims:Claims, now=Math.floor(Date.now()
     && claims.repository==="tuzin7x/pixel-perfect-replica"
     && String(claims.repository_id)===REPO_ID
     && claims.repository_owner==="tuzin7x"
-    && claims.workflow_ref===WORKFLOW_REF
+    && WORKFLOW_REFS.some(ref=>claims.workflow_ref===ref)
     && claims.ref==="refs/heads/main"
     && (claims.event_name==="schedule" || claims.event_name==="workflow_dispatch" || claims.event_name==="push")
     && typeof claims.exp==="number" && claims.exp>=now-30
