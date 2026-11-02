@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.124",
-  "generatedAt": "2026-11-02T19:53:59.629Z",
+  "version": "v0.16.125",
+  "generatedAt": "2026-11-02T19:54:46.831Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-f4dd6512b8b8",
+      "publishedAt": "2026-11-02T19:54:37Z",
+      "kind": "feature",
+      "title": "compact Polymarket CS2 cards with highlighted pick and click-to-view full scouting dialog",
+      "summary": "feat(ui): compact Polymarket CS2 cards with highlighted pick and click-to-view full scouting dialog",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.125"
+    },
     {
       "id": "commit-83f00c6cd6b1",
       "publishedAt": "2026-11-02T19:53:48Z",
