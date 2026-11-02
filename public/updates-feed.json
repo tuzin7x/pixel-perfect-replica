@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.76",
-  "generatedAt": "2026-11-02T18:54:23.105Z",
+  "version": "v0.16.77",
+  "generatedAt": "2026-11-02T18:54:43.771Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-328087c21d08",
+      "publishedAt": "2026-11-02T18:54:34Z",
+      "kind": "feature",
+      "title": "freeze pregame calendar congestion and repeat H2H in immutable model snapshots",
+      "summary": "feat(forecast): freeze pregame calendar congestion and repeat H2H in immutable model snapshots",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.77"
+    },
     {
       "id": "commit-0345421f5ad9",
       "publishedAt": "2026-11-02T18:54:12Z",
