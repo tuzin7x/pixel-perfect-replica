@@ -5,7 +5,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { NoticeBar } from "@/components/status";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { eloReportQuery, matchesQuery } from "@/lib/queries";
+import { eloReportQuery, teamsQuery } from "@/lib/queries";
 import { formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { Button } from "@/components/ui/button";
@@ -14,20 +14,18 @@ export const Route = createFileRoute("/_authenticated/ranking")({
   head: () => ({ meta: [{ title: "Ranking Elo — CS2 Intelligence" }] }),
   loader: ({ context }) => Promise.all([
     context.queryClient.ensureQueryData(eloReportQuery),
-    context.queryClient.ensureQueryData(matchesQuery),
+    context.queryClient.ensureQueryData(teamsQuery),
   ]),
   component: Ranking,
 });
 
 function Ranking() {
   const { data: report } = useSuspenseQuery(eloReportQuery);
-  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const { data: teams } = useSuspenseQuery(teamsQuery);
   const favorites = useMatchFavorites();
-  const names = new Map<string, { name: string; logo: string | null }>();
-  for (const match of matches) {
-    if (match.team1) names.set(match.team1.id, { name: match.team1.name, logo: match.team1.logo_url });
-    if (match.team2) names.set(match.team2.id, { name: match.team2.name, logo: match.team2.logo_url });
-  }
+  const names = new Map(teams.map((team) => [
+    team.id, { name: team.name, logo: team.logo_url },
+  ] as const));
 
   return <AppShell>
     <PageHeader eyebrow="Inteligência quantitativa" title="Ranking Elo de CS2"
