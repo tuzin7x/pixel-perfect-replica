@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, CircleDashed, CircleSlash, Database, Info } from "lucide-react";
+import { AlertTriangle, CircleDashed, Database, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ImplState } from "@/lib/implementation-status";
@@ -76,16 +76,6 @@ export function NoticeBar({ tone = "info", children }: { tone?: "info" | "warnin
       {tone === "warning" ? <AlertTriangle className="mt-0.5 size-4 shrink-0" /> : <Info className="mt-0.5 size-4 shrink-0" />}
       <div className="text-foreground/90">{children}</div>
     </div>
-  );
-}
-
-export function NotBuilt({ stage, what }: { stage: number; what: string }) {
-  return (
-    <EmptyState
-      icon={<CircleSlash className="size-5" />}
-      title={`${what} — ainda não desenvolvido`}
-      description={`Previsto para a Etapa ${stage}. Nada é exibido aqui até existir cálculo real com dados de fonte autorizada.`}
-    />
   );
 }
 
