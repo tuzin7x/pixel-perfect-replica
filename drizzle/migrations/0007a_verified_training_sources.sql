@@ -167,3 +167,82 @@ REVOKE ALL ON FUNCTION public.link_verified_faceit_identity(
  text,uuid,text,text,text,text,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.link_verified_faceit_identity(
  text,uuid,text,text,text,text,uuid) TO service_role;
+
+-- Stronger source provenance at the DATABASE boundary. A privileged
+-- programming bug must not associate FACEIT results with another team ID.
+CREATE OR REPLACE FUNCTION public.verify_faceit_snapshot_identity()
+RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+DECLARE kind text;
+DECLARE entity uuid;
+DECLARE external text;
+BEGIN
+ IF TG_TABLE_NAME='faceit_team_snapshots' THEN
+   kind:='team'; entity:=NEW.team_id; external:=NEW.faceit_team_id;
+ ELSE
+   kind:='player'; entity:=NEW.player_id; external:=NEW.faceit_player_id;
+ END IF;
+ IF NEW.observed_at>now()+interval '5 minutes' OR
+    NOT EXISTS(SELECT 1 FROM public.external_ids
+      WHERE source_id='faceit' AND entity_type=kind
+      AND entity_id=entity AND external_id=external)
+ THEN RAISE EXCEPTION 'Snapshot FACEIT sem identidade verificada ou data confiável.';
+ END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS faceit_team_snapshot_provenance ON public.faceit_team_snapshots;
+CREATE TRIGGER faceit_team_snapshot_provenance BEFORE INSERT
+ ON public.faceit_team_snapshots FOR EACH ROW
+ EXECUTE FUNCTION public.verify_faceit_snapshot_identity();
+DROP TRIGGER IF EXISTS faceit_player_snapshot_provenance ON public.faceit_player_snapshots;
+CREATE TRIGGER faceit_player_snapshot_provenance BEFORE INSERT
+ ON public.faceit_player_snapshots FOR EACH ROW
+ EXECUTE FUNCTION public.verify_faceit_snapshot_identity();
+
+CREATE OR REPLACE FUNCTION public.verify_awpy_attestation()
+RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+DECLARE fixture record;
+BEGIN
+ SELECT m.id,m.team1_id,m.team2_id,m.status INTO fixture
+ FROM public.awpy_demo_reports r
+ JOIN public.matches m ON m.id=r.match_id
+ WHERE r.id=NEW.report_id;
+ IF fixture IS NULL OR fixture.id IS DISTINCT FROM NEW.match_id OR
+    fixture.status <> 'finished' OR
+    fixture.team1_id IS DISTINCT FROM NEW.team1_id OR
+    fixture.team2_id IS DISTINCT FROM NEW.team2_id THEN
+  RAISE EXCEPTION 'Demo não corresponde a uma partida e equipes oficiais verificadas.';
+ END IF;
+ IF EXISTS (SELECT 1 FROM unnest(NEW.team1_steam_ids) a
+  JOIN unnest(NEW.team2_steam_ids) b ON a=b) OR
+  (SELECT count(DISTINCT x) FROM unnest(NEW.team1_steam_ids) x) <>
+    cardinality(NEW.team1_steam_ids) OR
+  (SELECT count(DISTINCT x) FROM unnest(NEW.team2_steam_ids) x) <>
+    cardinality(NEW.team2_steam_ids) THEN
+  RAISE EXCEPTION 'Uma demo não pode atribuir o mesmo Steam ID a duas posições.';
+ END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS awpy_team_attestation_provenance ON public.awpy_team_attestations;
+CREATE TRIGGER awpy_team_attestation_provenance BEFORE INSERT
+ ON public.awpy_team_attestations FOR EACH ROW
+ EXECUTE FUNCTION public.verify_awpy_attestation();
+
+-- Model evidence includes private player identifiers and operator reviews.
+-- Restrict direct client SELECT; only admin can inspect those rows.
+DO $$
+DECLARE tbl text;
+BEGIN
+ FOR tbl IN SELECT unnest(ARRAY[
+   'faceit_team_snapshots','faceit_player_snapshots','awpy_team_attestations',
+   'enriched_model_audits','faceit_identity_reviews'
+ ]) LOOP
+  EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I',
+    'Read sourced CS2 model evidence',tbl);
+  EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I',
+    'Read sourced FACEIT identity reviews',tbl);
+  EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I',
+    'Admins view verified AI evidence',tbl);
+  EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING(public.has_role(auth.uid(),''admin''))',
+    'Admins view verified AI evidence',tbl);
+ END LOOP;
+END $$;
