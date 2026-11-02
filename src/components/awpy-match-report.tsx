@@ -2,7 +2,6 @@ import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {Card} from "@/components/ui/card";
 import {getAwpyMatchReports} from "@/lib/awpy.functions";
-import {validateAwpyDemoReport} from "@/lib/awpy-report";
 
 type Saved={
   id:string;map_name:string;round_count:number;kill_count:number;
