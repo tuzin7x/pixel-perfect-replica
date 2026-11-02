@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/status";
 import { getOfficialMatchStreams } from "@/lib/streams.functions";
 import { getPandascoreMatchContext } from "@/lib/match-context.functions";
-import { parseOfficialStream } from "@/lib/streams";
+import { getTwitchParentDomains, parseOfficialStream } from "@/lib/streams";
 import {
   activeRostersQuery, matchMapsQuery, recentFinishedMatchesQuery,
   teamStatisticsQuery, type MatchRow,
@@ -110,6 +110,18 @@ function StreamPanel({ matchId }: { matchId: string }) {
   const [activeUrl, setActiveUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [validation, setValidation] = useState<string | null>(null);
+  const playerContainerRef = useRef<HTMLDivElement>(null);
+  const [playerWidth, setPlayerWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    const element = playerContainerRef.current;
+    if (!element) return;
+    const updateWidth = () => setPlayerWidth(element.getBoundingClientRect().width);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const fetchStreams = useServerFn(getOfficialMatchStreams);
   const lookup = useMutation({
     mutationFn: () => fetchStreams({ data: { matchId } }),
@@ -120,10 +132,19 @@ function StreamPanel({ matchId }: { matchId: string }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const parentHost = typeof window !== "undefined" ? window.location.hostname : undefined;
-  const stream = activeUrl ? parseOfficialStream(activeUrl, parentHost) : null;
+  // Twitch checks the full iframe ancestry. Lovable's editor can wrap Preview
+  // in another iframe hosted on lovable.dev, even if the app itself is lovable.app.
+  const twitchParents = typeof window !== "undefined"
+    ? getTwitchParentDomains(
+        window.location.hostname,
+        Array.from((window.location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins ?? []),
+        window.self !== window.top ? document.referrer : null,
+      )
+    : [];
+  const stream = activeUrl ? parseOfficialStream(activeUrl, twitchParents) : null;
+  const tooNarrowForTwitch = stream?.platform === "Twitch" && playerWidth !== null && playerWidth < 400;
   const activate = (url: string) => {
-    const valid = parseOfficialStream(url, parentHost);
+    const valid = parseOfficialStream(url, twitchParents);
     if (!valid) {
       setValidation("Cole um link HTTPS válido do YouTube, Twitch ou Kick.");
       return;
@@ -135,9 +156,9 @@ function StreamPanel({ matchId }: { matchId: string }) {
 
   return (
     <SectionCard title="Transmissão ao vivo" eyebrow="Player oficial" icon={<Video className="size-4" />}>
-      <div className="overflow-hidden rounded-lg border bg-[#070b10]">
-        {isPlaying && stream?.embedUrl ? (
-          <div className="aspect-video min-h-[280px] w-full bg-black">
+      <div ref={playerContainerRef} className="overflow-hidden rounded-lg border bg-[#070b10]">
+        {isPlaying && stream?.embedUrl && !tooNarrowForTwitch ? (
+          <div className="aspect-video min-h-[300px] w-full bg-black">
             <iframe
               key={stream.embedUrl}
               title={"Transmissão " + stream.platform}
@@ -154,10 +175,12 @@ function StreamPanel({ matchId }: { matchId: string }) {
             <div className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
               <CirclePlay className="size-8" />
             </div>
-            <p className="font-semibold">{stream ? "Abra a transmissão na plataforma" : "Nenhuma transmissão selecionada"}</p>
+            <p className="font-semibold">{stream ? "Assista pelo canal oficial" : "Nenhuma transmissão selecionada"}</p>
             <p className="max-w-xs text-xs leading-5 text-muted-foreground">
-              {stream && !stream.embedUrl
-                ? "Este player exige um domínio publicado para incorporar. Você ainda pode assistir pelo link oficial."
+              {tooNarrowForTwitch
+                ? "A Twitch exige um player com pelo menos 400 px de largura. Abra em uma tela maior ou use o link oficial."
+                : stream && !stream.embedUrl
+                ? "A Twitch exige um domínio HTTPS válido para incorporar. Você ainda pode assistir pelo link oficial."
                 : "Busque a transmissão informada pela PandaScore ou cole o link do canal oficial."}
             </p>
           </div>
@@ -227,7 +250,9 @@ function StreamPanel({ matchId }: { matchId: string }) {
       </form>
       {validation && <p role="alert" className="mt-2 text-xs text-destructive">{validation}</p>}
       <p className="mt-3 text-[11px] leading-4 text-muted-foreground">
-        Links manuais ficam apenas nesta tela. Transmissões de terceiros podem bloquear o player no Preview do Lovable.
+        A Twitch exige HTTPS, todos os domínios envolvidos no player e tamanho mínimo de 400 × 300 px.
+        No Preview do Lovable, tente também abrir o site publicado diretamente.
+        Se a transmissão continuar bloqueada, use <strong>Abrir oficial</strong>, pois algumas restrições vêm do navegador ou da plataforma.
       </p>
     </SectionCard>
   );
@@ -359,7 +384,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             ? pandaContext.error.message : "Fonte temporariamente indisponível"}.
         </p>
       )}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(400px,0.85fr)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(466px,0.9fr)]">
         <div className="min-w-0 space-y-5">
           <Tabs defaultValue="overview" className="min-w-0">
             <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl border bg-card p-1.5">
