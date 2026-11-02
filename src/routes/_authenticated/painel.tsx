@@ -6,6 +6,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, NoticeBar, SectionTitle, SourceStatusBadge } from "@/components/status";
 import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, recentFinishedMatchesQuery, type MatchRow } from "@/lib/queries";
@@ -213,10 +214,18 @@ function Dashboard() {
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{s.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      Última atualização: {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}
+                      {s.id==="firecrawl"?"Último webhook autenticado: ":"Última atualização: "}
+                      {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}
                     </p>
+                    {s.id==="firecrawl" && s.status==="connected" && (
+                      <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                        Monitor conectado; rankings usam fontes separadas.
+                      </p>
+                    )}
                   </div>
-                  <SourceStatusBadge status={s.status} />
+                  {s.id==="firecrawl" && s.status==="connected"
+                    ? <Badge variant="success">Webhook autenticado</Badge>
+                    : <SourceStatusBadge status={s.status} />}
                 </div>
               ))}
             </Card>
@@ -226,8 +235,10 @@ function Dashboard() {
             <SectionTitle eyebrow="Classificações" title="HLTV World e Valve VRS" />
             <Card className="space-y-2 p-4">
               <p className="text-xs leading-5 text-muted-foreground">
-                Posições e pontos monitorados via Firecrawl, exibidos apenas após
-                uma coleta validada e autorizada. O ranking antigo foi desativado.
+                Rankings Mundial e Valve VRS usam CitoAPI e, quando necessário,
+                uma edição oficial datada da Valve. O monitor Firecrawl é uma
+                integração independente; webhook autenticado não significa
+                importação dos dados da HLTV.
               </p>
               <Link to="/ranking" className="text-sm font-semibold text-primary hover:underline">
                 Abrir rankings mundiais
