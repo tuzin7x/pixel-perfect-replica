@@ -50,6 +50,7 @@ describe("live Polymarket WebSocket frames",()=>{
       event_type:"price_change",
       price_changes:[
         {asset_id:A,side:"SELL",price:"0.51",size:"1500"},
+        {asset_id:A,side:"BUY",price:"0.52",size:"0"},
         {asset_id:A,side:"BUY",price:"0.50",size:"500"},
         {asset_id:B,side:"SELL",price:"0.43",size:"1600"},
       ],
