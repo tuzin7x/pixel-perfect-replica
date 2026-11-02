@@ -135,7 +135,7 @@ export function trainEnrichedModel(args:{
     if(x&&get(team1).games>=5&&get(team2).games>=5){
       const form=(id:string)=>{
         const recent=get(id).recent;
-        return recent.length?recent.reduce((sum,value)=>sum+value,0)/recent.length:.5;
+        return recent.length?recent.reduce<number>((sum,value)=>sum+value,0)/recent.length:.5;
       };
       items.push({at:kickoff,features:x,
         formFeatures:[1,x[1],form(team1)-form(team2),0,0,0],
