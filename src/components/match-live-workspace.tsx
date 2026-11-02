@@ -520,7 +520,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 status={match.status==="live"?"live":"upcoming"}
                 quote={quote} assessment={pregame.assessment}
                 team1={match.team1?.name??"Equipe 1"}
-                team2={match.team2?.name??"Equipe 2"}/>}
+                team2={match.team2?.name??"Equipe 2"}
+                score={{team1:match.team1_score,team2:match.team2_score}}/>}
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
                 team1Name={match.team1?.name??"Equipe 1"}
                 team2Name={match.team2?.name??"Equipe 2"} />}
