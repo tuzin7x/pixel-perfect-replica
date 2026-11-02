@@ -59,7 +59,13 @@ export function select2026FromPandascorePage(raw:unknown,normalized:NormalizedMa
 export function next2026ArchivePage(last:{details?:unknown}|null|undefined):number|null{
   if(!isObject(last?.details))return 1;
   const details=last.details;
-  if(details.historyExhausted===true)return null;
+  if(details.historyExhausted===true){
+    // Recheck legacy page-1 archives that stopped on one older outlier
+    // despite a FULL response. A second page confirms the boundary.
+    if(details.historyPage===1&&details.historySourceRows===100&&
+      details.historyBoundaryConfirmed!==true)return 2;
+    return null;
+  }
   const page=details.historyPage;
   if(typeof page!=="number"||!Number.isSafeInteger(page)||page<1)return 1;
   if(page>=20000)throw new Error("Limite de segurança da paginação de 2026 atingido.");
