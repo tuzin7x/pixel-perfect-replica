@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.95",
-  "generatedAt": "2026-11-02T19:12:12.742Z",
+  "version": "v0.16.96",
+  "generatedAt": "2026-11-02T19:12:30.004Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-cc435d9f302c",
+      "publishedAt": "2026-11-02T19:12:19Z",
+      "kind": "feature",
+      "title": "distinguish live historical baseline from pregame picks",
+      "summary": "feat(types): distinguish live historical baseline from pregame picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.96"
+    },
     {
       "id": "commit-3a5150cdbc5b",
       "publishedAt": "2026-11-02T19:12:02Z",
