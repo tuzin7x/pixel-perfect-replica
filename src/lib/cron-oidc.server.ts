@@ -34,7 +34,7 @@ export function matchesGithubCronClaims(claims:Claims, now=Math.floor(Date.now()
     && claims.repository_owner==="tuzin7x"
     && claims.workflow_ref===WORKFLOW_REF
     && claims.ref==="refs/heads/main"
-    && (claims.event_name==="schedule" || claims.event_name==="workflow_dispatch")
+    && (claims.event_name==="schedule" || claims.event_name==="workflow_dispatch" || claims.event_name==="push")
     && typeof claims.exp==="number" && claims.exp>=now-30
     && typeof claims.nbf==="number" && claims.nbf<=now+30
     && typeof claims.iat==="number" && claims.iat<=now+30 && claims.iat>=now-600;
