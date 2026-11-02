@@ -5,6 +5,9 @@ export const ELO_VERSION = "elo-series-v1";
 export const ELO_INITIAL = 1500;
 export const ELO_K = 24;
 export const ELO_DIVISOR = 400;
+// Conservative data-availability embargo: a finished match can influence a
+// subsequent match only after at least 24 hours from its scheduled start.
+export const ELO_RESULT_EMBARGO_MS = 24 * 60 * 60 * 1000;
 
 export interface EloFixture {
   id: string;
@@ -91,26 +94,47 @@ export function buildEloReport(fixtures: EloFixture[], minTrainingMatches = 50):
   const current = new Map<string, EloTeam>();
   const evaluation: Resolved[] = [];
   const evaluatedDates: string[] = [];
+  // Backtest each match using only outcomes that began >=24 hours earlier.
+  // We do not have official series end times yet, hence the conservative embargo.
+  const pending: EloFixture[] = [];
+  let matureCutoff: string | null = null;
+  const applyResult = (match: EloFixture) => {
+    const a = team(match.team1Id!, current);
+    const b = team(match.team2Id!, current);
+    const p = eloProbability(a.rating, b.rating);
+    const outcome = match.team1Score! > match.team2Score! ? 1 : 0;
+    const delta = ELO_K * (outcome - p);
+    a.rating += delta;
+    b.rating -= delta;
+    a.games++; b.games++;
+    a.wins += outcome; b.wins += 1 - outcome;
+    a.losses += 1 - outcome; b.losses += outcome;
+    matureCutoff = match.scheduledAt;
+  };
+  const matureUpTo = (timestamp: number) => {
+    while (pending.length && Date.parse(pending[0]!.scheduledAt!) + ELO_RESULT_EMBARGO_MS <= timestamp) {
+      applyResult(pending.shift()!);
+    }
+  };
   for (const match of resolved) {
+    const time = Date.parse(match.scheduledAt!);
+    if (!Number.isFinite(time)) continue;
+    matureUpTo(time);
     const a = team(match.team1Id!, current);
     const b = team(match.team2Id!, current);
     const p = eloProbability(a.rating, b.rating);
     const result = match.team1Score! > match.team2Score! ? 1 : 0;
-    // Require a history of results and some evidence for BOTH teams.
     const previousGames = [...current.values()].reduce((sum, item) => sum + item.games, 0) / 2;
     if (previousGames >= minTrainingMatches && a.games >= 5 && b.games >= 5) {
       evaluation.push({ p, outcome: result as 0 | 1 });
       evaluatedDates.push(match.scheduledAt!);
     }
-    const delta = ELO_K * (result - p);
-    a.rating += delta;
-    b.rating -= delta;
-    a.games++; b.games++;
-    a.wins += result; b.wins += 1 - result;
-    a.losses += 1 - result; b.losses += result;
+    pending.push(match);
   }
+  // Only results old enough to have cleared the embargo affect today's ranking.
+  matureUpTo(Date.now());
+  const cutoff = matureCutoff;
 
-  const cutoff = resolved.at(-1)?.scheduledAt ?? null;
   const predictions = fixtures
     .filter((m) => (m.status === "upcoming" || m.status === "live") &&
       m.team1Id && m.team2Id && m.team1Id !== m.team2Id &&
