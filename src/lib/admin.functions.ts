@@ -148,3 +148,16 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
       throw new Error(message);
     }
   });
+
+/** Only reveal whether cron configuration exists, never the secret itself. */
+export const getAutomationSetupStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const secret = process.env["CS2_CRON_SECRET"];
+    return {
+      serverSecretReady: typeof secret === "string" && secret.length >= 32,
+      frequency: { liveMinutes: 5, scheduleMinutes: 15 },
+      configuredGitHubSecretsMustMatch: true,
+    };
+  });
