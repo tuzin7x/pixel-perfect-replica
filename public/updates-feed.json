@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.14",
-  "generatedAt": "2026-11-02T17:46:50.260Z",
+  "version": "v0.16.16",
+  "generatedAt": "2026-11-02T17:48:07.528Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-445e41019b73",
+      "publishedAt": "2026-11-02T17:47:44Z",
+      "kind": "feature",
+      "title": "disparar lote oficial do historico de 2026 via GitHub OIDC",
+      "summary": "chore(data): disparar lote oficial do historico de 2026 via GitHub OIDC",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.16"
+    },
+    {
+      "id": "commit-2fbe2d25e0bc",
+      "publishedAt": "2026-11-02T17:47:35Z",
+      "kind": "feature",
+      "title": "registrar auditoria de treino e filtro conservador Polymarket",
+      "summary": "docs(v0.17): registrar auditoria de treino e filtro conservador Polymarket",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.15"
+    },
     {
       "id": "commit-378b01f79380",
       "publishedAt": "2026-11-02T17:46:41Z",
