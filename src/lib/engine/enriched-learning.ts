@@ -154,11 +154,16 @@ export function trainEnrichedModel(args:{
   let reason="FACEIT/Awpy: amostra pré-jogo insuficiente para validar um modelo novo.";
   if(train.length>=150&&test.length>=80){
     const fitted=fit(train);
+    const formFitted=fit(train.map(i=>({...i,features:i.formFeatures})));
     const model=test.map(i=>({p:sigmoid(dot(fitted,i.features)),y:i.y}));
     const baseline=test.map(i=>({p:i.elo,y:i.y}));
+    const formBaseline=test.map(i=>({p:sigmoid(dot(formFitted,i.formFeatures)),y:i.y}));
     modelBrier=brier(model);eloBrier=brier(baseline);
     modelLogLoss=loss(model);eloLogLoss=loss(baseline);
     modelAccuracy=correct(model);eloAccuracy=correct(baseline);
+    formBaselineBrier=brier(formBaseline);
+    formBaselineLogLoss=loss(formBaseline);
+    formBaselineAccuracy=correct(formBaseline);
     const differences=model.map((x,i)=>
       (baseline[i]!.p-x.y)**2-(x.p-x.y)**2);
     const mean=differences.reduce((s,n)=>s+n,0)/differences.length;
