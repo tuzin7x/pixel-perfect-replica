@@ -72,7 +72,9 @@ function Dashboard() {
   const today = dayKey(new Date(), tz);
   const now = Date.now();
   const preferred = readMatchPreferences(me?.profile?.preferences);
-  const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id));
+  const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id) ||
+    (m.team1_id !== null && preferred.favoriteTeamIds.includes(m.team1_id)) ||
+    (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)));
   const live = filtered.filter((m) => m.status === "live");
   const todays = filtered.filter((m) => m.status === "upcoming" && m.scheduled_at && dayKey(m.scheduled_at, tz) === today);
   const upcoming = filtered.filter(
@@ -142,7 +144,7 @@ function Dashboard() {
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
-          {favorites.length > 0 && <MatchSection title="Meus favoritos ★" eyebrow="Acompanhando" items={favorites}
+          {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
             tz={tz} empty="Nenhuma partida favorita." />}
           <MatchSection title="Ao vivo" eyebrow="Agora" items={live} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
           <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} tz={tz} empty="Nenhuma partida registrada para hoje." />
