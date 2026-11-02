@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, syncLogsQuery } from "@/lib/queries";
-import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches } from "@/lib/admin.functions";
+import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
@@ -62,6 +62,18 @@ function Admin() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const predictNow = useServerFn(runPredictionEvaluation);
+  const predictionJob=useMutation({
+    mutationFn:()=>predictNow(),
+    onSuccess:(data)=>{
+      if(data.skippedReason)toast.warning(data.skippedReason);
+      else toast.success("Modelo atualizado: "+data.predictionsInserted+
+        " previsões novas; "+data.predictionsResolved+" avaliações resolvidas.");
+      qc.invalidateQueries({queryKey:["predictions"]});
+      qc.invalidateQueries({queryKey:["backtest_results"]});
+    },
+    onError:(error:Error)=>toast.error(error.message),
+  });
   const historySync = useServerFn(importHistoricalMatches);
   const historyMut = useMutation({
     mutationFn: () => historySync(),
@@ -249,6 +261,31 @@ function Admin() {
             {historyMut.isPending ? "Importando…" : "Importar histórico"}
           </Button>
         </Card>
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Modelo quantitativo" title="Previsões e validação" />
+        <Card className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-sm font-semibold">Modelo independente de odds</p>
+            <p className="mt-1 max-w-xl text-xs text-muted-foreground">
+              O GitHub já processa automaticamente previsões futuras, Elo e regressão logística
+              quando há histórico e validação suficientes. Aqui você pode conferir imediatamente
+              se a amostra permite gerar e avaliar previsões.
+            </p>
+          </div>
+          <Button variant="outline" disabled={predictionJob.isPending} onClick={()=>predictionJob.mutate()}>
+            <RefreshCw className={predictionJob.isPending?"size-4 animate-spin":"size-4"}/>
+            {predictionJob.isPending?"Calculando…":"Verificar modelo agora"}
+          </Button>
+        </Card>
+        {predictionJob.data&&<p className="mt-2 text-xs text-muted-foreground">
+          Histórico: {predictionJob.data.historicFixtures} jogos ·
+          Avaliados: {predictionJob.data.evaluated} ·
+          Previsões novas: {predictionJob.data.predictionsInserted} ·
+          Resultados resolvidos: {predictionJob.data.predictionsResolved}
+          {predictionJob.data.skippedReason?" · "+predictionJob.data.skippedReason:""}
+        </p>}
       </section>
 
       <section className="mb-10">
