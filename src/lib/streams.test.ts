@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseOfficialStream } from "./streams";
+import { getTwitchParentDomains, parseOfficialStream } from "./streams";
 
 describe("official broadcast links", () => {
   it("accepts YouTube watch, live and short links", () => {
@@ -14,6 +14,25 @@ describe("official broadcast links", () => {
     expect(value?.platform).toBe("Twitch");
     expect(value?.embedUrl).toContain("parent=preview.lovable.app");
     expect(parseOfficialStream("https://twitch.tv/eslcs")?.embedUrl).toBeNull();
+  });
+
+  it("supports multiple Twitch parent domains when the app is nested in the Lovable editor", () => {
+    const ancestors = getTwitchParentDomains(
+      "id-preview--project.lovable.app",
+      ["https://lovable.dev", "https://lovable.dev/some-page"],
+      "https://lovable.dev/projects/example",
+    );
+    expect(ancestors).toEqual(["id-preview--project.lovable.app", "lovable.dev"]);
+    const stream = parseOfficialStream("https://www.twitch.tv/eslcs", ancestors);
+    expect(stream?.embedUrl).toContain("parent=id-preview--project.lovable.app");
+    expect(stream?.embedUrl).toContain("parent=lovable.dev");
+  });
+
+  it("does not accept a referrer URL as the parent parameter itself", () => {
+    expect(getTwitchParentDomains("cs2.lovable.app", [], "https://lovable.dev/projects/a"))
+      .toEqual(["cs2.lovable.app", "lovable.dev"]);
+    expect(getTwitchParentDomains("cs2.lovable.app", ["not-a-url", "https://cs2.lovable.app"]))
+      .toEqual(["cs2.lovable.app"]);
   });
 
   it("supports Kick official player", () => {
