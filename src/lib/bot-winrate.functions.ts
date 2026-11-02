@@ -12,6 +12,7 @@ export type BotStat={
 };
 export type BotHistoryRow={
   id:string;mode:BotMode;matchId:string;matchName:string;format:string|null;
+  matchStatus:string|null;
   matchScheduledAt:string|null;predictedTeamName:string;
   createdAt:string;resolvedAt:string|null;outcome:"pending"|"won"|"lost"|"void";
   probability:number;odds:number|null;oddsSource:string|null;
@@ -136,6 +137,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
       return {
         id:p.id,mode:p.mode,matchId:p.match_id,
         matchName:m?(m.team1?.name??"A definir")+" vs "+(m.team2?.name??"A definir"):"Partida registrada",
+        matchStatus:m?.status??null,
         format:m?.format??null,matchScheduledAt:m?.scheduled_at??null,
         predictedTeamName:teamNames.get(p.predicted_team_id)??"Equipe registrada",
         createdAt:p.created_at,resolvedAt:p.settled_at??null,
