@@ -1,7 +1,5 @@
-/**
- * Registro de provedores. Hoje nenhum provedor tem integração implementada
- * (Etapa 2). Isso é exibido no painel administrativo — nunca simulamos dados.
- */
+/** Registro dos provedores. FACEIT é pesquisa autenticada sob demanda,
+ * não uma importação automática de resultados profissionais. */
 import type { CS2DataProvider } from "./types";
 
 export const PROVIDERS: Record<string, CS2DataProvider> = {
@@ -9,6 +7,11 @@ export const PROVIDERS: Record<string, CS2DataProvider> = {
     id: "pandascore",
     capabilities: ["upcoming_matches", "teams", "tournaments", "live"],
     implemented: true,
+  },
+  faceit: {
+    id:"faceit",
+    capabilities:["teams","player_stats","team_stats"],
+    implemented:true,
   },
   grid: {
     id: "grid",
@@ -31,6 +34,7 @@ export const PROVIDERS: Record<string, CS2DataProvider> = {
 export const PROVIDER_ENV: Record<string, string[]> = {
   pandascore: ["PANDASCORE_API_KEY"],
   grid: ["GRID_API_KEY"],
+  faceit: ["FACEIT_API_KEY"],
   hltv: [],
   firecrawl: ["FIRECRAWL_API_KEY"],
 };
