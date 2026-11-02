@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, ExternalLink, Info,
+  Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, Info,
   Link2, LoaderCircle, Map as MapIcon, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -371,66 +371,68 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     <div className="space-y-2">
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
         <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Dossiê da partida</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {[match.team1, match.team2].map((team) =>
-            team ? <Button key={team.id} type="button" size="sm"
-              variant={favorites.settings.favoriteTeamIds.includes(team.id) ? "secondary" : "outline"}
-              disabled={favorites.isPending} onClick={() => favorites.toggleTeam(team.id)}>
-              {favorites.settings.favoriteTeamIds.includes(team.id) ? "★ " : "☆ "}
-              {team.short_name ?? team.name}
-            </Button> : null
-          )}
-          <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
-            disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
-            {isFavorite ? "★ Partida favorita" : "☆ Favoritar partida"}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        {[match.team1, match.team2].map((team) =>
+          team ? <Button key={team.id} type="button" size="sm"
+            className="h-7 px-2 text-[11px]"
+            variant={favorites.settings.favoriteTeamIds.includes(team.id) ? "secondary" : "outline"}
+            disabled={favorites.isPending} onClick={() => favorites.toggleTeam(team.id)}
+            title={"Seguir " + team.name}>
+            {favorites.settings.favoriteTeamIds.includes(team.id) ? "★ " : "☆ "}
+            {team.short_name ?? team.name}
+          </Button> : null
+        )}
+        <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
+          className="h-7 px-2 text-[11px]"
+          disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
+          {isFavorite ? "★ Nos favoritos" : "☆ Favoritar partida"}
+        </Button>
       </div>
       <Card className="overflow-hidden border-primary/15">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-3 py-2 text-xs">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Trophy className="size-4 text-primary" />
-            <span className="font-semibold">{match.tournament?.name ?? "Torneio não informado"}</span>
-            {match.format && <Badge variant="muted">{match.format}</Badge>}
-            {match.is_lan != null && <Badge variant="muted">{match.is_lan ? "LAN" : "Online"}</Badge>}
+        <div className="flex items-start justify-between gap-3 border-b bg-muted/20 px-3 py-3 sm:px-4">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <Trophy className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="truncate text-sm font-bold leading-5 text-foreground sm:text-base"
+                  title={match.tournament?.name ?? "Torneio não informado"}>
+                {match.tournament?.name ?? "Torneio não informado"}
+              </h2>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {match.stage && <Badge variant="muted">{match.stage}</Badge>}
+                {match.format && <Badge variant="muted">{match.format}</Badge>}
+              </div>
+            </div>
           </div>
           <Badge variant={match.status === "live" ? "danger" : awaitingLive ? "warning" : match.status === "finished" ? "success" : "muted"}>
             {match.status === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
           </Badge>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
-          <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:text-left">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 py-3 sm:gap-4 sm:px-4 sm:py-4">
+          <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 text-center">
             <TeamMark team={match.team1} size="small" />
-            <h1 className="min-w-0 break-words text-base font-bold text-team-a sm:text-base">
+            <h1 className="flex min-h-10 w-full min-w-0 items-center justify-center break-words px-1 text-center text-sm font-semibold leading-5 text-team-a [overflow-wrap:anywhere] sm:text-base"
+                title={match.team1?.name ?? "A definir"}>
               {match.team1?.name ?? "A definir"}
             </h1>
           </div>
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-xl font-bold tabular-nums sm:text-2xl">{seriesScore}</span>
+          <div className="flex min-w-[70px] flex-col items-center justify-center gap-0.5 text-center sm:min-w-[82px]">
+            <span className="whitespace-nowrap text-xl font-bold tabular-nums leading-7 sm:text-2xl">{seriesScore}</span>
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Série</span>
           </div>
-          <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row-reverse sm:text-right">
+          <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 text-center">
             <TeamMark team={match.team2} size="small" />
-            <h1 className="min-w-0 break-words text-base font-bold text-team-b sm:text-xl">
+            <h1 className="flex min-h-10 w-full min-w-0 items-center justify-center break-words px-1 text-center text-sm font-semibold leading-5 text-team-b [overflow-wrap:anywhere] sm:text-base"
+                title={match.team2?.name ?? "A definir"}>
               {match.team2?.name ?? "A definir"}
             </h1>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-3 border-t bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />
             {formatDateTime(match.scheduled_at, tz)}</span>
           <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
             Atualizado: {formatDateTime(match.fetched_at, tz)}</span>
-          <span>Fonte: {escLabel(match.source_id)}</span>
-          {match.source_url && (
-            <a href={match.source_url} rel="noopener noreferrer" target="_blank"
-              className="inline-flex items-center gap-1 text-primary hover:underline">
-              Origem <ExternalLink className="size-3" />
-            </a>
-          )}
         </div>
       </Card>
 
