@@ -4,8 +4,25 @@ import { buildEloReport, type EloFixture } from "@/lib/engine/elo";
 
 /** Leituras do navegador (RLS como o usuário logado). */
 
+/**
+ * A short-lived cache of a server-verified user prevents a new Auth HTTP
+ * round-trip on every client-side navigation. Auth events clear this cache.
+ * RLS continues to authorize every database request independently.
+ */
+export const verifiedAuthUserQuery = queryOptions({
+  queryKey: ["auth", "verified_user"],
+  staleTime: 60_000,
+  retry: false,
+  queryFn: async () => {
+    const { data, error } = await supabase.auth.getUser();
+    if (error) return null;
+    return data.user;
+  },
+});
+
 export const currentUserQuery = queryOptions({
   queryKey: ["me"],
+  staleTime: 60_000,
   queryFn: async () => {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return null;
