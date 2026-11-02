@@ -1,9 +1,156 @@
 {
   "schemaVersion": 1,
-  "version": "v0.17.0",
-  "generatedAt": "2026-11-02T20:37:59.602Z",
+  "version": "v0.18.0",
+  "generatedAt": "2026-11-02T20:49:26.933Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-18",
+      "publishedAt": "2026-11-02T20:49:09Z",
+      "kind": "feature",
+      "title": "feat: três opiniões em todas as partidas do catálogo, com hipóteses identificadas",
+      "summary": "Opinião editorial não é um palpite qualificado para stake. Hipóteses sem dados competitivos são arbitragens nominais transparentes, sem conteúdo preditivo comprovado. Nunca são tratadas como odds, previsão validada ou promess",
+      "details": [
+        "Os 3 filtros dão opinião por partida com duas equipes conhecidas, em níveis modelo/histórico/ranking ou hipótese puramente recreativa quando não existe dado verificável.",
+        "Exibe explicitamente quando não há qualquer evidência e não inventa porcentagens ou stakes.",
+        "No catálogo Polymarket, libera opiniões exploratórias em jogos com histórico limitado ou sem vínculo de equipe, evitando o bloqueio status=analyzed."
+      ],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.18.0"
+    },
+    {
+      "id": "commit-4480291491fa",
+      "publishedAt": "2026-11-02T20:47:21Z",
+      "kind": "feature",
+      "title": "use recent official Valve ranking before unsupported hypotheses",
+      "summary": "feat(catalog): use recent official Valve ranking before unsupported hypotheses",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.12"
+    },
+    {
+      "id": "commit-112f79ab4652",
+      "publishedAt": "2026-11-02T20:46:32Z",
+      "kind": "feature",
+      "title": "distinguish universal editorial opinions from verified winrate picks",
+      "summary": "docs(bots): distinguish universal editorial opinions from verified winrate picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.11"
+    },
+    {
+      "id": "commit-f04b74c7123d",
+      "publishedAt": "2026-11-02T20:45:23Z",
+      "kind": "feature",
+      "title": "validate three opinions, speculative warnings and no fake probabilities",
+      "summary": "test(bots): validate three opinions, speculative warnings and no fake probabilities",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.10"
+    },
+    {
+      "id": "commit-8098df57eff9",
+      "publishedAt": "2026-11-02T20:45:20Z",
+      "kind": "feature",
+      "title": "validate three opinions, speculative warnings and no fake probabilities",
+      "summary": "test(bots): validate three opinions, speculative warnings and no fake probabilities",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.9"
+    },
+    {
+      "id": "commit-0a33cef4b779",
+      "publishedAt": "2026-11-02T20:44:53Z",
+      "kind": "fix",
+      "title": "prioritize three independent bot choices over market-derived blanks",
+      "summary": "fix(ui): prioritize three independent bot choices over market-derived blanks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.8"
+    },
+    {
+      "id": "commit-93e51a738b37",
+      "publishedAt": "2026-11-02T20:44:51Z",
+      "kind": "fix",
+      "title": "label each no-evidence opinion in match dossier",
+      "summary": "fix(ui): label each no-evidence opinion in match dossier",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.7"
+    },
+    {
+      "id": "commit-a4b444bdcbdf",
+      "publishedAt": "2026-11-02T20:44:48Z",
+      "kind": "fix",
+      "title": "display 3 opinions with visible no-evidence warning",
+      "summary": "fix(ui): display 3 opinions with visible no-evidence warning",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.6"
+    },
+    {
+      "id": "commit-9129cf6e328c",
+      "publishedAt": "2026-11-02T20:44:18Z",
+      "kind": "feature",
+      "title": "register every eligible bot opinion with evidence-quality labels",
+      "summary": "feat(history): register every eligible bot opinion with evidence-quality labels",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.5"
+    },
+    {
+      "id": "commit-54439163080c",
+      "publishedAt": "2026-11-02T20:44:16Z",
+      "kind": "fix",
+      "title": "never replace the three bot opinions with null market filters",
+      "summary": "fix(market): never replace the three bot opinions with null market filters",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.4"
+    },
+    {
+      "id": "commit-4a12d116e336",
+      "publishedAt": "2026-11-02T20:44:13Z",
+      "kind": "feature",
+      "title": "show labeled analyst lean for limited and unlinked matches",
+      "summary": "feat(catalog): show labeled analyst lean for limited and unlinked matches",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.3"
+    },
+    {
+      "id": "commit-69d3e95d76ad",
+      "publishedAt": "2026-11-02T20:44:10Z",
+      "kind": "feature",
+      "title": "disclose speculative opinions for unmatched team identities",
+      "summary": "feat(catalog): disclose speculative opinions for unmatched team identities",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.2"
+    },
+    {
+      "id": "commit-2c1f34095b11",
+      "publishedAt": "2026-11-02T20:43:49Z",
+      "kind": "feature",
+      "title": "show three clearly qualified editorial opinions in low-data games",
+      "summary": "feat(bots): show three clearly qualified editorial opinions in low-data games",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.17.1"
+    },
     {
       "id": "pr-17",
       "publishedAt": "2026-11-02T20:37:46Z",
