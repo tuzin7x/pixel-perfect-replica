@@ -279,7 +279,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   const existingIds=matchRows.filter(m=>matchIdByExternal.size>0).map(m=>m.id);
   for (const chunk of batches(existingIds)) {
     const {data,error}=await supabaseAdmin.from("matches")
-      .select("id,status,team1_score,team2_score").in("id",chunk);
+      .select("id,status,scheduled_at,team1_score,team2_score").in("id",chunk);
     if(error)throw new Error("Falha ao conferir resultados anteriores.");
     const stored=new Map((data??[]).map(m=>[m.id,m]));
     for(const row of matchRows){
@@ -294,7 +294,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
         row.team1_score=prev.status==="postponed"?null:prev.team1_score;
         row.team2_score=prev.status==="postponed"?null:prev.team2_score;
         row.live_updated_at=null;
-        if(prev.status==="postponed")row.scheduled_at=null;
+        if(prev.status==="postponed")row.scheduled_at=prev.scheduled_at;
       }
     }
   }
