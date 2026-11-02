@@ -1,5 +1,6 @@
 import {describe,expect,it} from "vitest";
-import {catalogSignalMayBeRecorded,selectVerifiedCatalogResult} from "./bot-catalog-ledger.server";
+import {catalogSignalMayBeRecorded,selectVerifiedCatalogResult,verifiedCatalogAiSignal} from "./bot-catalog-ledger.server";
+import type {TransparentAssessment} from "./engine/transparent-assessment";
 const pick={team1_id:"a",team2_id:"b",scheduled_at:"2026-11-04T12:00:00Z"};
 const finished=(id:string,at:string,a="a",b="b",s1=2,s2=0)=>({
   id,status:"finished",format:"BO3",
@@ -38,5 +39,28 @@ describe("pregame research must remain pregame",()=>{
     expect(catalogSignalMayBeRecorded(start,Date.parse("2026-11-04T11:59:31Z"))).toBe(false);
     expect(catalogSignalMayBeRecorded(start,Date.parse("2026-11-04T12:01:00Z"))).toBe(false);
     expect(catalogSignalMayBeRecorded("invalid",Date.now())).toBe(false);
+  });
+});
+
+const assessment:TransparentAssessment={
+  probability1:.68,probability2:.32,kind:"recorded_model",
+  evidenceCount:3,confidence:"moderada",summary:"",
+  botViews:[{mode:"ai",side:"team1",label:"CS2 AI",
+    evidence:[],basis:"model"}],
+};
+describe("calibrated bot opinions separated from exploratory form",()=>{
+  it("counts only a recorded pregame model prediction",()=>{
+    expect(verifiedCatalogAiSignal(assessment)).toBe(true);
+    expect(verifiedCatalogAiSignal({...assessment,kind:"exploratory_form"}))
+      .toBe(false);
+    expect(verifiedCatalogAiSignal({...assessment,probability1:.53}))
+      .toBe(false);
+  });
+  it("does not treat editorial form or speculative hypotheses as the AI",()=>{
+    const speculative={...assessment,botViews:[{...assessment.botViews[0]!,
+      basis:"hypothesis" as const}]};
+    expect(verifiedCatalogAiSignal(speculative)).toBe(false);
+    expect(verifiedCatalogAiSignal({...assessment,botViews:[]})).toBe(false);
+    expect(verifiedCatalogAiSignal(null)).toBe(false);
   });
 });
