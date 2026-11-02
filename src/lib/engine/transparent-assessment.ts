@@ -9,6 +9,7 @@ export type PublicBotView={
   side:"team1"|"team2"|null;
   label:string;
   evidence:string[];
+  basis?:"model"|"form"|"ranking"|"hypothesis";
 };
 export type TransparentAssessment={
   probability1:number;
@@ -33,7 +34,7 @@ export function assessPregame(insight:PregameInsight, team1:string,team2:string)
   if(model){
     p=insight.probability1!;
     kind="recorded_model";
-  } else if(enough){
+  } else if(f1.played>0||f2.played>0){
     const fDiff=smooth(f1.wins,f1.played)-smooth(f2.wins,f2.played);
     const since1=f1.last30Days.played>=3?smooth(f1.last30Days.wins,f1.last30Days.played):.5;
     const since2=f2.last30Days.played>=3?smooth(f2.last30Days.wins,f2.last30Days.played):.5;
@@ -44,40 +45,75 @@ export function assessPregame(insight:PregameInsight, team1:string,team2:string)
     kind=Math.abs(p-.5)>=.012?"exploratory_form":"neutral";
   }
   p=round(p);
-  const material=kind==="recorded_model"?.04:.035;
-  const lean=Math.abs(p-.5)>=material;
-  const side=p>.5?"team1" as const:"team2" as const;
-  const leader=p>.5?team1:team2;
+  // Opinions are different from risk-approved picks: low-information games
+  // receive explicitly labelled hypotheses, never fabricated percentages.
+  const formGap=smooth(f1.wins,f1.played)-smooth(f2.wins,f2.played);
+  const modelSide:("team1"|"team2")|null=model&&Math.abs(p-.5)>.0005?
+    p>.5?"team1":"team2":null;
+  const formSide:("team1"|"team2")|null=
+    (f1.played>0||f2.played>0)&&Math.abs(formGap)>.0001?
+    formGap>0?"team1":"team2":null;
+  const h2hSide:("team1"|"team2")|null=insight.h2h.total>0&&
+    insight.h2h.team1Wins!==insight.h2h.team2Wins?
+    insight.h2h.team1Wins>insight.h2h.team2Wins?"team1":"team2":null;
+  const rankSide:("team1"|"team2")|null=ranked&&
+    insight.rank1!.position!==insight.rank2!.position?
+    insight.rank1!.position<insight.rank2!.position?"team1":"team2":null;
+  // Never represent this as competitive intelligence. If *nothing* is
+  // verifiable, a stable nominal tiebreak only satisfies the explicitly
+  // requested recreational opinion; it has no predictive value.
+  const hypothesis:("team1"|"team2")=
+    team1.localeCompare(team2,"pt-BR",{sensitivity:"base"})<=0?"team1":"team2";
+  const main=modelSide??formSide??h2hSide??rankSide??hypothesis;
+  const opposite=(x:"team1"|"team2")=>x==="team1"?"team2" as const:"team1" as const;
+  const basis:PublicBotView["basis"]=modelSide?"model":
+    formSide||h2hSide?"form":rankSide?"ranking":"hypothesis";
+  const zebra=rankSide?opposite(rankSide):formSide?opposite(formSide):
+    modelSide?opposite(modelSide):opposite(main);
+  const hypothetical="Hipótese sem dados competitivos: desempate nominal determinístico. Sem capacidade preditiva comprovada, percentual ou stake.";
   const reasons=[
-    f1.played?team1+": "+f1.wins+" vitórias nos últimos "+f1.played+" resultados registrados.":team1+": sem amostra recente verificada.",
-    f2.played?team2+": "+f2.wins+" vitórias nos últimos "+f2.played+" resultados registrados.":team2+": sem amostra recente verificada.",
+    f1.played?team1+": "+f1.wins+" vitórias em "+f1.played+" séries registradas.":
+      team1+": nenhum resultado histórico verificado nesta amostra.",
+    f2.played?team2+": "+f2.wins+" vitórias em "+f2.played+" séries registradas.":
+      team2+": nenhum resultado histórico verificado nesta amostra.",
   ];
-  if(insight.h2h.total>=2)
-    reasons.push("Confrontos diretos documentados: "+insight.h2h.team1Wins+" a "+insight.h2h.team2Wins+" em "+insight.h2h.total+" séries.");
+  if(insight.h2h.total>0)
+    reasons.push("Confrontos diretos: "+insight.h2h.team1Wins+" a "+
+      insight.h2h.team2Wins+" em "+insight.h2h.total+" séries.");
+  const strong=modelSide!==null&&Math.max(p,1-p)>=.68&&
+    f1.played>=10&&f2.played>=10;
   const views:PublicBotView[]=[
-    {mode:"sniper",side:kind==="recorded_model"&&
-      Math.max(p,1-p)>=.68&&f1.played>=10&&f2.played>=10?side:null,
-      label:"Sniper",evidence:["Exige modelo pré-jogo e vantagem forte (≥68%), com 10 resultados recentes por equipe."]},
-    {mode:"analyst",side:lean?side:null,label:"Analista",
-      evidence:[...reasons,"Sem usar preços de mercado nem prestígio da organização."]},
-    {mode:"underdog",side:kind==="recorded_model"&&ranked&&
-      Math.abs(insight.rank1!.position-insight.rank2!.position)>=12&&
-      ((insight.rank1!.position>insight.rank2!.position&&p>=.54)||
-       (insight.rank2!.position>insight.rank1!.position&&p<=.46))?side:null,
-      label:"Caçador de Zebras",
-      evidence:["Ranking Valve identifica apenas qual lado é azarão; a decisão exige que o modelo de resultados favoreça esse lado."]},
+    {mode:"sniper",side:main,label:"Sniper",basis,evidence:[
+      strong?"O modelo registrado aponta ampla diferença, ainda sujeita a erro.":
+        "Palpite provisório do Sniper; NÃO atende ao filtro de entrada de alta precisão.",
+      ...(basis==="hypothesis"?[hypothetical]:
+        basis==="ranking"?["Ranking Valve: contexto, não probabilidade.",...reasons]:reasons),
+    ]},
+    {mode:"analyst",side:main,label:"Analista",basis,evidence:[
+      basis==="hypothesis"?hypothetical:
+        basis==="ranking"?"Preferência baseada apenas na hierarquia Valve, sem chance calibrada.":
+        "Opinião orientada por resultados reais, independente das cotações.",
+      ...reasons,
+    ]},
+    {mode:"underdog",side:zebra,label:"Caçador de Zebras",
+      basis:rankSide?"ranking":formSide||modelSide?"form":"hypothesis",
+      evidence:[
+        rankSide?
+          "Contraponto à equipe melhor posicionada na Valve; isto não comprova valor de aposta.":
+          formSide||modelSide?
+            "Contraponto ao favorito da forma/modelo, sem prova de que seja azarão do mercado.":
+            hypothetical,
+        ...reasons,
+      ]},
   ];
-  const evidenceCount=(f1.played>=3?1:0)+(f2.played>=3?1:0)+
-    (insight.h2h.total>=2?1:0)+(model?1:0);
+  const evidenceCount=Number(f1.played>0)+Number(f2.played>0)+
+    Number(insight.h2h.total>0)+Number(model)+Number(Boolean(rankSide));
   const confidence=model?"moderada":enough?"baixa":"indeterminada";
-  const summary=lean
-    ?(kind==="recorded_model"?"Modelo registrado antes do jogo favorece ":"Forma histórica exploratória inclina para ")+leader+
-      ". Avaliar elenco, vetos e notícias antes de confiar."
-    :kind==="recorded_model"
-      ?"O modelo registrado não encontrou vantagem significativa. Isso não garante um jogo 50/50."
-      :kind==="exploratory_form"
-        ?"As amostras recentes são limitadas e não apontam vantagem consistente."
-        :"Não foi possível estimar a chance de vitória: faltam resultados confiáveis para ambas as equipes. O valor neutro interno não é uma previsão de 50/50.";
+  const leader=main==="team1"?team1:team2;
+  const summary=basis==="hypothesis"?
+    "Nenhuma vantagem verificável: as três escolhas são hipóteses recreativas, não previsões calibradas.":
+    model?"Modelo pré-jogo indica "+leader+"; todos os filtros exibem seu ponto de vista.":
+    "Dados históricos ou ranking sugerem "+leader+"; leitura exploratória de baixa confiança.";
   return {
     probability1:p,probability2:round(1-p),kind,evidenceCount,
     confidence,summary,botViews:views,
