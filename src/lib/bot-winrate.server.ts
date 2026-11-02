@@ -177,7 +177,7 @@ async function addFuturePicks(db:Db):Promise<number>{
         predicted_team_id:decision.teamId,
         model_version:f.model_version_id,model_probability:decision.modelProbability,
         scheduled_at:match.scheduled_at,reason:decision.reason,
-        evidence:[...decision.evidence,"Mercado série: "+observed.marketUrl],
+        evidence:[...decision.evidence,"Mercado série: "+(observed?.marketUrl??"indisponível")],
         odds_decimal:quote?.decimalOdds??null,
         odds_source:quote?.source??null,
         odds_captured_at:quote?.capturedAt??null,
