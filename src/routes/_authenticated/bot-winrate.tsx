@@ -104,7 +104,8 @@ function PickHistoryCard({pick}:{pick:BotHistoryRow}){
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <Badge variant={state.variant}>{state.name}</Badge>
+            <Badge variant={state.variant}>{pick.outcome==="pending"&&pick.matchStatus==="live"?"Ao vivo":
+              pick.outcome==="pending"&&pick.matchStatus==="upcoming"?"Pré-jogo · aguardando":state.name}</Badge>
             {pick.format&&<Badge variant="muted">{pick.format}</Badge>}
             <span className="text-[11px] text-muted-foreground">{fmtDate(pick.createdAt)}</span>
           </div>
