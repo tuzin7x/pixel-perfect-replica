@@ -96,8 +96,9 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
     const report=analyses[g.marketId];
     if(!report||!report.team1Id||!report.team2Id||
       report.team1Id===report.team2Id||!report.assessment)continue;
-    // Limited data is a legitimate three-bot abstention, not a missing row.
-    const canSelect=report.status==="analyzed";
+    // Record all three displayed opinions when a verified team ID exists;
+    // keep their evidence quality separate from validated model ROI.
+    const canSelect=report.status==="analyzed"||report.status==="limited";
     if(canSelect)eligible++;
     for(const mode of BOT_MODES){
       if(seen.has(g.marketId+":"+mode))continue;
@@ -113,15 +114,20 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
         team1_name:g.team1,team2_name:g.team2,
         team1_id:report.team1Id,team2_id:report.team2Id,
         picked_team_id:picked,scheduled_at:g.gameStartTime,
-        form_index:probability,reason:!canSelect
+        // A neutral 0.5 internal tiebreak is not a calibrated probability.
+        form_index:report.assessment.kind==="neutral"?null:probability,
+        reason:!canSelect
           ?"Abstenção: "+report.explanation
           :picked
-            ?"ESSE É MEU PALPITE EXPLORATÓRIO: "+
+            ?"PALPITE EXPLORATÓRIO: "+
               (opinion.side==="team1"?g.team1:g.team2)+
-              ". Histórico real das equipes; a estimativa não foi calibrada."
+              (opinion.basis==="hypothesis"?
+                ". Hipótese recreativa sem dados, não é previsão nem sinal de aposta.":
+                ". Base em evidências disponíveis, sem calibração ou garantia.")
             :"Filtro "+opinion.label+" não encontrou vantagem verificável para selecionar.",
         evidence:[...opinion.evidence,report.explanation].slice(0,12),
-        source:"pandascore_real_history",
+        source:report.assessment.evidenceCount>0?
+          "pandascore_real_history":"unverified_exploratory_opinion",
         outcome:picked?"pending":"abstained",
       });
     }

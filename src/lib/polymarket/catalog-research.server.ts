@@ -1,6 +1,6 @@
 import {catalogTeamCandidates,resolveCatalogTeams} from "./catalog-team-link";
 import type {PolymarketCatalogGame} from "./market-catalog";
-import {buildPregameInsight,type HistoricResult} from "../engine/pregame";
+import {buildPregameInsight,rankingKey,type HistoricResult,type RankedSnapshot} from "../engine/pregame";
 import {assessPregame,type TransparentAssessment} from "../engine/transparent-assessment";
 import {verifiedPregameResults,teamIdChunks,PREGAME_HISTORY_FROM} from "../engine/pregame-history";
 
@@ -52,6 +52,28 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
     for(const batchRows of batch)historyRows.push(...batchRows);
   }
   const verified=verifiedPregameResults(historyRows,now);
+  // One dated Valve snapshot per catalog request, not one per match.
+  // A failed or stale official source never blocks historical analysis.
+  let ranking:RankedSnapshot|null=null;
+  try{
+    const {latestValveRanking}=await import("../valve-ranking.server");
+    const vrs=await latestValveRanking();
+    const published=Date.parse(vrs.publishedOn+"T00:00:00Z");
+    if(Number.isFinite(published)&&published<=now&&
+      now-published<=75*86400_000){
+      ranking={publishedOn:vrs.publishedOn,sourceUrl:vrs.sourceUrl,
+        teams:vrs.teams.map(t=>({name:t.name,position:t.position,points:t.points}))};
+    }
+  }catch{ /* Historical data and transparent hypotheses remain available. */ }
+  const rankByName=new Map<string,Array<{position:number;points:number}>>();
+  for(const row of ranking?.teams??[]){
+    const key=rankingKey(row.name);
+    rankByName.set(key,[...(rankByName.get(key)??[]),row]);
+  }
+  const findRank=(name:string)=>{
+    const rows=rankByName.get(rankingKey(name));
+    return rows?.length===1?{position:rows[0]!.position,points:rows[0]!.points}:null;
+  };
   const out:Record<string,CatalogResearchRow>={};
   for(const g of games){
     const kickoff=Date.parse(g.gameStartTime);
@@ -70,8 +92,20 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       continue;
     }
     if(!t1||!t2||t1.id===t2.id){
-      out[g.marketId]={...base,explanation:
-        "Não há correspondência única e segura para ambas as equipes."};
+      // Display three unmistakably speculative opinions without pretending
+      // that an unidentified club has an official historical identity.
+      const empty=buildPregameInsight({
+        match:{id:g.marketId,status:"upcoming",scheduledAt:g.gameStartTime,
+          team1Id:null,team2Id:null,team1Name:g.team1,
+          team2Name:g.team2,format:g.format},
+        history:[],ranking:null,model:null,now,
+      });
+      empty.rank1=findRank(g.team1);
+      empty.rank2=findRank(g.team2);
+      out[g.marketId]={...base,assessment:assessPregame(empty,g.team1,g.team2),
+        explanation:empty.rank1&&empty.rank2
+          ?"Equipes não vinculadas ao histórico; opinião usa apenas ranking Valve recente, sem percentual calibrado nem registro de acerto."
+          :"Sem identificação histórica segura. Escolhas meramente recreativas, sem percentual, stake ou registro de acerto."};
       continue;
     }
     const history=verified.filter(r=>Date.parse(r.scheduledAt!)<kickoff-24*3600_000);
@@ -79,7 +113,7 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       match:{id:g.marketId,status:"upcoming",scheduledAt:g.gameStartTime,
         team1Id:t1.id,team2Id:t2.id,team1Name:g.team1,
         team2Name:g.team2,format:g.format},
-      history,ranking:null,model:null,now,
+      history,ranking,model:null,now,
     });
     const assessment=assessPregame(insight,g.team1,g.team2);
     const enough=insight.form1.played>=3&&insight.form2.played>=3;

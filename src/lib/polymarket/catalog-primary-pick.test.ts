@@ -26,21 +26,22 @@ describe("compact catalog bot pick",()=>{
       team:"team1",mode:"analyst",label:"Analista",percent:53.6,exploratory:true,
     });
   });
-  it("selects Sniper first only when it actually picked a side",()=>{
+  it("prioritizes the analyst as the compact editorial summary",()=>{
     const r=report();
     r.assessment!.botViews[0]!.side="team2";
-    expect(getCatalogPrimaryPick(r)?.mode).toBe("sniper");
-    expect(getCatalogPrimaryPick(r)?.percent).toBe(46.4);
+    expect(getCatalogPrimaryPick(r)?.mode).toBe("analyst");
+    expect(getCatalogPrimaryPick(r)?.percent).toBe(53.6);
   });
   it("never converts a near 50/50 assessment with no selection into a pick",()=>{
     const r=report();
     r.assessment!.botViews.forEach(bot=>{bot.side=null;});
     expect(getCatalogPrimaryPick(r)).toBeNull();
   });
-  it("does not invent a pick from limited, unlinked or missing history",()=>{
+  it("accepts low-confidence limited/unlinked opinions but not missing or started data",()=>{
     expect(getCatalogPrimaryPick(undefined)).toBeNull();
-    expect(getCatalogPrimaryPick(report({status:"limited"}))).toBeNull();
-    expect(getCatalogPrimaryPick(report({status:"unlinked"}))).toBeNull();
+    expect(getCatalogPrimaryPick(report({status:"limited"}))?.team).toBe("team1");
+    expect(getCatalogPrimaryPick(report({status:"unlinked"}))?.team).toBe("team1");
+    expect(getCatalogPrimaryPick(report({status:"started"}))).toBeNull();
     expect(getCatalogPrimaryPick(report({assessment:null}))).toBeNull();
   });
 });

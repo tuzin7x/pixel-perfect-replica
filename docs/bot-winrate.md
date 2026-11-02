@@ -91,3 +91,25 @@ camada separada de avaliação de valor e stake.
    stake ou probabilidade.
 
 Não afirmar histórico/ROI real antes de verificar os registros de produção.
+
+### Opinião em toda partida vs. entrada validada
+
+A interface agora exibe as três **opiniões editoriais** para confrontos com
+dois lados nomeados. Isso não muda as regras rígidas do ledger de operações
+virtuais do Bot WinRate:
+
+- Modelo/histórico confiável: mostra leitura baseada na fonte identificada;
+  apenas seleções que passem as condições técnicas entram no livro de stakes.
+- Histórico escasso: mostra preferência de baixa confiança, sem percentual
+  calibrado e sem promessa de EV positivo.
+- Histórico inexistente ou equipes sem vínculo verificado: mostra **hipótese
+  recreativa nominal**, sem significado preditivo; nunca exibir 50% como
+  probabilidade calculada ou sugerir stake. Esta hipótese é uma convenção
+  transparente de interface, não evidência de que o bot conhece as equipes.
+- O catálogo auditável registra as opiniões apenas quando ambos os times
+  possuem IDs reais na base e o evento ainda não começou. Sem esse vínculo
+  não é possível liquidar honestamente a opinião nem declará-la vitória.
+
+O modo Sniper pode ter uma opinião visível e ao mesmo tempo **nenhuma entrada
+Sniper validada** para a mesma partida. A interface deve preservar essa
+distinção para não inflar artificialmente o desempenho.
