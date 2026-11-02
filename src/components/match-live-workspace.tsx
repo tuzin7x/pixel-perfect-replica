@@ -52,6 +52,16 @@ function TeamMark({ team, size = "large" }: { team: Team | null; size?: "large" 
   );
 }
 
+function PlayerPortrait({name,url}:{name:string;url:string|null}) {
+  const [failed,setFailed]=useState(false);
+  return <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-muted text-[11px] font-semibold text-muted-foreground">
+    {url&&!failed
+      ? <img src={url} alt={name} loading="lazy" referrerPolicy="no-referrer"
+          className="size-full object-cover" onError={()=>setFailed(true)}/>
+      : name.slice(0,2).toUpperCase()}
+  </span>;
+}
+
 function SectionCard({ title, eyebrow, children, icon }: {
   title: string; eyebrow?: string; children: ReactNode; icon?: ReactNode;
 }) {
@@ -494,8 +504,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                         ? <div className="space-y-1">
                             {players.map((player)=>(
                               <div key={player.id??player.nickname}
-                                className="truncate rounded-md bg-muted/20 px-2 py-2 text-xs font-medium">
-                                {player.nickname}
+                                className="flex min-w-0 items-center gap-2 rounded-md bg-muted/20 px-2 py-1.5 text-xs font-medium">
+                                <PlayerPortrait name={player.nickname} url={player.imageUrl}/>
+                                <span className="min-w-0 truncate">{player.nickname}</span>
                               </div>
                             ))}
                           </div>
