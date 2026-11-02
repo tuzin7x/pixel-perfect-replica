@@ -4,6 +4,7 @@ import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
+import {selectUpcoming} from "./prediction-publication";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -146,23 +147,14 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   }
 
   const nowMs=Date.now();
-  const qualifying=report.predictions
-    .filter(p=>p.sufficientData)
-    .filter(p=>{
-      const match=fixtures.find(m=>m.id===p.matchId);
-      const ms=match?.scheduledAt?Date.parse(match.scheduledAt):NaN;
-      return match?.status==="upcoming" && Number.isFinite(ms) &&
-        ms>nowMs+60_000 && ms<=nowMs+4*24*60*60_000;
-    })
-    .slice(0,200);
+  // Collect enough upcoming candidates first; previously registered fixtures
+  // are filtered out BEFORE the batch limit is applied.
+  const qualifying=selectUpcoming(report.predictions,fixtures,new Set<string>(),
+    nowMs,500);
   if(!qualifying.length)
-    out.skippedReason="Nenhum confronto futuro possui histórico validado suficiente por equipe (mínimo de cinco séries por lado, embargo de 24h).";
+    out.skippedReason="Nenhum confronto futuro com histórico suficiente e equipes verificadas.";
   if(qualifying.length) {
-    // The model and its pre-match history must NOT depend on the existence,
-    // licensing or uptime of a betting/prediction market. We record statistical
-    // forecasts independently. Market quotes are a separate, optional service
-    // used only later for explicitly licensed paper-trading calculations.
-    const selected=qualifying.slice(0,MAX_NEW_PREDICTIONS);
+    const selected=qualifying;
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
     const {data:already,error}=await db.from("predictions")
@@ -170,8 +162,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     if(error)throw new Error("Não foi possível verificar previsões já registradas.");
     const predicted=new Set((already??[]).map((x:{match_id:string})=>x.match_id));
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
-    for(const p of selected){
-      if(predicted.has(p.matchId))continue;
+    const remaining=selectUpcoming(selected,fixtures,predicted,Date.now(),
+      MAX_NEW_PREDICTIONS);
+    for(const p of remaining){
       const m=fixtureById.get(p.matchId)!;
       const calendar=competitiveContext(fixtures,{
         id:m.id,team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
