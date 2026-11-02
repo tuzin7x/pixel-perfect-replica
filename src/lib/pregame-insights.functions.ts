@@ -113,7 +113,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
           modelName:recorded.model_version_id,recordedAt:recorded.created_at}
         :null;
       const insight=buildPregameInsight({
-        match:{id:match.id,status:match.status,
+        match:{id:match.id,status:"upcoming",
           scheduledAt:match.scheduled_at,format:match.format,
           team1Id:match.team1_id,team2Id:match.team2_id,
           team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
