@@ -1,5 +1,6 @@
 import type { NormalizedMatch, NormalizedTeam } from "./types";
 import { normalizeFormat, toUtcIso } from "./normalize";
+import { pandaTournamentIdentity } from "./tournament-name";
 
 type Dict = Record<string, unknown>;
 const obj = (value: unknown): Dict | null =>
@@ -41,19 +42,11 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     const league = obj(m.league);
     const serie = obj(m.serie);
     const tournamentId = ident(tournament?.id) || ident(serie?.id) || ident(league?.id);
-    const leagueName = str(league?.name);
-    const serieName = str(serie?.full_name) || str(serie?.name);
-    const tournamentStage = str(tournament?.name);
-    const stageLooksLikeStage = (name: string) =>
-      /^(?:groups?(?:\s+stage)?(?:\s+[a-z0-9-]+)?|play[-\s]?offs?|regular\s+season|(?:quarter|semi)[-\s]?finals?|finals?|swiss(?:\s+stage)?|qualifiers?|(?:last|round)\s+\d+|stage\s+\d+)$/i.test(name);
-    // Some series already include the full league name in full_name.
-    const eventName = serieName && leagueName
-      ? serieName.toLocaleLowerCase().includes(leagueName.toLocaleLowerCase())
-        ? serieName : leagueName + " " + serieName
-      : serieName || leagueName || tournamentStage;
-    const eventStage = str(m.stage) ||
-      (tournamentStage && (stageLooksLikeStage(tournamentStage) || eventName !== tournamentStage)
-        ? tournamentStage : null);
+    const identity = pandaTournamentIdentity(m);
+    // Preserve the PandaScore tournament ID even if parent metadata is missing.
+    // The backfill job resolves these generic stage labels using the real ID.
+    const eventName = identity.title ?? str(tournament?.name);
+    const eventStage = identity.stage;
     const score = (team: NormalizedTeam | null): number | null => {
       if (!team || !Array.isArray(m.results)) return null;
       const result = m.results.find((r) => ident(obj(r)?.team_id) === team.externalId);
