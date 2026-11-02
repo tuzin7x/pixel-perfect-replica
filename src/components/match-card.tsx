@@ -56,16 +56,35 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
           <span className="min-w-0 truncate text-right text-sm font-semibold text-team-b">{t2}</span>
         </div>
       </div>
-      {effectiveStatus==="upcoming" && insight && match.scheduled_at &&
+      {effectiveStatus==="upcoming" && match.scheduled_at &&
         Date.parse(match.scheduled_at)>Date.now() && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/15 bg-primary/5 px-2.5 py-2">
-          <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">{insight.title}</span>
-          <span className="shrink-0 text-[10px] text-muted-foreground">
-            {insight.type==="model" && insight.probability1!==null && insight.pickTeamName
-              ?(100*(insight.pickTeamId===match.team1_id?
-                 insight.probability1:1-insight.probability1)).toFixed(1)+"%"
-              :insight.type==="ranking"?"Valve VRS":insight.type==="form"?"Forma recente":"Pré-jogo"}
-          </span>
+        <div className="mt-3 space-y-2 rounded-md border border-primary/15 bg-primary/5 px-2.5 py-2">
+          {insight?.assessment ? <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[11px] font-semibold text-foreground">
+                {insight.title}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-primary">
+                {(100*insight.assessment.probability1).toFixed(0)}% /
+                {" "}{(100*insight.assessment.probability2).toFixed(0)}%
+              </span>
+            </div>
+            <p className="text-[10px] text-muted-foreground" title={insight.assessment.summary}>
+              {insight.assessment.kind==="recorded_model"?"Probabilidade de modelo registrado":
+                insight.assessment.kind==="exploratory_form"?"Índice de forma exploratório, não calibrado":
+                "Base neutra 50/50 · sem evidência suficiente"}
+            </p>
+            <div className="grid grid-cols-3 gap-1 border-t border-primary/10 pt-2">
+              {insight.assessment.botViews.map(bot=>
+                <span key={bot.mode} className="truncate text-[9px] text-muted-foreground"
+                  title={bot.evidence.join(" ")}>
+                  <strong className="text-foreground">{bot.label}:</strong>
+                  {" "}{bot.side==="team1"?t1:bot.side==="team2"?t2:"50/50"}
+                </span>)}
+            </div>
+          </> : <p className="text-[11px] text-muted-foreground">
+            Analisando resultados e sinais pré-jogo…
+          </p>}
         </div>
       )}
       {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&
