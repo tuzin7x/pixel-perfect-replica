@@ -133,7 +133,7 @@ export function buildEloReport(fixtures: EloFixture[], minTrainingMatches = 50):
   }
   // Only results old enough to have cleared the embargo affect today's ranking.
   matureUpTo(Date.now());
-  const cutoff = matureCutoff;
+  const cutoff = String(matureCutoff ?? "");
 
   const predictions = fixtures
     .filter((m) => (m.status === "upcoming" || m.status === "live") &&
@@ -168,6 +168,6 @@ export function buildEloReport(fixtures: EloFixture[], minTrainingMatches = 50):
       from: evaluatedDates[0] ?? null,
       to: evaluatedDates.at(-1) ?? null,
     },
-    trainingCutoff: cutoff,
+    trainingCutoff: cutoff || null,
   };
 }
