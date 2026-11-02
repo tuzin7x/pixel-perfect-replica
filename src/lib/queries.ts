@@ -23,6 +23,9 @@ export const currentUserQuery = queryOptions({
 
 export const dataSourcesQuery = queryOptions({
   queryKey: ["data_sources"],
+  staleTime: 20_000,
+  refetchInterval: 60_000,
+  refetchIntervalInBackground: false,
   queryFn: async () => {
     const { data, error } = await supabase.from("data_sources").select("*").order("priority");
     if (error) throw error;
@@ -35,6 +38,10 @@ const MATCH_SELECT =
 
 export const matchesQuery = queryOptions({
   queryKey: ["matches"],
+  staleTime: 10_000,
+  refetchInterval: 30_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("matches")
@@ -85,6 +92,9 @@ export const backtestQuery = queryOptions({
 
 export const syncLogsQuery = queryOptions({
   queryKey: ["data_sync_logs"],
+  staleTime: 10_000,
+  refetchInterval: 30_000,
+  refetchIntervalInBackground: false,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("data_sync_logs")
