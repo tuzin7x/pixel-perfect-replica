@@ -22,7 +22,7 @@ const number=(x:unknown)=>typeof x==="number"&&Number.isFinite(x)?x:null;
 const cleanText=(x:unknown):string|null=>{
   if(typeof x!=="string"&&typeof x!=="number")return null;
   const v=String(x).trim();
-  return v.length>0&&v.length<=70&&/^[\p{L}\p{N}\s.,+%:/()-]+$/u.test(v)?v:null;
+  return v.length>0&&v.length<=70&&/^[\p{L}\p{N}\s.,+%:\/()-]+$/u.test(v)?v:null;
 };
 export function faceitFields(raw:unknown,max=14):Array<{name:string;value:string}>{
   const stats=obj(raw);
