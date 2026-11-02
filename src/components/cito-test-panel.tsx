@@ -10,9 +10,12 @@ import { formatDateTime } from "@/lib/format";
 import { fetchCitoLive, getCitoStatus } from "@/lib/cito.functions";
 import { CitoLiveDetails } from "@/components/cito-live-details";
 import { sameMatchTeams, readableMap, display } from "@/lib/cito-view";
+import type { ConfirmedLiveLineups } from "@/lib/live-lineup";
 
-export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStream }: {
-  suggestedTeams?: [string, string]; compact?: boolean; onOfficialStream?:(url:string)=>void;
+export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStream, onConfirmedLineups }: {
+  suggestedTeams?: [string, string]; compact?: boolean;
+  onOfficialStream?:(url:string)=>void;
+  onConfirmedLineups?:((lineups:ConfirmedLiveLineups)=>void)|undefined;
 }) {
   const statusFn = useServerFn(getCitoStatus);
   const listFn = useServerFn(fetchCitoLive);
@@ -77,7 +80,8 @@ export function CitoTestPanel({ suggestedTeams, compact = false, onOfficialStrea
             <span className="shrink-0 tabular-nums font-semibold text-primary">{display(selected.mapScore1)}:{display(selected.mapScore2)}</span>
           </div>
           <CitoLiveDetails key={selected.id} matchId={selected.id}
-            automatic={automatic && activeId === autoId} compact onOfficialStream={onOfficialStream}/>
+            automatic={automatic && activeId === autoId} compact onOfficialStream={onOfficialStream}
+            onConfirmedLineups={goodMatch ? onConfirmedLineups : undefined}/>
         </> : matches.length ? <>
           <p className="text-[11px] text-muted-foreground">
             {matched.length===0?"Partida não localizada automaticamente. Selecione o confronto correto.":
