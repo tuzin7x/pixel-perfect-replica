@@ -65,11 +65,55 @@ export function hasCitoKey(): boolean {
   return Boolean(process.env["CITO_API_KEY"]?.trim());
 }
 
-async function get(path: string): Promise<CitoResult> {
+const CITO_AUTOMATIC_RESERVE = 100;
+type CitoQuota = {
+  tier: string | null;
+  remaining: number | null;
+  limit: number | null;
+  resetsAt: string | null;
+  automaticAllowed: boolean;
+};
+let quotaCache: {at: number; value: CitoQuota}|null = null;
+
+/** Provider's /health endpoint is free and authoritative for remaining allowance. */
+export async function citoQuota(): Promise<CitoQuota> {
+  const key = process.env["CITO_API_KEY"]?.trim();
+  if (!key) throw new Error("Adicione CITO_API_KEY aos Secrets do Lovable.");
+  if (quotaCache && Date.now()-quotaCache.at < 60_000) return quotaCache.value;
+  let response: Response;
+  try {
+    response = await fetch("https://api.citoapi.com/api/v1/health", {
+      headers: {"x-api-key":key,Accept:"application/json"},
+      cache:"no-store",signal:AbortSignal.timeout(12_000),
+    });
+  } catch { throw new Error("Não foi possível verificar a cota CitoAPI."); }
+  if (!response.ok) throw new Error("A CitoAPI não permitiu verificar a cota do plano.");
+  const data=object(await response.json());
+  const month=object(object(data["rateLimit"])["monthly"]);
+  const remaining=asNumber(month["remaining"]);
+  const limit=asNumber(month["limit"]);
+  const quota: CitoQuota = {
+    tier:asString(data["tier"]),
+    remaining,limit,resetsAt:asString(month["resetsAt"]),
+    // Fail closed if the provider gives no monthly counter.
+    automaticAllowed: remaining!==null && remaining>CITO_AUTOMATIC_RESERVE,
+  };
+  quotaCache={at:Date.now(),value:quota};
+  return quota;
+}
+
+async function get(path: string, automatic = false): Promise<CitoResult> {
   const token = process.env["CITO_API_KEY"]?.trim();
   if (!token) throw new Error("Adicione CITO_API_KEY aos Secrets do Lovable.");
   const cached = cache.get(path);
   if (cached && Date.now() - cached.at < CACHE_MS) return { ...cached.value, cached: true };
+  if (automatic) {
+    const quota = await citoQuota();
+    if (!quota.automaticAllowed) {
+      throw new Error("Consulta automática pausada para preservar pelo menos 100 requisições da CitoAPI. Restantes: " +
+        (quota.remaining ?? "desconhecido") + ".");
+    }
+  }
 
   // Paths can only be produced by functions below using a strict match ID.
   const url = new URL(API_PREFIX + path, CITO_ORIGIN);
@@ -140,16 +184,16 @@ export function normalizeCitoLiveList(value: unknown): CitoLiveMatch[] {
   });
 }
 
-export async function citoLiveList() {
-  const result = await get("/live");
+export async function citoLiveList(automatic = false) {
+  const result = await get("/live",automatic);
   return { ...result, matches: normalizeCitoLiveList(result.data), data: null };
 }
 
 export type CitoDetailKind = "overview" | "state" | "scoreboard" | "player-stats" | "veto";
-export async function citoMatchDetail(id: string, kind: CitoDetailKind) {
+export async function citoMatchDetail(id: string, kind: CitoDetailKind, automatic = false) {
   citoMatchId(id);
   const suffix = kind === "veto" ? "/matches/" + id + "/veto"
     : kind === "overview" ? "/live/" + id + "?include=rounds"
     : "/live/" + id + "/" + kind;
-  return { kind, matchId: id, ...await get(suffix) };
+  return { kind, matchId: id, ...await get(suffix,automatic) };
 }
