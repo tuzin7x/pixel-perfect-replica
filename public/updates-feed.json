@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.139",
-  "generatedAt": "2026-11-02T20:13:24.642Z",
+  "version": "v0.16.140",
+  "generatedAt": "2026-11-02T20:14:27.350Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-936dc66560d1",
+      "publishedAt": "2026-11-02T20:14:12Z",
+      "kind": "feature",
+      "title": "restore historical backfill push mode after successful research-ledger smoke test",
+      "summary": "chore(cron): restore historical backfill push mode after successful research-ledger smoke test",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.140"
+    },
     {
       "id": "commit-3cf3de6c6023",
       "publishedAt": "2026-11-02T20:13:14Z",
