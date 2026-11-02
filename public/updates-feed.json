@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.8",
-  "generatedAt": "2026-11-02T17:43:32.126Z",
+  "version": "v0.16.9",
+  "generatedAt": "2026-11-02T17:44:01.431Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-97bf00674e31",
+      "publishedAt": "2026-11-02T17:43:51Z",
+      "kind": "feature",
+      "title": "gate newly recorded pregame picks on verified Polymarket liquidity",
+      "summary": "feat(predictions): gate newly recorded pregame picks on verified Polymarket liquidity",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.9"
+    },
     {
       "id": "commit-86661632bf68",
       "publishedAt": "2026-11-02T17:43:21Z",
