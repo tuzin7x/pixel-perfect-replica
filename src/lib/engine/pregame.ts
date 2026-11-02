@@ -78,8 +78,8 @@ export function rankingKey(name:string):string {
 
 function recentResults(
   games:HistoricResult[],teamId:string|null,at:number,
-):{form:FormSummary;games:HistoricResult[]}{
-  if(!teamId)return {form:emptyForm(),games:[]};
+):{form:FormSummary;games:HistoricResult[];weightedRate:number|null;recentEnough:boolean}{
+  if(!teamId)return {form:emptyForm(),games:[],weightedRate:null,recentEnough:false};
   const filtered=games.filter(m=>
     m.status==="finished" &&
     m.team1Id!==null && m.team2Id!==null &&
@@ -94,6 +94,18 @@ function recentResults(
     m.team1Id===teamId ? m.team1Score!>m.team2Score! : m.team2Score!>m.team1Score!;
   const recent10=filtered.slice(0,10);
   const wins=recent10.filter(won).length;
+  // A win yesterday should matter more for today's form than one from
+  // January. This is a descriptive form index, NOT a win probability.
+  const weighted=filtered.slice(0,20).reduce((acc,game)=>{
+    const ageDays=Math.max(0,(at-Date.parse(game.scheduledAt!))/86400_000);
+    const weight=Math.exp(-Math.LN2*ageDays/45); // 45-day half-life
+    acc.total+=weight;
+    if(won(game))acc.wins+=weight;
+    return acc;
+  },{wins:0,total:0});
+  const weightedRate=weighted.total>0?weighted.wins/weighted.total:null;
+  const recentEnough=filtered.length>0 &&
+    at-Date.parse(filtered[0]!.scheduledAt!)<=120*86400_000;
   const window=(days:number)=>{
     const recent=filtered.filter(g=>Date.parse(g.scheduledAt!)>=at-days*86400_000);
     return {played:recent.length,wins:recent.filter(won).length};
@@ -105,7 +117,7 @@ function recentResults(
   const trend=previous5.length<5?"insufficient"
     :newestWins>olderWins?"up":newestWins<olderWins?"down":"stable";
   return {
-    games:filtered,
+    games:filtered,weightedRate,recentEnough,
     form:{
       played:recent10.length,wins,losses:recent10.length-wins,
       lastFive:latest5.map(m=>won(m)?"W":"L"),
@@ -175,6 +187,14 @@ export function buildPregameInsight(args:{
       :name+": sem resultados recentes suficientes no banco.";
   evidence.push(formLine(match.team1Name,first.form));
   evidence.push(formLine(match.team2Name,second.form));
+  if(first.weightedRate!==null&&second.weightedRate!==null)
+    evidence.push("Índice de forma recente ponderado (não é probabilidade de vitória): "+
+      match.team1Name+" "+(first.weightedRate*100).toFixed(0)+"/100; "+
+      match.team2Name+" "+(second.weightedRate*100).toFixed(0)+"/100. "+
+      "Resultados mais recentes recebem maior peso (meia-vida de 45 dias).");
+  if(!first.recentEnough||!second.recentEnough)
+    evidence.push("Uma das equipes não tem resultado recente confirmado nos últimos 120 dias: "+
+      "o histórico antigo é contextual, mas não determina sozinho o palpite.");
   if(h2h.total)evidence.push(
     "Confrontos diretos registrados: "+h2h.team1Wins+"–"+h2h.team2Wins+
     " (últimos "+h2h.total+")."
@@ -215,8 +235,10 @@ export function buildPregameInsight(args:{
     const rankingSide:1|2|null=rank1&&rank2 && rankGap>=12 && pointGap>=120
       ?rank1.position<rank2.position?1:2:null;
     const f1=first.form,f2=second.form;
-    const bothForm=f1.played>=5&&f2.played>=5;
-    const rateDiff=bothForm?f1.wins/f1.played-f2.wins/f2.played:0;
+    const bothForm=f1.played>=5&&f2.played>=5 &&
+      first.recentEnough&&second.recentEnough &&
+      first.weightedRate!==null&&second.weightedRate!==null;
+    const rateDiff=bothForm?first.weightedRate!-second.weightedRate!:0;
     const formSide:1|2|null=bothForm&&Math.abs(rateDiff)>=.25
       ?rateDiff>0?1:2:null;
 
@@ -236,7 +258,7 @@ export function buildPregameInsight(args:{
       type="form";
       pick=formSide;
       confidenceLabel="Amostra limitada";
-      reason="Os resultados registrados indicam melhor forma recente para um dos lados. "+
+      reason="Os resultados registrados (com maior peso aos jogos recentes) indicam melhor forma para um dos lados. "+
         "A amostra ainda é pequena e não substitui um modelo validado.";
     } else if((rank1&&rank2)||(f1.played>=3&&f2.played>=3)){
       type="balanced";
