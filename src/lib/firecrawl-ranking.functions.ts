@@ -16,7 +16,19 @@ export const getRankingIntegrationStatus = createServerFn({method:"GET"})
       _user_id:context.userId,_role:"admin",
     });
     if(error||!role)throw new Error("Acesso restrito a administradores.");
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const {data:latestReceipt}=await supabaseAdmin.from("data_sync_logs")
+      .select("started_at,details")
+      .eq("source_id","firecrawl").eq("job_type","ranking_webhook_receipt")
+      .eq("status","success").order("started_at",{ascending:false})
+      .limit(1).maybeSingle();
+    const receipt=latestReceipt?.details;
+    const details=receipt&&typeof receipt==="object"&&!Array.isArray(receipt)
+      ?receipt as Record<string,unknown>:null;
     return {
+      lastAuthenticatedWebhookAt:latestReceipt?.started_at??null,
+      lastAuthenticatedWebhookEvent:typeof details?.eventType==="string"?details.eventType:null,
+      citoRankingKeyConfigured:Boolean(process.env["CITO_API_KEY"]),
       licenseApproved:process.env["HLTV_RANKING_REUSE_APPROVED"]==="true",
       webhookSecretConfigured:Boolean(process.env["FIRECRAWL_WEBHOOK_SECRET"]),
       firecrawlKeyConfigured:Boolean(process.env["FIRECRAWL_API_KEY"]),
