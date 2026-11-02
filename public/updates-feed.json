@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.123",
-  "generatedAt": "2026-11-02T19:46:53.992Z",
+  "version": "v0.16.124",
+  "generatedAt": "2026-11-02T19:53:59.629Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-83f00c6cd6b1",
+      "publishedAt": "2026-11-02T19:53:48Z",
+      "kind": "feature",
+      "title": "derive compact main bot pick only from actual selections",
+      "summary": "feat(ui): derive compact main bot pick only from actual selections",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.124"
+    },
     {
       "id": "commit-543b65c3fbe7",
       "publishedAt": "2026-11-02T19:46:43Z",
