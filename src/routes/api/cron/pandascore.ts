@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           // Non-critical enrichment runs after the main provider sync.
           // Never fail the schedule because premium fields or historical training
           // data are still missing; report explicit reasons instead.
-          let modelStatus: unknown = null;
+          let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
           let modelIssue: string | null = null;
           let titleStatus: unknown = null;
           if (mode === "full" || mode === "history_daily") {
@@ -87,9 +87,13 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 mode,
                 historyPage: "historyPage" in result ? result.historyPage : null,
                 historyExhausted: "historyExhausted" in result ? result.historyExhausted : null,
-                modelStatus,
+                modelHistoricFixtures: modelStatus?.historicFixtures ?? null,
+                modelEvaluated: modelStatus?.evaluated ?? null,
+                modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,
+                modelPredictionsResolved: modelStatus?.predictionsResolved ?? null,
+                modelSkippedReason: modelStatus?.skippedReason ?? null,
                 modelIssue,
-                titleStatus,
+                titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
               },
             }).eq("id", job.id),
             supabaseAdmin.from("data_sources").update({
