@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.9",
-  "generatedAt": "2026-11-02T17:44:01.431Z",
+  "version": "v0.16.10",
+  "generatedAt": "2026-11-02T17:44:27.812Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-a1005fd8efbf",
+      "publishedAt": "2026-11-02T17:44:15Z",
+      "kind": "feature",
+      "title": "prohibit any new bot pick without verified Polymarket market",
+      "summary": "feat(bot): prohibit any new bot pick without verified Polymarket market",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.10"
+    },
     {
       "id": "commit-97bf00674e31",
       "publishedAt": "2026-11-02T17:43:51Z",
