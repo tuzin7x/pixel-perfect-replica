@@ -27,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
 
 const TIMEZONES = ["America/Sao_Paulo", "America/Manaus", "America/Fortaleza", "America/Noronha", "Europe/Lisbon", "UTC"];
 
-type Prefs = { showDecimals?: boolean; alertBeforeMatch?: boolean; favoriteMatchIds?: string[] };
+type Prefs = { showDecimals?: boolean; alertBeforeMatch?: boolean; favoriteMatchIds?: string[]; favoriteTeamIds?: string[] };
 
 function Settings() {
   const qc = useQueryClient();
@@ -102,7 +102,7 @@ function Settings() {
             <div>
               <Label htmlFor="alerts">Alertar 10 minutos antes dos jogos favoritos</Label>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Notificações do navegador para partidas marcadas com ★.
+                Notificações do navegador para partidas marcadas com ★ ou de equipes que você segue.
                 Funcionam somente com o site aberto e permissão concedida; não são mensagens push com a aba fechada.
               </p>
             </div>
@@ -113,7 +113,7 @@ function Settings() {
               }}/>
           </div>
           <p className="text-xs text-muted-foreground">
-            Favoritos cadastrados: {Array.isArray(prefs.favoriteMatchIds) ? prefs.favoriteMatchIds.length : 0}.
+            Partidas favoritas: {Array.isArray(prefs.favoriteMatchIds) ? prefs.favoriteMatchIds.length : 0} · Equipes seguidas: {Array.isArray(prefs.favoriteTeamIds) ? prefs.favoriteTeamIds.length : 0}.
           </p>
         </div>
         <Button variant="signal" onClick={() => save.mutate()} disabled={save.isPending}>
