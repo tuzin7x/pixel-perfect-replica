@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
+import { useLiveStatus } from "@/lib/use-live-status";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -37,6 +38,7 @@ function Dashboard() {
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
+  const liveStatus = useLiveStatus(Boolean(me?.isAdmin));
 
   const [tournament, setTournament] = useState("all");
   const [format, setFormat] = useState("all");
@@ -78,6 +80,13 @@ function Dashboard() {
   return (
     <AppShell>
       <PageHeader eyebrow="Visão geral" title="Painel" description="Somente dados de fontes conectadas são exibidos. Horários no fuso configurado." />
+      {me?.isAdmin && (
+        <p className="mb-3 text-xs text-muted-foreground">
+          {liveStatus.isFetching ? "Consultando jogos ao vivo na PandaScore…" : liveStatus.isError
+            ? "Não foi possível atualizar o status ao vivo: " + (liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração")
+            : "Status de partidas em andamento verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
+        </p>
+      )}
       <p className="mb-5 text-xs text-muted-foreground">
         O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
         Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
