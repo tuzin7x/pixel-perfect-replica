@@ -28,7 +28,7 @@ const fit=(items:Item[]):Feature=>{
     const grad:Feature=[0,0,0,0,0,0];
     for(const item of items){
       const delta=sigmoid(dot(w,item.features))-item.y;
-      for(let j=0;j<6;j++)grad[j]+=delta*item.features[j]!;
+      for(let j=0;j<6;j++)grad[j]=grad[j]!+delta*item.features[j]!;
     }
     for(let j=0;j<6;j++)
       w[j]=Math.max(-8,Math.min(8,
