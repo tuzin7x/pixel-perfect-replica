@@ -111,13 +111,17 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
-              status: "success",
+              status: modelIssue||independentLedgerIssue||catalogIssue?"partial":"success",
               finished_at: finishedAt,
               items_fetched: result.fetched,
               items_upserted: result.imported,
               // Sync success and model readiness are separate outcomes.
               // Keep the model warning visible to administrators.
-              error_message: modelIssue ? "Falha no modelo: " + modelIssue : null,
+              error_message: modelIssue?
+                "Falha no modelo: "+modelIssue:
+                independentLedgerIssue?
+                "Falha no histórico do bot: "+independentLedgerIssue:
+                catalogIssue?"Falha na pesquisa de mercados: "+catalogIssue:null,
               details: {
                 mode,
                 historyPage: "historyPage" in result ? result.historyPage : null,

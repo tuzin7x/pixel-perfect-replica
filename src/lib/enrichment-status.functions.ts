@@ -7,7 +7,8 @@ export type AiEnrichmentStatus={
   demoReports:number;verifiedDemos:number;
   eligible:boolean;trainingRows:number;holdoutRows:number;
   faceitSamples:number;awpySamples:number;
-  lastEvaluated:string|null;lastCollector:string|null;reason:string;
+  lastEvaluated:string|null;lastCollector:string|null;
+  lastCollectorStatus:string|null;lastCollectorIssue:string|null;reason:string;
   challengerBrier:number|null;eloBrier:number|null;formBrier:number|null;
   pairedLower95:number|null;formLower95:number|null;distinctTeams:number|null;
 };
@@ -24,6 +25,7 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       faceitSnapshots:0,demoReports:0,verifiedDemos:0,
       eligible:false,trainingRows:0,holdoutRows:0,faceitSamples:0,
       awpySamples:0,lastEvaluated:null,lastCollector:null,
+      lastCollectorStatus:null,lastCollectorIssue:null,
       reason:"Aguardando estatísticas com identidade e data verificadas.",
       challengerBrier:null,eloBrier:null,formBrier:null,
       pairedLower95:null,formLower95:null,distinctTeams:null,
@@ -38,12 +40,15 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
         .select("*")
         .eq("version",ENRICHED_MODEL_VERSION)
         .order("evaluated_at",{ascending:false}).limit(1),
-      db.from("data_sync_logs").select("started_at")
+      db.from("data_sync_logs").select("started_at,status,error_message")
         .eq("source_id","faceit").eq("job_type","model_agents")
         .order("started_at",{ascending:false}).limit(1),
     ]);
-    if(links.error)throw new Error("Falha ao verificar vínculos FACEIT.");
-    if(demos.error)throw new Error("Falha ao consultar as demos.");
+    // Never display a falsely reassuring zero if any required table or
+    // counter is unavailable. Administrators must see the actual failure.
+    if(links.error||snapshots.error||demos.error||verified.error||
+      audits.error||runs.error)
+      throw new Error("Diagnóstico AI indisponível: falha de consulta às fontes, auditorias ou agentes.");
     const row=(audits.data??[])[0] as any;
     return {...base,
       faceitLinked:links.count??0,faceitSnapshots:snapshots.count??0,
@@ -54,6 +59,8 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       awpySamples:Number(row?.awpy_samples??0),
       lastEvaluated:row?.evaluated_at??null,
       lastCollector:runs.data?.[0]?.started_at??null,
+      lastCollectorStatus:runs.data?.[0]?.status??null,
+      lastCollectorIssue:runs.data?.[0]?.error_message??null,
       reason:row?.reason??base.reason,
       challengerBrier:row?.model_brier??null,
       eloBrier:row?.baseline_brier??null,
