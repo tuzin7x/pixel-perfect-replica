@@ -68,6 +68,11 @@ export function TrainingReadinessPanel(){
           {d.model.trainedThrough?" Último resultado considerado: "+date(d.model.trainedThrough)+".":""}
         </p>
         <p className="text-xs text-muted-foreground">
+          Acurácia no teste cronológico: <strong>{d.model.accuracy===null?"—":(d.model.accuracy*100).toFixed(1)+"%"}</strong> ·
+          Elo de referência: <strong>{d.model.baselineAccuracy===null?"—":(d.model.baselineAccuracy*100).toFixed(1)+"%"}</strong>.
+          Isso mede o teste estatístico, não o win rate de palpites realmente registrados.
+        </p>
+        <p className="text-xs text-muted-foreground">
           Verificados {d.futureChecked} confrontos futuros nesta amostra. Gamma:
           {d.marketCoverage.matched} correspondências para {d.marketCoverage.requested} jogos,
           {d.marketCoverage.withBooks} com livros de ofertas disponíveis.
