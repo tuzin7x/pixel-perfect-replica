@@ -16,7 +16,7 @@ import { readMatchPreferences } from "@/lib/use-favorites";
 import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
-import { getPolymarketCs2Odds } from "@/lib/polymarket.functions";
+import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 
 import { useServerFn } from "@tanstack/react-start";
@@ -106,17 +106,7 @@ function Dashboard() {
     .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
       Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id)
     .map(m=>m.id),[filtered,now]);
-  const quoteIds=useMemo(()=>filtered.filter(m=>
-    (m.status==="upcoming"||m.status==="live")&&m.team1_id&&m.team2_id)
-    .slice(0,80).map(m=>m.id),[filtered]);
-  const fetchPolymarket=useServerFn(getPolymarketCs2Odds);
-  const marketQuery=useQuery({
-    queryKey:["polymarket_panel",quoteIds.join(",")],
-    queryFn:()=>fetchPolymarket({data:{matchIds:quoteIds}}),
-    enabled:quoteIds.length>0,staleTime:30_000,
-    refetchInterval:60_000,refetchIntervalInBackground:false,
-    refetchOnWindowFocus:true,retry:0,
-  });
+  const {query:marketQuery}=usePolymarketLiveQuotes();
   const oddsByMatch=marketQuery.data?.quotes??{};
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
