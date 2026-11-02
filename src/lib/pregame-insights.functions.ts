@@ -3,6 +3,7 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
 import {teamIdChunks,verifiedPregameResults,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
+import {competitiveContext} from "@/lib/engine/competitive-context";
 
 /**
  * Authenticated pregame dossier. The historical sample is assembled from
@@ -108,6 +109,15 @@ export const getPregameInsights=createServerFn({method:"POST"})
           team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
         history,ranking,model:prediction,now,
       });
+      const calendar=competitiveContext(history.map(h=>({
+        id:h.id,team1Id:h.team1Id,team2Id:h.team2Id,
+        scheduledAt:h.scheduledAt,team1Score:h.team1Score,team2Score:h.team2Score,
+        status:h.status,
+      })),{
+        id:match.id,team1Id:match.team1_id??"",team2Id:match.team2_id??"",
+        scheduledAt:match.scheduled_at??"",
+      });
+      insight.calendarContext=calendar;
       const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B");
       insight.assessment=estimate;
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
@@ -133,6 +143,10 @@ export const getPregameInsights=createServerFn({method:"POST"})
         ...(estimate.kind!=="recorded_model"?[
           "Índice exploratório não calibrado; não é estatística de acerto comprovado."]:[]),
       ];
+      if(calendar.hasScheduleEvidence){
+        insight.evidence.push(...calendar.evidence);
+        insight.risks.push(...calendar.uncertainties);
+      }
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
         estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"50/50 · dados insuficientes";
       if(estimate.kind!=="recorded_model"){
