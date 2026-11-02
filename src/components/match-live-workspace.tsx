@@ -24,6 +24,7 @@ import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
+import { displayMatchStatus } from "@/lib/match-status";
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
 
 type Match = MatchRow;
@@ -368,7 +369,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const hasSeriesScore = match.team1_score != null && match.team2_score != null;
   const seriesScore = hasSeriesScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
-  const status = awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[match.status] || match.status;
+  const effectiveStatus = displayMatchStatus(match);
+  const status = effectiveStatus==="unconfirmed" ? "STATUS A CONFIRMAR" : awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[effectiveStatus] || effectiveStatus;
   const heading=matchHeading({tournamentName:match.tournament?.name,stage:match.stage,liveEventName:citoEvent?.matchId===match.id?citoEvent.name:null});
 
   return (
@@ -409,8 +411,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               {match.format && <div className="mt-1"><Badge variant="muted">{match.format}</Badge></div>}
             </div>
           </div>
-          <Badge variant={match.status === "live" ? "danger" : awaitingLive ? "warning" : match.status === "finished" ? "success" : "muted"}>
-            {match.status === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
+          <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
+            {effectiveStatus === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
           </Badge>
         </div>
