@@ -77,6 +77,28 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
           </div>)}
         </div>
       </>}
+      {insight.calendarContext?.hasScheduleEvidence&&
+        <div className="rounded-md border border-primary/20 bg-primary/5 p-3">
+          <p className="mb-2 text-xs font-semibold">Agenda real e confrontos repetidos</p>
+          <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+            <div>
+              <p className="truncate font-medium text-foreground">{team1Name}</p>
+              <p>24h anteriores: {insight.calendarContext.team1.last24h} jogos</p>
+              <p>7 dias: {insight.calendarContext.team1.last7d} jogos</p>
+              <p>Última partida registrada: {insight.calendarContext.team1.hoursSincePrevious??"—"}h atrás</p>
+            </div>
+            <div>
+              <p className="truncate font-medium text-foreground">{team2Name}</p>
+              <p>24h anteriores: {insight.calendarContext.team2.last24h} jogos</p>
+              <p>7 dias: {insight.calendarContext.team2.last7d} jogos</p>
+              <p>Última partida registrada: {insight.calendarContext.team2.hoursSincePrevious??"—"}h atrás</p>
+            </div>
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Encontros na última semana: {insight.calendarContext.meetings7d}.
+            Isso descreve o calendário, mas não prova cansaço ou vantagem tática.
+          </p>
+        </div>}
       {insight.newsContext&&<div className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Notícias e contexto do cenário CS2</h4>
         <p className="mt-1 text-[10px] text-muted-foreground">
