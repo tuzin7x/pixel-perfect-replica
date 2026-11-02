@@ -42,6 +42,10 @@ export interface PredictionJobResult {
   predictionsResolved:number;
   backtestSaved:boolean;
   skippedReason:string|null;
+  botPicksAdded:number;
+  botPicksSettled:number;
+  botLedgerReady:boolean;
+  botLedgerIssue:string|null;
 }
 
 export async function updatePredictionHistory():Promise<PredictionJobResult> {
@@ -52,6 +56,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   const out:PredictionJobResult={
     historicFixtures:report.finishedCount,evaluated:report.evaluation.count,
     predictionsInserted:0,predictionsResolved:0,backtestSaved:false,skippedReason:null,
+    botPicksAdded:0,botPicksSettled:0,botLedgerReady:false,botLedgerIssue:null,
   };
   if(report.finishedCount<50) {
     out.skippedReason="Amostra insuficiente: são necessários pelo menos 50 resultados válidos.";
@@ -231,6 +236,20 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       });
       if(saveError)throw new Error("Falha ao gravar validação do modelo treinado.");
     }
+  }
+  // Keep the three bot histories distinct from the underlying immutable
+  // probability forecasts. A missing migration must not break PandaScore or
+  // base predictions, but is reported explicitly to administrators.
+  try {
+    const {refreshBotWinrate}=await import("@/lib/bot-winrate.server");
+    const status=await refreshBotWinrate(db);
+    out.botPicksAdded=status.added;
+    out.botPicksSettled=status.settled;
+    out.botLedgerReady=status.enabled;
+    out.botLedgerIssue=status.reason;
+  } catch(error){
+    out.botLedgerIssue=error instanceof Error?error.message.slice(0,170):
+      "Falha na atualização do desempenho dos bots.";
   }
   return out;
 }
