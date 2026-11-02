@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Activity, CalendarClock, Radio, Sigma } from "lucide-react";
@@ -8,7 +8,7 @@ import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/painel")({
@@ -176,7 +176,7 @@ function Dashboard() {
   );
 }
 
-function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number | string }) {
+function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number | string }) {
   return (
     <Card className="flex items-center gap-4 p-4">
       <div className="flex size-10 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-5">{icon}</div>
@@ -188,7 +188,7 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty }: { title: string; eyebrow: string; items: ReturnType<typeof Array<any>>; tz: string; empty: string }) {
+function MatchSection({ title, eyebrow, items, tz, empty }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string }) {
   return (
     <section>
       <SectionTitle eyebrow={eyebrow} title={title} right={<span className="tabular text-xs text-muted-foreground">{items.length}</span>} />
