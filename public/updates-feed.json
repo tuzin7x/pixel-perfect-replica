@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.74",
-  "generatedAt": "2026-11-02T18:53:26.464Z",
+  "version": "v0.16.75",
+  "generatedAt": "2026-11-02T18:53:41.561Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-1bbd853a0077",
+      "publishedAt": "2026-11-02T18:53:31Z",
+      "kind": "feature",
+      "title": "add source-aware factual pick review ledger without rewriting forecasts",
+      "summary": "feat(postgame): add source-aware factual pick review ledger without rewriting forecasts",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.75"
+    },
     {
       "id": "commit-25d164c8eeb2",
       "publishedAt": "2026-11-02T18:53:16Z",
