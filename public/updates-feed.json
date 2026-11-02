@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.57",
-  "generatedAt": "2026-11-02T18:30:52.363Z",
+  "version": "v0.16.58",
+  "generatedAt": "2026-11-02T18:31:06.873Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-a07c1c306206",
+      "publishedAt": "2026-11-02T18:30:53Z",
+      "kind": "feature",
+      "title": "count published analyses separately from immutable predictions",
+      "summary": "feat(dashboard): count published analyses separately from immutable predictions",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.58"
+    },
     {
       "id": "commit-7acfaa372b38",
       "publishedAt": "2026-11-02T18:30:09Z",
