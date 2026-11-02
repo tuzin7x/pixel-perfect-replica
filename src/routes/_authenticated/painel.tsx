@@ -17,6 +17,8 @@ import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
+import { getPolymarketMarketCatalog } from "@/lib/polymarket.functions";
+import { PolymarketExtraCatalog } from "@/components/polymarket-extra-catalog";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
@@ -57,6 +59,13 @@ function Dashboard() {
   const [marketOnly, setMarketOnly] = useState(true);
   const {query:marketQuery}=usePolymarketLiveQuotes();
   const oddsByMatch=useMemo(()=>marketQuery.data?.quotes??{},[marketQuery.data?.quotes]);
+  const fetchCatalog=useServerFn(getPolymarketMarketCatalog);
+  const catalogQuery=useQuery({
+    queryKey:["cs2_polymarket_catalog_v1"],
+    queryFn:()=>fetchCatalog(),
+    staleTime:90_000,refetchInterval:2*60_000,
+    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
+  });
 
   // The provider can assign different database IDs to the same tournament
   // name. Group by normalized display name, not the internal record ID.
@@ -179,7 +188,7 @@ function Dashboard() {
         <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
         <Stat icon={<Sigma />} label="Análises pré-jogo" value={Object.keys(dossierQuery.data?.insights??{}).length} />
-        <Stat icon={<Activity />} label="Fontes conectadas" value={`${connected.length}/${sources.length}`} />
+        <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
       </div>
 
       <Card className="mb-8 grid gap-3 p-4 md:grid-cols-4">
@@ -223,7 +232,8 @@ function Dashboard() {
         <p className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
           {marketQuery.isPending?"Verificando mercados…":
             marketQuery.isError?"Falha ao consultar a Polymarket; nenhum mercado é presumido ativo.":
-            marketOnly?filtered.length+" confrontos com mercado verificado":
+            marketOnly?filtered.length+" mercados com odds verificadas no painel"+(
+              catalogQuery.data?" · "+catalogQuery.data.total+" eventos no catálogo CS2":""):
             "Jogos sem mercado ficam disponíveis só para consulta."}
         </p>
       </div>
@@ -233,6 +243,14 @@ function Dashboard() {
           {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
             tz={tz} insights={insightByMatchId} odds={oddsByMatch} empty="Nenhuma partida favorita." />}
           <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
+          {marketOnly&&catalogQuery.data&&
+            <PolymarketExtraCatalog
+              games={catalogQuery.data.games} quotes={oddsByMatch}
+              tz={tz} team={team} date={date} format={format} tournament={tournament}/>}
+          {marketOnly&&catalogQuery.isError&&
+            <Card className="p-3 text-xs text-warning">
+              Catálogo Polymarket indisponível agora; os jogos locais continuam acessíveis.
+            </Card>}
           <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida registrada para hoje." />
           {postponed.length>0 && <MatchSection title="Partidas adiadas" eyebrow="Agenda alterada"
             items={postponed} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida adiada." />}
