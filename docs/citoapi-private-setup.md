@@ -12,7 +12,11 @@ O código da API está implementado, mas **não há chave instalada pelo GitHub*
 
 ## Proteção de cota e licença
 
-- **Sem auto polling** ou importação em massa neste estágio. Cada clique pode gastar uma chamada; existe cache por processo de 120 segundos, mas servidores diferentes podem ter caches diferentes.
+- **Atualização automática privada ligada somente na página de partida**, quando o administrador abre um jogo ao vivo ou próximo do horário de início. A aplicação busca automaticamente a partida correspondente na CitoAPI, desde que haja correspondência única dos nomes dos dois times. Se houver ambiguidades, solicita seleção manual, evitando misturar jogos.
+- Ao abrir a partida, carrega sequencialmente os 5 conjuntos disponíveis (mapas/rounds, scoreboard, jogadores, veto e estado). Depois, **uma consulta a cada 5 minutos**, alternando overview e scoreboard, enquanto a aba está aberta. A lista de partidas é reconsultada a cada 15 minutos. A API oferece 60 segundos de delay, mas o intervalo de exibição também depende das consultas.
+- O backend consulta `GET /api/v1/health` (gratuito), e **suspende as chamadas automáticas quando restarem 100 ou menos**. O total restante vale para o plano/account inteiro, inclusive usos externos; não existe franquia reservada por site. Consultas manuais continuam disponíveis.
+- A camada existente mantém cache por processo de 120 segundos; servidores diferentes podem ter caches diferentes. Em múltiplas abas e instâncias do servidor, o provedor continua sendo a fonte final do limite, portanto não é garantido consumo exato de apenas uma consulta por intervalo.
+- Para receber dados a cada 60 segundos continuamente durante muitas horas, são necessárias mais requisições do que o Free comporta. Não ative SSE, que consome requisições continuamente.
 - Os dados da Cito não são gravados nas tabelas públicas nem exibidos nas páginas públicas.
 - Você mencionou licença sem uso comercial. Antes de disponibilizar os dados aos visitantes, confirme o que sua licença permite quanto a publicação, uso pessoal, armazenamento e redistribuição.
 - Os dados Free/Starter podem chegar cerca de 60 segundos atrasados. A API também devolve \`X-Cito-Data-Delay-Seconds\`, apresentado quando disponível.
