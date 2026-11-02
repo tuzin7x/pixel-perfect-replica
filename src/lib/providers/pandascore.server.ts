@@ -5,12 +5,12 @@ import type { NormalizedMatch, NormalizedTeam } from "./types";
 const SOURCE = "pandascore";
 
 /** Keep all PandaScore access on the server. Never expose tokens in URL or logs. */
-async function fetchMatches(status: "upcoming" | "running" | "past", token: string, timestamp: string) {
+async function fetchMatches(status: "upcoming" | "running" | "past", token: string, timestamp: string, historical = false) {
   const output: NormalizedMatch[] = [];
-  for (let page = 1; page <= (status === "past" ? 1 : 2); page++) {
+  for (let page = 1; page <= (historical ? 6 : status === "past" ? 1 : 2); page++) {
     const url = new URL("https://api.pandascore.co/csgo/matches/" + status);
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", status === "past" ? "50" : "100");
+    url.searchParams.set("per_page", status === "past" && !historical ? "50" : "100");
     if (status === "past") url.searchParams.set("sort", "-begin_at");
     let response: Response;
     try {
@@ -86,7 +86,7 @@ async function persistTournament(db: any, match: NormalizedMatch) {
 }
 
 /** Updates real fixtures in PostgreSQL, idempotent by provider IDs. */
-export async function syncPandascoreSchedule(mode: "full" | "live" = "full") {
+export async function syncPandascoreSchedule(mode: "full" | "live" | "history" = "full") {
   const token = process.env.PANDASCORE_API_KEY;
   if (!token) throw new Error("Configure PANDASCORE_API_KEY em Settings > Secrets.");
   if (process.env.PANDASCORE_BETTING_LICENSE_APPROVED !== "true") {
@@ -97,9 +97,9 @@ export async function syncPandascoreSchedule(mode: "full" | "live" = "full") {
   const fetchedAt = new Date().toISOString();
   const [upcoming, running, past] = await Promise.all([
     mode === "full" ? fetchMatches("upcoming", token, fetchedAt) : Promise.resolve([]),
-    fetchMatches("running", token, fetchedAt),
-    // Recent results let matches move from live to finished automatically.
-    fetchMatches("past", token, fetchedAt),
+    mode !== "history" ? fetchMatches("running", token, fetchedAt) : Promise.resolve([]),
+    // Import up to 600 recent historical fixtures on demand; ordinary refreshes stay cheap.
+    fetchMatches("past", token, fetchedAt, mode === "history"),
   ]);
   const deduped = new Map<string, NormalizedMatch>();
   for (const match of [...upcoming, ...past, ...running]) deduped.set(match.externalId, match);
