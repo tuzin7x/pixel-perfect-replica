@@ -1,7 +1,5 @@
 import {useMemo,useState} from "react";
 import {createFileRoute,Link} from "@tanstack/react-router";
-import {useQuery} from "@tanstack/react-query";
-import {useServerFn} from "@tanstack/react-start";
 import {Activity,ArrowRight,BarChart2,Clock3,ExternalLink,Radio,RefreshCw,
   Search,ShieldAlert} from "lucide-react";
 import {AppShell} from "@/components/app-shell";
@@ -10,7 +8,7 @@ import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {PolymarketQuoteCard} from "@/components/polymarket-odds";
-import {getPolymarketCs2Odds} from "@/lib/polymarket.functions";
+import {usePolymarketLiveQuotes} from "@/lib/polymarket/use-live-odds";
 
 export const Route=createFileRoute("/_authenticated/odds-cs2")({
   head:()=>({
@@ -23,13 +21,7 @@ type Filter="all"|"available"|"live";
 function OddsPage(){
   const [term,setTerm]=useState("");
   const [filter,setFilter]=useState<Filter>("all");
-  const load=useServerFn(getPolymarketCs2Odds);
-  const query=useQuery({
-    queryKey:["polymarket_cs2_all"],
-    queryFn:()=>load({data:{matchIds:[]}}),
-    staleTime:30_000,refetchInterval:60_000,
-    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:0,
-  });
+  const {query,stream,isStreaming}=usePolymarketLiveQuotes();
   const rows=useMemo(()=>Object.values(query.data?.quotes??{})
     .filter(q=>!term||q.marketTitle.toLocaleLowerCase().includes(term.toLocaleLowerCase()))
     .filter(q=>filter!=="available"||q.tradeable)
@@ -46,6 +38,9 @@ function OddsPage(){
         <Badge variant="signal"><Activity className="mr-1 size-3"/> POLYMARKET</Badge>
         <Badge variant="info">API pública · Sem chave</Badge>
         <Badge variant="outline">Somente leitura</Badge>
+        <Badge variant={isStreaming?"success":"warning"}>
+          {isStreaming?"WEBSOCKET AO VIVO":stream==="connecting"?"CONECTANDO":"RECONEXÃO / RESERVA"}
+        </Badge>
       </div>
       <h1 className="font-display text-3xl font-black tracking-tight sm:text-4xl">
         Odds <span className="text-primary">CS2</span>
@@ -58,7 +53,9 @@ function OddsPage(){
       <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
           <Clock3 className="size-3.5"/>
-          Verificações a cada 60 segundos enquanto esta página estiver aberta
+          {isStreaming?"Preços em WebSocket, a cada mudança do mercado":
+            stream==="connecting"?"Conectando ao stream ao vivo…":
+            "REST de reserva; reconexão automática em andamento"}
         </span>
         <Button size="sm" variant="outline" className="ml-auto gap-1"
           disabled={query.isFetching} onClick={()=>void query.refetch()}>
@@ -138,7 +135,7 @@ function OddsPage(){
             Analisar partida <ArrowRight className="size-3"/>
           </Link>
         </div>
-        <PolymarketQuoteCard quote={q} team1={q.team1Label} team2={q.team2Label}/>
+        <PolymarketQuoteCard quote={q} team1={q.team1Label} team2={q.team2Label} stream={stream}/>
       </div>)}
     </div>}
     <Card className="mt-6 border-warning/20 p-4 text-xs leading-5 text-muted-foreground">
