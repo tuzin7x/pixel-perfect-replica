@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.99",
-  "generatedAt": "2026-11-02T19:14:12.159Z",
+  "version": "v0.16.100",
+  "generatedAt": "2026-11-02T19:14:31.654Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-d63466800d82",
+      "publishedAt": "2026-11-02T19:14:15Z",
+      "kind": "fix",
+      "title": "include live CS2 fixtures in three-bot market and historical analysis",
+      "summary": "feat(dashboard): include live CS2 fixtures in three-bot market and historical analysis",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.100"
+    },
     {
       "id": "commit-cee7045a26df",
       "publishedAt": "2026-11-02T19:14:02Z",
