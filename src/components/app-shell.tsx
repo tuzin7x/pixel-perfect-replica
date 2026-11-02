@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { MatchAlerts } from "@/components/match-alerts";
 
 const NAV = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
+      <MatchAlerts />
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar p-4 md:flex">
         <Brand className="mb-8 px-2" />
         <nav className="flex flex-1 flex-col gap-1">
