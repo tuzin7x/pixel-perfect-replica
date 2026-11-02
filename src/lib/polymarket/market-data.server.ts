@@ -2,6 +2,7 @@ import {
   matchGammaEvent,buildQuoteResult,
   type CLOBBook,type GammaEvent,type LocalFixture,type QuoteResult,
 } from "./market-data";
+import {cs2CatalogFromEvents,type PolymarketCatalogGame} from "./market-catalog";
 
 const GAMMA="https://gamma-api.polymarket.com";
 const CLOB="https://clob.polymarket.com";
@@ -76,6 +77,19 @@ async function loadBook(token:string):Promise<CLOBBook|null>{
   bookInflight.set(token,promise);
   return promise;
 }
+export type PolymarketCatalogResponse={
+  games:PolymarketCatalogGame[];
+  total:number;checkedAt:string;horizonDays:number;
+  label:"Catálogo Gamma, não odds CLOB verificadas";
+};
+export async function getPolymarketCs2Catalog():Promise<PolymarketCatalogResponse>{
+  const now=Date.now();
+  const events=await loadMarkets();
+  const games=cs2CatalogFromEvents(events,now,14);
+  return {games,total:games.length,checkedAt:new Date(now).toISOString(),
+    horizonDays:14,label:"Catálogo Gamma, não odds CLOB verificadas"};
+}
+
 export type PolymarketFetchStats={
   quotes:Record<string,QuoteResult>;
   coverage:{requested:number;matched:number;withBooks:number};
