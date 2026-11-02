@@ -124,11 +124,16 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       .select("id,status,team1_id,team2_id,team1_score,team2_score,scheduled_at")
       .in("id",ids).eq("status","finished");
     if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
-    const results=new Map((finished??[]).map((m:{id:string})=>[m.id,m]));
+    type FinalResult = {
+      id:string; status:string; team1_id:string|null; team2_id:string|null;
+      team1_score:number|null; team2_score:number|null; scheduled_at:string|null;
+    };
+    const results=new Map<string,FinalResult>(
+      ((finished??[]) as FinalResult[]).map(m=>[m.id,m]));
     for(const row of open){
       const m=results.get(row.match_id);
       if(!m?.team1_id||!m?.team2_id||!m.scheduled_at||
-        !m.team1_score && m.team1_score!==0 || !m.team2_score && m.team2_score!==0 ||
+        m.team1_score===null||m.team2_score===null ||
         m.team1_score===m.team2_score)continue;
       // Reject post-start predictions even if they were marked "pre-match".
       if(Date.parse(row.created_at)>=Date.parse(m.scheduled_at))continue;
@@ -161,7 +166,11 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         test_from:report.evaluation.from,test_until:report.evaluation.to,
         sample_size:report.evaluation.count,brier:report.evaluation.brier,
         log_loss:report.evaluation.logLoss,accuracy:report.evaluation.accuracy,
-        calibration:report.evaluation.calibration,
+        calibration:report.evaluation.calibration.map(bin=>({
+          from:bin.from,to:bin.to,count:bin.count,
+          meanPredicted:Number.isFinite(bin.meanPredicted)?bin.meanPredicted:null,
+          observedRate:Number.isFinite(bin.observedRate)?bin.observedRate:null,
+        })),
         segment:{method:"walk_forward_24h_embargo",source:"finished_matches",oddsUsed:false},
       });
       if(writeError)throw new Error("Falha ao gravar backtest.");
