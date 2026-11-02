@@ -143,12 +143,12 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
   const newTeamRows = new Map<string, {
     slug: string; name: string; short_name: string | null;
     logo_url: string | null; country: string | null;
-    source_id: string; source_url: string; fetched_at: string;
+    source_id: string; source_url: string | null; fetched_at: string;
   }>();
   const existingTeamRows = new Map<string, {
     id: string; slug: string; name: string; short_name: string | null;
     logo_url: string | null; country: string | null;
-    source_id: string; source_url: string; fetched_at: string;
+    source_id: string; source_url: string | null; fetched_at: string;
   }>();
   const desiredSlug = new Map<string, string>();
   for (const team of allTeams.values()) {
