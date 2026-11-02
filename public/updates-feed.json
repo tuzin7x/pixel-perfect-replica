@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.11",
-  "generatedAt": "2026-11-02T17:44:55.395Z",
+  "version": "v0.16.12",
+  "generatedAt": "2026-11-02T17:45:17.244Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-266a8928ecfc",
+      "publishedAt": "2026-11-02T17:45:05Z",
+      "kind": "feature",
+      "title": "require fresh liquid uniquely matched Polymarket series market",
+      "summary": "test(picks): require fresh liquid uniquely matched Polymarket series market",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.12"
+    },
     {
       "id": "commit-308cd96b276f",
       "publishedAt": "2026-11-02T17:44:46Z",
