@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.49",
-  "generatedAt": "2026-11-02T18:28:10.752Z",
+  "version": "v0.16.50",
+  "generatedAt": "2026-11-02T18:28:27.342Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-df6790d635a3",
+      "publishedAt": "2026-11-02T18:28:12Z",
+      "kind": "feature",
+      "title": "type transparent probabilities, three bot outlooks and linked news context",
+      "summary": "feat(analysis): type transparent probabilities, three bot outlooks and linked news context",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.50"
+    },
     {
       "id": "commit-186ef298efe2",
       "publishedAt": "2026-11-02T18:27:58Z",
