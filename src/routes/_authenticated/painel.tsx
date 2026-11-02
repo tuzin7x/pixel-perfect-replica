@@ -178,7 +178,7 @@ function Dashboard() {
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
-        <Stat icon={<Sigma />} label="Previsões calculadas" value={predictions.length} />
+        <Stat icon={<Sigma />} label="Análises pré-jogo" value={Object.keys(dossierQuery.data?.insights??{}).length} />
         <Stat icon={<Activity />} label="Fontes conectadas" value={`${connected.length}/${sources.length}`} />
       </div>
 
@@ -283,7 +283,7 @@ function Dashboard() {
           <section>
             <SectionTitle eyebrow="Modelo" title="Últimas análises" />
             {predictions.length === 0 ? (
-              <EmptyState title="Nenhuma previsão registrada" description="O modelo quantitativo está ativo, mas precisa de amostra mínima para registrar probabilidades. Os resumos pré-jogo por ranking e forma já aparecem nos confrontos." />
+              <EmptyState title="Nenhuma previsão registrada" description="As avaliações exploratórias dos três bots estão nos cards e detalhes dos jogos com mercado. Somente previsões registradas antes do início aparecem neste histórico." />
             ) : (
               <Card className="divide-y">
                 {predictions.slice(0, 5).map((p) => (
