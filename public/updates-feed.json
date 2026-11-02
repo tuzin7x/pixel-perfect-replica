@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.81",
-  "generatedAt": "2026-11-02T18:55:57.668Z",
+  "version": "v0.16.82",
+  "generatedAt": "2026-11-02T18:56:12.545Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-2ae8938734c0",
+      "publishedAt": "2026-11-02T18:55:59Z",
+      "kind": "feature",
+      "title": "verify confident independent picks from real Elo, no market-favorite anchoring",
+      "summary": "test(bot): verify confident independent picks from real Elo, no market-favorite anchoring",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.82"
+    },
     {
       "id": "commit-5b945bd48dd6",
       "publishedAt": "2026-11-02T18:55:48Z",
