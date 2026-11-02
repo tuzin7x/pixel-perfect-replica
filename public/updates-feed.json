@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.7",
-  "generatedAt": "2026-11-02T17:26:04.351Z",
+  "version": "v0.16.8",
+  "generatedAt": "2026-11-02T17:43:32.126Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-86661632bf68",
+      "publishedAt": "2026-11-02T17:43:21Z",
+      "kind": "feature",
+      "title": "require verified liquid Polymarket CS2 match-winner market",
+      "summary": "feat(picks): require verified liquid Polymarket CS2 match-winner market",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.8"
+    },
     {
       "id": "commit-213abd7125ac",
       "publishedAt": "2026-11-02T17:25:09Z",
