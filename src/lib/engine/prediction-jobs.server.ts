@@ -43,6 +43,8 @@ export interface PredictionJobResult {
   learnedHoldoutBrier:number|null;
   learnedBaselineBrier:number|null;
   learnedHoldoutLogLoss:number|null;
+  learnedHoldoutAccuracy:number|null;
+  learnedBaselineAccuracy:number|null;
   historicFixtures:number;
   evaluated:number;
   predictionsInserted:number;
@@ -71,6 +73,8 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     learnedHoldoutBrier:learned?.testBrier??null,
     learnedBaselineBrier:learned?.eloBrier??null,
     learnedHoldoutLogLoss:learned?.testLogLoss??null,
+    learnedHoldoutAccuracy:learned?.testAccuracy??null,
+    learnedBaselineAccuracy:learned?.eloAccuracy??null,
   };
   if(report.finishedCount<50) {
     out.skippedReason="Amostra insuficiente: são necessários pelo menos 50 resultados válidos.";
@@ -94,6 +98,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         trainingCount:learned.trainingCount,holdoutCount:learned.holdoutCount,
         holdoutBrier:learned.testBrier,holdoutLogLoss:learned.testLogLoss,
         eloBaselineBrier:learned.eloBrier,eloBaselineLogLoss:learned.eloLogLoss,
+        holdoutAccuracy:learned.testAccuracy,eloBaselineAccuracy:learned.eloAccuracy,
         embargoHours:24,
       },
       status:"active",
@@ -277,6 +282,8 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
           method:"chronological_holdout_last_25pct",oddsUsed:false,
           eloBaselineBrier:learned.eloBrier,
           eloBaselineLogLoss:learned.eloLogLoss,
+          holdoutAccuracy:learned.testAccuracy,
+          eloBaselineAccuracy:learned.eloAccuracy,
           trainingCount:learned.trainingCount,
         },
       });
