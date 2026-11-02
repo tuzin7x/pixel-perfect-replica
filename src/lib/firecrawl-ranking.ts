@@ -46,6 +46,19 @@ export function kindFromRankingUrl(value: unknown): RankingKind | null {
   return null;
 }
 
+/** The extractor may report the dated HLTV URL after the monitored URL redirects. */
+export function sourceBelongsToRanking(value:unknown,kind:RankingKind):boolean {
+  if (typeof value!=="string") return false;
+  try {
+    const url=new URL(value);
+    if (url.protocol!=="https:" || url.hostname!=="www.hltv.org" ||
+        url.username || url.password || url.port) return false;
+    const root=kind==="hltv_world"?"/ranking/teams":"/valve-ranking/teams";
+    const path=url.pathname.replace(/\/+$/,"");
+    return path===root || new RegExp("^"+root+"/\\d{4}/[a-z]+/\\d{1,2}$").test(path);
+  }catch{return false;}
+}
+
 const categoryName: Record<RankingKind, string> = {
   hltv_world: "HLTV World",
   valve_vrs: "Valve VRS",
@@ -64,7 +77,7 @@ export function parseRankingSnapshot(raw: unknown, source: unknown): RankingSnap
   const data = obj(raw);
   if (!kind || !data) return null;
   if (data.ranking_category !== categoryName[kind]) return null;
-  if (data.source_url !== source) return null;
+  if (!sourceBelongsToRanking(data.source_url,kind)) return null;
   if (!Array.isArray(data.teams) || data.teams.length < 10 || data.teams.length > 500) return null;
   const teams: RankedTeam[] = [];
   const positions = new Set<number>();
@@ -75,8 +88,8 @@ export function parseRankingSnapshot(raw: unknown, source: unknown): RankingSnap
     const name = typeof t.team_name === "string" ? t.team_name.trim() : "";
     const position = t.ranking_position;
     const points = t.ranking_points;
-    if (!name || name.length > 110 || !Number.isInteger(position) ||
-        typeof position !== "number" || position < 1 || position > 1000 ||
+    if (!name || name.length > 110 || typeof position !== "number" ||
+        !Number.isInteger(position) || position < 1 || position > 1000 ||
         (points !== null && points !== undefined &&
           (typeof points !== "number" || !Number.isInteger(points) || points < 0 || points > 1000000))) return null;
     const nameKey = name.toLocaleLowerCase();
