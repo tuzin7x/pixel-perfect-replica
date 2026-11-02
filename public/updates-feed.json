@@ -1,9 +1,31 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.88",
-  "generatedAt": "2026-11-02T18:58:41.250Z",
+  "version": "v0.16.90",
+  "generatedAt": "2026-11-02T18:59:40.991Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-af7550b80f09",
+      "publishedAt": "2026-11-02T18:58:57Z",
+      "kind": "feature",
+      "title": "show ongoing live matches and pregame pending bot picks",
+      "summary": "feat(winrate): show ongoing live matches and pregame pending bot picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.90"
+    },
+    {
+      "id": "commit-3e346b8efd91",
+      "publishedAt": "2026-11-02T18:58:47Z",
+      "kind": "feature",
+      "title": "report live/upcoming match status separately from pending pick settlement",
+      "summary": "feat(winrate): report live/upcoming match status separately from pending pick settlement",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.89"
+    },
     {
       "id": "commit-7651178469f7",
       "publishedAt": "2026-11-02T18:58:21Z",
