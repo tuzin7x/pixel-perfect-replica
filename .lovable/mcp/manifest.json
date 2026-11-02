@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "sdk_version": "3.4.0",
+  "path": "/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://zdivclqijspixcggpobu.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "pixel-perfect-replica",
+      "version": "0.1.0",
+      "title": "Pixel Perfect Replica"
+    },
+    "tools": [
+      {
+        "name": "get_platform_status",
+        "title": "Estado da plataforma",
+        "description": "Mostra quais fontes de dados estão conectadas e o estado de implementação de cada funcionalidade (pronto, aguardando integração, não iniciado). Use antes de interpretar ausência de dados.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_matches",
+        "title": "Listar partidas",
+        "description": "Lista partidas de CS2 registradas a partir de fontes conectadas, com filtro opcional por status e equipe. Retorna lista vazia quando nenhuma fonte está conectada.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "live",
+                "finished",
+                "cancelled",
+                "postponed"
+              ],
+              "description": "Filtra pelo status da partida."
+            },
+            "team": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Parte do nome de uma equipe."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Máximo de partidas (padrão 25)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_match",
+        "title": "Detalhes da partida",
+        "description": "Retorna uma partida pelo ID com as previsões registradas pelo modelo quantitativo (se houver). Nunca inventa probabilidades: sem previsão, informa que não existe.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "match_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "ID da partida, obtido em list_matches."
+            }
+          },
+          "required": [
+            "match_id"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_teams",
+        "title": "Listar equipes",
+        "description": "Lista equipes de CS2 registradas a partir de fontes conectadas, com busca opcional por nome.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Parte do nome da equipe."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Máximo de equipes (padrão 50)."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
