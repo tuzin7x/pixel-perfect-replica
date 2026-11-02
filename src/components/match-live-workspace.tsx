@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, Info,
+  Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, ExternalLink, Info,
   Link2, LoaderCircle, Map as MapIcon, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
 } from "lucide-react";
 import { toast } from "sonner";
