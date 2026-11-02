@@ -116,7 +116,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
               {" "}{game.team2} {(assessment.probability2*100).toFixed(1)}%
             </p>}
           <div className="space-y-2">
-            <p className="text-xs font-bold">Opinião dos três bots</p>
+            <p className="text-xs font-bold">Opinião do CS2 Intelligence AI</p>
             {assessment?.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
               className="space-y-1 rounded-md border p-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -134,7 +134,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
               </p>)}
             </div>)}
             {!assessment&&<p className="text-xs text-muted-foreground">
-              Sem informações suficientes para calcular os filtros.
+              Sem informações suficientes para avaliar o confronto.
             </p>}
           </div>
           <div className="rounded-md border p-3 text-xs">
