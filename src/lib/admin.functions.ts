@@ -160,6 +160,8 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
           learnedHoldoutSize: modelStatus?.learnedHoldoutSize ?? null,
           learnedHoldoutBrier: modelStatus?.learnedHoldoutBrier ?? null,
           learnedBaselineBrier: modelStatus?.learnedBaselineBrier ?? null,
+          learnedHoldoutAccuracy: modelStatus?.learnedHoldoutAccuracy ?? null,
+          learnedBaselineAccuracy: modelStatus?.learnedBaselineAccuracy ?? null,
           modelError,
         },
       }).eq("id", job.id);
