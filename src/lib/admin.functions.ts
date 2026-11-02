@@ -41,7 +41,7 @@ export const runManualSync = createServerFn({ method: "POST" })
     const provider = PROVIDERS[data.sourceId];
     const startedAt = new Date().toISOString();
 
-    let status: "success" | "error" = "error";
+    const status = "error" as "success" | "error";
     let message: string;
     if (data.sourceId === "hltv") {
       message = "Coleta bloqueada: a HLTV.org só pode ser acessada com autorização ou licença.";
