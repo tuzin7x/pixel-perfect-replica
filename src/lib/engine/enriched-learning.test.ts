@@ -38,11 +38,7 @@ describe("real as-of training with 24h embargo",()=>{
     expect(pairedImprovementLower95([],[])).toBeNull();
   });
   it("rejects a model concentrated in only two teams",()=>{
-    const from="2026-01-08T12:00:00Z";
-    const faceit=[
-      {teamId:"a",observedAt:from,matchesPlayed:100,winRate:.65},
-      {teamId:"b",observedAt:from,matchesPlayed:100,winRate:.35},
-    ];
+    const faceit=Array.from({length:20},(_,i)=>["a","b"].map(teamId=>({teamId,observedAt:new Date(Date.UTC(2026,0,8+i*40,12)).toISOString(),matchesPlayed:100,winRate:teamId==="a"?.65:.35}))).flat();
     const result=trainEnrichedModel({fixtures:fixtures(360),faceit,awpy:[],
       now:Date.UTC(2028,0,1)});
     expect(result.holdoutCount).toBeGreaterThanOrEqual(80);
