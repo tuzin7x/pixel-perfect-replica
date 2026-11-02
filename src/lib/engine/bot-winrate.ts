@@ -1,6 +1,6 @@
 /**
- * Three selectors operate on ONE pregame probability. They do not alter a
- * match's odds-independent forecast just to make a mode sound confident.
+ * One active AI selector operates on the independently trained pregame model.
+ * Historical filter modes exist solely for immutable past records.
  *
  * No virtual bankroll stake is permitted without a timestamped, licensed
  * odds quote and a learned model with out-of-sample validation.
