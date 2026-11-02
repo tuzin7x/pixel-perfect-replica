@@ -7,8 +7,8 @@ import type { CS2DataProvider } from "./types";
 export const PROVIDERS: Record<string, CS2DataProvider> = {
   pandascore: {
     id: "pandascore",
-    capabilities: ["upcoming_matches", "results", "teams", "rosters", "tournaments"],
-    implemented: false,
+    capabilities: ["upcoming_matches", "teams", "tournaments", "live"],
+    implemented: true,
   },
   grid: {
     id: "grid",
