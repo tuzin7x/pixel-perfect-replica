@@ -109,9 +109,9 @@ function Dashboard() {
   );
 
   const eligibleIds=useMemo(()=>filtered
-    .filter(m=>m.status==="upcoming"&&m.scheduled_at&&
-      Date.parse(m.scheduled_at)>now&&m.team1_id&&m.team2_id&&
-      verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now))
+    .filter(m=>(m.status==="upcoming"||m.status==="live")&&
+      m.scheduled_at&&m.team1_id&&m.team2_id&&
+      verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now,m.status==="live"?"live":"upcoming"))
     .map(m=>m.id),[filtered,now,oddsByMatch]);
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
@@ -149,9 +149,9 @@ function Dashboard() {
         </p>
       )}
       <p className="mb-2 text-xs text-muted-foreground">
-        Toda partida com mercado Polymarket verificado recebe análise pré-jogo e a leitura dos três bots.
-        Sem evidências, mostramos 50/50; só previsões registradas antes do início entram no histórico
-        de desempenho. Odds não influenciam os percentuais.
+        Modelos de resultados e preços Polymarket são mostrados lado a lado, incluindo jogos ao vivo.
+        Quando eles divergem, o alerta aparece em vez de declarar 50/50 como consenso.
+        Palpites in-play não são registrados retroativamente como pré-jogo.
       </p>
       {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
         Não foi possível atualizar os palpites históricos nesta consulta.
