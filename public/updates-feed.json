@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.126",
-  "generatedAt": "2026-11-02T19:55:07.688Z",
+  "version": "v0.16.127",
+  "generatedAt": "2026-11-02T19:56:58.777Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-1577e9d6a0f2",
+      "publishedAt": "2026-11-02T19:56:48Z",
+      "kind": "fix",
+      "title": "round display percent to one decimal and avoid floating point drift",
+      "summary": "fix(ui): round display percent to one decimal and avoid floating point drift",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.127"
+    },
     {
       "id": "commit-4abec4cf707b",
       "publishedAt": "2026-11-02T19:54:55Z",
