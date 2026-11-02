@@ -3,7 +3,9 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {ENRICHED_MODEL_VERSION} from "./engine/enriched-learning";
 
 export type AiEnrichmentStatus={
-  configured:boolean;faceitLinked:number;faceitSnapshots:number;
+  configured:boolean;apiAuthenticated:boolean;lastProbeTime:string|null;
+  playersImported:number;rosterObservations:number;
+  faceitLinked:number;faceitSnapshots:number;
   demoReports:number;verifiedDemos:number;
   eligible:boolean;trainingRows:number;holdoutRows:number;
   faceitSamples:number;awpySamples:number;
@@ -21,7 +23,9 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const db=supabaseAdmin as any;
     const base:AiEnrichmentStatus={
-      configured:Boolean(process.env.FACEIT_API_KEY),faceitLinked:0,
+      configured:Boolean(process.env.FACEIT_API_KEY),apiAuthenticated:false,
+      lastProbeTime:null,playersImported:0,rosterObservations:0,
+      faceitLinked:0,
       faceitSnapshots:0,demoReports:0,verifiedDemos:0,
       eligible:false,trainingRows:0,holdoutRows:0,faceitSamples:0,
       awpySamples:0,lastEvaluated:null,lastCollector:null,
@@ -30,7 +34,7 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
       challengerBrier:null,eloBrier:null,formBrier:null,
       pairedLower95:null,formLower95:null,distinctTeams:null,
     };
-    const [links,snapshots,demos,verified,audits,runs]=await Promise.all([
+    const [links,snapshots,demos,verified,audits,runs,players,rosters]=await Promise.all([
       db.from("external_ids").select("id",{count:"exact",head:true})
         .eq("source_id","faceit"),
       (db as any).from("faceit_team_snapshots").select("id",{count:"exact",head:true}),
@@ -40,17 +44,26 @@ export const getAiEnrichmentStatus=createServerFn({method:"GET"})
         .select("*")
         .eq("version",ENRICHED_MODEL_VERSION)
         .order("evaluated_at",{ascending:false}).limit(1),
-      db.from("data_sync_logs").select("started_at,status,error_message")
+      db.from("data_sync_logs").select("started_at,status,error_message,details")
         .eq("source_id","faceit").eq("job_type","model_agents")
         .order("started_at",{ascending:false}).limit(1),
+      db.from("players").select("id",{count:"exact",head:true})
+        .eq("source_id","pandascore"),
+      db.from("rosters").select("id",{count:"exact",head:true})
+        .eq("source_id","pandascore"),
     ]);
     // Never display a falsely reassuring zero if any required table or
     // counter is unavailable. Administrators must see the actual failure.
     if(links.error||snapshots.error||demos.error||verified.error||
-      audits.error||runs.error)
+      audits.error||runs.error||players.error||rosters.error)
       throw new Error("Diagnóstico AI indisponível: falha de consulta às fontes, auditorias ou agentes.");
     const row=(audits.data??[])[0] as any;
+    const lastRun=(runs.data??[])[0] as any;
+    const auth=lastRun?.details?.faceitAuth;
+    const apiAuthenticated=auth?.authenticated===true;
     return {...base,
+      apiAuthenticated,lastProbeTime:apiAuthenticated?auth.checkedAt??null:null,
+      playersImported:players.count??0,rosterObservations:rosters.count??0,
       faceitLinked:links.count??0,faceitSnapshots:snapshots.count??0,
       demoReports:demos.count??0,verifiedDemos:verified.count??0,
       eligible:Boolean(row?.eligible),trainingRows:Number(row?.train_count??0),
