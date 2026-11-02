@@ -43,10 +43,31 @@ export async function findFreshCS2Context(team1:string,team2:string):Promise<Ext
     });
     if(!response.ok)throw new Error("search unavailable");
     const payload:unknown=await response.json();
-    const rows=normalizeFirecrawlResults(payload,at)
+    let rows=normalizeFirecrawlResults(payload,at)
       .filter(x=>/\b(cs2|counter.strike|roster|player|lineup|major|esport|coach)\b/i
         .test(x.title+" "+x.description))
       .slice(0,4);
+    // If the combined fixture query has no coverage, inspect indexed team
+    // communications. Do not claim the account is official without verification.
+    if(!rows.length&&daily.used<MAX_SEARCHES_PER_DAY){
+      daily.used++;
+      try{
+        const social=await fetch("https://api.firecrawl.dev/v2/search",{
+          method:"POST",
+          headers:{Authorization:"Bearer "+keyEnv,"Content-Type":"application/json"},
+          body:JSON.stringify({
+            query:'"'+names[0]+'" Counter Strike 2 roster lineup site:x.com',
+            sources:[{type:"web"}],limit:3,tbs:"qdr:m",highlights:false,
+          }),signal:AbortSignal.timeout(9000),
+        });
+        if(social.ok){
+          const body:unknown=await social.json();
+          rows=normalizeFirecrawlResults(body,at)
+            .filter(x=>/\b(cs2|counter.strike|roster|lineup|player|esport)\b/i
+              .test(x.title+" "+x.description)).slice(0,3);
+        }
+      }catch{/* No social-source claim without a verified response. */}
+    }
     cache.set(key,{at:Date.now(),rows});
     if(cache.size>160)cache.delete(cache.keys().next().value!);
     return {sources:rows,checkedAt:at,status:rows.length?"found":"empty",
