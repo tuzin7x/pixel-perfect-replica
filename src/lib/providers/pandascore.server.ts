@@ -104,7 +104,8 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
     fetchMatches("past", token, fetchedAt, mode === "history"),
   ]);
   const deduped = new Map<string, NormalizedMatch>();
-  for (const match of [...upcoming, ...past, ...running]) deduped.set(match.externalId, match);
+  // A recent official finish beats a delayed running/upcoming snapshot.
+  for (const match of [...upcoming, ...running, ...past]) deduped.set(match.externalId, match);
   // Consultas e gravações em lotes: evita centenas de operações individuais.
   const fixtures = [...deduped.values()];
   if (fixtures.length === 0) return { fetched: 0, imported: 0 };
@@ -247,6 +248,25 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" =
     source_id: SOURCE, source_url: m.sourceUrl, fetched_at: fetchedAt,
     is_lan: m.isLan, live_updated_at: m.status === "live" ? fetchedAt : null,
   }));
+  // A late provider snapshot must never revive a match already confirmed finished.
+  const existingIds=matchRows.filter(m=>matchIdByExternal.size>0).map(m=>m.id);
+  for (const chunk of batches(existingIds)) {
+    const {data,error}=await supabaseAdmin.from("matches")
+      .select("id,status,team1_score,team2_score").in("id",chunk);
+    if(error)throw new Error("Falha ao conferir resultados anteriores.");
+    const stored=new Map((data??[]).map(m=>[m.id,m]));
+    for(const row of matchRows){
+      const prev=stored.get(row.id);
+      if(!prev)continue;
+      if(["finished","cancelled"].includes(prev.status) &&
+          ["live","upcoming"].includes(row.status)) {
+        row.status=prev.status as typeof row.status;
+        row.team1_score=prev.team1_score;
+        row.team2_score=prev.team2_score;
+        row.live_updated_at=null;
+      }
+    }
+  }
   // Match UUIDs are retained from external_ids on later imports.
   for (const chunk of batches(matchRows)) {
     const { error } = await supabaseAdmin.from("matches").upsert(chunk, { onConflict: "id" });
