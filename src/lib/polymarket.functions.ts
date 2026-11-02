@@ -1,6 +1,6 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
-import {getPolymarketQuotesForFixtures} from "./polymarket/market-data.server";
+import {getPolymarketQuotesForFixtures,getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import type {LocalFixture} from "./polymarket/market-data";
 
 /**
@@ -36,3 +36,12 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
     }));
     return getPolymarketQuotesForFixtures(fixtures);
   });
+
+/**
+ * Official discovery-only schedule. Gamma shows many CS2 markets absent
+ * from PandaScore. Do NOT imply that a listed event has executable odds
+ * or that the three bots made a statistically validated pick.
+ */
+export const getPolymarketMarketCatalog=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async()=>getPolymarketCs2Catalog());
