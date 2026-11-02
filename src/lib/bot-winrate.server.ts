@@ -7,7 +7,7 @@ import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 
 type Db=any;
 export type BotRefreshStatus={
-  enabled:boolean;added:number;settled:number;reason:string|null;
+  enabled:boolean;added:number;settled:number;reviewed:number;reason:string|null;
 };
 const unavailable=(error:unknown)=> {
   const e=error as {code?:string;message?:string}|null;
@@ -66,7 +66,7 @@ async function findMaturedPicks(db:Db):Promise<number> {
 async function addFuturePicks(db:Db):Promise<number>{
   const now=Date.now();
   const {data:forecasts,error:predictionError}=await db.from("predictions")
-    .select("id,match_id,model_version_id,created_at,team1_win_prob,data_quality")
+    .select("id,match_id,model_version_id,created_at,team1_win_prob,data_quality,inputs_snapshot")
     .eq("is_pre_match",true)
     .order("created_at",{ascending:false}).limit(300);
   if(predictionError)throw predictionError;
@@ -159,6 +159,12 @@ async function addFuturePicks(db:Db):Promise<number>{
       team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
       holdoutCount:quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
       holdoutBrier:quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
+      calendarEvidence:Array.isArray(f.inputs_snapshot?.calendarContext?.evidence)
+        ?f.inputs_snapshot.calendarContext.evidence.filter((x:unknown)=>typeof x==="string").slice(0,6):[],
+      marketUnderdogTeamId:observed?.team1&&observed?.team2&&
+        Math.abs(observed.team1.decimalOdds-observed.team2.decimalOdds)>=.1
+        ?observed.team1.decimalOdds>observed.team2.decimalOdds?match.team1_id:match.team2_id
+        :null,
       vrs:ranking&&position1!==undefined&&position2!==undefined
         ?{publishedOn:ranking.publishedOn,team1Position:position1,team2Position:position2}
         :null,
@@ -220,12 +226,16 @@ export async function refreshBotWinrate(db:Db):Promise<BotRefreshStatus>{
   const {error}=await db.from("bot_picks").select("id").limit(1);
   if(error){
     if(unavailable(error))return {
-      enabled:false,added:0,settled:0,
+      enabled:false,added:0,settled:0,reviewed:0,
       reason:"Migração 0001_bot_winrate_ledger.sql ainda não aplicada.",
     };
     throw error;
   }
   const settled=await findMaturedPicks(db);
   const added=await addFuturePicks(db);
-  return {enabled:true,added,settled,reason:null};
+  // Post-match reviews are separate, idempotent records; they never mutate
+  // the original probability, evidence or wager snapshot.
+  const {reviewSettledPicks}=await import("./postgame-review.server");
+  const reviewed=await reviewSettledPicks(db);
+  return {enabled:true,added,settled,reviewed,reason:null};
 }
