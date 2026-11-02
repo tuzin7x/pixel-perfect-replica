@@ -1,5 +1,5 @@
 import {
-  selectBotStrategies,settleVirtualPick,virtualStake,
+  selectBotStrategies,settleVirtualPick,virtualStake,quoteTimestampValid,
   type StrategyInput,
 } from "./engine/bot-winrate";
 import {rankingKey} from "./engine/pregame";
@@ -178,13 +178,13 @@ async function addFuturePicks(db:Db):Promise<number>{
       // retroactively import manual user quotes, or invent paper profits.
       const side=rightsApproved&&observed&&observed.tradeable?
         decision.teamId===match.team1_id?observed.team1:observed.team2:null;
-      const quote=side&&observed?{
+      const recordedAt=new Date().toISOString();
+      const quote=side&&observed&&quoteTimestampValid(observed.capturedAt,recordedAt)?{
         decimalOdds:side.decimalOdds,
         source:"Polymarket CLOB ASK (simulação)",
         capturedAt:observed.capturedAt,
         licensed:true, // Only after explicit rights approval env flag above.
       }:null;
-      const recordedAt=new Date().toISOString();
       const allocation=virtualStake({
         modelProbability:decision.modelProbability,
         modelVersion:f.model_version_id,
