@@ -12,7 +12,8 @@ export type AwpyTeamEvidence={
   teamId:string;observedAt:string;sourceMatchAt:string;adr:number;kast:number|null;
 };
 type Feature=[number,number,number,number,number,number];
-type Item={at:number;features:Feature;y:0|1;elo:number;hasFaceit:boolean;hasAwpy:boolean};
+type Item={at:number;features:Feature;formFeatures:Feature;team1Id:string;team2Id:string;
+  y:0|1;elo:number;hasFaceit:boolean;hasAwpy:boolean};
 const sigmoid=(v:number)=>1/(1+Math.exp(-Math.max(-25,Math.min(25,v))));
 const dot=(a:Feature,b:Feature)=>a.reduce((s,w,i)=>s+w*b[i]!,0);
 const brier=(rows:Array<{p:number;y:0|1}>)=>
@@ -64,7 +65,10 @@ export type EnrichedTrainingReport={
   trainCount:number;holdoutCount:number;faceitSamples:number;awpySamples:number;
   modelBrier:number|null;eloBrier:number|null;modelLogLoss:number|null;
   eloLogLoss:number|null;modelAccuracy:number|null;eloAccuracy:number|null;
-  improvementLower95:number|null;coefficients:Feature|null;
+  improvementLower95:number|null;formImprovementLower95:number|null;
+  formBaselineBrier:number|null;formBaselineLogLoss:number|null;
+  formBaselineAccuracy:number|null;diverseTeamCount:number;
+  coefficients:Feature|null;
   trainedThrough:string|null;
   predict:(team1Id:string,team2Id:string,at:number)=>number|null;
 };
@@ -75,9 +79,9 @@ export function trainEnrichedModel(args:{
   const now=args.now??Date.now();
   const faceit=index(args.faceit,v=>asOf(v.observedAt));
   const awpy=index(args.awpy,v=>asOf(v.observedAt));
-  const ratings=new Map<string,{rating:number;games:number}>();
+  const ratings=new Map<string,{rating:number;games:number;recent:Array<0|1>}>();
   const get=(id:string)=>{let row=ratings.get(id);
-    if(!row){row={rating:ELO_INITIAL,games:0};ratings.set(id,row);}return row;};
+    if(!row){row={rating:ELO_INITIAL,games:0,recent:[]};ratings.set(id,row);}return row;};
   const evidence=(team1:string,team2:string,cutoff:number):Feature|null=>{
     const fa=latest(faceit,team1,cutoff,v=>asOf(v.observedAt));
     const fb=latest(faceit,team2,cutoff,v=>asOf(v.observedAt));
@@ -106,6 +110,9 @@ export function trainEnrichedModel(args:{
     const win=m.team1Score!>m.team2Score!?1:0;
     const delta=ELO_K*(win-p);
     a.rating+=delta;b.rating-=delta;a.games++;b.games++;
+    a.recent.push(win as 0|1);b.recent.push((1-win) as 0|1);
+    if(a.recent.length>10)a.recent.shift();
+    if(b.recent.length>10)b.recent.shift();
   };
   const items:Item[]=[];
   for(const game of games){
@@ -116,7 +123,13 @@ export function trainEnrichedModel(args:{
     const cutoff=kickoff-ELO_RESULT_EMBARGO_MS;
     const x=evidence(team1,team2,cutoff);
     if(x&&get(team1).games>=5&&get(team2).games>=5){
+      const form=(id:string)=>{
+        const recent=get(id).recent;
+        return recent.length?recent.reduce((sum,value)=>sum+value,0)/recent.length:.5;
+      };
       items.push({at:kickoff,features:x,
+        formFeatures:[1,x[1],form(team1)-form(team2),0,0,0],
+        team1Id:team1,team2Id:team2,
         y:game.team1Score!>game.team2Score!?1:0,
         elo:sigmoid(x[1]),hasFaceit:Boolean(x[4]),hasAwpy:Boolean(x[5])});
     }
@@ -132,6 +145,11 @@ export function trainEnrichedModel(args:{
   let modelLogLoss:number|null=null,eloLogLoss:number|null=null;
   let modelAccuracy:number|null=null,eloAccuracy:number|null=null;
   let improvementLower95:number|null=null;
+  let formImprovementLower95:number|null=null;
+  let formBaselineBrier:number|null=null;
+  let formBaselineLogLoss:number|null=null;
+  let formBaselineAccuracy:number|null=null;
+  const diverseTeamCount=new Set(items.flatMap(i=>[i.team1Id,i.team2Id])).size;
   let eligible=false;
   let reason="FACEIT/Awpy: amostra pré-jogo insuficiente para validar um modelo novo.";
   if(train.length>=150&&test.length>=80){
