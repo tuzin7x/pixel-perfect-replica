@@ -16,6 +16,7 @@ export type TrainingDiagnostics={
   checkedAt:string;validResults:number;walkForwardSamples:number;
   model:{evaluated:boolean;eligible:boolean;trainSize:number;holdoutSize:number;
     brier:number|null;baselineBrier:number|null;logLoss:number|null;
+    accuracy:number|null;baselineAccuracy:number|null;
     trainedThrough:string|null};
   futureChecked:number;marketCoverage:{requested:number;matched:number;withBooks:number};
   marketError:string|null;predictionsRegistered:number;botPicksRegistered:number;
@@ -103,6 +104,8 @@ export const getTrainingDiagnostics=createServerFn({method:"GET"})
         brier:trained?.testBrier??null,
         baselineBrier:trained?.eloBrier??null,
         logLoss:trained?.testLogLoss??null,
+        accuracy:trained?.testAccuracy??null,
+        baselineAccuracy:trained?.eloAccuracy??null,
         trainedThrough:trained?.trainedThrough??null,
       },
       futureChecked:rows.length,marketCoverage,marketError,
