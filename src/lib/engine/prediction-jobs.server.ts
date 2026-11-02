@@ -20,7 +20,9 @@ async function loadFixtures(db:Db):Promise<EloFixture[]> {
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
       .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status")
-      .order("scheduled_at",{ascending:true,nullsFirst:false}).range(i,i+999);
+      // After a full-year backfill, avoid selecting only the oldest 5000
+      // archived rows and dropping current fixtures from the model.
+      .order("scheduled_at",{ascending:false,nullsFirst:false}).range(i,i+999);
     if(error)throw new Error("Não foi possível carregar histórico para o modelo.");
     for(const m of data??[]){
       fixtures.push({
