@@ -23,6 +23,8 @@ describe("public three-lens pregame assessment",()=>{
     expect(r.probability2).toBe(.5);
     expect(r.botViews).toHaveLength(3);
     expect(r.botViews.every(v=>v.side===null)).toBe(true);
+    expect(r.summary).toMatch(/Não foi possível estimar a chance de vitória/);
+    expect(r.confidence).toBe("indeterminada");
   });
   it("does not treat a brand or Valve ranking as an independent reason to pick",()=>{
     const x=insight();
@@ -46,6 +48,14 @@ describe("public three-lens pregame assessment",()=>{
     const x=insight(3,3,3,0);
     const r=assessPregame(x,"A","B");
     expect(r.botViews[0]?.side).toBeNull();
+  });
+  it("labels a real near-even model without implying certain 50/50 odds",()=>{
+    const x=insight(10,5,10,5);
+    x.type="model";x.probability1=.51;
+    const r=assessPregame(x,"A","B");
+    expect(r.kind).toBe("recorded_model");
+    expect(r.botViews[1]?.side).toBeNull();
+    expect(r.summary).toContain("não encontrou vantagem significativa");
   });
   it("uses an actual earlier model snapshot when present",()=>{
     const x=insight(12,9,12,3);
