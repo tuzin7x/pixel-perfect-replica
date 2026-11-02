@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.87",
-  "generatedAt": "2026-11-02T18:58:14.656Z",
+  "version": "v0.16.88",
+  "generatedAt": "2026-11-02T18:58:41.250Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-7651178469f7",
+      "publishedAt": "2026-11-02T18:58:21Z",
+      "kind": "feature",
+      "title": "label each statistically supported bot selection as a clear personal pick",
+      "summary": "feat(ui): label each statistically supported bot selection as a clear personal pick",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.88"
+    },
     {
       "id": "commit-2525a1042e0b",
       "publishedAt": "2026-11-02T18:58:02Z",
