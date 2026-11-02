@@ -14,7 +14,9 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           return Response.json({ error: "Não autorizado." }, { status: 401 });
         }
 
-        const mode = new URL(request.url).searchParams.get("mode") === "live" ? "live" : "full";
+        const requested=new URL(request.url).searchParams.get("mode");
+        const mode: "live"|"full"|"history_daily" =
+          requested==="live"?"live":requested==="history_daily"?"history_daily":"full";
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const runningAfter = new Date(Date.now() - 10 * 60_000).toISOString();
         const { data: active, error: queryError } = await supabaseAdmin
@@ -31,7 +33,8 @@ export const Route = createFileRoute("/api/cron/pandascore")({
         const { data: job, error: startError } = await supabaseAdmin.from("data_sync_logs")
           .insert({
             source_id: "pandascore",
-            job_type: mode === "live" ? "scheduled_live" : "scheduled_full",
+            job_type: mode === "live" ? "scheduled_live" :
+              mode === "history_daily" ? "scheduled_history" : "scheduled_full",
             started_at: startedAt,
             status: "running",
           })
@@ -50,7 +53,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
               })()
             : await (async () => {
                 const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
-                return syncPandascoreSchedule("full");
+                return syncPandascoreSchedule(mode === "history_daily" ? "history_daily" : "full");
               })();
           // Non-critical enrichment runs after the main provider sync.
           // Never fail the schedule because premium fields or historical training
@@ -58,7 +61,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           let modelStatus: unknown = null;
           let modelIssue: string | null = null;
           let titleStatus: unknown = null;
-          if (mode === "full") {
+          if (mode === "full" || mode === "history_daily") {
             try {
               const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
               modelStatus=await updatePredictionHistory();
