@@ -34,31 +34,32 @@ function Field({title,value}:{title:string;value:string|number|null}) {
     <p className="mt-1 truncate text-sm font-semibold tabular-nums">{value??"—"}</p>
   </div>;
 }
-function TeamPlayers({title,players}:{title:string;players:CitoPlayer[]}) {
-  return <div className="min-w-0 space-y-2">
-    <h4 className="text-sm font-semibold">{title}</h4>
-    {!players.length?<Empty message="Nenhum jogador retornado para esta equipe."/>:
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[530px] text-xs">
+function TeamPlayers({title,players,compact=false}:{title:string;players:CitoPlayer[];compact?:boolean}) {
+  return <div className="min-w-0 space-y-1.5">
+    <h4 className="text-xs font-semibold">{title}</h4>
+    {!players.length?<Empty message="Sem estatísticas de jogadores nesta partida."/>:
+      <div className="min-w-0 overflow-x-auto rounded-md border">
+        <table className={compact?"w-full text-[11px]":"w-full min-w-[530px] text-xs"}>
           <thead className="border-b bg-muted/20 text-muted-foreground">
-            <tr><th className="p-2 text-left">Jogador</th><th>K</th><th>D</th><th>A</th><th>ADR</th><th>KAST</th><th>Rating</th><th>$</th></tr>
+            <tr><th className="px-2 py-1.5 text-left">Jogador</th><th>K</th><th>D</th><th>A</th>
+              {!compact&&<><th>ADR</th><th>KAST</th></>}<th>Rating</th>{!compact&&<th>$</th>}</tr>
           </thead>
           <tbody>{players.map((p,i)=><tr key={p.id??i} className="border-b last:border-0">
-            <td className="p-2 font-medium">{p.nick} {p.alive===true?<span className="text-emerald-400">●</span>:p.alive===false?<span className="text-red-400">●</span>:null}</td>
-            <td className="p-2 text-center tabular-nums">{display(p.kills)}</td>
-            <td className="p-2 text-center tabular-nums">{display(p.deaths)}</td>
-            <td className="p-2 text-center tabular-nums">{display(p.assists)}</td>
-            <td className="p-2 text-center tabular-nums">{p.adr!==null?p.adr.toFixed(1):"—"}</td>
-            <td className="p-2 text-center tabular-nums">{pct(p.kast)}</td>
-            <td className="p-2 text-center tabular-nums">{p.rating!==null?p.rating.toFixed(2):"—"}</td>
-            <td className="p-2 text-center tabular-nums">{display(p.money)}</td>
+            <td className="max-w-28 truncate px-2 py-1.5 font-medium">{p.nick} {p.alive===true?<span className="text-emerald-400">●</span>:p.alive===false?<span className="text-red-400">●</span>:null}</td>
+            <td className="px-1 py-1.5 text-center tabular-nums">{display(p.kills)}</td>
+            <td className="px-1 py-1.5 text-center tabular-nums">{display(p.deaths)}</td>
+            <td className="px-1 py-1.5 text-center tabular-nums">{display(p.assists)}</td>
+            {!compact&&<><td className="px-1 py-1.5 text-center tabular-nums">{p.adr!==null?p.adr.toFixed(1):"—"}</td>
+              <td className="px-1 py-1.5 text-center tabular-nums">{pct(p.kast)}</td></>}
+            <td className="px-1 py-1.5 text-center tabular-nums">{p.rating!==null?p.rating.toFixed(2):"—"}</td>
+            {!compact&&<td className="px-1 py-1.5 text-center tabular-nums">{display(p.money)}</td>}
           </tr>)}</tbody>
         </table>
       </div>}
   </div>;
 }
 
-export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:(url:string)=>void}) {
+export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficialStream}:{matchId:string;automatic?:boolean;compact?:boolean;onOfficialStream?:((url:string)=>void)|undefined}) {
   const loadFn=useServerFn(fetchCitoDetails);
   const [results,setResults]=useState<DataMap>({});
   const [tab,setTab]=useState<CitoDetailKind>("overview");
@@ -205,7 +206,7 @@ export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficia
             <span>Mapa: {display(t.mapScore)} · Série: {display(t.seriesScore)} · Vivos: {display(t.alive)}</span>
             <span>Dinheiro: {display(t.money)} · Equip.: {display(t.equipment)}</span>
           </div>)}
-          {scoreboard.players.length?<TeamPlayers title="Jogadores · placar deste mapa" players={scoreboard.players}/>:
+          {scoreboard.players.length?<TeamPlayers title="Jogadores · placar deste mapa" players={scoreboard.players} compact={compact}/>:
             <Empty message="A CitoAPI não devolveu estatísticas no scoreboard desta partida."/>}
         </div>:<Empty message="Abra Scoreboard para consultar placar, economia e kills."/>}
       </TabsContent>
@@ -213,7 +214,7 @@ export function CitoLiveDetails({matchId,automatic=false,compact=false,onOfficia
       <TabsContent value="player-stats" className="space-y-3">
         {player||score?<div className="space-y-3">
           <p className="text-xs text-muted-foreground">K/D/A, ADR, KAST, rating e equipamento somente quando a fonte fornece.</p>
-          <TeamPlayers title="Estatísticas dos jogadores" players={people}/>
+          <TeamPlayers title="Estatísticas dos jogadores" players={people} compact={compact}/>
           {people.some(p=>p.headshots!==null)&&<div className="flex flex-wrap gap-2">
             {people.map(p=><span key={p.id??p.nick} className="rounded-md border bg-muted/10 px-2 py-1 text-xs">{p.nick}: {display(p.headshots)} HS · {display(p.entryKills)} entry kills</span>)}
           </div>}
