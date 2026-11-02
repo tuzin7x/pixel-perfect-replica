@@ -169,6 +169,20 @@ export const eloReportQuery = queryOptions({
   },
 });
 
+/** Registered models and training state, never a hard-coded version string. */
+export const modelVersionsQuery = queryOptions({
+  queryKey: ["model_versions"],
+  staleTime: 60_000,
+  queryFn: async () => {
+    const { data, error } = await supabase.from("model_versions")
+      .select("id,name,description,params,status,created_at")
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw error;
+    return data;
+  },
+});
+
 export const predictionsQuery = queryOptions({
   queryKey: ["predictions"],
   queryFn: async () => {
