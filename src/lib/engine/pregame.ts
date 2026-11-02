@@ -1,5 +1,6 @@
 import type {TransparentAssessment} from "./transparent-assessment";
 import type {FirecrawlResult} from "../providers/firecrawl";
+import type {MatchContext} from "./competitive-context";
 
 /**
  * Auditable, deterministic pre-match dossier, without odds or AI-made numbers.
@@ -42,6 +43,7 @@ export type FormSummary = {
 export type RankedSummary = {position:number;points:number};
 export type PregameInsight = {
   assessment?:TransparentAssessment;
+  calendarContext?:MatchContext;
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
   pickTeamId:string|null;
