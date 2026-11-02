@@ -1,0 +1,79 @@
+import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import type { PregameInsight } from "@/lib/engine/pregame";
+
+function FormLine({name,wins,losses,played}:{
+  name:string;wins:number;losses:number;played:number;
+}){
+  return <div className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-muted/15 px-2.5 py-2">
+    <span className="min-w-0 truncate text-[11px] font-semibold" title={name}>{name}</span>
+    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+      {played? <><span className="text-emerald-400">{wins}V</span> · {losses}D</>:"Sem jogos"}
+    </span>
+  </div>;
+}
+
+/** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
+export function PregameInsightPanel({insight,team1Name,team2Name}:{
+  insight:PregameInsight;team1Name:string;team2Name:string;
+}){
+  const hasPick=Boolean(insight.pickTeamName);
+  const isModel=insight.type==="model" && insight.probability1!==null;
+  const anyForm=insight.form1.played>0||insight.form2.played>0;
+  return <Card className="overflow-hidden border-primary/25">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2">
+      <h2 className="flex items-center gap-2 text-xs font-bold">
+        <Sparkles className="size-4 text-primary"/> Análise pré-jogo
+      </h2>
+      <Badge variant={hasPick?"warning":"muted"}>{insight.confidenceLabel}</Badge>
+    </div>
+    <div className="space-y-3 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-bold">
+          {hasPick?<TrendingUp className="size-4 text-primary"/>:
+            insight.type==="balanced"?<Scale className="size-4 text-muted-foreground"/>:
+            <TriangleAlert className="size-4 text-muted-foreground"/>}
+          {insight.title}
+        </h3>
+        {isModel&&<span className="text-sm font-semibold tabular-nums text-primary">
+          {Math.round(100*(insight.pickTeamId ? (insight.pickTeamName===team1Name?
+            insight.probability1!:1-insight.probability1!) : insight.probability1!)*10)/10}%
+        </span>}
+      </div>
+      <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
+      {anyForm&&<div className="grid grid-cols-2 gap-2">
+        <FormLine name={team1Name} {...insight.form1}/>
+        <FormLine name={team2Name} {...insight.form2}/>
+      </div>}
+      {(insight.rank1||insight.rank2||insight.h2h.total>0)&&
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+          {insight.rank1&&insight.rank2&&<span>
+            Valve VRS: #{insight.rank1.position} x #{insight.rank2.position}
+            {insight.rankingDate?" · "+insight.rankingDate:""}
+          </span>}
+          {insight.h2h.total>0&&<span>
+            H2H: {insight.h2h.team1Wins}–{insight.h2h.team2Wins} ({insight.h2h.total} jogos)
+          </span>}
+        </div>}
+      {insight.rankingSource&&<a href={insight.rankingSource} target="_blank"
+        rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+        <LinkIcon className="size-3"/> Conferir classificação oficial Valve
+      </a>}
+      <details className="rounded-md border border-border/60 bg-background/30">
+        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium">
+          Fundamentos da análise
+        </summary>
+        <div className="space-y-1.5 border-t px-2.5 py-2">
+          {insight.evidence.length
+            ?insight.evidence.map((line,i)=><p key={i} className="text-[11px] leading-5 text-muted-foreground">{line}</p>)
+            :<p className="text-[11px] text-muted-foreground">Ainda não existem indicadores suficientes confirmados nas fontes conectadas.</p>}
+        </div>
+      </details>
+      <p className="text-[10px] leading-4 text-muted-foreground">
+        Pré-jogo automático, independente de odds. Palpite exploratório, sem garantia de resultado.
+        Percentuais só são exibidos quando há um modelo com amostra suficiente.
+      </p>
+    </div>
+  </Card>;
+}
