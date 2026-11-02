@@ -79,9 +79,11 @@ export const updateCategoryPlural:Record<UpdateCategory,string>={
 };
 
 export function updateDayKey(utc:string):string {
-  return new Intl.DateTimeFormat("en-CA",{
+  const parts=new Intl.DateTimeFormat("en-US",{
     timeZone:UPDATE_TIMEZONE,day:"2-digit",month:"2-digit",year:"numeric",
-  }).format(new Date(utc));
+  }).formatToParts(new Date(utc));
+  const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+  return part("year")+"-"+part("month")+"-"+part("day");
 }
 export function updateDayHeading(utc:string):string {
   return new Intl.DateTimeFormat("pt-BR",{
