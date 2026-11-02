@@ -5,6 +5,7 @@ import {
 import {rankingKey} from "./engine/pregame";
 import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
+import {verifyForecastIntegrity} from "./engine/forecast-integrity";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -87,8 +88,14 @@ async function addFuturePicks(db:Db):Promise<number>{
   if(matchError)throw matchError;
   const active=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
   if(!active.size)return 0;
-  const valid=approvedForecasts.filter((p:any)=>active.has(p.match_id)&&
-    Date.parse(p.created_at)<Date.parse(active.get(p.match_id)!.scheduled_at));
+  const valid=approvedForecasts.filter((p:any)=>{
+    const match=active.get(p.match_id);
+    return match&&verifyForecastIntegrity({
+      createdAt:p.created_at,scheduledAt:match.scheduled_at,
+      team1Id:match.team1_id,team2Id:match.team2_id,
+      snapshot:p.inputs_snapshot,
+    }).ok;
+  });
   const uniqueForecasts=new Map<string,any>();
   for(const f of valid)if(!uniqueForecasts.has(f.match_id))
     uniqueForecasts.set(f.match_id,f);
