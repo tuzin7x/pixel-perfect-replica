@@ -256,7 +256,8 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
   const mapIds = [...new Set(mapStatRows.map((s) => s.map_id))].slice(0, 7);
   const hasSeriesScore = match.team1_score != null && match.team2_score != null;
   const seriesScore = hasSeriesScore ? String(match.team1_score) + " : " + String(match.team2_score) : "VS";
-  const status = statusLabel[match.status] || match.status;
+  const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
+  const status = awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[match.status] || match.status;
 
   return (
     <div className="space-y-5">
@@ -268,7 +269,7 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             {match.format && <Badge variant="muted">{match.format}</Badge>}
             {match.is_lan != null && <Badge variant="muted">{match.is_lan ? "LAN" : "Online"}</Badge>}
           </div>
-          <Badge variant={match.status === "live" ? "danger" : match.status === "finished" ? "success" : "muted"}>
+          <Badge variant={match.status === "live" ? "danger" : awaitingLive ? "warning" : match.status === "finished" ? "success" : "muted"}>
             {match.status === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
           </Badge>
@@ -332,6 +333,12 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
                     <p className="mt-1 font-semibold">{match.is_lan === null ? "Não informado" : match.is_lan ? "LAN" : "Online"}</p>
                   </div>
                 </div>
+                {awaitingLive && (
+                  <p className="mt-4 flex items-start gap-2 text-xs text-warning">
+                    <Clock3 className="mt-0.5 size-4 shrink-0" />
+                    O horário previsto já passou, mas a PandaScore ainda não confirmou o jogo como em andamento. A verificação automática tenta atualizar o status.
+                  </p>
+                )}
                 {match.status === "live" && (
                   <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
                     <Radio className="mt-0.5 size-4 shrink-0 text-red-400" />
