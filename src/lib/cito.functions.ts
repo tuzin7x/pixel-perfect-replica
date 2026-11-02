@@ -26,11 +26,11 @@ export const fetchCitoLive = createServerFn({ method: "POST" })
 
 export const fetchCitoDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { matchId: string; kind: "state" | "scoreboard" | "player-stats" | "veto" }) => {
+  .inputValidator((input: { matchId: string; kind: "overview" | "state" | "scoreboard" | "player-stats" | "veto" }) => {
     const matchId = typeof input?.matchId === "string" ? input.matchId : "";
     const kind = input?.kind;
     if (!/^cs2-match-\d{1,16}$/.test(matchId) ||
-      !["state","scoreboard","player-stats","veto"].includes(kind)) {
+      !["overview","state","scoreboard","player-stats","veto"].includes(kind)) {
       throw new Error("Selecione uma partida e um tipo de dado válidos.");
     }
     return { matchId, kind };
