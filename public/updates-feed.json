@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.58",
-  "generatedAt": "2026-11-02T18:31:06.873Z",
+  "version": "v0.16.59",
+  "generatedAt": "2026-11-02T18:32:06.826Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-36078e4bf8d4",
+      "publishedAt": "2026-11-02T18:31:43Z",
+      "kind": "feature",
+      "title": "search indexed team social posts when trusted CS2 match news is absent",
+      "summary": "feat(news): search indexed team social posts when trusted CS2 match news is absent",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.59"
+    },
     {
       "id": "commit-a07c1c306206",
       "publishedAt": "2026-11-02T18:30:53Z",
