@@ -55,13 +55,26 @@ export const linkFaceitToCanonical=createServerFn({method:"POST"})
     if(lookupError)throw new Error("Falha ao verificar possíveis vínculos conflitantes.");
     if(linked?.some((r:any)=>r.external_id!==data.faceitId||r.entity_id!==data.entityId))
       throw new Error("A identidade FACEIT ou o registro interno já está vinculado a outra entidade.");
-    if(linked?.some((r:any)=>r.external_id===data.faceitId&&r.entity_id===data.entityId))
-      return {linked:true,already:true,canonicalName:String((entity as any)[localColumn]),
-        faceitName:identity.name};
-    const {error}=await db.from("external_ids").insert({
-      source_id:"faceit",entity_type:data.kind,external_id:data.faceitId,
-      entity_id:data.entityId,
-    });
+    const already=Boolean(linked?.some((r:any)=>
+      r.external_id===data.faceitId&&r.entity_id===data.entityId));
+    // Single DB transaction commits the cross-provider link AND its
+    // immutable review. A failed audit can no longer leave a half-link.
+    const {data:committed,error:commitError}=await (db as any).rpc(
+      "link_verified_faceit_identity",{
+        p_kind:data.kind,
+        p_entity_id:data.entityId,
+        p_faceit_id:data.faceitId,
+        p_canonical_name:String((entity as any)[localColumn]),
+        p_faceit_name:identity.name,
+        p_source_url:identity.sourceUrl,
+        p_verified_by:context.userId,
+      });
+    if(commitError||committed!==true)
+      throw new Error("Vínculo FACEIT não confirmado; nenhuma alteração parcial deve ser aceita.");
+    return {linked:true,already,
+      canonicalName:String((entity as any)[localColumn]),
+      faceitName:identity.name};
+  });
     if(error)throw new Error("Não foi possível gravar o vínculo exclusivo FACEIT.");
     const {error:reviewError}=await (db as any).from("faceit_identity_reviews").insert({
       kind:data.kind,entity_id:data.entityId,faceit_id:data.faceitId,
