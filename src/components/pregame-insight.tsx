@@ -42,6 +42,61 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
         </span>}
       </div>
       <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
+      {insight.assessment&&<>
+        <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+            <span className="min-w-0 truncate font-semibold">{team1Name}</span>
+            <span className="font-mono font-bold tabular-nums text-primary">
+              {(100*insight.assessment.probability1).toFixed(1)}% /
+              {" "}{(100*insight.assessment.probability2).toFixed(1)}%
+            </span>
+            <span className="min-w-0 truncate text-right font-semibold">{team2Name}</span>
+          </div>
+          <div className="flex h-1.5 overflow-hidden rounded-full bg-team-b/40">
+            <div className="h-full bg-team-a transition-all"
+              style={{width:(insight.assessment.probability1*100)+"%"}}/>
+          </div>
+          <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+            {insight.assessment.kind==="recorded_model"
+              ?"Estimativa de modelo registrada antes do jogo."
+              :insight.assessment.kind==="exploratory_form"
+              ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
+              :"50/50 representa ausência de vantagem comprovada, não uma medição estatística."}
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {insight.assessment.botViews.map(bot=><div key={bot.mode}
+            className="rounded-md border bg-muted/10 p-2.5">
+            <p className="text-[11px] font-semibold">{bot.label}</p>
+            <p className="mt-1 text-xs font-medium">
+              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Sem palpite"}
+            </p>
+            <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+              {bot.evidence[0]}
+            </p>
+          </div>)}
+        </div>
+      </>}
+      {insight.newsContext&&<div className="rounded-md border border-border/60 p-3">
+        <h4 className="text-xs font-semibold">Notícias e contexto do cenário CS2</h4>
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          {insight.newsContext.note} Manchetes e posts não confirmam alterações de elenco,
+          lesões, escalações ou condições de jogo por si só.
+        </p>
+        {insight.newsContext.sources.length>0&&
+          <ul className="mt-2 space-y-2">
+            {insight.newsContext.sources.map(source=><li key={source.url}
+              className="text-[11px] leading-4">
+              <a href={source.url} target="_blank" rel="noopener noreferrer"
+                className="font-medium text-primary underline-offset-4 hover:underline">
+                {source.title}
+              </a>
+              <span className="ml-2 text-muted-foreground">
+                {new URL(source.url).hostname}
+              </span>
+            </li>)}
+          </ul>}
+      </div>}
       {anyForm&&<div className="grid grid-cols-2 gap-2">
         <FormLine name={team1Name} {...insight.form1}/>
         <FormLine name={team2Name} {...insight.form2}/>
@@ -102,8 +157,9 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
         </div>
       </details>
       <p className="text-[10px] leading-4 text-muted-foreground">
-        Pré-jogo automático, independente de odds. Palpite exploratório, sem garantia de resultado.
-        Percentuais só são exibidos quando há um modelo com amostra suficiente.
+        Análises independentes de odds. Percentuais sem modelo validado são apenas índices
+        exploratórios de resultados anteriores. Notícias são links para checagem, não
+        modificam a probabilidade sem evidência histórica verificável.
       </p>
     </div>
   </Card>;
