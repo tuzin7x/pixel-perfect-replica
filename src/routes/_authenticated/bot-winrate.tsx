@@ -241,7 +241,7 @@ function BotWinratePage(){
     </div>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <p className="label-caps text-primary">Classificação virtual</p>
+        <p className="label-caps text-primary">Resultado virtual</p>
         <h2 className="text-lg font-bold">Desempenho do bot único</h2>
       </div>
       <div className="flex flex-wrap gap-1.5">
