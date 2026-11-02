@@ -82,7 +82,7 @@ export const runManualSync = createServerFn({ method: "POST" })
     } else if (data.sourceId === "hltv") {
       message = "Coleta bloqueada: a HLTV.org só pode ser acessada com autorização ou licença.";
     } else if (!provider?.implemented) {
-      message = "Integração ainda não implementada para esta fonte (Etapa 2). Nenhum dado foi coletado.";
+      message = "Esta fonte não possui uma rotina automática de importação autorizada. Nenhum dado foi coletado.";
     } else {
       message = "Sem rotina de sincronização registrada.";
     }
