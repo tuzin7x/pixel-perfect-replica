@@ -27,11 +27,13 @@ export const Route=createFileRoute("/api/cron/model-agents")({
       const source=await refreshFaceitEvidence(db);
       const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
       const model=await updatePredictionHistory();
-      const status=source.ready?"success":"partial";
+      // A successful HTTP request is not proof that model, history and
+      // collector all worked. Partial runs must be visible to operators.
+      const status=source.ready&&model.botLedgerReady?"success":"partial";
       const {error:logError}=await db.from("data_sync_logs").update({
         status,finished_at:new Date().toISOString(),
         items_fetched:source.scanned,items_upserted:source.stored,
-        error_message:source.reason??model.enrichedModelReason,
+        error_message:source.reason??model.botLedgerIssue??null,
         details:{
           collector:"FACEIT server data v4",trainer:"chronological_24h_embargo",
           training:"Elo + source snapshots",release:"strict challenger gate",
@@ -44,6 +46,10 @@ export const Route=createFileRoute("/api/cron/model-agents")({
           enrichedAwpySamples:model.enrichedAwpySamples,
           enrichedBrier:model.enrichedBrier,enrichedEloBrier:model.enrichedEloBrier,
           botPicksAdded:model.botPicksAdded,botPicksSettled:model.botPicksSettled,
+          botLedgerReady:model.botLedgerReady,
+          botLedgerIssue:model.botLedgerIssue,
+          predictionsInserted:model.predictionsInserted,
+          predictionsResolved:model.predictionsResolved,
         },
       }).eq("id",job.id);
       if(logError)throw new Error("Falha no registro da auditoria de agentes.");

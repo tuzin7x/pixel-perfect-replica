@@ -59,9 +59,35 @@ O cron usa **OIDC assinado pelo GitHub** e não necessita de \`CS2_CRON_SECRET\`
 - Agentes finitos: GitHub Actions a cada quatro horas em
   `.github/workflows/cs2-ai-agents.yml`. Não há processo de IA rodando 24h
   continuamente nem custo de GPU. Agendamento sujeito ao GitHub.
-- Aplicar `drizzle/migrations/0007_single_ai_enrichment.sql` à base
+- Aplicar `drizzle/migrations/0007_single_ai_bot.sql`, `drizzle/migrations/0007a_verified_training_sources.sql` e `drizzle/migrations/0008_ai_model_audit_history.sql` (nessa ordem) à base
   Supabase **antes** de habilitar a coleta e importar vínculos. Não altera
   previsões anteriores. Chaves e direitos de redistribuição são necessários.
+
+## Confiabilidade: quatro indicadores que dependem de evidências
+
+A Administração consulta o banco em tempo real e NÃO pode declarar confiabilidade
+elevada apenas porque a aplicação compilou. Os quatro critérios são independentes:
+
+- **Software:** sincronizações frequentes bem-sucedidas e agente OIDC executado
+  recentemente (além do CI obrigatório para a publicação).
+- **Previsões:** >=250 palpites históricos efetivamente registrados antes da
+  partida, validação dos placares, calibração com erro <=5 pontos percentuais
+  e melhoria pareada sobre Elo com limite inferior aproximado de 95% positivo.
+- **Fontes:** >=20 vínculos manuais FACEIT, >=200 snapshots, >=50 demos com os
+  cinco jogadores de cada lado atestados, cobertura histórica suficiente e
+  modelo enriquecido aprovado em teste posterior.
+- **Histórico:** >=150 palpites, >=100 liquidações reais, sem inconsistências
+  detectadas ou pendências antigas inexplicadas.
+
+Isso representa critérios internos para uma confiança MAIS ALTA, não uma taxa de
+acerto garantida. Um erro ou amostra insuficiente mantém o indicador pendente.
+A auditoria do painel é limitada às 1.200 previsões/palpites mais recentes; se
+atingir esse limite, o histórico não será considerado inteiramente auditado.
+
+A ligação FACEIT é atômica por função SQL restrita ao backend. Há proteção por
+índices únicos e triggers que rejeitam amostras sem identidade revisada ou
+demos atribuídas a outras equipes. A migração de proveniência é
+`0007a_verified_training_sources.sql`, executada antes da 0008.
 
 ## FACEIT e Awpy (opcionais)
 

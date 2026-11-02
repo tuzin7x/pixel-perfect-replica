@@ -3,6 +3,13 @@ on:
   schedule:
     - cron: "17 */4 * * *" # Scheduled background checks, not continuous GPU training.
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cs2-ai-agents.yml"
+      - "src/routes/api/cron/model-agents.ts"
+      - "src/lib/engine/enriched-learning.ts"
+      - "src/lib/engine/enrichment-jobs.server.ts"
 permissions:
   contents: read
   id-token: write
@@ -26,7 +33,13 @@ jobs:
             --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
           [[ -n "${TOKEN}" ]] || { echo "::error::OIDC token missing"; exit 1; }
-          curl --fail --silent --show-error --connect-timeout 15 --max-time 210 \
+          RESPONSE="$(curl --fail --silent --show-error --connect-timeout 15 --max-time 210 \
             --retry 1 --retry-delay 5 --request POST \
             --header "Authorization: Bearer ${TOKEN}" \
-            "https://screenshot-to-story-504.lovable.app/api/cron/model-agents"
+            "https://screenshot-to-story-504.lovable.app/api/cron/model-agents")"
+          STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
+          case "${STATUS}" in
+            success) echo "Data agents completed successfully." ;;
+            partial) echo "::warning::CS2 AI model agents partially available; inspect the admin diagnostics." ;;
+            *) echo "::error::CS2 AI agent job failed."; exit 1 ;;
+          esac

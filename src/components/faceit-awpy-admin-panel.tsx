@@ -14,8 +14,16 @@ import {validateAwpyDemoReport,type AwpyDemoReport} from "@/lib/awpy-report";
 import {findCanonicalFaceitTargets,linkFaceitToCanonical} from "@/lib/faceit-link.functions";
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
+import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
 
 export function FaceitAwpyAdminPanel(){
+  const readReliability=useServerFn(getAiReliabilityDiagnostics);
+  const reliability=useQuery({
+    queryKey:["cs2_ai_reliability_4_pillars"],
+    queryFn:()=>readReliability(),
+    staleTime:60_000,refetchInterval:4*60_000,
+    refetchIntervalInBackground:false,retry:0,
+  });
   const readStatus=useServerFn(getAiEnrichmentStatus);
   const status=useQuery({queryKey:["ai_enrichment_status_v2"],
     queryFn:()=>readStatus(),staleTime:60_000,refetchInterval:3*60_000,
@@ -76,6 +84,46 @@ export function FaceitAwpyAdminPanel(){
   return <section className="mb-10 space-y-3">
     <SectionTitle eyebrow="Fontes complementares de CS2"
       title="Pesquisa FACEIT e análise de demos Awpy"/>
+    <Card className="space-y-3 p-4">
+      <div className="space-y-1">
+        <strong className="text-sm">Confiabilidade verificada do CS2 Intelligence AI</strong>
+        <p className="text-xs text-muted-foreground">
+          Os indicadores só ficam positivos quando existem evidências observadas,
+          histórico prospectivo suficiente e testes confiáveis. Não são garantias de vitória.
+        </p>
+      </div>
+      {reliability.isError&&<p role="alert" className="text-xs text-warning">
+        Auditoria indisponível. Não foi possível comprovar a confiabilidade neste momento.
+      </p>}
+      {!reliability.data&&!reliability.isError&&
+        <p className="text-xs text-muted-foreground">Verificando os quatro critérios…</p>}
+      {reliability.data&&<div className="grid gap-3 sm:grid-cols-2">
+        {([
+          {name:"Estrutura do software",data:reliability.data.software},
+          {name:"Qualidade das previsões",data:reliability.data.predictions},
+          {name:"Aprendizado FACEIT/Awpy",data:reliability.data.sources},
+          {name:"Confiabilidade do histórico",data:reliability.data.history},
+        ] as const).map(item=><div key={item.name}
+          className="space-y-1 rounded-md border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-xs">{item.name}</strong>
+            <Badge variant={item.data.grade==="high"?"success":
+              item.data.grade==="developing"?"warning":"muted"}>
+              {item.data.grade==="high"?"Alta, demonstrada":
+                item.data.grade==="developing"?"Em validação":"Ainda não comprovada"}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">{item.data.reason}</p>
+        </div>)}
+      </div>}
+      {reliability.data&&<p className="text-xs text-muted-foreground">
+        Previsões verificáveis: {reliability.data.scored} ·
+        Brier: {reliability.data.brier?.toFixed(4)??"indisponível"} ·
+        Elo: {reliability.data.eloBrier?.toFixed(4)??"indisponível"} ·
+        Erro de calibração: {reliability.data.calibrationError===null?
+          "indisponível":(100*reliability.data.calibrationError).toFixed(1)+"%"}.
+      </p>}
+    </Card>
     {status.data&&<Card className="space-y-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-sm">Agentes de dados e treinamento da IA V2</strong>

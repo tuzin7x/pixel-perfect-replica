@@ -179,6 +179,14 @@ export function trainEnrichedModel(args:{
     const teamsTrain=new Set(train.flatMap(i=>[i.team1Id,i.team2Id])).size;
     const teamsTest=new Set(test.flatMap(i=>[i.team1Id,i.team2Id])).size;
     const diverse=teamsTrain>=12&&teamsTest>=8;
+    // A hybrid FACEIT+Awpy label cannot be earned from only FACEIT player
+    // matchmaking records or a handful of demos. Both sources must have
+    // coverage in both the chronological training and future holdout periods.
+    const completeSources=
+      train.filter(x=>x.hasFaceit).length>=60&&
+      train.filter(x=>x.hasAwpy).length>=30&&
+      test.filter(x=>x.hasFaceit).length>=20&&
+      test.filter(x=>x.hasAwpy).length>=15;
     const middle=Math.floor(test.length/2);
     const stable=[0,middle].every((start,j)=>{
       const end=j===0?middle:test.length;
@@ -187,13 +195,15 @@ export function trainEnrichedModel(args:{
         brier(baseline.slice(start,end)),
         brier(formBaseline.slice(start,end)))+.003;
     });
-    eligible=diverse&&stable&&
+    eligible=diverse&&completeSources&&stable&&
       modelBrier<=Math.min(eloBrier,formBaselineBrier)-.002&&
       modelLogLoss<Math.min(eloLogLoss,formBaselineLogLoss)&&
       modelAccuracy>=Math.max(eloAccuracy,formBaselineAccuracy)&&
       improvementLower95!==null&&improvementLower95>0&&
       formImprovementLower95!==null&&formImprovementLower95>0;
     reason=!diverse?"Amostra concentrada em poucas equipes.":
+      !completeSources?
+        "FACEIT e Awpy precisam cobrir ambos os períodos de treino e teste.":
       !stable?"Desempenho instável entre períodos de teste.":
       eligible?"Melhora contra Elo e Elo + forma demonstrada no teste.":
       "Sem ganho confiável contra os modelos de referência.";
