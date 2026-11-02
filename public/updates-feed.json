@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.94",
-  "generatedAt": "2026-11-02T19:11:47.439Z",
+  "version": "v0.16.95",
+  "generatedAt": "2026-11-02T19:12:12.742Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-3a5150cdbc5b",
+      "publishedAt": "2026-11-02T19:12:02Z",
+      "kind": "fix",
+      "title": "evaluate frozen historical baseline using pregame-only analysis function",
+      "summary": "fix(live): evaluate frozen historical baseline using pregame-only analysis function",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.95"
+    },
     {
       "id": "commit-17ecd056ae92",
       "publishedAt": "2026-11-02T19:11:37Z",
