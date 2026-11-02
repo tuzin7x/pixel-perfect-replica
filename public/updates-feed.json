@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.21",
-  "generatedAt": "2026-11-02T17:51:24.635Z",
+  "version": "v0.16.22",
+  "generatedAt": "2026-11-02T17:54:04.854Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-ff362bbf8501",
+      "publishedAt": "2026-11-02T17:53:45Z",
+      "kind": "improvement",
+      "title": "confirmar pagina seguinte do arquivo PandaScore 2026",
+      "summary": "chore(history): confirmar pagina seguinte do arquivo PandaScore 2026",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.22"
+    },
     {
       "id": "commit-55de73925aa1",
       "publishedAt": "2026-11-02T17:51:15Z",
