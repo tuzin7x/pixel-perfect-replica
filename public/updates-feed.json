@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.130",
-  "generatedAt": "2026-11-02T20:06:51.765Z",
+  "version": "v0.16.131",
+  "generatedAt": "2026-11-02T20:07:19.476Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-7282ba972140",
+      "publishedAt": "2026-11-02T20:07:06Z",
+      "kind": "feature",
+      "title": "cron-save pregame Gamma bot opinions and settle only unique verified PandaScore results",
+      "summary": "feat(winrate): cron-save pregame Gamma bot opinions and settle only unique verified PandaScore results",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.131"
+    },
     {
       "id": "commit-7d00881f1c76",
       "publishedAt": "2026-11-02T20:06:30Z",
