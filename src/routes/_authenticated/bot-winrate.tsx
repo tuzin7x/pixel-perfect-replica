@@ -27,6 +27,7 @@ export const Route=createFileRoute("/_authenticated/bot-winrate")({
 
 const BOTS:Record<BotMode,{title:string;subtitle:string;symbol:typeof Target}> = {
   ai:{title:"CS2 Intelligence AI",subtitle:"Um modelo, histórico auditável",symbol:BrainCircuit},
+  ai:{title:"CS2 Intelligence AI",subtitle:"Modelo único validado",symbol:BrainCircuit},
   sniper:{title:"Sniper (legado)",subtitle:"Histórico arquivado",symbol:Crosshair},
   analyst:{title:"Analista Equilibrado",subtitle:"Avaliação ampla",symbol:BrainCircuit},
   underdog:{title:"Caçador de Zebras",subtitle:"Contra a hierarquia do ranking",symbol:Zap},
