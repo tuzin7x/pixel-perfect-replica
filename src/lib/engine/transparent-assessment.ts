@@ -25,7 +25,7 @@ export function assessPregame(insight:PregameInsight, team1:string,team2:string)
   const f1=insight.form1,f2=insight.form2;
   const enough=f1.played>=3&&f2.played>=3;
   const ranked=insight.rank1&&insight.rank2;
-  const model=insight.type==="model"&&insight.probability1!==null
+  const model=insight.probability1!==null
     &&Number.isFinite(insight.probability1);
   // Conservative estimate from actual ten most recent registered series,
   // with 8 pseudogames centered at 50/50 per side. No rank/odds weighting.
