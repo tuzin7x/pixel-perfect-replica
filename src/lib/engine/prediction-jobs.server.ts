@@ -1,6 +1,7 @@
 import { buildEloReport, ELO_VERSION, type EloFixture } from "./elo";
 import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
+import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
  * Odds and generative AI are intentionally absent. The prediction is immutable.
@@ -19,7 +20,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
   const fixtures:EloFixture[]=[];
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
-      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status")
+      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format")
       // After a full-year backfill, avoid selecting only the oldest 5000
       // archived rows and dropping current fixtures from the model.
       .order("scheduled_at",{ascending:false,nullsFirst:false}).range(i,i+999);
@@ -28,7 +29,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
       fixtures.push({
         id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
         team1Score:m.team1_score,team2Score:m.team2_score,
-        scheduledAt:m.scheduled_at,status:m.status,
+        scheduledAt:m.scheduled_at,status:m.status,format:m.format,
       });
     }
     if(!data||data.length<1000)break;
@@ -36,6 +37,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
   return fixtures;
 }
 export interface PredictionJobResult {
+  eloChallenger:ChallengerReport;
   learnedModelEvaluated:boolean;
   learnedModelEligible:boolean;
   learnedTrainSize:number;
@@ -62,7 +64,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   const fixtures=await loadFixtures(db);
   const report=buildEloReport(fixtures);
   const learned=trainLearningModel(fixtures);
+  const challenger=compareChronologicalElo(fixtures);
   const out:PredictionJobResult={
+    eloChallenger:challenger,
     historicFixtures:report.finishedCount,evaluated:report.evaluation.count,
     predictionsInserted:0,predictionsResolved:0,backtestSaved:false,skippedReason:null,
     botPicksAdded:0,botPicksSettled:0,botLedgerReady:false,botLedgerIssue:null,
