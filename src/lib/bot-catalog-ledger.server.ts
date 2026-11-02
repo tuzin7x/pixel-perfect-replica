@@ -1,9 +1,23 @@
 import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import {researchGammaGames} from "./polymarket/catalog-research.server";
 import {ACTIVE_BOT_MODES} from "./engine/bot-winrate";
+import type {TransparentAssessment} from "./engine/transparent-assessment";
 
 type Db=any;
 export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
+
+/** The official AI accuracy must not include form-only editorial leans.
+ * Only pregame assessments backed by a recorded statistical model qualify.
+ */
+export function verifiedCatalogAiSignal(
+  assessment:TransparentAssessment|null|undefined,
+):boolean{
+  if(!assessment||assessment.kind!=="recorded_model")return false;
+  const p=assessment.probability1;
+  if(!Number.isFinite(p)||p<=0||p>=1||Math.max(p,1-p)<.58)return false;
+  return assessment.botViews.some(v=>v.mode==="ai"&&
+    v.basis==="model"&&(v.side==="team1"||v.side==="team2"));
+}
 
 /** Never submit a catalog decision after the market's scheduled kickoff. */
 export function catalogSignalMayBeRecorded(scheduledAt:string,now:number):boolean {
@@ -98,7 +112,8 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
       report.team1Id===report.team2Id||!report.assessment)continue;
     // Record only the AI V2 opinion for future games, preserving legacy entries;
     // keep their evidence quality separate from validated model ROI.
-    const canSelect=report.status==="analyzed"||report.status==="limited";
+    const canSelect=report.status==="analyzed"&&
+      verifiedCatalogAiSignal(report.assessment);
     if(canSelect)eligible++;
     for(const mode of ACTIVE_BOT_MODES){
       if(seen.has(g.marketId+":"+mode))continue;
@@ -115,19 +130,15 @@ export async function refreshCatalogBotSignals(db:Db):Promise<CatalogLedgerSync>
         team1_id:report.team1Id,team2_id:report.team2Id,
         picked_team_id:picked,scheduled_at:g.gameStartTime,
         // A neutral 0.5 internal tiebreak is not a calibrated probability.
-        form_index:report.assessment.kind==="neutral"?null:probability,
+        form_index:picked?probability:null,
         reason:!canSelect
-          ?"Abstenção: "+report.explanation
+          ?"Abstenção: sem previsão registrada do modelo com evidência suficiente. "+report.explanation
           :picked
-            ?"PALPITE EXPLORATÓRIO: "+
-              (opinion.side==="team1"?g.team1:g.team2)+
-              (opinion.basis==="hypothesis"?
-                ". Hipótese recreativa sem dados, não é previsão nem sinal de aposta.":
-                ". Base em evidências disponíveis, sem calibração ou garantia.")
-            :"Filtro "+opinion.label+" não encontrou vantagem verificável para selecionar.",
+            ?"PALPITE DO MODELO CS2 AI: "+(opinion.side==="team1"?g.team1:g.team2)+
+              ". Probabilidade estatística pré-jogo registrada, não é garantia."
+            :"Abstenção: modelo sem sinal forte verificável.",
         evidence:[...opinion.evidence,report.explanation].slice(0,12),
-        source:report.assessment.evidenceCount>0?
-          "pandascore_real_history":"unverified_exploratory_opinion",
+        source:picked?"registered_model_opinion":"no_validated_model_signal",
         outcome:picked?"pending":"abstained",
       });
     }
