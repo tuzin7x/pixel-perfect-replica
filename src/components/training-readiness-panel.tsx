@@ -30,7 +30,7 @@ export function TrainingReadinessPanel(){
       </Button>}/>
     <Card className="space-y-4 p-5">
       <p className="text-sm text-muted-foreground">
-        Treino Elo + regressão logística em resultados reais e teste cronológico.
+        Treino automatizado Elo + regressão logística com resultados reais e teste cronológico.
         Nenhuma odd entra no modelo. Os mercados Polymarket servem somente para
         selecionar jogos publicáveis; sem mercado verificável, sem palpite novo.
       </p>
