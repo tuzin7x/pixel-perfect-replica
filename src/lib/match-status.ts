@@ -3,7 +3,9 @@
  * signal while the data source has confirmed it recently; an expired signal
  * means UNKNOWN, not FINISHED. Only an actual source result closes a match.
  */
-export const LIVE_STATUS_FRESH_MS = 35 * 60 * 1000;
+export const LIVE_STATUS_FRESH_MS = 20 * 60 * 1000;
+const UPCOMING_START_GRACE_MS = 6 * 60 * 60 * 1000;
+const MAX_VISIBLE_LIVE_AGE_MS = 12 * 60 * 60 * 1000;
 
 export type MatchStatusInput = {
   status:string;
@@ -18,4 +20,26 @@ export function displayMatchStatus(
   const last=match.live_updated_at?Date.parse(match.live_updated_at):NaN;
   return Number.isFinite(last) && last<=now+60_000 && now-last<=LIVE_STATUS_FRESH_MS
     ? "live" : "unconfirmed";
+}
+
+
+/**
+ * The dashboard is a live/upcoming board, not a queue of unresolved matches.
+ * Expired "live" and long-overdue upcoming fixtures disappear from ALL main
+ * board sections, including favorites. We do NOT mark them "finished" without
+ * a confirmed result; the cron reconciles the actual outcome separately.
+ */
+export function visibleOnMatchBoard(
+  match:MatchStatusInput & {scheduled_at:string|null},now:number=Date.now(),
+):boolean {
+  const status=displayMatchStatus(match,now);
+  if(status==="finished" || status==="cancelled" || status==="unconfirmed")
+    return false;
+  const scheduled=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
+  if(status==="live") {
+    return !Number.isFinite(scheduled)||now-scheduled<=MAX_VISIBLE_LIVE_AGE_MS;
+  }
+  if(status==="upcoming" && Number.isFinite(scheduled) &&
+      now-scheduled>UPCOMING_START_GRACE_MS) return false;
+  return status==="live" || status==="upcoming" || status==="postponed";
 }
