@@ -20,6 +20,8 @@ import {
   teamStatisticsQuery, type MatchRow,
 } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
+import { useMatchFavorites } from "@/lib/use-favorites";
+import { eloReportQuery } from "@/lib/queries";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
@@ -259,6 +261,10 @@ function StreamPanel({ matchId }: { matchId: string }) {
 }
 
 export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) {
+  const favorites = useMatchFavorites();
+  const elo = useQuery(eloReportQuery);
+  const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
+  const isFavorite = favorites.settings.favoriteMatchIds.includes(match.id);
   const teamIds = useMemo(() => [match.team1_id, match.team2_id].filter((id): id is string => !!id),
     [match.team1_id, match.team2_id]);
   const maps = useQuery(matchMapsQuery(match.id));
@@ -329,6 +335,13 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Dossiê investigativo · fontes verificáveis</p>
+        <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
+          disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
+          {isFavorite ? "★ Nos favoritos" : "☆ Adicionar aos favoritos"}
+        </Button>
+      </div>
       <Card className="overflow-hidden border-primary/15">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3 text-xs">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -531,9 +544,32 @@ export function MatchLiveWorkspace({ match, tz }: { match: Match; tz: string }) 
             </TabsContent>
 
             <TabsContent value="model" className="space-y-4 pt-3">
-              <SectionCard title="Modelo de probabilidades" icon={<Activity className="size-4" />}>
-                <Placeholder title="Nenhuma probabilidade calculada"
-                  detail="O modelo estatístico ainda não foi treinado e validado. Não exibimos odds ou percentuais inventados." />
+              <SectionCard title="Modelo Elo série v1" icon={<Activity className="size-4" />}>
+                {eloPrediction?.sufficientData ? (
+                  <div className="space-y-4">
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      Estimativa exploratória a partir de séries encerradas reais. Não usa odds, mas ainda não considera vetos nem alterações de escalação.
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-lg bg-muted/20 p-4">
+                        <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
+                        <p className="mt-1 text-2xl font-bold tabular-nums text-team-a">{formatPct(eloPrediction.probability1)}</p>
+                        <p className="text-xs text-muted-foreground">Elo {Math.round(eloPrediction.team1.rating)} · {eloPrediction.team1.games} jogos</p>
+                      </div>
+                      <div className="rounded-lg bg-muted/20 p-4">
+                        <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
+                        <p className="mt-1 text-2xl font-bold tabular-nums text-team-b">{formatPct(eloPrediction.probability2)}</p>
+                        <p className="text-xs text-muted-foreground">Elo {Math.round(eloPrediction.team2.rating)} · {eloPrediction.team2.games} jogos</p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Histórico total: {eloPrediction.historicalSamples} séries.
+                      Avaliações cronológicas disponíveis: {elo.data?.evaluation.count ?? 0}.
+                      Não é uma previsão registrada ou um sinal de aposta.
+                    </p>
+                  </div>
+                ) : <Placeholder title="Ainda não há base para estimar a partida"
+                  detail="O Elo exige 50 séries históricas e ao menos cinco resultados para cada equipe. Importe dados anteriores pela Administração." />}
               </SectionCard>
             </TabsContent>
           </Tabs>
