@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "v0.16.63",
-  "generatedAt": "2026-11-02T18:34:27.505Z",
+  "version": "v0.16.66",
+  "generatedAt": "2026-11-02T18:40:50.540Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-a29f434ebbdb",
+      "publishedAt": "2026-11-02T18:40:42Z",
+      "kind": "feature",
+      "title": "score challenger without changing the live champion or picks",
+      "summary": "feat(training): score challenger without changing the live champion or picks",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.66"
+    },
+    {
+      "id": "commit-f331151dca14",
+      "publishedAt": "2026-11-02T18:40:38Z",
+      "kind": "fix",
+      "title": "preserve series format in match history fixture",
+      "summary": "feat(model): preserve series format in match history fixture",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.65"
+    },
+    {
+      "id": "commit-9728a7a7b2c6",
+      "publishedAt": "2026-11-02T18:40:26Z",
+      "kind": "feature",
+      "title": "sealed chronological Elo hyperparameter challenger with paired Brier and format splits",
+      "summary": "feat(model): sealed chronological Elo hyperparameter challenger with paired Brier and format splits",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.16.64"
+    },
     {
       "id": "commit-9da5fef1f3de",
       "publishedAt": "2026-11-02T18:34:17Z",
