@@ -16,6 +16,7 @@ import {
   arenaPickWindow,
 } from "@/lib/arena/ledger-rules";
 import { formatDateTime } from "@/lib/format";
+import { arenaPickErrorMessage } from "@/lib/arena/card-action";
 import { ARENA_STATUS_KEY, useArenaStatus } from "@/lib/use-arena-status";
 
 type MatchLike = {
@@ -46,6 +47,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
     retry: 1,
   });
   const [team, setTeam] = useState<string | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const [stake, setStake] = useState<number>(10);
   const status = useArenaStatus();
   const balance = status.data?.coins ?? null;
@@ -66,10 +68,12 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
       qc.setQueryData(key, r.pick);
       void qc.invalidateQueries({ queryKey: ["arena_my_picks"] });
       void qc.invalidateQueries({ queryKey: ARENA_STATUS_KEY });
-      toast.success(r.replayed ? "Palpite já estava registrado." : "Palpite registrado.");
+      setJustSaved(true);
+      toast.success(r.replayed ? "Palpite já estava registrado." : "Palpite registrado.", {
+        description: "Confira em Meus Palpites.",
+      });
     },
-    onError: (e) =>
-      toast.error(e instanceof Error ? e.message : "Não foi possível registrar o palpite."),
+    onError: (e) => toast.error(arenaPickErrorMessage(e)),
   });
   useEffect(() => {
     setIdem(newKey());
@@ -104,6 +108,11 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
         </p>
       ) : pick ? (
         <div className="mt-3 rounded-lg border border-border/70 p-3 text-sm">
+          {justSaved && (
+            <p role="status" className="mb-2 text-xs font-semibold text-success">
+              Palpite confirmado pelo servidor.
+            </p>
+          )}
           <p>
             Você escolheu{" "}
             <span className="font-bold text-pick">
@@ -145,9 +154,17 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
             <Lock className="size-3" aria-hidden="true" /> Palpite registrado não pode ser alterado.
           </p>
+          <Link
+            to="/meus-palpites"
+            className="mt-2 inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            Ver em Meus Palpites (My Bets) →
+          </Link>
         </div>
       ) : !win.open ? (
-        <p className="mt-3 text-xs text-muted-foreground">{win.reason}</p>
+        <p role="note" className="mt-3 text-xs text-muted-foreground">
+          {win.reason}
+        </p>
       ) : (
         <form
           className="mt-3 space-y-3"
@@ -216,8 +233,9 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
             A odd é lida pelo servidor na hora do registro; acerto paga Coins × odd e dá 20 × odd de
             XP (sem odd de mercado: 2,00×). Resultado só pelo placar oficial; cancelado, remarcado
             ou adversário trocado devolve as Coins.{" "}
-            <Link to="/arena" className="text-primary underline-offset-2 hover:underline">
-              Meus palpites
+            O palpite é seu: não depende do 7x Bot ter palpite nem de haver odd.{" "}
+            <Link to="/meus-palpites" className="text-primary underline-offset-2 hover:underline">
+              Meus Palpites
             </Link>
           </p>
         </form>

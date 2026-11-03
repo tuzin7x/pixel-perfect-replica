@@ -12,6 +12,8 @@ import { MetricCell, PickCardBody } from "@/components/pick-card";
 import { AdaptiveRow } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
 import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
+import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
+import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
 
 /**
  * Closed fixture card: the odds-independent pick dominates; below it the
@@ -37,6 +39,7 @@ export function MatchCard({
   layout?: "card" | "row" | "schedule";
 }) {
   const now = Date.now();
+  const myPicks = useMyArenaPickNames();
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match, now);
@@ -75,12 +78,13 @@ export function MatchCard({
         }).format(new Date(match.scheduled_at))
       : "--:--";
     const sc = isLive ? matchSeriesScore(match, now) : null;
-    const open =
-      fixtureStatus === "upcoming" &&
-      match.status === "upcoming" &&
-      Number.isFinite(kickoff) &&
-      kickoff - now > 5 * 60_000 &&
-      Boolean(match.team1_id && match.team2_id);
+    // Same rule as the server/DB trigger; the bot pick, evidence and odds never gate it.
+    const arena = arenaCardAction(match, now, myPicks.get(match.id));
+    const risk = underdogPickNote(
+      eligible ? pick.side : null,
+      market.kind === "odds" ? market : null,
+      model.kind === "percent",
+    );
     return (
       <AdaptiveRow
         variant={compact ? "schedule" : "live"}
@@ -158,6 +162,7 @@ export function MatchCard({
             : null
         }
         oddsLabel={market.kind === "odds" ? "" : market.label}
+        oddsNote={risk}
         overlay={
           <Link
             to="/partidas/$matchId"
@@ -167,7 +172,7 @@ export function MatchCard({
           />
         }
         action={
-          open ? (
+          arena.kind === "open" ? (
             <Link
               to="/partidas/$matchId"
               params={{ matchId: match.id }}
@@ -189,7 +194,21 @@ export function MatchCard({
                 </span>
               )}
             </Link>
+          ) : arena.kind === "picked" ? (
+            <Link
+              to="/meus-palpites"
+              aria-label={"Seu palpite: " + arena.teamName + ". Ver em Meus Palpites"}
+              className="inline-flex min-h-9 max-w-[11rem] flex-col items-end justify-center rounded-lg border border-pick/50 bg-pick/10 px-3 py-1 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="text-[10px] font-semibold uppercase text-muted-foreground">
+                Seu palpite
+              </span>
+              <span className="max-w-full truncate font-display text-xs font-bold text-pick">
+                {arena.teamName}
+              </span>
+            </Link>
           ) : (
+            <span className="flex flex-col items-end gap-0.5">
             <Link
               to="/partidas/$matchId"
               params={{ matchId: match.id }}
@@ -203,6 +222,10 @@ export function MatchCard({
             >
               {isLive ? "Acompanhar" : "Ver ficha"}
             </Link>
+              <span className="max-w-[11rem] text-right text-[10px] leading-tight text-muted-foreground">
+                {arena.reason}
+              </span>
+            </span>
           )
         }
       />

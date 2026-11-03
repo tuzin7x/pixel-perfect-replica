@@ -37,6 +37,7 @@ export function MatchRowView({
   modelHint,
   odds,
   oddsLabel,
+  oddsNote,
   oddsSource = "Polymarket",
   overlay,
   action,
@@ -62,6 +63,8 @@ export function MatchRowView({
   modelHint?: string | undefined;
   odds: OddsLine[] | null;
   oddsLabel: string;
+  /** Risk label (e.g. bot pick is the market underdog); never a value claim. */
+  oddsNote?: { short: string; long: string } | null | undefined;
   oddsSource?: string;
   overlay: ReactNode;
   action?: ReactNode;
@@ -213,6 +216,12 @@ export function MatchRowView({
           ) : (
             <p className="mt-1 font-mono text-[11px] text-muted-foreground">{oddsLabel}</p>
           )}
+          {oddsNote && (
+            <p className="mt-1 text-[10px] font-semibold text-warning" title={oddsNote.long}>
+              ⚠ {oddsNote.short}
+              <span className="sr-only">. {oddsNote.long}</span>
+            </p>
+          )}
         </div>
 
         {/* action */}
@@ -254,6 +263,7 @@ export function ScheduleRowView({
   modelHint,
   odds,
   oddsLabel,
+  oddsNote,
   overlay,
   action,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
@@ -352,6 +362,12 @@ export function ScheduleRowView({
             ))
           ) : (
             <span className="font-mono text-muted-foreground">{oddsLabel}</span>
+          )}
+          {oddsNote && (
+            <p className="mt-0.5 text-[10px] font-semibold text-warning" title={oddsNote.long}>
+              ⚠ {oddsNote.short}
+              <span className="sr-only">. {oddsNote.long}</span>
+            </p>
           )}
         </div>
         <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @2xl:col-span-1">

@@ -19,6 +19,7 @@ import { Route as AuthenticatedArenaRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedBotWinrateRouteImport } from './routes/_authenticated/bot-winrate'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
+import { Route as AuthenticatedMeusPalpitesRouteImport } from './routes/_authenticated/meus-palpites'
 import { Route as AuthenticatedOddsCs2RouteImport } from './routes/_authenticated/odds-cs2'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_authenticated/partidas-anteriores'
@@ -83,6 +84,12 @@ const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMeusPalpitesRoute =
+  AuthenticatedMeusPalpitesRouteImport.update({
+    id: '/meus-palpites',
+    path: '/meus-palpites',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedOddsCs2Route = AuthenticatedOddsCs2RouteImport.update({
   id: '/odds-cs2',
   path: '/odds-cs2',
@@ -157,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -180,6 +188,7 @@ export interface FileRoutesByTo {
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -205,6 +214,7 @@ export interface FileRoutesById {
   '/_authenticated/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
+  '/_authenticated/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/_authenticated/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -230,6 +240,7 @@ export interface FileRouteTypes {
     | '/bot-winrate'
     | '/configuracoes'
     | '/historico'
+    | '/meus-palpites'
     | '/odds-cs2'
     | '/painel'
     | '/partidas-anteriores'
@@ -253,6 +264,7 @@ export interface FileRouteTypes {
     | '/bot-winrate'
     | '/configuracoes'
     | '/historico'
+    | '/meus-palpites'
     | '/odds-cs2'
     | '/painel'
     | '/partidas-anteriores'
@@ -277,6 +289,7 @@ export interface FileRouteTypes {
     | '/_authenticated/bot-winrate'
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
+    | '/_authenticated/meus-palpites'
     | '/_authenticated/odds-cs2'
     | '/_authenticated/painel'
     | '/_authenticated/partidas-anteriores'
@@ -377,6 +390,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoricoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/meus-palpites': {
+      id: '/_authenticated/meus-palpites'
+      path: '/meus-palpites'
+      fullPath: '/meus-palpites'
+      preLoaderRoute: typeof AuthenticatedMeusPalpitesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/odds-cs2': {
       id: '/_authenticated/odds-cs2'
       path: '/odds-cs2'
@@ -470,6 +490,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedBotWinrateRoute: typeof AuthenticatedBotWinrateRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
+  AuthenticatedMeusPalpitesRoute: typeof AuthenticatedMeusPalpitesRoute
   AuthenticatedOddsCs2Route: typeof AuthenticatedOddsCs2Route
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPartidasAnterioresRoute: typeof AuthenticatedPartidasAnterioresRoute
@@ -484,6 +505,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedBotWinrateRoute: AuthenticatedBotWinrateRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
+  AuthenticatedMeusPalpitesRoute: AuthenticatedMeusPalpitesRoute,
   AuthenticatedOddsCs2Route: AuthenticatedOddsCs2Route,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPartidasAnterioresRoute: AuthenticatedPartidasAnterioresRoute,

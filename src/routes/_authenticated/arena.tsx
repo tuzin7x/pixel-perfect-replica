@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -12,9 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AvatarGlyph, FramedAvatar, RankEmblem } from "@/components/arena-emblems";
 import { cn } from "@/lib/utils";
-import { ArenaPickHistory } from "@/components/arena-pick-history";
-import { currentUserQuery } from "@/lib/queries";
-import { DEFAULT_TZ } from "@/lib/format";
 import { useArenaStatus } from "@/lib/use-arena-status";
 import { LEVEL_RANKS, PROGRESSION_VERSION } from "@/lib/arena/progression";
 import { getMyArenaProfile, saveMyArenaProfile } from "@/lib/arena.functions";
@@ -60,8 +57,6 @@ function ArenaPage() {
   const fetchProfile = useServerFn(getMyArenaProfile);
   const save = useServerFn(saveMyArenaProfile);
   const qc = useQueryClient();
-  const me = useQuery(currentUserQuery).data;
-  const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const q = useQuery({
     queryKey: ["arena_profile_v1"],
     queryFn: () => fetchProfile(),
@@ -336,7 +331,17 @@ function ArenaPage() {
         </Card>
       </div>
 
-      <ArenaPickHistory tz={tz} />
+      <Card className="mt-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div>
+          <h2 className="text-sm font-bold">Meus Palpites · My Bets</h2>
+          <p className="text-xs text-muted-foreground">
+            Histórico privado, estatísticas e detalhes de cada palpite ficam numa página própria.
+          </p>
+        </div>
+        <Button asChild size="sm">
+          <Link to="/meus-palpites">Abrir Meus Palpites</Link>
+        </Button>
+      </Card>
 
       <section className="mt-8" aria-label="Patentes">
         <h2 className="text-sm font-bold">
