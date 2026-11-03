@@ -12,7 +12,10 @@
 ## Project rules
 - UI copy is Brazilian Portuguese; dates are stored in UTC and shown in the user's profile timezone (`src/lib/format.ts`). Why: product requirement.
 - Prediction math lives in `src/lib/engine/` as pure, tested functions, separate from UI; generative AI may only explain results, never produce probabilities. Why: probabilities must be verifiable.
-- Odds never feed the model; manual odds live only in `odds_comparisons` and `predictions` rows are immutable (DB trigger) except outcome columns. Why: odds independence and no retroactive edits.
+- Odds never feed the model; manual odds live only in `odds_comparisons` and `predictions` rows are immutable and undeletable (DB trigger); outcome columns may be filled once. Why: odds independence and no retroactive edits.
+- `matches.winner_team_id` is derived only by the `matches_derive_winner` DB trigger from the official final score; app code never writes it. Why: one source of truth for results.
+- PandaScore per-ID lookups use the list endpoint `/csgo/matches?filter[id]=...`; `/csgo/matches/{id}` is 403 on the current plan. Why: stale AO VIVO games otherwise never resolve.
+- `tsconfig.json` keeps `noPropertyAccessFromIndexSignature: false`, matching CI. Why: identical type-check results in Lovable and GitHub.
 - Data providers implement `CS2DataProvider` (`src/lib/providers/`) and run server-side only; every stored entity carries `source_id`, `source_url`, `fetched_at`, and cross-provider IDs go in `external_ids`. Why: provenance and no duplicates.
 - Never seed or simulate competitive data; when a source is missing, show an explicit empty/pending state. `src/lib/implementation-status.ts` is the single list of done / pending / not-built features. Why: honesty requirement.
 - Competitive tables: signed-in users read, admins (`has_role`) and service role write. The first account created becomes admin via the signup trigger. Why: sync jobs and admin panel own writes.
