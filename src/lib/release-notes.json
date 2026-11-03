@@ -16,7 +16,7 @@
         {"kind": "feature", "title": "Palpite para cada jogo", "summary": "Com pouca amostra o bot mostra uma leitura mínima (1 barra, sem porcentagem) em vez de deixar o jogo vazio."},
         {"kind": "improvement", "title": "Dossiê com cobertura de evidências", "summary": "A ficha mostra quais fatores existem, quais faltam, força dos adversários, descanso entre séries e de onde veio cada dado."},
         {"kind": "improvement", "title": "Odd de referência separada", "summary": "Quando há mercado verificável, a odd aparece só para comparação; ela nunca decide o palpite."},
-        {"kind": "improvement", "title": "Updates reformulada", "summary": "Somente novidades reais, em português, agrupadas por versão e com status de publicação honesto."}
+        {"kind": "improvement", "title": "Página de novidades reformulada", "summary": "Somente novidades reais, em português, agrupadas por versão e com status de publicação honesto."}
       ]
     },
     {

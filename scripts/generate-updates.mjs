@@ -1,144 +1,72 @@
 /**
- * Public release-notes feed generator, executed only inside GitHub Actions.
+ * Release-notes feed generator (pt-BR, user-facing). NOT a commit log.
  *
- * Scope: merged PRs and direct commits on main since the known baseline.
- * Secret-free output: no raw diffs, author emails, API keys or private files.
- * A GitHub merge is an INTEGRATED change; this feed is not a substitute
- * for checking whether Lovable completed a production deployment.
+ * Sources, in order:
+ *  1. src/lib/release-notes.json — human-curated releases (source of truth).
+ *  2. Merged PRs whose body has an explicit "## Notas de versão" section with
+ *     lines "- [novidade|melhoria|correção|integração] Título: descrição".
+ *     Everything else (commits, chores, docs, tests, merges) is ignored.
+ * Without GitHub env it runs offline (curated only). Output is deterministic:
+ * no wall-clock timestamp, so an unchanged input never produces a commit.
  */
 import fs from "node:fs";
 import path from "node:path";
 
 const root=process.cwd();
-const seed=JSON.parse(fs.readFileSync(path.join(root,"src/lib/updates-seed.json"),"utf8"));
+const curated=JSON.parse(fs.readFileSync(path.join(root,"src/lib/release-notes.json"),"utf8"));
 const output=path.join(root,"public/updates-feed.json");
-const baselineSha="33a3efd750d8035404dc4e7afbfad0d1dcde843d";
-const baselinePr=12;
-const repository=process.env.GITHUB_REPOSITORY;
-const token=process.env.GITHUB_TOKEN;
-if(!repository||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)||!token)
-  throw new Error("GitHub Actions repository and token are required.");
+const KIND={novidade:"feature",melhoria:"improvement","correção":"fix",correcao:"fix","integração":"integration",integracao:"integration"};
+const NOISE=/^(changes|work in progress|wip|update|merge|save|chore|docs?|refactor|test)\b/i;
+const ENGLISH=/\b(the|and|with|for|from|into|add|added|fix|fixed|feat|improve|update|refactor)\b/i;
+const SECRET=/(secret|api[_ -]?key|token|password|senha)\s*[:=]/i;
+const ok=(s,max)=>typeof s==="string"&&s.length>=4&&s.length<=max&&!NOISE.test(s)&&!ENGLISH.test(s)&&!SECRET.test(s)&&!/https?:\/\//.test(s);
+const clean=s=>String(s??"").replace(/[\x60*_#\t\r<>]/g,"").replace(/\s+/g," ").trim();
 
-const headers={
-  Accept:"application/vnd.github+json",
-  Authorization:"Bearer "+token,
-  "User-Agent":"cs2-intelligence-updates-feed",
-  "X-GitHub-Api-Version":"2022-11-28",
-};
-async function get(url){
-  const r=await fetch("https://api.github.com/repos/"+repository+url,{headers,
+/** Exported for tests: parse one PR body into release items (or none). */
+export function releaseItemsFromBody(body){
+  const m=String(body??"").match(/(?:^|\n)#{1,3}\s*Notas de versão\s*\n([\s\S]*?)(?=\n#{1,3}\s|$)/i);
+  if(!m)return [];
+  const items=[];
+  for(const line of m[1].split("\n")){
+    const x=line.trim().match(/^[-*]\s*\[([^\]]+)\]\s*([^:]{4,70}):\s*(.{8,220})$/);
+    if(!x)continue;
+    const kind=KIND[x[1].trim().toLowerCase()];
+    const title=clean(x[2]),summary=clean(x[3]);
+    if(kind&&ok(title,70)&&ok(summary,220))items.push({kind,title,summary});
+  }
+  return items.slice(0,6);
+}
+
+async function prReleases(){
+  const repository=process.env.GITHUB_REPOSITORY,token=process.env.GITHUB_TOKEN;
+  if(!repository||!token)return [];
+  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository))throw new Error("Invalid repository");
+  const r=await fetch("https://api.github.com/repos/"+repository+"/pulls?state=closed&per_page=100",{
+    headers:{Accept:"application/vnd.github+json",Authorization:"Bearer "+token,"User-Agent":"cs2-intelligence-release-notes"},
     signal:AbortSignal.timeout(20000)});
-  if(!r.ok)throw new Error("GitHub update-feed lookup failed: HTTP "+r.status+" for "+url);
-  return r.json();
-}
-async function paged(resource,maxPages=12){
-  const result=[];
-  for(let page=1;page<=maxPages;page++){
-    const rows=await get(resource+(resource.includes("?")?"&":"?")+"per_page=100&page="+page);
-    if(!Array.isArray(rows))throw new Error("Invalid GitHub response");
-    result.push(...rows);
-    if(rows.length<100)break;
-    if(page===maxPages)throw new Error("GitHub history is longer than the fetch safety cap");
+  if(!r.ok)throw new Error("GitHub lookup failed: HTTP "+r.status);
+  const latest=Math.max(...curated.releases.map(x=>Date.parse(x.releasedAt)));
+  const out=[];
+  for(const pr of await r.json()){
+    if(!pr.merged_at||pr.base?.ref!=="main"||Date.parse(pr.merged_at)<=latest)continue;
+    const items=releaseItemsFromBody(pr.body);
+    const title=clean(String(pr.body??"").match(/(?:^|\n)Título da versão:\s*(.+)/i)?.[1]);
+    if(!items.length||!ok(title,90))continue;   // no reliable summary -> omit
+    out.push({releasedAt:pr.merged_at.replace(/\.\d+Z$/,"Z"),title,summary:items[0].summary,items});
   }
-  return result;
+  out.sort((a,b)=>Date.parse(a.releasedAt)-Date.parse(b.releasedAt));
+  let [maj,min]=curated.releases.map(x=>x.version).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0].slice(1).split(".").map(Number);
+  return out.map(x=>({version:"v"+maj+"."+(++min)+".0",...x}));
 }
-const clean=(value,max=240)=>String(value??"")
-  .replace(/https?:\/\/\S+/g,"")
-  .replace(/\[([^\]]+)\]\([^)]+\)/g,"$1")
-  .replace(/<[^>]*>/g,"")
-  .replace(/[\x60*_#\t\r]/g,"")
-  .replace(/\s+/g," ").trim().slice(0,max);
-function category(title){
-  const t=title.toLocaleLowerCase();
-  if(/fix|bug|corrig|falha|erro|duplicad|problema|ajust/.test(t))return "fix";
-  if(/webhook|firecrawl|integra|conex|api|sincroni/.test(t))return "integration";
-  if(/melhor|performance|otimiz|ampli|aceler|refin|pagin/.test(t))return "improvement";
-  return "feature";
-}
-function bulletPoints(body){
-  // Optional human-written release notes take precedence over technical PR text.
-  const all=String(body??"");
-  const userSection=all.match(/(?:^|\n)#{1,3}\s*(?:Notas de versão|Notas para usuários|O que mudou)\s*\n([\s\S]*?)(?=\n#{1,3}\s|\s*$)/i);
-  const source=userSection?.[1]??all;
-  const lines=source.split("\n").map(line=>line.trim())
-    .filter(line=>/^[-*]\s+/.test(line))
-    .map(line=>clean(line.replace(/^[-*]\s+/,""),170))
-    .filter(line=>line.length>=12 && !/(secret|api.key|token|password)\s*[:=]/i.test(line));
-  return [...new Set(lines)].slice(0,3);
-}
-function summaryFor(title,body,kind){
-  const section=String(body??"")
-    .split("\n").filter(s=>s.trim()&&!/^#{1,6}\s/.test(s) && !/^[-*]\s/.test(s));
-  const first=clean(section[0]??"",225);
-  if(first.length>25)return first;
-  return kind==="fix"
-    ?"Correção integrada ao projeto para deixar a experiência mais consistente e confiável."
-    :"Nova evolução do CS2 Intelligence incorporada ao projeto principal.";
-}
-const merged=(await paged("/pulls?state=closed",10))
-  .filter(pr=>pr.merged_at&&pr.base?.ref==="main");
-const allMergedSha=new Set(merged.map(pr=>pr.merge_commit_sha).filter(Boolean));
-const commits=[];
-let foundBaseline=false;
-for(let page=1;page<=10;page++){
-  const rows=await get("/commits?sha=main&per_page=100&page="+page);
-  if(!Array.isArray(rows))throw new Error("Invalid commits history response");
-  for(const c of rows){
-    if(c.sha===baselineSha){foundBaseline=true;break;}
-    commits.push(c);
-  }
-  if(foundBaseline)break;
-  if(rows.length<100)break;
-}
-if(!foundBaseline)throw new Error("Baseline commit missing; refusing partial change history.");
 
-const arrivals=[];
-for(const pr of merged){
-  if(pr.number<=baselinePr)continue;
-  const title=clean(pr.title,100);
-  const kind=category(title);
-  arrivals.push({
-    id:"pr-"+pr.number,publishedAt:pr.merged_at,kind,
-    title,summary:summaryFor(title,pr.body,kind),
-    details:bulletPoints(pr.body),featured:kind==="feature",
-    source:"merged-pr",
-  });
+export async function buildFeed(){
+  const releases=[...curated.releases,...await prReleases()]
+    .sort((a,b)=>Date.parse(b.releasedAt)-Date.parse(a.releasedAt)).slice(0,60);
+  return {schemaVersion:2,publishedProof:curated.publishedProof,releases};
 }
-for(const commit of commits){
-  if(allMergedSha.has(commit.sha))continue;
-  const message=String(commit.commit?.message??"").split("\n")[0];
-  if(/^\s*chore\(updates\):/i.test(message))continue;
-  const title=clean(message.replace(/^(feat|fix|docs|refactor|perf|chore|ui|test)(?:\([^)]*\))?:\s*/i,""),100);
-  if(!title)continue;
-  const kind=category(message);
-  arrivals.push({
-    id:"commit-"+commit.sha.slice(0,12),
-    publishedAt:commit.commit?.committer?.date??commit.commit?.author?.date,
-    kind,title,
-    summary:summaryFor(title,commit.commit?.message,kind),
-    details:[],featured:false,source:"main-commit",
-  });
+
+if(import.meta.url===`file://${process.argv[1]}`){
+  const feed=await buildFeed();
+  fs.writeFileSync(output,JSON.stringify(feed,null,2)+"\n");
+  process.stdout.write("Notas de versão: "+feed.releases.length+" versões\n");
 }
-arrivals.sort((a,b)=>Date.parse(a.publishedAt)-Date.parse(b.publishedAt)||
-  a.id.localeCompare(b.id));
-let minor=baselinePr,patch=0;
-for(const entry of arrivals){
-  if(entry.source==="merged-pr"){minor++;patch=0;}
-  else patch++;
-  entry.version="v0."+minor+"."+patch;
-}
-const combined=[...arrivals,...seed.entries].sort((a,b)=>
-  Date.parse(b.publishedAt)-Date.parse(a.publishedAt)||
-  b.id.localeCompare(a.id));
-const seen=new Set();
-const entries=combined.filter(e=>{
-  if(seen.has(e.id))return false;
-  seen.add(e.id);return true;
-}).slice(0,350);
-const result={
-  schemaVersion:1,version:arrivals.at(-1)?.version??seed.version,
-  generatedAt:new Date().toISOString(),source:"github-main",entries,
-};
-fs.writeFileSync(output,JSON.stringify(result,null,2)+"\n");
-process.stdout.write("Release feed: "+result.version+" | "+
-  entries.length+" entries | "+arrivals.length+" updates since baseline\n");
