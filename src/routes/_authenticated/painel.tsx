@@ -171,19 +171,24 @@ function Dashboard() {
             : "Status de partidas em andamento verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
         </p>
       )}
-      <p className="mb-2 text-xs text-muted-foreground">
-        Modelos de resultados e preços Polymarket são mostrados lado a lado, incluindo jogos ao vivo.
-        Quando eles divergem, o alerta aparece em vez de declarar 50/50 como consenso.
-        Palpites in-play não são registrados retroativamente como pré-jogo.
-      </p>
       {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
         Não foi possível atualizar os palpites históricos nesta consulta.
         O placar e a agenda continuam disponíveis.
       </p>}
-      <p className="mb-5 text-xs text-muted-foreground">
-        O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
-        Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
-      </p>
+      <details className="mb-5 text-xs text-muted-foreground">
+        <summary className="cursor-pointer select-none font-medium text-foreground/80">
+          Como o painel funciona
+        </summary>
+        <p className="mt-2">
+          Modelos de resultados e preços Polymarket são mostrados lado a lado, incluindo jogos ao vivo.
+          Quando eles divergem, o alerta aparece em vez de declarar 50/50 como consenso.
+          Palpites in-play não são registrados retroativamente como pré-jogo.
+        </p>
+        <p className="mt-2">
+          O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
+          Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
+        </p>
+      </details>
 
       {noSource && (
         <div className="mb-6">
@@ -198,7 +203,7 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
         <Stat icon={<Sigma />} label="Análises pré-jogo" value={Object.keys(dossierQuery.data?.insights??{}).length} />
