@@ -13,6 +13,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
   { area:"FACEIT: identidade verificada e snapshots",stage:3,state:"pending_integration",
     note:"Pesquisa de jogadores/equipes e revisão manual de IDs vinculados; coleta datada por cron. Requer FACEIT_API_KEY no backend, migração 0007 e perfis reais associados. Sem chave ou amostras, treinamento enriquecido pendente." },
+  { area:"FACEIT: webhook de organizador",stage:3,state:"pending_integration",
+    note:"Endpoint pronto com token em cabeçalho, deduplicação e reconsulta oficial de resultados. Aguarda FACEIT_WEBHOOK_TOKEN no backend, publicação e assinatura no FACEIT App Studio. Eventos ficam isolados das partidas profissionais." },
   { area:"Awpy: demos e estatísticas verificadas",stage:3,state:"pending_integration",
     note:"Parser offline extrai JSON de demos autorizadas; admin atribui SteamIDs às equipes da partida concluída, armazenando data do atestado. Migrações 0005 e 0007 e demos reais necessárias. Alimenta challenger só após amostra/validação." },
   { area:"Bot único AI V2: treinamento por FACEIT/Awpy",stage:4,state:"pending_integration",
