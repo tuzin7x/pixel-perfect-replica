@@ -22,11 +22,12 @@ export type ResearchDashboard={
 };
 export const getResearchSignalHistory=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .validator((i:{mode:BotMode;period:ResearchPeriod;page:number})=>{
+  .validator((i:{mode:BotMode;period:ResearchPeriod;page:number;kind?:"selections"|"abstained"})=>{
     if(!i||!BOT_MODES.includes(i.mode)||!PERIODS.includes(i.period)||
-      !Number.isInteger(i.page)||i.page<0||i.page>100)
+      !Number.isInteger(i.page)||i.page<0||i.page>100||
+      (i.kind!==undefined&&i.kind!=="selections"&&i.kind!=="abstained"))
       throw new Error("Filtros inválidos.");
-    return i;
+    return {...i,kind:i.kind??"selections"};
   })
   .handler(async({context,data}):Promise<ResearchDashboard>=>{
     const now=Date.now();
@@ -73,6 +74,8 @@ export const getResearchSignalHistory=createServerFn({method:"POST"})
     let query=db.from("bot_catalog_signals")
       .select("id,mode,market_id,team1_name,team2_name,picked_team_id,team1_id,team2_id,recorded_at,scheduled_at,settled_at,form_index,outcome,reason,evidence,matched_result_id",{count:"exact"})
       .eq("mode",data.mode);
+    // Abstentions live in their own collapsed list, never in the main one.
+    query=data.kind==="abstained"?query.eq("outcome","abstained"):query.neq("outcome","abstained");
     if(since)query=query.gte("recorded_at",since);
     const {data:rows,count,error:rowsError}=await query
       .order("recorded_at",{ascending:false})
