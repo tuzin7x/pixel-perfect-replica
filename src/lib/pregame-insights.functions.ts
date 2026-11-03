@@ -107,10 +107,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
       // results within 24 hours of the fixture to prevent result leakage.
       // A market quote may update in-play, but this baseline never does.
       const baselineAt=match.status==="live"?Math.min(now,kickoff-1):now;
-      const historyAsOf=history.filter(h=>{
-        const when=h.scheduledAt?Date.parse(h.scheduledAt):NaN;
-        return Number.isFinite(when)&&when<Math.min(now,kickoff-24*3600_000);
-      });
+      const historyAsOf=historyBeforeKickoff(history,kickoff,now);
       const recorded=byMatch.get(match.id);
       const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
         Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&
