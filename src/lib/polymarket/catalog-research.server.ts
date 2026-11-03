@@ -104,7 +104,7 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       });
       empty.rank1=findRank(g.team1);
       empty.rank2=findRank(g.team2);
-      out[g.marketId]={...base,assessment:assessPregame(empty,g.team1,g.team2),
+      out[g.marketId]={...base,assessment:assessPregame(empty,g.team1,g.team2,{asOf:kickoff}),
         explanation:empty.rank1&&empty.rank2
           ?"Equipes não vinculadas ao histórico; opinião usa apenas ranking Valve recente, sem percentual calibrado nem registro de acerto."
           :"Sem identificação histórica segura. Escolhas meramente recreativas, sem percentual, stake ou registro de acerto."};
@@ -117,7 +117,7 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
         team2Name:g.team2,format:g.format},
       history,ranking,model:null,now:Math.min(now,kickoff-1),
     });
-    const assessment=assessPregame(insight,g.team1,g.team2);
+    const assessment=assessPregame(insight,g.team1,g.team2,{asOf:kickoff});
     const enough=insight.form1.played>=3&&insight.form2.played>=3;
     const status=enough?"analyzed":"limited";
     out[g.marketId]={
