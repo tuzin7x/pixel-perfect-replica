@@ -30,7 +30,7 @@ let recentRuns:any[]=[];
 function database(table:string){
   let ordered=false;
   const chain:any={
-    select:()=>chain,eq:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
+    select:()=>chain,eq:()=>chain,in:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
     order:()=>{ordered=true;return chain;},
     update:(value:Record<string,any>)=>{updates.push({table,value});return chain;},
     single:async()=>({data:{id:"job-1"},error:null}),
@@ -44,7 +44,8 @@ const invoke=(mode:string,entrypoint:"oidc"|"managed")=>entrypoint==="oidc"
   :managedPost({request:new Request("https://app.invalid/api/public/jobs/cs2-sync",{
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode}),
   })});
-const log=()=>updates.find(row=>row.table==="data_sync_logs")?.value;
+// Final status update (phase breadcrumbs carry no status).
+const log=()=>updates.filter(row=>row.table==="data_sync_logs"&&"status" in row.value).at(-1)?.value;
 
 beforeEach(()=>{
   vi.resetAllMocks();updates.length=0;active=false;recentRuns=[];
@@ -229,5 +230,30 @@ describe("scheduled sync entrypoint contracts",()=>{
     expect(updates.find(row=>row.table==="data_sources")?.value)
       .toMatchObject({status:"connected",last_error:null});
     expect(JSON.stringify(updates)).not.toContain("test-only-managed-token");
+  });
+});
+
+describe("live run stays short; feed guard ignores settlement",()=>{
+  it("live mode never runs bot-pick creation or Polymarket signal capture",async()=>{
+    mocks.model.mockResolvedValue({botLedgerReady:false});
+    await invoke("live","oidc");
+    expect(mocks.ledger).not.toHaveBeenCalled();
+    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect(mocks.settle).toHaveBeenCalledOnce();
+  });
+  it("defers remaining stages past the time budget and logs partial, not success",async()=>{
+    mocks.waitUntil.mockReturnValue(null);
+    const {runScheduledSync}=await import("@/lib/scheduled-sync.server");
+    mocks.sync.mockImplementation(async()=>{await new Promise(r=>setTimeout(r,30));return {fetched:1,imported:1};});
+    const body=await (await runScheduledSync("full",{budgetMs:5})).json();
+    expect(body.status).toBe("partial");
+    expect(body.issues.join(" ")).toContain("Adiado por limite de tempo");
+    expect(mocks.settle).not.toHaveBeenCalled();
+    expect(log()?.details.deferred.length).toBeGreaterThan(0);
+  });
+  it("writes phase breadcrumbs so an interrupted row shows where it stopped",async()=>{
+    await invoke("live","oidc");
+    const phases=updates.filter(u=>u.table==="data_sync_logs"&&!("status" in u.value)).map(u=>u.value.details.phase);
+    expect(phases).toEqual(expect.arrayContaining(["liquidação inicial","atualização ao vivo"]));
   });
 });

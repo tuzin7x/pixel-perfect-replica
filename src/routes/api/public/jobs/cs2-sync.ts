@@ -26,7 +26,9 @@ export const Route = createFileRoute("/api/public/jobs/cs2-sync")({
         const waitUntil = currentWaitUntil(request);
         if (waitUntil) {
           // Reply before the scheduler's ~5s timeout; the run is logged in data_sync_logs.
-          waitUntil(runScheduledSync(mode).catch(() => undefined));
+          // waitUntil allows ~30s after the reply: keep a 22s budget so the
+          // run finishes and logs its real status instead of being killed.
+          waitUntil(runScheduledSync(mode, { budgetMs: 22_000 }).catch(() => undefined));
           return Response.json({ status: "accepted", mode }, { status: 202 });
         }
         return runScheduledSync(mode);

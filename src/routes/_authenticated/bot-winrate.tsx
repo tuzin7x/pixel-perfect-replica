@@ -17,6 +17,7 @@ import type {BotMode} from "@/lib/engine/bot-winrate";
 import {FormatBreakdown} from "@/components/format-breakdown";
 import {BotResearchHistory} from "@/components/bot-research-history";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
+import {getPregameOpinionHistory} from "@/lib/pregame-opinions.functions";
 import {PostgameReportPanel} from "@/components/postgame-report-panel";
 import {IntegrationHealthPanel} from "@/components/integration-health-panel";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
@@ -24,9 +25,9 @@ import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
   head:()=>({
     meta:[{title:"Bot WinRate | CS2 Intelligence"},
-      {name:"description",content:"Desempenho auditável do CS2 Intelligence AI: picks oficiais, winrate, unidades e histórico imutável."},
+      {name:"description",content:"Desempenho auditável do CS2 Intelligence AI: todos os palpites pré-jogo, winrate por formato e operações com odds."},
       {property:"og:title",content:"Bot WinRate | CS2 Intelligence"},
-      {property:"og:description",content:"Picks oficiais registrados antes do jogo, liquidados só com resultado oficial."},
+      {property:"og:description",content:"Palpites registrados antes do jogo, liquidados só com resultado oficial."},
       {property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}],
   }),
   component:BotWinratePage,
@@ -128,6 +129,22 @@ function PickRow({pick}:{pick:BotHistoryRow}){
   </details></li>;
 }
 
+/** Honest framing of the odds ledger against the main winrate. */
+function OddsLedgerNote({priced,onOpen}:{priced:number;onOpen:()=>void}){
+  const fetch=useServerFn(getPregameOpinionHistory);
+  const q=useQuery({queryKey:["pregame_opinions_v1","all","all",0],
+    queryFn:()=>fetch({data:{period:"all",status:"all",page:0}}),staleTime:30_000,retry:0});
+  const st=q.data?.stats;
+  const counted=st?st.won+st.lost:null;
+  return <Card className="mb-5 border-info/25 bg-info/5 p-4 text-xs leading-5 text-muted-foreground">
+    <p className="font-semibold text-foreground">{priced>0?"Operações com odds auditáveis":"Sem odds históricas"}</p>
+    <p>{priced>0?"Os valores de P&L e ROI abaixo vêm só de operações com cotação pré-jogo verificável e stake fixada antes do início.":
+      "Nenhuma operação tinha cotação pré-jogo auditável e stake fixada antes do jogo, então não há P&L nem ROI. Nada é estimado."}
+      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) estão contabilizados na aba <button type="button" className="font-semibold text-primary hover:underline" onClick={onOpen}>Todos os palpites</button>.</>}</p>
+    <p className="mt-1">Para os próximos jogos, o preço da Polymarket do lado escolhido (compra, venda, spread e horário) fica gravado junto com o palpite, só como referência; nenhuma vantagem é calculada sem calibração.</p>
+  </Card>;
+}
+
 function BotWinratePage(){
   const [view,setView]=useState<"opinions"|"ledger"|"postgame">("opinions");
   const [mode,setMode]=useState<BotMode>("ai");
@@ -155,7 +172,7 @@ function BotWinratePage(){
         <p className="label-caps text-primary">Livro-caixa virtual auditável</p>
         <h1 className="font-display text-3xl font-black tracking-tight sm:text-4xl">Bot <span className="text-primary">WinRate</span></h1>
         <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ShieldCheck className="size-3.5 text-success"/> Picks gravados antes do início, imutáveis, liquidados só com resultado oficial.
+          <ShieldCheck className="size-3.5 text-success"/> Palpites gravados antes do início, imutáveis, liquidados só com resultado oficial.
         </p>
       </div>
       <Button variant="outline" size="sm" className="gap-1" disabled={query.isFetching} onClick={()=>void query.refetch()}>
@@ -180,6 +197,7 @@ function BotWinratePage(){
     {view==="opinions"&&<PregameOpinionHistory period={period}/>}
     {view==="postgame"&&<div className="space-y-8"><PostgameReportPanel/><IntegrationHealthPanel/></div>}
     {view==="ledger"&&<>
+    <OddsLedgerNote priced={s?.staked??0} onOpen={()=>setView("opinions")}/>
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label="Modo do bot" className="inline-flex rounded-lg border border-border bg-card/60 p-0.5">
         {MODES.map(([id,label])=><button key={id} role="tab" aria-selected={mode===id} type="button"
@@ -228,14 +246,14 @@ function BotWinratePage(){
       {result.ledger&&<section aria-label="O que está registrado">
         <h2 className="mb-2 text-sm font-bold">O que está registrado</h2>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <LedgerTile icon={Gavel} accent label="Picks oficiais" value={String(s.total)} note="Únicos que contam no winrate e no P&L deste modo."/>
+          <LedgerTile icon={Gavel} accent label="Registros com regra de stake" value={String(s.total)} note="Base do P&L deste modo; sem odd pré-jogo a stake é 0u."/>
           <LedgerTile icon={Database} label="Previsões do modelo" value={String(result.ledger.predictions.total)}
             note={result.ledger.predictions.resolved+" resolvidas · "+result.ledger.predictions.pending+" aguardando resultado. Base dos picks, não são apostas."}/>
           <LedgerTile icon={Eye} label="Sinais observacionais" value={String(result.ledger.catalog.selections)} note="Mercados só-Polymarket com equipe escolhida. Sem stake."/>
           <LedgerTile icon={UserCheck} label="Abstenções" value={String(result.ledger.catalog.abstained)} note="Sem evidência suficiente: nenhum lado forçado."/>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          Todos os palpites pré-jogo do Painel ficam na aba "Todos os palpites"; aqui só os picks oficiais com regra de stake.
+          O winrate principal está na aba "Todos os palpites". Aqui ficam só os registros com regra de stake, que são um subconjunto.
         </p>
       </section>}
 
@@ -281,7 +299,7 @@ function BotWinratePage(){
 
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold">Histórico de picks oficiais <span className="font-normal text-muted-foreground">· {result.totalRows}</span></h2>
+          <h2 className="text-sm font-bold">Registros com regra de stake <span className="font-normal text-muted-foreground">· {result.totalRows}</span></h2>
           <div className="flex flex-wrap gap-1" aria-label="Filtrar por status">
             {STATUS_FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={status===id}
               onClick={()=>{setStatus(id);reset();}}

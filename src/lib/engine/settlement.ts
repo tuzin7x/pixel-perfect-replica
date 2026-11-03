@@ -91,3 +91,26 @@ export function staleJobIds(
 }
 export const STALE_JOB_MESSAGE=
   "Tempo limite: a execução não registrou conclusão em 20 minutos e foi encerrada automaticamente (registro preservado).";
+
+/** Worker-bound jobs (scheduled/managed runs, browser refresh, settlement)
+ * cannot outlive ~30s after their response, so a row still "running" after
+ * 3 minutes lost its worker. Keeping them "running" for 20 minutes blocked
+ * every other scheduled run through the overlap guard. Long manual/backfill
+ * jobs keep the 20-minute rule. */
+export const WORKER_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history",
+  "scheduled_history_2026","scheduled_settlement","manual_settlement","browser_live"] as const;
+export const WORKER_JOB_STALE_MS=3*60_000;
+export const WORKER_STALE_MESSAGE=
+  "Interrompida: a execução não registrou conclusão em 3 minutos (worker encerrado antes do fim). Registro preservado; a próxima execução continua o trabalho.";
+export function staleJobsByType(
+  rows:Array<{id:string;status:string;started_at:string;job_type?:string|null}>,now:number,
+):{id:string;message:string}[]{
+  return rows.flatMap(r=>{
+    if(r.status!=="running")return [];
+    const at=Date.parse(r.started_at);
+    if(!Number.isFinite(at))return [];
+    const worker=(WORKER_JOB_TYPES as readonly string[]).includes(r.job_type??"");
+    const limit=worker?WORKER_JOB_STALE_MS:STALE_JOB_MS;
+    return now-at>limit?[{id:r.id,message:worker?WORKER_STALE_MESSAGE:STALE_JOB_MESSAGE}]:[];
+  });
+}

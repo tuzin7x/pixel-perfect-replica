@@ -28,6 +28,7 @@ import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
+import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -129,6 +130,11 @@ const ApiPublicJobsCs2SyncRoute = ApiPublicJobsCs2SyncRouteImport.update({
   path: '/api/public/jobs/cs2-sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicJobsSettleRoute = ApiPublicJobsSettleRouteImport.update({
+  id: '/api/public/jobs/settle',
+  path: '/api/public/jobs/settle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksFaceitRoute = ApiPublicWebhooksFaceitRouteImport.update({
   id: '/api/public/webhooks/faceit',
   path: '/api/public/webhooks/faceit',
@@ -154,6 +160,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
+  '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesByTo {
@@ -175,6 +182,7 @@ export interface FileRoutesByTo {
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
+  '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesById {
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
+  '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRouteTypes {
@@ -221,6 +230,7 @@ export interface FileRouteTypes {
     | '/api/cron/pandascore'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
+    | '/api/public/jobs/settle'
     | '/api/public/webhooks/faceit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/api/cron/pandascore'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
+    | '/api/public/jobs/settle'
     | '/api/public/webhooks/faceit'
   id:
     | '__root__'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/api/cron/pandascore'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
+    | '/api/public/jobs/settle'
     | '/api/public/webhooks/faceit'
   fileRoutesById: FileRoutesById
 }
@@ -277,6 +289,7 @@ export interface RootRouteChildren {
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
+  ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
 
@@ -415,6 +428,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsCs2SyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/settle': {
+      id: '/api/public/jobs/settle'
+      path: '/api/public/jobs/settle'
+      fullPath: '/api/public/jobs/settle'
+      preLoaderRoute: typeof ApiPublicJobsSettleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/faceit': {
       id: '/api/public/webhooks/faceit'
       path: '/api/public/webhooks/faceit'
@@ -465,6 +485,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
+  ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }
 export const routeTree = rootRouteImport

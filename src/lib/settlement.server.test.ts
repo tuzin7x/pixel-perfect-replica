@@ -116,3 +116,22 @@ describe("settle-only reconciler and idempotency",()=>{
     expect(mergeSettlementRuns(a,null)).toBe(a);
   });
 });
+
+describe("settlePendingLedgers time budget",()=>{
+  it("defers steps after the deadline and reports them (never silent success)",async()=>{
+    const {settlePendingLedgers}=await import("./settlement.server");
+    const {db}=database({});
+    const run=await settlePendingLedgers(db,{deadline:Date.now()-1});
+    expect(run.issues.length).toBe(5);
+    expect(run.issues.every(i=>i.includes("adiado por limite de tempo"))).toBe(true);
+    expect(db.from).not.toHaveBeenCalled();
+  });
+  it("settles visible pre-game picks first",async()=>{
+    const {settlePendingLedgers}=await import("./settlement.server");
+    const {db}=database({});
+    await settlePendingLedgers(db);
+    const tables=db.from.mock.calls.map((c:any[])=>c[0]);
+    expect(tables.indexOf("pregame_opinions")).toBeLessThan(tables.indexOf("bot_picks"));
+    expect(tables.indexOf("pregame_opinions")).toBeLessThan(tables.indexOf("predictions"));
+  });
+});
