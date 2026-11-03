@@ -61,6 +61,7 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   for(const p of rows){
     scanned++;
     if(linked.has(p.id)){alreadyLinked++;continue;}
+    if(!pandaId(p.source_url)){note("missing_verified_pandascore_id");continue;}
     try{
       const faceit=await lookupFaceitPlayerCandidate(p.nickname);
       if(!faceit){note("faceit_not_found");continue;}
