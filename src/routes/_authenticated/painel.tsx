@@ -3,9 +3,8 @@ import { Timer } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { mergePickMemory } from "@/lib/pick-memory";
-import { Activity, CalendarClock, Radio, Sigma } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { EmptyState, NoticeBar, SectionTitle, SourceStatusBadge } from "@/components/status";
+import { EmptyState, NoticeBar, SourceStatusBadge } from "@/components/status";
 import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -419,18 +418,6 @@ function Dashboard() {
         </aside>
       </div>
     </AppShell>
-  );
-}
-
-function Stat({ icon, label, value, live }: { icon: ReactNode; label: string; value: number | string; live?: boolean }) {
-  return (
-    <Card className="flex items-center gap-3 border-border/70 bg-background/70 p-3 backdrop-blur">
-      <div className={"flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-4 " + (live ? "bg-destructive/15 text-destructive" : "bg-primary/15 text-primary")}>{icon}</div>
-      <div className="min-w-0">
-        <p className="tabular font-mono text-xl font-semibold leading-tight">{value}</p>
-        <p className="truncate text-[11px] text-muted-foreground">{label}</p>
-      </div>
-    </Card>
   );
 }
 
