@@ -99,18 +99,16 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
               <p className="truncate text-sm font-bold">
                 {!insight ? "Análise indisponível" : pickName ?? "Sem vantagem validada"}
               </p>
-            </div>
-            <div className="shrink-0 text-right">
-              {calibrated !== null && Number.isFinite(calibrated) ? (
-                <p className="font-mono text-sm font-bold tabular-nums text-primary">{calibrated.toFixed(0)}%</p>
-              ) : null}
-              <p className="text-[9px] text-muted-foreground">
+              <p className="truncate text-[9px] text-muted-foreground">
                 {!assessment ? "Sem dados suficientes" :
                   assessment.kind === "recorded_model" ? "Modelo registrado" :
                   assessment.kind === "exploratory_form" ? "Exploratório · baixa confiança" : "Sem estimativa confiável"}
                 {assessment ? " · " + assessment.evidenceCount + " evidências" : ""}
               </p>
             </div>
+            {calibrated !== null && Number.isFinite(calibrated) && (
+              <p className="shrink-0 font-mono text-sm font-bold tabular-nums text-primary">{calibrated.toFixed(0)}%</p>
+            )}
           </div>
           {flags.state !== "missing" && !flags.scopeMismatch && (
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-primary/10 pt-1.5 text-[10px]">
