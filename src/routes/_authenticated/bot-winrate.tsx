@@ -161,7 +161,7 @@ function BotWinratePage(){
     </header>
 
     <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
-      {([["opinions","Todos os palpites"],["ledger","Livro-caixa oficial"]] as const).map(([id,label])=>
+      {([["opinions","Todos os palpites"],["ledger","Apostas com odds"]] as const).map(([id,label])=>
         <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}
           className={cn("rounded-lg px-4 py-2 text-sm font-bold transition-colors",
             view===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}

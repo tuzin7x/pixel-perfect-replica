@@ -1,0 +1,198 @@
+/**
+ * One scheduled PandaScore sync run (shared by the GitHub OIDC cron route and
+ * the managed Lovable schedule). Callers MUST authenticate before calling.
+ * Overlapping runs are skipped via the "running" log guard.
+ */
+export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026";
+export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>{
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Close orphaned "running" logs first (auditable timeout, row kept).
+  try {
+    const { reapStaleSyncJobs } = await import("@/lib/settlement.server");
+    await reapStaleSyncJobs(supabaseAdmin);
+  } catch { /* Reaping is best effort; the sync itself must still run. */ }
+  const runningAfter = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data: active, error: queryError } = await supabaseAdmin
+    .from("data_sync_logs")
+    .select("id")
+    .eq("source_id", "pandascore")
+    .eq("status", "running")
+    .gte("started_at", runningAfter)
+    .limit(1);
+  if (queryError) return Response.json({ error: "Falha ao verificar execução." }, { status: 500 });
+  if (active?.length) return Response.json({ status: "skipped", reason: "already_running" }, { status: 202 });
+
+  const startedAt = new Date().toISOString();
+  const { data: job, error: startError } = await supabaseAdmin.from("data_sync_logs")
+    .insert({
+      source_id: "pandascore",
+      job_type: mode === "live" ? "scheduled_live" :
+        mode === "history_2026" ? "scheduled_history_2026" :
+        mode === "history_daily" ? "scheduled_history" : "scheduled_full",
+      started_at: startedAt,
+      status: "running",
+    })
+    .select("id")
+    .single();
+  if (startError || !job) {
+    return Response.json({ error: "Falha ao registrar sincronização." }, { status: 500 });
+  }
+
+  try {
+    const result = mode === "live"
+      ? await (async () => {
+          const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
+          const live = await refreshPandascoreLiveMatches();
+          return {fetched:live.checked,imported:live.updated,...live};
+        })()
+      : await (async () => {
+          const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
+          return syncPandascoreSchedule(mode === "history_2026" ? "history_2026" :
+            mode === "history_daily" ? "history_daily" : "full");
+        })();
+    // Non-critical enrichment runs after the main provider sync.
+    // Never fail the schedule because premium fields or historical training
+    // data are still missing; report explicit reasons instead.
+    let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
+    let modelIssue: string | null = null;
+    let titleStatus: unknown = null;
+    if (mode === "full" || mode === "history_daily" ||
+        (mode === "history_2026" && result.fetched>0) ||
+        ("newlyFinished" in result && result.newlyFinished>0)) {
+      try {
+        const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
+        modelStatus=await updatePredictionHistory();
+      } catch(error) {
+        modelIssue=error instanceof Error?error.message.slice(0,180):"Falha na atualização das previsões.";
+      }
+      try {
+        const {backfillPandascoreTournamentTitles}=await import("@/lib/providers/pandascore-titles.server");
+        titleStatus=await backfillPandascoreTournamentTitles(15);
+      } catch { /* Stage names remain pending; never fabricate a title. */ }
+    }
+    // A live refresh must also settle/publish official bot ledger
+    // entries, even when there are no newly finished PandaScore matches.
+    // Otherwise the Bot WinRate history can lag until the next full sync.
+    // Do not run twice when the model pipeline already refreshed it.
+    let independentLedger:import("@/lib/bot-winrate.server").BotRefreshStatus|null=null;
+    let independentLedgerIssue:string|null=null;
+    if(!modelStatus?.botLedgerReady){
+      try{
+        const {refreshBotWinrate}=await import("@/lib/bot-winrate.server");
+        independentLedger=await refreshBotWinrate(supabaseAdmin);
+      }catch(error){
+        independentLedgerIssue=error instanceof Error?error.message.slice(0,180):
+          "Falha na sincronização do histórico Bot WinRate.";
+      }
+    }
+    // Independently capture Gamma-only opinions before kickoff, also
+    // during live refreshes. This ledger cannot alter the official
+    // bookmaker/ROI pick history and never reconstructs old picks.
+    let catalogSignals:import("@/lib/bot-catalog-ledger.server").CatalogLedgerSync|null=null;
+    let catalogIssue:string|null=null;
+    if(mode==="live"||mode==="full"){
+      try{
+        const {refreshCatalogBotSignals}=await import("@/lib/bot-catalog-ledger.server");
+        catalogSignals=await refreshCatalogBotSignals(supabaseAdmin);
+      }catch(error){
+        catalogIssue=error instanceof Error?error.message.slice(0,180):
+          "Falha ao atualizar o histórico dos sinais dos bots.";
+      }
+    }
+    // Dedicated idempotent reconciler on EVERY mode: resolves forecasts and
+    // settles picks/signals as soon as a final official result is saved.
+    let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
+    try {
+      const { settleOfficialRecords } = await import("@/lib/settlement.server");
+      settlement = await settleOfficialRecords(supabaseAdmin);
+    } catch { settlement = null; }
+    const finishedAt = new Date().toISOString();
+    const [log, source] = await Promise.all([
+      supabaseAdmin.from("data_sync_logs").update({
+        status: modelIssue||independentLedgerIssue||catalogIssue?"partial":"success",
+        finished_at: finishedAt,
+        items_fetched: result.fetched,
+        items_upserted: result.imported,
+        // Sync success and model readiness are separate outcomes.
+        // Keep the model warning visible to administrators.
+        error_message: modelIssue?
+          "Falha no modelo: "+modelIssue:
+          independentLedgerIssue?
+          "Falha no histórico do bot: "+independentLedgerIssue:
+          catalogIssue?"Falha na pesquisa de mercados: "+catalogIssue:null,
+        details: {
+          mode,
+          historyPage: "historyPage" in result ? result.historyPage : null,
+          historyYear: mode === "history_2026" ? 2026 : null,
+          historyPagesFetched: "historyPagesFetched" in result ? result.historyPagesFetched : null,
+          historySourceRows: "historySourceRows" in result ? result.historySourceRows : null,
+          historyUndated: "historyUndated" in result ? result.historyUndated : null,
+          historyOldestSeen: "historyOldestSeen" in result ? result.historyOldestSeen : null,
+          historyExhausted: "historyExhausted" in result ? result.historyExhausted : null,
+          historyBoundaryConfirmed: "historyBoundaryConfirmed" in result ? result.historyBoundaryConfirmed : null,
+          historyOldYearStreak: "historyOldYearStreak" in result ? result.historyOldYearStreak : null,
+          historyEligible: "historyEligible" in result ? result.historyEligible : null,
+          historyMissingDate: "historyMissingDate" in result ? result.historyMissingDate : null,
+          historyMissingScore: "historyMissingScore" in result ? result.historyMissingScore : null,
+          historyMissingTeams: "historyMissingTeams" in result ? result.historyMissingTeams : null,
+          newlyFinished: "newlyFinished" in result ? result.newlyFinished : null,
+          modelHistoricFixtures: modelStatus?.historicFixtures ?? null,
+          modelEvaluated: modelStatus?.evaluated ?? null,
+          modelPredictionsInserted: modelStatus?.predictionsInserted ?? null,
+          modelPredictionsResolved: modelStatus?.predictionsResolved ?? null,
+          modelSkippedReason: modelStatus?.skippedReason ?? null,
+          learnedModelEvaluated: modelStatus?.learnedModelEvaluated ?? null,
+          learnedModelEligible: modelStatus?.learnedModelEligible ?? null,
+          learnedTrainSize: modelStatus?.learnedTrainSize ?? null,
+          learnedHoldoutSize: modelStatus?.learnedHoldoutSize ?? null,
+          learnedHoldoutBrier: modelStatus?.learnedHoldoutBrier ?? null,
+          learnedBaselineBrier: modelStatus?.learnedBaselineBrier ?? null,
+          learnedHoldoutAccuracy: modelStatus?.learnedHoldoutAccuracy ?? null,
+          learnedBaselineAccuracy: modelStatus?.learnedBaselineAccuracy ?? null,
+          eloChallenger: modelStatus?.eloChallenger ?? null,
+          botLedgerReady: independentLedger?.enabled ?? modelStatus?.botLedgerReady ?? null,
+          botPicksAdded: (modelStatus?.botPicksAdded ?? 0)+(independentLedger?.added ?? 0),
+          botPicksSettled: (modelStatus?.botPicksSettled ?? 0)+(independentLedger?.settled ?? 0),
+          botLedgerIssue: independentLedgerIssue??independentLedger?.reason??
+            modelStatus?.botLedgerIssue??null,
+          catalogSignalsAdded:catalogSignals?.added??null,
+          catalogSignalsSettled:catalogSignals?.settled??null,
+          catalogSignalsAbstained:catalogSignals?.abstained??null,
+          catalogSignalsEligible:catalogSignals?.eligible??null,
+          catalogSignalsIssue:catalogIssue,
+          settlement,
+          modelIssue,
+          titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
+        },
+      }).eq("id", job.id),
+      supabaseAdmin.from("data_sources").update({
+        status: "connected",
+        enabled: true,
+        last_sync_at: finishedAt,
+        last_error: null,
+      }).eq("id", "pandascore"),
+    ]);
+    if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
+    return Response.json({
+      status:"success",mode,...result,modelStatus,modelIssue,
+      botLedger:independentLedger,
+      botLedgerIssue:independentLedgerIssue??independentLedger?.reason??
+        modelStatus?.botLedgerIssue??null,
+      catalogSignals,catalogIssue,titleStatus,
+    });
+  } catch (error) {
+    // Never expose secrets or upstream payloads in HTTP errors.
+    const message = error instanceof Error ? error.message.slice(0, 300) : "Erro desconhecido";
+    await Promise.all([
+      supabaseAdmin.from("data_sync_logs").update({
+        status: "error",
+        finished_at: new Date().toISOString(),
+        error_message: message,
+      }).eq("id", job.id),
+      supabaseAdmin.from("data_sources").update({
+        last_error: message,
+      }).eq("id", "pandascore"),
+    ]);
+    return Response.json({ status: "error", message: "Falha na sincronização; consulte os logs do administrador." }, { status: 500 });
+  }
+}
