@@ -77,6 +77,7 @@ export function MatchCard({
     const sc = isLive ? matchSeriesScore(match, now) : null;
     const open =
       fixtureStatus === "upcoming" &&
+      match.status === "upcoming" &&
       Number.isFinite(kickoff) &&
       kickoff - now > 5 * 60_000 &&
       Boolean(match.team1_id && match.team2_id);
