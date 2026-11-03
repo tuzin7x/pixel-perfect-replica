@@ -12,8 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AvatarGlyph, FramedAvatar, RankEmblem } from "@/components/arena-emblems";
 import { cn } from "@/lib/utils";
-import { currentUserQuery } from "@/lib/queries";
-import { DEFAULT_TZ } from "@/lib/format";
 import { useArenaStatus } from "@/lib/use-arena-status";
 import { LEVEL_RANKS, PROGRESSION_VERSION } from "@/lib/arena/progression";
 import { getMyArenaProfile, saveMyArenaProfile } from "@/lib/arena.functions";
@@ -59,8 +57,6 @@ function ArenaPage() {
   const fetchProfile = useServerFn(getMyArenaProfile);
   const save = useServerFn(saveMyArenaProfile);
   const qc = useQueryClient();
-  const me = useQuery(currentUserQuery).data;
-  const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const q = useQuery({
     queryKey: ["arena_profile_v1"],
     queryFn: () => fetchProfile(),
