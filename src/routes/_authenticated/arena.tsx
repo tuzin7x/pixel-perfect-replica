@@ -19,7 +19,7 @@ import { useArenaStatus } from "@/lib/use-arena-status";
 import { LEVEL_RANKS, PROGRESSION_VERSION } from "@/lib/arena/progression";
 import { getMyArenaProfile, saveMyArenaProfile } from "@/lib/arena.functions";
 import { ARENA_RULES_VERSION, AVATARS, AVATAR_LABEL, NICKNAME_COOLDOWN_DAYS, RANKS, STARTING_XP, XP_POLICY,
-  rankForXp, validateNickname, type AvatarId } from "@/lib/arena/rules";
+  validateNickname, type AvatarId } from "@/lib/arena/rules";
 
 export const Route = createFileRoute("/_authenticated/arena")({
   head: () => ({
@@ -163,7 +163,7 @@ function ArenaPage() {
       <ArenaPickHistory tz={tz} />
 
       <section className="mt-8" aria-label="Patentes">
-        <h2 className="text-sm font-bold">Patentes <span className="font-normal text-muted-foreground">· regras {ARENA_RULES_VERSION}, limites provisórios</span></h2>
+        <h2 className="text-sm font-bold">Patentes <span className="font-normal text-muted-foreground">· por nível (arena-xp-v1)</span></h2>
         <ol className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {RANKS.map((r) => (
             <li key={r.id} className={cn("flex flex-col items-center gap-2 rounded-xl border bg-card/60 p-3 text-center",
