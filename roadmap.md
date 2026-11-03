@@ -16,7 +16,7 @@ não uma autorização de redistribuição comercial nem resultados estatístico
 - [x] **Etapa 5**: detector de azarões independente de odds, exige mínimo de amostra
 - [x] **Etapa 6**: previsão pré-jogo imutável, resolução posterior pelo resultado, Brier, Log Loss e backtests cronológicos salvos
 - [x] **Etapa 7**: rounds, mapa, bomba, economia, jogadores, score e transmissão via CitoAPI quando a fonte disponibiliza
-- [ ] **Auditoria v0.26**: preencher vencedores antigos só com placar final oficial e coerente com o formato (sem cancelados, empates ou placares inconsistentes), sem tocar palpites/odds/stakes, sem uso de resultados futuros pelo modelo
+- [x] **Auditoria v0.26**: preencher vencedores antigos só com placar final oficial e coerente com o formato (sem cancelados, empates ou placares inconsistentes), sem tocar palpites/odds/stakes, sem uso de resultados futuros pelo modelo
 
 ## O que ainda depende de dados, licença ou execução real
 
