@@ -10,9 +10,12 @@ import {
 type Frame=Record<string,unknown>;
 type PriceLevel={price:string|number;size:string|number};
 const tokenRegex=/^\d{30,95}$/;
+/** A book frame's timestamp is the book's LAST MODIFICATION (a quiet
+ * market may not have changed for hours). Only future stamps are rejected;
+ * freshness is the time we received the frame. */
 const ms=(value:unknown,now:number):number|null=>{
   const n=typeof value==="string"||typeof value==="number"?Number(value):NaN;
-  return Number.isFinite(n)&&n>=now-10*60_000&&n<=now+120_000?n:null;
+  return Number.isFinite(n)&&n>0&&n<=now+120_000?n:null;
 };
 const level=(value:unknown):PriceLevel|null=>{
   if(!value||typeof value!=="object")return null;
@@ -96,6 +99,8 @@ export function realtimeQuoteFromBooks(
     title:current.marketTitle,gameStartTime:current.gameStartTime,
     token1:current.token1,token2:current.token2,
     outcome1:current.team1Label,outcome2:current.team2Label,
+    tournament:current.tournament??undefined,format:current.format??undefined,
+    verifying:current.verifying,
   };
-  return buildQuoteResult(meta,first,second,new Date(now).toISOString(),now);
+  return buildQuoteResult(meta,first,second,new Date(now).toISOString(),now,"ws");
 }
