@@ -388,6 +388,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     refetchOnWindowFocus: false,
     retry: false,
   });
+  // Fixed per page view: an undated closed match has no pre-game cutoff.
+  const [viewedAt] = useState(() => new Date().toISOString());
+  const historyCutoff = historyAnchor(match.status, match.scheduled_at, viewedAt);
   const finished = useMemo(() => {
     const collected = new Map<string, HistoricGame>();
     for (const row of recent.data ?? []) {
