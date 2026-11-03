@@ -1385,6 +1385,111 @@ export type Database = {
           },
         ]
       }
+      pregame_opinions: {
+        Row: {
+          analysis_version: string
+          basis: string | null
+          evidence: Json
+          evidence_level: number
+          id: string
+          inputs: Json
+          kind: string
+          match_id: string
+          outcome: string
+          picked_team_id: string | null
+          recorded_at: string
+          reference_odds: number | null
+          reference_odds_captured_at: string | null
+          reference_odds_source: string | null
+          scheduled_at: string
+          settled_at: string | null
+          summary: string
+          team1_id: string
+          team2_id: string
+          winner_team_id: string | null
+        }
+        Insert: {
+          analysis_version: string
+          basis?: string | null
+          evidence?: Json
+          evidence_level?: number
+          id?: string
+          inputs?: Json
+          kind: string
+          match_id: string
+          outcome?: string
+          picked_team_id?: string | null
+          recorded_at?: string
+          reference_odds?: number | null
+          reference_odds_captured_at?: string | null
+          reference_odds_source?: string | null
+          scheduled_at: string
+          settled_at?: string | null
+          summary: string
+          team1_id: string
+          team2_id: string
+          winner_team_id?: string | null
+        }
+        Update: {
+          analysis_version?: string
+          basis?: string | null
+          evidence?: Json
+          evidence_level?: number
+          id?: string
+          inputs?: Json
+          kind?: string
+          match_id?: string
+          outcome?: string
+          picked_team_id?: string | null
+          recorded_at?: string
+          reference_odds?: number | null
+          reference_odds_captured_at?: string | null
+          reference_odds_source?: string | null
+          scheduled_at?: string
+          settled_at?: string | null
+          summary?: string
+          team1_id?: string
+          team2_id?: string
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pregame_opinions_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: true
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pregame_opinions_picked_team_id_fkey"
+            columns: ["picked_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pregame_opinions_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pregame_opinions_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pregame_opinions_winner_team_id_fkey"
+            columns: ["winner_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
