@@ -1,4 +1,4 @@
-import {useMemo,useState,type ReactNode} from "react";
+import {memo,useMemo,useState,type ReactNode} from "react";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -10,8 +10,9 @@ import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
 import {Input} from "@/components/ui/input";
 import {PolymarketQuoteCard} from "@/components/polymarket-odds";
-import {usePolymarketLiveQuotes} from "@/lib/polymarket/use-live-odds";
-import {getOddsPageContext} from "@/lib/polymarket.functions";
+import {usePolymarketLiveQuotes,type OddsStreamStatus} from "@/lib/polymarket/use-live-odds";
+import type {QuoteResult} from "@/lib/polymarket/market-data";
+import {getOddsPageContext,type OddsPickRef} from "@/lib/polymarket.functions";
 import {matchesFilter,priceState,sortQuotes,type OddsFilter} from "@/lib/polymarket/odds-board";
 import {currentUserQuery} from "@/lib/queries";
 import {DEFAULT_TZ,formatDateTime} from "@/lib/format";
@@ -146,24 +147,9 @@ function OddsPage(){
         </p>
       </Card>}
       {rows.length>0&&<div className="grid gap-3 lg:grid-cols-2">
-        {rows.map(q=><div key={q.matchId} className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-              <Clock3 className="mr-1 inline size-3"/>{formatDateTime(q.gameStartTime,tz)}
-            </span>
-            <Link to="/partidas/$matchId" params={{matchId:q.matchId}}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-              Analisar partida <ArrowRight className="size-3"/>
-            </Link>
-          </div>
-          <PolymarketQuoteCard quote={q} team1={q.team1Label} team2={q.team2Label}
-            stream={stream} feedAt={feedAt} tz={tz} pick={context.data?.picks[q.matchId]??null}
-            header={<span className="min-w-0 truncate text-[11px] font-bold" title={q.marketTitle}>
-              <Trophy className="mr-1 inline size-3.5 text-primary"/>
-              {context.data?.fixtureInfo[q.matchId]?.tournament??q.tournament??"Torneio"}
-              {q.format&&<span className="text-muted-foreground"> · {q.format}</span>}
-            </span>}/>
-        </div>)}
+        {rows.map(q=><OddsRow key={q.matchId} quote={q} stream={stream} feedAt={feedAt} tz={tz}
+          pick={context.data?.picks[q.matchId]??null}
+          tournament={context.data?.fixtureInfo[q.matchId]?.tournament??q.tournament??"Torneio"}/>)}
       </div>}
     </>}
 
@@ -188,6 +174,30 @@ function OddsPage(){
     </Card>
   </AppShell>;
 }
+
+/** Memoized: a WS delta re-renders only the card whose quote changed. */
+const OddsRow=memo(function OddsRow({quote:q,stream,feedAt,tz,pick,tournament}:{
+  quote:QuoteResult;stream:OddsStreamStatus;feedAt:number|null;tz:string;
+  pick:OddsPickRef|null;tournament:string;
+}){
+  return <div className="space-y-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+        <Clock3 className="mr-1 inline size-3"/>{formatDateTime(q.gameStartTime,tz)}
+      </span>
+      <Link to="/partidas/$matchId" params={{matchId:q.matchId}}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+        Analisar partida <ArrowRight className="size-3"/>
+      </Link>
+    </div>
+    <PolymarketQuoteCard quote={q} team1={q.team1Label} team2={q.team2Label}
+      stream={stream} feedAt={feedAt} tz={tz} pick={pick}
+      header={<span className="min-w-0 truncate text-[11px] font-bold" title={q.marketTitle}>
+        <Trophy className="mr-1 inline size-3.5 text-primary"/>
+        {tournament}{q.format&&<span className="text-muted-foreground"> · {q.format}</span>}
+      </span>}/>
+  </div>;
+});
 
 function Stat({icon,value,label}:{icon:ReactNode;value:number|undefined;label:string}){
   return <Card className="p-4">
