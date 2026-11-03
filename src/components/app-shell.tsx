@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CalendarCheck, Coins, Trophy, FlaskConical, LayoutDashboard, LogOut, Medal, ScrollText, Settings, ShieldCheck, Target } from "lucide-react";
@@ -27,16 +27,18 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
 
 /** Original angular "7X" monogram (own artwork). */
 export function Monogram({ className }: { className?: string }) {
+  // Unique per instance: a hidden copy (desktop sidebar on mobile) must not own the gradient.
+  const g = "mono-" + useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id="mono-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--primary-glow)" />
           <stop offset="1" stopColor="var(--primary)" />
         </linearGradient>
       </defs>
-      <path d="M4 2h24l2 2v24l-2 2H4l-2-2V4z" fill="color-mix(in oklab, var(--primary) 18%, var(--background))" stroke="url(#mono-g)" strokeWidth="1.5" />
-      <path d="M7 9h10l-6 15H7.5l5-11H7z" fill="url(#mono-g)" />
+      <path d="M4 2h24l2 2v24l-2 2H4l-2-2V4z" fill="color-mix(in oklab, var(--primary) 18%, var(--background))" stroke={`url(#${g})`} strokeWidth="1.5" />
+      <path d="M7 9h10l-6 15H7.5l5-11H7z" fill={`url(#${g})`} />
       <path d="M17 13h3.6l1.7 3 1.7-3H27.6l-3.5 5.5 3.7 5.5h-3.6l-1.9-3.1-1.9 3.1h-3.6l3.7-5.5z" fill="var(--foreground)" />
     </svg>
   );
