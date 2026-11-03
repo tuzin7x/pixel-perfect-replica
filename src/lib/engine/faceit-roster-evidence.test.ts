@@ -39,7 +39,7 @@ describe("auditable as-of FACEIT professional roster strength",()=>{
   it("uses neither future profiles nor the wrong organization's players",()=>{
     const other=roster(5).map(x=>({...x,teamId:"team-b"}));
     const report=deriveFaceitRosterEvidence([...roster(5),...other],
-      stats(5),Date.parse("2026-11-01T00:00:00Z"));
+      stats(5),now);
     expect(report).toEqual([]);
   });
   it("never uses an unlabeled or departed roster entry",()=>{
