@@ -1,4 +1,8 @@
 import {useState} from "react";
+import {toast} from "sonner";
+import {FormatBreakdown} from "@/components/format-breakdown";
+import {runLedgerSettlement} from "@/lib/ledger-admin.functions";
+import type {OpinionDashboard} from "@/lib/pregame-opinions.functions";
 import {Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -61,6 +65,53 @@ function Row({r}:{r:OpinionRow}){
   </details></li>;
 }
 
+const JOB:Record<string,string>={scheduled_live:"Ao vivo",scheduled_full:"Completa",scheduled_history:"Histórico",
+  scheduled_history_2026:"Histórico 2026",manual_settlement:"Manual"};
+
+function Coverage({d,onSettled}:{d:OpinionDashboard;onSettled:()=>void}){
+  const settle=useServerFn(runLedgerSettlement);
+  const [busy,setBusy]=useState(false);
+  const c=d.coverage;
+  return <section aria-label="Cobertura e liquidação" className="grid gap-2 lg:grid-cols-2">
+    <div className="rounded-xl border border-border/70 bg-card/60 p-3.5 text-xs leading-5 text-muted-foreground">
+      <p className="text-[10px] font-semibold uppercase tracking-wider">Cobertura do registro</p>
+      {c?<>
+        <p className="mt-1 font-mono text-lg font-bold text-foreground">{c.withPick} / {c.eligible}
+          <span className="ml-1 text-xs font-normal text-muted-foreground">partidas encerradas com palpite pré-jogo</span></p>
+        <p>Desde {fmt(c.since)} (início do registro). {c.withoutPick>0?c.withoutPick+" encerradas sem palpite gravado: ficam fora do winrate, nada é criado depois.":"Nenhuma encerrada ficou sem palpite."}</p>
+      </>:<p className="mt-1">Nenhum palpite registrado ainda.</p>}
+      <p className="mt-1">Jogos encerrados antes do início do registro não entram: não havia palpite gravado antes deles.</p>
+    </div>
+    <div className="rounded-xl border border-border/70 bg-card/60 p-3.5 text-xs leading-5 text-muted-foreground">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-wider">Conferência de resultados</p>
+          <p className="mt-1 text-foreground">Última conferência concluída: <span className="font-semibold">{fmt(d.lastReconciledAt)}</span></p>
+          {d.recentFailures>0&&<p className="text-warning">{d.recentFailures} das últimas execuções automáticas falharam ou ficaram incompletas; os palpites esperam a próxima.</p>}
+        </div>
+        {d.isAdmin&&<Button size="sm" variant="outline" disabled={busy} onClick={async()=>{
+          setBusy(true);
+          try{
+            const r=await settle();
+            toast[r.status==="success"?"success":"warning"](r.settled?r.settled+" registro(s) liquidado(s) com resultado oficial.":"Nada novo para liquidar.");
+            onSettled();
+          }catch(e){toast.error(e instanceof Error?e.message:"Falha na conferência.");}
+          finally{setBusy(false);}
+        }}>{busy?"Conferindo…":"Conferir resultados agora"}</Button>}
+      </div>
+      {d.isAdmin&&d.runs.length>0&&<ul className="mt-2 space-y-0.5 border-t border-border/60 pt-2 text-[11px]">
+        {d.runs.map((r,i)=><li key={i} className="flex flex-wrap gap-x-2">
+          <span className="font-mono">{fmt(r.startedAt)}</span>
+          <span>{JOB[r.jobType]??r.jobType}</span>
+          <span className={cn(r.status==="success"?"text-success":r.status==="running"?"text-info":"text-warning")}>{r.status}</span>
+          {r.settled!==null&&<span>{r.settled} liquidado(s)</span>}
+          {r.issues[0]&&<span className="w-full truncate text-muted-foreground" title={r.issues.join(" | ")}>{r.issues[0]}</span>}
+        </li>)}
+      </ul>}
+    </div>
+  </section>;
+}
+
 /** Every pre-game pick the bot showed, recorded automatically before kickoff. */
 export function PregameOpinionHistory({period}:{period:BotPeriod}){
   const [status,setStatus]=useState<OpinionStatus>("all");
@@ -93,6 +144,8 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
         <p className="mt-1 font-mono text-2xl font-bold">{s.total-s.abstained}</p>
         <p className="text-[10px] text-muted-foreground">{s.abstained} sem lado (sem nenhum dado)</p></div>
     </section>}
+    {d&&<FormatBreakdown formats={d.byFormat}/>}
+    {d&&<Coverage d={d} onSettled={()=>void q.refetch()}/>}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-bold">Todos os palpites do CS2 Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
       <div className="flex flex-wrap gap-1">{FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={status===id}
