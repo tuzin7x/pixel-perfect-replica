@@ -741,8 +741,6 @@ function Dashboard() {
               {...boardProps} filtersActive={filtersActive} onClear={clearFilters}
               showAll={showAllUpcoming} onToggleAll={() => setShowAllUpcoming((v) => !v)} />
           )}
-            </>
-          )}
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer select-none font-medium text-foreground/80">
               Como o painel funciona
