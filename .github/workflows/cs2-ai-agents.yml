@@ -10,6 +10,7 @@ on:
       - "src/routes/api/cron/model-agents.ts"
       - "src/lib/engine/enriched-learning.ts"
       - "src/lib/engine/enrichment-jobs.server.ts"
+      - "src/lib/engine/pandascore-rosters.server.ts"
 permissions:
   contents: read
   id-token: write
