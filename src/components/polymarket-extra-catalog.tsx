@@ -18,6 +18,7 @@ import { getCatalogPrimaryPick } from "@/lib/polymarket/catalog-primary-pick";
 import { dayKey, formatDateTime } from "@/lib/format";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
+import { MatchRowView } from "@/components/match-row";
 import { modelCell } from "@/lib/board-view";
 import { pickDisplay } from "@/lib/pick-display";
 import { EvidenceBars } from "@/components/evidence-bars";
