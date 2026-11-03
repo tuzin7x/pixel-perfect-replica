@@ -13,6 +13,8 @@ export type SettlementRun={
   predictionsResolved:number;predictionsSkipped:Record<string,number>;
   botPicksSettled:number;catalogSettled:number;staleJobsClosed:number;
   opinionsRecorded:number;opinionsSettled:number;analysesSnapshotted:number;
+  /** Prediction Arena picks settled or voided (virtual units only). */
+  arenaPicksSettled?:number;
   issues:string[];
 };
 
@@ -68,7 +70,7 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
 
 const emptyRun=():SettlementRun=>({predictionsResolved:0,predictionsSkipped:{},
   botPicksSettled:0,catalogSettled:0,staleJobsClosed:0,
-  opinionsRecorded:0,opinionsSettled:0,analysesSnapshotted:0,issues:[]});
+  opinionsRecorded:0,opinionsSettled:0,analysesSnapshotted:0,arenaPicksSettled:0,issues:[]});
 
 /** Settlement only (no new records, no analysis): cheap and idempotent. Runs
  * at the START of every scheduled sync too, so a run cancelled later by the
@@ -102,6 +104,12 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number}={}):Pro
     const r=await resolveFinishedPredictions(db);
     out.predictionsResolved=r.resolved;out.predictionsSkipped=r.skipped;
   });
+  // Prediction Arena (users' virtual picks): last, cheapest when empty.
+  await step("arena",async()=>{
+    const {settleArenaPicks}=await import("./arena-picks.server");
+    const r=await settleArenaPicks(db);
+    out.arenaPicksSettled=r.settled+r.voided;
+  });
   return out;
 }
 
@@ -132,7 +140,7 @@ export function mergeSettlementRuns(a:SettlementRun,b:SettlementRun|null):Settle
     predictionsResolved:a.predictionsResolved+b.predictionsResolved,predictionsSkipped:skipped,
     botPicksSettled:a.botPicksSettled+b.botPicksSettled,catalogSettled:a.catalogSettled+b.catalogSettled,
     staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,
-    opinionsSettled:a.opinionsSettled+b.opinionsSettled,analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
+    opinionsSettled:a.opinionsSettled+b.opinionsSettled,arenaPicksSettled:(a.arenaPicksSettled??0)+(b.arenaPicksSettled??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
     issues:[...new Set([...a.issues,...b.issues])],
   };
 }
