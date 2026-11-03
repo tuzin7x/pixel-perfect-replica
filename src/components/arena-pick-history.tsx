@@ -47,7 +47,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
        q.isError ? <Card role="alert" className="mt-3 p-4 text-sm text-destructive">Não foi possível carregar seus palpites.
          <Button size="sm" variant="outline" className="ml-2" onClick={() => void q.refetch()}>Tentar novamente</Button></Card> :
        rows.length === 0 ? <Card className="mt-3 p-4 text-sm text-muted-foreground">
-         {filter === "all" ? <>Nenhum palpite ainda. Abra uma partida agendada em <Link to="/partidas" className="text-primary hover:underline">Partidas</Link> para registrar o seu.</> : "Nenhum palpite nesta situação."}
+         {filter === "all" ? <>Nenhum palpite ainda. Abra uma partida agendada no <Link to="/" className="text-primary hover:underline">Painel</Link> para registrar o seu.</> : "Nenhum palpite nesta situação."}
        </Card> :
        <ul className="mt-3 space-y-2">
          {rows.map((p) => (
