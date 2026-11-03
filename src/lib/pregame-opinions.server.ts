@@ -125,7 +125,41 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
       settled++;
     }
   }
+  settled+=await voidCancelledUpcomingOpinions(db,cutoff);
   return settled;
+}
+
+/** An officially cancelled fixture voids its pick right away, even when the
+ * planned kickoff is still ahead (PandaScore "canceled", e.g. a walkover with
+ * no maps played). Only `cancelled` qualifies here: postponements and
+ * reschedules keep waiting for kickoff, and no W/L is ever assigned. */
+async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number>{
+  const {data:open,error}=await db.from("pregame_opinions")
+    .select("id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at")
+    .eq("outcome","pending").gte("scheduled_at",cutoff)
+    .order("scheduled_at",{ascending:true}).limit(1000);
+  if(error)throw error;
+  if(!open?.length)return 0;
+  const {data:cancelled,error:matchError}=await db.from("matches")
+    .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+    .in("id",[...new Set(open.map((o:any)=>o.match_id))]).eq("status","cancelled");
+  if(matchError)throw matchError;
+  const byId=new Map<string,any>((cancelled??[]).map((m:any)=>[m.id,m]));
+  let voided=0;
+  for(const o of open){
+    const m=byId.get(o.match_id);
+    if(!m||m.status!=="cancelled")continue;
+    const d=pickSettlementDecision({predicted_team_id:o.picked_team_id,
+      scheduled_at:o.scheduled_at,created_at:o.recorded_at,
+      team1_id:o.team1_id,team2_id:o.team2_id},m);
+    if(d.action!=="void")continue;
+    const {error:updateError}=await db.from("pregame_opinions")
+      .update({outcome:"void",settled_at:new Date().toISOString()})
+      .eq("id",o.id).eq("outcome","pending");
+    if(updateError)throw updateError;
+    voided++;
+  }
+  return voided;
 }
 
 /** "Nova análise": versioned snapshot for every not-yet-started fixture in the
