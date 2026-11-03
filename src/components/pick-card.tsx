@@ -96,7 +96,7 @@ function TeamSide({ name, logo, picked, reverse }: { name: string; logo?: string
   );
 }
 
-/** Class names for the pick: vivid green ONLY when a team is selected. */
+/** Class names for the pick: vivid violet ONLY when a team is selected. */
 export function pickClasses(hasPick: boolean) {
   return hasPick
     ? { box: "border-pick/50 bg-pick/10", name: "text-pick text-lg sm:text-xl", icon: "text-pick" }
