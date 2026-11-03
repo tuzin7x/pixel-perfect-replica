@@ -161,9 +161,9 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
         <p className="mt-1 font-mono text-2xl font-bold">{s.pending}</p>
         <p className="text-[10px] text-muted-foreground">Aguardando resultado oficial</p></div>
       <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Registrados</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Com equipe escolhida</p>
         <p className="mt-1 font-mono text-2xl font-bold">{s.total-s.abstained}</p>
-        <p className="text-[10px] text-muted-foreground">{s.abstained} sem lado (sem nenhum dado)</p></div>
+        <p className="text-[10px] text-muted-foreground">de {s.total} registros · {s.abstained} abstenção(ões) à parte</p></div>
     </section>}
     {d&&<FormatBreakdown formats={d.byFormat}/>}
     {d&&<Categories d={d}/>}
