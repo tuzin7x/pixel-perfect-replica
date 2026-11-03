@@ -39,7 +39,6 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
   const model = modelCell(insight?.assessment, eligible ? pick.side : null);
   const market = marketCell(quote, match.id, now);
-  const short = (n: string) => (n.length > 8 ? n.slice(0, 7) + "…" : n);
 
   return (
     <Link
@@ -76,7 +75,13 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
             hint={model.kind === "percent" ? "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds." : model.hint} />
           <MetricCell label="Mercado · odd" tone={market.kind === "odds" ? "default" : "muted"}
             value={market.kind === "odds"
-              ? short(t1) + " " + formatDecimalOdds(market.odds1) + " · " + short(t2) + " " + formatDecimalOdds(market.odds2)
+              ? <span className="grid gap-px">
+                  {([[t1, market.odds1, pick.side === "team1"], [t2, market.odds2, pick.side === "team2"]] as const).map(([n, o, picked]) => (
+                    <span key={n} className="flex min-w-0 items-baseline justify-between gap-2">
+                      <span className={"min-w-0 truncate font-sans text-[10px] " + (picked && eligible ? "text-pick" : "text-muted-foreground")}>{n}</span>
+                      <span>{formatDecimalOdds(o)}</span>
+                    </span>))}
+                </span>
               : market.label}
             hint={market.kind === "odds"
               ? "Odd decimal pelo melhor preço de compra (ask) na Polymarket CLOB, sem taxas. Não entra no modelo."

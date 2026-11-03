@@ -283,13 +283,13 @@ function Dashboard() {
       )}
 
       <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
+        <Stat icon={<CalendarClock />} label="Partidas oficiais" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
         <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
         <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
       </div>
 
-      <Card role="search" aria-label="Filtrar partidas" className="sticky top-2 z-20 mb-6 space-y-3 border-border/70 bg-surface/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+      <Card role="search" aria-label="Filtrar partidas" className="z-20 mb-6 md:sticky md:top-2 space-y-3 border-border/70 bg-surface/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
         <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,10rem)]">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />

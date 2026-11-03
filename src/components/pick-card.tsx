@@ -20,9 +20,9 @@ export function MetricCell({ label, value, hint, tone = "default" }: {
   return (
     <div className="min-w-0 rounded-md border border-border/50 bg-background/40 px-2 py-1.5" title={hint}>
       <p className="truncate text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={"truncate font-mono text-xs font-semibold tabular-nums " + (tone === "muted" ? "text-muted-foreground" : "text-foreground")}>
+      <div className={"truncate font-mono text-xs font-semibold tabular-nums " + (tone === "muted" ? "text-muted-foreground" : "text-foreground")}>
         {value}
-      </p>
+      </div>
       {hint && <span className="sr-only">{hint}</span>}
     </div>
   );
