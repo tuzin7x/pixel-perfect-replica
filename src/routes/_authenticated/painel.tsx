@@ -475,8 +475,7 @@ function Dashboard() {
                 <button
                   type="button"
                   onClick={() => {
-                    setClosedView(false);
-                    setStatusFilter("live");
+                    setTab("live");
                     document
                       .getElementById("painel-lista")
                       ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -999,6 +998,70 @@ function BoardSection({
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function dayLabel(key: string, tz: string, now: number): string {
+  const today = dayKey(new Date(now).toISOString(), tz);
+  const tomorrow = dayKey(new Date(now + 86400_000).toISOString(), tz);
+  if (key === today) return "Hoje";
+  if (key === tomorrow) return "Amanhã";
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "short", timeZone: "UTC" })
+    .format(new Date(key + "T12:00:00Z"));
+}
+
+/** Upcoming agenda: day-grouped, lighter schedule lines (live games use the HUD cards). */
+function UpcomingSchedule({ items, total, soonKeys, tz, insights, odds, insightLoading, analyses, researchLoading, researchError, filtersActive, onClear, showAll, onToggleAll }: {
+  items: BoardItem[]; total: number; soonKeys: Set<string>; tz: string;
+  insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>; insightLoading?: boolean;
+  analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
+  filtersActive: boolean; onClear: () => void; showAll: boolean; onToggleAll: () => void;
+}) {
+  const now = Date.now();
+  const groups = new Map<string, BoardItem[]>();
+  for (const i of items) {
+    const iso = i.kind === "fixture" ? i.match.scheduled_at : i.game.gameStartTime;
+    const k = iso ? dayKey(iso, tz) : "sem-data";
+    groups.set(k, [...(groups.get(k) ?? []), i]);
+  }
+  if (items.length === 0)
+    return (
+      <EmptyState title={filtersActive ? "Nenhuma partida futura corresponde aos filtros" : "Nenhuma partida futura registrada"}
+        action={filtersActive ? <button type="button" onClick={onClear} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button> : undefined} />
+    );
+  return (
+    <section aria-label="Próximas partidas" className="space-y-4">
+      <SectionHead title="Próximas partidas" eyebrow="Agenda oficial · horário no seu fuso" count={total} />
+      {[...groups.entries()].map(([k, list]) => (
+        <div key={k}>
+          <h3 className="mb-1.5 flex items-center gap-2 px-1 font-display text-sm font-bold capitalize">
+            <CalendarClock className="size-4 text-primary" aria-hidden="true" />
+            {k === "sem-data" ? "Horário a confirmar" : dayLabel(k, tz, now)}
+            <span className="font-mono text-xs font-normal text-muted-foreground">({list.length})</span>
+          </h3>
+          <Card className="overflow-hidden border-border/70 p-0">
+            <ul className="divide-y divide-border/60">
+              {list.map((i) => (
+                <li key={i.key}>
+                  {i.kind === "fixture" ? (
+                    <MatchCard match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]}
+                      highlight={soonKeys.has(i.key)} insightLoading={insightLoading} layout="schedule" />
+                  ) : (
+                    <CatalogMatchCard game={i.game} report={analyses[i.game.marketId]} loading={researchLoading}
+                      researchError={researchError} tz={tz} layout="schedule" />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      ))}
+      {total > items.length || showAll ? (
+        <button type="button" onClick={onToggleAll} className="w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-accent">
+          {showAll ? "Mostrar menos" : "Mostrar todas as " + total + " partidas"}
+        </button>
+      ) : null}
     </section>
   );
 }
