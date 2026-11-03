@@ -36,6 +36,20 @@
       "when": 1793674999262,
       "tag": "0004_revoke_execute_handle_new_user",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793675494047,
+      "tag": "0005_create_pregame_opinions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793675687958,
+      "tag": "0006_restrict_has_role_execute",
+      "breakpoints": true
     }
   ]
 }

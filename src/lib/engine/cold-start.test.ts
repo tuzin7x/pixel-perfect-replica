@@ -49,15 +49,17 @@ describe("cold-start form assessment (1–2 series)", () => {
     expect(r.probability1).toBe(0.5);
     expect(r.confidence).toBe("baixa");
   });
-  it("1-0 vs 0-1 is too thin to lean", () => {
+  it("1-0 vs 0-1 gives only a minimal lean (preliminary, 1 bar, no %)", () => {
     const r = assessPregame(insight(1, 1, 1, 0), "A", "B");
-    expect(r.kind).toBe("neutral");
-    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.kind).toBe("preliminary");
+    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.evidenceGrade?.level).toBe(1);
   });
-  it("one team without any series means no grounded pick", () => {
+  it("one team without any series: lean from the real results only, 1 bar", () => {
     const r = assessPregame(insight(4, 4, 0, 0), "A", "B");
-    expect(r.kind).toBe("neutral");
-    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.kind).toBe("preliminary");
+    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.evidenceGrade?.level).toBe(1);
   });
   it("3+ series each still uses the exploratory form index", () => {
     expect(assessPregame(insight(3, 3, 3, 0), "A", "B").kind).toBe("exploratory_form");
