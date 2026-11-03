@@ -81,8 +81,8 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
             <Stat label="Taxa de acerto" value={pct(stats.hitRate)} tone={stats.hitRate !== null ? "text-foreground" : "text-muted-foreground"}
               sub={stats.resolved ? `${stats.won} vitórias de ${stats.resolved} resolvidos (anulados e pendentes fora)` : "Sem palpites resolvidos no filtro."} />
             <Stat label="Resultados" value={`${stats.won}V · ${stats.lost}D`} sub={`${stats.void} anulados · ${stats.pending} pendentes · ${stats.total} no total`} />
-            <Stat label="Unidades acertadas" value={String(stats.unitsWon)} tone="text-success" sub={`Erradas: ${stats.unitsLost} · em aberto: ${stats.unitsPending}`} />
-            <Stat label="Saldo líquido" value="Indisponível" tone="text-muted-foreground" sub={stats.netUnavailableReason ?? undefined} />
+            <Stat label="Coins ganhas" value={"+" + stats.unitsWon} tone="text-success" sub={`Perdidas: ${stats.unitsLost} · em jogo: ${stats.unitsPending}`} />
+            <Stat label="Resultado líquido" value={stats.netUnits === null ? "—" : (stats.netUnits > 0 ? "+" : "") + stats.netUnits + " Coins"} tone={stats.netUnits === null ? "text-muted-foreground" : stats.netUnits >= 0 ? "text-success" : "text-destructive"} sub={stats.netUnavailableReason ?? "Coins virtuais, sem dinheiro real"} />
           </div>
 
           <div className="mt-3 overflow-x-auto rounded-lg border border-border/70">
@@ -134,7 +134,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
                       {p.format} · {p.tournamentName ?? "Torneio não informado"} · início {formatDateTime(p.scheduledAt, tz)}
                     </p>
                     <p className="mt-1 text-xs">
-                      Escolha: <span className="font-semibold text-pick">{p.pickedName ?? "?"}</span> · {u(p.stakeUnits)} · sem odds
+                      Escolha: <span className="font-semibold text-pick">{p.pickedName ?? "?"}</span> · {p.stakeCoins ?? 0} Coins · {p.odds ? "odd " + p.odds.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "sem odd (2,00×)"}
                       {p.winnerName && <span className="text-muted-foreground"> · vencedor oficial {p.winnerName}</span>}
                       {p.settleReason && <span className="text-muted-foreground"> · {SETTLE_REASON_LABEL[p.settleReason] ?? p.settleReason}</span>}
                     </p>
