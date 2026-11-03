@@ -64,7 +64,7 @@ function Admin() {
   const fetchEnv = useServerFn(getProviderEnvStatus);
   const env = useQuery({ queryKey: ["provider_env"], queryFn: () => fetchEnv() });
   const getAutomation = useServerFn(getAutomationSetupStatus);
-  const cron = useQuery({ queryKey: ["cron_setup_status"], queryFn: () => getAutomation() });
+  const cron = useQuery({ queryKey: ["cron_setup_status"], queryFn: () => getAutomation(), staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false });
 
   const rankingSetupFn=useServerFn(getRankingIntegrationStatus);
   const rankingSetup=useQuery({queryKey:["firecrawl_rankings_setup"],queryFn:()=>rankingSetupFn()});
@@ -295,24 +295,40 @@ function Admin() {
         <SectionTitle eyebrow="Automação" title="Sincronização 24/7" />
         <Card className="space-y-3 p-5">
           <div className="flex flex-wrap items-center gap-3">
-            <Badge variant="success">GitHub OIDC · sem senha compartilhada</Badge>
-            <Badge variant="muted">Agenda: 15 min · Status ao vivo: 5 min</Badge>
-            <Badge variant={cron.data?.lastRun?.status==="success"?"success":"warning"}>
-              {cron.data?.lastRun?.status==="success"
-                ? "Última execução concluída"
-                : cron.data?.lastRun?.status==="error"?"Última execução falhou"
-                : "Aguardando execução confirmada"}
+            <Badge variant="muted">GitHub OIDC + cron gerenciado</Badge>
+            <Badge variant="muted">Agenda: 15 min · Ao vivo: 3-5 min · Liquidação: 5 min</Badge>
+            <Badge variant={cron.data?.jobs?.every(job=>job.state==="ok")?"success":"warning"}>
+              {cron.isError?"Falha ao ler status":
+                cron.data?.jobs?.every(job=>job.state==="ok")?"Jobs recentes confirmados":
+                "Verificar execução dos jobs"}
             </Badge>
           </div>
           <p className="text-xs leading-5 text-muted-foreground">
-            O GitHub Actions usa um token temporário assinado e o servidor confirma a origem.
-            Não é necessário criar CS2_CRON_SECRET nem configurar variáveis no GitHub.
-            As rotinas só registram sucesso após uma execução real no site publicado.
+            Estado calculado a partir de execuções realmente registradas no banco, não apenas da configuração do cron.
+            O código da prévia pode ser mais novo que o site publicado.
           </p>
-          {cron.data?.lastRun&&<p className="text-xs text-muted-foreground">
-            Último job: {cron.data.lastRun.job_type} · {cron.data.lastRun.status}
-            {cron.data.lastRun.started_at?" · "+new Date(cron.data.lastRun.started_at).toLocaleString("pt-BR"):""}
-          </p>}
+          {cron.isError&&<p className="text-xs text-amber-500">Não foi possível consultar o monitoramento. Nenhum job foi considerado saudável por padrão.</p>}
+          <div className="space-y-2">
+            {cron.data?.jobs?.map(job=><div key={job.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 p-2 text-xs">
+              <Badge variant={job.state==="ok"?"success":job.state==="waiting"?"muted":"warning"}>
+                {job.state==="ok"?"OK":job.state==="waiting"?"Sem execução":job.state==="down"?"Atrasado": "Atenção"}
+              </Badge>
+              <span className="font-medium">{job.label}</span>
+              <span className="text-muted-foreground">{job.summary}</span>
+              <span className="w-full text-muted-foreground">
+                Última tentativa: {job.lastAttemptAt?formatDateTime(job.lastAttemptAt,tz):"nenhuma"}
+                {" · "}última conclusão: {job.lastSuccessAt?formatDateTime(job.lastSuccessAt,tz):"nenhuma"}
+              </span>
+            </div>)}
+          </div>
+          {cron.data?.shadow&&<div className="space-y-1 rounded-lg border border-border/70 p-3 text-xs">
+            <p className="font-semibold">Elo vs. V5 · Coleta prospectiva</p>
+            {cron.data.shadow.available?<div className="space-y-1 text-muted-foreground">
+              <p>Registros por modelo: {cron.data.shadow.pending} pendentes · {cron.data.shadow.settled} liquidados · {cron.data.shadow.voided} anulados</p>
+              <p>Última previsão gravada: {cron.data.shadow.latestRecordedAt?formatDateTime(cron.data.shadow.latestRecordedAt,tz):"nenhuma registrada"}</p>
+              <p>Contagens não são partidas nem taxa de acerto. A criação automática no site publicado depende da versão efetivamente implantada.</p>
+            </div>:<p className="text-amber-500">Ledger shadow indisponível. Verifique a migração e as permissões; não foi assumido zero.</p>}
+          </div>}
           <a href="https://github.com/tuzin7x/pixel-perfect-replica/actions/workflows/cs2-sync.yml"
             target="_blank" rel="noopener noreferrer" className="inline-block text-sm font-semibold text-primary hover:underline">
             Consultar execuções no GitHub
