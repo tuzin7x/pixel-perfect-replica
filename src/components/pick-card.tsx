@@ -275,7 +275,9 @@ function PickRowBody({
       {/* desktop: when / status */}
       <div className="hidden min-w-0 flex-col gap-1 md:flex">
         {score && (
-          <span className="font-mono text-lg font-bold leading-none tabular-nums text-foreground">{score}</span>
+          <span className="font-mono text-lg font-bold leading-none tabular-nums text-foreground">
+            {score}
+          </span>
         )}
         <span className="font-mono text-[11px] font-semibold leading-tight tabular-nums text-foreground/90">
           {when}
@@ -331,9 +333,6 @@ function PickRowBody({
         <div className="min-w-0">
           <p className="truncate text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
             7x Bot{pickCaption ? " · " + pickCaption : ""}
-            {score ? (
-              <span className="ml-1 hidden font-mono text-foreground md:inline">· {score}</span>
-            ) : null}
           </p>
           <p
             className={
