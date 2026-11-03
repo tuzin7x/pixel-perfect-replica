@@ -543,7 +543,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
       {(match.status==="live"||match.status==="upcoming")&&
         <PolymarketMatchOddsView
-          quote={quote} stream={oddsStream}
+          quote={quote} stream={oddsStream} feedAt={oddsFeedAt}
           pending={liveOdds.isPending} error={liveOdds.isError}
           team1={match.team1?.name??"Equipe 1"}
           team2={match.team2?.name??"Equipe 2"} />}
