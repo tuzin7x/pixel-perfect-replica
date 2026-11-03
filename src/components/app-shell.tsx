@@ -5,7 +5,7 @@ import { Activity, CalendarCheck, Coins, Trophy, FlaskConical, LayoutDashboard, 
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
 
@@ -56,6 +56,7 @@ export function Brand({ className }: { className?: string }) {
 /** Reserved slot: the Coins ledger ships in a later stage. No balance exists yet. */
 function ComingSoonChip({ icon: Icon, label, note, compact }: { icon: typeof Coins; label: string; note: string; compact?: boolean }) {
   return (
+    <TooltipProvider delayDuration={150}>
     <Tooltip>
       <TooltipTrigger asChild>
         <span tabIndex={0} aria-label={label + ": " + note}
@@ -67,6 +68,7 @@ function ComingSoonChip({ icon: Icon, label, note, compact }: { icon: typeof Coi
       </TooltipTrigger>
       <TooltipContent className="max-w-60 text-xs">{note}</TooltipContent>
     </Tooltip>
+    </TooltipProvider>
   );
 }
 
