@@ -1,0 +1,118 @@
+import {useState} from "react";
+import {Link} from "@tanstack/react-router";
+import {useQuery} from "@tanstack/react-query";
+import {useServerFn} from "@tanstack/react-start";
+import {ChevronRight,Target} from "lucide-react";
+import {Badge} from "@/components/ui/badge";
+import {Button} from "@/components/ui/button";
+import {Card} from "@/components/ui/card";
+import {EvidenceBars} from "@/components/evidence-bars";
+import {cn} from "@/lib/utils";
+import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/pregame-opinions.functions";
+import type {BotPeriod} from "@/lib/bot-winrate.functions";
+
+const FILTERS:[OpinionStatus,string][]=[["all","Todos"],["pending","Pendentes"],["won","Vitórias"],["lost","Derrotas"],["void","Anulados"],["abstained","Abstenções"]];
+const STATE={
+  won:{name:"Vitória",variant:"success" as const,bar:"bg-success"},
+  lost:{name:"Derrota",variant:"danger" as const,bar:"bg-destructive"},
+  pending:{name:"Pendente",variant:"muted" as const,bar:"bg-muted-foreground/40"},
+  void:{name:"Anulado",variant:"warning" as const,bar:"bg-warning/70"},
+  abstained:{name:"Sem lado",variant:"muted" as const,bar:"bg-muted-foreground/20"},
+};
+const KIND:Record<string,string>={recorded_model:"Modelo",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado"};
+const fmt=(v:string|null)=>v?new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",
+  day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(v)):"—";
+
+function Row({r}:{r:OpinionRow}){
+  const s=STATE[r.outcome];
+  const live=r.outcome==="pending"&&r.matchStatus==="live";
+  return <li><details className="group overflow-hidden rounded-xl border border-border/70 bg-card/70">
+    <summary className="relative flex cursor-pointer list-none items-center gap-3 py-3 pl-4 pr-3 [&::-webkit-details-marker]:hidden">
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1",s.bar)}/>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+          <Badge variant={live?"info":s.variant}>{live?"Ao vivo":s.name}</Badge>
+          {r.format&&<span className="text-[10px] font-semibold text-muted-foreground">{r.format}</span>}
+          <span className="text-[10px] text-muted-foreground">{fmt(r.scheduledAt)}</span>
+          {r.score&&<span className="font-mono text-[10px] text-foreground">{r.score}</span>}
+        </div>
+        <p className="truncate text-xs text-muted-foreground">{r.team1Name} vs {r.team2Name}</p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+          <p className={cn("break-words font-display text-sm font-bold uppercase sm:text-base",
+            r.pickedTeamName?"text-pick":"text-muted-foreground")}>{r.pickedTeamName??"Sem palpite"}</p>
+          <EvidenceBars level={r.evidenceLevel}/>
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="font-mono text-xs font-semibold">{r.referenceOdds?"odd ref. "+r.referenceOdds.toFixed(2):"sem odd"}</p>
+        <p className="text-[10px] text-muted-foreground">{KIND[r.kind]??r.kind}</p>
+      </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
+    </summary>
+    <div className="space-y-2 border-t border-border/70 p-4 text-xs leading-5 text-muted-foreground">
+      <p>Registrado em <span className="text-foreground">{fmt(r.recordedAt)}</span>, antes do início · liquidação: {fmt(r.settledAt)}</p>
+      <p className="text-foreground">{r.summary}</p>
+      {r.evidence.map((e,i)=><p key={i}>• {e}</p>)}
+      <p>{r.referenceOdds?"Odd de referência "+r.referenceOdds.toFixed(2)+" · "+(r.referenceOddsSource??"")+" · "+fmt(r.referenceOddsCapturedAt)+". Apenas comparação; não definiu o palpite.":
+        "Odd não registrada: nenhum mercado verificável no momento do registro."}</p>
+      <Link to="/partidas/$matchId" params={{matchId:r.matchId}} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+        Abrir ficha da partida <ChevronRight className="size-3"/></Link>
+    </div>
+  </details></li>;
+}
+
+/** Every pre-game pick the bot showed, recorded automatically before kickoff. */
+export function PregameOpinionHistory({period}:{period:BotPeriod}){
+  const [status,setStatus]=useState<OpinionStatus>("all");
+  const [page,setPage]=useState(0);
+  const fetch=useServerFn(getPregameOpinionHistory);
+  const q=useQuery({
+    queryKey:["pregame_opinions_v1",period,status,page],
+    queryFn:()=>fetch({data:{period,status,page}}),
+    staleTime:30_000,refetchInterval:60_000,refetchIntervalInBackground:false,retry:0,
+  });
+  const d=q.data;const s=d?.stats;
+  const pct=s?.winrate==null?"—":(s.winrate*100).toFixed(1).replace(".",",")+"%";
+  return <div className="space-y-5">
+    {q.isError&&<Card className="border-destructive/25 p-4 text-sm text-destructive">Não foi possível ler os palpites agora.</Card>}
+    {s&&<section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Indicadores dos palpites">
+      <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Winrate</p>
+        <p className="mt-1 font-mono text-2xl font-bold">{pct}</p>
+        <p className="text-[10px] text-muted-foreground">{s.won+s.lost} resolvidos</p></div>
+      <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Resultado</p>
+        <p className="mt-1 font-mono text-2xl font-bold"><span className="text-success">{s.won}V</span> · <span className="text-destructive">{s.lost}D</span></p>
+        <p className="text-[10px] text-muted-foreground">{s.voids} anulados</p></div>
+      <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Pendentes</p>
+        <p className="mt-1 font-mono text-2xl font-bold">{s.pending}</p>
+        <p className="text-[10px] text-muted-foreground">Aguardando resultado oficial</p></div>
+      <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Registrados</p>
+        <p className="mt-1 font-mono text-2xl font-bold">{s.total-s.abstained}</p>
+        <p className="text-[10px] text-muted-foreground">{s.abstained} sem lado (sem nenhum dado)</p></div>
+    </section>}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-sm font-bold">Todos os palpites do CS2 Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
+      <div className="flex flex-wrap gap-1">{FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={status===id}
+        onClick={()=>{setStatus(id);setPage(0);}}
+        className={cn("rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+          status===id?"border-primary/60 bg-primary/15 text-primary":"border-border text-muted-foreground hover:text-foreground")}>{label}</button>)}</div>
+    </div>
+    <p className="-mt-3 text-[11px] text-muted-foreground">
+      Cada jogo novo recebe o palpite automaticamente e ele é gravado nas últimas 24h antes do início (quando a análise já está congelada). Sem stake: o P&L fica no livro-caixa oficial.
+    </p>
+    {!d&&q.isPending&&<div className="h-40 animate-pulse rounded-xl border border-border/60 bg-card/50"/>}
+    {d&&!d.rows.length&&<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-8 text-center">
+      <Target className="size-6 text-muted-foreground"/>
+      <p className="text-sm font-semibold">Nenhum palpite neste filtro ainda</p>
+      <p className="max-w-sm text-xs text-muted-foreground">Os registros começam com os jogos das próximas 24 horas; nada é criado depois do início.</p>
+    </div>}
+    {d&&d.rows.length>0&&<ul className="space-y-2">{d.rows.map(r=><Row key={r.id} r={r}/>)}</ul>}
+    {d&&d.totalRows>30&&<div className="flex justify-end gap-2">
+      <Button size="sm" variant="outline" disabled={page===0||q.isFetching} onClick={()=>setPage(v=>Math.max(0,v-1))}>Anterior</Button>
+      <Button size="sm" variant="outline" disabled={(page+1)*30>=d.totalRows||q.isFetching} onClick={()=>setPage(v=>v+1)}>Próxima</Button>
+    </div>}
+  </div>;
+}
