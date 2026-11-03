@@ -75,6 +75,30 @@ export const matchesQuery = queryOptions({
 
 export type MatchRow = Awaited<ReturnType<NonNullable<typeof matchesQuery.queryFn>>>[number];
 
+/**
+ * Fixtures the official source already closed in the last 18h. Used only so a
+ * Polymarket-only card of the same series disappears once the game is over.
+ */
+export const recentlyClosedMatchesQuery = queryOptions({
+  queryKey: ["matches_recently_closed"],
+  staleTime: 20_000,
+  refetchInterval: 45_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
+  queryFn: async () => {
+    const since = new Date(Date.now() - 18 * 3600_000).toISOString();
+    const { data, error } = await supabase
+      .from("matches")
+      .select("id,status,scheduled_at,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name)")
+      .in("status", ["finished", "cancelled"])
+      .gte("scheduled_at", since)
+      .order("scheduled_at", { ascending: false })
+      .limit(300);
+    if (error) throw error;
+    return data;
+  },
+});
+
 export const matchQuery = (id: string) =>
   queryOptions({
     queryKey: ["match", id],
