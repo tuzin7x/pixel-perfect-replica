@@ -281,7 +281,8 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 key={to}
                 to={to}
                 preload="intent"
-                className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                title={label}
+                className="flex h-11 items-center justify-center gap-3 rounded-xl px-3.5 text-[15px] text-sidebar-foreground 2xl:justify-start transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 activeProps={{
                   className:
                     "bg-primary font-semibold text-primary-foreground shadow-glow hover:bg-primary hover:text-primary-foreground",
@@ -290,7 +291,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 <Icon className="size-[18px] shrink-0" aria-hidden="true" />
                 <span className="sr-only min-w-0 flex-1 truncate 2xl:not-sr-only">{label}</span>
                 {tag && (
-                  <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">
+                  <span className="hidden rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow 2xl:inline">
                     {tag}
                   </span>
                 )}
@@ -316,8 +317,9 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               </p>
             </div>
             <div
-              className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground"
+              className="flex items-center justify-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground 2xl:justify-start"
               role="status"
+              title={liveLabel}
             >
               <span
                 className={cn(
@@ -325,7 +327,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                   dbLive === "connected" ? "bg-success" : "bg-warning",
                 )}
               />
-              {liveLabel}
+              <span className="sr-only 2xl:not-sr-only">{liveLabel}</span>
             </div>
           </div>
         </aside>
