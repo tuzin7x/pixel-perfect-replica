@@ -1,4 +1,5 @@
 import type {HistoricResult} from "./pregame";
+import {isResolvedMatch} from "./elo";
 
 export const PREGAME_HISTORY_FROM="2026-01-01T00:00:00.000Z";
 
@@ -12,11 +13,7 @@ export function verifiedPregameResults(rows:HistoricResult[],now:number):Histori
   const from=Date.parse(PREGAME_HISTORY_FROM);
   for(const row of rows){
     const when=row.scheduledAt?Date.parse(row.scheduledAt):NaN;
-    if(row.status!=="finished"||!Number.isFinite(when)||
-      when<from||when>=now ||
-      !row.team1Id||!row.team2Id||row.team1Id===row.team2Id||
-      !Number.isInteger(row.team1Score)||!Number.isInteger(row.team2Score)||
-      row.team1Score!<0||row.team2Score!<0||row.team1Score===row.team2Score)continue;
+    if(!isResolvedMatch(row)||!Number.isFinite(when)||when<from||when>=now)continue;
     if(!unique.has(row.id))unique.set(row.id,row);
   }
   return [...unique.values()].sort((a,b)=>

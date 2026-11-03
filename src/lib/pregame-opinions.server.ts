@@ -6,6 +6,7 @@
  * identical to the one the Painel shows. Never retroactive.
  */
 import {pickSettlementDecision} from "./engine/settlement";
+import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
@@ -84,32 +85,32 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
 
 /** Idempotent: pending rows only, outcome filled once (DB trigger enforces). */
 export async function settlePregameOpinions(db:Db):Promise<number>{
-  const {data:open,error}=await db.from("pregame_opinions")
-    .select("id,match_id,picked_team_id,scheduled_at,recorded_at")
-    .eq("outcome","pending").lt("scheduled_at",new Date().toISOString())
-    .order("scheduled_at",{ascending:true}).limit(300);
-  if(error)throw error;
-  if(!open?.length)return 0;
-  const {data:matches,error:matchError}=await db.from("matches")
-    .select("id,status,scheduled_at,team1_id,team2_id,team1_score,team2_score")
-    .in("id",[...new Set(open.map((o:any)=>o.match_id))]);
-  if(matchError)throw matchError;
-  const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
   let settled=0;
-  for(const o of open){
-    const m=byId.get(o.match_id);
-    if(!m)continue;
-    const d=pickSettlementDecision({predicted_team_id:o.picked_team_id,
-      scheduled_at:o.scheduled_at,created_at:o.recorded_at},m);
-    if(d.action==="wait")continue;
-    const patch=d.action==="void"?{outcome:"void",settled_at:new Date().toISOString()}:{
-      outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
-      winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
-    };
-    const {error:updateError}=await db.from("pregame_opinions").update(patch)
-      .eq("id",o.id).eq("outcome","pending");
-    if(updateError)throw updateError;
-    settled++;
+  const cutoff=new Date().toISOString();
+  for await(const open of pendingLedgerPages<any>(()=>db.from("pregame_opinions")
+    .select("id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at")
+    .eq("outcome","pending").lt("scheduled_at",cutoff),"scheduled_at",cutoff,300)){
+    const {data:matches,error:matchError}=await db.from("matches")
+      .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+      .in("id",[...new Set(open.map((o:any)=>o.match_id))]);
+    if(matchError)throw matchError;
+    const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+    for(const o of open){
+      const m=byId.get(o.match_id);
+      if(!m)continue;
+      const d=pickSettlementDecision({predicted_team_id:o.picked_team_id,
+        scheduled_at:o.scheduled_at,created_at:o.recorded_at,
+        team1_id:o.team1_id,team2_id:o.team2_id},m);
+      if(d.action==="wait")continue;
+      const patch=d.action==="void"?{outcome:"void",settled_at:new Date().toISOString()}:{
+        outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
+        winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
+      };
+      const {error:updateError}=await db.from("pregame_opinions").update(patch)
+        .eq("id",o.id).eq("outcome","pending");
+      if(updateError)throw updateError;
+      settled++;
+    }
   }
   return settled;
 }

@@ -1,3 +1,5 @@
+import {isCompleteSeriesScore} from "./engine/series";
+
 /**
  * Do not claim a game is live indefinitely. Stored "live" is only a verified
  * signal while the data source has confirmed it recently; an expired signal
@@ -38,13 +40,7 @@ export function seriesHasWinner(match:{
   team1_score?:number|null;
   team2_score?:number|null;
 }):boolean {
-  const format=(match.format??"").toUpperCase();
-  const bo=/^BO(1|3|5)$/.exec(format);
-  if(!bo)return false;
-  const winsNeeded=Math.floor(Number(bo[1])/2)+1;
-  const left=match.team1_score,right=match.team2_score;
-  return (typeof left==="number" && Number.isInteger(left) && left>=winsNeeded)
-    || (typeof right==="number" && Number.isInteger(right) && right>=winsNeeded);
+  return match.format!=null && isCompleteSeriesScore(match);
 }
 
 export function visibleOnMatchBoard(

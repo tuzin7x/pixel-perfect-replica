@@ -1,7 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { projectSeries } from "./series";
+import { isCompleteSeriesScore, projectSeries } from "./series";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+describe("format-consistent official series scores", () => {
+  it.each(["BO1", "BO3", "BO5"])("accepts exactly the possible finals for %s", (format) => {
+    const target = format === "BO1" ? 1 : format === "BO3" ? 2 : 3;
+    for (let a = 0; a <= 4; a++) {
+      for (let b = 0; b <= 4; b++) {
+        expect(isCompleteSeriesScore({format,team1_score:a,team2_score:b}))
+          .toBe((a === target && b < target) || (b === target && a < target));
+      }
+    }
+  });
+  it("rejects absent, negative, non-integer and non-finite scores", () => {
+    for (const value of [null, undefined, -1, 1.5, NaN, Infinity]) {
+      expect(isCompleteSeriesScore({format:"BO3",team1_score:2,team2_score:value})).toBe(false);
+      expect(isCompleteSeriesScore({format:"BO3",team1_score:value,team2_score:0})).toBe(false);
+    }
+  });
+  it("preserves decisive legacy results without inferring an unknown format", () => {
+    expect(isCompleteSeriesScore({team1_score:2,team2_score:1})).toBe(true);
+    expect(isCompleteSeriesScore({format:null,team1_score:0,team2_score:-1})).toBe(false);
+    expect(isCompleteSeriesScore({format:"BO7",team1_score:4,team2_score:1})).toBe(false);
+    expect(isCompleteSeriesScore({format:"",team1_score:2,team2_score:1})).toBe(false);
+  });
+});
 
 describe("projectSeries", () => {
   it("BO1 keeps the single map probability", () => {
