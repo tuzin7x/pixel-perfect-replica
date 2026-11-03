@@ -64,6 +64,11 @@ export function deriveFaceitRosterEvidence(
     const group=byTeam.get(r.teamId)??[];
     group.push(r);byTeam.set(r.teamId,group);
   }
+  const byPlayerRoster=new Map<string,SourcedRosterMember[]>();
+  for(const members of byTeam.values())for(const r of members){
+    const known=byPlayerRoster.get(r.playerId)??[];
+    known.push(r);byPlayerRoster.set(r.playerId,known);
+  }
   const output:FaceitTeamEvidence[]=[];
   for(const [teamId,members] of byTeam){
     const ids=new Set(members.map(r=>r.playerId));
@@ -83,6 +88,12 @@ export function deriveFaceitRosterEvidence(
         if(!prev||asTime(prev.observedAt)<time)active.set(r.playerId,r);
       }
       if(active.size<5||active.size>8)continue;
+      // A player provisionally listed for two clubs at the same as-of time
+      // cannot be counted in either organization's strength.
+      if([...active.keys()].some(playerId=>
+        (byPlayerRoster.get(playerId)??[]).some(r=>
+          r.teamId!==teamId&&asTime(r.observedAt)<=at&&
+          at-asTime(r.observedAt)<=30*DAY)))continue;
       const rows=[...active.keys()].flatMap(playerId=>{
         const event=latest(byPlayer.get(playerId)??[],at,30*DAY);
         const stats=event?playerStats(event.metrics):null;
