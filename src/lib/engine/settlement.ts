@@ -13,11 +13,15 @@ export type SettlementMatch={
   team1_score:number|null;team2_score:number|null;
 };
 
-/** A final, unequivocal official result: finished, two distinct teams,
- * complete, format-consistent series score. A partial score never qualifies. */
+/** A final, unequivocal official result: finished, two distinct teams, a
+ * known series format (BO1/BO3/BO5) and a complete score consistent with it
+ * (BO1 1-0, BO3 2-0/2-1, BO5 3-x). A partial or format-less score never
+ * qualifies: the record waits instead of being scored. */
 export function officialWinner(m:SettlementMatch|null|undefined):string|null{
   if(!m||m.status!=="finished")return null;
   if(!m.team1_id||!m.team2_id||m.team1_id===m.team2_id)return null;
+  const format=(m.format??"").toUpperCase();
+  if(format!=="BO1"&&format!=="BO3"&&format!=="BO5")return null;
   if(!isCompleteSeriesScore(m))return null;
   return m.team1_score!>m.team2_score!?m.team1_id:m.team2_id;
 }
