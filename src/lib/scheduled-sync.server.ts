@@ -148,6 +148,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
       ...(modelIssue?["Falha no modelo: "+modelIssue]:[]),
       ...(botLedgerIssue?["Falha no histórico do bot: "+botLedgerIssue]:[]),
       ...(catalogIssue?["Falha na pesquisa de mercados: "+catalogIssue]:[]),
+      ...(earlySettlementIssue?["Falha na liquidação inicial: "+earlySettlementIssue]:[]),
       ...(settlementIssue?["Falha na liquidação: "+settlementIssue]:[]),
       ...(settlement?.issues??[]).map(issue=>"Liquidação parcial: "+issue),
     ];
