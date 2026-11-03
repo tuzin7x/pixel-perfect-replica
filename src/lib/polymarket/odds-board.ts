@@ -16,7 +16,7 @@ export function fixturePhase(q:Pick<QuoteResult,"fixtureStatus"|"verifying">):Fi
 
 /** Price state at `now`. A stale or resolved book never shows an odd. */
 export function priceState(q:QuoteResult,now:number,wsConfirmedAt:number|null):PriceState{
-  if(q.status==="suspended"&&q.liquidity==="tradeable")return "resolved";
+  if(q.resolved)return "resolved";
   const age=quoteAgeMs(q,now,wsConfirmedAt);
   if(q.liquidity==="no_book")return "no_book";
   if(age===null||age>QUOTE_STALE_MS)return "stale";

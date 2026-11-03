@@ -55,6 +55,8 @@ export type QuoteResult={
   verifying:boolean;
   /** True only when both order books offer meaningful depth. */
   tradeable:boolean;
+  /** Set only by a CLOB market_resolved event: never shown as a price again. */
+  resolved?:true;
   /** Raw prices are informational, gross of fees/slippage. */
   simulationOnly:true;
 };

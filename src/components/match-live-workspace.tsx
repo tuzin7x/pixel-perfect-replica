@@ -360,7 +360,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   // The pre-game reading is frozen at kickoff, so reschedules, the wait for
   // the official start and the live state keep showing it (schedule-board).
   const canPreviewElo=pregamePickEligible(match,Date.now());
-  const {query:liveOdds,stream:oddsStream}=usePolymarketLiveQuotes();
+  const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const requestPregame=useServerFn(getPregameInsights);
   const confirmedPregame=useQuery({

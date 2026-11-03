@@ -156,7 +156,7 @@ export function usePolymarketLiveQuotes(){
                 ids.forEach(id=>{
                   if(quotes[id])quotes[id]={
                     ...quotes[id]!,tradeable:false,status:"suspended",
-                    team1:null,team2:null,
+                    team1:null,team2:null,resolved:true,
                   };
                 });
                 return {...current,quotes};
