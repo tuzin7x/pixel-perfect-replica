@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS public.faceit_player_candidates (
   player_id uuid NOT NULL REFERENCES public.players(id) ON DELETE RESTRICT,
   faceit_player_id text NOT NULL CHECK(faceit_player_id ~ '^[A-Za-z0-9-]{8,100}$'),
   pandascore_nickname text NOT NULL,
+  pandascore_url text NOT NULL CHECK(pandascore_url LIKE 'https://api.pandascore.co/players/%'),
   faceit_nickname text NOT NULL,
   pandascore_country text,
   faceit_country text,
