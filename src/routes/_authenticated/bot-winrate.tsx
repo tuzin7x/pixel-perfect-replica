@@ -15,6 +15,7 @@ import {getBotWinrateDashboard,type BotPeriod,type BotHistoryRow,
   type BotStatusFilter} from "@/lib/bot-winrate.functions";
 import type {BotMode} from "@/lib/engine/bot-winrate";
 import {BotResearchHistory} from "@/components/bot-research-history";
+import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
@@ -125,6 +126,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
 }
 
 function BotWinratePage(){
+  const [view,setView]=useState<"opinions"|"ledger">("opinions");
   const [mode,setMode]=useState<BotMode>("ai");
   const [period,setPeriod]=useState<BotPeriod>("all");
   const [status,setStatus]=useState<BotStatusFilter>("all");
@@ -158,6 +160,22 @@ function BotWinratePage(){
       </Button>
     </header>
 
+    <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
+      {([["opinions","Todos os palpites"],["ledger","Livro-caixa oficial"]] as const).map(([id,label])=>
+        <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}
+          className={cn("rounded-lg px-4 py-2 text-sm font-bold transition-colors",
+            view===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
+    </div>
+    {view==="opinions"&&<div className="mb-4 flex justify-end">
+      <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
+        {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
+          onClick={()=>setPeriod(id)}
+          className={cn("rounded-md px-2.5 py-1.5 text-xs font-semibold",
+            period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
+      </div>
+    </div>}
+    {view==="opinions"&&<PregameOpinionHistory period={period}/>}
+    {view==="ledger"&&<>
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label="Modo do bot" className="inline-flex rounded-lg border border-border bg-card/60 p-0.5">
         {MODES.map(([id,label])=><button key={id} role="tab" aria-selected={mode===id} type="button"
@@ -295,6 +313,7 @@ function BotWinratePage(){
         </details>
       </section>
     </div>}
+    </>}
     <footer className="mt-8 border-t border-border pt-4 text-[11px] leading-5 text-muted-foreground">
       Winrate = vitórias / (vitórias + derrotas), contando picks sem odd. ROI = P&L / unidades arriscadas, só quando há stakes.
       Valores estritamente virtuais; nenhum modelo garante lucro.
