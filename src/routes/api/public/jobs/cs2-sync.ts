@@ -22,6 +22,13 @@ export const Route = createFileRoute("/api/public/jobs/cs2-sync")({
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
         const { runScheduledSync } = await import("@/lib/scheduled-sync.server");
+        const { currentWaitUntil } = await import("@/lib/worker-context");
+        const waitUntil = currentWaitUntil();
+        if (waitUntil) {
+          // Reply before the scheduler's ~5s timeout; the run is logged in data_sync_logs.
+          waitUntil(runScheduledSync(mode).catch(() => undefined));
+          return Response.json({ status: "accepted", mode }, { status: 202 });
+        }
         return runScheduledSync(mode);
       },
     },
