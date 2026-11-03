@@ -46,7 +46,7 @@ describe("evidence rubric (0–3 bars)", () => {
     expect(r.level).toBe(1);
   });
   it("3 bars only for a recorded model with a passed temporal holdout", () => {
-    const strong = base({ form1: f(12), form2: f(15), h2hTotal: 2, rank1: { position: 4 }, rank2: { position: 8 }, rankingDate: "2026-10-27" });
+    const strong = base({ form1: f(12), form2: f(15), h2hTotal: 2, lineupsVerified: true, rank1: { position: 4 }, rank2: { position: 8 }, rankingDate: "2026-10-27" });
     expect(gradeEvidence({ ...strong, kind: "exploratory_form" }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: false }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: true }).level).toBe(3);
