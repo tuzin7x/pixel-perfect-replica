@@ -198,7 +198,7 @@ describe("officially cancelled fixture with a future kickoff (PandaScore 1786695
     const state=database(tables);
     expect(await settlePregameOpinions(state.db)).toBe(1);
     expect(tables.pregame_opinions.map(o=>o.outcome)).toEqual(["void","pending","pending"]);
-    expect(tables.pregame_opinions[0]?.winner_team_id).toBeUndefined();
+    expect((tables.pregame_opinions[0] as Row|undefined)?.winner_team_id).toBeUndefined();
     expect(await settlePregameOpinions(state.db)).toBe(0);
     expect(state.updates.filter(u=>u.table==="pregame_opinions")).toHaveLength(1);
   });
