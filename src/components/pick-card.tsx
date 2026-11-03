@@ -59,7 +59,7 @@ export function PickCardBody({
 }) {
   const pickedSide = pickName === null ? null : pickName === team1.name ? 1 : pickName === team2.name ? 2 : null;
   return (
-    <div className={"flex h-full min-w-0 flex-col gap-2.5 rounded-lg border bg-surface p-3 text-left shadow-[var(--shadow-card)] transition-colors group-hover:border-primary/50 group-hover:bg-surface-raised " +
+    <div className={"flex h-full min-w-0 flex-col gap-2.5 rounded-lg border bg-hud p-3 text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] group-hover:border-primary/60 group-hover:shadow-glow " +
       (highlight ? "border-primary/50" : "border-border/70")}>
       <div className="flex min-w-0 items-center gap-2">
         {format && <span className="shrink-0 rounded border border-border/70 bg-background/60 px-1.5 py-0.5 font-mono text-[9px] font-bold text-foreground/90">{format}</span>}
@@ -96,7 +96,7 @@ function TeamSide({ name, logo, picked, reverse }: { name: string; logo?: string
   );
 }
 
-/** Class names for the pick: vivid green ONLY when a team is selected. */
+/** Class names for the pick: vivid violet ONLY when a team is selected. */
 export function pickClasses(hasPick: boolean) {
   return hasPick
     ? { box: "border-pick/50 bg-pick/10", name: "text-pick text-lg sm:text-xl", icon: "text-pick" }
@@ -113,7 +113,7 @@ export function PickBlock({ pickName, pickTier, pickLabel, pickLevel, pickPendin
     <div data-pick={pickName ? "selected" : "none"}
       className={"flex min-h-[3.75rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " + c.box}>
       <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-        Palpite CS2 Intelligence{pickCaption ? " · " + pickCaption : ""}
+        Palpite 7x Intelligence{pickCaption ? " · " + pickCaption : ""}
       </p>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         {pickName && <CircleCheck className={"size-4 shrink-0 " + c.icon} aria-hidden="true" />}

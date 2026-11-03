@@ -26,9 +26,9 @@ import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
     meta: [
-      { title: "Administração — CS2 Intelligence" },
+      { title: "Administração — 7x Intelligence" },
       { name: "description", content: "Integrações, sincronizações e estado de implementação." },
-      { property: "og:title", content: "Administração — CS2 Intelligence" },
+      { property: "og:title", content: "Administração — 7x Intelligence" },
       { property: "og:description", content: "Painel administrativo da plataforma." },
     ],
   }),

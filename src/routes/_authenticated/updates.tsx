@@ -13,10 +13,10 @@ import {
 
 export const Route=createFileRoute("/_authenticated/updates")({
   head:()=>({meta:[
-    {title:"Novidades e versões | CS2 Intelligence"},
-    {name:"description",content:"Notas de versão do CS2 Intelligence em português: só o que mudou de verdade para quem usa."},
-    {property:"og:title",content:"Novidades e versões | CS2 Intelligence"},
-    {property:"og:description",content:"O que mudou no CS2 Intelligence, versão por versão."},
+    {title:"Novidades e versões | 7x Intelligence"},
+    {name:"description",content:"Notas de versão do 7x Intelligence em português: só o que mudou de verdade para quem usa."},
+    {property:"og:title",content:"Novidades e versões | 7x Intelligence"},
+    {property:"og:description",content:"O que mudou no 7x Intelligence, versão por versão."},
     {property:"og:type",content:"website"},{name:"twitter:card",content:"summary"},
   ]}),
   component:UpdatesPage,

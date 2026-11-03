@@ -32,13 +32,14 @@ import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 import { useServerFn } from "@tanstack/react-start";
 import { Search, X } from "lucide-react";
 import { matchesBoardSearch, sectionShown, STATUS_FILTER_LABEL, type BoardStatusFilter } from "@/lib/board-view";
+import heroOperator from "@/assets/hero-operator.jpg";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
     meta: [
-      { title: "Painel — CS2 Intelligence" },
+      { title: "Painel — 7x Intelligence" },
       { name: "description", content: "Partidas, previsões e qualidade dos dados de CS2." },
-      { property: "og:title", content: "Painel — CS2 Intelligence" },
+      { property: "og:title", content: "Painel — 7x Intelligence" },
       { property: "og:description", content: "Partidas, previsões e qualidade dos dados de CS2." },
     ],
   }),
@@ -64,7 +65,7 @@ export const Route = createFileRoute("/_authenticated/painel")({
 function DashboardPending() {
   return (
     <AppShell>
-      <PageHeader eyebrow="Visão geral" title="Painel" />
+      <PageHeader eyebrow="Central de partidas" title="Painel 7x" />
       <div aria-busy="true" aria-label="Carregando partidas" className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-56 rounded-lg" />)}
       </div>
@@ -244,7 +245,26 @@ function Dashboard() {
 
   return (
     <AppShell>
-      <PageHeader eyebrow="Visão geral" title="Painel" description="Somente dados de fontes conectadas são exibidos. Horários no fuso configurado." />
+      <section aria-labelledby="painel-hero-title" className="relative mb-5 overflow-hidden rounded-xl border hud-edge bg-card">
+        <img src={heroOperator} alt="" width={1600} height={640}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-70" />
+        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/10" aria-hidden="true" />
+        <div className="relative px-5 pb-5 pt-6 md:px-7 md:pt-8">
+          <p className="label-caps flex items-center gap-2 text-primary"><span className="h-px w-5 bg-primary" aria-hidden="true" />Central de partidas · CS2</p>
+          <h1 id="painel-hero-title" className="mt-2 max-w-xl text-2xl font-bold uppercase leading-tight tracking-wide md:text-4xl">
+            Painel <span className="text-signal">7x</span>
+          </h1>
+          <p className="mt-2 max-w-lg text-sm text-muted-foreground">
+            Agenda oficial, palpite pré-jogo do bot e mercado lado a lado. Só dados de fontes conectadas; horários no seu fuso.
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-2 lg:max-w-3xl lg:grid-cols-4">
+            <Stat icon={<CalendarClock />} label="Partidas oficiais" value={filtered.length} />
+            <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} live={live.length > 0} />
+            <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
+            <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
+          </div>
+        </div>
+      </section>
       {me?.isAdmin && (
         <p className="mb-3 text-xs text-muted-foreground">
           {liveStatus.isFetching ? "Consultando jogos ao vivo na PandaScore…" : liveStatus.isError
@@ -284,11 +304,18 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Stat icon={<CalendarClock />} label="Partidas oficiais" value={filtered.length} />
-        <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
-        <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
-        <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
+      <div role="group" aria-label="Status das partidas" className="mb-3 flex gap-1 overflow-x-auto rounded-lg border bg-surface p-1">
+        {(Object.keys(STATUS_FILTER_LABEL) as BoardStatusFilter[]).map((k) => (
+          <button key={k} type="button" aria-pressed={statusFilter === k} onClick={() => setStatusFilter(k)}
+            className={"min-h-9 whitespace-nowrap rounded-md px-3.5 font-display text-xs font-semibold uppercase tracking-wider transition-colors " + (statusFilter === k
+              ? "bg-primary text-primary-foreground shadow-glow" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+            {k === "live" && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle" aria-hidden="true" />}
+            {STATUS_FILTER_LABEL[k]}
+          </button>
+        ))}
+        <Link to="/partidas-anteriores" className="min-h-9 whitespace-nowrap rounded-md px-3.5 py-2.5 font-display text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground">
+          Encerradas →
+        </Link>
       </div>
 
       <Card role="search" aria-label="Filtrar partidas" className="z-20 mb-6 md:sticky md:top-2 space-y-3 border-border/70 bg-surface/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
@@ -310,8 +337,6 @@ function Dashboard() {
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ChipGroup label="Status" value={statusFilter} onChange={setStatusFilter}
-            options={(Object.keys(STATUS_FILTER_LABEL) as BoardStatusFilter[]).map((k) => ({ value: k, label: STATUS_FILTER_LABEL[k] }))} />
           <ChipGroup label="Formato" value={format} onChange={setFormat}
             options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
           <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
@@ -440,10 +465,10 @@ function Dashboard() {
   );
 }
 
-function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number | string }) {
+function Stat({ icon, label, value, live }: { icon: ReactNode; label: string; value: number | string; live?: boolean }) {
   return (
-    <Card className="flex items-center gap-3 p-3">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-4">{icon}</div>
+    <Card className="flex items-center gap-3 border-border/70 bg-background/70 p-3 backdrop-blur">
+      <div className={"flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-4 " + (live ? "bg-destructive/15 text-destructive" : "bg-primary/15 text-primary")}>{icon}</div>
       <div className="min-w-0">
         <p className="tabular font-mono text-xl font-semibold leading-tight">{value}</p>
         <p className="truncate text-[11px] text-muted-foreground">{label}</p>

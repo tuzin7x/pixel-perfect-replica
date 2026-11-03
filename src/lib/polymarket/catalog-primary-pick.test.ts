@@ -12,14 +12,14 @@ function report(overrides:Partial<CatalogGameAnalysis>={}):CatalogGameAnalysis {
     assessment:{
       probability1:.536,probability2:.464,
       kind:"exploratory_form",evidenceCount:2,confidence:"baixa",summary:"",
-      botViews:[{mode:"ai",label:"CS2 Intelligence AI",side:"team1",evidence:[]}],
+      botViews:[{mode:"ai",label:"7x Intelligence AI",side:"team1",evidence:[]}],
     },...overrides,
   };
 }
 describe("compact catalog bot pick",()=>{
   it("presents one AI prediction with its exploratory label",()=>{
     expect(getCatalogPrimaryPick(report())).toEqual({
-      team:"team1",mode:"ai",label:"CS2 Intelligence AI",percent:53.6,exploratory:true,
+      team:"team1",mode:"ai",label:"7x Intelligence AI",percent:53.6,exploratory:true,
     });
   });
   it("only displays the single AI prediction",()=>{

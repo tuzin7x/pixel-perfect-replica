@@ -128,7 +128,7 @@ export function FaceitAwpyAdminPanel(){
       title="Pesquisa FACEIT e análise de demos Awpy"/>
     <Card className="space-y-3 p-4">
       <div className="space-y-1">
-        <strong className="text-sm">Confiabilidade verificada do CS2 Intelligence AI</strong>
+        <strong className="text-sm">Confiabilidade verificada do 7x Intelligence AI</strong>
         <p className="text-xs text-muted-foreground">
           Os indicadores só ficam positivos quando existem evidências observadas,
           histórico prospectivo suficiente e testes confiáveis. Não são garantias de vitória.

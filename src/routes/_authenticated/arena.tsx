@@ -22,10 +22,10 @@ import { ARENA_RULES_VERSION, AVATARS, AVATAR_LABEL, NICKNAME_COOLDOWN_DAYS, RAN
 export const Route = createFileRoute("/_authenticated/arena")({
   head: () => ({
     meta: [
-      { title: "Prediction Arena — Perfil e patentes | CS2 Intelligence" },
+      { title: "Prediction Arena — Perfil e patentes | 7x Intelligence" },
       { name: "description", content: "Seu perfil na Prediction Arena: apelido, avatar e as patentes de Bronze a Global Elite." },
       { property: "og:title", content: "Prediction Arena — Perfil e patentes" },
-      { property: "og:description", content: "Perfil, avatar e patentes originais da Prediction Arena do CS2 Intelligence." },
+      { property: "og:description", content: "Perfil, avatar e patentes originais da Prediction Arena do 7x Intelligence." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

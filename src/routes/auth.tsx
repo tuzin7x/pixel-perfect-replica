@@ -27,10 +27,10 @@ export const Route = createFileRoute("/auth")({
   }),
   head: () => ({
     meta: [
-      { title: "Entrar — CS2 Intelligence" },
-      { name: "description", content: "Acesse sua conta na plataforma CS2 Intelligence." },
-      { property: "og:title", content: "Entrar — CS2 Intelligence" },
-      { property: "og:description", content: "Acesse sua conta na plataforma CS2 Intelligence." },
+      { title: "Entrar — 7x Intelligence" },
+      { name: "description", content: "Acesse sua conta na plataforma 7x Intelligence." },
+      { property: "og:title", content: "Entrar — 7x Intelligence" },
+      { property: "og:description", content: "Acesse sua conta na plataforma 7x Intelligence." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

@@ -20,9 +20,9 @@ import {useNow} from "@/lib/use-now";
 
 export const Route=createFileRoute("/_authenticated/odds-cs2")({
   head:()=>({
-    meta:[{title:"Odds CS2 · Polymarket | CS2 Intelligence"},
+    meta:[{title:"Odds CS2 · Polymarket | 7x Intelligence"},
       {name:"description",content:"Preços do livro de ofertas da Polymarket para partidas CS2 vinculadas, com estado, spread, idade do preço e palpite registrado."},
-      {property:"og:title",content:"Odds CS2 · Polymarket | CS2 Intelligence"},
+      {property:"og:title",content:"Odds CS2 · Polymarket | 7x Intelligence"},
       {property:"og:description",content:"Cotações CLOB verificadas para partidas CS2, sem odds inventadas."},
       {property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}],
   }),

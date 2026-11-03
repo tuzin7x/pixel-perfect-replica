@@ -24,16 +24,16 @@ import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
   head:()=>({
-    meta:[{title:"Bot WinRate | CS2 Intelligence"},
-      {name:"description",content:"Desempenho auditável do CS2 Intelligence AI: todos os palpites pré-jogo, winrate por formato e operações com odds."},
-      {property:"og:title",content:"Bot WinRate | CS2 Intelligence"},
+    meta:[{title:"Bot WinRate | 7x Intelligence"},
+      {name:"description",content:"Desempenho auditável do 7x Intelligence AI: todos os palpites pré-jogo, winrate por formato e operações com odds."},
+      {property:"og:title",content:"Bot WinRate | 7x Intelligence"},
       {property:"og:description",content:"Palpites registrados antes do jogo, liquidados só com resultado oficial."},
       {property:"og:type",content:"website"},{name:"twitter:card",content:"summary"}],
   }),
   component:BotWinratePage,
 });
 
-const MODES:[BotMode,string][]=[["ai","CS2 Intelligence AI"],["analyst","Analista (legado)"]];
+const MODES:[BotMode,string][]=[["ai","7x Intelligence AI"],["analyst","Analista (legado)"]];
 const PERIODS:[BotPeriod,string][]=[["7d","7d"],["30d","30d"],["90d","90d"],["all","Tudo"]];
 const STATUS_FILTERS:[BotStatusFilter,string][]=[
   ["all","Todos"],["pending","Pendentes"],["won","Vitórias"],["lost","Derrotas"],["void","Anulados"]];

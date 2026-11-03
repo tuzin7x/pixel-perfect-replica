@@ -10,9 +10,9 @@ import { formatDateTime, formatPct } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/historico")({
   head: () => ({
     meta: [
-      { title: "Histórico e backtest — CS2 Intelligence" },
+      { title: "Histórico e backtest — 7x Intelligence" },
       { name: "description", content: "Avaliação real das previsões: Brier Score, Log Loss, taxa de acerto e calibração." },
-      { property: "og:title", content: "Histórico e backtest — CS2 Intelligence" },
+      { property: "og:title", content: "Histórico e backtest — 7x Intelligence" },
       { property: "og:description", content: "Avaliação real das previsões do modelo." },
     ],
   }),

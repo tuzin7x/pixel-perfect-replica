@@ -27,7 +27,7 @@ export function MatchAlerts() {
           if (sessionStorage.getItem(key)) continue;
           sessionStorage.setItem(key, "1");
           const title = (match.team1?.name || "Equipe 1") + " vs " + (match.team2?.name || "Equipe 2");
-          new Notification("CS2 Intelligence: partida em breve", {
+          new Notification("7x Intelligence: partida em breve", {
             body: title + " · começa em até 10 minutos.",
             tag: key,
           });

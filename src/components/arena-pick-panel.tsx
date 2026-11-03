@@ -67,7 +67,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
        ) : pick ? (
         <div className="mt-3 rounded-lg border border-border/70 p-3 text-sm">
           <p>
-            Você escolheu <span className="font-bold text-success">{teams.find((t) => t.id === pick.pickedTeamId)?.name ?? "—"}</span>
+            Você escolheu <span className="font-bold text-pick">{teams.find((t) => t.id === pick.pickedTeamId)?.name ?? "—"}</span>
             {" · "}{pick.stakeUnits} {pick.stakeUnits === 1 ? "unidade" : "unidades"}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
@@ -88,7 +88,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
               <button key={t.id ?? t.name} type="button" role="radio" aria-checked={team === t.id} disabled={!t.id || m.isPending}
                 onClick={() => setTeam(t.id)}
                 className={cn("min-h-11 truncate rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
-                  team === t.id ? "border-success bg-success/15 text-success" : "border-border/70 hover:border-border")}>
+                  team === t.id ? "border-pick bg-pick/15 text-pick" : "border-border/70 hover:border-border")}>
                 {t.name}
               </button>
             ))}

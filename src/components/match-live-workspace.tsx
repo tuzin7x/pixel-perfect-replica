@@ -880,7 +880,7 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
     : "não disponível";
   return <div className="space-y-2.5">
     <div className={"rounded-md border px-3 py-2 " + pickClasses(Boolean(pickName)).box}>
-      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Palpite CS2 Intelligence (pré-jogo, sem odds{kickoff && Date.parse(kickoff) <= Date.now() ? ", congelado no início" : ""})</p>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Palpite 7x Intelligence (pré-jogo, sem odds{kickoff && Date.parse(kickoff) <= Date.now() ? ", congelado no início" : ""})</p>
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
         <p className={"break-words font-display font-bold uppercase " + pickClasses(Boolean(pickName)).name}>
           {pending ? "Analisando…" : pickName ?? "Sem palpite fundamentado"}

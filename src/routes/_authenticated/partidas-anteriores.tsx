@@ -15,7 +15,7 @@ const FROM="2026-01-01T00:00:00.000Z";
 const TO="2027-01-01T00:00:00.000Z";
 
 export const Route=createFileRoute("/_authenticated/partidas-anteriores")({
-  head:()=>({meta:[{title:"Todas as partidas anteriores de CS2 em 2026 | CS2 Intelligence"}]}),
+  head:()=>({meta:[{title:"Todas as partidas anteriores de CS2 em 2026 | 7x Intelligence"}]}),
   component:PastMatches2026,
 });
 

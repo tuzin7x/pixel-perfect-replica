@@ -12,7 +12,7 @@ export default defineMcp({
   title: "Pixel Perfect Replica",
   version: "0.1.0",
   instructions:
-    "Ferramentas somente leitura da plataforma CS2 Intelligence: partidas, equipes, previsões registradas e estado das fontes de dados. Os dados vêm apenas de fontes conectadas; quando não houver dados, informe isso ao usuário em vez de estimar. Nunca crie probabilidades próprias.",
+    "Ferramentas somente leitura da plataforma 7x Intelligence: partidas, equipes, previsões registradas e estado das fontes de dados. Os dados vêm apenas de fontes conectadas; quando não houver dados, informe isso ao usuário em vez de estimar. Nunca crie probabilidades próprias.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated",
