@@ -13,6 +13,7 @@ const odds:QuoteResult={
   token1:"1",token2:"2",source:"Polymarket CLOB",status:"open",
   team1:{ask:1/4.35,bid:.21,askSize:50,decimalOdds:4.35},
   team2:{ask:1/1.23,bid:.80,askSize:50,decimalOdds:1.23},
+  bookUpdatedAt:null,feed:"rest",liquidity:"tradeable",tournament:null,format:null,verifying:false,
   spread1:.02,spread2:.02,tradeable:true,simulationOnly:true,
 };
 const historical:TransparentAssessment={

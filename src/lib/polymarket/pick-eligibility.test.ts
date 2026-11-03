@@ -14,6 +14,7 @@ const valid:QuoteResult={
   source:"Polymarket CLOB",status:"open",
   team1:{ask:.55,bid:.53,askSize:500,decimalOdds:1.8182},
   team2:{ask:.46,bid:.44,askSize:500,decimalOdds:2.1739},
+  bookUpdatedAt:null,feed:"rest",liquidity:"tradeable",tournament:null,format:null,verifying:false,
   spread1:.02,spread2:.02,tradeable:true,simulationOnly:true,
 };
 
