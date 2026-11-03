@@ -3,7 +3,7 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
   authorized:vi.fn(),from:vi.fn(),sync:vi.fn(),live:vi.fn(),model:vi.fn(),
   ledger:vi.fn(),catalog:vi.fn(),settle:vi.fn(),reap:vi.fn(),titles:vi.fn(),
-  managedAuth:vi.fn(),waitUntil:vi.fn(),
+  managedAuth:vi.fn(),waitUntil:vi.fn(),early:vi.fn(),
 }));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=> (options:unknown)=>options}));
 vi.mock("@/lib/cron-oidc.server",()=>({authorizedCronRequest:mocks.authorized}));
@@ -16,7 +16,8 @@ vi.mock("@/lib/engine/prediction-jobs.server",()=>({updatePredictionHistory:mock
 vi.mock("@/lib/providers/pandascore-titles.server",()=>({backfillPandascoreTournamentTitles:mocks.titles}));
 vi.mock("@/lib/bot-winrate.server",()=>({refreshBotWinrate:mocks.ledger}));
 vi.mock("@/lib/bot-catalog-ledger.server",()=>({refreshCatalogBotSignals:mocks.catalog}));
-vi.mock("@/lib/settlement.server",()=>({settleOfficialRecords:mocks.settle,reapStaleSyncJobs:mocks.reap}));
+vi.mock("@/lib/settlement.server",()=>({settleOfficialRecords:mocks.settle,reapStaleSyncJobs:mocks.reap,
+  settlePendingLedgers:mocks.early,mergeSettlementRuns:(a:any,b:any)=>({...a,...(b??{}),merged:true})}));
 import {Route} from "@/routes/api/cron/pandascore";
 import {Route as ManagedRoute} from "@/routes/api/public/jobs/cs2-sync";
 
@@ -127,6 +128,29 @@ describe.each(["oidc","managed"] as const)("PandaScore %s scheduled sync semanti
     mocks.managedAuth.mockResolvedValue(new Response("Unauthorized",{status:401}));
     expect((await run()).status).toBe(401);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("early settlement survives a cancelled or failing provider step",()=>{
+  it("settles pending ledgers before the provider fetch, even when it throws",async()=>{
+    const order:string[]=[];
+    mocks.early.mockImplementation(async()=>{order.push("settle");return {issues:[]};});
+    mocks.live.mockImplementation(async()=>{order.push("live");throw new Error("provider timeout");});
+    await invoke("live","oidc");
+    expect(order).toEqual(["settle","live"]);
+    expect(mocks.early).toHaveBeenCalledOnce();
+  });
+  it("an early settlement failure never blocks the sync itself",async()=>{
+    mocks.early.mockRejectedValue(new Error("db down"));
+    const response=await invoke("live","oidc");
+    expect(response.status).toBe(200);
+    expect(mocks.live).toHaveBeenCalledOnce();
+    expect(mocks.settle).toHaveBeenCalledOnce();
+  });
+  it("logs the merged early + final settlement counts",async()=>{
+    mocks.early.mockResolvedValue({issues:[],opinionsSettled:1});
+    const body=await (await invoke("live","oidc")).json();
+    expect(body.settlement).toMatchObject({merged:true});
   });
 });
 

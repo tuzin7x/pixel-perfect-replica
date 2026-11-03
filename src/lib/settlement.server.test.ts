@@ -83,3 +83,36 @@ describe("official settlement uses immutable fixture identity",()=>{
     expect(state.selections.find(s=>s.table==="matches")?.columns).toContain("format");
   });
 });
+
+describe("settle-only reconciler and idempotency",()=>{
+  it("settlePendingLedgers never records new picks or analyses",async()=>{
+    const {settlePendingLedgers}=await import("./settlement.server");
+    const state=database({pregame_opinions:[opinion],matches:[match],bot_picks:[],predictions:[]});
+    const run=await settlePendingLedgers(state.db);
+    expect(run.opinionsSettled).toBe(1);
+    expect(run.opinionsRecorded).toBe(0);
+    expect(run.analysesSnapshotted).toBe(0);
+    expect(state.db.from.mock.calls.map((c:any[])=>c[0])).not.toContain("pregame_analyses");
+  });
+  it("a second run after settlement finds nothing pending (no double count)",async()=>{
+    const first=database({pregame_opinions:[opinion],matches:[match]});
+    expect(await settlePregameOpinions(first.db)).toBe(1);
+    const second=database({pregame_opinions:[],matches:[match]});
+    expect(await settlePregameOpinions(second.db)).toBe(0);
+    expect(second.updates).toEqual([]);
+  });
+  it("a fixture without a valid format stays pending",async()=>{
+    const state=database({pregame_opinions:[opinion],matches:[{...match,format:null}]});
+    expect(await settlePregameOpinions(state.db)).toBe(0);
+    expect(state.updates).toEqual([]);
+  });
+  it("merges early and final runs without losing issues",async()=>{
+    const {mergeSettlementRuns}=await import("./settlement.server");
+    const a={predictionsResolved:1,predictionsSkipped:{x:1},botPicksSettled:0,catalogSettled:0,
+      staleJobsClosed:0,opinionsRecorded:0,opinionsSettled:2,analysesSnapshotted:0,issues:["a"]};
+    const m=mergeSettlementRuns(a,{...a,opinionsSettled:1,opinionsRecorded:3,issues:["b"]});
+    expect(m).toMatchObject({predictionsResolved:2,opinionsSettled:3,opinionsRecorded:3,
+      predictionsSkipped:{x:2},issues:["a","b"]});
+    expect(mergeSettlementRuns(a,null)).toBe(a);
+  });
+});

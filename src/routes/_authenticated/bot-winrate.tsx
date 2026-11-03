@@ -14,6 +14,7 @@ import {cn} from "@/lib/utils";
 import {getBotWinrateDashboard,type BotPeriod,type BotHistoryRow,
   type BotStatusFilter} from "@/lib/bot-winrate.functions";
 import type {BotMode} from "@/lib/engine/bot-winrate";
+import {FormatBreakdown} from "@/components/format-breakdown";
 import {BotResearchHistory} from "@/components/bot-research-history";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
@@ -219,6 +220,8 @@ function BotWinratePage(){
         <Kpi label="Stake média" value={s.averageStake===null?"—":units(s.averageStake).replace("+","")} hint="Somente stakes > 0u"/>
       </section>
 
+      <FormatBreakdown formats={result.byFormat}/>
+
       {result.ledger&&<section aria-label="O que está registrado">
         <h2 className="mb-2 text-sm font-bold">O que está registrado</h2>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -229,7 +232,7 @@ function BotWinratePage(){
           <LedgerTile icon={UserCheck} label="Abstenções" value={String(result.ledger.catalog.abstained)} note="Sem evidência suficiente: nenhum lado forçado."/>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
-          As opiniões exploratórias do Painel são leituras ao vivo e não são gravadas como apostas.
+          Todos os palpites pré-jogo do Painel ficam na aba "Todos os palpites"; aqui só os picks oficiais com regra de stake.
         </p>
       </section>}
 

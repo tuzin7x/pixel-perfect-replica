@@ -38,6 +38,16 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     return Response.json({ error: "Falha ao registrar sincronização." }, { status: 500 });
   }
 
+  // Settle first: if the worker is cancelled later in this run, results saved
+  // by earlier runs are still reconciled. Idempotent (pending rows only).
+  let earlySettlement: import("@/lib/settlement.server").SettlementRun | null = null;
+  try {
+    const { settlePendingLedgers } = await import("@/lib/settlement.server");
+    earlySettlement = await settlePendingLedgers(supabaseAdmin);
+  } catch (error) {
+    earlySettlement = null;
+    console.error("Early settlement failed", error instanceof Error ? error.message : error);
+  }
   try {
     const result = mode === "live"
       ? await (async () => {
@@ -109,6 +119,10 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     } catch(error) {
       settlementIssue=error instanceof Error?error.message.slice(0,180):
         "Falha na liquidação dos registros oficiais.";
+    }
+    if (earlySettlement) {
+      const { mergeSettlementRuns } = await import("@/lib/settlement.server");
+      settlement = mergeSettlementRuns(earlySettlement, settlement);
     }
     // Optional model eligibility and missing premium evidence are normal
     // diagnostics. Failed required operations must not report success.
