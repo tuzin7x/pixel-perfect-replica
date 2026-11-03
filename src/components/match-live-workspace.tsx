@@ -22,6 +22,11 @@ import {
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
+import { teamSeriesHistory, recordOf } from "@/lib/engine/team-history";
+import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
+import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
+import { effectiveFixtureStatus } from "@/lib/schedule-board";
+import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -37,9 +42,11 @@ import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-line
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
 type HistoricGame = Pick<Match, "id" | "scheduled_at" | "team1_id" | "team2_id" | "team1_score" | "team2_score"> & {
-  team1?: { name: string } | null;
-  team2?: { name: string } | null;
+  team1?: { name: string; logo_url?: string | null } | null;
+  team2?: { name: string; logo_url?: string | null } | null;
   source_url?: string | null;
+  format?: string | null;
+  tournament?: { name: string } | null;
 };
 
 const statusLabel: Record<string, string> = {
@@ -100,30 +107,55 @@ function Placeholder({ title, detail }: { title: string; detail: string }) {
   );
 }
 
-function outcome(m: HistoricGame, teamId: string): "W" | "L" | null {
-  if (m.team1_score == null || m.team2_score == null || m.team1_score === m.team2_score) return null;
-  if (m.team1_id === teamId) return m.team1_score > m.team2_score ? "W" : "L";
-  if (m.team2_id === teamId) return m.team2_score > m.team1_score ? "W" : "L";
-  return null;
-}
-
-function FormStrip({ label, teamId, games }: { label: string; teamId: string | null; games: HistoricGame[] }) {
-  const form = teamId ? games.filter((m) =>
-    m.team1_id === teamId || m.team2_id === teamId,
-  ).map((m) => outcome(m, teamId)).filter((r): r is "W" | "L" => r !== null).slice(0, 5) : [];
+function TeamHistory({ label, teamId, games, before, tz, compact = false }: {
+  label: string; teamId: string | null; games: HistoricGame[]; before: string | null; tz: string; compact?: boolean;
+}) {
+  const [showTen, setShowTen] = useState(false);
+  const all = useMemo(() => teamSeriesHistory(games, teamId, before, 10), [games, teamId, before]);
+  const items = showTen ? all : all.slice(0, 5);
+  const rec = recordOf(all.slice(0, 5));
   return (
-    <div className="flex items-center justify-between gap-3 py-2">
-      <span className="min-w-0 truncate text-xs font-medium">{label}</span>
-      {form.length ? (
-        <div className="flex shrink-0 gap-1" aria-label={"Últimos resultados de " + label}>
-          {form.map((r, i) => (
-            <span key={i} className={
-              "flex size-6 items-center justify-center rounded-full text-[10px] font-bold " +
-              (r === "W" ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400")
-            }>{r}</span>
-          ))}
-        </div>
-      ) : <span className="text-xs text-muted-foreground">Sem histórico disponível</span>}
+    <div className="space-y-1.5 py-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-xs font-semibold" title={label}>{label}</span>
+        {all.length ? (
+          <div className="flex shrink-0 items-center gap-1" role="list" aria-label={"Últimas séries de " + label}>
+            {all.slice(0, 5).map((r) => {
+              const text = (r.result === "W" ? "Vitória sobre " : "Derrota para ") + (r.opponentName ?? "adversário não registrado") +
+                " · " + r.scoreFor + "-" + r.scoreAgainst + (r.format ? " · " + r.format : "") +
+                (r.tournament ? " · " + r.tournament : "") + " · " + formatDateTime(r.scheduledAt, tz);
+              return <span key={r.id} role="listitem" tabIndex={0} title={text} aria-label={text}
+                className={"flex size-6 cursor-help items-center justify-center rounded-full text-[10px] font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary " +
+                  (r.result === "W" ? "bg-success/20 text-success" : "bg-destructive/20 text-destructive")}>
+                {r.result === "W" ? "V" : "D"}</span>;
+            })}
+            <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">{rec.wins}V-{rec.losses}D</span>
+          </div>
+        ) : <span className="text-[11px] text-muted-foreground">Sem séries encerradas registradas</span>}
+      </div>
+      {!compact && items.length > 0 && <ul className="space-y-1">
+        {items.map((r) => (
+          <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md bg-muted/15 px-2 py-1.5 text-[11px]">
+            <span className={"w-14 font-semibold " + (r.result === "W" ? "text-success" : "text-destructive")}>
+              {r.result === "W" ? "Vitória" : "Derrota"}</span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                {r.opponentName ? (r.result === "W" ? "Ganhou de " : "Perdeu para ") + r.opponentName : "Adversário não registrado"}
+              </span>
+              <span className="block truncate text-[10px] text-muted-foreground">
+                {formatDateTime(r.scheduledAt, tz)}{r.tournament ? " · " + r.tournament : ""}
+              </span>
+            </span>
+            <span className="text-right font-mono font-bold tabular-nums">
+              {r.scoreFor}-{r.scoreAgainst}<span className="ml-1 font-sans text-[9px] font-normal text-muted-foreground">{r.format ?? ""}</span>
+            </span>
+          </li>
+        ))}
+      </ul>}
+      {!compact && all.length > 5 && <button type="button" onClick={() => setShowTen((v) => !v)}
+        className="text-[11px] font-semibold text-primary hover:underline">
+        {showTen ? "Mostrar 5 últimas" : "Ver últimas " + all.length}
+      </button>}
     </div>
   );
 }
@@ -310,10 +342,21 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const favorites = useMatchFavorites();
   const elo = useQuery(eloReportQuery);
   const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
+  // Ratings as of now (24h embargo) are all pre-kickoff for a future match.
+  const eloTeam1 = elo.data?.teams.find((t) => t.id === match.team1_id);
+  const eloTeam2 = elo.data?.teams.find((t) => t.id === match.team2_id);
+  const coldStart = elo.data && match.team1_id && match.team2_id ? coldStartElo({
+    probability1: eloProbability(eloTeam1?.rating ?? ELO_INITIAL, eloTeam2?.rating ?? ELO_INITIAL),
+    games1: eloTeam1?.games ?? 0, games2: eloTeam2?.games ?? 0,
+    historicalSamples: elo.data.finishedCount,
+  }) : null;
   const savedPredictions=useQuery(predictionsQuery);
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
-  const canPreviewElo=(match.status==="upcoming"&&Boolean(match.scheduled_at)&&
-    Date.parse(match.scheduled_at!)>Date.now())||match.status==="live";
+  // Confirmed reschedules count as upcoming (schedule-board rule); unconfirmed
+  // postponements never get a pre-game reading.
+  const fixtureState=effectiveFixtureStatus(match,Date.now());
+  const canPreviewElo=(fixtureState==="upcoming"&&Boolean(match.scheduled_at)&&
+    Date.parse(match.scheduled_at!)>Date.now())||fixtureState==="live";
   const {query:liveOdds,stream:oddsStream}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const requestPregame=useServerFn(getPregameInsights);
@@ -366,6 +409,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           team2_score: entry.team2Score,
           team1: entry.team1 ? { name: entry.team1.name } : null,
           team2: entry.team2 ? { name: entry.team2.name } : null,
+          format: entry.format ?? null,
+          tournament: entry.tournament ? { name: entry.tournament.name } : null,
         });
       }
     }
@@ -515,6 +560,16 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               <TabsTrigger value="model">Modelo</TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="space-y-2 pt-2">
+              <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
+                <MatchSummary tz={tz} status={status} isLan={match.is_lan} format={match.format}
+                  tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
+                  team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
+                  team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
+                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending} />
+              </SectionCard>
+              {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
+                team1Name={match.team1?.name??"Equipe 1"}
+                team2Name={match.team2?.name??"Equipe 2"} />}
               {canPreviewElo&&pregame&&<MarketAnalysisPanel
                 matchId={match.id}
                 status={match.status==="live"?"live":"upcoming"}
@@ -522,9 +577,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 team1={match.team1?.name??"Equipe 1"}
                 team2={match.team2?.name??"Equipe 2"}
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
-              {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
-                team1Name={match.team1?.name??"Equipe 1"}
-                team2Name={match.team2?.name??"Equipe 2"} />}
               {canPreviewElo&&confirmedPregame.isPending&&
                 <Card className="p-4 text-xs text-muted-foreground">
                   Consultando resultados anteriores de 2026 e jogos recém-finalizados…
@@ -533,17 +585,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 <Card className="p-4 text-xs text-warning">
                   Análise histórica temporariamente indisponível. Os dados da partida continuam acessíveis.
                 </Card>}
-              <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">Formato</p><strong>{match.format??"—"}</strong></div>
-                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">Status</p><strong>{status}</strong></div>
-                  <div className="rounded-md bg-muted/20 p-2.5"><p className="text-[10px] text-muted-foreground">LAN / Online</p><strong>{match.is_lan===null?"—":match.is_lan?"LAN":"Online"}</strong></div>
-                </div>
-                <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                  {showCito ? "Mapa atual, rounds e jogadores aparecem na coluna ao vivo. Use as abas para explorar os dados."
-                    : "Histórico, vetos e dados competitivos aparecem quando a fonte disponibiliza."}
-                </p>
-              </SectionCard>
             </TabsContent>
 
             <TabsContent value="maps" className="space-y-4 pt-3">
@@ -635,9 +676,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 <HeadToHead matches={h2h} tz={tz} />
               </SectionCard>
               <SectionCard title="Últimos resultados registrados" icon={<Clock3 className="size-4" />}>
-                <FormStrip label={match.team1?.name ?? "Equipe 1"} teamId={match.team1_id} games={finished} />
+                <TeamHistory label={match.team1?.name ?? "Equipe 1"} teamId={match.team1_id} games={finished} before={match.scheduled_at} tz={tz} />
                 <div className="border-t" />
-                <FormStrip label={match.team2?.name ?? "Equipe 2"} teamId={match.team2_id} games={finished} />
+                <TeamHistory label={match.team2?.name ?? "Equipe 2"} teamId={match.team2_id} games={finished} before={match.scheduled_at} tz={tz} />
               </SectionCard>
             </TabsContent>
 
@@ -683,8 +724,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                       Não é uma previsão registrada ou um sinal de aposta.
                     </p>
                   </div>
-                ) : <Placeholder title="Ainda não há base para estimar a partida"
-                  detail="O Elo exige 50 séries históricas e ao menos cinco resultados para cada equipe. Importe dados anteriores pela Administração." />}
+                ) : canPreviewElo && coldStart ? (
+                  <ColdStartBox result={coldStart} team1={match.team1?.name ?? "Equipe 1"} team2={match.team2?.name ?? "Equipe 2"}
+                    games1={eloTeam1?.games ?? 0} games2={eloTeam2?.games ?? 0} samples={elo.data?.finishedCount ?? 0} />
+                ) : <Placeholder title={canPreviewElo ? "Ainda não há base para estimar a partida" : "Projeção disponível só antes do início"}
+                  detail={canPreviewElo ? "Nenhuma das equipes tem séries encerradas suficientes no histórico importado." :
+                    "Partidas encerradas, adiadas sem confirmação ou canceladas não recebem nova projeção."} />}
               </SectionCard>
             </TabsContent>
           </Tabs>
@@ -709,9 +754,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               </TabsList>
               <div className="border-t px-3 pb-2">
                 <TabsContent value="form" className="mt-1">
-                  <FormStrip label={match.team1?.name??"Equipe 1"} teamId={match.team1_id} games={finished}/>
+                  <TeamHistory label={match.team1?.name??"Equipe 1"} teamId={match.team1_id} games={finished} before={match.scheduled_at} tz={tz}/>
                   <div className="border-t"/>
-                  <FormStrip label={match.team2?.name??"Equipe 2"} teamId={match.team2_id} games={finished}/>
+                  <TeamHistory label={match.team2?.name??"Equipe 2"} teamId={match.team2_id} games={finished} before={match.scheduled_at} tz={tz}/>
                 </TabsContent>
                 <TabsContent value="map" className="mt-2">
                   <MapPool mapIds={mapIds} rows={mapStatRows} team1Id={match.team1_id} team2Id={match.team2_id} compact/>
