@@ -21,7 +21,9 @@ function NotFoundComponent() {
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-primary">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
-        <p className="mt-2 text-sm text-muted-foreground">A página que você procura não existe ou foi movida.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          A página que você procura não existe ou foi movida.
+        </p>
         <div className="mt-6">
           <Link
             to="/"
@@ -45,11 +47,15 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Esta página não carregou</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          Esta página não carregou
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Ocorreu um erro. Tente novamente ou volte ao início.
         </p>
-        <p className="mt-2 font-mono text-xs text-destructive">{error instanceof Error ? error.message : String(error)}</p>
+        <p className="mt-2 font-mono text-xs text-destructive">
+          {error instanceof Error ? error.message : String(error)}
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -78,9 +84,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "7x Intelligence — Análise quantitativa de CS2" },
-      { name: "description", content: "Plataforma de análise e previsão de partidas de Counter-Strike 2 baseada em dados." },
+      {
+        name: "description",
+        content:
+          "Plataforma de análise e previsão de partidas de Counter-Strike 2 baseada em dados.",
+      },
       { property: "og:title", content: "7x Intelligence" },
-      { property: "og:description", content: "Análise e previsão de partidas de CS2 baseada em dados, independente de odds." },
+      {
+        property: "og:description",
+        content: "Análise e previsão de partidas de CS2 baseada em dados, independente de odds.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

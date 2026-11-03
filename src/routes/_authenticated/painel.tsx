@@ -53,7 +53,19 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, ArrowRight, BrainCircuit, CalendarClock, ChevronRight, CircleCheck, LineChart, Radio, Search, SlidersHorizontal, X } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  BrainCircuit,
+  CalendarClock,
+  ChevronRight,
+  CircleCheck,
+  LineChart,
+  Radio,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, BotPerformanceCard, RewardsRail } from "@/components/painel-rail";
 import {
@@ -418,32 +430,76 @@ function Dashboard() {
   return (
     <AppShell wide>
       <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <section aria-labelledby="painel-hero-title" className="relative min-h-[13rem] overflow-hidden rounded-2xl border border-border/70 bg-card">
-          <img src={heroOperator} alt="" width={1600} height={640}
-            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[75%_25%] opacity-60 md:w-[70%]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-card via-card/85 to-transparent" aria-hidden="true" />
+        <section
+          aria-labelledby="painel-hero-title"
+          className="relative min-h-[13rem] overflow-hidden rounded-2xl border border-border/70 bg-card"
+        >
+          <img
+            src={heroOperator}
+            alt=""
+            width={1600}
+            height={640}
+            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[75%_25%] opacity-60 md:w-[70%]"
+          />
+          <div
+            className="absolute inset-0 bg-gradient-to-r from-card via-card/85 to-transparent"
+            aria-hidden="true"
+          />
           <div className="relative grid h-full gap-4 p-5 md:grid-cols-[minmax(0,1fr)_14rem] md:p-7">
             <div className="flex min-w-0 flex-col justify-center">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                <span className="flex gap-0.5" aria-hidden="true"><i className="h-3.5 w-1 rounded-sm bg-primary" /><i className="h-3.5 w-1 rounded-sm bg-primary/70" /><i className="h-3.5 w-1 rounded-sm bg-primary/40" /></span>
+                <span className="flex gap-0.5" aria-hidden="true">
+                  <i className="h-3.5 w-1 rounded-sm bg-primary" />
+                  <i className="h-3.5 w-1 rounded-sm bg-primary/70" />
+                  <i className="h-3.5 w-1 rounded-sm bg-primary/40" />
+                </span>
                 7x Intelligence
               </p>
-              <h1 id="painel-hero-title" className="mt-2 font-display text-3xl font-extrabold italic uppercase leading-[0.95] tracking-tight md:text-[2.6rem]">
-                Previsões profissionais<br />para <span className="text-signal">CS2</span>
+              <h1
+                id="painel-hero-title"
+                className="mt-2 font-display text-3xl font-extrabold italic uppercase leading-[0.95] tracking-tight md:text-[2.6rem]"
+              >
+                Previsões profissionais
+                <br />
+                para <span className="text-signal">CS2</span>
               </h1>
-              <p className="mt-2 max-w-md text-sm text-muted-foreground">IA, dados reais e análise de mercado em um só lugar.</p>
+              <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                IA, dados reais e análise de mercado em um só lugar.
+              </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" onClick={() => { setClosedView(false); setStatusFilter("live"); document.getElementById("painel-lista")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 font-display text-sm font-bold text-primary-foreground shadow-glow transition-transform hover:-translate-y-px">
-                  Ver partidas ao vivo <span className="font-mono">({live.length})</span> <ArrowRight className="size-4" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClosedView(false);
+                    setStatusFilter("live");
+                    document
+                      .getElementById("painel-lista")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 font-display text-sm font-bold text-primary-foreground shadow-glow transition-transform hover:-translate-y-px"
+                >
+                  Ver partidas ao vivo <span className="font-mono">({live.length})</span>{" "}
+                  <ArrowRight className="size-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
             <ul className="hidden flex-col justify-center gap-3 md:flex">
-              {([[BrainCircuit, "IA transparente", "Modelos com dados reais, sem odds"], [Activity, "Odds em tempo real", "Polymarket verificado ao vivo"], [LineChart, "WinRate auditável", "Histórico completo e imutável"]] as const).map(([Icon, t, d]) => (
-                <li key={t} className="flex items-start gap-2.5 rounded-xl border border-border/50 bg-background/50 p-2.5 backdrop-blur">
+              {(
+                [
+                  [BrainCircuit, "IA transparente", "Modelos com dados reais, sem odds"],
+                  [Activity, "Odds em tempo real", "Polymarket verificado ao vivo"],
+                  [LineChart, "WinRate auditável", "Histórico completo e imutável"],
+                ] as const
+              ).map(([Icon, t, d]) => (
+                <li
+                  key={t}
+                  className="flex items-start gap-2.5 rounded-xl border border-border/50 bg-background/50 p-2.5 backdrop-blur"
+                >
                   <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="min-w-0"><span className="block text-sm font-semibold">{t}</span><span className="block text-[11px] text-muted-foreground">{d}</span></span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{t}</span>
+                    <span className="block text-[11px] text-muted-foreground">{d}</span>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -454,75 +510,203 @@ function Dashboard() {
 
       {me?.isAdmin && (
         <p className="mb-2 text-[11px] text-muted-foreground">
-          {liveStatus.isFetching ? "Consultando jogos ao vivo na PandaScore…" : liveStatus.isError
-            ? "Não foi possível atualizar o status ao vivo: " + (liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração")
-            : "Status ao vivo verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
+          {liveStatus.isFetching
+            ? "Consultando jogos ao vivo na PandaScore…"
+            : liveStatus.isError
+              ? "Não foi possível atualizar o status ao vivo: " +
+                (liveStatus.error instanceof Error
+                  ? liveStatus.error.message
+                  : "consulte a Administração")
+              : "Status ao vivo verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
         </p>
       )}
-      {dossierQuery.isError && <p className="mb-2 text-xs text-warning">Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam disponíveis.</p>}
+      {dossierQuery.isError && (
+        <p className="mb-2 text-xs text-warning">
+          Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam
+          disponíveis.
+        </p>
+      )}
       {noSource && (
         <div className="mb-4">
           <NoticeBar tone="warning">
-            Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui assim que uma fonte autorizada for configurada.{" "}
-            {me?.isAdmin && <Link to="/admin" className="font-medium text-primary underline-offset-4 hover:underline">Ver integrações</Link>}
+            Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui
+            assim que uma fonte autorizada for configurada.{" "}
+            {me?.isAdmin && (
+              <Link
+                to="/admin"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Ver integrações
+              </Link>
+            )}
           </NoticeBar>
         </div>
       )}
 
-      <div id="painel-lista" role="search" aria-label="Filtrar partidas" className="z-20 mb-4 scroll-mt-20 space-y-2 md:sticky md:top-[4.5rem]">
+      <div
+        id="painel-lista"
+        role="search"
+        aria-label="Filtrar partidas"
+        className="z-20 mb-4 scroll-mt-20 space-y-2 md:sticky md:top-[4.5rem]"
+      >
         <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card/95 p-2 backdrop-blur lg:flex-row lg:items-center">
-          <div role="tablist" aria-label="Status das partidas" className="flex min-w-0 gap-1.5 overflow-x-auto">
-            {TABS.filter((t) => t.id !== "verifying" || (t.count ?? 0) > 0 || activeTab === "verifying").map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id}
-                onClick={() => { if (t.id === "closed") setClosedView(true); else { setClosedView(false); setStatusFilter(t.id); } }}
-                className={"inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 font-display text-sm font-semibold transition-colors " +
-                  (activeTab === t.id ? "bg-primary text-primary-foreground shadow-glow" : "bg-surface text-muted-foreground hover:bg-surface-raised hover:text-foreground")}>
-                {t.id === "live" ? <Radio className="size-4" aria-hidden="true" /> : t.id === "closed" ? <CircleCheck className="size-4" aria-hidden="true" /> : t.id === "all" ? null : <CalendarClock className="size-4" aria-hidden="true" />}
-                {t.label}{t.count !== undefined && <span className="font-mono text-xs opacity-80">({t.count})</span>}
+          <div
+            role="tablist"
+            aria-label="Status das partidas"
+            className="flex min-w-0 gap-1.5 overflow-x-auto"
+          >
+            {TABS.filter(
+              (t) => t.id !== "verifying" || (t.count ?? 0) > 0 || activeTab === "verifying",
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === t.id}
+                onClick={() => {
+                  if (t.id === "closed") setClosedView(true);
+                  else {
+                    setClosedView(false);
+                    setStatusFilter(t.id);
+                  }
+                }}
+                className={
+                  "inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 font-display text-sm font-semibold transition-colors " +
+                  (activeTab === t.id
+                    ? "bg-primary text-primary-foreground shadow-glow"
+                    : "bg-surface text-muted-foreground hover:bg-surface-raised hover:text-foreground")
+                }
+              >
+                {t.id === "live" ? (
+                  <Radio className="size-4" aria-hidden="true" />
+                ) : t.id === "closed" ? (
+                  <CircleCheck className="size-4" aria-hidden="true" />
+                ) : t.id === "all" ? null : (
+                  <CalendarClock className="size-4" aria-hidden="true" />
+                )}
+                {t.label}
+                {t.count !== undefined && (
+                  <span className="font-mono text-xs opacity-80">({t.count})</span>
+                )}
               </button>
             ))}
           </div>
           <div className="flex min-w-0 flex-1 items-center gap-2 lg:justify-end">
             <div className="relative min-w-0 flex-1 lg:max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input placeholder="Buscar time ou campeonato…" value={team} onChange={(e) => setTeam(e.target.value)}
-                aria-label="Buscar equipe ou torneio" className="h-11 rounded-xl pl-9" />
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                placeholder="Buscar time ou campeonato…"
+                value={team}
+                onChange={(e) => setTeam(e.target.value)}
+                aria-label="Buscar equipe ou torneio"
+                className="h-11 rounded-xl pl-9"
+              />
             </div>
-            <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="painel-filtros"
-              className={"inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors " +
-                (showFilters || (filtersActive && !team) ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
-              <SlidersHorizontal className="size-4" aria-hidden="true" />Filtros
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+              aria-controls="painel-filtros"
+              className={
+                "inline-flex h-11 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors " +
+                (showFilters || (filtersActive && !team)
+                  ? "border-primary/60 bg-primary/10 text-foreground"
+                  : "border-border/70 text-muted-foreground hover:text-foreground")
+              }
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              Filtros
             </button>
           </div>
         </div>
         {showFilters && (
-          <div id="painel-filtros" className="grid gap-2 rounded-2xl border border-border/70 bg-card/95 p-3 backdrop-blur md:grid-cols-[minmax(0,1fr)_10rem_auto]">
+          <div
+            id="painel-filtros"
+            className="grid gap-2 rounded-2xl border border-border/70 bg-card/95 p-3 backdrop-blur md:grid-cols-[minmax(0,1fr)_10rem_auto]"
+          >
             <Select value={tournament} onValueChange={setTournament}>
-              <SelectTrigger aria-label="Torneio" className="h-10"><SelectValue placeholder="Torneio" /></SelectTrigger>
+              <SelectTrigger aria-label="Torneio" className="h-10">
+                <SelectValue placeholder="Torneio" />
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os torneios</SelectItem>
-                {tournaments.map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
+                {tournaments.map(([key, name]) => (
+                  <SelectItem key={key} value={key}>
+                    {name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" className="h-10" />
+            <Input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-label="Data"
+              className="h-10"
+            />
             <div className="flex flex-wrap items-center gap-2">
-              <ChipGroup label="Formato" value={format} onChange={setFormat}
-                options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
+              <ChipGroup
+                label="Formato"
+                value={format}
+                onChange={setFormat}
+                options={[
+                  { value: "all", label: "Todos" },
+                  { value: "BO1", label: "BO1" },
+                  { value: "BO3", label: "BO3" },
+                  { value: "BO5", label: "BO5" },
+                ]}
+              />
               {!closedView && (
-                <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
-                  className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (marketOnly ? "border-primary bg-primary text-primary-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
+                <button
+                  type="button"
+                  onClick={() => setMarketOnly((v) => !v)}
+                  aria-pressed={marketOnly}
+                  className={
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                    (marketOnly
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border/70 text-muted-foreground hover:text-foreground")
+                  }
+                >
                   Só com mercado verificado
                 </button>
               )}
             </div>
           </div>
         )}
-        <p className="flex flex-wrap items-center gap-x-3 px-1 text-[11px] text-muted-foreground" aria-live="polite">
-          <span><span className="font-semibold text-foreground">{closedView ? closedRows.length : shownCount}</span> {(closedView ? closedRows.length : shownCount) === 1 ? "jogo" : "jogos"}</span>
-          {!closedView && <span>{marketQuery.isPending ? "verificando mercados…" : marketQuery.isError ? "Polymarket indisponível; nenhum mercado presumido" : Object.keys(oddsByMatch).length + " com preço CLOB verificado"}</span>}
+        <p
+          className="flex flex-wrap items-center gap-x-3 px-1 text-[11px] text-muted-foreground"
+          aria-live="polite"
+        >
+          <span>
+            <span className="font-semibold text-foreground">
+              {closedView ? closedRows.length : shownCount}
+            </span>{" "}
+            {(closedView ? closedRows.length : shownCount) === 1 ? "jogo" : "jogos"}
+          </span>
+          {!closedView && (
+            <span>
+              {marketQuery.isPending
+                ? "verificando mercados…"
+                : marketQuery.isError
+                  ? "Polymarket indisponível; nenhum mercado presumido"
+                  : Object.keys(oddsByMatch).length + " com preço CLOB verificado"}
+            </span>
+          )}
           {(filtersActive || closedView) && (
-            <button type="button" onClick={() => { clearFilters(); setClosedView(false); }} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
-              <X className="size-3" aria-hidden="true" />Limpar filtros
+            <button
+              type="button"
+              onClick={() => {
+                clearFilters();
+                setClosedView(false);
+              }}
+              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+            >
+              <X className="size-3" aria-hidden="true" />
+              Limpar filtros
             </button>
           )}
         </p>
@@ -530,7 +714,6 @@ function Dashboard() {
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-5">
-
           {closedView ? (
             <ClosedList rows={closedRows} tz={tz} />
           ) : (
@@ -723,21 +906,6 @@ function ChipGroup<T extends string>({
   );
 }
 
-function ListHeader() {
-  return (
-    <div
-      aria-hidden="true"
-      className="hidden grid-cols-[6.75rem_minmax(0,1fr)_minmax(0,12.5rem)_minmax(0,13rem)_1rem] gap-x-4 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground md:grid"
-    >
-      <span>Horário</span>
-      <span>Partida</span>
-      <span>7x Bot</span>
-      <span>Modelo · Mercado</span>
-      <span />
-    </div>
-  );
-}
-
 function SectionHead({
   title,
   eyebrow,
@@ -752,13 +920,19 @@ function SectionHead({
   return (
     <div className="flex items-end justify-between gap-2 px-0.5 pb-2.5">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface text-primary [&_svg]:size-4">{icon ?? <CalendarClock aria-hidden="true" />}</span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface text-primary [&_svg]:size-4">
+          {icon ?? <CalendarClock aria-hidden="true" />}
+        </span>
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{eyebrow}</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            {eyebrow}
+          </p>
           <h2 className="truncate font-display text-lg font-bold">{title}</h2>
         </div>
       </div>
-      <span className="shrink-0 rounded-lg bg-surface px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground">{count}</span>
+      <span className="shrink-0 rounded-lg bg-surface px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground">
+        {count}
+      </span>
     </div>
   );
 }
@@ -800,19 +974,19 @@ function MatchSection({
         <EmptyState title={empty} />
       ) : (
         <ul className="space-y-2.5">
-            {items.map((m) => (
-              <li key={m.id}>
-                <MatchCard
-                  match={m}
-                  tz={tz}
-                  insight={insights.get(m.id)}
-                  quote={odds[m.id]}
-                  insightLoading={insightLoading}
-                  layout="row"
-                />
-              </li>
-            ))}
-          </ul>
+          {items.map((m) => (
+            <li key={m.id}>
+              <MatchCard
+                match={m}
+                tz={tz}
+                insight={insights.get(m.id)}
+                quote={odds[m.id]}
+                insightLoading={insightLoading}
+                layout="row"
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -856,31 +1030,31 @@ function BoardSection({
         <EmptyState title={empty} />
       ) : (
         <ul className="space-y-2.5">
-            {items.map((i) => (
-              <li key={i.key}>
-                {i.kind === "fixture" ? (
-                  <MatchCard
-                    match={i.match}
-                    tz={tz}
-                    insight={insights.get(i.match.id)}
-                    quote={odds[i.match.id]}
-                    highlight={highlight}
-                    insightLoading={insightLoading}
-                    layout="row"
-                  />
-                ) : (
-                  <CatalogMatchCard
-                    game={i.game}
-                    report={analyses[i.game.marketId]}
-                    loading={researchLoading}
-                    researchError={researchError}
-                    tz={tz}
-                    layout="row"
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
+          {items.map((i) => (
+            <li key={i.key}>
+              {i.kind === "fixture" ? (
+                <MatchCard
+                  match={i.match}
+                  tz={tz}
+                  insight={insights.get(i.match.id)}
+                  quote={odds[i.match.id]}
+                  highlight={highlight}
+                  insightLoading={insightLoading}
+                  layout="row"
+                />
+              ) : (
+                <CatalogMatchCard
+                  game={i.game}
+                  report={analyses[i.game.marketId]}
+                  loading={researchLoading}
+                  researchError={researchError}
+                  tz={tz}
+                  layout="row"
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
