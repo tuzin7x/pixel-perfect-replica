@@ -9,7 +9,11 @@ export type ShadowCoverageFixture = {
   team1_id: string | null;
   team2_id: string | null;
 };
-export type ShadowCoverageRow = { match_id: string; model_version: string };
+export type ShadowCoverageRow = {
+  match_id: string; model_version: string;
+  team1_id: string; team2_id: string; format: string;
+  scheduled_at: string; outcome: string;
+};
 export type ShadowCoverageSummary = {
   eligible: number;
   paired: number;
@@ -41,8 +45,15 @@ export function summarizeShadowCoverage(
   }
   const registered = new Map<string, Set<string>>();
   for (const r of rows) {
-    if (!eligible.has(r.match_id) || (r.model_version !== championVersion &&
+    const fixture = eligible.get(r.match_id);
+    if (!fixture || (r.model_version !== championVersion &&
       r.model_version !== challengerVersion)) continue;
+    // A voided forecast or one made for an older kickoff/roster is not
+    // coverage of the current fixture (e.g. after an official postponement).
+    if (r.outcome !== "pending" || r.team1_id !== fixture.team1_id ||
+      r.team2_id !== fixture.team2_id ||
+      r.format.toUpperCase() !== (fixture.format ?? "").toUpperCase() ||
+      Date.parse(r.scheduled_at) !== Date.parse(fixture.scheduled_at!)) continue;
     const set = registered.get(r.match_id) ?? new Set<string>();
     set.add(r.model_version);
     registered.set(r.match_id, set);
