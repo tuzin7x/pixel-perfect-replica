@@ -80,9 +80,10 @@ describe("green highlight only for a real selection", () => {
     const r = assessPregame(insight(0, 0, 0, 0), "A", "B");
     expect(pickDisplay(r).side).toBeNull();
   });
-  it("unregistered opinion stays exploratory, never 'Modelo'", () => {
+  it("unregistered exploratory opinion no longer becomes a highlighted winner", () => {
     const r = assessPregame(insight(10, 8, 10, 2), "A", "B");
-    expect(pickDisplay(r)).toMatchObject({ side: "team1", tier: "exploratory" });
+    expect(r.kind).toBe("exploratory_form");
+    expect(pickDisplay(r)).toMatchObject({ side: null, tier: "none" });
   });
 });
 
@@ -93,8 +94,8 @@ describe("Gamma-only game after its start", () => {
     source: "PandaScore historical series", explanation: "",
     assessment: assessPregame(insight(10, 8, 10, 2), "A", "B"),
   });
-  it("keeps the pre-game exploratory pick while analysed, none once marked started", () => {
-    expect(getCatalogPrimaryPick(report("analyzed"))?.team).toBe("team1");
+  it("never turns analyzed exploratory Gamma data into a recommended side", () => {
+    expect(getCatalogPrimaryPick(report("analyzed"))).toBeNull();
     expect(getCatalogPrimaryPick(report("started"))).toBeNull();
   });
 });
