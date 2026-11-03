@@ -20,6 +20,11 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           requested==="history_2026"?"history_2026":
           requested==="history_daily"?"history_daily":"full";
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        // Close orphaned "running" logs first (auditable timeout, row kept).
+        try {
+          const { reapStaleSyncJobs } = await import("@/lib/settlement.server");
+          await reapStaleSyncJobs(supabaseAdmin);
+        } catch { /* Reaping is best effort; the sync itself must still run. */ }
         const runningAfter = new Date(Date.now() - 10 * 60_000).toISOString();
         const { data: active, error: queryError } = await supabaseAdmin
           .from("data_sync_logs")
