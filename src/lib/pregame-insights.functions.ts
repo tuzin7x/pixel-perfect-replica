@@ -4,6 +4,7 @@ import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedS
 import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
 import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
+import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
 /**
