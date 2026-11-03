@@ -32,7 +32,7 @@ export function faceitTeamFeature(stats:Array<{name:string;value:string}>):
 }
 export const verifyFaceitTeamSnapshot=createServerFn({method:"POST"})
  .middleware([requireSupabaseAuth])
- .inputValidator((v:{teamId:string;faceitName:string;faceitId:string;confirmed:boolean})=>{
+ .validator((v:{teamId:string;faceitName:string;faceitId:string;confirmed:boolean})=>{
    if(!v||!uuid.test(v.teamId)||!faceitId.test(v.faceitId)||
      typeof v.faceitName!=="string"||v.faceitName.trim().length<2||
      v.faceitName.length>60||v.confirmed!==true)
@@ -84,7 +84,7 @@ export const verifyFaceitTeamSnapshot=createServerFn({method:"POST"})
  });
 export const verifyAwpyPlayerIdentity=createServerFn({method:"POST"})
  .middleware([requireSupabaseAuth])
- .inputValidator((v:{steamId:string;playerId:string;confirmed:boolean})=>{
+ .validator((v:{steamId:string;playerId:string;confirmed:boolean})=>{
    if(!v||!steamId.test(v.steamId)||!uuid.test(v.playerId)||v.confirmed!==true)
      throw new Error("Confirme o SteamID da demo e o ID de jogador profissional.");
    return v;

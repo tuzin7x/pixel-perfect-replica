@@ -22,7 +22,7 @@ export type ResearchDashboard={
 };
 export const getResearchSignalHistory=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((i:{mode:BotMode;period:ResearchPeriod;page:number})=>{
+  .validator((i:{mode:BotMode;period:ResearchPeriod;page:number})=>{
     if(!i||!BOT_MODES.includes(i.mode)||!PERIODS.includes(i.period)||
       !Number.isInteger(i.page)||i.page<0||i.page>100)
       throw new Error("Filtros inválidos.");

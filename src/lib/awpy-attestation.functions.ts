@@ -4,7 +4,7 @@ import {validateAwpySides} from "./engine/awpy-attribution";
 
 export const confirmAwpyTeamAttribution=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((v:{
+  .validator((v:{
     demoSha256:string;team1SteamIds:string[];team2SteamIds:string[];
     confirmed:boolean;
   })=>{

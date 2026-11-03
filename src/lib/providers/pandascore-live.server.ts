@@ -25,10 +25,50 @@ async function readStatus(endpoint: "running" | "past", apiKey: string, at: stri
   return normalizePandascoreMatches(await response.json(), at);
 }
 
-/** Recheck a small batch of persisted live fixtures by *their own* PandaScore
- * match IDs. A match may fall outside the last 100 past results, which would
- * otherwise leave a stale AO VIVO badge permanently.
+/**
+ * Look up stored fixtures by their own PandaScore IDs through the list
+ * endpoint (`/csgo/matches?filter[id]=...`). The single-match endpoint
+ * `/csgo/matches/{id}` returns 403 on the current plan, which previously left
+ * finished games stuck as AO VIVO. One request covers up to 100 IDs.
+ * Transient failures return [] so prior confirmed DB state is kept.
  */
+async function readByIds(externalIds:string[],apiKey:string,at:string):Promise<NormalizedMatch[]>{
+  const ids=[...new Set(externalIds.filter(id=>/^\d+$/.test(id)))].slice(0,100);
+  if(!ids.length)return [];
+  const url=new URL("https://api.pandascore.co/csgo/matches");
+  url.searchParams.set("filter[id]",ids.join(","));
+  url.searchParams.set("per_page","100");
+  let response:Response;
+  try {
+    response=await fetch(url,{
+      headers:{Authorization:"Bearer "+apiKey,Accept:"application/json"},
+      cache:"no-store",signal:AbortSignal.timeout(15000),
+    });
+  }catch{return [];}
+  if(!response.ok){
+    console.warn("PandaScore filter[id] lookup failed with HTTP "+response.status);
+    return [];
+  }
+  try {
+    const wanted=new Set(ids);
+    return normalizePandascoreMatches(await response.json(),at)
+      .filter(m=>wanted.has(m.externalId));
+  }catch{ return []; /* Never infer a result from invalid provider data. */ }
+}
+
+async function externalIdsFor(db:any,ids:string[]):Promise<Map<string,string>>{
+  if(!ids.length)return new Map();
+  const {data,error}=await db.from("external_ids")
+    .select("entity_id,external_id")
+    .eq("source_id","pandascore").eq("entity_type","match")
+    .in("entity_id",ids);
+  if(error)throw new Error("Falha ao encontrar IDs das partidas armazenadas.");
+  return new Map<string,string>(
+    (data??[]).map((x:{entity_id:string;external_id:string})=>[x.entity_id,x.external_id]));
+}
+
+/** Recheck persisted live fixtures that are absent from /running and the last
+ * 100 /past results, so a stale AO VIVO badge cannot persist. */
 async function reconcileStoredLive(
   db:any,
   runningIds:Set<string>,
@@ -38,56 +78,24 @@ async function reconcileStoredLive(
 ):Promise<NormalizedMatch[]> {
   const threshold=new Date(Date.now()-10*60_000).toISOString();
   const {data:rows,error}=await db.from("matches")
-    .select("id,scheduled_at,fetched_at")
+    .select("id")
     .eq("source_id","pandascore").eq("status","live")
     .lt("fetched_at",threshold)
-    .order("fetched_at",{ascending:true}).limit(8);
+    .order("fetched_at",{ascending:true}).limit(50);
   if(error)throw new Error("Falha ao localizar partidas ao vivo desatualizadas.");
   if(!rows?.length)return [];
-
-  const ids=rows.map((r:{id:string})=>r.id);
-  const {data:links,error:linkError}=await db.from("external_ids")
-    .select("entity_id,external_id")
-    .eq("source_id","pandascore").eq("entity_type","match")
-    .in("entity_id",ids);
-  if(linkError)throw new Error("Falha ao encontrar IDs das partidas antigas.");
-  const linked=new Map<string,string>(
-    (links??[]).map((x:{entity_id:string;external_id:string})=>[x.entity_id,x.external_id]));
-  const stale=rows.filter((row:{id:string})=>{
-    const externalId=linked.get(row.id);
-    return externalId && !runningIds.has(externalId) && !pastIds.has(externalId);
-  });
-  const resolved:NormalizedMatch[]=[];
-  // Bounded at 8 GET requests per 5-minute cycle, with max four in flight.
-  for(let i=0;i<stale.length;i+=4){
-    await Promise.all(stale.slice(i,i+4).map(async (row:{id:string})=>{
-      const externalId=linked.get(row.id);
-      if(!externalId)return;
-      let response:Response;
-      try {
-        response=await fetch("https://api.pandascore.co/csgo/matches/"+encodeURIComponent(externalId),{
-          headers:{Authorization:"Bearer "+apiKey,Accept:"application/json"},
-          cache:"no-store",signal:AbortSignal.timeout(12000),
-        });
-      }catch{return;}
-      if(response.status===429)return;
-      if(!response.ok)return;
-      try {
-        const [match]=normalizePandascoreMatches([await response.json()],at);
-        if(match && match.externalId===externalId && ["live","finished","cancelled","postponed"].includes(match.status))
-          resolved.push(match);
-      }catch{ /* Never infer a result from invalid provider data. */ }
-    }));
-  }
-  return resolved;
+  const linked=await externalIdsFor(db,rows.map((r:{id:string})=>r.id));
+  const stale=[...linked.values()].filter(ext=>!runningIds.has(ext)&&!pastIds.has(ext));
+  return (await readByIds(stale,apiKey,at)).filter(m=>
+    ["live","finished","cancelled","postponed"].includes(m.status));
 }
 
 
 /**
  * A postponed match may disappear from /upcoming, while its old scheduled_at
  * is retained by PandaScore. Revisit stored fixture IDs until a new official
- * time is published. Also check a few near-kickoff upcoming games for delays.
- * Bounded to eight detail GETs per 5-minute cron run, spread over old rows.
+ * time is published. Also check near-kickoff upcoming games for delays.
+ * One batched list request per 5-minute run.
  */
 async function reconcileStoredPending(db:any,apiKey:string,at:string):Promise<NormalizedMatch[]>{
   const now=Date.now();
@@ -96,42 +104,20 @@ async function reconcileStoredPending(db:any,apiKey:string,at:string):Promise<No
     db.from("matches").select("id")
       .eq("source_id","pandascore").eq("status","postponed")
       .lt("fetched_at",threshold)
-      .order("fetched_at",{ascending:true}).limit(4),
+      .order("fetched_at",{ascending:true}).limit(20),
     db.from("matches").select("id")
       .eq("source_id","pandascore").eq("status","upcoming")
       .gte("scheduled_at",new Date(now-6*60*60_000).toISOString())
       .lte("scheduled_at",new Date(now+3*60*60_000).toISOString())
       .lt("fetched_at",threshold)
-      .order("scheduled_at",{ascending:true}).limit(4),
+      .order("scheduled_at",{ascending:true}).limit(20),
   ]);
   if(postponed.error||nearby.error)throw new Error("Falha ao conferir partidas adiadas.");
   const ids=[...new Set([...(postponed.data??[]),...(nearby.data??[])].map(
     (row:{id:string})=>row.id))];
   if(!ids.length)return [];
-  const {data:linked,error}=await db.from("external_ids")
-    .select("external_id,entity_id").eq("source_id","pandascore")
-    .eq("entity_type","match").in("entity_id",ids);
-  if(error)throw new Error("Falha ao localizar partidas reagendadas.");
-  const idMap=new Map<string,string>((linked??[]).map(
-    (row:{entity_id:string;external_id:string})=>[row.entity_id,row.external_id]));
-  const output:NormalizedMatch[]=[];
-  for(let i=0;i<ids.length;i+=4) {
-    await Promise.all(ids.slice(i,i+4).map(async(id:string)=>{
-      const externalId=idMap.get(id);
-      if(!externalId)return;
-      try {
-        const response=await fetch("https://api.pandascore.co/csgo/matches/"+
-          encodeURIComponent(externalId),{
-            headers:{Authorization:"Bearer "+apiKey,Accept:"application/json"},
-            cache:"no-store",signal:AbortSignal.timeout(12000),
-          });
-        if(!response.ok)return;
-        const [match]=normalizePandascoreMatches([await response.json()],at);
-        if(match && match.externalId===externalId)output.push(match);
-      }catch{ /* Keep prior confirmed DB status on transient provider failures. */ }
-    }));
-  }
-  return output;
+  const linked=await externalIdsFor(db,ids);
+  return readByIds([...linked.values()],apiKey,at);
 }
 
 /**

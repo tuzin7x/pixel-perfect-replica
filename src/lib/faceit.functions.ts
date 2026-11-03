@@ -5,7 +5,7 @@ import type {FaceitResearchKind} from "./providers/faceit";
 /** Admin-only: limits quota usage and protects the server API key. */
 export const getFaceitResearch=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((x:{kind:FaceitResearchKind;query:string})=>{
+  .validator((x:{kind:FaceitResearchKind;query:string})=>{
     if(!x||(x.kind!=="player"&&x.kind!=="team")||
       typeof x.query!=="string"||x.query.trim().length<2||
       x.query.length>60||!/^[-\p{L}\p{N}_. ]+$/u.test(x.query))
