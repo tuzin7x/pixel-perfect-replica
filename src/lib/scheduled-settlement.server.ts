@@ -85,7 +85,7 @@ export async function runScheduledSettlement(now=()=>Date.now(),opts:Opts={}):Pr
     const raced=await Promise.race([work,timeout(Math.max(0,receivedAt+hardStopMs-now()))]);
     if(raced==="timeout")throw new Error(SETTLEMENT_WATCHDOG_MESSAGE);
     const run=raced;
-    const settled=run.opinionsSettled+run.botPicksSettled+run.catalogSettled;
+    const settled=run.opinionsSettled+run.botPicksSettled+run.catalogSettled+(run.arenaPicksSettled??0);
     const status=run.issues.length?"partial":"success";
     const finishError=await finish({
       status,items_fetched:0,items_upserted:settled,

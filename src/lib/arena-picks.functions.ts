@@ -30,7 +30,7 @@ const toPick = (r: any): ArenaPick => ({
  */
 export const placeArenaPick = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { matchId: string; pickedTeamId: string; stakeUnits: number; idempotencyKey: string }) => {
+  .validator((i: { matchId: string; pickedTeamId: string; stakeUnits: number; idempotencyKey: string }) => {
     if (!i || typeof i.matchId !== "string" || !UUID.test(i.matchId) || typeof i.pickedTeamId !== "string" || !UUID.test(i.pickedTeamId))
       throw new Error("Dados inválidos.");
     if (!isValidStake(i.stakeUnits)) throw new Error("Escolha de 1 a 5 unidades virtuais.");
@@ -60,7 +60,7 @@ export const placeArenaPick = createServerFn({ method: "POST" })
 /** The caller's pick for one fixture (RLS: own rows only), or null. */
 export const getMyArenaPickForMatch = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: { matchId: string }) => {
+  .validator((i: { matchId: string }) => {
     if (!i || typeof i.matchId !== "string" || !UUID.test(i.matchId)) throw new Error("Dados inválidos.");
     return i;
   })
