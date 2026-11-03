@@ -57,7 +57,6 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
     return () => clearInterval(t);
   }, []);
   const win = useMemo(() => arenaPickWindow(match, now), [match, now]);
-  if (typeof window !== "undefined") console.warn("ARENA_DEBUG", match.status, match.scheduled_at, match.format, JSON.stringify(win));
   const m = useMutation({
     mutationFn: () =>
       place({
