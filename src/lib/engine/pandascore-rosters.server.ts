@@ -4,7 +4,15 @@ type Db=any;
 type RosterOutcome={
   attemptedTeams:number;teamsWithPlayers:number;playersAdded:number;
   rosterObservations:number;failures:number;reason:string|null;
+  failureReasons:Record<string,number>;
 };
+/** PandaScore's documented single-team endpoint is /teams/{id}.
+ * The /csgo/ prefix applies to CS2 matches, list and stats, but NOT here. */
+export function pandaTeamUrl(externalId:string):string{
+  if(!/^\d{1,18}$/.test(externalId))
+    throw new Error("ID PandaScore inválido.");
+  return "https://api.pandascore.co/teams/"+encodeURIComponent(externalId);
+}
 type Raw=Record<string,unknown>;
 const obj=(x:unknown):Raw|null=>x!==null&&typeof x==="object"&&!Array.isArray(x)?x as Raw:null;
 const name=(x:unknown,max=100)=>
@@ -46,7 +54,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   const token=process.env.PANDASCORE_API_KEY;
   if(!token||process.env.PANDASCORE_BETTING_LICENSE_APPROVED!=="true")
     return {attemptedTeams:0,teamsWithPlayers:0,playersAdded:0,
-      rosterObservations:0,failures:0,reason:"PandaScore não autorizado para coleta de elencos."};
+      rosterObservations:0,failures:0,failureReasons:{},reason:"PandaScore não autorizado para coleta de elencos."};
   const {data:games,error:gError}=await db.from("matches")
     .select("team1_id,team2_id").eq("status","upcoming")
     .order("scheduled_at",{ascending:true}).limit(250);
@@ -54,7 +62,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   const ids=[...new Set((games??[]).flatMap((m:any)=>
     [m.team1_id,m.team2_id]).filter((s:any)=>typeof s==="string"))];
   if(!ids.length)return {attemptedTeams:0,teamsWithPlayers:0,
-    playersAdded:0,rosterObservations:0,failures:0,reason:"Sem confrontos futuros identificados."};
+    playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},reason:"Sem confrontos futuros identificados."};
   const [teams,links,last]=await Promise.all([
     db.from("teams").select("id,name").in("id",ids),
     db.from("external_ids").select("entity_id,external_id")
@@ -70,7 +78,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     /^\d{1,18}$/.test(x.external_id))
     .sort((a:any,b:any)=>a.entity_id.localeCompare(b.entity_id));
   if(!candidates.length)return {attemptedTeams:0,teamsWithPlayers:0,
-    playersAdded:0,rosterObservations:0,failures:0,
+    playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},
     reason:"Equipes sem identificação PandaScore utilizável."};
   const d=last.data?.details&&typeof last.data.details==="object"?last.data.details:{};
   const prev=(d as {nextOffset?:unknown}).nextOffset;
@@ -79,24 +87,34 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     candidates[(index+i)%candidates.length]!);
   let attemptedTeams=0,teamsWithPlayers=0,playersAdded=0;
   let rosterObservations=0,failures=0;
+  const failureReasons:Record<string,number>={};
+  const note=(reason:string)=>{failureReasons[reason]=(failureReasons[reason]??0)+1;};
+  let quotaBlocked=false;
   const timestamp=new Date().toISOString();
   for(const team of slice){
     attemptedTeams++;
     try{
-      const response=await fetch("https://api.pandascore.co/csgo/teams/"+
-        encodeURIComponent(team.external_id),{
+      const response=await fetch(pandaTeamUrl(team.external_id),{
         headers:{Authorization:"Bearer "+token,Accept:"application/json"},
         cache:"no-store",signal:AbortSignal.timeout(11_000),
       });
-      if(response.status===401||response.status===403||response.status===429)
-        throw new Error("PandaScore recusou credencial, licença ou limite.");
-      if(!response.ok){failures++;continue;}
+      if(response.status===401||response.status===403||response.status===429){
+        failures++;
+        note("pandascore_http_"+response.status);
+        quotaBlocked=true;
+        break; // Never burn additional provider calls on denied access/rate limit.
+      }
+      if(!response.ok){
+        failures++;
+        note("pandascore_http_"+response.status);
+        continue;
+      }
       const parsed=parsePandaRoster(await response.json(),byName.get(team.entity_id)!);
-      if(!parsed.length)continue;
+      if(!parsed.length){note("no_matching_team_or_players");continue;}
       teamsWithPlayers++;
       for(const player of parsed){
         const slug="pandascore-player-"+player.externalId;
-        const sourceUrl="https://api.pandascore.co/csgo/players/"+
+        const sourceUrl="https://api.pandascore.co/players/"+
           encodeURIComponent(player.externalId);
         const {data:known,error:knownError}=await db.from("external_ids")
           .select("entity_id").eq("source_id","pandascore")
@@ -126,14 +144,20 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
           const {error:writeError}=await db.from("rosters").insert({
             team_id:team.entity_id,player_id:localId,confirmed:false,
             source_id:"pandascore",source_url:
-              "https://api.pandascore.co/csgo/teams/"+team.external_id,
+              pandaTeamUrl(team.external_id),
             fetched_at:timestamp,
           });
           if(writeError)throw new Error("Falha ao registrar observação de elenco.");
           rosterObservations++;
         }
       }
-    }catch{failures++;}
+    }catch(error){
+      failures++;
+      const message=error instanceof Error?error.message:"";
+      note(message.startsWith("Falha ao")?"local_database_error":
+        error instanceof Error&&/timeout|abort/i.test(error.name+" "+message)?
+        "provider_timeout":"provider_or_parser_error");
+    }
   }
   const {error:logError}=await db.from("data_sync_logs").insert({
     source_id:"pandascore",job_type:"roster_discovery",
@@ -141,11 +165,15 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     status:failures?"partial":"success",
     items_fetched:attemptedTeams,items_upserted:playersAdded,
     error_message:failures?"Alguns elencos não puderam ser verificados.":null,
-    details:{nextOffset:(index+slice.length)%candidates.length,
-      totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations},
+    details:{nextOffset:(index+(quotaBlocked?
+      Math.max(0,attemptedTeams-1):slice.length))%candidates.length,
+      totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations,
+      failureReasons,endpoint:"/teams/{id}",quotaBlocked},
   });
   if(logError)throw new Error("Falha ao registrar progresso dos elencos.");
   return {attemptedTeams,teamsWithPlayers,playersAdded,
-    rosterObservations,failures,reason:failures?
-      "Alguns times falharam; a próxima rodada continua do cursor salvo.":null};
+    rosterObservations,failures,failureReasons,reason:failures?
+      quotaBlocked?"A PandaScore bloqueou as consultas; consulte código HTTP na auditoria.":
+      "Alguns times falharam; veja failureReasons no log do agente.":
+      teamsWithPlayers===0?"As equipes consultadas não tinham elencos verificáveis.":null};
 }

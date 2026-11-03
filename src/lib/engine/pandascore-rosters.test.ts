@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {parsePandaRoster} from "./pandascore-rosters.server";
+import {parsePandaRoster,pandaTeamUrl} from "./pandascore-rosters.server";
 const raw={
   name:"Team Vitality",
   players:[
@@ -7,6 +7,17 @@ const raw={
     {id:124,name:"flameZ",first_name:"Shahar",last_name:"Shushan",nationality:"IL"},
   ],
 };
+describe("correct official PandaScore team API route",()=>{
+  it("requests a single team from /teams, not /csgo/teams",()=>{
+    expect(pandaTeamUrl("3213")).toBe("https://api.pandascore.co/teams/3213");
+    expect(pandaTeamUrl("139251")).toBe("https://api.pandascore.co/teams/139251");
+  });
+  it("rejects bad external IDs before any authenticated request",()=>{
+    expect(()=>pandaTeamUrl("")).toThrow(/ID PandaScore/);
+    expect(()=>pandaTeamUrl("3213?token=exposed")).toThrow(/ID PandaScore/);
+    expect(()=>pandaTeamUrl("../../secret")).toThrow(/ID PandaScore/);
+  });
+});
 describe("safe PandaScore player onboarding",()=>{
   it("extracts only player IDs from the exact official team",()=>{
     expect(parsePandaRoster(raw,"Vitality")).toEqual([
