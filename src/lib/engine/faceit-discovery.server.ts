@@ -101,7 +101,8 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
       }
       const {error:saveError}=await db.from("faceit_player_candidates").upsert({
         player_id:p.id,faceit_player_id:faceit.id,
-        pandascore_nickname:p.nickname,faceit_nickname:faceit.nickname,
+        pandascore_nickname:p.nickname,pandascore_url:p.source_url,
+        faceit_nickname:faceit.nickname,
         pandascore_country:p.country,faceit_country:faceit.country,
         faceit_url:faceit.sourceUrl,reason:verdict.reason,
       },{onConflict:"player_id,faceit_player_id",ignoreDuplicates:true});
