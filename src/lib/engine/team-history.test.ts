@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { teamSeriesHistory, recordOf, type HistorySeriesInput } from "./team-history";
+import { teamSeriesHistory, recordOf, headToHeadSeries, type HistorySeriesInput } from "./team-history";
 
 const g = (id: string, at: string, t1: string, t2: string, s1: number | null, s2: number | null,
   extra: Partial<HistorySeriesInput> = {}): HistorySeriesInput => ({
