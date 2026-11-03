@@ -135,8 +135,8 @@ export const getPregameInsights=createServerFn({method:"POST"})
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
-      const analyst=estimate.botViews.find(b=>b.mode==="analyst");
-      const side=analyst?.side;
+      const ai=estimate.botViews.find(b=>b.mode==="ai");
+      const side=ai&&ai.basis!=="hypothesis"?ai.side:null;
       insight.pickTeamId=side==="team1"?match.team1_id:side==="team2"?match.team2_id:null;
       insight.pickTeamName=side==="team1"?match.team1?.name??null:
         side==="team2"?match.team2?.name??null:null;
@@ -156,14 +156,17 @@ export const getPregameInsights=createServerFn({method:"POST"})
         "Jogos recentes não revelam automaticamente a qualidade do elenco atual ou o mapa selecionado.",
         "Substituições, vetos, desempenho dos jogadores e alterações de preparação exigem fontes confirmadas.",
         ...(estimate.kind!=="recorded_model"?[
-          "Índice exploratório não calibrado; não é estatística de acerto comprovado."]:[]),
+          estimate.kind==="preliminary"
+            ?"Estimativa preliminar com 1–2 séries: sem percentual, não validada nem calibrada."
+            :"Índice exploratório não calibrado; não é estatística de acerto comprovado."]:[]),
       ];
       if(calendar.hasScheduleEvidence){
         insight.evidence.push(...calendar.evidence);
         insight.risks.push(...calendar.uncertainties);
       }
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
-        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":"Sem estimativa confiável";
+        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":
+        estimate.kind==="preliminary"?"Preliminar · baixa evidência":"Sem estimativa confiável";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";
         insight.probability1=null;

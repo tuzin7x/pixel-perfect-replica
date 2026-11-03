@@ -18,7 +18,8 @@ export function getCatalogPrimaryPick(
   const chosen=assessment.botViews.find(b=>b.mode==="ai"&&
     (b.side==="team1"||b.side==="team2"));
   if(!chosen||!chosen.side)return null;
-  const percent=assessment.kind==="neutral"?null:
+  // Preliminary (1-2 series) leans never carry a number.
+  const percent=assessment.kind==="neutral"||assessment.kind==="preliminary"?null:
     100*(chosen.side==="team1"?assessment.probability1:assessment.probability2);
   return {team:chosen.side,mode:"ai",label:chosen.label,
     percent:percent!==null&&Number.isFinite(percent)?Math.round(percent*10)/10:null,

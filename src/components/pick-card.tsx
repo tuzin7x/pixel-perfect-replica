@@ -1,0 +1,84 @@
+import type { ReactNode } from "react";
+import { Flame, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import type { PickTier } from "@/lib/pick-display";
+
+export function TeamLogo({ url, name, size = "size-8" }: { url: string | null | undefined; name: string; size?: string }) {
+  return url && /^https:\/\//i.test(url) ? (
+    <img src={url} alt="" loading="lazy" className={size + " shrink-0 object-contain"} />
+  ) : <span aria-hidden="true" className={size + " flex shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold text-muted-foreground"}>
+    {name === "A definir" ? "?" : name.slice(0, 2).toUpperCase()}
+  </span>;
+}
+
+const tierVariant: Record<PickTier, "success" | "warning" | "muted"> = {
+  model: "success", exploratory: "warning", preliminary: "warning", none: "muted",
+};
+
+/**
+ * Shared closed-card body for fixtures and Polymarket-only games. Contains
+ * only: tournament/format/status, teams, the dominant pick, a short time.
+ * Everything else lives in the details view opened by the wrapper.
+ */
+export function PickCardBody({
+  tournament, format, badges, team1, team2, center, pickName, pickTier, pickLabel, pickPending,
+  pickCaption, when, timer, highlight,
+}: {
+  tournament: string;
+  format: string | null | undefined;
+  badges?: ReactNode;
+  team1: { name: string; logo?: string | null | undefined };
+  team2: { name: string; logo?: string | null | undefined };
+  center?: ReactNode;
+  pickName: string | null;
+  pickTier: PickTier;
+  pickLabel: string;
+  pickPending?: string | null;
+  pickCaption?: string | undefined;
+  when: ReactNode;
+  timer?: ReactNode;
+  highlight?: boolean | undefined;
+}) {
+  return (
+    <div className={"flex h-full min-w-0 flex-col gap-2 rounded-lg border bg-surface p-3 text-left transition-colors group-hover:border-primary/50 group-hover:bg-surface-raised " +
+      (highlight ? "border-primary/50" : "border-border/70")}>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[10px] text-muted-foreground" title={tournament}>
+          {tournament}{format ? " · " + format : ""}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">{badges}</div>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <TeamLogo url={team1.logo} name={team1.name} size="size-6" />
+          <span className="min-w-0 truncate text-xs font-semibold" title={team1.name}>{team1.name}</span>
+        </div>
+        <span className="text-center text-[10px] font-semibold tabular-nums text-muted-foreground">{center ?? "vs"}</span>
+        <div className="flex min-w-0 flex-row-reverse items-center gap-1.5">
+          <TeamLogo url={team2.logo} name={team2.name} size="size-6" />
+          <span className="min-w-0 truncate text-right text-xs font-semibold" title={team2.name}>{team2.name}</span>
+        </div>
+      </div>
+      <div className={"flex min-h-[3.75rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " +
+        (pickName ? "border-primary/40 bg-primary/10" : "border-border/60 bg-muted/10")}>
+        <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-primary">
+          <Flame className="size-3" aria-hidden="true" /> Palpite CS2 Intelligence{pickCaption ? " · " + pickCaption : ""}
+        </p>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className={"break-words font-display font-bold uppercase leading-tight " +
+            (pickName ? "text-base text-primary sm:text-lg" : "text-sm text-muted-foreground")}>
+            {pickName ?? pickPending ?? "Sem palpite fundamentado"}
+          </p>
+          {pickName && <Badge variant={tierVariant[pickTier]} className="text-[9px]">{pickLabel}</Badge>}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+        <span className="min-w-0 truncate tabular-nums">{when}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          {timer}
+          <span className="inline-flex items-center font-semibold text-primary">Ver análise<ChevronRight className="size-3" aria-hidden="true" /></span>
+        </div>
+      </div>
+    </div>
+  );
+}

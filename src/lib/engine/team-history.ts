@@ -1,0 +1,78 @@
+/**
+ * Opponent-aware recent series for one team. Pure and deterministic.
+ * Only finished series with a decisive, recorded score that started strictly
+ * BEFORE the analysed fixture are used, so no future result leaks pre-game.
+ */
+export interface HistorySeriesInput {
+  id: string;
+  scheduled_at: string | null;
+  team1_id: string | null;
+  team2_id: string | null;
+  team1_score: number | null;
+  team2_score: number | null;
+  status?: string | null;
+  format?: string | null;
+  team1?: { name: string; logo_url?: string | null } | null;
+  team2?: { name: string; logo_url?: string | null } | null;
+  tournament?: { name: string } | null;
+}
+
+export interface TeamSeriesItem {
+  id: string;
+  scheduledAt: string;
+  opponentId: string | null;
+  opponentName: string | null;
+  opponentLogo: string | null;
+  result: "W" | "L";
+  scoreFor: number;
+  scoreAgainst: number;
+  format: string | null;
+  tournament: string | null;
+}
+
+export function teamSeriesHistory(
+  games: readonly HistorySeriesInput[],
+  teamId: string | null | undefined,
+  before: string | null | undefined,
+  limit = 10,
+): TeamSeriesItem[] {
+  if (!teamId) return [];
+  const cutoff = before ? Date.parse(before) : Number.POSITIVE_INFINITY;
+  const seen = new Set<string>();
+  const out: TeamSeriesItem[] = [];
+  for (const g of games) {
+    if (g.status && g.status !== "finished") continue;
+    if (!g.scheduled_at) continue;
+    const at = Date.parse(g.scheduled_at);
+    if (!Number.isFinite(at) || !(at < cutoff)) continue;
+    const s1 = g.team1_score, s2 = g.team2_score;
+    if (s1 == null || s2 == null || !Number.isInteger(s1) || !Number.isInteger(s2) || s1 === s2) continue;
+    const isTeam1 = g.team1_id === teamId;
+    const isTeam2 = g.team2_id === teamId;
+    if (isTeam1 === isTeam2) continue; // not involved, or malformed self-match
+    if (seen.has(g.id)) continue;
+    seen.add(g.id);
+    const scoreFor = isTeam1 ? s1 : s2;
+    const scoreAgainst = isTeam1 ? s2 : s1;
+    const opp = isTeam1 ? g.team2 : g.team1;
+    out.push({
+      id: g.id, scheduledAt: g.scheduled_at,
+      opponentId: isTeam1 ? g.team2_id : g.team1_id,
+      opponentName: opp?.name ?? null,
+      opponentLogo: opp?.logo_url ?? null,
+      result: scoreFor > scoreAgainst ? "W" : "L",
+      scoreFor, scoreAgainst,
+      format: g.format ?? null,
+      tournament: g.tournament?.name ?? null,
+    });
+  }
+  return out
+    .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt) || a.id.localeCompare(b.id))
+    .slice(0, limit);
+}
+
+/** Summary line such as "3V · 2D". */
+export function recordOf(items: readonly TeamSeriesItem[]): { wins: number; losses: number } {
+  const wins = items.filter((i) => i.result === "W").length;
+  return { wins, losses: items.length - wins };
+}

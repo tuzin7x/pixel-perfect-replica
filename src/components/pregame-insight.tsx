@@ -48,12 +48,13 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             <span className="min-w-0 truncate font-semibold">{team1Name}</span>
             <span className="font-mono font-bold tabular-nums text-primary">
               {insight.assessment.kind==="neutral"?"Sem estimativa":
+                insight.assessment.kind==="preliminary"?"Viés preliminar · sem %":
                 (100*insight.assessment.probability1).toFixed(1)+"% / "+
                 (100*insight.assessment.probability2).toFixed(1)+"%"}
             </span>
             <span className="min-w-0 truncate text-right font-semibold">{team2Name}</span>
           </div>
-          {insight.assessment.kind!=="neutral"&&
+          {(insight.assessment.kind==="recorded_model"||insight.assessment.kind==="exploratory_form")&&
             <div className="flex h-1.5 overflow-hidden rounded-full bg-team-b/40">
               <div className="h-full bg-team-a transition-all"
                 style={{width:(insight.assessment.probability1*100)+"%"}}/>
@@ -63,6 +64,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
               ?"Estimativa de modelo registrada antes do jogo."
               :insight.assessment.kind==="exploratory_form"
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
+              :insight.assessment.kind==="preliminary"
+              ?"Estimativa preliminar (1–2 séries por equipe): só indica um viés, sem percentual; não validada nem calibrada."
               :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
           </p>
         </div>
