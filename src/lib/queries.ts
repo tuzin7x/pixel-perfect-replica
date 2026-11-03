@@ -292,4 +292,6 @@ export const syncLogsQuery = queryOptions({
   },
 });
 
-export type ClosedMatchRow = Awaited<ReturnType<NonNullable<typeof recentlyClosedMatchesQuery.queryFn>>>[number];
+export type ClosedMatchRow = Awaited<
+  ReturnType<NonNullable<typeof recentlyClosedMatchesQuery.queryFn>>
+>[number];
