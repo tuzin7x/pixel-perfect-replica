@@ -57,6 +57,13 @@
       "when": 1793676940755,
       "tag": "0007_create_pregame_analyses",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793678665291,
+      "tag": "0008_faceit_webhook_events",
+      "breakpoints": true
     }
   ]
 }

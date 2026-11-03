@@ -824,6 +824,77 @@ export type Database = {
           },
         ]
       }
+      faceit_webhook_events: {
+        Row: {
+          dedupe_key: string
+          demo_processing_authorized: boolean
+          demo_urls: string[] | null
+          entity_id: string
+          error_code: string | null
+          event: string
+          event_timestamp: string | null
+          faceit_event_id: string | null
+          fetched_at: string | null
+          id: string
+          linked_match_id: string | null
+          organizer_id: string | null
+          processing_status: string
+          received_at: string
+          source_url: string | null
+          transaction_id: string | null
+          verified_at: string | null
+          verified_result: Json | null
+        }
+        Insert: {
+          dedupe_key: string
+          demo_processing_authorized?: boolean
+          demo_urls?: string[] | null
+          entity_id: string
+          error_code?: string | null
+          event: string
+          event_timestamp?: string | null
+          faceit_event_id?: string | null
+          fetched_at?: string | null
+          id?: string
+          linked_match_id?: string | null
+          organizer_id?: string | null
+          processing_status?: string
+          received_at?: string
+          source_url?: string | null
+          transaction_id?: string | null
+          verified_at?: string | null
+          verified_result?: Json | null
+        }
+        Update: {
+          dedupe_key?: string
+          demo_processing_authorized?: boolean
+          demo_urls?: string[] | null
+          entity_id?: string
+          error_code?: string | null
+          event?: string
+          event_timestamp?: string | null
+          faceit_event_id?: string | null
+          fetched_at?: string | null
+          id?: string
+          linked_match_id?: string | null
+          organizer_id?: string | null
+          processing_status?: string
+          received_at?: string
+          source_url?: string | null
+          transaction_id?: string | null
+          verified_at?: string | null
+          verified_result?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faceit_webhook_events_linked_match_id_fkey"
+            columns: ["linked_match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       map_pool_periods: {
         Row: {
           id: string
