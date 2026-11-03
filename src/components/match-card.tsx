@@ -19,7 +19,7 @@ export function MatchCard({ match, tz, insight, highlight }: {
   match: MatchRow; tz: string; insight?: PregameInsight | undefined;
   /** Kept for callers; prices are shown only inside the match page. */
   quote?: QuoteResult | undefined;
-  highlight?: boolean;
+  highlight?: boolean | undefined;
 }) {
   const now = Date.now();
   const t1 = match.team1?.name ?? "A definir";

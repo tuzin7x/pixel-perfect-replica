@@ -27,17 +27,17 @@ export function PickCardBody({
   tournament: string;
   format: string | null | undefined;
   badges?: ReactNode;
-  team1: { name: string; logo?: string | null };
-  team2: { name: string; logo?: string | null };
+  team1: { name: string; logo?: string | null | undefined };
+  team2: { name: string; logo?: string | null | undefined };
   center?: ReactNode;
   pickName: string | null;
   pickTier: PickTier;
   pickLabel: string;
   pickPending?: string | null;
-  pickCaption?: string;
+  pickCaption?: string | undefined;
   when: ReactNode;
   timer?: ReactNode;
-  highlight?: boolean;
+  highlight?: boolean | undefined;
 }) {
   return (
     <div className={"flex h-full min-w-0 flex-col gap-2 rounded-lg border bg-surface p-3 text-left transition-colors group-hover:border-primary/50 group-hover:bg-surface-raised " +

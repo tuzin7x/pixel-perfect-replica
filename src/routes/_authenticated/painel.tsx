@@ -425,7 +425,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
 }
 
 function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError, highlight }: {
-  highlight?: boolean;
+  highlight?: boolean | undefined;
   title: string; eyebrow: string; icon?: ReactNode; items: BoardItem[]; total?: number; tz: string; empty: string;
   insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>;
   analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
