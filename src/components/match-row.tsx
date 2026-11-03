@@ -280,3 +280,12 @@ export function ScheduleRowView({
     </div>
   );
 }
+
+/** Live card or schedule line, same data contract. */
+export function AdaptiveRow({ variant, time, ...p }: RowProps & { variant: "live" | "schedule"; time: string }) {
+  if (variant === "schedule") {
+    const { score: _s, when: _w, live: _l, ...rest } = p;
+    return <ScheduleRowView {...rest} time={time} />;
+  }
+  return <MatchRowView {...p} />;
+}
