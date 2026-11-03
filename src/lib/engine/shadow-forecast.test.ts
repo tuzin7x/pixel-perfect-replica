@@ -49,15 +49,15 @@ describe("buildShadowForecasts", () => {
     const leak: V5Raw = { id: "future", scheduled_at: iso(NOW + H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 0 };
     expect(buildShadowForecasts([...h, leak], [target()], NOW)).toEqual(buildShadowForecasts(h, [target()], NOW));
   });
-  it("results inside the 24h embargo do not change the forecast", () => {
-    const recent: V5Raw = { id: "recent", scheduled_at: iso(NOW - 2 * H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 0 };
-    const a = buildShadowForecasts(h, [target()], NOW).map(x => x.team1_prob);
-    const b = buildShadowForecasts([...h, recent], [target()], NOW).map(x => x.team1_prob);
+  it("results inside the 24h embargo do not change the forecast (only the known kickoff may, via rest)", () => {
+    const recent = (s1: number, s2: number): V5Raw => ({ id: "recent", scheduled_at: iso(NOW - 2 * H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: s1, team2_score: s2 });
+    const a = buildShadowForecasts([...h, recent(2, 0)], [target()], NOW).map(x => x.team1_prob);
+    const b = buildShadowForecasts([...h, recent(0, 2)], [target()], NOW).map(x => x.team1_prob);
     expect(b).toEqual(a);
   });
   it("other upcoming fixtures never feed each other (placeholder results never applied)", () => {
     const alone = buildShadowForecasts(h, [target({ scheduled_at: iso(NOW + 23 * H) })], NOW);
-    const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H) }), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
+    const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H), team1_id: "t3", team2_id: "t4", team1_score: 2, team2_score: 0 } as ShadowTarget), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
       .filter(x => x.match_id === "up1");
     expect(withOther.map(x => x.team1_prob)).toEqual(alone.map(x => x.team1_prob));
   });
