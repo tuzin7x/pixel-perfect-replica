@@ -36,6 +36,7 @@ describe("job health",()=>{
     expect(h.state).toBe("down");
     expect(h.consecutiveFailures).toBe(3);
     expect(h.lastSuccessAt).toBe(ago(419));
+    expect(h.summary).toContain("sem sucesso há 419 min");
   });
   it("flags a run stuck in running for more than 10 minutes",()=>{
     const rows=[run("running",15),run("success",18)];

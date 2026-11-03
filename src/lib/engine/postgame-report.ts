@@ -92,7 +92,7 @@ export function reviewOpinion(x:ReviewInput):OpinionReview|null{
   const inputs=x.inputs&&typeof x.inputs==="object"?x.inputs as Record<string,unknown>:{};
   const picked=x.pickedTeamId===x.team1Id?x.team1Name:x.pickedTeamId===x.team2Id?x.team2Name:null;
   const score=Number.isInteger(x.team1Score)&&Number.isInteger(x.team2Score)?
-    x.team1Name+" "+x.team1Score+"–"+x.team2Score+" "+x.team2Name:"placar não confirmado";
+    x.team1Name+" "+x.team1Score+"–"+x.team2Score+" "+x.team2Name:"ainda não confirmado";
   const gaps:string[]=[];
   if(typeof inputs.probability1!=="number")
     gaps.push("Sem probabilidade calibrada: Brier e log loss não se aplicam a este palpite.");

@@ -42,11 +42,10 @@ export function IntegrationHealthPanel(){
             <p className={cn("text-[10px] font-bold uppercase tracking-wider",s.text)}>{s.label}</p>
           </div>
           <p className="text-[11px] leading-5 text-muted-foreground">{c.summary}</p>
-          {(c.lastSuccessAt||c.attempts24h>0||c.nextCheckAt)&&<p className="font-mono text-[10px] text-muted-foreground/80">
-            {c.lastSuccessAt&&<>último ok {fmt(c.lastSuccessAt)} · </>}
-            {c.attempts24h>0&&<>{c.attempts24h} tentativas/24h, {c.failures24h} falhas · </>}
-            {c.nextCheckAt&&<>próxima {fmt(c.nextCheckAt)}</>}
-          </p>}
+          {(()=>{const meta=[c.lastSuccessAt?"último ok "+fmt(c.lastSuccessAt):"",
+            c.attempts24h>0?c.attempts24h+" tentativas/24h, "+c.failures24h+" falhas":"",
+            c.nextCheckAt?"próxima "+fmt(c.nextCheckAt):""].filter(Boolean);
+            return meta.length?<p className="font-mono text-[10px] text-muted-foreground/80">{meta.join(" · ")}</p>:null;})()}
           {h.isAdmin&&c.issue&&<p className="mt-0.5 break-words text-[10px] text-warning">{c.issue}</p>}
         </div>
       </div>;})}

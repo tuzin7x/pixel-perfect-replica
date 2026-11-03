@@ -94,13 +94,15 @@ export function assessJob(x:{
   if(!rows.length)return {...base,state:"waiting",summary:"Nenhuma execução registrada."};
   const back=x.backoff===null?null:cronBackoff(rows,x.now,x.backoff??DEFAULT_BACKOFF);
   const lastAttempt=t(rows[0]!.started_at);
-  base.nextCheckAt=back&&!back.allowed?back.nextAttemptAt:iso(lastAttempt+x.expectedEveryMs);
+  const planned=back&&!back.allowed?t(back.nextAttemptAt):lastAttempt+x.expectedEveryMs;
+  // A planned time already in the past is not a real next check: omit it.
+  base.nextCheckAt=Number.isFinite(planned)&&planned>=x.now-MIN?iso(planned):null;
   const age=completed?x.now-(t(completed.finished_at)||t(completed.started_at)):Infinity;
   if(fails>=3||age>3*x.expectedEveryMs+10*MIN){
-    const since=base.lastSuccessAt?"último sucesso em "+base.lastSuccessAt:"nenhum sucesso registrado";
+    const since=base.lastSuccessAt?"sem sucesso há "+Math.round((x.now-t(base.lastSuccessAt))/MIN)+" min":"nenhum sucesso registrado";
     return {...base,state:"down",
       summary:(fails?fails+" falhas seguidas; ":"Sem conclusão recente; ")+since+
-        (back&&!back.allowed?"; novas tentativas espaçadas":"")+"."};
+        (back&&!back.allowed?"; novas tentativas espaçadas":"")+(base.nextCheckAt?"":"; sem nova tentativa registrada")+"."};
   }
   if(stuck)return {...base,state:"degraded",summary:"Execução iniciada há mais de 10 min sem conclusão."};
   if(fails>0)return {...base,state:"degraded",summary:"Última execução falhou; a anterior concluiu."};
