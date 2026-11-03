@@ -26,7 +26,12 @@ export function formatPct(p: number | null | undefined, digits = 1): string {
 
 /** Chave de dia (AAAA-MM-DD) no fuso informado, para agrupar "hoje". */
 export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    typeof iso === "string" ? new Date(iso) : iso,
-  );
+  // Locale output can vary between browsers/Workers (YYYY-MM-DD vs M/D/YYYY).
+  // The SQL claim_day column always uses ISO dates; assemble from parts.
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, calendar: "gregory", numberingSystem: "latn",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(typeof iso === "string" ? new Date(iso) : iso);
+  const field = (kind: string) => parts.find(p => p.type === kind)?.value ?? "";
+  return `${field("year")}-${field("month")}-${field("day")}`;
 }
