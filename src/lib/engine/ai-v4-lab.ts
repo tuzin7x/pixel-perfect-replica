@@ -142,38 +142,59 @@ export function ensembleRows(x: readonly V4Row[], y: readonly V4Row[]): V4Row[] 
   });
 }
 
+/** Wilson score interval for an integer binomial count. Fractional
+ * "successes" are rejected: they are not binomial outcomes. */
 export function wilson(successes: number, n: number, z = 1.96): { lower: number; upper: number } | null {
   if (!n) return null;
+  if (!Number.isInteger(successes) || !Number.isInteger(n) || successes < 0 || successes > n) {
+    throw new Error("Wilson exige contagens binomiais inteiras (0 ≤ acertos ≤ n).");
+  }
   const ph = successes / n, d = 1 + z * z / n;
   const c = (ph + z * z / (2 * n)) / d, h = (z * Math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n))) / d;
   return { lower: Math.max(0, c - h), upper: Math.min(1, c + h) };
 }
 
 export type V4Metrics = {
-  n: number; correct: number; accuracy: number | null; wilson95: { lower: number; upper: number } | null;
+  /** All scored games (Brier, log loss, ECE and the descriptive accuracy use all of them). */
+  n: number;
+  /** Descriptive score: exact 50% counts as half a hit. Fractional; no CI is computed on it. */
+  correct: number; accuracy: number | null;
+  /** Effective binary picks: games with p ≠ 50% (coin flips are abstentions here). */
+  decided: number; decidedCorrect: number; decidedAccuracy: number | null;
+  /** Wilson 95% on decidedCorrect / decided only (integer binomial counts). */
+  wilson95: { lower: number; upper: number } | null;
+  /** decided / n; abstentions = coinFlips. */
+  coverage: number | null;
   brier: number | null; logLoss: number | null; ece: number | null;
   favouriteWins: number; underdogWins: number; coinFlips: number;
   bins: { bin: string; n: number; predicted: number; observed: number }[];
 };
 
-/** Exact 50% counts as half a hit (no hidden team1 tie-break). Probabilities are clamped to [1%, 99%]. */
+/**
+ * Exact 50% counts as half a hit in the descriptive accuracy (no hidden team1
+ * tie-break) and is an abstention for the binary-pick accuracy and its Wilson
+ * interval. Probabilities are clamped to [1%, 99%].
+ */
 export function metricsV4(rows: readonly V4Row[]): V4Metrics {
   const n = rows.length;
-  let b = 0, l = 0, correct = 0, fav = 0, dog = 0, flip = 0;
+  let b = 0, l = 0, fav = 0, dog = 0, flip = 0;
   const edges = [0.5, 0.55, 0.6, 0.65, 0.7, 0.8, 1.0001];
   const bins = edges.slice(0, -1).map((lo, i) => ({ lo, hi: edges[i + 1]!, n: 0, p: 0, o: 0 }));
   for (const r of rows) {
     const q = clamp(r.p);
     b += (q - r.y) ** 2; l += -(r.y * Math.log(q) + (1 - r.y) * Math.log(1 - q));
-    if (q === 0.5) { correct += 0.5; flip++; }
-    else if ((q > 0.5) === (r.y === 1)) { correct++; fav++; } else dog++;
+    if (q === 0.5) flip++;
+    else if ((q > 0.5) === (r.y === 1)) fav++; else dog++;
     const f = q >= 0.5 ? q : 1 - q, fy = q >= 0.5 ? r.y : 1 - r.y;
     const bin = bins.find(x => f >= x.lo && f < x.hi)!;
     bin.n++; bin.p += f; bin.o += fy;
   }
   const used = bins.filter(x => x.n);
+  const correct = fav + flip / 2, decided = fav + dog;
   return {
-    n, correct, accuracy: n ? correct / n : null, wilson95: wilson(correct, n),
+    n, correct, accuracy: n ? correct / n : null,
+    decided, decidedCorrect: fav, decidedAccuracy: decided ? fav / decided : null,
+    wilson95: wilson(fav, decided), coverage: n ? decided / n : null,
     brier: n ? b / n : null, logLoss: n ? l / n : null,
     ece: n ? used.reduce((s, x) => s + (x.n / n) * Math.abs(x.p / x.n - x.o / x.n), 0) : null,
     favouriteWins: fav, underdogWins: dog, coinFlips: flip,
