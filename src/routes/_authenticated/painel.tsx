@@ -8,6 +8,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, NoticeBar, SectionTitle, SourceStatusBadge } from "@/components/status";
 import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,7 +50,27 @@ export const Route = createFileRoute("/_authenticated/painel")({
       context.queryClient.ensureQueryData(backtestQuery),
     ]),
   component: Dashboard,
+  pendingComponent: DashboardPending,
+  errorComponent: ({ error, reset }) => (
+    <AppShell>
+      <PageHeader eyebrow="Visão geral" title="Painel" />
+      <EmptyState title="Não foi possível carregar as partidas"
+        description={error instanceof Error ? error.message : "Erro desconhecido ao consultar a agenda."}
+        action={<button type="button" onClick={reset} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Tentar novamente</button>} />
+    </AppShell>
+  ),
 });
+
+function DashboardPending() {
+  return (
+    <AppShell>
+      <PageHeader eyebrow="Visão geral" title="Painel" />
+      <div aria-busy="true" aria-label="Carregando partidas" className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-56 rounded-lg" />)}
+      </div>
+    </AppShell>
+  );
+}
 
 type BoardItem = { key: string; at: number; market: boolean } & (
   { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
