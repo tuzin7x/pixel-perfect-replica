@@ -120,6 +120,13 @@
       "when": 1793732575657,
       "tag": "0016_arena_coins_xp",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793732602894,
+      "tag": "0017_arena_claim_fix",
+      "breakpoints": true
     }
   ]
 }
