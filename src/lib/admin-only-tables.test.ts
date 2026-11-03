@@ -1,0 +1,29 @@
+import {describe,expect,it} from "vitest";
+import {readFileSync,readdirSync,statSync} from "node:fs";
+import {join} from "node:path";
+
+// Since migration 0010_restrict_internal_reads, only admins (and server code
+// with service access) can read these tables. Browser code reading them would
+// silently get empty results for regular members.
+const ADMIN_ONLY=["external_ids","map_pool_periods","player_statistics"];
+
+function files(dir:string):string[]{
+  return readdirSync(dir).flatMap(name=>{
+    const path=join(dir,name);
+    if(statSync(path).isDirectory())return files(path);
+    return /\.(ts|tsx)$/.test(name)&&!/\.test\./.test(name)?[path]:[];
+  });
+}
+
+describe("admin-only tables",()=>{
+  const browser=[...files("src/routes"),...files("src/components"),
+    "src/lib/queries.ts","src/lib/use-cs2-database-realtime.ts"]
+    .filter(p=>!p.startsWith(join("src","routes","api")));
+  for(const table of ADMIN_ONLY){
+    it(`browser code never reads ${table} directly`,()=>{
+      const offenders=browser.filter(p=>
+        readFileSync(p,"utf8").includes(`from("${table}")`));
+      expect(offenders).toEqual([]);
+    });
+  }
+});
