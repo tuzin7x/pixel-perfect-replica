@@ -8,7 +8,7 @@
 import {pickSettlementDecision} from "./engine/settlement";
 
 type Db=any;
-export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v1";
+export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
@@ -64,6 +64,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          coveragePct:insight.coverage?.coveragePct??null,
+          coverageFactors:insight.coverage?.factors.map(f=>({id:f.id,status:f.status}))??[],
         },
         analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
         reference_odds:sideQuote&&sideQuote.decimalOdds>1?sideQuote.decimalOdds:null,
@@ -110,4 +112,39 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
     settled++;
   }
   return settled;
+}
+
+/** "Nova análise": versioned snapshot for every not-yet-started fixture in the
+ * pick window, once per analysis version. Bounded per run; never post-kickoff. */
+export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Promise<number>{
+  const {data:fixtures,error}=await db.from("matches").select("id,scheduled_at,team1_id,team2_id")
+    .in("status",["upcoming","postponed"]).not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+7*24*3600_000).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  if(!fixtures?.length)return 0;
+  const {data:done}=await db.from("pregame_analyses").select("match_id")
+    .eq("analysis_version",OPINION_ANALYSIS_VERSION).in("match_id",fixtures.map((m:any)=>m.id));
+  const seen=new Set((done??[]).map((x:any)=>x.match_id));
+  const todo=fixtures.filter((m:any)=>!seen.has(m.id)).slice(0,budget);
+  const {computePregameInsights}=await import("./pregame-insights.server");
+  let saved=0;
+  for(let i=0;i<todo.length;i+=30){
+    const slice=todo.slice(i,i+30);
+    const {insights}=await computePregameInsights(db,{matchIds:slice.map((m:any)=>m.id),includeNews:false},now);
+    const rows=slice.flatMap((m:any)=>{
+      const x=insights[m.id];const a=x?.assessment;
+      if(!x||!a||!x.coverage)return [];
+      return [{match_id:m.id,analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
+        picked_team_id:x.pickTeamId,kind:a.kind,evidence_level:a.evidenceGrade?.level??0,
+        coverage_pct:x.coverage.coveragePct,coverage:x.coverage,summary:a.summary.slice(0,500)}];
+    });
+    if(!rows.length)continue;
+    const {data:ins,error:e}=await db.from("pregame_analyses")
+      .upsert(rows,{onConflict:"match_id,analysis_version",ignoreDuplicates:true}).select("id");
+    if(e)throw e;
+    saved+=(ins??[]).length;
+  }
+  return saved;
 }

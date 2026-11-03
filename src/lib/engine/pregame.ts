@@ -25,6 +25,7 @@ export type HistoricResult = {
   team2Score:number|null;
   scheduledAt:string|null;
   status:string;
+  format?:string|null;
 };
 export type RankingRecord = {name:string;position:number;points:number};
 export type RankedSnapshot = {publishedOn:string;sourceUrl:string;teams:RankingRecord[]};
@@ -45,6 +46,7 @@ export type PregameInsight = {
   assessment?:TransparentAssessment;
   isLiveAnalysis?:boolean;
   calendarContext?:MatchContext;
+  coverage?:import("./evidence-coverage").CoverageMatrix;
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
   pickTeamId:string|null;

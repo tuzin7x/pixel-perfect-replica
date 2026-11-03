@@ -44,7 +44,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const results=await Promise.all(teams.slice(i,i+4).map(async ids=>{
         const joined=ids.join(",");
         const {data:history,error}=await context.supabase.from("matches")
-          .select("id,status,team1_id,team2_id,team1_score,team2_score,scheduled_at")
+          .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
           .eq("status","finished")
           .gte("scheduled_at",PREGAME_HISTORY_FROM)
           .lt("scheduled_at",new Date(now).toISOString())
@@ -55,7 +55,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         return (history??[]).map(m=>({
           id:m.id,status:m.status,scheduledAt:m.scheduled_at,
           team1Id:m.team1_id,team2Id:m.team2_id,
-          team1Score:m.team1_score,team2Score:m.team2_score,
+          team1Score:m.team1_score,team2Score:m.team2_score,format:m.format,
         } satisfies HistoricResult));
       }));
       for(const group of results)rawResults.push(...group);
@@ -90,6 +90,32 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         teams:current.teams.map(t=>({name:t.name,position:t.position,points:t.points}))};
     }catch{ /* Historical results are sufficient for a qualitative analysis. */ }
 
+    // Motor v2: opponent names -> dated Valve rank (strength of schedule),
+    // roster sizes and source availability. Cheap batched reads only.
+    const {buildCoverageMatrix}=await import("@/lib/engine/evidence-coverage");
+    const {rankingKey}=await import("@/lib/engine/pregame");
+    const rankByKey=new Map((ranking?.teams??[]).map(t=>[rankingKey(t.name),t.position]));
+    const allTeamIds=[...new Set(history.flatMap(h=>[h.team1Id,h.team2Id]).filter((x):x is string=>!!x).concat(teamIds))];
+    const teamRank=new Map<string,number|null>();
+    for(let i=0;i<allTeamIds.length;i+=150){
+      const {data:names}=await context.supabase.from("teams").select("id,name").in("id",allTeamIds.slice(i,i+150));
+      for(const t of names??[])teamRank.set(t.id,rankByKey.get(rankingKey(t.name))??null);
+    }
+    const rankOf=(id:string)=>teamRank.get(id)??null;
+    const rosterCount=new Map<string,number>();let rosterObservedAt:string|null=null;
+    {
+      const {data:roster}=await context.supabase.from("rosters").select("team_id,fetched_at")
+        .in("team_id",teamIds).is("left_at",null).eq("is_standin",false);
+      for(const r of roster??[]){
+        rosterCount.set(r.team_id,(rosterCount.get(r.team_id)??0)+1);
+        if(r.fetched_at&&(!rosterObservedAt||r.fetched_at>rosterObservedAt))rosterObservedAt=r.fetched_at;
+      }
+    }
+    const [{count:mapRows},{count:playerRows},{count:lanRows}]=await Promise.all([
+      context.supabase.from("match_maps").select("id",{count:"exact",head:true}).not("winner_team_id","is",null),
+      context.supabase.from("player_statistics").select("id",{count:"exact",head:true}),
+      context.supabase.from("matches").select("id",{count:"exact",head:true}).not("is_lan","is",null),
+    ]);
     const insights:Record<string,PregameInsight>={};
     for(const match of fixtures){
       const kickoff=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
@@ -123,6 +149,15 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
+      insight.coverage=buildCoverageMatrix({
+        team1Id:match.team1_id!,team2Id:match.team2_id!,
+        team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
+        format:match.format,kickoff,history:historyAsOf,rankOf,
+        rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
+        h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
+        rosterObservedAt,restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
+        recordedModel:Boolean(prediction),mapResults:mapRows??0,playerStatRows:playerRows??0,lanKnown:(lanRows??0)>0,
+      });
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;
       const enriched=recorded?.model_version_id==="cs2-enriched-evidence-v2";

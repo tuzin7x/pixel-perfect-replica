@@ -1385,6 +1385,63 @@ export type Database = {
           },
         ]
       }
+      pregame_analyses: {
+        Row: {
+          analysis_version: string
+          computed_at: string
+          coverage: Json
+          coverage_pct: number
+          evidence_level: number
+          id: string
+          kind: string
+          match_id: string
+          picked_team_id: string | null
+          scheduled_at: string
+          summary: string
+        }
+        Insert: {
+          analysis_version: string
+          computed_at?: string
+          coverage?: Json
+          coverage_pct: number
+          evidence_level: number
+          id?: string
+          kind: string
+          match_id: string
+          picked_team_id?: string | null
+          scheduled_at: string
+          summary: string
+        }
+        Update: {
+          analysis_version?: string
+          computed_at?: string
+          coverage?: Json
+          coverage_pct?: number
+          evidence_level?: number
+          id?: string
+          kind?: string
+          match_id?: string
+          picked_team_id?: string | null
+          scheduled_at?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pregame_analyses_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pregame_analyses_picked_team_id_fkey"
+            columns: ["picked_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pregame_opinions: {
         Row: {
           analysis_version: string

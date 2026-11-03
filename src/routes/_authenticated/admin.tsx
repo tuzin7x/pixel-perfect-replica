@@ -20,6 +20,7 @@ import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { TrainingReadinessPanel } from "@/components/training-readiness-panel";
 import { FaceitAwpyAdminPanel } from "@/components/faceit-awpy-admin-panel";
+import { CoverageAdminPanel } from "@/components/coverage-admin-panel";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -135,6 +136,7 @@ function Admin() {
         <Card className="p-4"><p className="truncate text-base font-semibold" title={latestActive?.name ?? "Aguardando validação"}>{latestActive?.name ?? "Aguardando histórico"}</p><p className="text-xs text-muted-foreground">Modelo registrado · {activeModels.length} ativo(s)</p></Card>
       </div>
 
+      <CoverageAdminPanel />
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />
 

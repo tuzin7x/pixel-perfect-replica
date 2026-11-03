@@ -21,7 +21,15 @@ não uma autorização de redistribuição comercial nem resultados estatístico
 
 - [x] **Bot WinRate**: liquidação automática em todos os caminhos de sincronização, jobs órfãos encerrados por tempo limite, separação picks/previsões/sinais/abstenções, filtros por modo e status
 
+- [x] **Updates**: notas de versão curadas em pt-BR, status de publicação conferido, sem log de commits
+- [x] **Motor v2**: matriz de cobertura, perfil 5/10/20, força dos adversários, snapshots versionados, painel no Admin
+- [x] **Laboratório de modelos**: walk-forward com holdout; candidato não superou o Elo (docs/motor-v2-2026-11-03.md)
+- [x] **Bot WinRate**: todos os palpites do Painel gravados antes do início e liquidados
+
 ## O que ainda depende de dados, licença ou execução real
+
+- [ ] **FACEIT**: aprovar manualmente os 5 candidatos no Admin (bloqueio: revisão humana)
+- [ ] **Publicação**: scanner ainda aponta leitura de dados competitivos por usuários logados como crítica (bloqueio: decisão do usuário)
 
 - [ ] **Etapa 3/5**: estatísticas por mapa/round e jogadores em quantidade suficiente para alimentar o comparativo e prever mapas; não há licença premium PandaScore/GRID confirmada aqui
 - [ ] **Etapa 4/6**: demonstrar amostra suficiente, confirmar ativação real do modelo treinado e conferir resultados de backtest fora da amostra no banco; ausência de amostra é mostrada como indisponível
