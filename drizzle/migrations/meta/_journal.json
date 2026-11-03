@@ -22,6 +22,13 @@
       "when": 1793641500000,
       "tag": "0002_cs2_realtime_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793674559449,
+      "tag": "0003_revoke_dangerous_table_privileges",
+      "breakpoints": true
     }
   ]
 }
