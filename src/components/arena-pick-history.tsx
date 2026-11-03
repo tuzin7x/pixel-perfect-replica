@@ -134,7 +134,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
                       {p.format} · {p.tournamentName ?? "Torneio não informado"} · início {formatDateTime(p.scheduledAt, tz)}
                     </p>
                     <p className="mt-1 text-xs">
-                      Escolha: <span className="font-semibold text-success">{p.pickedName ?? "?"}</span> · {u(p.stakeUnits)} · sem odds
+                      Escolha: <span className="font-semibold text-pick">{p.pickedName ?? "?"}</span> · {u(p.stakeUnits)} · sem odds
                       {p.winnerName && <span className="text-muted-foreground"> · vencedor oficial {p.winnerName}</span>}
                       {p.settleReason && <span className="text-muted-foreground"> · {SETTLE_REASON_LABEL[p.settleReason] ?? p.settleReason}</span>}
                     </p>
