@@ -13,18 +13,25 @@ export interface PickDisplay {
   evidence: EvidenceGrade | null;
 }
 
-/** Single mapping from the odds-independent assessment to the card marker.
- * Only a recorded model is called "Modelo"; nothing here shows a percentage.
- * A pick without a computed grade falls back to 1 bar (never higher). */
+/** A visible green "Palpite 7x Bot" is a recommendation, not every
+ * research lean. Fail closed for old/cached assessments too, because they may
+ * contain the old always-pick fallback. Odds are intentionally absent.
+ *
+ * Only a registered model with >=58% for its selected side and at least 2/3
+ * verified evidence bars may be highlighted. Everything else is abstention.
+ */
 export function pickDisplay(assessment: TransparentAssessment | null | undefined): PickDisplay {
+  const none: PickDisplay = {
+    side: null, tier: "none", label: "Sem palpite: evidência insuficiente",
+    level: 0, evidence: assessment?.evidenceGrade ?? null,
+  };
   const ai = assessment?.botViews.find((b) => b.mode === "ai");
-  const side = ai && ai.basis !== "hypothesis" ? ai.side : null;
-  if (!assessment || !side) return { side: null, tier: "none", label: "Sem palpite fundamentado", level: 0, evidence: null };
-  const grade = assessment.evidenceGrade ?? null;
-  const level: EvidenceLevel = grade && grade.level > 0 ? grade.level : 1;
-  if (assessment.kind === "recorded_model") return { side, tier: "model", label: "Modelo", level, evidence: grade };
-  // Non-model picks can never show 3 bars: high evidence needs a validated model.
-  const capped: EvidenceLevel = level >= 3 ? 2 : level;
-  if (assessment.kind === "preliminary") return { side, tier: "preliminary", label: "Preliminar", level: 1, evidence: grade };
-  return { side, tier: "exploratory", label: "Exploratório", level: capped, evidence: grade };
+  const grade = assessment?.evidenceGrade;
+  const side = ai?.side;
+  if (!assessment || assessment.kind !== "recorded_model" ||
+      !grade || grade.level < 2 || ai?.basis !== "model" ||
+      (side !== "team1" && side !== "team2")) return none;
+  const chance = side === "team1" ? assessment.probability1 : assessment.probability2;
+  if (!Number.isFinite(chance) || chance < 0.58 || chance >= 1) return none;
+  return { side, tier: "model", label: "Modelo", level: grade.level, evidence: grade };
 }
