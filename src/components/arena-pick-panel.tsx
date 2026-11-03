@@ -32,7 +32,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
   const [idem, setIdem] = useState(newKey);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const window = useMemo(() => arenaPickWindow(match, now), [match, now]);
+  const win = useMemo(() => arenaPickWindow(match, now), [match, now]);
   const m = useMutation({
     mutationFn: () => place({ data: { matchId: match.id, pickedTeamId: team!, stakeUnits: stake, idempotencyKey: idem } }),
     onSuccess: (r) => {
@@ -79,8 +79,8 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </p>
           <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" aria-hidden="true" /> Palpite registrado não pode ser alterado.</p>
         </div>
-       ) : !window.open ? (
-        <p className="mt-3 text-xs text-muted-foreground">{window.reason}</p>
+       ) : !win.open ? (
+        <p className="mt-3 text-xs text-muted-foreground">{win.reason}</p>
        ) : (
         <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (team && !m.isPending) m.mutate(); }}>
           <div role="radiogroup" aria-label="Equipe vencedora" className="grid grid-cols-2 gap-2">
@@ -106,7 +106,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">
-              Fecha às {formatDateTime(new Date(window.closesAt).toISOString(), tz)} · um palpite por partida, sem edição.
+              Fecha às {formatDateTime(new Date(win.closesAt).toISOString(), tz)} · um palpite por partida, sem edição.
             </p>
             <Button type="submit" size="sm" disabled={!team || m.isPending}>{m.isPending ? "Registrando…" : "Registrar palpite"}</Button>
           </div>
