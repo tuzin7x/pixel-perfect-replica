@@ -120,6 +120,10 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
       settlementIssue=error instanceof Error?error.message.slice(0,180):
         "Falha na liquidação dos registros oficiais.";
     }
+    if (earlySettlement) {
+      const { mergeSettlementRuns } = await import("@/lib/settlement.server");
+      settlement = mergeSettlementRuns(earlySettlement, settlement);
+    }
     // Optional model eligibility and missing premium evidence are normal
     // diagnostics. Failed required operations must not report success.
     // A successful independent ledger retry supersedes its earlier issue.

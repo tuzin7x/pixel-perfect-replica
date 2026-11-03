@@ -112,3 +112,17 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
   });
   return out;
 }
+
+/** Sum two runs (early settle + end-of-run reconciler) for the job log. */
+export function mergeSettlementRuns(a:SettlementRun,b:SettlementRun|null):SettlementRun{
+  if(!b)return a;
+  const skipped={...a.predictionsSkipped};
+  for(const [k,v] of Object.entries(b.predictionsSkipped))skipped[k]=(skipped[k]??0)+v;
+  return {
+    predictionsResolved:a.predictionsResolved+b.predictionsResolved,predictionsSkipped:skipped,
+    botPicksSettled:a.botPicksSettled+b.botPicksSettled,catalogSettled:a.catalogSettled+b.catalogSettled,
+    staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,
+    opinionsSettled:a.opinionsSettled+b.opinionsSettled,analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
+    issues:[...new Set([...a.issues,...b.issues])],
+  };
+}
