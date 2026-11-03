@@ -38,11 +38,20 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
     demo_urls:ev.demoUrls.length?ev.demoUrls:null,
     processing_status:ev.event==="match_status_finished"?"received":"recorded",
   }).select("id").maybeSingle();
+  let rowId=inserted?.id??null;
   if(error){
-    if(error.code==="23505")return "duplicate";
-    throw new Error("store_failed");
+    if(error.code!=="23505")throw new Error("store_failed");
+    if(ev.event!=="match_status_finished")return "duplicate";
+    // A FACEIT retry may re-attempt a verification that failed on the network.
+    // Claim it atomically so concurrent retries never verify twice.
+    const {data:claimed}=await supabaseAdmin.from("faceit_webhook_events")
+      .update({processing_status:"received",error_code:null})
+      .eq("dedupe_key",ev.dedupeKey).eq("processing_status","verification_failed")
+      .select("id").maybeSingle();
+    if(!claimed)return "duplicate";
+    rowId=claimed.id;
   }
-  if(ev.event!=="match_status_finished"||!inserted)return "recorded";
+  if(ev.event!=="match_status_finished"||!rowId)return "recorded";
   let status:"verified"|"verification_failed"|"mismatch";
   let result=null;let code:string|null=null;
   try{
@@ -57,6 +66,6 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
     processing_status:status,verified_result:result as never,error_code:code,
     verified_at:status==="verified"?now:null,fetched_at:now,
     source_url:API+"/matches/"+encodeURIComponent(ev.entityId),
-  }).eq("id",inserted.id);
+  }).eq("id",rowId);
   return status;
 }
