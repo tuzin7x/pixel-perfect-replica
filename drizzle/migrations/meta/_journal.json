@@ -85,6 +85,13 @@
       "when": 1793726764819,
       "tag": "0011_arena_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793726796302,
+      "tag": "0012_arena_nickname_rules_v1_1",
+      "breakpoints": true
     }
   ]
 }
