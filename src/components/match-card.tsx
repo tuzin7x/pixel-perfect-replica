@@ -17,12 +17,23 @@ import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
  * recorded model probability and the current market odds sit in separate
  * cells. Evidence, history and explanations live only in the match page.
  */
-export function MatchCard({ match, tz, insight, insightLoading, quote, highlight }: {
-  match: MatchRow; tz: string; insight?: PregameInsight | undefined;
+export function MatchCard({
+  match,
+  tz,
+  insight,
+  insightLoading,
+  quote,
+  highlight,
+  layout = "card",
+}: {
+  match: MatchRow;
+  tz: string;
+  insight?: PregameInsight | undefined;
   insightLoading?: boolean | undefined;
   /** Display-only market price; never an input to the pick. */
   quote?: QuoteResult | undefined;
   highlight?: boolean | undefined;
+  layout?: "card" | "row";
 }) {
   const now = Date.now();
   const t1 = match.team1?.name ?? "A definir";
@@ -44,21 +55,55 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
     <Link
       to="/partidas/$matchId"
       params={{ matchId: match.id }}
-      aria-label={"Ver análise de " + t1 + " contra " + t2 + (eligible && pickName ? ". Palpite: " + pickName : "")}
-      className="group block h-full rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      aria-label={
+        "Ver análise de " +
+        t1 +
+        " contra " +
+        t2 +
+        (eligible && pickName ? ". Palpite: " + pickName : "")
+      }
+      className={
+        (layout === "row" ? "group block " : "group block h-full rounded-lg ") +
+        "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      }
     >
       <PickCardBody
         tournament={match.tournament?.name ?? "Torneio não informado"}
         stage={match.stage}
         format={match.format}
         highlight={highlight}
-        badges={<>
-          {isLive && <Badge variant="danger" className="text-[9px]"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
-          {effectiveStatus === "unconfirmed" && <Badge variant="warning" className="text-[9px]">A CONFIRMAR</Badge>}
-          {schedule === "rescheduled" && <Badge variant="info" className="text-[9px]">REAGENDADA</Badge>}
-          {schedule === "verifying" && <Badge variant="warning" className="text-[9px]">EM VERIFICAÇÃO</Badge>}
-          {schedule === "tbd" && <Badge variant="warning" className="text-[9px]">ADIADA</Badge>}
-        </>}
+        layout={layout}
+        live={isLive}
+        badges={
+          <>
+            {isLive && (
+              <Badge variant="danger" className="text-[9px]">
+                <Radio className="mr-1 size-3" />
+                AO VIVO
+              </Badge>
+            )}
+            {effectiveStatus === "unconfirmed" && (
+              <Badge variant="warning" className="text-[9px]">
+                A CONFIRMAR
+              </Badge>
+            )}
+            {schedule === "rescheduled" && (
+              <Badge variant="info" className="text-[9px]">
+                REAGENDADA
+              </Badge>
+            )}
+            {schedule === "verifying" && (
+              <Badge variant="warning" className="text-[9px]">
+                EM VERIFICAÇÃO
+              </Badge>
+            )}
+            {schedule === "tbd" && (
+              <Badge variant="warning" className="text-[9px]">
+                ADIADA
+              </Badge>
+            )}
+          </>
+        }
         team1={{ name: t1, logo: match.team1?.logo_url }}
         team2={{ name: t2, logo: match.team2?.logo_url }}
         center={isLive ? matchSeriesScore(match, now) : "vs"}
@@ -67,28 +112,74 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
         pickLabel={pick.label}
         pickLevel={pick.level}
         pickCaption={isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
-        pickPending={!eligible ? "Partida fora da janela de palpite"
-          : !insight ? (insightLoading ? "Analisando histórico…" : "Análise indisponível") : null}
-        metrics={<>
-          <MetricCell label="Modelo · prob." tone={model.kind === "percent" ? "default" : "muted"}
-            value={model.kind === "percent" ? model.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%" : model.label}
-            hint={model.kind === "percent" ? "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds." : model.hint} />
-          <MetricCell label="Mercado · odd" tone={market.kind === "odds" ? "default" : "muted"}
-            value={market.kind === "odds"
-              ? <span className="grid gap-px">
-                  {([[t1, market.odds1, pick.side === "team1"], [t2, market.odds2, pick.side === "team2"]] as const).map(([n, o, picked]) => (
-                    <span key={n} className="flex min-w-0 items-baseline justify-between gap-2">
-                      <span className={"min-w-0 truncate font-sans text-[10px] " + (picked && eligible ? "text-pick" : "text-muted-foreground")}>{n}</span>
-                      <span>{formatDecimalOdds(o)}</span>
-                    </span>))}
-                </span>
-              : market.label}
-            hint={market.kind === "odds"
-              ? "Odd decimal pelo melhor preço de compra (ask) na Polymarket CLOB, sem taxas. Não entra no modelo."
-              : "Sem cotação negociável e atual para este jogo; nenhuma odd é presumida."} />
-        </>}
+        pickPending={
+          !eligible
+            ? "Partida fora da janela de palpite"
+            : !insight
+              ? insightLoading
+                ? "Analisando histórico…"
+                : "Análise indisponível"
+              : null
+        }
+        metrics={
+          <>
+            <MetricCell
+              label="Modelo · prob."
+              tone={model.kind === "percent" ? "default" : "muted"}
+              value={
+                model.kind === "percent"
+                  ? model.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
+                  : model.label
+              }
+              hint={
+                model.kind === "percent"
+                  ? "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds."
+                  : model.hint
+              }
+            />
+            <MetricCell
+              label="Mercado · odd"
+              tone={market.kind === "odds" ? "default" : "muted"}
+              value={
+                market.kind === "odds" ? (
+                  <span className="grid gap-px">
+                    {(
+                      [
+                        [t1, market.odds1, pick.side === "team1"],
+                        [t2, market.odds2, pick.side === "team2"],
+                      ] as const
+                    ).map(([n, o, picked]) => (
+                      <span key={n} className="flex min-w-0 items-baseline justify-between gap-2">
+                        <span
+                          className={
+                            "min-w-0 truncate font-sans text-[10px] " +
+                            (picked && eligible ? "text-pick" : "text-muted-foreground")
+                          }
+                        >
+                          {n}
+                        </span>
+                        <span>{formatDecimalOdds(o)}</span>
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  market.label
+                )
+              }
+              hint={
+                market.kind === "odds"
+                  ? "Odd decimal pelo melhor preço de compra (ask) na Polymarket CLOB, sem taxas. Não entra no modelo."
+                  : "Sem cotação negociável e atual para este jogo; nenhuma odd é presumida."
+              }
+            />
+          </>
+        }
         when={schedule === "tbd" ? "Horário a confirmar" : formatDateTime(match.scheduled_at, tz)}
-        timer={fixtureStatus === "upcoming" && schedule !== "tbd" ? <KickoffCountdown kickoff={match.scheduled_at} /> : null}
+        timer={
+          fixtureStatus === "upcoming" && schedule !== "tbd" ? (
+            <KickoffCountdown kickoff={match.scheduled_at} />
+          ) : null
+        }
       />
     </Link>
   );
