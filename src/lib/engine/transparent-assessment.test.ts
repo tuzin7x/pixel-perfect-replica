@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {assessPregame} from "./transparent-assessment";
 import type {PregameInsight} from "./pregame";
+
 const form=(played:number,wins:number)=>({
   played,wins,losses:played-wins,lastFive:[] as ("W"|"L")[],
   last30Days:{played,wins},last90Days:{played,wins},
@@ -15,52 +16,69 @@ function insight(a=0,aw=0,b=0,bw=0):PregameInsight {
     rankingDate:null,rankingSource:null,
   };
 }
-describe("single evidence-led AI pregame assessment",()=>{
- it("never fabricates a pick when there are no historical facts",()=>{
-    const r=assessPregame(insight(),"A","B");
+const asOf=Date.parse("2026-11-03T12:00:00Z");
+function verifiedRanking(x:PregameInsight,rank1=5,rank2=12) {
+  x.rank1={position:rank1,points:1200};x.rank2={position:rank2,points:900};
+  x.rankingDate="2026-10-27";
+  return x;
+}
+describe("one AI pregame recommendation, evidence gated",()=>{
+  it("does not manufacture picks without evidence",()=>{
+    const r=assessPregame(insight(),"A","B",{asOf});
     expect(r.kind).toBe("neutral");
     expect(r.botViews).toHaveLength(1);
-    expect(r.botViews[0]?.mode).toBe("ai");
     expect(r.botViews[0]?.side).toBeNull();
-    expect(r.confidence).toBe("indeterminada");
-    expect(r.summary).toContain("sem vantagem comprovada");
- });
- it("ranking alone gives only a minimal 1-bar lean, never a %",()=>{
-    const x=insight();x.rank1={position:1,points:2500};
-    x.rank2={position:300,points:200};
-    const r=assessPregame(x,"A","B");
-    expect(r.botViews[0]?.side).toBe("team1");
-    expect(r.botViews[0]?.basis).toBe("ranking");
-    expect(r.kind).toBe("preliminary");
-    expect(r.confidence).toBe("baixa");
- });
- it("identical real data on both sides still abstains",()=>{
-    const r=assessPregame(insight(5,3,5,3),"A","B");
-    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.summary).toContain("sem palpite recomendado");
+  });
+  it("ranking alone never becomes a recommended team, even #1 vs #300",()=>{
+    const r=assessPregame(verifiedRanking(insight(),1,300),"A","B",{asOf});
+    expect(r.botViews[0]).toMatchObject({side:null,basis:"hypothesis"});
     expect(r.kind).toBe("neutral");
- });
- it("uses real form as an exploratory directional index",()=>{
-    const r=assessPregame(insight(10,10,10,0),"A","B");
-    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.confidence).toBe("indeterminada");
+  });
+  it("cold start and isolated H2H differences remain research, never public picks",()=>{
+    const x=insight(2,2,2,0);x.h2h={total:1,team1Wins:1,team2Wins:0};
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.kind).toBe("preliminary");
+    expect(r.evidenceGrade?.level).toBe(1);
+    expect(r.botViews[0]?.side).toBeNull();
+  });
+  it("even strong uncalibrated form alone is not a betting recommendation",()=>{
+    const r=assessPregame(insight(10,10,10,0),"A","B",{asOf});
     expect(r.kind).toBe("exploratory_form");
     expect(r.probability1).toBeLessThanOrEqual(.56);
- });
- it("near-even recorded model follows its direction with low confidence",()=>{
-    const x=insight(10,5,10,5);x.probability1=.51;
-    const r=assessPregame(x,"A","B");
-    expect(r.kind).toBe("recorded_model");
-    expect(r.botViews[0]?.side).toBe("team1");
-    expect(r.confidence).toBe("baixa");
- });
- it("model 46% picks team2 as a minimal lean",()=>{
-    const x=insight(12,7,12,5);x.probability1=.46;
-    const r=assessPregame(x,"A","B");
-    expect(r.botViews[0]?.side).toBe("team2");
+    expect(r.botViews[0]?.side).toBeNull();
   });
- it("uses a registered pregame model when strong enough",()=>{
-    const x=insight(12,9,12,3);x.probability1=.72;
-    const r=assessPregame(x,"A","B");
-    expect(r.botViews[0]?.side).toBe("team1");
+  it("near-even recorded model (51%) abstains instead of forced selection",()=>{
+    const x=verifiedRanking(insight(10,5,10,5));x.probability1=.51;
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.kind).toBe("recorded_model");
+    expect(r.botViews[0]?.side).toBeNull();
+  });
+  it("strong numeric model still abstains when grade is low",()=>{
+    const x=insight(2,2,2,0);x.probability1=.92;
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.evidenceGrade?.level).toBe(1);
+    expect(r.summary).toContain("sem palpite recomendado");
+  });
+  it("allows robust pregame-model selection with medium verified evidence",()=>{
+    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.72;
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.evidenceGrade?.level).toBe(2);
+    expect(r.botViews[0]).toMatchObject({side:"team1",basis:"model"});
     expect(r.probability1).toBe(.72);
- });
+  });
+  it("can choose a legitimate underdog on fundamentals, never from an odd",()=>{
+    const x=verifiedRanking(insight(12,6,12,9),8,17);x.probability1=.32;
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.botViews[0]?.side).toBe("team2");
+    expect(r.evidenceGrade?.level).toBe(2);
+  });
+  it("forbids a public pick if ranking strongly contradicts the model side",()=>{
+    const x=verifiedRanking(insight(12,9,12,3),80,1);x.probability1=.72;
+    const r=assessPregame(x,"A","B",{asOf});
+    expect(r.evidenceGrade?.level).toBe(1);
+    expect(r.botViews[0]?.side).toBeNull();
+  });
 });
