@@ -9,40 +9,71 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { getMyArenaPickForMatch, placeArenaPick } from "@/lib/arena-picks.functions";
-import { ARENA_STAKES, OUTCOME_LABEL, SETTLE_REASON_LABEL, arenaPickWindow } from "@/lib/arena/ledger-rules";
+import {
+  ARENA_STAKES,
+  OUTCOME_LABEL,
+  SETTLE_REASON_LABEL,
+  arenaPickWindow,
+} from "@/lib/arena/ledger-rules";
 import { formatDateTime } from "@/lib/format";
+import { ARENA_STATUS_KEY, useArenaStatus } from "@/lib/use-arena-status";
 
 type MatchLike = {
-  id: string; status: string; scheduled_at: string | null; format?: string | null;
-  team1_id: string | null; team2_id: string | null;
-  team1?: { name: string } | null; team2?: { name: string } | null;
+  id: string;
+  status: string;
+  scheduled_at: string | null;
+  format?: string | null;
+  team1_id: string | null;
+  team2_id: string | null;
+  team1?: { name: string } | null;
+  team2?: { name: string } | null;
 };
 
-const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2, 12));
+const newKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : String(Date.now()) + "-" + Math.random().toString(36).slice(2, 12);
 
 export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) {
   const fetchPick = useServerFn(getMyArenaPickForMatch);
   const place = useServerFn(placeArenaPick);
   const qc = useQueryClient();
   const key = ["arena_pick", match.id];
-  const q = useQuery({ queryKey: key, queryFn: () => fetchPick({ data: { matchId: match.id } }), staleTime: 30_000, retry: 1 });
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => fetchPick({ data: { matchId: match.id } }),
+    staleTime: 30_000,
+    retry: 1,
+  });
   const [team, setTeam] = useState<string | null>(null);
-  const [stake, setStake] = useState<number>(1);
+  const [stake, setStake] = useState<number>(10);
+  const status = useArenaStatus();
+  const balance = status.data?.coins ?? null;
   // One key per intended pick: retries of the same click reuse it (no duplicates).
   const [idem, setIdem] = useState(newKey);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const win = useMemo(() => arenaPickWindow(match, now), [match, now]);
   const m = useMutation({
-    mutationFn: () => place({ data: { matchId: match.id, pickedTeamId: team!, stakeUnits: stake, idempotencyKey: idem } }),
+    mutationFn: () =>
+      place({
+        data: { matchId: match.id, pickedTeamId: team!, stakeCoins: stake, idempotencyKey: idem },
+      }),
     onSuccess: (r) => {
       qc.setQueryData(key, r.pick);
       void qc.invalidateQueries({ queryKey: ["arena_my_picks"] });
+      void qc.invalidateQueries({ queryKey: ARENA_STATUS_KEY });
       toast.success(r.replayed ? "Palpite já estava registrado." : "Palpite registrado.");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível registrar o palpite."),
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Não foi possível registrar o palpite."),
   });
-  useEffect(() => { setIdem(newKey()); }, [team, stake]);
+  useEffect(() => {
+    setIdem(newKey());
+  }, [team, stake]);
 
   const teams = [
     { id: match.team1_id, name: match.team1?.name ?? "Equipe 1" },
@@ -56,49 +87,113 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
         <h2 id="arena-pick-title" className="flex items-center gap-2 text-sm font-bold">
           <Swords className="size-4 text-primary" aria-hidden="true" /> Seu palpite na Arena
         </h2>
-        <span className="text-[11px] text-muted-foreground">Unidades virtuais · sem dinheiro real · sem odds</span>
+        <span className="text-[11px] text-muted-foreground">
+          Coins virtuais · sem dinheiro real
+          {balance !== null ? " · saldo " + balance + " Coins" : ""}
+        </span>
       </div>
 
-      {q.isPending ? <Skeleton className="mt-3 h-16 w-full" /> :
-       q.isError ? (
+      {q.isPending ? (
+        <Skeleton className="mt-3 h-16 w-full" />
+      ) : q.isError ? (
         <p role="alert" className="mt-3 text-xs text-destructive">
-          Não foi possível carregar seu palpite. <button className="underline" onClick={() => void q.refetch()}>Tentar novamente</button>
+          Não foi possível carregar seu palpite.{" "}
+          <button className="underline" onClick={() => void q.refetch()}>
+            Tentar novamente
+          </button>
         </p>
-       ) : pick ? (
+      ) : pick ? (
         <div className="mt-3 rounded-lg border border-border/70 p-3 text-sm">
           <p>
-            Você escolheu <span className="font-bold text-pick">{teams.find((t) => t.id === pick.pickedTeamId)?.name ?? "—"}</span>
-            {" · "}{pick.stakeUnits} {pick.stakeUnits === 1 ? "unidade" : "unidades"}
+            Você escolheu{" "}
+            <span className="font-bold text-pick">
+              {teams.find((t) => t.id === pick.pickedTeamId)?.name ?? "—"}
+            </span>
+            {" · "}
+            {pick.stakeCoins ?? 0} Coins
+            {" · "}
+            {pick.odds
+              ? "odd " +
+                pick.odds.toLocaleString("pt-BR", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                }) +
+                " (Polymarket no registro)"
+              : "sem odd de mercado: paga 2,00×"}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Registrado em {formatDateTime(pick.createdAt, tz)} (horário do servidor) · {pick.format} · sem odds
+            Registrado em {formatDateTime(pick.createdAt, tz)} (horário do servidor) · {pick.format}
           </p>
           <p className="mt-1 text-xs">
-            Situação: <span className={cn("font-semibold", pick.outcome === "won" && "text-success", pick.outcome === "lost" && "text-destructive")}>{OUTCOME_LABEL[pick.outcome]}</span>
-            {pick.settleReason && <span className="text-muted-foreground"> · {SETTLE_REASON_LABEL[pick.settleReason] ?? pick.settleReason}</span>}
+            Situação:{" "}
+            <span
+              className={cn(
+                "font-semibold",
+                pick.outcome === "won" && "text-success",
+                pick.outcome === "lost" && "text-destructive",
+              )}
+            >
+              {OUTCOME_LABEL[pick.outcome]}
+            </span>
+            {pick.settleReason && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {SETTLE_REASON_LABEL[pick.settleReason] ?? pick.settleReason}
+              </span>
+            )}
           </p>
-          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" aria-hidden="true" /> Palpite registrado não pode ser alterado.</p>
+          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+            <Lock className="size-3" aria-hidden="true" /> Palpite registrado não pode ser alterado.
+          </p>
         </div>
-       ) : !win.open ? (
+      ) : !win.open ? (
         <p className="mt-3 text-xs text-muted-foreground">{win.reason}</p>
-       ) : (
-        <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); if (team && !m.isPending) m.mutate(); }}>
+      ) : (
+        <form
+          className="mt-3 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (team && !m.isPending) m.mutate();
+          }}
+        >
           <div role="radiogroup" aria-label="Equipe vencedora" className="grid grid-cols-2 gap-2">
             {teams.map((t) => (
-              <button key={t.id ?? t.name} type="button" role="radio" aria-checked={team === t.id} disabled={!t.id || m.isPending}
+              <button
+                key={t.id ?? t.name}
+                type="button"
+                role="radio"
+                aria-checked={team === t.id}
+                disabled={!t.id || m.isPending}
                 onClick={() => setTeam(t.id)}
-                className={cn("min-h-11 truncate rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
-                  team === t.id ? "border-pick bg-pick/15 text-pick" : "border-border/70 hover:border-border")}>
+                className={cn(
+                  "min-h-11 truncate rounded-lg border px-3 py-2 text-sm font-semibold transition-colors",
+                  team === t.id
+                    ? "border-pick bg-pick/15 text-pick"
+                    : "border-border/70 hover:border-border",
+                )}
+              >
                 {t.name}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span id="arena-stake-label" className="text-xs text-muted-foreground">Unidades virtuais:</span>
+            <span id="arena-stake-label" className="text-xs text-muted-foreground">
+              Coins:
+            </span>
             <div role="radiogroup" aria-labelledby="arena-stake-label" className="flex gap-1">
               {ARENA_STAKES.map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={stake === s} onClick={() => setStake(s)} disabled={m.isPending}
-                  className={cn("size-9 rounded-md border font-mono text-sm", stake === s ? "border-primary bg-primary/15 text-primary" : "border-border/70")}>
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={stake === s}
+                  onClick={() => setStake(s)}
+                  disabled={m.isPending || (balance !== null && s > balance)}
+                  className={cn(
+                    "h-9 min-w-11 rounded-md border px-2 font-mono text-sm disabled:opacity-40",
+                    stake === s ? "border-primary bg-primary/15 text-primary" : "border-border/70",
+                  )}
+                >
                   {s}
                 </button>
               ))}
@@ -106,16 +201,27 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">
-              Fecha às {formatDateTime(new Date(win.closesAt).toISOString(), tz)} · um palpite por partida, sem edição.
+              Fecha às {formatDateTime(new Date(win.closesAt).toISOString(), tz)} · um palpite por
+              partida, sem edição.
             </p>
-            <Button type="submit" size="sm" disabled={!team || m.isPending}>{m.isPending ? "Registrando…" : "Registrar palpite"}</Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!team || m.isPending || (balance !== null && stake > balance)}
+            >
+              {m.isPending ? "Registrando…" : "Registrar palpite"}
+            </Button>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Resultado só pelo placar oficial. Adiado aguarda; cancelado, com novo horário ou adversário trocado fica anulado.{" "}
-            <Link to="/arena" className="text-primary underline-offset-2 hover:underline">Meus palpites</Link>
+            A odd é lida pelo servidor na hora do registro; acerto paga Coins × odd e dá 20 × odd de
+            XP (sem odd de mercado: 2,00×). Resultado só pelo placar oficial; cancelado, remarcado
+            ou adversário trocado devolve as Coins.{" "}
+            <Link to="/arena" className="text-primary underline-offset-2 hover:underline">
+              Meus palpites
+            </Link>
           </p>
         </form>
-       )}
+      )}
     </Card>
   );
 }

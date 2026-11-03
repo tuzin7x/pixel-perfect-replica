@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowRight, CalendarDays, ChevronRight, Coins, Gift, Lock, Trophy } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronRight, Coins, Gift, Trophy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { getMyArenaPicks } from "@/lib/arena-picks.functions";
 import { computeArenaStats, pct } from "@/lib/arena/stats";
 import heroOperator from "@/assets/hero-operator.jpg";
+import { useArenaStatus, useClaimDailyCoins } from "@/lib/use-arena-status";
 
 const fmtPct = (v: number | null) =>
   v === null ? "—" : (Math.round(v * 1000) / 10).toLocaleString("pt-BR") + "%";
@@ -120,50 +121,125 @@ export function BotPerformanceCard({ className }: { className?: string }) {
 
 const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
-/** Reserved space: no Coins backend exists yet, so nothing is shown as a balance. */
+/** ISO dates (YYYY-MM-DD) of the Monday–Sunday week containing `today`. */
+function weekOf(today: string): string[] {
+  const d = new Date(today + "T12:00:00Z");
+  const monday = new Date(d);
+  monday.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(monday);
+    x.setUTCDate(monday.getUTCDate() + i);
+    return x.toISOString().slice(0, 10);
+  });
+}
+
+/** Real virtual-Coins balance + daily +5 claim (server-derived ledger). */
 export function RewardsRail() {
+  const status = useArenaStatus();
+  const claim = useClaimDailyCoins();
+  const st = status.data;
+  const week = st ? weekOf(st.today) : [];
   return (
     <>
       <Card className="border-border/70 bg-hud p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold">Seu saldo</h2>
-          <span className="rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
-            em breve
-          </span>
+          {st && (
+            <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+              Nível {st.level} · {st.rank.name}
+            </span>
+          )}
         </div>
-        <div className="mt-3 flex items-center gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-warning/40 bg-warning/5">
-            <Coins className="size-6 text-warning" aria-hidden="true" />
-          </span>
-          <p className="min-w-0 text-xs leading-5 text-muted-foreground">
-            O saldo de Coins virtuais aparece aqui quando o registro seguro estiver pronto. Nenhum
-            saldo existe hoje; sem compra e sem dinheiro real.
+        {status.isPending ? (
+          <Skeleton className="mt-3 h-12" />
+        ) : status.isError ? (
+          <p role="alert" className="mt-3 text-xs text-muted-foreground">
+            Saldo indisponível agora.
           </p>
-        </div>
+        ) : (
+          <div className="mt-3 flex items-center gap-3">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-warning/15">
+              <Coins className="size-7 text-warning" aria-hidden="true" />
+            </span>
+            <p className="font-display text-3xl font-extrabold tabular-nums">
+              {st!.coins}
+              <span className="ml-1.5 text-base font-bold text-muted-foreground">Coins</span>
+            </p>
+          </div>
+        )}
+        {st && (
+          <div className="mt-3">
+            <div className="flex justify-between text-[10px] text-muted-foreground">
+              <span>{st.xp} XP</span>
+              <span>
+                {st.into}/{st.need} até o nível {st.level + 1}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-signal"
+                style={{ width: st.progress * 100 + "%" }}
+              />
+            </div>
+          </div>
+        )}
+        <p className="mt-2 text-[10px] text-muted-foreground">
+          Coins virtuais da Arena: não são dinheiro, não podem ser compradas nem sacadas.
+        </p>
       </Card>
       <Card className="border-border/70 bg-hud p-4">
         <div className="flex items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
             <CalendarDays className="size-5 text-primary" aria-hidden="true" />
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="font-display text-base font-bold">Recompensa diária</h2>
             <p className="text-xs text-muted-foreground">
-              Ainda não ativa: nenhuma recompensa foi concedida.
+              Entre todos os dias e ganhe <span className="font-bold text-primary">+5 Coins</span>
             </p>
           </div>
         </div>
-        <ol className="mt-3 grid grid-cols-7 gap-1" aria-label="Calendário de recompensa (inativo)">
-          {DAYS.map((d) => (
-            <li
-              key={d}
-              className="flex flex-col items-center gap-1 rounded-lg border border-border/60 bg-background/40 py-1.5 text-[10px] text-muted-foreground"
-            >
-              <span className="font-semibold">{d}</span>
-              <Lock className="size-3.5 opacity-60" aria-hidden="true" />
-            </li>
-          ))}
+        <ol className="mt-3 grid grid-cols-7 gap-1" aria-label="Recompensas desta semana">
+          {DAYS.map((d, i) => {
+            const day = week[i];
+            const done = Boolean(day && st?.claimDays.includes(day));
+            const today = day === st?.today;
+            return (
+              <li
+                key={d}
+                aria-label={d + (done ? ": resgatado" : today ? ": hoje" : "")}
+                className={cn(
+                  "flex flex-col items-center gap-1 rounded-lg border py-1.5 text-[10px]",
+                  done
+                    ? "border-success/50 bg-success/15 text-success"
+                    : today
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border/60 bg-background/40 text-muted-foreground",
+                )}
+              >
+                <span className="font-semibold">{d}</span>
+                {done ? (
+                  <Check className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Gift className="size-3.5" aria-hidden="true" />
+                )}
+              </li>
+            );
+          })}
         </ol>
+        <button
+          type="button"
+          disabled={!st || st.claimedToday || claim.isPending}
+          onClick={() => claim.mutate()}
+          className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary font-display text-sm font-bold text-primary-foreground shadow-glow transition-opacity disabled:opacity-50 disabled:shadow-none"
+        >
+          <Coins className="size-4" aria-hidden="true" />
+          {st?.claimedToday
+            ? "Resgatado hoje · volte amanhã"
+            : claim.isPending
+              ? "Resgatando…"
+              : "Resgatar +5 Coins"}
+        </button>
       </Card>
     </>
   );

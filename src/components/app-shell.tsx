@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
 import heroOperator from "@/assets/hero-operator.jpg";
+import { useArenaStatus } from "@/lib/use-arena-status";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string };
 
@@ -114,30 +114,24 @@ export function Brand({ className, compact }: { className?: string; compact?: bo
   );
 }
 
-const COINS_NOTE =
-  "Coins virtuais ainda não existem: nenhum saldo é exibido até o registro seguro ficar pronto. Não há compra nem dinheiro real.";
-
-/** Reserved slot: no Coins backend exists yet, so no balance is shown. */
+/** Real virtual-Coins balance and level (server-derived). */
 function CoinsSlot({ compact }: { compact?: boolean }) {
+  const st = useArenaStatus().data;
   return (
-    <TooltipProvider delayDuration={150}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            tabIndex={0}
-            aria-label={"Coins: em breve. " + COINS_NOTE}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Coins className="size-5 text-warning" aria-hidden="true" />
-            {!compact && <span className="font-display font-bold">Coins</span>}
-            <span className="rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">
-              em breve
-            </span>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-64 text-xs">{COINS_NOTE}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <Link
+      to="/arena"
+      aria-label={st ? `${st.coins} Coins, nível ${st.level}, ${st.rank.name}` : "Coins"}
+      className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Coins className="size-5 text-warning" aria-hidden="true" />
+      <span className="font-display font-bold tabular-nums">{st ? st.coins : "…"}</span>
+      {!compact && <span className="text-muted-foreground">Coins</span>}
+      {st && !compact && (
+        <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+          Nv {st.level} · {st.rank.name}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -274,7 +268,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
       <div className="flex">
         {/* Side nav */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[4.5rem] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-2.5 lg:flex 2xl:w-64 2xl:p-3">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-3 lg:flex">
           <nav aria-label="Seções" className="flex flex-col gap-1">
             {side.map(({ to, label, icon: Icon, tag }) => (
               <Link
@@ -282,16 +276,16 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 to={to}
                 preload="intent"
                 title={label}
-                className="flex h-11 items-center justify-center gap-3 rounded-xl px-3.5 text-[15px] text-sidebar-foreground 2xl:justify-start transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 activeProps={{
                   className:
                     "bg-primary font-semibold text-primary-foreground shadow-glow hover:bg-primary hover:text-primary-foreground",
                 }}
               >
                 <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-                <span className="sr-only min-w-0 flex-1 truncate 2xl:not-sr-only">{label}</span>
+                <span className="min-w-0 flex-1 truncate">{label}</span>
                 {tag && (
-                  <span className="hidden rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow 2xl:inline">
+                  <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">
                     {tag}
                   </span>
                 )}
@@ -299,7 +293,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             ))}
           </nav>
           <div className="mt-auto space-y-3">
-            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 2xl:block">
+            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 [@media(min-height:860px)]:block">
               <img
                 src={heroOperator}
                 alt=""
@@ -317,7 +311,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               </p>
             </div>
             <div
-              className="flex items-center justify-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground 2xl:justify-start"
+              className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground"
               role="status"
               title={liveLabel}
             >
@@ -327,7 +321,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                   dbLive === "connected" ? "bg-success" : "bg-warning",
                 )}
               />
-              <span className="sr-only 2xl:not-sr-only">{liveLabel}</span>
+              <span>{liveLabel}</span>
             </div>
           </div>
         </aside>

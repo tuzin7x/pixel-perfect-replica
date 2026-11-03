@@ -9,8 +9,16 @@
 export const ARENA_RULES_VERSION = "arena-ranks-v1";
 
 export type RankId =
-  | "bronze" | "prata" | "ouro" | "platina" | "diamante"
-  | "esmeralda" | "mestre" | "grao-mestre" | "lendario" | "global-elite";
+  | "bronze"
+  | "prata"
+  | "ouro"
+  | "platina"
+  | "diamante"
+  | "esmeralda"
+  | "mestre"
+  | "grao-mestre"
+  | "lendario"
+  | "global-elite";
 
 export type RankDef = { id: RankId; name: string; minXp: number; tier: number };
 
@@ -28,12 +36,14 @@ export const RANKS: readonly RankDef[] = [
   { id: "global-elite", name: "Global Elite", minXp: 6000, tier: 10 },
 ];
 
-/** XP policy for the future ledger stage. Inactive: awards nothing today. */
+/** XP policy (arena-xp-v1, see progression.ts). */
 export const XP_POLICY = {
-  active: false,
-  source: "Somente palpites pré-jogo registrados antes do início e liquidados com resultado oficial.",
-  voidsAndPending: "Anulados, pendentes e abstenções valem 0 XP.",
-  antiAbuse: "Um palpite por partida, sem edição depois do registro; limite diário a definir na etapa do ledger.",
+  active: true,
+  source:
+    "XP só de palpites pré-jogo liquidados pelo placar oficial: acerto vale 20 × odd (odd maior, mais XP; sem odd de mercado conta 2,00), erro vale 5 XP.",
+  voidsAndPending: "Anulados e pendentes valem 0 XP. Sem rank até o primeiro palpite liquidado.",
+  antiAbuse:
+    "Um palpite por partida, sem edição, até 5 min antes do início; máximo de 60 por dia; odd gravada pelo servidor.",
 } as const;
 
 /** Rank for an XP total. Invalid / negative XP falls back to Bronze (0). */
@@ -50,16 +60,68 @@ export function rankForXp(xp: number): { rank: RankDef; next: RankDef | null; pr
 /** Starting state of every profile in v1 — transparent, never fictitious. */
 export const STARTING_XP = 0;
 
-export const AVATARS = ["mira", "alvo", "escudo", "chama", "raio", "coroa", "caveira", "bomba", "olho", "estrela", "gema", "foguete"] as const;
-export type AvatarId = typeof AVATARS[number];
+export const AVATARS = [
+  "mira",
+  "alvo",
+  "escudo",
+  "chama",
+  "raio",
+  "coroa",
+  "caveira",
+  "bomba",
+  "olho",
+  "estrela",
+  "gema",
+  "foguete",
+] as const;
+export type AvatarId = (typeof AVATARS)[number];
 export const AVATAR_LABEL: Record<AvatarId, string> = {
-  mira: "Mira", alvo: "Alvo", escudo: "Escudo", chama: "Chama", raio: "Raio", coroa: "Coroa",
-  caveira: "Caveira", bomba: "Bomba", olho: "Olho", estrela: "Estrela", gema: "Gema", foguete: "Foguete",
+  mira: "Mira",
+  alvo: "Alvo",
+  escudo: "Escudo",
+  chama: "Chama",
+  raio: "Raio",
+  coroa: "Coroa",
+  caveira: "Caveira",
+  bomba: "Bomba",
+  olho: "Olho",
+  estrela: "Estrela",
+  gema: "Gema",
+  foguete: "Foguete",
 };
 
-export const RESERVED_NICKNAMES = ["admin", "administrador", "moderador", "moderator", "mod", "suporte", "support", "staff",
-  "oficial", "official", "cs2intel", "cs2intelligence", "lovable", "sistema", "system", "root", "bot", "puta", "fdp"] as const;
-export const OFFENSIVE_FRAGMENTS = ["caralho", "porra", "merda", "buceta", "viado", "nazi", "hitler", "nigger", "retard"] as const;
+export const RESERVED_NICKNAMES = [
+  "admin",
+  "administrador",
+  "moderador",
+  "moderator",
+  "mod",
+  "suporte",
+  "support",
+  "staff",
+  "oficial",
+  "official",
+  "cs2intel",
+  "cs2intelligence",
+  "lovable",
+  "sistema",
+  "system",
+  "root",
+  "bot",
+  "puta",
+  "fdp",
+] as const;
+export const OFFENSIVE_FRAGMENTS = [
+  "caralho",
+  "porra",
+  "merda",
+  "buceta",
+  "viado",
+  "nazi",
+  "hitler",
+  "nigger",
+  "retard",
+] as const;
 export const NICKNAME_COOLDOWN_DAYS = 7;
 
 export type NicknameCheck = { ok: true; value: string } | { ok: false; reason: string };
@@ -69,19 +131,30 @@ export function validateNickname(raw: string): NicknameCheck {
   if (value.length < 3) return { ok: false, reason: "Use pelo menos 3 caracteres." };
   if (value.length > 20) return { ok: false, reason: "Use no máximo 20 caracteres." };
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,19}$/.test(value))
-    return { ok: false, reason: "Use letras sem acento, números, _ . ou -, começando por letra ou número." };
+    return {
+      ok: false,
+      reason: "Use letras sem acento, números, _ . ou -, começando por letra ou número.",
+    };
   const bare = value.toLowerCase().replace(/[_.-]/g, "");
-  if ((RESERVED_NICKNAMES as readonly string[]).includes(bare) || bare.startsWith("admin") || bare.startsWith("cs2intel"))
+  if (
+    (RESERVED_NICKNAMES as readonly string[]).includes(bare) ||
+    bare.startsWith("admin") ||
+    bare.startsWith("cs2intel")
+  )
     return { ok: false, reason: "Este apelido é reservado." };
-  if (OFFENSIVE_FRAGMENTS.some((w) => bare.includes(w))) return { ok: false, reason: "Este apelido não é permitido." };
+  if (OFFENSIVE_FRAGMENTS.some((w) => bare.includes(w)))
+    return { ok: false, reason: "Este apelido não é permitido." };
   return { ok: true, value };
 }
 
 /** Maps DB errors from the guard trigger / unique index to pt-BR messages. */
-export function arenaErrorMessage(e: { code?: string | null; message?: string | null } | null | undefined): string {
+export function arenaErrorMessage(
+  e: { code?: string | null; message?: string | null } | null | undefined,
+): string {
   const m = e?.message ?? "";
   if (e?.code === "23505") return "Este apelido já está em uso.";
-  if (m.includes("arena_nickname_cooldown")) return "O apelido só pode ser trocado uma vez a cada " + NICKNAME_COOLDOWN_DAYS + " dias.";
+  if (m.includes("arena_nickname_cooldown"))
+    return "O apelido só pode ser trocado uma vez a cada " + NICKNAME_COOLDOWN_DAYS + " dias.";
   if (m.includes("arena_nickname_blocked")) return "Este apelido não é permitido.";
   if (m.includes("arena_nickname_format")) return "Formato de apelido inválido.";
   if (m.includes("arena_avatar_known")) return "Avatar desconhecido.";

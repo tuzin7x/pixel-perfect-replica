@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Radio } from "lucide-react";
+import { Coins, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
@@ -9,7 +9,7 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { effectiveFixtureStatus, pregamePickEligible, scheduleState } from "@/lib/schedule-board";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
-import { MatchRowView } from "@/components/match-row";
+import { AdaptiveRow } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
 import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
 
@@ -34,7 +34,7 @@ export function MatchCard({
   /** Display-only market price; never an input to the pick. */
   quote?: QuoteResult | undefined;
   highlight?: boolean | undefined;
-  layout?: "card" | "row";
+  layout?: "card" | "row" | "schedule";
 }) {
   const now = Date.now();
   const t1 = match.team1?.name ?? "A definir";
@@ -65,15 +65,26 @@ export function MatchCard({
     t2 +
     (eligible && pickName ? ". Palpite: " + pickName : "");
 
-  if (layout === "row") {
+  if (layout !== "card") {
+    const compact = layout === "schedule";
+    const time = match.scheduled_at
+      ? new Intl.DateTimeFormat("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: tz,
+        }).format(new Date(match.scheduled_at))
+      : "--:--";
     const sc = isLive ? matchSeriesScore(match, now) : null;
     const open =
       fixtureStatus === "upcoming" &&
+      match.status === "upcoming" &&
       Number.isFinite(kickoff) &&
       kickoff - now > 5 * 60_000 &&
       Boolean(match.team1_id && match.team2_id);
     return (
-      <MatchRowView
+      <AdaptiveRow
+        variant={compact ? "schedule" : "live"}
+        time={time}
         tournament={match.tournament?.name ?? "Torneio não informado"}
         stage={match.stage}
         format={match.format}
@@ -162,10 +173,21 @@ export function MatchCard({
               params={{ matchId: match.id }}
               hash="arena-pick-title"
               aria-label={"Fazer palpite virtual em " + t1 + " contra " + t2}
-              className="inline-flex min-h-10 flex-col items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-center text-primary-foreground shadow-glow transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={
+                compact
+                  ? "inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary/15 px-3 font-display text-xs font-bold text-primary ring-1 ring-primary/40 hover:bg-primary hover:text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  : "inline-flex min-h-11 flex-col items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-center text-primary-foreground shadow-glow transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              }
             >
-              <span className="font-display text-sm font-bold leading-tight">Fazer palpite</span>
-              <span className="text-[10px] font-medium opacity-80">unidades virtuais</span>
+              <span className="font-display text-sm font-bold leading-tight">
+                {compact ? "Palpitar" : "Fazer palpite"}
+              </span>
+              {!compact && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium opacity-85">
+                  <Coins className="size-3" aria-hidden="true" />
+                  Coins virtuais
+                </span>
+              )}
             </Link>
           ) : (
             <Link
@@ -173,7 +195,11 @@ export function MatchCard({
               params={{ matchId: match.id }}
               tabIndex={-1}
               aria-hidden="true"
-              className="inline-flex min-h-10 items-center rounded-lg border border-border/70 px-4 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              className={
+                compact
+                  ? "inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold text-muted-foreground"
+                  : "inline-flex min-h-10 items-center rounded-lg border border-border/70 px-4 text-xs font-semibold text-muted-foreground hover:text-foreground"
+              }
             >
               {isLive ? "Acompanhar" : "Ver ficha"}
             </Link>

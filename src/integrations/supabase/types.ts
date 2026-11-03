@@ -14,6 +14,38 @@ export type Database = {
   }
   public: {
     Tables: {
+      arena_coin_claims: {
+        Row: {
+          amount: number
+          claim_day: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          amount?: number
+          claim_day: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          claim_day?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arena_coin_claims_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arena_picks: {
         Row: {
           created_at: string
@@ -31,6 +63,7 @@ export type Database = {
           scheduled_at: string
           settle_reason: string | null
           settled_at: string | null
+          stake_coins: number | null
           stake_units: number
           team1_id: string
           team2_id: string
@@ -54,6 +87,7 @@ export type Database = {
           scheduled_at: string
           settle_reason?: string | null
           settled_at?: string | null
+          stake_coins?: number | null
           stake_units: number
           team1_id: string
           team2_id: string
@@ -77,6 +111,7 @@ export type Database = {
           scheduled_at?: string
           settle_reason?: string | null
           settled_at?: string | null
+          stake_coins?: number | null
           stake_units?: number
           team1_id?: string
           team2_id?: string
@@ -2083,6 +2118,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      arena_coin_balance: { Args: { _uid: string }; Returns: number }
       bot_winrate_metrics: {
         Args: { p_since?: string }
         Returns: {
@@ -2099,6 +2135,7 @@ export type Database = {
           wins: number
         }[]
       }
+      claim_daily_coins: { Args: never; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
