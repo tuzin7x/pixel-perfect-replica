@@ -11,6 +11,7 @@ const WS_URL="wss://ws-subscriptions-clob.polymarket.com/ws/market";
 const PING_MS=10_000;
 const BOOK_RECONCILE_MS=4*60_000;
 const FALLBACK_MS=45_000;
+const FLUSH_MS=1000;
 export type OddsStreamStatus="connecting"|"connected"|"reconnecting"|"fallback"|"unavailable";
 
 /**
@@ -25,6 +26,8 @@ export function usePolymarketLiveQuotes(){
   const load=useServerFn(getPolymarketCs2Odds);
   const queryClient=useQueryClient();
   const [stream,setStream]=useState<OddsStreamStatus>("connecting");
+  /** Last time the open socket proved alive (any frame or PONG), throttled. */
+  const [feedAt,setFeedAt]=useState<number|null>(null);
   const query=useQuery({
     queryKey:POLYMARKET_LIVE_QUERY,
     queryFn:()=>load({data:{matchIds:[]}}),
@@ -69,6 +72,9 @@ export function usePolymarketLiveQuotes(){
     let reconnect:ReturnType<typeof setTimeout>|null=null;
     let backoff=1000;
     let lastFrameAt=0;
+    let lastFeedPush=0;
+    const pendingTokens=new Set<string>();
+    let flushTimer:ReturnType<typeof setTimeout>|null=null;
 
     const stopTimers=()=>{
       if(heartbeat!==null){clearInterval(heartbeat);heartbeat=null;}
@@ -134,6 +140,7 @@ export function usePolymarketLiveQuotes(){
       socket.onmessage=(event:MessageEvent)=>{
         if(!active||ws!==socket||typeof event.data!=="string")return;
         lastFrameAt=Date.now();
+        if(gotBook&&lastFrameAt-lastFeedPush>=5000){lastFeedPush=lastFrameAt;setFeedAt(lastFrameAt);}
         if(event.data==="PONG")return;
         const frames=parseMarketFrames(event.data);
         const changed=new Set<string>();
@@ -152,7 +159,7 @@ export function usePolymarketLiveQuotes(){
                 ids.forEach(id=>{
                   if(quotes[id])quotes[id]={
                     ...quotes[id]!,tradeable:false,status:"suspended",
-                    team1:null,team2:null,
+                    team1:null,team2:null,resolved:true,
                   };
                 });
                 return {...current,quotes};
@@ -166,7 +173,15 @@ export function usePolymarketLiveQuotes(){
           }
         }
         if(gotBook)setStream("connected");
-        if(changed.size)updateQuote(changed);
+        // Coalesce bursts (~50 deltas/s observed) into one render per second.
+        if(changed.size){
+          changed.forEach(t=>pendingTokens.add(t));
+          if(flushTimer===null)flushTimer=setTimeout(()=>{
+            flushTimer=null;
+            const ids=new Set(pendingTokens);pendingTokens.clear();
+            if(active)updateQuote(ids);
+          },FLUSH_MS);
+        }
       };
       socket.onerror=()=>{if(ws===socket)socket.close();};
       socket.onclose=()=>{
@@ -175,6 +190,7 @@ export function usePolymarketLiveQuotes(){
         ws=null;
         books.clear();
         if(!active)return;
+        setFeedAt(null);
         setStream("fallback");
         void queryClient.invalidateQueries({queryKey:POLYMARKET_LIVE_QUERY});
         scheduleReconnect();
@@ -209,9 +225,13 @@ export function usePolymarketLiveQuotes(){
       window.removeEventListener("online",online);
       document.removeEventListener("visibilitychange",visible);
       if(reconnect!==null)clearTimeout(reconnect);
+      if(flushTimer!==null)clearTimeout(flushTimer);
       disconnect();
     };
   },[signature,queryClient]);
 
-  return {query,stream,isStreaming:stream==="connected"};
+  return {query,stream,isStreaming:stream==="connected",
+    /** Null unless the socket is connected; ws-fed quotes are current as of it. */
+    feedAt:stream==="connected"?feedAt:null,
+    fallbackPollMs:FALLBACK_MS,reconcileMs:BOOK_RECONCILE_MS};
 }

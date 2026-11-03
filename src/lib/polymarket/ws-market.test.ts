@@ -38,8 +38,23 @@ describe("live Polymarket WebSocket frames",()=>{
     const unknown="1234567890123456789012345678901234567890";
     expect(applyMarketFrame(books,{event_type:"book",
       ...book(unknown,.4,.3)},allowed,NOW)).toEqual([]);
+    // Future modification stamps are corrupt and refused.
     expect(applyMarketFrame(books,{event_type:"book",
-      ...book(A,.1,.08),timestamp:String(NOW-25*60_000)},allowed,NOW)).toEqual([]);
+      ...book(A,.1,.08),timestamp:String(NOW+10*60_000)},allowed,NOW)).toEqual([]);
+  });
+  it("accepts a quiet book whose last change is old (real CLOB snapshot)",()=>{
+    // Observed live: 22 of 134 snapshot frames carried a last-change stamp
+    // older than 10 minutes. They are the current book, not stale data.
+    const books=new Map<string,CLOBBook>();
+    expect(applyMarketFrame(books,{event_type:"book",
+      ...book(A,.55,.52),timestamp:String(NOW-25*60_000)},allowed,NOW)).toEqual([A]);
+    expect(applyMarketFrame(books,{event_type:"book",
+      ...book(B,.46,.44),timestamp:String(NOW-3*3600_000)},allowed,NOW)).toEqual([B]);
+    const q=buildQuoteResult(meta,books.get(A)!,books.get(B)!,new Date(NOW).toISOString(),NOW,"ws");
+    expect(q.tradeable).toBe(true);
+    expect(q.feed).toBe("ws");
+    expect(q.capturedAt).toBe(new Date(NOW).toISOString());
+    expect(q.bookUpdatedAt).toBe(new Date(NOW-25*60_000).toISOString());
   });
   it("price_change replaces ASK levels and can update quote without REST polling",()=>{
     const books=new Map<string,CLOBBook>([[A,book(A,.55,.52)],[B,book(B,.46,.44)]]);

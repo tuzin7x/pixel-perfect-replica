@@ -1,15 +1,22 @@
 /** Datas são armazenadas em UTC e exibidas no fuso do usuário. */
 export const DEFAULT_TZ = "America/Sao_Paulo";
 
+// Intl formatters are expensive to build; reuse one per time zone.
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
 export function formatDateTime(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: tz,
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(iso));
+  let f = dateTimeFormatters.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: tz,
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    dateTimeFormatters.set(tz, f);
+  }
+  return f.format(new Date(iso));
 }
 
 export function formatPct(p: number | null | undefined, digits = 1): string {

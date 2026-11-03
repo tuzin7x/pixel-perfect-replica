@@ -28,6 +28,7 @@ const quote=(over:Partial<QuoteResult>={}):QuoteResult=>({
   marketTitle:"t",gameStartTime:"2026-11-03T02:00:00Z",capturedAt:new Date(now-10_000).toISOString(),
   token1:"1".repeat(40),token2:"2".repeat(40),source:"Polymarket CLOB",status:"open",
   team1:{ask:.45,bid:.44,askSize:50,decimalOdds:2.22},team2:{ask:.56,bid:.55,askSize:50,decimalOdds:1.79},
+  bookUpdatedAt:null,feed:"rest",liquidity:"tradeable",tournament:null,format:null,verifying:false,
   spread1:.01,spread2:.01,tradeable:true,simulationOnly:true,...over,
 });
 

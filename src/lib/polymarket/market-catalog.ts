@@ -1,4 +1,4 @@
-import type {GammaEvent} from "./market-data";
+import {isSeriesWinnerMarket,type GammaEvent} from "./market-data";
 
 /** Public CS2 series-winner inventory. This is a DISCOVERY list, not
  * verified executable CLOB odds and not a registered model pick.
@@ -29,7 +29,7 @@ export function cs2CatalogFromEvents(events:GammaEvent[],now:number,horizonDays=
     const format=("BO"+title[1]) as PolymarketCatalogGame["format"];
     const tournament=title[2]!.trim().slice(0,160);
     for(const market of event.markets??[]){
-      if(market.groupItemTitle!=="Match Winner"||!market.id||
+      if(!isSeriesWinnerMarket(market)||!market.id||
         market.closed===true||market.acceptingOrders!==true||market.active===false||
         !market.question||!TITLE.test(market.question))continue;
       const names=parseArray(market.outcomes);
