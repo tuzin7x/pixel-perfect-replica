@@ -253,8 +253,10 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden/>
           <Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar equipe ou torneio" aria-label="Buscar equipe ou torneio" className="pl-8"/>
         </div>
-        <Input type="date" value={from} max={to||undefined} onChange={e=>on(setFrom)(e.target.value)} aria-label="Jogos a partir de"/>
-        <Input type="date" value={to} min={from||undefined} onChange={e=>on(setTo)(e.target.value)} aria-label="Jogos até"/>
+        <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">De
+          <Input type="date" value={from} max={to||undefined} onChange={e=>on(setFrom)(e.target.value)} aria-label="Jogos a partir de"/></label>
+        <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Até
+          <Input type="date" value={to} min={from||undefined} onChange={e=>on(setTo)(e.target.value)} aria-label="Jogos até"/></label>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Formato" value={format} onChange={on(setFormat)} options={[["all","Todos"],["BO1","BO1"],["BO3","BO3"],["BO5","BO5"]]}/>
