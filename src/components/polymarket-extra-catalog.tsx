@@ -18,7 +18,7 @@ import { getCatalogPrimaryPick } from "@/lib/polymarket/catalog-primary-pick";
 import { dayKey, formatDateTime } from "@/lib/format";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
-import { MatchRowView } from "@/components/match-row";
+import { AdaptiveRow } from "@/components/match-row";
 import { modelCell } from "@/lib/board-view";
 import { pickDisplay } from "@/lib/pick-display";
 import { EvidenceBars } from "@/components/evidence-bars";
@@ -32,7 +32,7 @@ export function CatalogMatchCard({
   layout = "card",
 }: {
   game: PolymarketCatalogGame;
-  layout?: "card" | "row";
+  layout?: "card" | "row" | "schedule";
   report: CatalogGameAnalysis | undefined;
   loading: boolean;
   researchError: boolean;
@@ -56,8 +56,10 @@ export function CatalogMatchCard({
   const rowModel = modelCell(assessment, speculative || !pick ? null : pick.team);
   return (
     <Dialog>
-      {layout === "row" ? (
-        <MatchRowView
+      {layout !== "card" ? (
+        <AdaptiveRow
+          variant={layout === "schedule" ? "schedule" : "live"}
+          time={new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(game.gameStartTime))}
           tournament={game.tournament}
           format={game.format}
           badges={
