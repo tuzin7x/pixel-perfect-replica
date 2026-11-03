@@ -3,17 +3,69 @@ import { readFileSync } from "node:fs";
 import {
   ARENA_CUTOFF_MS,
   arenaPickErrorMessage,
+  arenaMarketSnapshot,
   arenaPickWindow,
   arenaSettlement,
   isValidIdempotencyKey,
   isValidStake,
 } from "./ledger-rules";
 import { settleArenaPicks } from "../arena-picks.server";
+import { dayKey } from "../format";
+import type { QuoteResult } from "../polymarket/market-data";
 
 const A = "11111111-1111-1111-1111-111111111111",
   B = "22222222-2222-2222-2222-222222222222";
 const KO = "2026-11-10T18:00:00.000Z";
 const up = { status: "upcoming", scheduled_at: KO, format: "BO3", team1_id: A, team2_id: B };
+
+describe("Arena Polymarket quote provenance", () => {
+  const observedAt = Date.parse("2026-11-03T21:03:00.000Z");
+  const now = observedAt + 1_500;
+  const q = {
+    matchId: "match-123",
+    capturedAt: new Date(observedAt).toISOString(),
+    feed: "rest",
+    status: "open",
+    liquidity: "tradeable",
+    tradeable: true,
+    team1: { decimalOdds: 1.8 },
+    team2: { decimalOdds: 2.3 },
+  } as QuoteResult;
+  it("records the real observation time for either selected side", () => {
+    expect(arenaMarketSnapshot(q, "match-123", A, A, B, now)).toEqual({
+      odds: 1.8, capturedAt: "2026-11-03T21:03:00.000Z",
+    });
+    expect(arenaMarketSnapshot(q, "match-123", B, A, B, now)).toEqual({
+      odds: 2.3, capturedAt: q.capturedAt,
+    });
+  });
+  it("rejects wrong matches, wrong teams, stale and future-dated snapshots", () => {
+    const none = { odds: null, capturedAt: null };
+    expect(arenaMarketSnapshot(q, "other-match", A, A, B, now)).toEqual(none);
+    expect(arenaMarketSnapshot(q, "match-123", "unknown", A, B, now)).toEqual(none);
+    expect(arenaMarketSnapshot({ ...q, capturedAt: new Date(now - 121_000).toISOString() }, "match-123", A, A, B, now)).toEqual(none);
+    expect(arenaMarketSnapshot({ ...q, capturedAt: new Date(now + 6_000).toISOString() }, "match-123", A, A, B, now)).toEqual(none);
+  });
+  it("does not record suspended or non-tradeable market quotes", () => {
+    const none = { odds: null, capturedAt: null };
+    expect(arenaMarketSnapshot({ ...q, status: "suspended" }, "match-123", A, A, B, now)).toEqual(none);
+    expect(arenaMarketSnapshot({ ...q, tradeable: false }, "match-123", A, A, B, now)).toEqual(none);
+    expect(arenaMarketSnapshot({ ...q, liquidity: "wide_spread" }, "match-123", A, A, B, now)).toEqual(none);
+  });
+});
+
+describe("daily Coins day boundaries in Brasília time", () => {
+  it("does not reset the reward at midnight UTC", () => {
+    expect(dayKey("2026-11-04T02:59:59.000Z", "America/Sao_Paulo")).toBe("2026-11-03");
+    expect(dayKey("2026-11-04T03:00:00.000Z", "America/Sao_Paulo")).toBe("2026-11-04");
+  });
+  it("returns ISO calendar dates independent of input date type", () => {
+    const stamp = "2026-11-03T12:34:56.000Z";
+    expect(dayKey(stamp)).toBe("2026-11-03");
+    expect(dayKey(new Date(stamp))).toBe("2026-11-03");
+    expect(dayKey(stamp, "Asia/Tokyo")).toBe("2026-11-03");
+  });
+});
 
 describe("arena pick window (cutoff 5 min before kickoff)", () => {
   it("is open until 5 minutes before kickoff and closes at the cutoff", () => {

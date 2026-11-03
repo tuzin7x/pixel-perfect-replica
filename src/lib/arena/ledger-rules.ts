@@ -7,6 +7,8 @@
  * v1 has no licensed odds source, so every pick is recorded "sem odds" and
  * no profit/ROI is computed.
  */
+import { marketCell } from "@/lib/board-view";
+import type { QuoteResult } from "@/lib/polymarket/market-data";
 import {
   pickSettlementDecision,
   type PickSettlementDecision,
@@ -59,6 +61,33 @@ export function isValidIdempotencyKey(k: unknown): k is string {
 
 export function isValidStake(s: unknown): s is (typeof ARENA_STAKES)[number] {
   return typeof s === "number" && (ARENA_STAKES as readonly number[]).includes(s);
+}
+
+/** A virtual pick only carries a real Polymarket price if the observation
+ * is fresh, tradeable, linked to the exact fixture, and belongs to the chosen
+ * team. Persist the ORIGINAL observation timestamp, never the insert time.
+ * The database trigger independently checks the capture time and price.
+ */
+export function arenaMarketSnapshot(
+  quote: QuoteResult | null | undefined,
+  fixtureId: string,
+  pickedTeamId: string,
+  team1Id: string | null,
+  team2Id: string | null,
+  now: number,
+): { odds: number | null; capturedAt: string | null } {
+  const none = { odds: null, capturedAt: null };
+  if (!quote || !team1Id || !team2Id || team1Id === team2Id ||
+      (pickedTeamId !== team1Id && pickedTeamId !== team2Id) ||
+      !quote.tradeable) return none;
+  const capturedMs = Date.parse(quote.capturedAt);
+  if (!Number.isFinite(capturedMs) || capturedMs > now + 5_000 ||
+      now - capturedMs > 3 * 60_000) return none;
+  const cell = marketCell(quote, fixtureId, now);
+  if (cell.kind !== "odds") return none;
+  const odd = pickedTeamId === team1Id ? cell.odds1 : cell.odds2;
+  if (!Number.isFinite(odd) || odd <= 1 || odd > 100) return none;
+  return { odds: odd, capturedAt: quote.capturedAt };
 }
 
 /** Settlement for a recorded arena pick; reuses the official-result rules. */
