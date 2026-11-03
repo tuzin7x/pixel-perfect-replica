@@ -43,6 +43,8 @@ export type V5FeatureRow = { id: string; at: number; format: V4Match["format"]; 
 
 export type V5Params = { kMap: number; formHalfLifeDays: number; lambda: number; refitDays: number; minTrain: number };
 export const V5_DEFAULT: V5Params = { kMap: 12, formHalfLifeDays: 21, lambda: 10, refitDays: 7, minTrain: 300 };
+/** Frozen config chosen on validation in the Etapa 10 study (hl30/λ30); used by the prospective shadow. */
+export const V5_SHADOW_PARAMS: V5Params = { ...V5_DEFAULT, formHalfLifeDays: 30, lambda: 30 };
 /** Prior = pure map Elo (coefficient 1 on its logit, everything else 0). */
 export const V5_PRIOR = [0, 1, 0, 0, 0, 0, 0, 0];
 const NEW_TEAM_SERIES = 5;
@@ -56,7 +58,7 @@ const sig = (z: number) => 1 / (1 + Math.exp(-z));
  * As-of features. Residuals are opponent-adjusted: map share won minus the
  * map Elo expectation at the time the result was applied.
  */
-export function computeV5Features(ms: readonly V5Match[], p: Pick<V5Params, "kMap" | "formHalfLifeDays">): V5FeatureRow[] {
+export function computeV5Features(ms: readonly V5Match[], p: Pick<V5Params, "kMap" | "formHalfLifeDays">, forecastOnly?: ReadonlySet<string>): V5FeatureRow[] {
   const teams = new Map<string, TeamState>();
   const get = (id: string) => {
     let t = teams.get(id);
@@ -114,7 +116,7 @@ export function computeV5Features(ms: readonly V5Match[], p: Pick<V5Params, "kMa
       missing: { form: fA === null || fB === null, event: !eA && !eB, rest: restMissing, stage: m.stage === "unknown", newTeam },
     });
     a.kick.push(m.at); b.kick.push(m.at);
-    pending.push(m);
+    if (!forecastOnly?.has(m.id)) pending.push(m);
   }
   return out;
 }
@@ -158,7 +160,7 @@ export function fitRidgeLogistic(X: readonly number[][], y: readonly number[], p
   return beta;
 }
 
-export type V5Row = V4Row & { missing: V5Missing; fitted: boolean };
+export type V5Row = V4Row & { missing: V5Missing; fitted: boolean; x: number[] };
 export type V5Walk = { rows: V5Row[]; refits: { at: number; n: number; beta: number[] }[] };
 
 /**
@@ -166,14 +168,14 @@ export type V5Walk = { rows: V5Row[]; refits: { at: number; n: number; beta: num
  * result had cleared the embargo at refit time; until `minTrain` such rows
  * exist the prior (pure map Elo) is used and the row is flagged `fitted:false`.
  */
-export function walkV5(ms: readonly V5Match[], p: V5Params = V5_DEFAULT, opts: { fixedPrior?: boolean } = {}): V5Walk {
-  const f = computeV5Features(ms, p);
+export function walkV5(ms: readonly V5Match[], p: V5Params = V5_DEFAULT, opts: { fixedPrior?: boolean; forecastOnly?: ReadonlySet<string> } = {}): V5Walk {
+  const f = computeV5Features(ms, p, opts.forecastOnly);
   let beta = [...V5_PRIOR], fitted = false, nextRefit = -Infinity;
   const refits: V5Walk["refits"] = [];
   const rows: V5Row[] = [];
   for (const r of f) {
     if (!opts.fixedPrior && r.at >= nextRefit) {
-      const train = f.filter(t => t.at + V4_EMBARGO_MS <= r.at);
+      const train = f.filter(t => t.at + V4_EMBARGO_MS <= r.at && !opts.forecastOnly?.has(t.id));
       if (train.length >= p.minTrain) {
         beta = fitRidgeLogistic(train.map(t => t.x), train.map(t => t.y), V5_PRIOR, p.lambda);
         fitted = true;
@@ -182,7 +184,7 @@ export function walkV5(ms: readonly V5Match[], p: V5Params = V5_DEFAULT, opts: {
       nextRefit = r.at + p.refitDays * DAY;
     }
     let z = 0; for (let j = 0; j < beta.length; j++) z += beta[j]! * r.x[j]!;
-    rows.push({ id: r.id, at: r.at, format: r.format, p: clampP(sig(z)), y: r.y, nA: r.nA, nB: r.nB, missing: r.missing, fitted });
+    rows.push({ id: r.id, at: r.at, format: r.format, p: clampP(sig(z)), y: r.y, nA: r.nA, nB: r.nB, missing: r.missing, fitted, x: r.x });
   }
   return { rows, refits };
 }

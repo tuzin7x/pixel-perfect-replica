@@ -74,7 +74,8 @@ export type V4Row = { id: string; at: number; format: V4Format; p: number; y: 0 
  * Walk-forward: each match is predicted from results that cleared the 24h
  * embargo BEFORE its start; its own result is applied only afterwards.
  */
-export function walkV4(ms: readonly V4Match[], p: V4Params): V4Row[] {
+export function walkV4(ms: readonly V4Match[], p: V4Params, forecastOnly?: ReadonlySet<string>): V4Row[] {
+  // forecastOnly: fixtures predicted but whose (placeholder) result is never applied.
   const teams = new Map<string, Team>();
   const get = (id: string, now: number) => {
     let t = teams.get(id);
@@ -129,7 +130,7 @@ export function walkV4(ms: readonly V4Match[], p: V4Params): V4Row[] {
     if (p.unit === "map") q = seriesFromMap(q, m.format);
     if (p.temp !== 1) q = sig(p.temp * logit(clamp(q)));
     out.push({ id: m.id, at: m.at, format: m.format, p: clamp(q), y: m.sa > m.sb ? 1 : 0, nA: a.n, nB: b.n });
-    pending.push(m);
+    if (!forecastOnly?.has(m.id)) pending.push(m);
   }
   return out;
 }
