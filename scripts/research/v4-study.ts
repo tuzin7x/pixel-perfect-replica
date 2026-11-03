@@ -38,7 +38,9 @@ const finalists: Record<string, V4Row[]> = {
 const val = (rows: V4Row[]) => metricsV4(inRange(rows, c60, c80)).logLoss!;
 const champion = (["elo", "glicko", "ensemble"] as const).reduce((a, b) => val(finalists[b]!) < val(finalists[a]!) ? b : a);
 
-// 2) Ablation (validation decides; test reported only).
+// 2) Ablation: descriptive only. The test column is NEVER used to pick or
+// change a candidate; a variant that only looks better on test becomes a new
+// hypothesis to be evaluated prospectively, not a recommendation.
 const abl = (name: string, p: V4Params) => ({ name, params: key(p),
   validationLogLoss: +val(walk(p)).toFixed(4), testLogLoss: +metricsV4(inRange(walk(p), c80, END)).logLoss!.toFixed(4) });
 const e = bestElo.key;
@@ -50,6 +52,11 @@ const ablation = [
   abl("sem ordem de listagem", { ...e, slot: 0 }), abl("com ordem de listagem +30", { ...e, slot: 30 }),
   abl("sem calibração", { ...e, temp: 1 }), abl("calibração 0,85", { ...e, temp: 0.85 }),
 ];
+// The only pre-specified candidate is the validation champion, unchanged.
+const preSpecified = { model: champion, params: champion === "elo" ? key(bestElo.key) : champion === "glicko" ? key(bestGlicko.key) : `ensemble(${key(bestElo.key)} + ${key(bestGlicko.key)})`,
+  chosenBy: "menor log loss na validação", testUsedForChoice: false };
+const variantsPostHoc = ablation.filter(a => a.name !== "escolhido" && a.params !== key(e) && a.testLogLoss < ablation[0]!.testLogLoss && a.validationLogLoss > ablation[0]!.validationLogLoss)
+  .map(a => ({ ...a, status: "nova hipótese não validada — só avaliação prospectiva; sem alegação de superioridade" }));
 
 // 3) Single read of the locked test.
 const test = Object.fromEntries(Object.entries(finalists).map(([k, rows]) => [k, byFormat(inRange(rows, c80, END))]));
@@ -93,8 +100,10 @@ const out = {
   periods: { warmupUntil: new Date(WINDOW_FROM).toISOString(), trainUntil: new Date(c60).toISOString(), validationUntil: new Date(c80).toISOString(),
     counts: { train: counts(inRange(scored, 0, c60)), validation: counts(inRange(scored, c60, c80)), test: counts(inRange(scored, c80, END)) } },
   selection: { elo: key(bestElo.key), glicko: key(bestGlicko.key), champion, gridSize: grid.length,
-    validationLogLoss: Object.fromEntries(Object.entries(finalists).map(([k, r]) => [k, +val(r).toFixed(4)])) },
-  ablation, validation, test, deltaTest, rolling, selective: { threshold, test: selective },
+    validationLogLoss: Object.fromEntries(Object.entries(finalists).map(([k, r]) => [k, +val(r).toFixed(4)])), preSpecified },
+  testWindow: { status: "retrospectivo reutilizado", note: "Sobrepõe-se a holdouts dos estudos V2/V3; não é virgem nem lacrado intocado. Lido uma vez nesta etapa, depois da escolha na validação." },
+  metricsNote: "accuracy = escore descritivo (50% exato = meio acerto, todos os jogos). wilson95 só sobre decidedCorrect/decided (palpites binários efetivos, p≠50%); coinFlips = abstenções; coverage = decided/n. Brier/logLoss/ECE sobre todos os jogos.",
+  ablation, variantsPostHoc, validation, test, deltaTest, rolling, selective: { threshold, test: selective },
   legacy: { ...legacy, note: "Réplica de compareChronologicalElo (60/20/20 por índice, só equipes com ≥5 jogos, empate 50% → time 1)." },
   establishedTest,
 };
