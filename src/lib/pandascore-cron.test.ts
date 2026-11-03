@@ -30,7 +30,7 @@ let recentRuns:any[]=[];
 function database(table:string){
   let ordered=false;
   const chain:any={
-    select:()=>chain,eq:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
+    select:()=>chain,eq:()=>chain,in:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
     order:()=>{ordered=true;return chain;},
     update:(value:Record<string,any>)=>{updates.push({table,value});return chain;},
     single:async()=>({data:{id:"job-1"},error:null}),
@@ -44,7 +44,8 @@ const invoke=(mode:string,entrypoint:"oidc"|"managed")=>entrypoint==="oidc"
   :managedPost({request:new Request("https://app.invalid/api/public/jobs/cs2-sync",{
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode}),
   })});
-const log=()=>updates.find(row=>row.table==="data_sync_logs")?.value;
+// Final status update (phase breadcrumbs carry no status).
+const log=()=>updates.filter(row=>row.table==="data_sync_logs"&&"status" in row.value).at(-1)?.value;
 
 beforeEach(()=>{
   vi.resetAllMocks();updates.length=0;active=false;recentRuns=[];

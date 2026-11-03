@@ -100,10 +100,11 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
     let modelIssue: string | null = null;
     let titleStatus: unknown = null;
-    if (outOfTime()) deferred.push("modelo");
-    else if (mode === "full" || mode === "history_daily" ||
+    const wantsModel = mode === "full" || mode === "history_daily" ||
         (mode === "history_2026" && result.fetched>0) ||
-        ("newlyFinished" in result && result.newlyFinished>0)) {
+        ("newlyFinished" in result && result.newlyFinished>0);
+    if (wantsModel && outOfTime()) deferred.push("modelo");
+    else if (wantsModel) {
       await mark("modelo");
       try {
         const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
@@ -135,8 +136,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           "Falha na sincronização do histórico Bot WinRate.";
       }
     }
-    // Independently capture Gamma-only opinions before kickoff, also
-    // during live refreshes. This ledger cannot alter the official
+    // Independently capture Gamma-only opinions before kickoff (full sync). This ledger cannot alter the official
     // bookmaker/ROI pick history and never reconstructs old picks.
     let catalogSignals:import("@/lib/bot-catalog-ledger.server").CatalogLedgerSync|null=null;
     let catalogIssue:string|null=null;
