@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Swords,
   Trophy,
+  Ticket,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
@@ -40,6 +41,7 @@ const TOP_NAV: NavItem[] = [
   { to: "/odds-cs2", label: "Odds", icon: Activity },
   { to: "/bot-winrate", label: "7x Bot", icon: Bot },
   { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
+  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
   { to: "/ranking", label: "Rankings", icon: Medal },
 ];
 
@@ -47,6 +49,7 @@ const SIDE_NAV: NavItem[] = [
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
   { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
+  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket, tag: "MY BETS" },
   { to: "/bot-winrate", label: "7x Bot", icon: Bot },
   { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
   { to: "/ranking", label: "Rankings", icon: Medal },
