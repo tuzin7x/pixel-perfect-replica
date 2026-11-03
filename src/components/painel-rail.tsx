@@ -1,255 +1,146 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarCheck, ChevronRight, Coins, Lock, Target, Trophy } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, Coins, Gift, Lock, Trophy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { getMyArenaPicks } from "@/lib/arena-picks.functions";
 import { computeArenaStats, pct } from "@/lib/arena/stats";
+import heroOperator from "@/assets/hero-operator.jpg";
 
-const fmtPct = (v: number | null) =>
-  v === null ? "—" : (Math.round(v * 1000) / 10).toLocaleString("pt-BR") + "%";
+const fmtPct = (v: number | null) => (v === null ? "—" : (Math.round(v * 1000) / 10).toLocaleString("pt-BR") + "%");
 
-function RailCard({
-  title,
-  icon: Icon,
-  to,
-  toLabel,
-  children,
-}: {
-  title: string;
-  icon: typeof Target;
-  to?: "/bot-winrate" | "/arena";
-  toLabel?: string;
-  children: React.ReactNode;
-}) {
+function Bar({ value, label }: { value: number | null; label: string }) {
+  const w = value === null ? 0 : Math.max(2, Math.min(100, value * 100));
   return (
-    <Card className="overflow-hidden border-border/70 bg-card">
-      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
-        <h2 className="flex min-w-0 items-center gap-2 font-display text-xs font-bold uppercase tracking-wider">
-          <Icon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate">{title}</span>
-        </h2>
-        {to && (
-          <Link
-            to={to}
-            className="inline-flex shrink-0 items-center text-[11px] font-semibold text-primary hover:underline"
-          >
-            {toLabel}
-            <ChevronRight className="size-3" aria-hidden="true" />
-          </Link>
-        )}
-      </div>
-      <div className="p-4">{children}</div>
-    </Card>
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={label}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(value * 100)}>
+      <div className="h-full rounded-full bg-signal" style={{ width: w + "%" }} />
+    </div>
   );
 }
 
 /** Real 7x Bot ledger (pregame_opinions), same query/cache as the Bot WinRate page. */
-export function BotPerformanceRail() {
+export function BotPerformanceCard({ className }: { className?: string }) {
   const fetch = useServerFn(getPregameOpinionHistory);
   const q = useQuery({
     queryKey: ["pregame_opinions_v2", "all", "all", 0, "all", "all", "", null, null],
-    queryFn: () => fetch({ data: { period: "all", status: "all", page: 0 } }),
-    staleTime: 60_000,
-    retry: 0,
+    queryFn: () => fetch({ data: { period: "all", status: "all", page: 0 } }), staleTime: 60_000, retry: 0,
   });
   const st = q.data?.stats;
-  const recent = (q.data?.rows ?? [])
-    .filter((r) => r.outcome === "won" || r.outcome === "lost")
-    .slice(0, 5);
+  const formats = (q.data?.byFormat ?? []).filter((f) => f.format !== "unknown");
   return (
-    <RailCard title="Desempenho do 7x Bot" icon={Target} to="/bot-winrate" toLabel="Bot WinRate">
-      {q.isPending ? (
-        <div className="space-y-2" aria-busy="true">
-          <Skeleton className="h-10" />
-          <Skeleton className="h-16" />
-        </div>
-      ) : q.isError || !q.data?.ready ? (
-        <p role="alert" className="text-xs text-muted-foreground">
-          Desempenho indisponível agora. Os jogos continuam acessíveis.
-        </p>
-      ) : !st || st.picks === 0 ? (
-        <p className="text-xs text-muted-foreground">Nenhum palpite pré-jogo registrado ainda.</p>
-      ) : (
-        <>
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="font-mono text-3xl font-bold tabular-nums">{fmtPct(st.winrate)}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {st.resolved
-                  ? `acerto em ${st.resolved} resolvidos (V+D)`
-                  : "sem resultados oficiais ainda"}
-              </p>
-            </div>
-            <p className="text-right font-mono text-sm font-semibold tabular-nums">
-              <span className="text-success">{st.won}V</span> ·{" "}
-              <span className="text-destructive">{st.lost}D</span>
+    <Card className={cn("flex flex-col border-border/70 bg-hud p-4 md:p-5", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">Performance do 7x Bot</h2>
+        <Link to="/bot-winrate" className="inline-flex shrink-0 items-center rounded-lg border border-border/70 px-2.5 py-1 text-xs font-semibold hover:border-primary/60">
+          Bot WinRate<ChevronRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+      {q.isPending ? <div className="mt-4 grid flex-1 grid-cols-2 gap-4" aria-busy="true"><Skeleton className="h-24" /><Skeleton className="h-24" /></div> :
+       q.isError || !q.data?.ready ? <p role="alert" className="mt-4 text-sm text-muted-foreground">Desempenho indisponível agora. Os jogos continuam acessíveis.</p> :
+       !st || st.picks === 0 ? <p className="mt-4 text-sm text-muted-foreground">Nenhum palpite pré-jogo registrado ainda.</p> : (
+        <div className="mt-3 grid flex-1 grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:divide-x sm:divide-border/60">
+          <div>
+            <p className="text-sm text-muted-foreground">WinRate geral</p>
+            <p className="font-display text-4xl font-extrabold tabular-nums">{fmtPct(st.winrate)}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <span className="font-semibold text-success">{st.won}V</span> · <span className="font-semibold text-destructive">{st.lost}D</span> em {st.resolved} resolvidos
             </p>
+            <div className="mt-2.5"><Bar value={st.winrate} label="WinRate geral" /></div>
+            <p className="mt-2 text-[10px] text-muted-foreground">{st.pending} pendentes · {st.voids} anulados · {st.abstained} abstenções</p>
           </div>
-          <dl className="mt-3 grid grid-cols-3 gap-1.5 text-center">
-            {(
-              [
-                ["Pendentes", st.pending],
-                ["Anulados", st.voids],
-                ["Abstenções", st.abstained],
-              ] as const
-            ).map(([k, v]) => (
-              <div
-                key={k}
-                className="rounded-md border border-border/50 bg-background/40 px-1 py-1.5"
-              >
-                <dt className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                  {k}
-                </dt>
-                <dd className="font-mono text-sm font-semibold tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          {(q.data.byFormat ?? []).length > 0 && (
-            <table className="mt-3 w-full text-[11px]">
-              <caption className="sr-only">Acerto por formato</caption>
-              <tbody>
-                {q.data.byFormat
-                  .filter((f) => f.format !== "unknown")
-                  .map((f) => (
-                    <tr key={f.format} className="border-t border-border/50">
-                      <th scope="row" className="py-1.5 text-left font-semibold">
-                        {f.format}
-                      </th>
-                      <td className="py-1.5 text-right font-mono tabular-nums text-muted-foreground">
-                        {f.won}V · {f.lost}D
-                      </td>
-                      <td className="py-1.5 pl-2 text-right font-mono tabular-nums">
-                        {f.resolved ? fmtPct(f.winrate) : "—"}
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          )}
-          {recent.length > 0 && (
-            <div className="mt-3">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                Últimos resultados oficiais
-              </p>
-              <ul className="mt-1 space-y-1">
-                {recent.map((r) => (
-                  <li key={r.id}>
-                    <Link
-                      to="/partidas/$matchId"
-                      params={{ matchId: r.matchId }}
-                      className="flex items-center gap-2 rounded px-1 py-0.5 text-[11px] hover:bg-accent"
-                    >
-                      <span
-                        className={cn(
-                          "w-4 shrink-0 font-mono font-bold",
-                          r.outcome === "won" ? "text-success" : "text-destructive",
-                        )}
-                      >
-                        {r.outcome === "won" ? "V" : "D"}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate">
-                        {r.pickedTeamName ?? "—"}{" "}
-                        <span className="text-muted-foreground">
-                          em {r.team1Name} x {r.team2Name}
-                        </span>
-                      </span>
-                      {r.score && (
-                        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
-                          {r.score}
-                        </span>
-                      )}
-                    </Link>
+          <div className="sm:pl-4">
+            <p className="text-sm text-muted-foreground">Por formato</p>
+            <ul className="mt-1.5 space-y-2">
+              {(["BO1", "BO3", "BO5"] as const).map((f) => {
+                const r = formats.find((x) => x.format === f);
+                return (
+                  <li key={f} className="grid grid-cols-[2.5rem_3.5rem_minmax(0,1fr)] items-center gap-2 text-xs">
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-center font-mono text-[10px] font-bold">{f}</span>
+                    <span className="font-mono font-semibold tabular-nums" title={r ? `${r.won}V · ${r.lost}D` : "sem resultados"}>{r?.resolved ? fmtPct(r.winrate) : "—"}</span>
+                    <Bar value={r?.resolved ? r.winrate : null} label={"WinRate " + f} />
                   </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className="mt-3 text-[10px] leading-4 text-muted-foreground">
-            Só palpites gravados antes do início e liquidados pelo placar oficial. Sem odds, não há
-            lucro nem ROI.
-          </p>
-        </>
+                );
+              })}
+            </ul>
+            <p className="mt-2 text-[10px] leading-4 text-muted-foreground">Só palpites gravados antes do início e liquidados pelo placar oficial.</p>
+          </div>
+        </div>
       )}
-    </RailCard>
+    </Card>
   );
 }
+
+const DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 /** Reserved space: no Coins backend exists yet, so nothing is shown as a balance. */
 export function RewardsRail() {
   return (
-    <RailCard title="Coins e recompensas" icon={Coins}>
-      <div className="flex items-start gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-primary/40 bg-primary/5">
-          <Lock className="size-4 text-primary" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 text-xs">
-          <p className="font-semibold">Em breve</p>
-          <p className="mt-0.5 leading-5 text-muted-foreground">
-            Saldo de Coins virtuais e calendário de login diário ainda não existem. Nenhum saldo ou
-            recompensa é exibido até o registro seguro ficar pronto. Sem compra e sem dinheiro real.
+    <>
+      <Card className="border-border/70 bg-hud p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-base font-bold">Seu saldo</h2>
+          <span className="rounded-md bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary">em breve</span>
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-dashed border-warning/40 bg-warning/5">
+            <Coins className="size-6 text-warning" aria-hidden="true" />
+          </span>
+          <p className="min-w-0 text-xs leading-5 text-muted-foreground">
+            O saldo de Coins virtuais aparece aqui quando o registro seguro estiver pronto. Nenhum saldo existe hoje; sem compra e sem dinheiro real.
           </p>
         </div>
-      </div>
-      <div className="mt-3 grid grid-cols-7 gap-1" aria-hidden="true">
-        {Array.from({ length: 7 }, (_, i) => (
-          <div
-            key={i}
-            className="flex aspect-square items-center justify-center rounded border border-dashed border-border/70 text-muted-foreground/60"
-          >
-            <CalendarCheck className="size-3" />
+      </Card>
+      <Card className="border-border/70 bg-hud p-4">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15"><CalendarDays className="size-5 text-primary" aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-bold">Recompensa diária</h2>
+            <p className="text-xs text-muted-foreground">Ainda não ativa: nenhuma recompensa foi concedida.</p>
           </div>
-        ))}
-      </div>
-    </RailCard>
+        </div>
+        <ol className="mt-3 grid grid-cols-7 gap-1" aria-label="Calendário de recompensa (inativo)">
+          {DAYS.map((d) => (
+            <li key={d} className="flex flex-col items-center gap-1 rounded-lg border border-border/60 bg-background/40 py-1.5 text-[10px] text-muted-foreground">
+              <span className="font-semibold">{d}</span>
+              <Lock className="size-3.5 opacity-60" aria-hidden="true" />
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </>
   );
 }
 
-/** The user's own private Arena record (RLS owner-only). */
+/** Arena promo with the user's own private record (RLS owner-only). */
 export function ArenaRail() {
   const fetch = useServerFn(getMyArenaPicks);
-  const q = useQuery({
-    queryKey: ["arena_my_picks"],
-    queryFn: () => fetch(),
-    staleTime: 60_000,
-    retry: 0,
-  });
+  const q = useQuery({ queryKey: ["arena_my_picks"], queryFn: () => fetch(), staleTime: 60_000, retry: 0 });
   const s = q.data ? computeArenaStats(q.data.picks) : null;
   return (
-    <RailCard title="Prediction Arena" icon={Trophy} to="/arena" toLabel="Abrir">
-      {q.isPending ? (
-        <Skeleton className="h-12" />
-      ) : q.isError ? (
-        <p className="text-xs text-muted-foreground">Seus palpites não carregaram agora.</p>
-      ) : !s || s.total === 0 ? (
-        <p className="text-xs leading-5 text-muted-foreground">
-          Você ainda não palpitou. Abra um jogo agendado e escolha um vencedor com unidades
-          virtuais.
-        </p>
-      ) : (
-        <div className="grid grid-cols-3 gap-1.5 text-center">
-          {(
-            [
-              ["Acerto", pct(s.hitRate)],
-              ["V · D", `${s.won} · ${s.lost}`],
-              ["Pendentes", String(s.pending)],
-            ] as const
-          ).map(([k, v]) => (
-            <div
-              key={k}
-              className="rounded-md border border-border/50 bg-background/40 px-1 py-1.5"
-            >
-              <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                {k}
-              </p>
-              <p className="font-mono text-sm font-semibold tabular-nums">{v}</p>
-            </div>
-          ))}
+    <Link to="/arena" className="group relative block overflow-hidden rounded-xl border border-primary/30 bg-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+      <img src={heroOperator} alt="" width={1600} height={640} loading="lazy" className="absolute inset-0 h-full w-full object-cover object-right opacity-35" />
+      <div className="absolute inset-0 bg-gradient-to-r from-card via-card/90 to-card/40" aria-hidden="true" />
+      <div className="relative p-4">
+        <div className="flex items-center gap-2">
+          <Trophy className="size-5 text-primary" aria-hidden="true" />
+          <h2 className="font-display text-base font-bold">Prediction Arena</h2>
+          <span className="rounded bg-primary px-1 py-px text-[9px] font-bold text-primary-foreground">NOVO</span>
         </div>
-      )}
-    </RailCard>
+        {q.isPending ? <Skeleton className="mt-3 h-10" /> : !s || s.total === 0 ? (
+          <p className="mt-2 max-w-[16rem] text-xs leading-5 text-muted-foreground">Palpite com unidades virtuais antes do jogo e acompanhe seu histórico privado.</p>
+        ) : (
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-mono font-semibold text-foreground">{s.won}V · {s.lost}D</span> · acerto {pct(s.hitRate)} · {s.pending} pendentes
+          </p>
+        )}
+        <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+          <Gift className="size-3.5" aria-hidden="true" />Abrir Arena<ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </span>
+      </div>
+    </Link>
   );
 }
