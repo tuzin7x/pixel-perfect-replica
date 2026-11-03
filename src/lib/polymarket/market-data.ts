@@ -22,7 +22,7 @@ export type MarketMatch={
   fixtureId:string;fixtureStatus:"upcoming"|"live";eventId:string;slug:string;marketId:string;
   title:string;gameStartTime:string;token1:string;token2:string;
   outcome1:string;outcome2:string;
-  tournament?:string;format?:"BO1"|"BO3"|"BO5";verifying?:boolean;
+  tournament?:string|undefined;format?:"BO1"|"BO3"|"BO5"|undefined;verifying?:boolean|undefined;
 };
 export type MarketSide={
   ask:number;bid:number|null;askSize:number;decimalOdds:number;

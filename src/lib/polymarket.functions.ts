@@ -37,7 +37,7 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
         team1Name:m.team1?.name??"",team2Name:m.team2?.name??""}];
       // Postponed with a time we can no longer vouch for: still linkable for
       // DISPLAY ("em verificação"), never a live claim, never a stake gate.
-      if(scheduleState(m,now)==="verifying")return [{id:m.id,status:"upcoming",
+      if(scheduleState(m,now)==="verifying")return [{id:m.id,status:"upcoming" as const,
         verifying:true,scheduledAt:m.scheduled_at,format:m.format,
         team1Name:m.team1?.name??"",team2Name:m.team2?.name??""}];
       return [];
