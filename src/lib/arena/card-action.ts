@@ -69,3 +69,13 @@ export function underdogPickNote(
         : "O 7x Bot não tem probabilidade calibrada aqui, então não há cálculo de valor ou edge."),
   };
 }
+
+/** User-facing message for a failed pick request (auth/network called out). */
+export function arenaPickErrorMessage(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  if (/unauthori[sz]ed|401|jwt|session|not authenticated/i.test(msg))
+    return "Sua sessão expirou. Entre novamente para registrar o palpite.";
+  if (e instanceof TypeError || /failed to fetch|network|load failed|fetch failed/i.test(msg))
+    return "Sem conexão com o servidor. Nada foi registrado; tente de novo.";
+  return msg || "Não foi possível registrar o palpite.";
+}

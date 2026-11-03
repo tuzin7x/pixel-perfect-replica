@@ -60,3 +60,12 @@ describe("underdogPickNote", () => {
     expect(underdogPickNote(null, { odds1: 1.23, odds2: 4.76 }, false)).toBeNull();
   });
 });
+
+import { arenaPickErrorMessage } from "./card-action";
+describe("arenaPickErrorMessage", () => {
+  it("explains auth and network failures explicitly", () => {
+    expect(arenaPickErrorMessage(new Error("Unauthorized"))).toMatch(/sessão expirou/);
+    expect(arenaPickErrorMessage(new TypeError("Failed to fetch"))).toMatch(/Sem conexão/);
+    expect(arenaPickErrorMessage(new Error("Palpites encerrados"))).toBe("Palpites encerrados");
+  });
+});
