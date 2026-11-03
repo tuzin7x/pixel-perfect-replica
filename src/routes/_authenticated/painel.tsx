@@ -229,10 +229,12 @@ function Dashboard() {
     return analysisMemory.current;
   },[extraResearchQuery.data,marketKey]);
 
-  const show = (id: Parameters<typeof sectionShown>[1]) => sectionShown(statusFilter, id);
-  const shownCount = (show("soon") ? soon.length : 0) + (show("live") ? live.length : 0) +
-    (show("verifying") ? verifying.length : 0) + (show("upcoming") ? upcoming.length : 0);
+  const inFilter = (id: Parameters<typeof sectionShown>[1]) => sectionShown(statusFilter, id);
+  const shownCount = (inFilter("soon") ? soon.length : 0) + (inFilter("live") ? live.length : 0) +
+    (inFilter("verifying") ? verifying.length : 0) + (inFilter("upcoming") ? upcoming.length : 0);
   const filtersActive = Boolean(team || date || marketOnly || tournament !== "all" || format !== "all" || statusFilter !== "all");
+  // With filters matching nothing, one empty state replaces every section's.
+  const show = (id: Parameters<typeof sectionShown>[1]) => inFilter(id) && !(filtersActive && shownCount === 0);
   const clearFilters = () => {
     setTeam(""); setDate(""); setMarketOnly(false); setTournament("all"); setFormat("all"); setStatusFilter("all");
   };
@@ -336,7 +338,7 @@ function Dashboard() {
         <div className="min-w-0 space-y-8 lg:col-span-2">
           {filtersActive && shownCount === 0 && (
             <EmptyState title="Nenhum jogo corresponde aos filtros"
-              description="Nenhum jogo foi escondido do banco: ajuste a busca, o status ou o formato."
+              description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
               action={<button type="button" onClick={clearFilters} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button>} />
           )}
           {show("soon") && <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
