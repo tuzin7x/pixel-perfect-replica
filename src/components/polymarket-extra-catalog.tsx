@@ -15,8 +15,8 @@ import {modelCell} from "@/lib/board-view";
 import {pickDisplay} from "@/lib/pick-display";
 import {EvidenceBars} from "@/components/evidence-bars";
 
-export function CatalogMatchCard({game,report,loading,researchError,tz}:{
-  game:PolymarketCatalogGame;
+export function CatalogMatchCard({game,report,loading,researchError,tz,layout="card"}:{
+  game:PolymarketCatalogGame;layout?:"card"|"row";
   report:CatalogGameAnalysis|undefined;
   loading:boolean;researchError:boolean;tz:string;
 }){
@@ -29,9 +29,9 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
   const tier=pick?(pick.exploratory?(assessment?.kind==="preliminary"?"preliminary":"exploratory"):"model"):"none";
   return <Dialog>
     <DialogTrigger asChild>
-      <button type="button" className="group block h-full w-full rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      <button type="button" className={(layout==="row"?"group block w-full ":"group block h-full w-full rounded-lg ")+"focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"}
         aria-label={"Ver análise de "+game.team1+" contra "+game.team2+(chosen&&!speculative?". Palpite: "+chosen:"")}>
-        <PickCardBody tournament={game.tournament} format={game.format}
+        <PickCardBody tournament={game.tournament} format={game.format} layout={layout}
           badges={<Badge variant="warning" className="text-[9px]" title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial">SÓ POLYMARKET</Badge>}
           team1={{name:game.team1}} team2={{name:game.team2}}
           pickName={speculative?null:chosen}

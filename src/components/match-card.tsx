@@ -46,7 +46,7 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
       to="/partidas/$matchId"
       params={{ matchId: match.id }}
       aria-label={"Ver análise de " + t1 + " contra " + t2 + (eligible && pickName ? ". Palpite: " + pickName : "")}
-      className={(layout === "row" ? "group block " : "group block h-full rounded-lg ") + "focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      className={(layout === "row" ? "group block " : "group block h-full rounded-lg ") + "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"}
     >
       <PickCardBody
         tournament={match.tournament?.name ?? "Torneio não informado"}
