@@ -185,3 +185,21 @@ describe("catalog settlement paginates both pending signals and every result can
     expect(state.updates).toHaveLength(1);
   });
 });
+
+describe("officially cancelled fixture with a future kickoff (PandaScore 1786695 case)",()=>{
+  const future="2999-01-01T16:00:00.000000+00:00";
+  const op=(n:number,match:string,extra:Row={})=>({id:id(n),match_id:match,recorded_at:created,
+    scheduled_at:future,picked_team_id:"A",team1_id:"A",team2_id:"B",outcome:"pending",...extra});
+  const fixture=(mid:string,status:string)=>({id:mid,status,format:"BO3",scheduled_at:future,
+    team1_id:"A",team2_id:"B",team1_score:null,team2_score:null});
+  it("voids only the cancelled fixture, never scores W/L, and is idempotent",async()=>{
+    const tables={pregame_opinions:[op(1,"cancel"),op(2,"later"),op(3,"moved")],
+      matches:[fixture("cancel","cancelled"),fixture("later","upcoming"),fixture("moved","postponed")]};
+    const state=database(tables);
+    expect(await settlePregameOpinions(state.db)).toBe(1);
+    expect(tables.pregame_opinions.map(o=>o.outcome)).toEqual(["void","pending","pending"]);
+    expect((tables.pregame_opinions[0] as Row|undefined)?.winner_team_id).toBeUndefined();
+    expect(await settlePregameOpinions(state.db)).toBe(0);
+    expect(state.updates.filter(u=>u.table==="pregame_opinions")).toHaveLength(1);
+  });
+});
