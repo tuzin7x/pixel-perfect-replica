@@ -255,7 +255,7 @@ function Dashboard() {
   });
   const sectionProps = { tz, insights: insightByMatchId, odds: oddsByMatch, insightLoading: dossierQuery.isPending };
   const boardProps = { ...sectionProps, analyses: catalogAnalyses, researchLoading: extraResearchQuery.isPending, researchError: extraResearchQuery.isError };
-  const TABS: { id: BoardStatusFilter | "closed"; label: string; count?: number }[] = [
+  const TABS: { id: BoardStatusFilter | "closed"; label: string; count?: number | undefined }[] = [
     { id: "all", label: "Todos" },
     { id: "live", label: "Ao vivo", count: live.length },
     { id: "soon", label: "Em breve", count: soon.length },
