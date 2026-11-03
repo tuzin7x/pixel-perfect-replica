@@ -53,6 +53,16 @@ describe("Coins mirror arena_coin_balance()", () => {
     expect(coinBalance([{ outcome: "lost", odds: 1.5, stakeCoins: 25 }], 0)).toBe(25);
     expect(payoutCoins({ outcome: "void", odds: 3, stakeCoins: 25 })).toBe(25);
   });
+  it("daily claim writes must remain RPC-only, never direct client DML", () => {
+    const hardening = readFileSync("drizzle/migrations/0020_coin_claims_least_privilege.sql", "utf8");
+    const initial = readFileSync("drizzle/migrations/0016_arena_coins_xp.sql", "utf8");
+    expect(hardening).toMatch(/REVOKE ALL ON TABLE public\.arena_coin_claims FROM PUBLIC, anon, authenticated/);
+    expect(hardening).toMatch(/GRANT SELECT ON TABLE public\.arena_coin_claims TO authenticated/);
+    expect(hardening).toMatch(/GRANT ALL ON TABLE public\.arena_coin_claims TO service_role/);
+    expect(initial).toMatch(/CREATE OR REPLACE FUNCTION public\.claim_daily_coins\(\)/);
+    expect(initial).toMatch(/SECURITY DEFINER/);
+    expect(initial).toMatch(/CONSTRAINT arena_coin_claims_once_per_day UNIQUE \(user_id, claim_day\)/);
+  });
   it("SQL uses the same constants", () => {
     const sql = readFileSync("drizzle/migrations/0016_arena_coins_xp.sql", "utf8");
     expect(sql).toContain("SELECT 50");
