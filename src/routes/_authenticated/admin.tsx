@@ -317,7 +317,7 @@ function Admin() {
               <span className="text-muted-foreground">{job.summary}</span>
               <span className="w-full text-muted-foreground">
                 Última tentativa: {job.lastAttemptAt?formatDateTime(job.lastAttemptAt,tz):"nenhuma"}
-                {" · "}última conclusão: {job.lastSuccessAt?formatDateTime(job.lastSuccessAt,tz):"nenhuma"}
+                {" · "}último sucesso: {job.lastSuccessAt?formatDateTime(job.lastSuccessAt,tz):"nenhum"}
               </span>
             </div>)}
           </div>
