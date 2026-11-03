@@ -29,9 +29,9 @@ const smooth=(wins:number,n:number)=>(wins+4)/(n+8);
 export const FORM_MIN_SERIES=3;
 export const COLD_START_MIN_SERIES=1;
 /** Smoothed-rate gap needed for a preliminary lean with 1-2 series. The
- * Beta(4,4) prior shrinks towards 50%, so 2-0 vs 0-2 (gap .2) leans while
- * 1-0 vs 0-1 (gap .111) also leans, but 1-0 vs 1-1 (gap .056) does not. */
-export const COLD_START_MIN_GAP=.1;
+ * Beta(4,4) prior shrinks towards 50%, so 2-0 vs 0-2 (gap .2) leans, while
+ * 1-0 vs 0-1 (gap .111) or 2-0 vs 1-1 (gap .1) do not. */
+export const COLD_START_MIN_GAP=.12;
 
 export function assessPregame(insight:PregameInsight,team1:string,team2:string):TransparentAssessment{
   const {form1:f1,form2:f2}=insight;
