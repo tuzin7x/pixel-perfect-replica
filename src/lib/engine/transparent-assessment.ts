@@ -13,19 +13,33 @@ export type PublicBotView={
 };
 export type TransparentAssessment={
   probability1:number;probability2:number;
-  kind:"recorded_model"|"exploratory_form"|"neutral";
+  /** recorded_model: saved pregame probability (only kind shown as %).
+   * exploratory_form: >=3 series per team, bounded form INDEX (not calibrated).
+   * preliminary: 1-2 series for at least one team; directional lean only,
+   * probability fields stay at 0.5 and must never be displayed as %.
+   * neutral: no traceable evidence or no meaningful gap. */
+  kind:"recorded_model"|"exploratory_form"|"preliminary"|"neutral";
   evidenceCount:number;
   confidence:"moderada"|"baixa"|"indeterminada";
   summary:string;botViews:PublicBotView[];
 };
 const round=(p:number)=>Math.round(p*1000)/1000;
 const smooth=(wins:number,n:number)=>(wins+4)/(n+8);
+/** Cold-start thresholds (explicit, tested). */
+export const FORM_MIN_SERIES=3;
+export const COLD_START_MIN_SERIES=1;
+/** Smoothed-rate gap needed for a preliminary lean with 1-2 series. The
+ * Beta(4,4) prior shrinks towards 50%, so 2-0 vs 0-2 (gap .2) leans while
+ * 1-0 vs 0-1 (gap .111) also leans, but 1-0 vs 1-1 (gap .056) does not. */
+export const COLD_START_MIN_GAP=.1;
 
 export function assessPregame(insight:PregameInsight,team1:string,team2:string):TransparentAssessment{
   const {form1:f1,form2:f2}=insight;
   const model=insight.probability1!==null&&Number.isFinite(insight.probability1)&&
     insight.probability1>0&&insight.probability1<1;
-  const formAvailable=f1.played>=3&&f2.played>=3;
+  const formAvailable=f1.played>=FORM_MIN_SERIES&&f2.played>=FORM_MIN_SERIES;
+  const coldStart=!formAvailable&&
+    f1.played>=COLD_START_MIN_SERIES&&f2.played>=COLD_START_MIN_SERIES;
   const gap=smooth(f1.wins,f1.played)-smooth(f2.wins,f2.played);
   let p=.5,kind:TransparentAssessment["kind"]="neutral";
   let side:"team1"|"team2"|null=null;
@@ -38,6 +52,9 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string):
     p=round(Math.max(.44,Math.min(.56,.5+gap*.23)));
     kind=Math.abs(p-.5)>=.012?"exploratory_form":"neutral";
     if(Math.abs(gap)>=.08){side=gap>0?"team1":"team2";basis="form";}
+  }else if(coldStart&&Math.abs(gap)>=COLD_START_MIN_GAP){
+    kind="preliminary";
+    side=gap>0?"team1":"team2";basis="form";
   }
   const reasons=[
     team1+": "+f1.wins+" vitórias em "+f1.played+" séries registradas.",
@@ -50,13 +67,16 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string):
     reasons.push("Ranking Valve: #"+insight.rank1.position+
       " / #"+insight.rank2.position+" (contexto, não probabilidade).");
   if(!side)reasons.push("Sem vantagem verificável: nenhuma equipe é escolhida por nome, ordem alfabética ou odd.");
-  if(basis==="form")reasons.push(
+  if(kind==="preliminary")reasons.push(
+    "Estimativa preliminar com 1–2 séries por equipe: viés de vencedor, sem percentual, não validada nem calibrada.");
+  else if(basis==="form")reasons.push(
     "Escolha de forma é exploratória, sem calibração estatística validada.");
   const confidence=model&&side?"moderada":side?"baixa":"indeterminada";
   const summary=side?("CS2 Intelligence AI: "+
     (side==="team1"?team1:team2)+(model?
       " lidera a previsão histórica registrada.":
-      " apresenta forma recente superior, apenas como leitura exploratória.")):
+      (kind==="preliminary"?" tem leve vantagem em amostra mínima (estimativa preliminar).":
+      " apresenta forma recente superior, apenas como leitura exploratória."))):
     "CS2 Intelligence AI: sem vantagem comprovada para selecionar uma equipe.";
   const view:PublicBotView={
     mode:"ai",side,label:"CS2 Intelligence AI",basis,evidence:reasons,
