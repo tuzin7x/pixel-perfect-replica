@@ -102,16 +102,17 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       const picked=outcomes.filter((r:any)=>r.outcome!=="abstained").map((r:any)=>r.match_id);
       coverage={...ledgerCoverage((done??[]).map((m:any)=>m.id),picked),since:start};
     }
-    const {data:adminFlag}=await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"});
-    const isAdmin=adminFlag===true;
-    const recon=await reconcileStatus(isAdmin);
     const signalCount=(abstained:boolean)=>{
       let c=db.from("bot_catalog_signals").select("id",{count:"exact",head:true}).eq("mode","ai");
       c=abstained?c.eq("outcome","abstained"):c.neq("outcome","abstained");
       if(since)c=c.gte("scheduled_at",since);
       return c;
     };
-    const [sel,abs]=await Promise.all([signalCount(false),signalCount(true)]);
+    const [{data:adminFlag},sel,abs]=await Promise.all([
+      context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"}),
+      signalCount(false),signalCount(true)]);
+    const isAdmin=adminFlag===true;
+    const recon=await reconcileStatus(isAdmin);
     const signals=sel.error||abs.error?null:{selections:sel.count??0,abstained:abs.count??0};
     let q=db.from("pregame_opinions").select("*",{count:"exact"});
     if(since)q=q.gte("scheduled_at",since);
