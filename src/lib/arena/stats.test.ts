@@ -4,20 +4,20 @@ import { settleArenaPicks } from "../arena-picks.server";
 
 const NOW = Date.parse("2026-11-03T18:00:00.000Z");
 const day = 86400_000;
-const p = (outcome: any, format: string, stakeUnits: number, daysAgo = 1) => ({
-  outcome, format, stakeUnits, oddsStatus: "sem_odds", scheduledAt: new Date(NOW - daysAgo * day).toISOString(),
+const p = (outcome: any, format: string, stakeCoins: number, daysAgo = 1, odds: number | null = null) => ({
+  outcome, format, stakeUnits: 1, stakeCoins, odds, oddsStatus: odds ? "polymarket_ref" : "sem_odds", scheduledAt: new Date(NOW - daysAgo * day).toISOString(),
 });
 
 describe("arena private stats", () => {
-  const picks = [p("won", "BO3", 3), p("won", "BO1", 1), p("lost", "BO3", 5), p("void", "BO5", 2), p("pending", "BO3", 4, -1)];
+  const picks = [p("won", "BO3", 10, 1, 2.5), p("won", "BO1", 5), p("lost", "BO3", 25), p("void", "BO5", 50), p("pending", "BO3", 10, -1)];
   const s = computeArenaStats(picks);
   it("hit rate = won / (won + lost); void and pending excluded from denominator", () => {
     expect(s.resolved).toBe(3);
     expect(s.hitRate).toBeCloseTo(2 / 3);
     expect([s.won, s.lost, s.void, s.pending, s.total]).toEqual([2, 1, 1, 1, 5]);
   });
-  it("units won/lost are the virtual stakes of won/lost picks; void stakes count nowhere", () => {
-    expect([s.unitsWon, s.unitsLost, s.unitsPending]).toEqual([4, 5, 4]);
+  it("Coins: won = profit (stake × odd − stake; fixed 2,00× without odd), lost = stake, void counts nowhere", () => {
+    expect([s.unitsWon, s.unitsLost, s.unitsPending]).toEqual([15 + 5, 25, 10]);
   });
   it("breaks down by BO1/BO3/BO5 with their own denominators", () => {
     expect(s.byFormat.BO3.hitRate).toBe(0.5);
@@ -25,9 +25,9 @@ describe("arena private stats", () => {
     expect(s.byFormat.BO5.hitRate).toBeNull();
     expect(s.byFormat.BO5.void).toBe(1);
   });
-  it("never reports net units/ROI for picks without odds", () => {
-    expect(s.netUnits).toBeNull();
-    expect(s.netUnavailableReason).toMatch(/sem odds/);
+  it("net Coins = profit − losses over resolved picks only", () => {
+    expect(s.netUnits).toBe(-5);
+    expect(computeArenaStats([]).netUnits).toBeNull();
     expect(computeArenaStats([]).hitRate).toBeNull();
   });
   it("period filters by official kickoff and result/format filters combine", () => {
