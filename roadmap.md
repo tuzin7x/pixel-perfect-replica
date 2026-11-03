@@ -25,6 +25,7 @@ não uma autorização de redistribuição comercial nem resultados estatístico
 - [x] **Motor v2**: matriz de cobertura, perfil 5/10/20, força dos adversários, snapshots versionados, painel no Admin
 - [x] **Laboratório de modelos**: walk-forward com holdout; candidato não superou o Elo (docs/motor-v2-2026-11-03.md)
 - [x] **Bot WinRate**: todos os palpites do Painel gravados antes do início e liquidados
+- [x] **Odds CS2 (Etapa 5 do orquestrador)**: descoberta paginada, vínculo estrito, estados de preço, WebSocket com reserva REST, encerrados e não vinculados (docs/polymarket-cs2-odds.md)
 
 ## O que ainda depende de dados, licença ou execução real
 
