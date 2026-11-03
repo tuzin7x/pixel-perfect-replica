@@ -55,6 +55,36 @@ describe("buildShadowForecasts", () => {
     const b = buildShadowForecasts([...h, recent(0, 2)], [target()], NOW).map(x => x.team1_prob);
     expect(b).toEqual(a);
   });
+  it("never uses results newer than the recording-time 24h cutoff for a game tomorrow", () => {
+    // A fixture 23h ahead previously allowed a match finished 2h before NOW:
+    // its 24h embargo elapsed by kickoff, but NOT by forecast recording.
+    const tomorrow = target({ id: "tomorrow", scheduled_at: iso(NOW + 23 * H) });
+    const raw = (id: string, at: number, a: number, b: number): V5Raw => ({
+      id, scheduled_at: iso(at), status: "finished", format: "BO3",
+      team1_id: "t1", team2_id: "t2", team1_score: a, team2_score: b,
+    });
+    const cutoff = NOW - 24 * H;
+    const baseline = buildShadowForecasts(h, [tomorrow], NOW);
+    const fresh = buildShadowForecasts([
+      ...h, raw("late-result", NOW - 2 * H, 2, 0),
+    ], [tomorrow], NOW);
+    const opposite = buildShadowForecasts([
+      ...h, raw("late-result", NOW - 2 * H, 0, 2),
+    ], [tomorrow], NOW);
+    const boundary = buildShadowForecasts([
+      ...h, raw("exact-boundary", cutoff, 2, 0),
+    ], [tomorrow], NOW);
+    expect(fresh).toEqual(baseline);
+    expect(opposite).toEqual(baseline);
+    expect(boundary).toEqual(baseline);
+    expect(baseline.every(d => d.data_cutoff_at === iso(cutoff))).toBe(true);
+    const oldEnough = buildShadowForecasts([
+      ...h, raw("embargo-cleared", cutoff - 1000, 2, 0),
+    ], [tomorrow], NOW);
+    expect(oldEnough[0]!.inputs.historySeries).toBe(
+      Number(baseline[0]!.inputs.historySeries) + 1,
+    );
+  });
   it("other upcoming fixtures never feed each other (placeholder results never applied)", () => {
     const alone = buildShadowForecasts(h, [target({ scheduled_at: iso(NOW + 23 * H) })], NOW);
     const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H), team1_id: "t3", team2_id: "t4" }), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
@@ -161,10 +191,13 @@ describe("shadowScoreboard", () => {
 describe("server ledger (fake db)", () => {
   function fake(tables: Record<string, any[]>) {
     const writes: { table: string; op: string; value: any }[] = [];
+    const filters: { table: string; field: string; value: string }[] = [];
     const db = { from: vi.fn((table: string) => {
       let op = "select", value: any, advanced = false;
       const q: any = {
-        select: () => q, eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
+        select: () => q, eq: () => q,
+        lt: (field: string, value: string) => { filters.push({ table, field, value }); return q; },
+        lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
         or: () => { advanced = true; return q; },
         update: (v: any) => { op = "update"; value = v; return q; },
         upsert: (v: any) => { op = "upsert"; value = v; return q; },
@@ -176,13 +209,16 @@ describe("server ledger (fake db)", () => {
       };
       return q;
     }) };
-    return { db, writes };
+    return { db, writes, filters };
   }
   it("records both models once and skips fixtures already recorded", async () => {
     const { recordShadowForecasts } = await import("../shadow-forecasts.server");
     const up = { ...target(), team1_score: null, team2_score: null };
     const first = fake({ matches: [up], shadow_forecasts: [] });
     expect((await recordShadowForecasts(first.db, NOW)).recorded).toBe(2);
+    expect(first.filters).toContainEqual({
+      table: "matches", field: "scheduled_at", value: iso(NOW - 24 * H),
+    });
     const rows = first.writes.find(w => w.op === "upsert")!.value;
     expect(rows.every((r: any) => /^[0-9a-f]{64}$/.test(r.feature_hash) && !("hashInput" in r))).toBe(true);
     const again = fake({ matches: [up], shadow_forecasts: [{ match_id: "up1", model_version: SHADOW_CHAMPION }, { match_id: "up1", model_version: SHADOW_CHALLENGER }] });
