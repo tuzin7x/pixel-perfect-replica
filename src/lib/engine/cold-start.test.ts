@@ -41,27 +41,27 @@ describe("cold-start Elo (<50 series)", () => {
   });
 });
 
-describe("cold-start form assessment (1–2 series)", () => {
-  it("2-0 vs 0-2 gives a preliminary lean without a percentage", () => {
+describe("cold-start research is NOT a public bot pick", () => {
+  it("2-0 vs 0-2 has an exploratory lean but abstains from selection", () => {
     const r = assessPregame(insight(2, 2, 2, 0), "A", "B");
     expect(r.kind).toBe("preliminary");
-    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.botViews[0]?.side).toBeNull();
     expect(r.probability1).toBe(0.5);
-    expect(r.confidence).toBe("baixa");
+    expect(r.evidenceGrade?.level).toBe(1);
   });
-  it("1-0 vs 0-1 gives only a minimal lean (preliminary, 1 bar, no %)", () => {
+  it("one result per team no longer triggers the old always-pick fallback", () => {
     const r = assessPregame(insight(1, 1, 1, 0), "A", "B");
-    expect(r.kind).toBe("preliminary");
-    expect(r.botViews[0]?.side).toBe("team1");
-    expect(r.evidenceGrade?.level).toBe(1);
+    expect(r.kind).toBe("neutral");
+    expect(r.botViews[0]?.side).toBeNull();
   });
-  it("one team without any series: lean from the real results only, 1 bar", () => {
+  it("a team with zero recorded series cannot become a recommendation", () => {
     const r = assessPregame(insight(4, 4, 0, 0), "A", "B");
-    expect(r.kind).toBe("preliminary");
-    expect(r.botViews[0]?.side).toBe("team1");
-    expect(r.evidenceGrade?.level).toBe(1);
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.evidenceGrade?.level).toBe(0);
   });
-  it("3+ series each still uses the exploratory form index", () => {
-    expect(assessPregame(insight(3, 3, 3, 0), "A", "B").kind).toBe("exploratory_form");
+  it("even 3+ series each remains research unless a model qualifies", () => {
+    const r = assessPregame(insight(3, 3, 3, 0), "A", "B");
+    expect(r.kind).toBe("exploratory_form");
+    expect(r.botViews[0]?.side).toBeNull();
   });
 });
