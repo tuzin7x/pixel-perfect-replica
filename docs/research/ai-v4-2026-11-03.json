@@ -1,6 +1,6 @@
 {
  "dataset": {
-  "input": "/tmp/v4/finished.json",
+  "input": "/tmp/v4/finished_cut.json",
   "rows": 2089,
   "included": 2086,
   "excluded": {
@@ -52,8 +52,19 @@
    "elo": 0.6741,
    "glicko": 0.7347,
    "ensemble": 0.69
+  },
+  "preSpecified": {
+   "model": "elo",
+   "params": "elo/map/k12/hl0/slot30/t1",
+   "chosenBy": "menor log loss na validação",
+   "testUsedForChoice": false
   }
  },
+ "testWindow": {
+  "status": "retrospectivo reutilizado",
+  "note": "Sobrepõe-se a holdouts dos estudos V2/V3; não é virgem nem lacrado intocado. Lido uma vez nesta etapa, depois da escolha na validação."
+ },
+ "metricsNote": "accuracy = escore descritivo (50% exato = meio acerto, todos os jogos). wilson95 só sobre decidedCorrect/decided (palpites binários efetivos, p≠50%); coinFlips = abstenções; coverage = decided/n. Brier/logLoss/ECE sobre todos os jogos.",
  "ablation": [
   {
    "name": "escolhido",
@@ -110,16 +121,29 @@
    "testLogLoss": 0.6685
   }
  ],
+ "variantsPostHoc": [
+  {
+   "name": "sem ordem de listagem",
+   "params": "elo/map/k12/hl0/slot0/t1",
+   "validationLogLoss": 0.6841,
+   "testLogLoss": 0.6663,
+   "status": "nova hipótese não validada — só avaliação prospectiva; sem alegação de superioridade"
+  }
+ ],
  "validation": {
   "baseline": {
    "ALL": {
     "n": 401,
     "correct": 215.5,
     "accuracy": 0.537406,
+    "decided": 394,
+    "decidedCorrect": 212,
+    "decidedAccuracy": 0.538071,
     "wilson95": {
-     "lower": 0.488481,
-     "upper": 0.585622
+     "lower": 0.488712,
+     "upper": 0.586695
     },
+    "coverage": 0.982544,
     "brier": 0.246652,
     "logLoss": 0.686371,
     "ece": 0.026181,
@@ -163,10 +187,14 @@
     "n": 58,
     "correct": 32,
     "accuracy": 0.551724,
+    "decided": 56,
+    "decidedCorrect": 31,
+    "decidedAccuracy": 0.553571,
     "wilson95": {
-     "lower": 0.424519,
-     "upper": 0.672503
+     "lower": 0.42413,
+     "upper": 0.676135
     },
+    "coverage": 0.965517,
     "brier": 0.249436,
     "logLoss": 0.691965,
     "ece": 0.066947,
@@ -204,10 +232,14 @@
     "n": 339,
     "correct": 180.5,
     "accuracy": 0.532448,
+    "decided": 334,
+    "decidedCorrect": 178,
+    "decidedAccuracy": 0.532934,
     "wilson95": {
-     "lower": 0.479268,
-     "upper": 0.584902
+     "lower": 0.479357,
+     "upper": 0.585763
     },
+    "coverage": 0.985251,
     "brier": 0.246169,
     "logLoss": 0.685397,
     "ece": 0.03661,
@@ -251,10 +283,14 @@
     "n": 4,
     "correct": 3,
     "accuracy": 0.75,
+    "decided": 4,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.75,
     "wilson95": {
      "lower": 0.300636,
      "upper": 0.954414
     },
+    "coverage": 1,
     "brier": 0.247207,
     "logLoss": 0.687879,
     "ece": 0.276819,
@@ -282,10 +318,14 @@
     "n": 401,
     "correct": 230,
     "accuracy": 0.573566,
+    "decided": 401,
+    "decidedCorrect": 230,
+    "decidedAccuracy": 0.573566,
     "wilson95": {
      "lower": 0.524687,
      "upper": 0.621049
     },
+    "coverage": 1,
     "brier": 0.24063,
     "logLoss": 0.674055,
     "ece": 0.025104,
@@ -335,10 +375,14 @@
     "n": 58,
     "correct": 30,
     "accuracy": 0.517241,
+    "decided": 58,
+    "decidedCorrect": 30,
+    "decidedAccuracy": 0.517241,
     "wilson95": {
      "lower": 0.39162,
      "upper": 0.64072
     },
+    "coverage": 1,
     "brier": 0.245896,
     "logLoss": 0.684657,
     "ece": 0.107063,
@@ -376,10 +420,14 @@
     "n": 339,
     "correct": 198,
     "accuracy": 0.584071,
+    "decided": 339,
+    "decidedCorrect": 198,
+    "decidedAccuracy": 0.584071,
     "wilson95": {
      "lower": 0.530947,
      "upper": 0.635311
     },
+    "coverage": 1,
     "brier": 0.239763,
     "logLoss": 0.672328,
     "ece": 0.026394,
@@ -429,10 +477,14 @@
     "n": 4,
     "correct": 2,
     "accuracy": 0.5,
+    "decided": 4,
+    "decidedCorrect": 2,
+    "decidedAccuracy": 0.5,
     "wilson95": {
      "lower": 0.150036,
      "upper": 0.849964
     },
+    "coverage": 1,
     "brier": 0.237743,
     "logLoss": 0.666656,
     "ece": 0.31402,
@@ -466,10 +518,14 @@
     "n": 401,
     "correct": 222,
     "accuracy": 0.553616,
+    "decided": 401,
+    "decidedCorrect": 222,
+    "decidedAccuracy": 0.553616,
     "wilson95": {
      "lower": 0.504679,
      "upper": 0.601535
     },
+    "coverage": 1,
     "brier": 0.264205,
     "logLoss": 0.734659,
     "ece": 0.124446,
@@ -519,10 +575,14 @@
     "n": 58,
     "correct": 29,
     "accuracy": 0.5,
+    "decided": 58,
+    "decidedCorrect": 29,
+    "decidedAccuracy": 0.5,
     "wilson95": {
      "lower": 0.375381,
      "upper": 0.624619
     },
+    "coverage": 1,
     "brier": 0.285824,
     "logLoss": 0.780718,
     "ece": 0.200872,
@@ -572,10 +632,14 @@
     "n": 339,
     "correct": 189,
     "accuracy": 0.557522,
+    "decided": 339,
+    "decidedCorrect": 189,
+    "decidedAccuracy": 0.557522,
     "wilson95": {
      "lower": 0.504298,
      "upper": 0.609457
     },
+    "coverage": 1,
     "brier": 0.261782,
     "logLoss": 0.729626,
     "ece": 0.119329,
@@ -625,10 +689,14 @@
     "n": 4,
     "correct": 4,
     "accuracy": 1,
+    "decided": 4,
+    "decidedCorrect": 4,
+    "decidedAccuracy": 1,
     "wilson95": {
      "lower": 0.5101,
      "upper": 1
     },
+    "coverage": 1,
     "brier": 0.156079,
     "logLoss": 0.493363,
     "ece": 0.380377,
@@ -662,10 +730,14 @@
     "n": 401,
     "correct": 217,
     "accuracy": 0.541147,
+    "decided": 401,
+    "decidedCorrect": 217,
+    "decidedAccuracy": 0.541147,
     "wilson95": {
      "lower": 0.492214,
      "upper": 0.589299
     },
+    "coverage": 1,
     "brier": 0.247806,
     "logLoss": 0.689959,
     "ece": 0.082741,
@@ -715,10 +787,14 @@
     "n": 58,
     "correct": 30,
     "accuracy": 0.517241,
+    "decided": 58,
+    "decidedCorrect": 30,
+    "decidedAccuracy": 0.517241,
     "wilson95": {
      "lower": 0.39162,
      "upper": 0.64072
     },
+    "coverage": 1,
     "brier": 0.260474,
     "logLoss": 0.714232,
     "ece": 0.135091,
@@ -768,10 +844,14 @@
     "n": 339,
     "correct": 185,
     "accuracy": 0.545723,
+    "decided": 339,
+    "decidedCorrect": 185,
+    "decidedAccuracy": 0.545723,
     "wilson95": {
      "lower": 0.492502,
      "upper": 0.597918
     },
+    "coverage": 1,
     "brier": 0.246262,
     "logLoss": 0.687164,
     "ece": 0.080772,
@@ -821,10 +901,14 @@
     "n": 4,
     "correct": 2,
     "accuracy": 0.5,
+    "decided": 4,
+    "decidedCorrect": 2,
+    "decidedAccuracy": 0.5,
     "wilson95": {
      "lower": 0.150036,
      "upper": 0.849964
     },
+    "coverage": 1,
     "brier": 0.194907,
     "logLoss": 0.574854,
     "ece": 0.423291,
@@ -866,10 +950,14 @@
     "n": 401,
     "correct": 233.5,
     "accuracy": 0.582294,
+    "decided": 398,
+    "decidedCorrect": 232,
+    "decidedAccuracy": 0.582915,
     "wilson95": {
-     "lower": 0.533465,
-     "upper": 0.629562
+     "lower": 0.533905,
+     "upper": 0.630339
     },
+    "coverage": 0.992519,
     "brier": 0.238311,
     "logLoss": 0.669436,
     "ece": 0.053698,
@@ -913,10 +1001,14 @@
     "n": 59,
     "correct": 34,
     "accuracy": 0.576271,
+    "decided": 59,
+    "decidedCorrect": 34,
+    "decidedAccuracy": 0.576271,
     "wilson95": {
      "lower": 0.449343,
      "upper": 0.693875
     },
+    "coverage": 1,
     "brier": 0.234659,
     "logLoss": 0.661976,
     "ece": 0.100796,
@@ -954,10 +1046,14 @@
     "n": 337,
     "correct": 196.5,
     "accuracy": 0.583086,
+    "decided": 334,
+    "decidedCorrect": 195,
+    "decidedAccuracy": 0.583832,
     "wilson95": {
-     "lower": 0.529797,
-     "upper": 0.634502
+     "lower": 0.530308,
+     "upper": 0.63545
     },
+    "coverage": 0.991098,
     "brier": 0.239058,
     "logLoss": 0.670968,
     "ece": 0.044734,
@@ -1001,10 +1097,14 @@
     "n": 5,
     "correct": 3,
     "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
     "wilson95": {
      "lower": 0.23072,
      "upper": 0.882382
     },
+    "coverage": 1,
     "brier": 0.231064,
     "logLoss": 0.654201,
     "ece": 0.470649,
@@ -1044,10 +1144,14 @@
     "n": 401,
     "correct": 241,
     "accuracy": 0.600998,
+    "decided": 401,
+    "decidedCorrect": 241,
+    "decidedAccuracy": 0.600998,
     "wilson95": {
      "lower": 0.552327,
      "upper": 0.647751
     },
+    "coverage": 1,
     "brier": 0.237775,
     "logLoss": 0.667749,
     "ece": 0.047552,
@@ -1097,10 +1201,14 @@
     "n": 59,
     "correct": 35,
     "accuracy": 0.59322,
+    "decided": 59,
+    "decidedCorrect": 35,
+    "decidedAccuracy": 0.59322,
     "wilson95": {
      "lower": 0.465932,
      "upper": 0.709112
     },
+    "coverage": 1,
     "brier": 0.244159,
     "logLoss": 0.68127,
     "ece": 0.08099,
@@ -1132,10 +1240,14 @@
     "n": 337,
     "correct": 204,
     "accuracy": 0.605341,
+    "decided": 337,
+    "decidedCorrect": 204,
+    "decidedAccuracy": 0.605341,
     "wilson95": {
      "lower": 0.55225,
      "upper": 0.656058
     },
+    "coverage": 1,
     "brier": 0.236459,
     "logLoss": 0.665103,
     "ece": 0.050359,
@@ -1185,10 +1297,14 @@
     "n": 5,
     "correct": 2,
     "accuracy": 0.4,
+    "decided": 5,
+    "decidedCorrect": 2,
+    "decidedAccuracy": 0.4,
     "wilson95": {
      "lower": 0.117618,
      "upper": 0.76928
     },
+    "coverage": 1,
     "brier": 0.251141,
     "logLoss": 0.686558,
     "ece": 0.467468,
@@ -1228,10 +1344,14 @@
     "n": 401,
     "correct": 233,
     "accuracy": 0.581047,
+    "decided": 401,
+    "decidedCorrect": 233,
+    "decidedAccuracy": 0.581047,
     "wilson95": {
      "lower": 0.53221,
      "upper": 0.628346
     },
+    "coverage": 1,
     "brier": 0.23931,
     "logLoss": 0.673893,
     "ece": 0.090073,
@@ -1281,10 +1401,14 @@
     "n": 59,
     "correct": 37,
     "accuracy": 0.627119,
+    "decided": 59,
+    "decidedCorrect": 37,
+    "decidedAccuracy": 0.627119,
     "wilson95": {
      "lower": 0.499534,
      "upper": 0.739162
     },
+    "coverage": 1,
     "brier": 0.22567,
     "logLoss": 0.640971,
     "ece": 0.124108,
@@ -1334,10 +1458,14 @@
     "n": 337,
     "correct": 193,
     "accuracy": 0.5727,
+    "decided": 337,
+    "decidedCorrect": 193,
+    "decidedAccuracy": 0.5727,
     "wilson95": {
      "lower": 0.519356,
      "upper": 0.624405
     },
+    "coverage": 1,
     "brier": 0.241833,
     "logLoss": 0.680142,
     "ece": 0.097363,
@@ -1387,10 +1515,14 @@
     "n": 5,
     "correct": 3,
     "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
     "wilson95": {
      "lower": 0.23072,
      "upper": 0.882382
     },
+    "coverage": 1,
     "brier": 0.230189,
     "logLoss": 0.641206,
     "ece": 0.168194,
@@ -1424,10 +1556,14 @@
     "n": 401,
     "correct": 234,
     "accuracy": 0.583541,
+    "decided": 401,
+    "decidedCorrect": 234,
+    "decidedAccuracy": 0.583541,
     "wilson95": {
      "lower": 0.53472,
      "upper": 0.630776
     },
+    "coverage": 1,
     "brier": 0.233467,
     "logLoss": 0.65874,
     "ece": 0.062661,
@@ -1477,10 +1613,14 @@
     "n": 59,
     "correct": 36,
     "accuracy": 0.610169,
+    "decided": 59,
+    "decidedCorrect": 36,
+    "decidedAccuracy": 0.610169,
     "wilson95": {
      "lower": 0.482661,
      "upper": 0.724208
     },
+    "coverage": 1,
     "brier": 0.226282,
     "logLoss": 0.643316,
     "ece": 0.097952,
@@ -1524,10 +1664,14 @@
     "n": 337,
     "correct": 195,
     "accuracy": 0.578635,
+    "decided": 337,
+    "decidedCorrect": 195,
+    "decidedAccuracy": 0.578635,
     "wilson95": {
      "lower": 0.52532,
      "upper": 0.630178
     },
+    "coverage": 1,
     "brier": 0.23464,
     "logLoss": 0.661417,
     "ece": 0.069954,
@@ -1577,10 +1721,14 @@
     "n": 5,
     "correct": 3,
     "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
     "wilson95": {
      "lower": 0.23072,
      "upper": 0.882382
     },
+    "coverage": 1,
     "brier": 0.239232,
     "logLoss": 0.660334,
     "ece": 0.447149,
@@ -1836,10 +1984,14 @@
      "n": 139,
      "correct": 87,
      "accuracy": 0.625899,
+     "decided": 139,
+     "decidedCorrect": 87,
+     "decidedAccuracy": 0.625899,
      "wilson95": {
       "lower": 0.543086,
       "upper": 0.701941
      },
+     "coverage": 1,
      "brier": 0.226448,
      "logLoss": 0.64346,
      "ece": 0.063439,
@@ -1881,10 +2033,14 @@
      "n": 4,
      "correct": 3,
      "accuracy": 0.75,
+     "decided": 4,
+     "decidedCorrect": 3,
+     "decidedAccuracy": 0.75,
      "wilson95": {
       "lower": 0.300636,
       "upper": 0.954414
      },
+     "coverage": 1,
      "brier": 0.197912,
      "logLoss": 0.586505,
      "ece": 0.127692,
@@ -1908,10 +2064,14 @@
      "n": 131,
      "correct": 82,
      "accuracy": 0.625954,
+     "decided": 131,
+     "decidedCorrect": 82,
+     "decidedAccuracy": 0.625954,
      "wilson95": {
       "lower": 0.540614,
       "upper": 0.704117
      },
+     "coverage": 1,
      "brier": 0.226951,
      "logLoss": 0.644725,
      "ece": 0.062161,
@@ -1953,10 +2113,14 @@
      "n": 4,
      "correct": 2,
      "accuracy": 0.5,
+     "decided": 4,
+     "decidedCorrect": 2,
+     "decidedAccuracy": 0.5,
      "wilson95": {
       "lower": 0.150036,
       "upper": 0.849964
      },
+     "coverage": 1,
      "brier": 0.238512,
      "logLoss": 0.658996,
      "ece": 0.447026,
@@ -2046,10 +2210,14 @@
    "n": 261,
    "correct": 156,
    "accuracy": 0.597701,
+   "decided": 261,
+   "decidedCorrect": 156,
+   "decidedAccuracy": 0.597701,
    "wilson95": {
     "lower": 0.537209,
     "upper": 0.655359
    },
+   "coverage": 1,
    "brier": 0.235459,
    "logLoss": 0.663562,
    "ece": 0.049522,
@@ -2093,10 +2261,14 @@
    "n": 32,
    "correct": 19,
    "accuracy": 0.59375,
+   "decided": 32,
+   "decidedCorrect": 19,
+   "decidedAccuracy": 0.59375,
    "wilson95": {
     "lower": 0.422597,
     "upper": 0.744806
    },
+   "coverage": 1,
    "brier": 0.23245,
    "logLoss": 0.657297,
    "ece": 0.079213,
@@ -2134,10 +2306,14 @@
    "n": 225,
    "correct": 135,
    "accuracy": 0.6,
+   "decided": 225,
+   "decidedCorrect": 135,
+   "decidedAccuracy": 0.6,
    "wilson95": {
     "lower": 0.534825,
     "upper": 0.661817
    },
+   "coverage": 1,
    "brier": 0.235827,
    "logLoss": 0.664348,
    "ece": 0.043255,
@@ -2181,10 +2357,14 @@
    "n": 4,
    "correct": 2,
    "accuracy": 0.5,
+   "decided": 4,
+   "decidedCorrect": 2,
+   "decidedAccuracy": 0.5,
    "wilson95": {
     "lower": 0.150036,
     "upper": 0.849964
    },
+   "coverage": 1,
    "brier": 0.238809,
    "logLoss": 0.669513,
    "ece": 0.476484,
