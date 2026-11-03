@@ -55,13 +55,19 @@ export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
     try {
       const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
       const result = await refreshPandascoreLiveMatches();
+      // Settle immediately when a final official result was just saved.
+      const { settleOfficialRecords } = await import("@/lib/settlement.server");
+      const settlement = await settleOfficialRecords(supabaseAdmin);
       await Promise.all([
         supabaseAdmin.from("data_sync_logs").update({
-          status: "success",
+          status: settlement.issues.length ? "partial" : "success",
           finished_at: new Date().toISOString(),
           items_fetched: result.checked,
           items_upserted: result.updated,
-          error_message: "Verificação de partidas em andamento e encerradas.",
+          error_message: settlement.issues.length
+            ? "Liquidação parcial: " + settlement.issues.join(" | ").slice(0, 250)
+            : "Verificação de partidas em andamento e encerradas.",
+          details: { settlement },
         }).eq("id", log.id),
         supabaseAdmin.from("data_sources").update({
           last_sync_at: new Date().toISOString(),

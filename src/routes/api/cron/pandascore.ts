@@ -113,6 +113,13 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 "Falha ao atualizar o histórico dos sinais dos bots.";
             }
           }
+          // Dedicated idempotent reconciler on EVERY mode: resolves forecasts and
+          // settles picks/signals as soon as a final official result is saved.
+          let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
+          try {
+            const { settleOfficialRecords } = await import("@/lib/settlement.server");
+            settlement = await settleOfficialRecords(supabaseAdmin);
+          } catch { settlement = null; }
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
@@ -167,6 +174,7 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 catalogSignalsAbstained:catalogSignals?.abstained??null,
                 catalogSignalsEligible:catalogSignals?.eligible??null,
                 catalogSignalsIssue:catalogIssue,
+                settlement,
                 modelIssue,
                 titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
               },
