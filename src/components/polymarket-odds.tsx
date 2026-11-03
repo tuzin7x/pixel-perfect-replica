@@ -1,5 +1,5 @@
 import {Activity,ChevronDown,Clock3,ExternalLink,Radio,ShieldAlert,WifiOff} from "lucide-react";
-import {useState} from "react";
+import {useState,type ReactNode} from "react";
 import {Badge} from "@/components/ui/badge";
 import {Card} from "@/components/ui/card";
 import {Collapsible,CollapsibleContent,CollapsibleTrigger} from "@/components/ui/collapsible";
@@ -36,7 +36,7 @@ function OddsSide({label,side,spread,state,picked}:{label:string;side:MarketSide
 /** An informational quote, not a trading button or a sportsbook price. */
 export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feedAt=null,pick,header,tz=DEFAULT_TZ}:{
   quote:QuoteResult;team1:string;team2:string;compact?:boolean;stream?:OddsStreamStatus;
-  feedAt?:number|null;pick?:OddsPickRef|null;header?:React.ReactNode;tz?:string;
+  feedAt?:number|null;pick?:OddsPickRef|null;header?:ReactNode;tz?:string;
 }){
   const time=(iso:string)=>formatDateTime(iso,tz);
   const now=useNow(5000);

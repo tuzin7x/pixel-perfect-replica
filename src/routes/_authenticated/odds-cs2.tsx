@@ -1,4 +1,4 @@
-import {useMemo,useState} from "react";
+import {useMemo,useState,type ReactNode} from "react";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -169,7 +169,7 @@ function OddsPage(){
 
     {d&&<Card className="mt-6 p-4 text-xs leading-5 text-muted-foreground">
       <p className="mb-1 font-semibold text-foreground">Diagnóstico desta consulta</p>
-      <p>Gamma: {d.gameEvents??d.gammaEvents} eventos CS2 abertos, {d.seriesMarketsInWindow} com jogo nas
+      <p>Gamma: {d.gammaEvents} eventos CS2 abertos, {d.seriesMarketsInWindow} com jogo nas
         próximas 96 h e {d.staleOpenEvents} antigos ainda marcados como abertos (ignorados).</p>
       <p>Mercados ignorados por não serem de vencedor da série: {d.ignoredMarketKinds.map} de mapa,
         {" "}{d.ignoredMarketKinds.total} de totais, {d.ignoredMarketKinds.handicap} de handicap,
@@ -189,7 +189,7 @@ function OddsPage(){
   </AppShell>;
 }
 
-function Stat({icon,value,label}:{icon:React.ReactNode;value:number|undefined;label:string}){
+function Stat({icon,value,label}:{icon:ReactNode;value:number|undefined;label:string}){
   return <Card className="p-4">
     <div className="mb-2">{icon}</div>
     <p className="font-mono text-2xl font-bold tabular-nums">{value??"—"}</p>
