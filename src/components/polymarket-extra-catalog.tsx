@@ -9,8 +9,9 @@ import type {CatalogGameAnalysis} from "@/lib/polymarket-catalog-analyses.functi
 import type {QuoteResult} from "@/lib/polymarket/market-data";
 import {getCatalogPrimaryPick} from "@/lib/polymarket/catalog-primary-pick";
 import {dayKey,formatDateTime} from "@/lib/format";
+import {KickoffCountdown} from "@/components/kickoff-countdown";
 
-function CatalogMatchCard({game,report,loading,researchError,tz}:{
+export function CatalogMatchCard({game,report,loading,researchError,tz}:{
   game:PolymarketCatalogGame;
   report:CatalogGameAnalysis|undefined;
   loading:boolean;researchError:boolean;tz:string;
@@ -26,7 +27,10 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
         <span className="truncate text-[10px] text-muted-foreground" title={game.tournament}>
           {game.tournament}
         </span>
-        <Badge variant="muted">{game.format}</Badge>
+        <div className="flex shrink-0 items-center gap-1">
+          <Badge variant="warning" title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial">SÓ POLYMARKET</Badge>
+          <Badge variant="muted">{game.format}</Badge>
+        </div>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-xs font-bold">
         <span className="min-w-0 truncate text-team-a" title={game.team1}>{game.team1}</span>
@@ -57,6 +61,7 @@ function CatalogMatchCard({game,report,loading,researchError,tz}:{
       <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
         <span className="inline-flex min-w-0 items-center gap-1 truncate text-[10px] text-muted-foreground"
           title={date}><CalendarDays className="size-3 shrink-0"/>{date}</span>
+        <KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource/>
         <DialogTrigger asChild>
           <button type="button" className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary hover:underline focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             aria-label={"Ver jogo e análise de "+game.team1+" contra "+game.team2}>

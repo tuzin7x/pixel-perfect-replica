@@ -1,7 +1,8 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
-import {teamIdChunks,verifiedPregameResults,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
+import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
+import {effectiveFixtureStatus} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
@@ -28,12 +29,17 @@ export const getPregameInsights=createServerFn({method:"POST"})
       updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
     if(!data.matchIds.length)return empty;
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
-      .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
       .in("id",data.matchIds)
-      .in("status",["upcoming","live"])
+      .in("status",["upcoming","live","postponed"])
       .gte("scheduled_at",new Date(now-8*3600_000).toISOString());
     if(matchError)throw new Error("Falha ao identificar os próximos confrontos.");
-    const fixtures=(upcoming??[]).filter(m=>m.team1_id&&m.team2_id);
+    // A postponed row counts only as a PandaScore-confirmed reschedule with a
+    // fresh ID check; its status is then treated as upcoming for analysis.
+    const fixtures=(upcoming??[]).flatMap(m=>{
+      const status=effectiveFixtureStatus(m,now);
+      return status&&m.team1_id&&m.team2_id?[{...m,status}]:[];
+    });
     if(!fixtures.length)return empty;
     const teamIds=[...new Set(fixtures.flatMap(m=>
       [m.team1_id,m.team2_id].filter((id):id is string=>!!id)))];
@@ -101,10 +107,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
       // results within 24 hours of the fixture to prevent result leakage.
       // A market quote may update in-play, but this baseline never does.
       const baselineAt=match.status==="live"?Math.min(now,kickoff-1):now;
-      const historyAsOf=history.filter(h=>{
-        const when=h.scheduledAt?Date.parse(h.scheduledAt):NaN;
-        return Number.isFinite(when)&&when<Math.min(now,kickoff-24*3600_000);
-      });
+      const historyAsOf=historyBeforeKickoff(history,kickoff,now);
       const recorded=byMatch.get(match.id);
       const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
         Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&

@@ -1,8 +1,11 @@
 name: CS2 Intelligence release notes
 
+# Runs on a schedule instead of on every push: an automatic commit right
+# after each Lovable sync raced the editor and caused sync conflicts.
+# It also skips while main is being actively edited (recent commit).
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 # Automatic notes are generated only from changes already integrated on main.
@@ -39,6 +42,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Rebuild from the newest main on each retry, never force push.
           # A fast-moving branch previously caused non-fast-forward failures.
+          git fetch origin main
+          last=$(git log -1 --format=%ct origin/main)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( $(date +%s) - last )) -lt 1800 ]; then
+            echo "Main changed in the last 30 minutes; skipping to avoid editor sync conflicts."
+            exit 0
+          fi
           for attempt in 1 2 3 4 5 6; do
             git fetch origin main
             git reset --hard origin/main

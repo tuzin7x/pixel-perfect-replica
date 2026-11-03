@@ -2,6 +2,7 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {getPolymarketQuotesForFixtures,getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import type {LocalFixture} from "./polymarket/market-data";
+import {effectiveFixtureStatus} from "./schedule-board";
 
 /**
  * Authenticated read-only market data. Browser never contacts a paid API,
@@ -21,8 +22,9 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
   .handler(async({context,data})=>{
     const now=Date.now();
     let query=context.supabase.from("matches")
-      .select("id,status,scheduled_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-      .in("status",["upcoming","live"])
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      // Postponed rows qualify only as a fresh, PandaScore-confirmed reschedule.
+      .in("status",["upcoming","live","postponed"])
       .gte("scheduled_at",new Date(now-8*3600_000).toISOString())
       .lte("scheduled_at",new Date(now+4*86400_000).toISOString())
       .order("scheduled_at",{ascending:true})
@@ -30,10 +32,13 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
     if(data.matchIds.length)query=query.in("id",data.matchIds);
     const {data:matches,error}=await query;
     if(error)throw new Error("Não foi possível carregar os confrontos de CS2.");
-    const fixtures:LocalFixture[]=(matches??[]).map(m=>({
-      id:m.id,status:m.status,scheduledAt:m.scheduled_at,format:m.format,
-      team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
-    }));
+    const fixtures:LocalFixture[]=(matches??[]).flatMap(m=>{
+      const status=effectiveFixtureStatus(m,now);
+      return status?[{
+        id:m.id,status,scheduledAt:m.scheduled_at,format:m.format,
+        team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
+      }]:[];
+    });
     return getPolymarketQuotesForFixtures(fixtures);
   });
 

@@ -6,7 +6,10 @@ import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
-import {marketOpinion} from "@/lib/engine/market-opinion";
+import { marketOpinion } from "@/lib/engine/market-opinion";
+import { effectiveFixtureStatus, scheduleState } from "@/lib/schedule-board";
+import { quoteFlags } from "@/lib/polymarket/quote-flags";
+import { KickoffCountdown } from "@/components/kickoff-countdown";
 
 function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -16,39 +19,63 @@ function Logo({ url, name }: { url: string | null | undefined; name: string }) {
   </span>;
 }
 
+/**
+ * Order on the card is deliberate: (1) independent CS2 Intelligence pick,
+ * computed without odds; (2) only then the Polymarket price as a comparison.
+ */
 export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: string; insight?: PregameInsight | undefined; quote?: QuoteResult | undefined }) {
+  const now = Date.now();
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
-  const effectiveStatus = displayMatchStatus(match);
-  const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
-  const score = matchSeriesScore(match);
-  const liveOrUpcoming=match.status==="live"?"live":"upcoming";
-  const market=marketOpinion(quote,match.id,liveOrUpcoming,insight?.assessment,Date.now());
-  const marketFavorite=market?.marketFavorite==="team1"?t1:
-    market?.marketFavorite==="team2"?t2:null;
-  const postponed = effectiveStatus === "postponed";
-  const newSchedule = postponed && match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
+  const effectiveStatus = displayMatchStatus(match, now);
+  const schedule = scheduleState(match, now);
+  const fixtureStatus = effectiveFixtureStatus(match, now);
+  const score = matchSeriesScore(match, now);
+  const isLive = effectiveStatus === "live";
+  const phase = isLive ? "live" : "upcoming";
+  const market = fixtureStatus ? marketOpinion(quote, match.id, phase, insight?.assessment, now) : null;
+  const flags = quoteFlags(quote, match.id, phase, now);
+  const when = match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
+
+  const assessment = insight?.assessment;
+  const ai = assessment?.botViews.find((b) => b.mode === "ai");
+  const pickSide = ai && ai.basis !== "hypothesis" ? ai.side : null;
+  const pickName = pickSide === "team1" ? t1 : pickSide === "team2" ? t2 : null;
+  const calibrated = assessment?.kind === "recorded_model" && pickSide
+    ? 100 * (pickSide === "team1" ? assessment.probability1 : assessment.probability2) : null;
+  const showAnalysis = fixtureStatus !== null;
+
   return (
     <Link
       to="/partidas/$matchId"
       params={{ matchId: match.id }}
-      className="group block rounded-lg border bg-surface p-4 transition-all hover:border-primary/50 hover:bg-surface-raised"
+      className="group block rounded-lg border bg-surface p-3 transition-all hover:border-primary/50 hover:bg-surface-raised sm:p-4"
     >
-      <div className="mb-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="truncate">{match.tournament?.name ?? "Torneio não informado"}</span>
         <div className="flex shrink-0 items-center gap-1.5">
-          {effectiveStatus === "live" && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
+          {isLive && <Badge variant="danger"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
           {effectiveStatus === "unconfirmed" && <Badge variant="warning">STATUS A CONFIRMAR</Badge>}
-          {postponed && <Badge variant="warning">ADIADA</Badge>}
-          {awaitingLive && <Badge variant="warning">INÍCIO A CONFIRMAR</Badge>}
+          {schedule === "rescheduled" && <Badge variant="info">REAGENDADA</Badge>}
+          {schedule === "verifying" && <Badge variant="warning">STATUS EM VERIFICAÇÃO</Badge>}
+          {schedule === "tbd" && <Badge variant="warning">HORÁRIO A CONFIRMAR</Badge>}
           {match.format && <Badge variant="muted">{match.format}</Badge>}
         </div>
       </div>
-      {postponed && (
-        <div role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-2 text-[11px] font-medium text-warning">
-          {newSchedule ? "ADIADA · Novo horário: " + newSchedule
-            : "ADIADA · Horário ainda não disponível"}
-        </div>
+      {schedule === "rescheduled" && (
+        <p role="status" className="mb-3 rounded-md border border-info/30 bg-info/5 px-2.5 py-1.5 text-[11px] text-info">
+          Novo horário confirmado pela PandaScore: {when}
+        </p>
+      )}
+      {schedule === "verifying" && (
+        <p role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-1.5 text-[11px] text-warning">
+          Adiamento informado pela fonte. Último horário conhecido ({when}) aguarda nova confirmação; início não confirmado.
+        </p>
+      )}
+      {schedule === "tbd" && (
+        <p role="status" className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-2.5 py-1.5 text-[11px] text-warning">
+          Partida adiada · novo horário ainda não publicado pela fonte.
+        </p>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -61,74 +88,64 @@ export function MatchCard({ match, tz, insight, quote }: { match: MatchRow; tz: 
           <span className="min-w-0 truncate text-right text-sm font-semibold text-team-b">{t2}</span>
         </div>
       </div>
-      {(effectiveStatus==="upcoming"||effectiveStatus==="live")&&
-        (insight?.assessment||market)&&
-        <div className="mt-3 space-y-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2">
-          {market?<div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] font-semibold">
-              {market.marketFavorite?"Mercado favorece "+marketFavorite:"Mercado sem favorito claro"}
-            </span>
-            <span className="font-mono text-[11px] font-bold tabular-nums text-primary">
-              {(100*market.implied1).toFixed(0)}% / {(100*market.implied2).toFixed(0)}%
-            </span>
-          </div>:<div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] font-semibold">{insight?.title}</span>
-            <span className="font-mono text-[11px] font-bold tabular-nums">
-              {insight?.assessment?.kind==="neutral"?"Sem percentual confiável":
-                (100*(insight?.assessment?.probability1??.5)).toFixed(0)+"% / "+
-                (100*(insight?.assessment?.probability2??.5)).toFixed(0)+"%"}
-            </span>
-          </div>}
-          {insight?.assessment&&insight.assessment.kind!=="neutral"&&
-            <p className="text-[10px] text-muted-foreground">
-            Modelo/forma histórica: {(insight.assessment.probability1*100).toFixed(0)}% /
-            {" "}{(insight.assessment.probability2*100).toFixed(0)}%
-            {market?.gapPercentagePoints!==null&&market?.gapPercentagePoints!==undefined&&
-              market.gapPercentagePoints>=15?
-              " · Divergência de "+market.gapPercentagePoints.toFixed(1)+" p.p.":""}
-          </p>}
-          {insight?.assessment?.kind==="neutral"&&
-            <p className="text-[10px] text-muted-foreground">
-              Sem dados históricos suficientes, não é uma estimativa de 50/50.
-              {market?" Os percentuais acima representam somente o mercado.":""}
-            </p>}
-          {match.status==="live"&&<p className="text-[10px] font-semibold text-primary">
-            LEITURA AO VIVO · mercado em tempo real, histórico pré-jogo congelado
-          </p>}
-          <div className="border-t border-primary/10 pt-2">
-            {(insight?.assessment?.botViews??market?.bots??[])
-              .filter(bot=>bot.mode==="ai").map(bot=>
-              <p key={bot.mode} className="truncate text-[11px] font-semibold"
-                title={"reason" in bot?bot.reason:bot.evidence.join(" ")}>
-                <span className="text-primary">CS2 Intelligence AI:</span>
-                {" "}{("side" in bot?bot.side:bot.pick)==="team1"?t1:
-                  ("side" in bot?bot.side:bot.pick)==="team2"?t2:"Sem vantagem validada"}
-              </p>)}
+
+      {showAnalysis && (
+        <div className="mt-3 space-y-1.5 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase tracking-wider text-primary">
+                Palpite CS2 Intelligence{isLive ? " · pré-jogo congelado" : ""}
+              </p>
+              <p className="truncate text-sm font-bold">
+                {!insight ? "Análise indisponível" : pickName ?? "Sem vantagem validada"}
+              </p>
+              <p className="truncate text-[9px] text-muted-foreground">
+                {!assessment ? "Sem dados suficientes" :
+                  assessment.kind === "recorded_model" ? "Modelo registrado" :
+                  assessment.kind === "exploratory_form" ? "Exploratório · baixa confiança" : "Sem estimativa confiável"}
+                {assessment ? " · " + assessment.evidenceCount + " evidências" : ""}
+              </p>
+            </div>
+            {calibrated !== null && Number.isFinite(calibrated) && (
+              <p className="shrink-0 font-mono text-sm font-bold tabular-nums text-primary">{calibrated.toFixed(0)}%</p>
+            )}
           </div>
-          {insight?.assessment?.kind==="neutral"&&
-            <p className="text-[10px] text-muted-foreground">
-              Nenhum palpite forçado sem evidência; dados e odds não garantem vitória.
-            </p>}
-        </div>}
-      {quote?.tradeable&&Date.now()-Date.parse(quote.capturedAt)<120_000&&
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
-          <span className="min-w-0 text-[10px] font-semibold text-muted-foreground">
-            Polymarket · Vencedor da série
+          {flags.state !== "missing" && !flags.scopeMismatch && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-primary/10 pt-1.5 text-[10px]">
+              <span className="text-muted-foreground">Polymarket · vencedor da série (comparação)</span>
+              {market && flags.state === "fresh" ? (
+                <span className="font-mono font-bold tabular-nums text-primary">
+                  {quote?.team1?.decimalOdds.toFixed(2) ?? "—"} / {quote?.team2?.decimalOdds.toFixed(2) ?? "—"}
+                  <span className="ml-1 font-normal text-muted-foreground">
+                    ({(100 * market.implied1).toFixed(0)}% / {(100 * market.implied2).toFixed(0)}%)
+                  </span>
+                </span>
+              ) : (
+                <span className="font-semibold text-warning">
+                  {flags.state === "stale" ? "Preço desatualizado" : "Mercado suspenso / sem liquidez"}
+                </span>
+              )}
+              {flags.wideSpread && <span className="w-full text-warning">Spread largo: preço pouco confiável.</span>}
+              {market?.gapPercentagePoints != null && market.gapPercentagePoints >= 15 && (
+                <span className="w-full text-warning">Divergência modelo × mercado de {market.gapPercentagePoints.toFixed(1)} p.p.</span>
+              )}
+            </div>
+          )}
+          {assessment?.kind === "exploratory_form" && pickName && (
+            <p className="text-[10px] text-muted-foreground">Leitura de forma recente, não probabilidade calibrada nem aposta validada.</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5 text-xs text-muted-foreground">
+        <span className="tabular">{schedule === "tbd" ? "Horário a confirmar" : formatDateTime(match.scheduled_at, tz)}</span>
+        {fixtureStatus === "upcoming" ? (
+          <KickoffCountdown kickoff={match.scheduled_at} />
+        ) : (
+          <span className="flex items-center gap-1 text-primary">
+            <CirclePlay className="size-3.5" /> Ver partida
           </span>
-          <div className="flex shrink-0 gap-3 font-mono text-xs font-bold tabular-nums text-primary">
-            <span>{quote.team1?.decimalOdds.toFixed(2)??"—"}</span>
-            <span className="text-muted-foreground">/</span>
-            <span>{quote.team2?.decimalOdds.toFixed(2)??"—"}</span>
-          </div>
-        </div>}
-      <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-        <span className="tabular">
-          {postponed ? (newSchedule ? "Novo horário: " + newSchedule : "Horário ainda não disponível")
-            : formatDateTime(match.scheduled_at, tz)}
-        </span>
-        <span className="flex items-center gap-1 text-primary">
-          <CirclePlay className="size-3.5" /> Ver partida
-        </span>
+        )}
       </div>
     </Link>
   );
