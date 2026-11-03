@@ -30,7 +30,9 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
 import { useServerFn } from "@tanstack/react-start";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
+import { TeamLogo } from "@/components/pick-card";
+import { ArenaRail, BotPerformanceRail, RewardsRail } from "@/components/painel-rail";
 import { matchesBoardSearch, sectionShown, STATUS_FILTER_LABEL, type BoardStatusFilter } from "@/lib/board-view";
 import heroOperator from "@/assets/hero-operator.jpg";
 
@@ -93,6 +95,7 @@ function Dashboard() {
   const [date, setDate] = useState("");
   const [marketOnly, setMarketOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
+  const [closedView, setClosedView] = useState(false);
   // Board classification re-evaluates every 15 s on the client only; the
   // per-second countdown lives inside each card. No extra network requests.
   const tick = useNow(15_000);
@@ -243,223 +246,177 @@ function Dashboard() {
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
 
+  const closedRows = (recentlyClosed ?? []).filter((m: any) => {
+    if (format !== "all" && m.format !== format) return false;
+    if (team && !matchesBoardSearch([m.team1?.name, m.team2?.name, m.tournament?.name], team)) return false;
+    if (tournament !== "all" && (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
+    if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
+    return true;
+  });
+  const sectionProps = { tz, insights: insightByMatchId, odds: oddsByMatch, insightLoading: dossierQuery.isPending };
+  const boardProps = { ...sectionProps, analyses: catalogAnalyses, researchLoading: extraResearchQuery.isPending, researchError: extraResearchQuery.isError };
+  const TABS: { id: BoardStatusFilter | "closed"; label: string; count?: number }[] = [
+    { id: "all", label: "Todos" },
+    { id: "live", label: "Ao vivo", count: live.length },
+    { id: "soon", label: "Em breve", count: soon.length },
+    { id: "upcoming", label: "Próximas", count: upcoming.length },
+    { id: "verifying", label: "Em verificação", count: verifying.length },
+    { id: "closed", label: "Encerradas", count: recentlyClosed?.length },
+  ];
+  const activeTab = closedView ? "closed" : statusFilter;
+
   return (
-    <AppShell>
-      <section aria-labelledby="painel-hero-title" className="relative mb-5 overflow-hidden rounded-xl border hud-edge bg-card">
+    <AppShell wide>
+      <section aria-labelledby="painel-hero-title" className="relative mb-4 overflow-hidden rounded-lg border border-border/70 bg-card">
         <img src={heroOperator} alt="" width={1600} height={640}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-70" />
-        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/85 to-background/10" aria-hidden="true" />
-        <div className="relative px-5 pb-5 pt-6 md:px-7 md:pt-8">
-          <p className="label-caps flex items-center gap-2 text-primary"><span className="h-px w-5 bg-primary" aria-hidden="true" />Central de partidas · CS2</p>
-          <h1 id="painel-hero-title" className="mt-2 max-w-xl text-2xl font-bold uppercase leading-tight tracking-wide md:text-4xl">
-            Painel <span className="text-signal">7x</span>
-          </h1>
-          <p className="mt-2 max-w-lg text-sm text-muted-foreground">
-            Agenda oficial, palpite pré-jogo do bot e mercado lado a lado. Só dados de fontes conectadas; horários no seu fuso.
-          </p>
-          <div className="mt-5 grid grid-cols-2 gap-2 lg:max-w-3xl lg:grid-cols-4">
-            <Stat icon={<CalendarClock />} label="Partidas oficiais" value={filtered.length} />
-            <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} live={live.length > 0} />
-            <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
-            <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
+          className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[58%] object-cover object-[70%_30%] opacity-45 sm:block" />
+        <div className="absolute inset-0 bg-gradient-to-r from-card via-card/95 to-card/30" aria-hidden="true" />
+        <div className="relative flex flex-col gap-3 px-4 py-3.5 md:flex-row md:items-center md:justify-between md:px-5">
+          <div className="min-w-0">
+            <p className="label-caps text-[10px] text-primary">Central de partidas · CS2</p>
+            <h1 id="painel-hero-title" className="mt-0.5 text-xl font-bold leading-tight md:text-2xl">Painel</h1>
+            <p className="mt-0.5 max-w-md text-xs text-muted-foreground">Agenda oficial, palpite pré-jogo do 7x Bot e mercado lado a lado. Horários no seu fuso.</p>
           </div>
+          <dl className="grid shrink-0 grid-cols-4 divide-x divide-border/60 rounded-md border border-border/60 bg-background/60 backdrop-blur">
+            {([["Oficiais", filtered.length], ["Ao vivo", live.length],
+              ["Análises", dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"],
+              ["Mercados", catalogQuery.data?.total ?? (catalogQuery.isPending ? "…" : "—")]] as const).map(([k, v]) => (
+              <div key={k} className="px-3 py-1.5 text-center md:px-4">
+                <dt className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{k}</dt>
+                <dd className={"font-mono text-base font-semibold tabular-nums " + (k === "Ao vivo" && live.length ? "text-destructive" : "")}>{v}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
+
       {me?.isAdmin && (
-        <p className="mb-3 text-xs text-muted-foreground">
+        <p className="mb-2 text-[11px] text-muted-foreground">
           {liveStatus.isFetching ? "Consultando jogos ao vivo na PandaScore…" : liveStatus.isError
             ? "Não foi possível atualizar o status ao vivo: " + (liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração")
-            : "Status de partidas em andamento verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
+            : "Status ao vivo verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
         </p>
       )}
-      {dossierQuery.isError&&<p className="mb-3 text-xs text-warning">
-        Não foi possível atualizar os palpites históricos nesta consulta.
-        O placar e a agenda continuam disponíveis.
+      {dossierQuery.isError&&<p className="mb-2 text-xs text-warning">
+        Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam disponíveis.
       </p>}
-      <details className="mb-5 text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none font-medium text-foreground/80">
-          Como o painel funciona
-        </summary>
-        <p className="mt-2">
-          Modelos de resultados e preços Polymarket são mostrados lado a lado, incluindo jogos ao vivo.
-          Quando eles divergem, o alerta aparece em vez de declarar 50/50 como consenso.
-          Palpites in-play não são registrados retroativamente como pré-jogo.
-        </p>
-        <p className="mt-2">
-          O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta.
-          Dados de partidas ao vivo são publicados pela fonte e podem chegar com atraso.
-        </p>
-      </details>
-
       {noSource && (
-        <div className="mb-6">
+        <div className="mb-4">
           <NoticeBar tone="warning">
             Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui assim que uma fonte autorizada for configurada.{" "}
-            {me?.isAdmin && (
-              <Link to="/admin" className="font-medium text-primary underline-offset-4 hover:underline">
-                Ver integrações
-              </Link>
-            )}
+            {me?.isAdmin && <Link to="/admin" className="font-medium text-primary underline-offset-4 hover:underline">Ver integrações</Link>}
           </NoticeBar>
         </div>
       )}
 
-      <div role="group" aria-label="Status das partidas" className="mb-3 flex gap-1 overflow-x-auto rounded-lg border bg-surface p-1">
-        {(Object.keys(STATUS_FILTER_LABEL) as BoardStatusFilter[]).map((k) => (
-          <button key={k} type="button" aria-pressed={statusFilter === k} onClick={() => setStatusFilter(k)}
-            className={"min-h-9 whitespace-nowrap rounded-md px-3.5 font-display text-xs font-semibold uppercase tracking-wider transition-colors " + (statusFilter === k
-              ? "bg-primary text-primary-foreground shadow-glow" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
-            {k === "live" && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle" aria-hidden="true" />}
-            {STATUS_FILTER_LABEL[k]}
-          </button>
-        ))}
-        <Link to="/partidas-anteriores" className="min-h-9 whitespace-nowrap rounded-md px-3.5 py-2.5 font-display text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground">
-          Encerradas →
-        </Link>
-      </div>
-
-      <Card role="search" aria-label="Filtrar partidas" className="z-20 mb-6 md:sticky md:top-2 space-y-3 border-border/70 bg-surface/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
-        <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,10rem)]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input placeholder="Buscar equipe ou torneio" value={team} onChange={(e) => setTeam(e.target.value)}
-              aria-label="Buscar equipe ou torneio" className="pl-8" />
-          </div>
-          <Select value={tournament} onValueChange={setTournament}>
-            <SelectTrigger aria-label="Torneio"><SelectValue placeholder="Torneio" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os torneios</SelectItem>
-              {tournaments.map(([key, name]) => (
-                <SelectItem key={key} value={key}>{name}</SelectItem>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-4">
+          <Card role="search" aria-label="Filtrar partidas" className="z-20 overflow-hidden border-border/70 bg-card/95 p-0 backdrop-blur md:sticky md:top-16">
+            <div role="tablist" aria-label="Status das partidas" className="flex gap-0.5 overflow-x-auto border-b border-border/60 px-2">
+              {TABS.map((t) => (
+                <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id}
+                  onClick={() => { if (t.id === "closed") setClosedView(true); else { setClosedView(false); setStatusFilter(t.id); } }}
+                  className={"relative min-h-11 whitespace-nowrap px-3 text-xs font-semibold transition-colors " + (activeTab === t.id
+                    ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+                    : "text-muted-foreground hover:text-foreground")}>
+                  {t.id === "live" && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle" aria-hidden="true" />}
+                  {t.label}
+                  {t.count !== undefined && <span className="ml-1.5 rounded bg-muted px-1 font-mono text-[10px] tabular-nums text-muted-foreground">{t.count}</span>}
+                </button>
               ))}
-            </SelectContent>
-          </Select>
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <ChipGroup label="Formato" value={format} onChange={setFormat}
-            options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
-          <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
-            className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (marketOnly
-              ? "border-primary bg-primary text-primary-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
-            Só com mercado verificado
-          </button>
-          {filtersActive && <button type="button" onClick={clearFilters}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-            <X className="size-3" aria-hidden="true" />Limpar filtros
-          </button>}
-        </div>
-        <p className="text-[11px] text-muted-foreground" aria-live="polite">
-          <span className="font-semibold text-foreground">{shownCount}</span> {shownCount === 1 ? "jogo exibido" : "jogos exibidos"}
-          {" · "}
-          {marketQuery.isPending?"verificando mercados…":
-            marketQuery.isError?"falha ao consultar a Polymarket; nenhum mercado é presumido ativo":
-            Object.keys(oddsByMatch).length+" com preço CLOB verificado"+(
-              catalogQuery.data?" · "+catalogQuery.data.total+" eventos no catálogo CS2":"")}
-        </p>
-      </Card>
+            </div>
+            <div className="space-y-2 p-2.5">
+              <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,10rem)]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input placeholder="Buscar equipe ou torneio" value={team} onChange={(e) => setTeam(e.target.value)}
+                    aria-label="Buscar equipe ou torneio" className="h-9 pl-8" />
+                </div>
+                <Select value={tournament} onValueChange={setTournament}>
+                  <SelectTrigger aria-label="Torneio" className="h-9"><SelectValue placeholder="Torneio" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os torneios</SelectItem>
+                    {tournaments.map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" className="h-9" />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <ChipGroup label="Formato" value={format} onChange={setFormat}
+                  options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
+                {!closedView && <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
+                  className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (marketOnly
+                    ? "border-primary bg-primary text-primary-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
+                  Só com mercado verificado
+                </button>}
+                {(filtersActive || closedView) && <button type="button" onClick={() => { clearFilters(); setClosedView(false); }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  <X className="size-3" aria-hidden="true" />Limpar filtros
+                </button>}
+                <p className="ml-auto text-[11px] text-muted-foreground" aria-live="polite">
+                  <span className="font-semibold text-foreground">{closedView ? closedRows.length : shownCount}</span> {(closedView ? closedRows.length : shownCount) === 1 ? "jogo" : "jogos"}
+                  {!closedView && <>{" · "}{marketQuery.isPending ? "verificando mercados…" : marketQuery.isError ? "Polymarket indisponível; nenhum mercado presumido" : Object.keys(oddsByMatch).length + " com preço CLOB verificado"}</>}
+                </p>
+              </div>
+            </div>
+          </Card>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-        <div className="min-w-0 space-y-8 lg:col-span-2">
-          {filtersActive && shownCount === 0 && (
-            <EmptyState title="Nenhum jogo corresponde aos filtros"
-              description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
-              action={<button type="button" onClick={clearFilters} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button>} />
-          )}
-          {show("soon") && <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
-            items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending}
-            analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
-            researchError={extraResearchQuery.isError}
-            empty="Nenhum confronto começa nos próximos 20 minutos." />}
-          {show("live") && <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} tz={tz} empty="Nenhuma partida ao vivo confirmada pela fonte." />}
-          {show("favorites") && favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
-            tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} empty="Nenhuma partida favorita." />}
-          {show("verifying") && (verifying.length>0 || statusFilter === "verifying") && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
-            items={verifying} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} tz={tz} empty="Nenhuma partida em verificação." />}
-          {catalogQuery.isError&&
-            <Card className="p-3 text-xs text-warning">
-              Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam acessíveis.
-            </Card>}
-          {show("upcoming") && <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
-            items={visibleUpcoming} total={upcoming.length} tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending}
-            analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
-            researchError={extraResearchQuery.isError}
-            empty="Nenhuma partida futura registrada." />}
-          {show("upcoming") && upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
-            className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
-            {showAllUpcoming?"Mostrar menos":"Mostrar todas as "+upcoming.length+" partidas"}
-          </button>}
+          {closedView ? (
+            <ClosedList rows={closedRows} tz={tz} />
+          ) : (<>
+            {filtersActive && shownCount === 0 && (
+              <EmptyState title="Nenhum jogo corresponde aos filtros"
+                description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
+                action={<button type="button" onClick={clearFilters} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button>} />
+            )}
+            {show("live") && <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} live {...sectionProps} empty="Nenhuma partida ao vivo confirmada pela fonte." />}
+            {show("soon") && <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
+              items={soon} highlight {...boardProps} empty="Nenhum confronto começa nos próximos 20 minutos." />}
+            {show("favorites") && favorites.length > 0 && <MatchSection title="Favoritos e equipes seguidas" eyebrow="Acompanhando" items={favorites} {...sectionProps} empty="Nenhuma partida favorita." />}
+            {show("verifying") && (verifying.length>0 || statusFilter === "verifying") && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
+              items={verifying} {...sectionProps} empty="Nenhuma partida em verificação." />}
+            {catalogQuery.isError && <Card className="p-3 text-xs text-warning">Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam acessíveis.</Card>}
+            {show("upcoming") && <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
+              items={visibleUpcoming} total={upcoming.length} {...boardProps} empty="Nenhuma partida futura registrada." />}
+            {show("upcoming") && upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
+              className="w-full rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
+              {showAllUpcoming?"Mostrar menos":"Mostrar todas as "+upcoming.length+" partidas"}
+            </button>}
+          </>)}
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer select-none font-medium text-foreground/80">Como o painel funciona</summary>
+            <p className="mt-2">Probabilidade do modelo e preço Polymarket aparecem em colunas separadas; odds nunca entram no modelo. O palpite do 7x Bot é pré-jogo e fica congelado no início; nada é registrado retroativamente.</p>
+            <p className="mt-2">O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta. Dados ao vivo dependem da fonte e podem atrasar.</p>
+          </details>
         </div>
 
-        <div className="min-w-0 space-y-8">
-          <section>
-            <details className="group">
-            <summary className="cursor-pointer list-none">
-              <SectionTitle eyebrow="Fontes · toque para abrir" title="Qualidade e disponibilidade dos dados" />
-            </summary>
-            <Card className="divide-y">
+        <aside aria-label="Resumo lateral" className="min-w-0 space-y-4 xl:sticky xl:top-16 xl:self-start">
+          <BotPerformanceRail />
+          <ArenaRail />
+          <RewardsRail />
+          <details className="group rounded-lg border border-border/70 bg-card">
+            <summary className="cursor-pointer list-none px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider">Fontes de dados · {connected.length}/{sources.length} conectadas</summary>
+            <div className="divide-y border-t border-border/60">
               {sources.map((s) => (
-                <div key={s.id} className="flex items-center justify-between gap-3 p-4">
+                <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium">{s.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.id==="firecrawl"?"Último webhook autenticado: ":"Última atualização: "}
-                      {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}
-                    </p>
-                    {s.id==="firecrawl" && s.status==="connected" && (
-                      <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                        Monitor conectado; rankings usam fontes separadas.
-                      </p>
-                    )}
+                    <p className="truncate text-xs font-medium">{s.name}</p>
+                    <p className="text-[10px] text-muted-foreground">{s.id==="firecrawl"?"Último webhook: ":"Atualizado: "}{s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}</p>
                   </div>
-                  {s.id==="firecrawl" && s.status==="connected"
-                    ? <Badge variant="success">Webhook autenticado</Badge>
-                    : <SourceStatusBadge status={s.status} />}
+                  {s.id==="firecrawl" && s.status==="connected" ? <Badge variant="success">Webhook</Badge> : <SourceStatusBadge status={s.status} />}
                 </div>
               ))}
-            </Card>
-            </details>
-          </section>
-
-          <section>
-            <SectionTitle eyebrow="Classificações" title="HLTV World e Valve VRS" />
-            <Card className="space-y-2 p-4">
-              <p className="text-xs leading-5 text-muted-foreground">
-                Rankings Mundial e Valve VRS usam CitoAPI e, quando necessário,
-                uma edição oficial datada da Valve. O monitor Firecrawl é uma
-                integração independente; webhook autenticado não significa
-                importação dos dados da HLTV.
-              </p>
-              <Link to="/ranking" className="text-sm font-semibold text-primary hover:underline">
-                Abrir rankings mundiais
-              </Link>
-            </Card>
-          </section>
-
-          <section>
-            <SectionTitle eyebrow="Modelo" title="Últimas análises" />
-            {predictions.length === 0 ? (
-              <EmptyState title="Nenhuma previsão registrada" description="As avaliações exploratórias dos três bots estão nos cards e detalhes dos jogos com mercado. Somente previsões registradas antes do início aparecem neste histórico." />
-            ) : (
-              <Card className="divide-y">
-                {predictions.slice(0, 5).map((p) => (
-                  <Link key={p.id} to="/partidas/$matchId" params={{ matchId: p.match_id }} className="block p-4 text-sm hover:bg-accent">
-                    {formatDateTime(p.created_at, tz)} · modelo {p.model_version_id}
-                  </Link>
-                ))}
-              </Card>
-            )}
-          </section>
-
-          <section>
-            <SectionTitle eyebrow="Avaliação" title="Resultados anteriores do modelo" />
-            {backtests.length === 0 ? (
-              <EmptyState title="Sem avaliações" description="Brier Score, Log Loss e taxa de acerto aparecem após previsões serem comparadas com resultados reais." />
-            ) : (
-              <Link to="/historico" className="text-sm text-primary">Ver histórico completo</Link>
-            )}
-          </section>
-        </div>
+            </div>
+          </details>
+          <Card className="space-y-1.5 p-4 text-xs">
+            <p className="font-display font-bold uppercase tracking-wider">Modelo e rankings</p>
+            <p className="text-muted-foreground">{predictions.length ? `Última previsão registrada ${formatDateTime(predictions[0]!.created_at, tz)} · ${predictions[0]!.model_version_id}` : "Nenhuma previsão registrada ainda."}</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+              <Link to="/ranking" className="font-semibold text-primary hover:underline">Rankings mundiais</Link>
+              {backtests.length > 0 && <Link to="/historico" className="font-semibold text-primary hover:underline">Histórico e backtest</Link>}
+            </div>
+          </Card>
+        </aside>
       </div>
     </AppShell>
   );
@@ -494,18 +451,41 @@ function ChipGroup<T extends string>({ label, value, onChange, options }: {
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insightLoading }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult>; insightLoading?: boolean }) {
+function ListHeader() {
   return (
-    <section>
-      <SectionTitle eyebrow={eyebrow} title={title} right={<span className="tabular text-xs text-muted-foreground">{items.length}</span>} />
+    <div aria-hidden="true" className="hidden grid-cols-[6.75rem_minmax(0,1fr)_minmax(0,12.5rem)_minmax(0,13rem)_1rem] gap-x-4 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground md:grid">
+      <span>Horário</span><span>Partida</span><span>7x Bot</span><span>Modelo · Mercado</span><span />
+    </div>
+  );
+}
+
+function SectionHead({ title, eyebrow, icon, count }: { title: string; eyebrow: string; icon?: ReactNode; count: number }) {
+  return (
+    <div className="flex items-end justify-between gap-2 px-0.5 pb-1.5">
+      <div className="min-w-0">
+        <p className="label-caps text-[9px] text-primary">{eyebrow}</p>
+        <h2 className="flex items-center gap-1.5 truncate text-sm font-bold">{icon}{title}</h2>
+      </div>
+      <span className="tabular shrink-0 text-xs text-muted-foreground">{count}</span>
+    </div>
+  );
+}
+
+function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insightLoading, live }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult>; insightLoading?: boolean; live?: boolean }) {
+  return (
+    <section aria-label={title}>
+      <SectionHead title={title} eyebrow={eyebrow} count={items.length} icon={live ? <span className="size-2 rounded-full bg-destructive" aria-hidden="true" /> : undefined} />
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {items.map((m) => (
-            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} insightLoading={insightLoading} />
-          ))}
-        </div>
+        <Card className="overflow-hidden border-border/70 p-0">
+          <ListHeader />
+          <ul className="divide-y divide-border/60">
+            {items.map((m) => (
+              <li key={m.id}><MatchCard match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} insightLoading={insightLoading} layout="row" /></li>
+            ))}
+          </ul>
+        </Card>
       )}
     </section>
   );
@@ -519,21 +499,68 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
   analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
 }) {
   return (
-    <section>
-      <SectionTitle eyebrow={eyebrow} title={<span className="inline-flex items-center gap-2">{icon}{title}</span>}
-        right={<span className="tabular text-xs text-muted-foreground">{total ?? items.length}</span>} />
+    <section aria-label={title}>
+      <SectionHead title={title} eyebrow={eyebrow} icon={icon} count={total ?? items.length} />
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-          {items.map((i) => i.kind === "fixture" ? (
-            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} insightLoading={insightLoading} />
-          ) : (
-            <CatalogMatchCard key={i.key} game={i.game} report={analyses[i.game.marketId]}
-              loading={researchLoading} researchError={researchError} tz={tz} />
-          ))}
-        </div>
+        <Card className="overflow-hidden border-border/70 p-0">
+          <ListHeader />
+          <ul className="divide-y divide-border/60">
+            {items.map((i) => (
+              <li key={i.key}>{i.kind === "fixture" ? (
+                <MatchCard match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} insightLoading={insightLoading} layout="row" />
+              ) : (
+                <CatalogMatchCard game={i.game} report={analyses[i.game.marketId]}
+                  loading={researchLoading} researchError={researchError} tz={tz} layout="row" />
+              )}</li>
+            ))}
+          </ul>
+        </Card>
       )}
+    </section>
+  );
+}
+
+/** Official finished/cancelled fixtures of the last 18 h, with verified score. */
+function ClosedList({ rows, tz }: { rows: any[]; tz: string }) {
+  return (
+    <section aria-label="Partidas encerradas">
+      <SectionHead title="Encerradas recentemente" eyebrow="Últimas 18 horas · placar oficial" count={rows.length} />
+      {rows.length === 0 ? <EmptyState title="Nenhuma partida encerrada nas últimas 18 horas." /> : (
+        <Card className="overflow-hidden border-border/70 p-0">
+          <ul className="divide-y divide-border/60">
+            {rows.map((m) => {
+              const cancelled = m.status === "cancelled";
+              const hasScore = !cancelled && m.team1_score !== null && m.team2_score !== null;
+              return (
+                <li key={m.id}>
+                  <Link to="/partidas/$matchId" params={{ matchId: m.id }}
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:grid-cols-[6.75rem_minmax(0,1fr)_8rem_1rem] md:gap-x-4">
+                    <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground md:block">{formatDateTime(m.scheduled_at, tz)}</span>
+                    <div className="min-w-0 space-y-1">
+                      <p className="truncate text-[10px] text-muted-foreground">{m.format ? m.format + " · " : ""}{m.tournament?.name ?? "Torneio não informado"}<span className="md:hidden"> · {formatDateTime(m.scheduled_at, tz)}</span></p>
+                      {([[m.team1, m.team1_id, m.team1_score], [m.team2, m.team2_id, m.team2_score]] as const).map(([t, id, sc], i) => (
+                        <div key={i} className="flex min-w-0 items-center gap-2">
+                          <TeamLogo url={t?.logo_url} name={t?.name ?? "A definir"} size="size-5" />
+                          <span className={"min-w-0 flex-1 truncate text-sm " + (m.winner_team_id && m.winner_team_id === id ? "font-bold" : "text-muted-foreground")}>{t?.name ?? "A definir"}</span>
+                          {hasScore && <span className="font-mono text-sm font-semibold tabular-nums md:hidden">{sc}</span>}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-right">
+                      {hasScore && <p className="hidden font-mono text-base font-bold tabular-nums md:block">{m.team1_score}–{m.team2_score}</p>}
+                      <Badge variant={cancelled ? "warning" : "secondary"} className="text-[9px]">{cancelled ? "CANCELADA" : "ENCERRADA"}</Badge>
+                    </div>
+                    <ChevronRight className="hidden size-4 text-muted-foreground group-hover:text-primary md:block" aria-hidden="true" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+      <Link to="/partidas-anteriores" className="mt-2 inline-block text-xs font-semibold text-primary hover:underline">Ver todas as partidas anteriores →</Link>
     </section>
   );
 }
