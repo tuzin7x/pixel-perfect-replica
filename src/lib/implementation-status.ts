@@ -32,7 +32,7 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area:"Favoritos e avisos",stage:3,state:"done",
     note:"Favoritos de partidas/equipes e avisos pelo navegador com permissão explícita e site aberto; sem notificações push externas." },
   { area:"Probabilidades independentes de odds",stage:4,state:"done",
-    note:"Elo de séries com embargo de 24h. Regressão logística Elo+forma só é ativada com amostra e validação cronológica aceitáveis; resumo pré-jogo mostra evidências e riscos." },
+    note:"Elo de séries com embargo de 24h. Regressão logística Elo+forma só é ativada com amostra e validação cronológica aceitáveis; resumo pré-jogo mostra evidências e riscos. Indicador de 3 barras usa rubrica determinística de evidência (engine/evidence-level.ts), separada da probabilidade; 3 barras só com modelo validado em holdout." },
   { area:"Probabilidade por mapa e vetos",stage:5,state:"pending_integration",
     note:"Engine BO1/BO3/BO5 e projeção por mapas confirmados implementadas; só produz percentuais com histórico suficiente em cada mapa. Não estima vetos ausentes." },
   { area:"Contexto de azarões no bot único",stage:5,state:"done",
