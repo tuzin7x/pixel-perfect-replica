@@ -5,43 +5,49 @@ import type {CatalogGameAnalysis} from "@/lib/polymarket-catalog-analyses.functi
 function report(overrides:Partial<CatalogGameAnalysis>={}):CatalogGameAnalysis {
   return {
     marketId:"m1",status:"analyzed",team1Matches:10,team1Wins:7,
-    team2Matches:10,team2Wins:3,
-    team1Id:"a",team2Id:"b",
-    h2h:{total:0,team1Wins:0,team2Wins:0},
-    source:"PandaScore historical series",explanation:"Resultados históricos.",
+    team2Matches:10,team2Wins:3,team1Id:"a",team2Id:"b",
+    h2h:{total:0,team1Wins:0,team2Wins:0},source:"PandaScore historical series",
+    explanation:"Resultados históricos.",
     assessment:{
       probability1:.536,probability2:.464,
       kind:"exploratory_form",evidenceCount:2,confidence:"baixa",summary:"",
-      botViews:[{mode:"ai",label:"7x Intelligence AI",side:"team1",evidence:[]}],
+      botViews:[{mode:"ai",label:"7x Intelligence AI",side:"team1",evidence:[],basis:"form"}],
     },...overrides,
   };
 }
-describe("compact catalog bot pick",()=>{
-  it("presents one AI prediction with its exploratory label",()=>{
-    expect(getCatalogPrimaryPick(report())).toEqual({
-      team:"team1",mode:"ai",label:"7x Intelligence AI",percent:53.6,exploratory:true,
-    });
+describe("Gamma-only catalog recommendation",()=>{
+  it("does not advertise exploratory form as a bot pick",()=>{
+    expect(getCatalogPrimaryPick(report())).toBeNull();
   });
-  it("only displays the single AI prediction",()=>{
-    const r=report();
-    r.assessment!.botViews[0]!.side="team2";
-    expect(getCatalogPrimaryPick(r)?.mode).toBe("ai");
-    expect(getCatalogPrimaryPick(r)?.percent).toBe(46.4);
-  });
-  it("never converts a near 50/50 assessment with no selection into a pick",()=>{
-    const r=report();
-    r.assessment!.botViews.forEach(bot=>{bot.side=null;});
-    expect(getCatalogPrimaryPick(r)).toBeNull();
-  });
-  it("accepts low-confidence limited/unlinked opinions but not missing or started data",()=>{
-    expect(getCatalogPrimaryPick(undefined)).toBeNull();
-    expect(getCatalogPrimaryPick(report({status:"limited"}))?.team).toBe("team1");
-    expect(getCatalogPrimaryPick(report({status:"unlinked"}))?.team).toBe("team1");
+  it("never accepts limited/unlinked/started research, even if cached assessment contains a side",()=>{
+    const a=report();
+    expect(getCatalogPrimaryPick(report({status:"limited"}))).toBeNull();
+    expect(getCatalogPrimaryPick(report({status:"unlinked"}))).toBeNull();
     expect(getCatalogPrimaryPick(report({status:"started"}))).toBeNull();
     expect(getCatalogPrimaryPick(report({assessment:null}))).toBeNull();
+    expect(getCatalogPrimaryPick(undefined)).toBeNull();
+    expect(a.assessment?.botViews[0]?.side).toBe("team1");
   });
-  it("never shows a percentage for a preliminary (1–2 series) lean",()=>{
-    const r=report();r.assessment!.kind="preliminary";
-    expect(getCatalogPrimaryPick(r)).toMatchObject({team:"team1",percent:null,exploratory:true});
+  it("does not recommend preliminary 1-2 match sample",()=>{
+    const a=report();a.assessment!.kind="preliminary";
+    expect(getCatalogPrimaryPick(a)).toBeNull();
+  });
+  it("keeps support for a genuinely verified model if ever linked and eligible",()=>{
+    const a=report();
+    a.assessment!.kind="recorded_model";
+    a.assessment!.probability1=.7;a.assessment!.probability2=.3;
+    a.assessment!.evidenceGrade={level:2,label:"Média evidência",reasons:[]};
+    a.assessment!.botViews[0]!.basis="model";
+    expect(getCatalogPrimaryPick(a)).toMatchObject({
+      team:"team1",mode:"ai",percent:70,exploratory:false,
+    });
+  });
+  it("blocks a nominal 70% model when evidence is still low",()=>{
+    const a=report();
+    a.assessment!.kind="recorded_model";
+    a.assessment!.probability1=.7;a.assessment!.probability2=.3;
+    a.assessment!.evidenceGrade={level:1,label:"Baixa evidência",reasons:[]};
+    a.assessment!.botViews[0]!.basis="model";
+    expect(getCatalogPrimaryPick(a)).toBeNull();
   });
 });
