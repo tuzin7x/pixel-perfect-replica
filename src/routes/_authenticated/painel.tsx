@@ -10,13 +10,33 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, recentlyClosedMatchesQuery, type MatchRow } from "@/lib/queries";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  currentUserQuery,
+  dataSourcesQuery,
+  matchesQuery,
+  predictionsQuery,
+  backtestQuery,
+  recentlyClosedMatchesQuery,
+  type MatchRow,
+} from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { visibleOnMatchBoard } from "@/lib/match-status";
-import { boardBucket, catalogDedupeKeys, duplicatesFixture, effectiveFixtureStatus, kickoffBucket } from "@/lib/schedule-board";
+import {
+  boardBucket,
+  catalogDedupeKeys,
+  duplicatesFixture,
+  effectiveFixtureStatus,
+  kickoffBucket,
+} from "@/lib/schedule-board";
 import { useNow } from "@/lib/use-now";
 import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import type { PregameInsight } from "@/lib/engine/pregame";
@@ -24,7 +44,10 @@ import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { getPolymarketMarketCatalog } from "@/lib/polymarket.functions";
 import { CatalogMatchCard } from "@/components/polymarket-extra-catalog";
-import {getCatalogTeamAnalyses,type CatalogGameAnalysis} from "@/lib/polymarket-catalog-analyses.functions";
+import {
+  getCatalogTeamAnalyses,
+  type CatalogGameAnalysis,
+} from "@/lib/polymarket-catalog-analyses.functions";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
@@ -32,7 +55,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronRight, Search, X } from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, BotPerformanceRail, RewardsRail } from "@/components/painel-rail";
-import { matchesBoardSearch, sectionShown, STATUS_FILTER_LABEL, type BoardStatusFilter } from "@/lib/board-view";
+import {
+  matchesBoardSearch,
+  sectionShown,
+  STATUS_FILTER_LABEL,
+  type BoardStatusFilter,
+} from "@/lib/board-view";
 import heroOperator from "@/assets/hero-operator.jpg";
 
 export const Route = createFileRoute("/_authenticated/painel")({
@@ -56,9 +84,21 @@ export const Route = createFileRoute("/_authenticated/painel")({
   errorComponent: ({ error, reset }) => (
     <AppShell>
       <PageHeader eyebrow="Visão geral" title="Painel" />
-      <EmptyState title="Não foi possível carregar as partidas"
-        description={error instanceof Error ? error.message : "Erro desconhecido ao consultar a agenda."}
-        action={<button type="button" onClick={reset} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Tentar novamente</button>} />
+      <EmptyState
+        title="Não foi possível carregar as partidas"
+        description={
+          error instanceof Error ? error.message : "Erro desconhecido ao consultar a agenda."
+        }
+        action={
+          <button
+            type="button"
+            onClick={reset}
+            className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent"
+          >
+            Tentar novamente
+          </button>
+        }
+      />
     </AppShell>
   ),
 });
@@ -67,15 +107,22 @@ function DashboardPending() {
   return (
     <AppShell>
       <PageHeader eyebrow="Central de partidas" title="Painel 7x" />
-      <div aria-busy="true" aria-label="Carregando partidas" className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-56 rounded-lg" />)}
+      <div
+        aria-busy="true"
+        aria-label="Carregando partidas"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3"
+      >
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-56 rounded-lg" />
+        ))}
       </div>
     </AppShell>
   );
 }
 
 type BoardItem = { key: string; at: number; market: boolean } & (
-  { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
+  { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame }
+);
 
 function Dashboard() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
@@ -99,14 +146,17 @@ function Dashboard() {
   // per-second countdown lives inside each card. No extra network requests.
   const tick = useNow(15_000);
   const now = tick ?? Date.now();
-  const {query:marketQuery}=usePolymarketLiveQuotes();
-  const oddsByMatch=useMemo(()=>marketQuery.data?.quotes??{},[marketQuery.data?.quotes]);
-  const fetchCatalog=useServerFn(getPolymarketMarketCatalog);
-  const catalogQuery=useQuery({
-    queryKey:["cs2_polymarket_catalog_v1"],
-    queryFn:()=>fetchCatalog(),
-    staleTime:60_000,refetchInterval:2*60_000,
-    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
+  const { query: marketQuery } = usePolymarketLiveQuotes();
+  const oddsByMatch = useMemo(() => marketQuery.data?.quotes ?? {}, [marketQuery.data?.quotes]);
+  const fetchCatalog = useServerFn(getPolymarketMarketCatalog);
+  const catalogQuery = useQuery({
+    queryKey: ["cs2_polymarket_catalog_v1"],
+    queryFn: () => fetchCatalog(),
+    staleTime: 60_000,
+    refetchInterval: 2 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: 1,
   });
 
   // The provider can assign different database IDs to the same tournament
@@ -122,7 +172,8 @@ function Dashboard() {
       if (!names.has(key)) names.set(key, name);
     });
     return [...names.entries()].sort((a, b) =>
-      a[1].localeCompare(b[1], "pt-BR", { sensitivity: "base" }));
+      a[1].localeCompare(b[1], "pt-BR", { sensitivity: "base" }),
+    );
   }, [matches]);
 
   const hasVerifiedMarket = (m: MatchRow) => {
@@ -132,18 +183,38 @@ function Dashboard() {
   const filtered = matches.filter((m) => {
     if (!visibleOnMatchBoard(m, now)) return false;
     if (marketOnly && !hasVerifiedMarket(m)) return false;
-    if (tournament !== "all" &&
-        (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
+    if (
+      tournament !== "all" &&
+      (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)
+    )
+      return false;
     if (format !== "all" && m.format !== format) return false;
-    if (team && !matchesBoardSearch([m.team1?.name, m.team1?.short_name, m.team2?.name, m.team2?.short_name, m.tournament?.name, m.stage], team)) return false;
+    if (
+      team &&
+      !matchesBoardSearch(
+        [
+          m.team1?.name,
+          m.team1?.short_name,
+          m.team2?.name,
+          m.team2?.short_name,
+          m.tournament?.name,
+          m.stage,
+        ],
+        team,
+      )
+    )
+      return false;
     if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
     return true;
   });
 
   const preferred = readMatchPreferences(me?.profile?.preferences);
-  const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id) ||
-    (m.team1_id !== null && preferred.favoriteTeamIds.includes(m.team1_id)) ||
-    (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)));
+  const favorites = filtered.filter(
+    (m) =>
+      preferred.favoriteMatchIds.includes(m.id) ||
+      (m.team1_id !== null && preferred.favoriteTeamIds.includes(m.team1_id)) ||
+      (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)),
+  );
   const bucket = new Map(filtered.map((m) => [m.id, boardBucket(m, now)]));
   const live = filtered.filter((m) => bucket.get(m.id) === "live");
   const verifying = filtered.filter((m) => bucket.get(m.id) === "verifying");
@@ -151,11 +222,20 @@ function Dashboard() {
   // Polymarket catalog entries without any local fixture (teams + tournament +
   // tolerant time). Only series-winner markets reach the catalog.
   // Closed fixtures count too: a finished game's market must not linger.
-  const localKeys = catalogDedupeKeys(matches.filter((m) => visibleOnMatchBoard(m, now)), recentlyClosed ?? []);
+  const localKeys = catalogDedupeKeys(
+    matches.filter((m) => visibleOnMatchBoard(m, now)),
+    recentlyClosed ?? [],
+  );
   const knownMarkets = new Set(Object.values(oddsByMatch).map((q) => q.marketId));
   const catalogOnly = (catalogQuery.data?.games ?? []).filter((g) => {
     if (knownMarkets.has(g.marketId)) return false;
-    if (duplicatesFixture({ team1: g.team1, team2: g.team2, kickoff: g.gameStartTime, tournament: g.tournament }, localKeys)) return false;
+    if (
+      duplicatesFixture(
+        { team1: g.team1, team2: g.team2, kickoff: g.gameStartTime, tournament: g.tournament },
+        localKeys,
+      )
+    )
+      return false;
     if (format !== "all" && g.format !== format) return false;
     if (team && !matchesBoardSearch([g.team1, g.team2, g.tournament], team)) return false;
     if (date && dayKey(g.gameStartTime, tz) !== date) return false;
@@ -163,14 +243,28 @@ function Dashboard() {
     return kickoffBucket(Date.parse(g.gameStartTime), now) !== "hidden";
   });
 
-  const byKickoff = (a: BoardItem, b: BoardItem) => a.at - b.at || Number(b.market) - Number(a.market);
-  const fixtureItem = (m: MatchRow): BoardItem => ({ key: m.id, kind: "fixture", match: m,
-    at: Date.parse(m.scheduled_at ?? ""), market: hasVerifiedMarket(m) });
-  const catalogItem = (g: PolymarketCatalogGame): BoardItem => ({ key: "pm-" + g.marketId, kind: "catalog", game: g,
-    at: Date.parse(g.gameStartTime), market: true });
-  const catalogBucket = (g: PolymarketCatalogGame) => kickoffBucket(Date.parse(g.gameStartTime), now);
+  const byKickoff = (a: BoardItem, b: BoardItem) =>
+    a.at - b.at || Number(b.market) - Number(a.market);
+  const fixtureItem = (m: MatchRow): BoardItem => ({
+    key: m.id,
+    kind: "fixture",
+    match: m,
+    at: Date.parse(m.scheduled_at ?? ""),
+    market: hasVerifiedMarket(m),
+  });
+  const catalogItem = (g: PolymarketCatalogGame): BoardItem => ({
+    key: "pm-" + g.marketId,
+    kind: "catalog",
+    game: g,
+    at: Date.parse(g.gameStartTime),
+    market: true,
+  });
+  const catalogBucket = (g: PolymarketCatalogGame) =>
+    kickoffBucket(Date.parse(g.gameStartTime), now);
   const soon = [
-    ...filtered.filter((m) => ["soon", "awaiting"].includes(bucket.get(m.id) ?? "")).map(fixtureItem),
+    ...filtered
+      .filter((m) => ["soon", "awaiting"].includes(bucket.get(m.id) ?? ""))
+      .map(fixtureItem),
     ...catalogOnly.filter((g) => catalogBucket(g) !== "upcoming").map(catalogItem),
   ].sort(byKickoff);
   const upcoming = [
@@ -182,64 +276,104 @@ function Dashboard() {
   // Gamma-only games get a research dossier from imported official history,
   // never registered in the ledger without a confirmed local fixture.
   const standaloneMarketIds = [...soon, ...visibleUpcoming]
-    .flatMap((i) => i.kind === "catalog" ? [i.game.marketId] : []).slice(0, 80);
-  const research=useServerFn(getCatalogTeamAnalyses);
-  const extraResearchQuery=useQuery({
-    queryKey:["cs2_catalog_research_v1",standaloneMarketIds.join(",")],
-    queryFn:()=>research({data:{marketIds:standaloneMarketIds}}),
-    enabled:standaloneMarketIds.length>0,placeholderData:keepPreviousData,
-    staleTime:3*60_000,refetchInterval:5*60_000,
-    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
+    .flatMap((i) => (i.kind === "catalog" ? [i.game.marketId] : []))
+    .slice(0, 80);
+  const research = useServerFn(getCatalogTeamAnalyses);
+  const extraResearchQuery = useQuery({
+    queryKey: ["cs2_catalog_research_v1", standaloneMarketIds.join(",")],
+    queryFn: () => research({ data: { marketIds: standaloneMarketIds } }),
+    enabled: standaloneMarketIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 3 * 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: 1,
   });
 
   // Pregame pick for every confirmed upcoming/live fixture, NOT only those
   // with a market: odds are a comparison, never a precondition of analysis.
   const eligibleIds = filtered
-    .filter((m) => m.team1_id && m.team2_id && ["live", "soon", "awaiting", "upcoming", "verifying"].includes(bucket.get(m.id) ?? ""))
+    .filter(
+      (m) =>
+        m.team1_id &&
+        m.team2_id &&
+        ["live", "soon", "awaiting", "upcoming", "verifying"].includes(bucket.get(m.id) ?? ""),
+    )
     .sort((a, b) => Date.parse(a.scheduled_at ?? "") - Date.parse(b.scheduled_at ?? ""))
-    .slice(0, 120).map((m) => m.id).sort();
-  const fetchDossiers=useServerFn(getPregameInsights);
+    .slice(0, 120)
+    .map((m) => m.id)
+    .sort();
+  const fetchDossiers = useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
   // Recheck every three minutes to include newly confirmed finishes.
-  const dossierQuery=useQuery({
-    queryKey:["pregame_dossiers_2026",eligibleIds.join(",")],
-    queryFn:async()=>{
-      const groups:string[][]=[];
-      for(let i=0;i<eligibleIds.length;i+=60)
-        groups.push(eligibleIds.slice(i,i+60));
-      const results=await Promise.all(groups.map(matchIds=>
-        fetchDossiers({data:{matchIds}})));
-      return {insights:Object.assign({},...results.map(r=>r.insights)),
-        lastUpdated:results[0]?.updatedAt??null};
+  const dossierQuery = useQuery({
+    queryKey: ["pregame_dossiers_2026", eligibleIds.join(",")],
+    queryFn: async () => {
+      const groups: string[][] = [];
+      for (let i = 0; i < eligibleIds.length; i += 60) groups.push(eligibleIds.slice(i, i + 60));
+      const results = await Promise.all(
+        groups.map((matchIds) => fetchDossiers({ data: { matchIds } })),
+      );
+      return {
+        insights: Object.assign({}, ...results.map((r) => r.insights)),
+        lastUpdated: results[0]?.updatedAt ?? null,
+      };
     },
-    enabled:eligibleIds.length>0,placeholderData:keepPreviousData,
-    staleTime:60_000,refetchInterval:3*60_000,
-    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:0,
+    enabled: eligibleIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    refetchInterval: 3 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: 0,
   });
   // A pick already shown is never blanked by a refetch gap or status change.
-  const insightMemory=useRef<Record<string,PregameInsight>>({});
-  const eligibleKey=eligibleIds.join(",");
-  const insightByMatchId=useMemo(()=>{
-    insightMemory.current=mergePickMemory(insightMemory.current,
-      dossierQuery.data?.insights as Record<string,PregameInsight>|undefined,eligibleKey?eligibleKey.split(","):[]);
-    return new Map<string,PregameInsight>(Object.entries(insightMemory.current));
-  },[dossierQuery.data,eligibleKey]);
-  const analysisMemory=useRef<Record<string,CatalogGameAnalysis>>({});
-  const marketKey=standaloneMarketIds.join(",");
-  const catalogAnalyses=useMemo(()=>{
-    analysisMemory.current=mergePickMemory(analysisMemory.current,
-      extraResearchQuery.data?.analyses,marketKey?marketKey.split(","):[]);
+  const insightMemory = useRef<Record<string, PregameInsight>>({});
+  const eligibleKey = eligibleIds.join(",");
+  const insightByMatchId = useMemo(() => {
+    insightMemory.current = mergePickMemory(
+      insightMemory.current,
+      dossierQuery.data?.insights as Record<string, PregameInsight> | undefined,
+      eligibleKey ? eligibleKey.split(",") : [],
+    );
+    return new Map<string, PregameInsight>(Object.entries(insightMemory.current));
+  }, [dossierQuery.data, eligibleKey]);
+  const analysisMemory = useRef<Record<string, CatalogGameAnalysis>>({});
+  const marketKey = standaloneMarketIds.join(",");
+  const catalogAnalyses = useMemo(() => {
+    analysisMemory.current = mergePickMemory(
+      analysisMemory.current,
+      extraResearchQuery.data?.analyses,
+      marketKey ? marketKey.split(",") : [],
+    );
     return analysisMemory.current;
-  },[extraResearchQuery.data,marketKey]);
+  }, [extraResearchQuery.data, marketKey]);
 
   const inFilter = (id: Parameters<typeof sectionShown>[1]) => sectionShown(statusFilter, id);
-  const shownCount = (inFilter("soon") ? soon.length : 0) + (inFilter("live") ? live.length : 0) +
-    (inFilter("verifying") ? verifying.length : 0) + (inFilter("upcoming") ? upcoming.length : 0);
-  const filtersActive = Boolean(team || date || marketOnly || tournament !== "all" || format !== "all" || statusFilter !== "all");
+  const shownCount =
+    (inFilter("soon") ? soon.length : 0) +
+    (inFilter("live") ? live.length : 0) +
+    (inFilter("verifying") ? verifying.length : 0) +
+    (inFilter("upcoming") ? upcoming.length : 0);
+  const filtersActive = Boolean(
+    team ||
+    date ||
+    marketOnly ||
+    tournament !== "all" ||
+    format !== "all" ||
+    statusFilter !== "all",
+  );
   // With filters matching nothing, one empty state replaces every section's.
-  const show = (id: Parameters<typeof sectionShown>[1]) => inFilter(id) && !(filtersActive && shownCount === 0);
+  const show = (id: Parameters<typeof sectionShown>[1]) =>
+    inFilter(id) && !(filtersActive && shownCount === 0);
   const clearFilters = () => {
-    setTeam(""); setDate(""); setMarketOnly(false); setTournament("all"); setFormat("all"); setStatusFilter("all");
+    setTeam("");
+    setDate("");
+    setMarketOnly(false);
+    setTournament("all");
+    setFormat("all");
+    setStatusFilter("all");
   };
 
   const connected = sources.filter((s) => s.status === "connected");
@@ -247,13 +381,28 @@ function Dashboard() {
 
   const closedRows = (recentlyClosed ?? []).filter((m: any) => {
     if (format !== "all" && m.format !== format) return false;
-    if (team && !matchesBoardSearch([m.team1?.name, m.team2?.name, m.tournament?.name], team)) return false;
-    if (tournament !== "all" && (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
+    if (team && !matchesBoardSearch([m.team1?.name, m.team2?.name, m.tournament?.name], team))
+      return false;
+    if (
+      tournament !== "all" &&
+      (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)
+    )
+      return false;
     if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
     return true;
   });
-  const sectionProps = { tz, insights: insightByMatchId, odds: oddsByMatch, insightLoading: dossierQuery.isPending };
-  const boardProps = { ...sectionProps, analyses: catalogAnalyses, researchLoading: extraResearchQuery.isPending, researchError: extraResearchQuery.isError };
+  const sectionProps = {
+    tz,
+    insights: insightByMatchId,
+    odds: oddsByMatch,
+    insightLoading: dossierQuery.isPending,
+  };
+  const boardProps = {
+    ...sectionProps,
+    analyses: catalogAnalyses,
+    researchLoading: extraResearchQuery.isPending,
+    researchError: extraResearchQuery.isError,
+  };
   const TABS: { id: BoardStatusFilter | "closed"; label: string; count?: number | undefined }[] = [
     { id: "all", label: "Todos" },
     { id: "live", label: "Ao vivo", count: live.length },
@@ -266,23 +415,63 @@ function Dashboard() {
 
   return (
     <AppShell wide>
-      <section aria-labelledby="painel-hero-title" className="relative mb-4 overflow-hidden rounded-lg border border-border/70 bg-card">
-        <img src={heroOperator} alt="" width={1600} height={640}
-          className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[58%] object-cover object-[70%_30%] opacity-45 sm:block" />
-        <div className="absolute inset-0 bg-gradient-to-r from-card via-card/95 to-card/30" aria-hidden="true" />
+      <section
+        aria-labelledby="painel-hero-title"
+        className="relative mb-4 overflow-hidden rounded-lg border border-border/70 bg-card"
+      >
+        <img
+          src={heroOperator}
+          alt=""
+          width={1600}
+          height={640}
+          className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[58%] object-cover object-[70%_30%] opacity-45 sm:block"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-r from-card via-card/95 to-card/30"
+          aria-hidden="true"
+        />
         <div className="relative flex flex-col gap-3 px-4 py-3.5 md:flex-row md:items-center md:justify-between md:px-5">
           <div className="min-w-0">
             <p className="label-caps text-[10px] text-primary">Central de partidas · CS2</p>
-            <h1 id="painel-hero-title" className="mt-0.5 text-xl font-bold leading-tight md:text-2xl">Painel</h1>
-            <p className="mt-0.5 max-w-md text-xs text-muted-foreground">Agenda oficial, palpite pré-jogo do 7x Bot e mercado lado a lado. Horários no seu fuso.</p>
+            <h1
+              id="painel-hero-title"
+              className="mt-0.5 text-xl font-bold leading-tight md:text-2xl"
+            >
+              Painel
+            </h1>
+            <p className="mt-0.5 max-w-md text-xs text-muted-foreground">
+              Agenda oficial, palpite pré-jogo do 7x Bot e mercado lado a lado. Horários no seu
+              fuso.
+            </p>
           </div>
           <dl className="grid shrink-0 grid-cols-4 divide-x divide-border/60 rounded-md border border-border/60 bg-background/60 backdrop-blur">
-            {([["Oficiais", filtered.length], ["Ao vivo", live.length],
-              ["Análises", dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"],
-              ["Mercados", catalogQuery.data?.total ?? (catalogQuery.isPending ? "…" : "—")]] as const).map(([k, v]) => (
+            {(
+              [
+                ["Oficiais", filtered.length],
+                ["Ao vivo", live.length],
+                [
+                  "Análises",
+                  dossierQuery.data
+                    ? Object.keys(dossierQuery.data.insights ?? {}).length
+                    : dossierQuery.isFetching
+                      ? "…"
+                      : "—",
+                ],
+                ["Mercados", catalogQuery.data?.total ?? (catalogQuery.isPending ? "…" : "—")],
+              ] as const
+            ).map(([k, v]) => (
               <div key={k} className="px-3 py-1.5 text-center md:px-4">
-                <dt className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{k}</dt>
-                <dd className={"font-mono text-base font-semibold tabular-nums " + (k === "Ao vivo" && live.length ? "text-destructive" : "")}>{v}</dd>
+                <dt className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+                  {k}
+                </dt>
+                <dd
+                  className={
+                    "font-mono text-base font-semibold tabular-nums " +
+                    (k === "Ao vivo" && live.length ? "text-destructive" : "")
+                  }
+                >
+                  {v}
+                </dd>
               </div>
             ))}
           </dl>
@@ -291,70 +480,177 @@ function Dashboard() {
 
       {me?.isAdmin && (
         <p className="mb-2 text-[11px] text-muted-foreground">
-          {liveStatus.isFetching ? "Consultando jogos ao vivo na PandaScore…" : liveStatus.isError
-            ? "Não foi possível atualizar o status ao vivo: " + (liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração")
-            : "Status ao vivo verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
+          {liveStatus.isFetching
+            ? "Consultando jogos ao vivo na PandaScore…"
+            : liveStatus.isError
+              ? "Não foi possível atualizar o status ao vivo: " +
+                (liveStatus.error instanceof Error
+                  ? liveStatus.error.message
+                  : "consulte a Administração")
+              : "Status ao vivo verificado automaticamente pela PandaScore enquanto o painel estiver aberto."}
         </p>
       )}
-      {dossierQuery.isError&&<p className="mb-2 text-xs text-warning">
-        Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam disponíveis.
-      </p>}
+      {dossierQuery.isError && (
+        <p className="mb-2 text-xs text-warning">
+          Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam
+          disponíveis.
+        </p>
+      )}
       {noSource && (
         <div className="mb-4">
           <NoticeBar tone="warning">
-            Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui assim que uma fonte autorizada for configurada.{" "}
-            {me?.isAdmin && <Link to="/admin" className="font-medium text-primary underline-offset-4 hover:underline">Ver integrações</Link>}
+            Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui
+            assim que uma fonte autorizada for configurada.{" "}
+            {me?.isAdmin && (
+              <Link
+                to="/admin"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Ver integrações
+              </Link>
+            )}
           </NoticeBar>
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
-          <Card role="search" aria-label="Filtrar partidas" className="z-20 overflow-hidden border-border/70 bg-card/95 p-0 backdrop-blur md:sticky md:top-16">
-            <div role="tablist" aria-label="Status das partidas" className="flex gap-0.5 overflow-x-auto border-b border-border/60 px-2">
+          <Card
+            role="search"
+            aria-label="Filtrar partidas"
+            className="z-20 overflow-hidden border-border/70 bg-card/95 p-0 backdrop-blur md:sticky md:top-16"
+          >
+            <div
+              role="tablist"
+              aria-label="Status das partidas"
+              className="flex gap-0.5 overflow-x-auto border-b border-border/60 px-2"
+            >
               {TABS.map((t) => (
-                <button key={t.id} type="button" role="tab" aria-selected={activeTab === t.id}
-                  onClick={() => { if (t.id === "closed") setClosedView(true); else { setClosedView(false); setStatusFilter(t.id); } }}
-                  className={"relative min-h-11 whitespace-nowrap px-3 text-xs font-semibold transition-colors " + (activeTab === t.id
-                    ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
-                    : "text-muted-foreground hover:text-foreground")}>
-                  {t.id === "live" && <span className="mr-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle" aria-hidden="true" />}
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.id}
+                  onClick={() => {
+                    if (t.id === "closed") setClosedView(true);
+                    else {
+                      setClosedView(false);
+                      setStatusFilter(t.id);
+                    }
+                  }}
+                  className={
+                    "relative min-h-11 whitespace-nowrap px-3 text-xs font-semibold transition-colors " +
+                    (activeTab === t.id
+                      ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary"
+                      : "text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  {t.id === "live" && (
+                    <span
+                      className="mr-1.5 inline-block size-1.5 rounded-full bg-destructive align-middle"
+                      aria-hidden="true"
+                    />
+                  )}
                   {t.label}
-                  {t.count !== undefined && <span className="ml-1.5 rounded bg-muted px-1 font-mono text-[10px] tabular-nums text-muted-foreground">{t.count}</span>}
+                  {t.count !== undefined && (
+                    <span className="ml-1.5 rounded bg-muted px-1 font-mono text-[10px] tabular-nums text-muted-foreground">
+                      {t.count}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
             <div className="space-y-2 p-2.5">
               <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,10rem)]">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  <Input placeholder="Buscar equipe ou torneio" value={team} onChange={(e) => setTeam(e.target.value)}
-                    aria-label="Buscar equipe ou torneio" className="h-9 pl-8" />
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    placeholder="Buscar equipe ou torneio"
+                    value={team}
+                    onChange={(e) => setTeam(e.target.value)}
+                    aria-label="Buscar equipe ou torneio"
+                    className="h-9 pl-8"
+                  />
                 </div>
                 <Select value={tournament} onValueChange={setTournament}>
-                  <SelectTrigger aria-label="Torneio" className="h-9"><SelectValue placeholder="Torneio" /></SelectTrigger>
+                  <SelectTrigger aria-label="Torneio" className="h-9">
+                    <SelectValue placeholder="Torneio" />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Todos os torneios</SelectItem>
-                    {tournaments.map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
+                    {tournaments.map(([key, name]) => (
+                      <SelectItem key={key} value={key}>
+                        {name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" className="h-9" />
+                <Input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  aria-label="Data"
+                  className="h-9"
+                />
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <ChipGroup label="Formato" value={format} onChange={setFormat}
-                  options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
-                {!closedView && <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
-                  className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (marketOnly
-                    ? "border-primary bg-primary text-primary-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
-                  Só com mercado verificado
-                </button>}
-                {(filtersActive || closedView) && <button type="button" onClick={() => { clearFilters(); setClosedView(false); }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-                  <X className="size-3" aria-hidden="true" />Limpar filtros
-                </button>}
+                <ChipGroup
+                  label="Formato"
+                  value={format}
+                  onChange={setFormat}
+                  options={[
+                    { value: "all", label: "Todos" },
+                    { value: "BO1", label: "BO1" },
+                    { value: "BO3", label: "BO3" },
+                    { value: "BO5", label: "BO5" },
+                  ]}
+                />
+                {!closedView && (
+                  <button
+                    type="button"
+                    onClick={() => setMarketOnly((v) => !v)}
+                    aria-pressed={marketOnly}
+                    className={
+                      "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                      (marketOnly
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border/70 text-muted-foreground hover:text-foreground")
+                    }
+                  >
+                    Só com mercado verificado
+                  </button>
+                )}
+                {(filtersActive || closedView) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearFilters();
+                      setClosedView(false);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                    Limpar filtros
+                  </button>
+                )}
                 <p className="ml-auto text-[11px] text-muted-foreground" aria-live="polite">
-                  <span className="font-semibold text-foreground">{closedView ? closedRows.length : shownCount}</span> {(closedView ? closedRows.length : shownCount) === 1 ? "jogo" : "jogos"}
-                  {!closedView && <>{" · "}{marketQuery.isPending ? "verificando mercados…" : marketQuery.isError ? "Polymarket indisponível; nenhum mercado presumido" : Object.keys(oddsByMatch).length + " com preço CLOB verificado"}</>}
+                  <span className="font-semibold text-foreground">
+                    {closedView ? closedRows.length : shownCount}
+                  </span>{" "}
+                  {(closedView ? closedRows.length : shownCount) === 1 ? "jogo" : "jogos"}
+                  {!closedView && (
+                    <>
+                      {" · "}
+                      {marketQuery.isPending
+                        ? "verificando mercados…"
+                        : marketQuery.isError
+                          ? "Polymarket indisponível; nenhum mercado presumido"
+                          : Object.keys(oddsByMatch).length + " com preço CLOB verificado"}
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -362,57 +658,153 @@ function Dashboard() {
 
           {closedView ? (
             <ClosedList rows={closedRows} tz={tz} />
-          ) : (<>
-            {filtersActive && shownCount === 0 && (
-              <EmptyState title="Nenhum jogo corresponde aos filtros"
-                description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
-                action={<button type="button" onClick={clearFilters} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button>} />
-            )}
-            {show("live") && <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} live {...sectionProps} empty="Nenhuma partida ao vivo confirmada pela fonte." />}
-            {show("soon") && <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
-              items={soon} highlight {...boardProps} empty="Nenhum confronto começa nos próximos 20 minutos." />}
-            {show("favorites") && favorites.length > 0 && <MatchSection title="Favoritos e equipes seguidas" eyebrow="Acompanhando" items={favorites} {...sectionProps} empty="Nenhuma partida favorita." />}
-            {show("verifying") && (verifying.length>0 || statusFilter === "verifying") && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
-              items={verifying} {...sectionProps} empty="Nenhuma partida em verificação." />}
-            {catalogQuery.isError && <Card className="p-3 text-xs text-warning">Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam acessíveis.</Card>}
-            {show("upcoming") && <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
-              items={visibleUpcoming} total={upcoming.length} {...boardProps} empty="Nenhuma partida futura registrada." />}
-            {show("upcoming") && upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
-              className="w-full rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
-              {showAllUpcoming?"Mostrar menos":"Mostrar todas as "+upcoming.length+" partidas"}
-            </button>}
-          </>)}
+          ) : (
+            <>
+              {filtersActive && shownCount === 0 && (
+                <EmptyState
+                  title="Nenhum jogo corresponde aos filtros"
+                  description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
+                  action={
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent"
+                    >
+                      Limpar filtros
+                    </button>
+                  }
+                />
+              )}
+              {show("live") && (
+                <MatchSection
+                  title="Ao vivo"
+                  eyebrow="Confirmado pela fonte"
+                  items={live}
+                  live
+                  {...sectionProps}
+                  empty="Nenhuma partida ao vivo confirmada pela fonte."
+                />
+              )}
+              {show("soon") && (
+                <BoardSection
+                  title="Começando em breve"
+                  eyebrow="Próximos 20 minutos"
+                  icon={<Timer className="size-4" />}
+                  items={soon}
+                  highlight
+                  {...boardProps}
+                  empty="Nenhum confronto começa nos próximos 20 minutos."
+                />
+              )}
+              {show("favorites") && favorites.length > 0 && (
+                <MatchSection
+                  title="Favoritos e equipes seguidas"
+                  eyebrow="Acompanhando"
+                  items={favorites}
+                  {...sectionProps}
+                  empty="Nenhuma partida favorita."
+                />
+              )}
+              {show("verifying") && (verifying.length > 0 || statusFilter === "verifying") && (
+                <MatchSection
+                  title="Status em verificação"
+                  eyebrow="Agenda alterada"
+                  items={verifying}
+                  {...sectionProps}
+                  empty="Nenhuma partida em verificação."
+                />
+              )}
+              {catalogQuery.isError && (
+                <Card className="p-3 text-xs text-warning">
+                  Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam
+                  acessíveis.
+                </Card>
+              )}
+              {show("upcoming") && (
+                <BoardSection
+                  title="Próximas partidas"
+                  eyebrow="Agenda cronológica"
+                  items={visibleUpcoming}
+                  total={upcoming.length}
+                  {...boardProps}
+                  empty="Nenhuma partida futura registrada."
+                />
+              )}
+              {show("upcoming") && upcoming.length > 24 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllUpcoming((v) => !v)}
+                  className="w-full rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent"
+                >
+                  {showAllUpcoming
+                    ? "Mostrar menos"
+                    : "Mostrar todas as " + upcoming.length + " partidas"}
+                </button>
+              )}
+            </>
+          )}
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer select-none font-medium text-foreground/80">Como o painel funciona</summary>
-            <p className="mt-2">Probabilidade do modelo e preço Polymarket aparecem em colunas separadas; odds nunca entram no modelo. O palpite do 7x Bot é pré-jogo e fica congelado no início; nada é registrado retroativamente.</p>
-            <p className="mt-2">O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta. Dados ao vivo dependem da fonte e podem atrasar.</p>
+            <summary className="cursor-pointer select-none font-medium text-foreground/80">
+              Como o painel funciona
+            </summary>
+            <p className="mt-2">
+              Probabilidade do modelo e preço Polymarket aparecem em colunas separadas; odds nunca
+              entram no modelo. O palpite do 7x Bot é pré-jogo e fica congelado no início; nada é
+              registrado retroativamente.
+            </p>
+            <p className="mt-2">
+              O painel verifica atualizações a cada 30 segundos enquanto a aba está aberta. Dados ao
+              vivo dependem da fonte e podem atrasar.
+            </p>
           </details>
         </div>
 
-        <aside aria-label="Resumo lateral" className="min-w-0 space-y-4 xl:sticky xl:top-16 xl:self-start">
+        <aside
+          aria-label="Resumo lateral"
+          className="min-w-0 space-y-4 xl:sticky xl:top-16 xl:self-start"
+        >
           <BotPerformanceRail />
           <ArenaRail />
           <RewardsRail />
           <details className="group rounded-lg border border-border/70 bg-card">
-            <summary className="cursor-pointer list-none px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider">Fontes de dados · {connected.length}/{sources.length} conectadas</summary>
+            <summary className="cursor-pointer list-none px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider">
+              Fontes de dados · {connected.length}/{sources.length} conectadas
+            </summary>
             <div className="divide-y border-t border-border/60">
               {sources.map((s) => (
                 <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium">{s.name}</p>
-                    <p className="text-[10px] text-muted-foreground">{s.id==="firecrawl"?"Último webhook: ":"Atualizado: "}{s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {s.id === "firecrawl" ? "Último webhook: " : "Atualizado: "}
+                      {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}
+                    </p>
                   </div>
-                  {s.id==="firecrawl" && s.status==="connected" ? <Badge variant="success">Webhook</Badge> : <SourceStatusBadge status={s.status} />}
+                  {s.id === "firecrawl" && s.status === "connected" ? (
+                    <Badge variant="success">Webhook</Badge>
+                  ) : (
+                    <SourceStatusBadge status={s.status} />
+                  )}
                 </div>
               ))}
             </div>
           </details>
           <Card className="space-y-1.5 p-4 text-xs">
             <p className="font-display font-bold uppercase tracking-wider">Modelo e rankings</p>
-            <p className="text-muted-foreground">{predictions.length ? `Última previsão registrada ${formatDateTime(predictions[0]!.created_at, tz)} · ${predictions[0]!.model_version_id}` : "Nenhuma previsão registrada ainda."}</p>
+            <p className="text-muted-foreground">
+              {predictions.length
+                ? `Última previsão registrada ${formatDateTime(predictions[0]!.created_at, tz)} · ${predictions[0]!.model_version_id}`
+                : "Nenhuma previsão registrada ainda."}
+            </p>
             <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
-              <Link to="/ranking" className="font-semibold text-primary hover:underline">Rankings mundiais</Link>
-              {backtests.length > 0 && <Link to="/historico" className="font-semibold text-primary hover:underline">Histórico e backtest</Link>}
+              <Link to="/ranking" className="font-semibold text-primary hover:underline">
+                Rankings mundiais
+              </Link>
+              {backtests.length > 0 && (
+                <Link to="/historico" className="font-semibold text-primary hover:underline">
+                  Histórico e backtest
+                </Link>
+              )}
             </div>
           </Card>
         </aside>
@@ -421,16 +813,35 @@ function Dashboard() {
   );
 }
 
-function ChipGroup<T extends string>({ label, value, onChange, options }: {
-  label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[];
+function ChipGroup<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
-      <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
-          className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (value === o.value
-            ? "border-primary/70 bg-primary/15 text-primary" : "border-border/70 text-muted-foreground hover:border-border hover:text-foreground")}>
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={
+            "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+            (value === o.value
+              ? "border-primary/70 bg-primary/15 text-primary"
+              : "border-border/70 text-muted-foreground hover:border-border hover:text-foreground")
+          }
+        >
           {o.label}
         </button>
       ))}
@@ -440,28 +851,77 @@ function ChipGroup<T extends string>({ label, value, onChange, options }: {
 
 function ListHeader() {
   return (
-    <div aria-hidden="true" className="hidden grid-cols-[6.75rem_minmax(0,1fr)_minmax(0,12.5rem)_minmax(0,13rem)_1rem] gap-x-4 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground md:grid">
-      <span>Horário</span><span>Partida</span><span>7x Bot</span><span>Modelo · Mercado</span><span />
+    <div
+      aria-hidden="true"
+      className="hidden grid-cols-[6.75rem_minmax(0,1fr)_minmax(0,12.5rem)_minmax(0,13rem)_1rem] gap-x-4 border-b border-border/60 bg-muted/30 px-3 py-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground md:grid"
+    >
+      <span>Horário</span>
+      <span>Partida</span>
+      <span>7x Bot</span>
+      <span>Modelo · Mercado</span>
+      <span />
     </div>
   );
 }
 
-function SectionHead({ title, eyebrow, icon, count }: { title: string; eyebrow: string; icon?: ReactNode; count: number }) {
+function SectionHead({
+  title,
+  eyebrow,
+  icon,
+  count,
+}: {
+  title: string;
+  eyebrow: string;
+  icon?: ReactNode;
+  count: number;
+}) {
   return (
     <div className="flex items-end justify-between gap-2 px-0.5 pb-1.5">
       <div className="min-w-0">
         <p className="label-caps text-[9px] text-primary">{eyebrow}</p>
-        <h2 className="flex items-center gap-1.5 truncate text-sm font-bold">{icon}{title}</h2>
+        <h2 className="flex items-center gap-1.5 truncate text-sm font-bold">
+          {icon}
+          {title}
+        </h2>
       </div>
       <span className="tabular shrink-0 text-xs text-muted-foreground">{count}</span>
     </div>
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insightLoading, live }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult>; insightLoading?: boolean; live?: boolean }) {
+function MatchSection({
+  title,
+  eyebrow,
+  items,
+  tz,
+  empty,
+  insights,
+  odds,
+  insightLoading,
+  live,
+}: {
+  title: string;
+  eyebrow: string;
+  items: MatchRow[];
+  tz: string;
+  empty: string;
+  insights: Map<string, PregameInsight>;
+  odds: Record<string, QuoteResult>;
+  insightLoading?: boolean;
+  live?: boolean;
+}) {
   return (
     <section aria-label={title}>
-      <SectionHead title={title} eyebrow={eyebrow} count={items.length} icon={live ? <span className="size-2 rounded-full bg-destructive" aria-hidden="true" /> : undefined} />
+      <SectionHead
+        title={title}
+        eyebrow={eyebrow}
+        count={items.length}
+        icon={
+          live ? (
+            <span className="size-2 rounded-full bg-destructive" aria-hidden="true" />
+          ) : undefined
+        }
+      />
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
@@ -469,7 +929,16 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insigh
           <ListHeader />
           <ul className="divide-y divide-border/60">
             {items.map((m) => (
-              <li key={m.id}><MatchCard match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} insightLoading={insightLoading} layout="row" /></li>
+              <li key={m.id}>
+                <MatchCard
+                  match={m}
+                  tz={tz}
+                  insight={insights.get(m.id)}
+                  quote={odds[m.id]}
+                  insightLoading={insightLoading}
+                  layout="row"
+                />
+              </li>
             ))}
           </ul>
         </Card>
@@ -478,12 +947,36 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insigh
   );
 }
 
-function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError, highlight, insightLoading }: {
+function BoardSection({
+  title,
+  eyebrow,
+  icon,
+  items,
+  total,
+  tz,
+  empty,
+  insights,
+  odds,
+  analyses,
+  researchLoading,
+  researchError,
+  highlight,
+  insightLoading,
+}: {
   insightLoading?: boolean;
   highlight?: boolean | undefined;
-  title: string; eyebrow: string; icon?: ReactNode; items: BoardItem[]; total?: number; tz: string; empty: string;
-  insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>;
-  analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
+  title: string;
+  eyebrow: string;
+  icon?: ReactNode;
+  items: BoardItem[];
+  total?: number;
+  tz: string;
+  empty: string;
+  insights: Map<string, PregameInsight>;
+  odds: Record<string, QuoteResult>;
+  analyses: Record<string, CatalogGameAnalysis>;
+  researchLoading: boolean;
+  researchError: boolean;
 }) {
   return (
     <section aria-label={title}>
@@ -495,12 +988,28 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
           <ListHeader />
           <ul className="divide-y divide-border/60">
             {items.map((i) => (
-              <li key={i.key}>{i.kind === "fixture" ? (
-                <MatchCard match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} insightLoading={insightLoading} layout="row" />
-              ) : (
-                <CatalogMatchCard game={i.game} report={analyses[i.game.marketId]}
-                  loading={researchLoading} researchError={researchError} tz={tz} layout="row" />
-              )}</li>
+              <li key={i.key}>
+                {i.kind === "fixture" ? (
+                  <MatchCard
+                    match={i.match}
+                    tz={tz}
+                    insight={insights.get(i.match.id)}
+                    quote={odds[i.match.id]}
+                    highlight={highlight}
+                    insightLoading={insightLoading}
+                    layout="row"
+                  />
+                ) : (
+                  <CatalogMatchCard
+                    game={i.game}
+                    report={analyses[i.game.marketId]}
+                    loading={researchLoading}
+                    researchError={researchError}
+                    tz={tz}
+                    layout="row"
+                  />
+                )}
+              </li>
             ))}
           </ul>
         </Card>
@@ -513,8 +1022,14 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
 function ClosedList({ rows, tz }: { rows: any[]; tz: string }) {
   return (
     <section aria-label="Partidas encerradas">
-      <SectionHead title="Encerradas recentemente" eyebrow="Últimas 18 horas · placar oficial" count={rows.length} />
-      {rows.length === 0 ? <EmptyState title="Nenhuma partida encerrada nas últimas 18 horas." /> : (
+      <SectionHead
+        title="Encerradas recentemente"
+        eyebrow="Últimas 18 horas · placar oficial"
+        count={rows.length}
+      />
+      {rows.length === 0 ? (
+        <EmptyState title="Nenhuma partida encerrada nas últimas 18 horas." />
+      ) : (
         <Card className="overflow-hidden border-border/70 p-0">
           <ul className="divide-y divide-border/60">
             {rows.map((m) => {
@@ -522,24 +1037,60 @@ function ClosedList({ rows, tz }: { rows: any[]; tz: string }) {
               const hasScore = !cancelled && m.team1_score !== null && m.team2_score !== null;
               return (
                 <li key={m.id}>
-                  <Link to="/partidas/$matchId" params={{ matchId: m.id }}
-                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:grid-cols-[6.75rem_minmax(0,1fr)_8rem_1rem] md:gap-x-4">
-                    <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground md:block">{formatDateTime(m.scheduled_at, tz)}</span>
+                  <Link
+                    to="/partidas/$matchId"
+                    params={{ matchId: m.id }}
+                    className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary md:grid-cols-[6.75rem_minmax(0,1fr)_8rem_1rem] md:gap-x-4"
+                  >
+                    <span className="hidden font-mono text-[11px] tabular-nums text-muted-foreground md:block">
+                      {formatDateTime(m.scheduled_at, tz)}
+                    </span>
                     <div className="min-w-0 space-y-1">
-                      <p className="truncate text-[10px] text-muted-foreground">{m.format ? m.format + " · " : ""}{m.tournament?.name ?? "Torneio não informado"}<span className="md:hidden"> · {formatDateTime(m.scheduled_at, tz)}</span></p>
-                      {([[m.team1, m.team1_id, m.team1_score], [m.team2, m.team2_id, m.team2_score]] as const).map(([t, id, sc], i) => (
+                      <p className="truncate text-[10px] text-muted-foreground">
+                        {m.format ? m.format + " · " : ""}
+                        {m.tournament?.name ?? "Torneio não informado"}
+                        <span className="md:hidden"> · {formatDateTime(m.scheduled_at, tz)}</span>
+                      </p>
+                      {(
+                        [
+                          [m.team1, m.team1_id, m.team1_score],
+                          [m.team2, m.team2_id, m.team2_score],
+                        ] as const
+                      ).map(([t, id, sc], i) => (
                         <div key={i} className="flex min-w-0 items-center gap-2">
                           <TeamLogo url={t?.logo_url} name={t?.name ?? "A definir"} size="size-5" />
-                          <span className={"min-w-0 flex-1 truncate text-sm " + (m.winner_team_id && m.winner_team_id === id ? "font-bold" : "text-muted-foreground")}>{t?.name ?? "A definir"}</span>
-                          {hasScore && <span className="font-mono text-sm font-semibold tabular-nums md:hidden">{sc}</span>}
+                          <span
+                            className={
+                              "min-w-0 flex-1 truncate text-sm " +
+                              (m.winner_team_id && m.winner_team_id === id
+                                ? "font-bold"
+                                : "text-muted-foreground")
+                            }
+                          >
+                            {t?.name ?? "A definir"}
+                          </span>
+                          {hasScore && (
+                            <span className="font-mono text-sm font-semibold tabular-nums md:hidden">
+                              {sc}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
                     <div className="text-right">
-                      {hasScore && <p className="hidden font-mono text-base font-bold tabular-nums md:block">{m.team1_score}–{m.team2_score}</p>}
-                      <Badge variant={cancelled ? "warning" : "secondary"} className="text-[9px]">{cancelled ? "CANCELADA" : "ENCERRADA"}</Badge>
+                      {hasScore && (
+                        <p className="hidden font-mono text-base font-bold tabular-nums md:block">
+                          {m.team1_score}–{m.team2_score}
+                        </p>
+                      )}
+                      <Badge variant={cancelled ? "warning" : "secondary"} className="text-[9px]">
+                        {cancelled ? "CANCELADA" : "ENCERRADA"}
+                      </Badge>
                     </div>
-                    <ChevronRight className="hidden size-4 text-muted-foreground group-hover:text-primary md:block" aria-hidden="true" />
+                    <ChevronRight
+                      className="hidden size-4 text-muted-foreground group-hover:text-primary md:block"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </li>
               );
@@ -547,7 +1098,12 @@ function ClosedList({ rows, tz }: { rows: any[]; tz: string }) {
           </ul>
         </Card>
       )}
-      <Link to="/partidas-anteriores" className="mt-2 inline-block text-xs font-semibold text-primary hover:underline">Ver todas as partidas anteriores →</Link>
+      <Link
+        to="/partidas-anteriores"
+        className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
+      >
+        Ver todas as partidas anteriores →
+      </Link>
     </section>
   );
 }

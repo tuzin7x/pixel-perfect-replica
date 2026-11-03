@@ -89,7 +89,9 @@ export const recentlyClosedMatchesQuery = queryOptions({
     const since = new Date(Date.now() - 18 * 3600_000).toISOString();
     const { data, error } = await supabase
       .from("matches")
-      .select("id,status,scheduled_at,format,team1_score,team2_score,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name,logo_url),team2:teams!matches_team2_id_fkey(name,logo_url),tournament:tournaments(name)")
+      .select(
+        "id,status,scheduled_at,format,team1_score,team2_score,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name,logo_url),team2:teams!matches_team2_id_fkey(name,logo_url),tournament:tournaments(name)",
+      )
       .in("status", ["finished", "cancelled"])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: false })
@@ -107,7 +109,11 @@ export const matchQuery = (id: string) =>
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error } = await supabase.from("matches").select(MATCH_SELECT).eq("id", id).maybeSingle();
+      const { data, error } = await supabase
+        .from("matches")
+        .select(MATCH_SELECT)
+        .eq("id", id)
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -118,7 +124,8 @@ export const recentFinishedMatchesQuery = queryOptions({
   queryKey: ["finished_matches_for_comparison"],
   staleTime: 5 * 60_000,
   queryFn: async () => {
-    const { data, error } = await supabase.from("matches")
+    const { data, error } = await supabase
+      .from("matches")
       .select(MATCH_SELECT)
       .eq("status", "finished")
       .order("scheduled_at", { ascending: false })
@@ -128,58 +135,66 @@ export const recentFinishedMatchesQuery = queryOptions({
   },
 });
 
-export const matchMapsQuery = (matchId: string) => queryOptions({
-  queryKey: ["match_maps", matchId],
-  staleTime: 30_000,
-  queryFn: async () => {
-    const { data, error } = await supabase.from("match_maps")
-      .select("*, map:maps(id,display_name)")
-      .eq("match_id", matchId)
-      .order("order_index", { ascending: true });
-    if (error) throw error;
-    return data;
-  },
-});
+export const matchMapsQuery = (matchId: string) =>
+  queryOptions({
+    queryKey: ["match_maps", matchId],
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("match_maps")
+        .select("*, map:maps(id,display_name)")
+        .eq("match_id", matchId)
+        .order("order_index", { ascending: true });
+      if (error) throw error;
+      return data;
+    },
+  });
 
-export const teamStatisticsQuery = (teamIds: string[]) => queryOptions({
-  queryKey: ["team_statistics", ...teamIds],
-  staleTime: 5 * 60_000,
-  queryFn: async () => {
-    if (!teamIds.length) return [];
-    const { data, error } = await supabase.from("team_statistics")
-      .select("*, map:maps(id,display_name)")
-      .in("team_id", teamIds)
-      .order("as_of", { ascending: false })
-      .limit(150);
-    if (error) throw error;
-    return data;
-  },
-});
+export const teamStatisticsQuery = (teamIds: string[]) =>
+  queryOptions({
+    queryKey: ["team_statistics", ...teamIds],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      if (!teamIds.length) return [];
+      const { data, error } = await supabase
+        .from("team_statistics")
+        .select("*, map:maps(id,display_name)")
+        .in("team_id", teamIds)
+        .order("as_of", { ascending: false })
+        .limit(150);
+      if (error) throw error;
+      return data;
+    },
+  });
 
-export const activeRostersQuery = (teamIds: string[]) => queryOptions({
-  queryKey: ["active_rosters", ...teamIds],
-  staleTime: 5 * 60_000,
-  queryFn: async () => {
-    if (!teamIds.length) return [];
-    const { data, error } = await supabase.from("rosters")
-      .select("team_id,player_id,role,is_standin,source_id,player:players(id,nickname,country)")
-      .in("team_id", teamIds)
-      .is("left_at", null)
-      .eq("confirmed", true)
-      .limit(100);
-    if (error) throw error;
-    return data;
-  },
-});
-
+export const activeRostersQuery = (teamIds: string[]) =>
+  queryOptions({
+    queryKey: ["active_rosters", ...teamIds],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      if (!teamIds.length) return [];
+      const { data, error } = await supabase
+        .from("rosters")
+        .select("team_id,player_id,role,is_standin,source_id,player:players(id,nickname,country)")
+        .in("team_id", teamIds)
+        .is("left_at", null)
+        .eq("confirmed", true)
+        .limit(100);
+      if (error) throw error;
+      return data;
+    },
+  });
 
 /** Historical samples are loaded in bounded pages; never count unfinished matches as training data. */
 export const teamsQuery = queryOptions({
   queryKey: ["teams_directory"],
   staleTime: 5 * 60_000,
   queryFn: async () => {
-    const { data, error } = await supabase.from("teams")
-      .select("id,name,short_name,logo_url").order("name").limit(1000);
+    const { data, error } = await supabase
+      .from("teams")
+      .select("id,name,short_name,logo_url")
+      .order("name")
+      .limit(1000);
     if (error) throw error;
     return data;
   },
@@ -195,16 +210,22 @@ export const eloReportQuery = queryOptions({
     // Load the newest 5000 fixtures after 2026 historical backfill.
     // Elo itself sorts resolved matches chronologically for walk-forward tests.
     for (let start = 0; start < 5000; start += 1000) {
-      const { data, error } = await supabase.from("matches")
+      const { data, error } = await supabase
+        .from("matches")
         .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status")
         .order("scheduled_at", { ascending: false, nullsFirst: false })
         .range(start, start + 999);
       if (error) throw error;
-      for (const m of data ?? []) all.push({
-        id: m.id, team1Id: m.team1_id, team2Id: m.team2_id,
-        team1Score: m.team1_score, team2Score: m.team2_score,
-        scheduledAt: m.scheduled_at, status: m.status,
-      });
+      for (const m of data ?? [])
+        all.push({
+          id: m.id,
+          team1Id: m.team1_id,
+          team2Id: m.team2_id,
+          team1Score: m.team1_score,
+          team2Score: m.team2_score,
+          scheduledAt: m.scheduled_at,
+          status: m.status,
+        });
       if (!data || data.length < 1000) break;
     }
     return buildEloReport(all);
@@ -216,7 +237,8 @@ export const modelVersionsQuery = queryOptions({
   queryKey: ["model_versions"],
   staleTime: 60_000,
   queryFn: async () => {
-    const { data, error } = await supabase.from("model_versions")
+    const { data, error } = await supabase
+      .from("model_versions")
       .select("id,name,description,params,status,created_at")
       .order("created_at", { ascending: false })
       .limit(20);
@@ -227,10 +249,10 @@ export const modelVersionsQuery = queryOptions({
 
 export const predictionsQuery = queryOptions({
   queryKey: ["predictions"],
-  staleTime:60_000,
-  refetchInterval:3*60_000,
-  refetchIntervalInBackground:false,
-  refetchOnWindowFocus:true,
+  staleTime: 60_000,
+  refetchInterval: 3 * 60_000,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: true,
   queryFn: async () => {
     const { data, error } = await supabase
       .from("predictions")
