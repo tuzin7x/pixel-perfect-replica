@@ -59,7 +59,11 @@ export function CatalogMatchCard({
       {layout !== "card" ? (
         <AdaptiveRow
           variant={layout === "schedule" ? "schedule" : "live"}
-          time={new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(game.gameStartTime))}
+          time={new Intl.DateTimeFormat("pt-BR", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: tz,
+          }).format(new Date(game.gameStartTime))}
           tournament={game.tournament}
           format={game.format}
           badges={

@@ -1,13 +1,38 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { AVATARS, OFFENSIVE_FRAGMENTS, RANKS, RESERVED_NICKNAMES, arenaErrorMessage, rankForXp, validateNickname, XP_POLICY, STARTING_XP } from "./rules";
+import {
+  AVATARS,
+  OFFENSIVE_FRAGMENTS,
+  RANKS,
+  RESERVED_NICKNAMES,
+  arenaErrorMessage,
+  rankForXp,
+  validateNickname,
+  XP_POLICY,
+  STARTING_XP,
+} from "./rules";
 
 const sqlArray = (sql: string, name: string) =>
-  [...(new RegExp(name + "\\s+text\\[\\]\\s*:=\\s*ARRAY\\[([^\\]]+)\\]").exec(sql)?.[1] ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  [
+    ...(
+      new RegExp(name + "\\s+text\\[\\]\\s*:=\\s*ARRAY\\[([^\\]]+)\\]").exec(sql)?.[1] ?? ""
+    ).matchAll(/'([^']+)'/g),
+  ].map((m) => m[1]);
 
 describe("ranks v1", () => {
   it("has the 10 original ranks in ascending order", () => {
-    expect(RANKS.map((r) => r.name)).toEqual(["Bronze", "Prata", "Ouro", "Platina", "Diamante", "Esmeralda", "Mestre", "Grão-Mestre", "Lendário", "Global Elite"]);
+    expect(RANKS.map((r) => r.name)).toEqual([
+      "Bronze",
+      "Prata",
+      "Ouro",
+      "Platina",
+      "Diamante",
+      "Esmeralda",
+      "Mestre",
+      "Grão-Mestre",
+      "Lendário",
+      "Global Elite",
+    ]);
     RANKS.forEach((r, i) => i && expect(r.minXp).toBeGreaterThan(RANKS[i - 1]!.minXp));
   });
   it("everyone starts at 0 XP and XP is awarded by the progression rules", () => {

@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { ARENA_CUTOFF_MS, arenaPickErrorMessage, arenaPickWindow, arenaSettlement, isValidIdempotencyKey, isValidStake } from "./ledger-rules";
+import {
+  ARENA_CUTOFF_MS,
+  arenaPickErrorMessage,
+  arenaPickWindow,
+  arenaSettlement,
+  isValidIdempotencyKey,
+  isValidStake,
+} from "./ledger-rules";
 import { settleArenaPicks } from "../arena-picks.server";
 
-const A = "11111111-1111-1111-1111-111111111111", B = "22222222-2222-2222-2222-222222222222";
+const A = "11111111-1111-1111-1111-111111111111",
+  B = "22222222-2222-2222-2222-222222222222";
 const KO = "2026-11-10T18:00:00.000Z";
 const up = { status: "upcoming", scheduled_at: KO, format: "BO3", team1_id: A, team2_id: B };
 
@@ -14,7 +22,8 @@ describe("arena pick window (cutoff 5 min before kickoff)", () => {
     expect(arenaPickWindow(up, Date.parse(KO) - 300_000).open).toBe(false);
   });
   it("refuses live/finished/postponed fixtures, missing time, teams or format", () => {
-    for (const status of ["live", "finished", "postponed", "cancelled"]) expect(arenaPickWindow({ ...up, status }, 0).open).toBe(false);
+    for (const status of ["live", "finished", "postponed", "cancelled"])
+      expect(arenaPickWindow({ ...up, status }, 0).open).toBe(false);
     expect(arenaPickWindow({ ...up, scheduled_at: null }, 0).open).toBe(false);
     expect(arenaPickWindow({ ...up, team2_id: A }, 0).open).toBe(false);
     expect(arenaPickWindow({ ...up, format: null }, 0).open).toBe(false);
@@ -33,45 +42,86 @@ describe("input validation", () => {
   });
   it("maps DB errors to pt-BR without leaking internals", () => {
     expect(arenaPickErrorMessage({ message: "arena_cutoff_passed" })).toMatch(/5 minutos/);
-    expect(arenaPickErrorMessage({ code: "42501", message: "new row violates row-level security" })).toMatch(/permissão/);
+    expect(
+      arenaPickErrorMessage({ code: "42501", message: "new row violates row-level security" }),
+    ).toMatch(/permissão/);
     expect(arenaPickErrorMessage({ message: "relation secret_xyz" })).not.toMatch(/secret/);
   });
 });
 
-const pick = { picked_team_id: A, scheduled_at: KO, created_at: "2026-11-10T12:00:00.000Z", team1_id: A, team2_id: B };
-const m = (o: object) => ({ status: "finished", format: "BO3", scheduled_at: KO, team1_id: A, team2_id: B, team1_score: 2, team2_score: 1, ...o });
+const pick = {
+  picked_team_id: A,
+  scheduled_at: KO,
+  created_at: "2026-11-10T12:00:00.000Z",
+  team1_id: A,
+  team2_id: B,
+};
+const m = (o: object) => ({
+  status: "finished",
+  format: "BO3",
+  scheduled_at: KO,
+  team1_id: A,
+  team2_id: B,
+  team1_score: 2,
+  team2_score: 1,
+  ...o,
+});
 
 describe("arena settlement (official result only)", () => {
   it("won/lost only from a finished, consistent official score", () => {
-    expect(arenaSettlement(pick, m({}))).toEqual({ action: "settle", outcome: "won", winnerTeamId: A });
-    expect(arenaSettlement(pick, m({ team1_score: 0, team2_score: 2 }))).toEqual({ action: "settle", outcome: "lost", winnerTeamId: B });
+    expect(arenaSettlement(pick, m({}))).toEqual({
+      action: "settle",
+      outcome: "won",
+      winnerTeamId: A,
+    });
+    expect(arenaSettlement(pick, m({ team1_score: 0, team2_score: 2 }))).toEqual({
+      action: "settle",
+      outcome: "lost",
+      winnerTeamId: B,
+    });
     expect(arenaSettlement(pick, m({ team1_score: 1, team2_score: 1 })).action).toBe("wait");
   });
   it("postponed waits; cancelled voids; changed opponent voids", () => {
-    expect(arenaSettlement(pick, m({ status: "postponed", team1_score: null, team2_score: null })).action).toBe("wait");
+    expect(
+      arenaSettlement(pick, m({ status: "postponed", team1_score: null, team2_score: null }))
+        .action,
+    ).toBe("wait");
     expect(arenaSettlement(pick, m({ status: "cancelled" })).action).toBe("void");
-    expect(arenaSettlement(pick, m({ team2_id: "33333333-3333-3333-3333-333333333333" })).action).toBe("void");
+    expect(
+      arenaSettlement(pick, m({ team2_id: "33333333-3333-3333-3333-333333333333" })).action,
+    ).toBe("void");
   });
   it("a pick recorded at/after kickoff is never scored", () => {
-    expect(arenaSettlement({ ...pick, created_at: KO }, m({}))).toEqual({ action: "void", reason: "recorded_after_kickoff" });
+    expect(arenaSettlement({ ...pick, created_at: KO }, m({}))).toEqual({
+      action: "void",
+      reason: "recorded_after_kickoff",
+    });
   });
 });
 
 function fakeDb(picks: any[], matches: any[]) {
   const updates: any[] = [];
   const q = (table: string) => {
-    const f: any[] = []; let patch: any = null;
+    const f: any[] = [];
+    let patch: any = null;
     const b: any = {
-      select: () => b, eq: (c: string, v: any) => (f.push((r: any) => r[c] === v), b),
-      lt: () => b, lte: (c: string, v: string) => (f.push((r: any) => r[c] <= v), b),
+      select: () => b,
+      eq: (c: string, v: any) => (f.push((r: any) => r[c] === v), b),
+      lt: () => b,
+      lte: (c: string, v: string) => (f.push((r: any) => r[c] <= v), b),
       gt: (c: string, v: string) => (f.push((r: any) => r[c] > v), b),
       in: (c: string, v: any[]) => (f.push((r: any) => v.includes(r[c])), b),
-      order: () => b, or: () => (f.push(() => false), b), limit: () => b,
+      order: () => b,
+      or: () => (f.push(() => false), b),
+      limit: () => b,
       update: (p: any) => ((patch = p), b),
       then: (res: any) => {
         const src = table === "arena_picks" ? picks : matches;
         const rows = src.filter((r) => f.every((fn) => fn(r)));
-        if (patch) { rows.forEach((r) => Object.assign(r, patch)); updates.push(...rows.map((r) => r.id)); }
+        if (patch) {
+          rows.forEach((r) => Object.assign(r, patch));
+          updates.push(...rows.map((r) => r.id));
+        }
         return Promise.resolve({ data: rows.map((r) => ({ ...r })), error: null }).then(res);
       },
     };
@@ -93,8 +143,14 @@ describe("settleArenaPicks", () => {
     expect(updates).toEqual(["p1"]);
   });
   it("voids an officially cancelled future fixture but never gives W/L before kickoff", async () => {
-    const picks = [{ id: "p2", match_id: "m2", ...pick, outcome: "pending" }, { id: "p3", match_id: "m3", ...pick, outcome: "pending" }];
-    const { db } = fakeDb(picks, [{ id: "m2", ...m({ status: "cancelled" }) }, { id: "m3", ...m({ status: "upcoming", team1_score: null, team2_score: null }) }]);
+    const picks = [
+      { id: "p2", match_id: "m2", ...pick, outcome: "pending" },
+      { id: "p3", match_id: "m3", ...pick, outcome: "pending" },
+    ];
+    const { db } = fakeDb(picks, [
+      { id: "m2", ...m({ status: "cancelled" }) },
+      { id: "m3", ...m({ status: "upcoming", team1_score: null, team2_score: null }) },
+    ]);
     const r = await settleArenaPicks(db, "2026-11-10T10:00:00.000Z");
     expect(r.voided).toBe(1);
     expect(picks.map((p) => p.outcome)).toEqual(["void", "pending"]);
@@ -111,14 +167,22 @@ describe("arena ledger migration guarantees", () => {
   it("owner-only policies and server-stamped fields", () => {
     expect(sql).toMatch(/USING \(auth\.uid\(\) = user_id\)/);
     expect(sql).toMatch(/WITH CHECK \(auth\.uid\(\) = user_id\)/);
-    for (const f of ["NEW.created_at := now()", "NEW.outcome := 'pending'", "NEW.odds_decimal := NULL", "NEW.scheduled_at := m.scheduled_at"])
+    for (const f of [
+      "NEW.created_at := now()",
+      "NEW.outcome := 'pending'",
+      "NEW.odds_decimal := NULL",
+      "NEW.scheduled_at := m.scheduled_at",
+    ])
       expect(sql).toContain(f);
   });
 });
 
 describe("arena ledger default privileges", () => {
   it("revokes default UPDATE/DELETE from authenticated (migration 0015)", () => {
-    const sql = readFileSync("drizzle/migrations/0015_arena_picks_revoke_default_privs.sql", "utf8");
+    const sql = readFileSync(
+      "drizzle/migrations/0015_arena_picks_revoke_default_privs.sql",
+      "utf8",
+    );
     expect(sql).toMatch(/REVOKE ALL ON public\.arena_picks FROM authenticated, anon;/);
     expect(sql).toMatch(/GRANT SELECT, INSERT ON public\.arena_picks TO authenticated;/);
   });

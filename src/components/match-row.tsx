@@ -236,12 +236,35 @@ type RowProps = Parameters<typeof MatchRowView>[0];
  * 7x Bot pick as a compact chip, odds inline and a small "Palpitar" action.
  */
 export function ScheduleRowView({
-  tournament, stage, format, badges, team1, team2, time, timer, highlight,
-  pickName, pickTier, pickLabel, pickLevel, pickPending, modelPct, modelHint, odds, oddsLabel, overlay, action,
+  tournament,
+  stage,
+  format,
+  badges,
+  team1,
+  team2,
+  time,
+  timer,
+  highlight,
+  pickName,
+  pickTier,
+  pickLabel,
+  pickLevel,
+  pickPending,
+  modelPct,
+  modelHint,
+  odds,
+  oddsLabel,
+  overlay,
+  action,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
   const level: EvidenceLevel = pickTier === "none" ? 0 : pickLevel;
   return (
-    <div className={"group @container relative isolate px-3 py-2.5 transition-colors hover:bg-surface-raised focus-within:bg-surface-raised " + (highlight ? "bg-primary/[0.05]" : "")}>
+    <div
+      className={
+        "group @container relative isolate px-3 py-2.5 transition-colors hover:bg-surface-raised focus-within:bg-surface-raised " +
+        (highlight ? "bg-primary/[0.05]" : "")
+      }
+    >
       {overlay}
       <div className="pointer-events-none relative grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @3xl:grid-cols-[4.25rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,8.5rem)_auto]">
         <div className="flex flex-col items-start">
@@ -251,38 +274,96 @@ export function ScheduleRowView({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
             {badges}
-            {format && <span className="shrink-0 rounded border border-border/70 px-1 font-mono font-bold text-foreground/80">{format}</span>}
-            <span className="min-w-0 truncate" title={tournament + (stage ? " — " + stage : "")}>{tournament}{stage ? " — " + stage : ""}</span>
+            {format && (
+              <span className="shrink-0 rounded border border-border/70 px-1 font-mono font-bold text-foreground/80">
+                {format}
+              </span>
+            )}
+            <span className="min-w-0 truncate" title={tournament + (stage ? " — " + stage : "")}>
+              {tournament}
+              {stage ? " — " + stage : ""}
+            </span>
           </div>
           <div className="mt-1 flex min-w-0 items-center gap-2 text-sm">
             <TeamLogo url={team1.logo} name={team1.name} size="size-5" />
-            <span className={"min-w-0 truncate " + (pickName === team1.name ? "font-bold text-pick" : "font-medium")}>{team1.name}</span>
-            <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">vs</span>
-            <span className={"min-w-0 truncate " + (pickName === team2.name ? "font-bold text-pick" : "font-medium")}>{team2.name}</span>
+            <span
+              className={
+                "min-w-0 truncate " +
+                (pickName === team1.name ? "font-bold text-pick" : "font-medium")
+              }
+            >
+              {team1.name}
+            </span>
+            <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">
+              vs
+            </span>
+            <span
+              className={
+                "min-w-0 truncate " +
+                (pickName === team2.name ? "font-bold text-pick" : "font-medium")
+              }
+            >
+              {team2.name}
+            </span>
             <TeamLogo url={team2.logo} name={team2.name} size="size-5" />
           </div>
         </div>
-        <div className={"col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @3xl:col-span-1 " + (pickName ? "bg-pick/10" : "bg-background/30")}
-          title={pickName ? EVIDENCE_TEXT[level] + " · " + pickLabel : undefined}>
+        <div
+          className={
+            "col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @3xl:col-span-1 " +
+            (pickName ? "bg-pick/10" : "bg-background/30")
+          }
+          title={pickName ? EVIDENCE_TEXT[level] + " · " + pickLabel : undefined}
+        >
           <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
-          <span className={"min-w-0 flex-1 truncate font-display font-bold " + (pickName ? "text-pick" : "text-muted-foreground")}>{pickName ?? pickPending ?? "Sem palpite"}</span>
-          {pickName && (modelPct
-            ? <span className="shrink-0 rounded bg-success/15 px-1 font-mono text-[11px] font-bold text-success" title={modelHint}>{modelPct}</span>
-            : <EvidenceBars level={level} detail={pickLabel} />)}
+          <span
+            className={
+              "min-w-0 flex-1 truncate font-display font-bold " +
+              (pickName ? "text-pick" : "text-muted-foreground")
+            }
+          >
+            {pickName ?? pickPending ?? "Sem palpite"}
+          </span>
+          {pickName &&
+            (modelPct ? (
+              <span
+                className="shrink-0 rounded bg-success/15 px-1 font-mono text-[11px] font-bold text-success"
+                title={modelHint}
+              >
+                {modelPct}
+              </span>
+            ) : (
+              <EvidenceBars level={level} detail={pickLabel} />
+            ))}
         </div>
         <div className="hidden min-w-0 text-[11px] @3xl:block">
-          {odds ? odds.map((o) => (
-            <div key={o.name} className="flex justify-between gap-2"><span className={"truncate " + (o.picked ? "text-pick" : "text-muted-foreground")}>{o.name}</span><span className="font-mono font-semibold tabular-nums">{o.odd}</span></div>
-          )) : <span className="font-mono text-muted-foreground">{oddsLabel}</span>}
+          {odds ? (
+            odds.map((o) => (
+              <div key={o.name} className="flex justify-between gap-2">
+                <span className={"truncate " + (o.picked ? "text-pick" : "text-muted-foreground")}>
+                  {o.name}
+                </span>
+                <span className="font-mono font-semibold tabular-nums">{o.odd}</span>
+              </div>
+            ))
+          ) : (
+            <span className="font-mono text-muted-foreground">{oddsLabel}</span>
+          )}
         </div>
-        <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @3xl:col-span-1">{action}</div>
+        <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @3xl:col-span-1">
+          {action}
+        </div>
       </div>
     </div>
   );
 }
 
 /** Live card or schedule line, same data contract. */
-export function AdaptiveRow({ variant, time, ...p }: RowProps & { variant: "live" | "schedule"; time: string }) {
+export function AdaptiveRow({
+  variant,
+  time,
+  ...p
+}: RowProps & { variant: "live" | "schedule"; time: string }) {
   if (variant === "schedule") {
     const { score: _s, when: _w, live: _l, ...rest } = p;
     return <ScheduleRowView {...rest} time={time} />;

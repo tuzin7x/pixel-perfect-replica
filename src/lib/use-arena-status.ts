@@ -8,7 +8,12 @@ export const ARENA_STATUS_KEY = ["arena_status_v1"] as const;
 /** Caller's Coins / XP / level / rank (server-derived). */
 export function useArenaStatus() {
   const fetch = useServerFn(getMyArenaStatus);
-  return useQuery({ queryKey: ARENA_STATUS_KEY, queryFn: () => fetch(), staleTime: 30_000, retry: 1 });
+  return useQuery({
+    queryKey: ARENA_STATUS_KEY,
+    queryFn: () => fetch(),
+    staleTime: 30_000,
+    retry: 1,
+  });
 }
 
 export function useClaimDailyCoins() {

@@ -118,13 +118,18 @@ export function Brand({ className, compact }: { className?: string; compact?: bo
 function CoinsSlot({ compact }: { compact?: boolean }) {
   const st = useArenaStatus().data;
   return (
-    <Link to="/arena" aria-label={st ? `${st.coins} Coins, nível ${st.level}, ${st.rank.name}` : "Coins"}
-      className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring">
+    <Link
+      to="/arena"
+      aria-label={st ? `${st.coins} Coins, nível ${st.level}, ${st.rank.name}` : "Coins"}
+      className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+    >
       <Coins className="size-5 text-warning" aria-hidden="true" />
       <span className="font-display font-bold tabular-nums">{st ? st.coins : "…"}</span>
       {!compact && <span className="text-muted-foreground">Coins</span>}
       {st && !compact && (
-        <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Nv {st.level} · {st.rank.name}</span>
+        <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+          Nv {st.level} · {st.rank.name}
+        </span>
       )}
     </Link>
   );

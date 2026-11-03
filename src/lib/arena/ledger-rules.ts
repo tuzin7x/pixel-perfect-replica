@@ -7,7 +7,11 @@
  * v1 has no licensed odds source, so every pick is recorded "sem odds" and
  * no profit/ROI is computed.
  */
-import { pickSettlementDecision, type PickSettlementDecision, type SettlementMatch } from "@/lib/engine/settlement";
+import {
+  pickSettlementDecision,
+  type PickSettlementDecision,
+  type SettlementMatch,
+} from "@/lib/engine/settlement";
 
 export const ARENA_LEDGER_VERSION = "arena-ledger-v1";
 export const ARENA_CUTOFF_MS = 5 * 60_000;
@@ -17,22 +21,35 @@ export const ARENA_DAILY_LIMIT = 60;
 export type ArenaOutcome = "pending" | "won" | "lost" | "void";
 
 export type ArenaPickableMatch = {
-  status: string; scheduled_at: string | null; format?: string | null;
-  team1_id: string | null; team2_id: string | null;
+  status: string;
+  scheduled_at: string | null;
+  format?: string | null;
+  team1_id: string | null;
+  team2_id: string | null;
 };
 
 /** Whether the fixture is still open for a pick at `now` (server repeats it). */
-export function arenaPickWindow(m: ArenaPickableMatch | null | undefined, now = Date.now()):
-  { open: true; closesAt: number } | { open: false; reason: string } {
+export function arenaPickWindow(
+  m: ArenaPickableMatch | null | undefined,
+  now = Date.now(),
+): { open: true; closesAt: number } | { open: false; reason: string } {
   if (!m) return { open: false, reason: "Partida não encontrada." };
-  if (m.status !== "upcoming") return { open: false, reason: "Palpites só antes do início: esta partida não está mais agendada." };
+  if (m.status !== "upcoming")
+    return {
+      open: false,
+      reason: "Palpites só antes do início: esta partida não está mais agendada.",
+    };
   const at = m.scheduled_at ? Date.parse(m.scheduled_at) : NaN;
-  if (!Number.isFinite(at)) return { open: false, reason: "Sem horário oficial confirmado: palpites indisponíveis." };
-  if (!m.team1_id || !m.team2_id || m.team1_id === m.team2_id) return { open: false, reason: "Equipes ainda não confirmadas." };
+  if (!Number.isFinite(at))
+    return { open: false, reason: "Sem horário oficial confirmado: palpites indisponíveis." };
+  if (!m.team1_id || !m.team2_id || m.team1_id === m.team2_id)
+    return { open: false, reason: "Equipes ainda não confirmadas." };
   const f = (m.format ?? "").toUpperCase();
-  if (f !== "BO1" && f !== "BO3" && f !== "BO5") return { open: false, reason: "Formato da série não confirmado." };
+  if (f !== "BO1" && f !== "BO3" && f !== "BO5")
+    return { open: false, reason: "Formato da série não confirmado." };
   const closesAt = at - ARENA_CUTOFF_MS;
-  if (now >= closesAt) return { open: false, reason: "Palpites encerrados 5 minutos antes do início." };
+  if (now >= closesAt)
+    return { open: false, reason: "Palpites encerrados 5 minutos antes do início." };
   return { open: true, closesAt };
 }
 
@@ -46,17 +63,37 @@ export function isValidStake(s: unknown): s is (typeof ARENA_STAKES)[number] {
 
 /** Settlement for a recorded arena pick; reuses the official-result rules. */
 export function arenaSettlement(
-  pick: { picked_team_id: string; scheduled_at: string; created_at: string; team1_id: string; team2_id: string },
+  pick: {
+    picked_team_id: string;
+    scheduled_at: string;
+    created_at: string;
+    team1_id: string;
+    team2_id: string;
+  },
   match: SettlementMatch,
-): { action: "wait"; reason: string } | { action: "void"; reason: string } | { action: "settle"; outcome: "won" | "lost"; winnerTeamId: string } {
+):
+  | { action: "wait"; reason: string }
+  | { action: "void"; reason: string }
+  | { action: "settle"; outcome: "won" | "lost"; winnerTeamId: string } {
   // A pick recorded at/after the official kickoff can never be scored.
-  if (Date.parse(pick.created_at) >= Date.parse(pick.scheduled_at)) return { action: "void", reason: "recorded_after_kickoff" };
-  const d: PickSettlementDecision = pickSettlementDecision({
-    predicted_team_id: pick.picked_team_id, scheduled_at: pick.scheduled_at, created_at: pick.created_at,
-    team1_id: pick.team1_id, team2_id: pick.team2_id,
-  }, match);
+  if (Date.parse(pick.created_at) >= Date.parse(pick.scheduled_at))
+    return { action: "void", reason: "recorded_after_kickoff" };
+  const d: PickSettlementDecision = pickSettlementDecision(
+    {
+      predicted_team_id: pick.picked_team_id,
+      scheduled_at: pick.scheduled_at,
+      created_at: pick.created_at,
+      team1_id: pick.team1_id,
+      team2_id: pick.team2_id,
+    },
+    match,
+  );
   if (d.action !== "settle") return d;
-  return { action: "settle", winnerTeamId: d.winnerTeamId, outcome: d.winnerTeamId === pick.picked_team_id ? "won" : "lost" };
+  return {
+    action: "settle",
+    winnerTeamId: d.winnerTeamId,
+    outcome: d.winnerTeamId === pick.picked_team_id ? "won" : "lost",
+  };
 }
 
 const ERRORS: Record<string, string> = {
@@ -74,14 +111,22 @@ const ERRORS: Record<string, string> = {
 };
 
 /** Maps DB errors to pt-BR without leaking internals. */
-export function arenaPickErrorMessage(e: { message?: string; code?: string } | null | undefined): string {
+export function arenaPickErrorMessage(
+  e: { message?: string; code?: string } | null | undefined,
+): string {
   const msg = e?.message ?? "";
   for (const [k, v] of Object.entries(ERRORS)) if (msg.includes(k)) return v;
-  if (e?.code === "42501" || /row-level security/i.test(msg)) return "Sem permissão para registrar este palpite.";
+  if (e?.code === "42501" || /row-level security/i.test(msg))
+    return "Sem permissão para registrar este palpite.";
   return "Não foi possível registrar o palpite. Tente novamente.";
 }
 
-export const OUTCOME_LABEL: Record<ArenaOutcome, string> = { pending: "Pendente", won: "Vitória", lost: "Derrota", void: "Anulado" };
+export const OUTCOME_LABEL: Record<ArenaOutcome, string> = {
+  pending: "Pendente",
+  won: "Vitória",
+  lost: "Derrota",
+  void: "Anulado",
+};
 export const SETTLE_REASON_LABEL: Record<string, string> = {
   official_result: "Placar oficial",
   cancelled: "Partida cancelada",

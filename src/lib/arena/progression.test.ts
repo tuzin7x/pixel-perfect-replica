@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { coinBalance, levelForXp, payoutCoins, progressionFor, rankForLevel, xpForLevel, xpForPick } from "./progression";
+import {
+  coinBalance,
+  levelForXp,
+  payoutCoins,
+  progressionFor,
+  rankForLevel,
+  xpForLevel,
+  xpForPick,
+} from "./progression";
 
 describe("XP rises with the odd of a correct pick", () => {
   it("win = 20 × odd, capped at odd 10; loss 5; void/pending 0", () => {

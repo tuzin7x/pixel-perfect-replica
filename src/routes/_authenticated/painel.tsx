@@ -421,11 +421,12 @@ function Dashboard() {
   // Three views: live (big HUD cards), upcoming (day-grouped schedule), closed.
   const scheduleItems = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
-  const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] = [
-    { id: "live", label: "Ao vivo", count: live.length },
-    { id: "upcoming", label: "Próximas", count: scheduleItems.length },
-    { id: "closed", label: "Encerradas", count: recentlyClosed?.length },
-  ];
+  const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] =
+    [
+      { id: "live", label: "Ao vivo", count: live.length },
+      { id: "upcoming", label: "Próximas", count: scheduleItems.length },
+      { id: "closed", label: "Encerradas", count: recentlyClosed?.length },
+    ];
   const activeTab = closedView ? "closed" : view;
   const setTab = (id: "live" | "upcoming" | "closed") => {
     setClosedView(id === "closed");
@@ -716,30 +717,58 @@ function Dashboard() {
             <>
               {live.length === 0 ? (
                 <EmptyState
-                  title={filtersActive ? "Nenhum jogo ao vivo corresponde aos filtros" : "Nenhuma partida ao vivo agora"}
+                  title={
+                    filtersActive
+                      ? "Nenhum jogo ao vivo corresponde aos filtros"
+                      : "Nenhuma partida ao vivo agora"
+                  }
                   description="Ao vivo só aparece quando a fonte oficial confirma o início. Veja a agenda das próximas partidas."
                   action={
-                    <button type="button" onClick={() => setTab("upcoming")}
-                      className="rounded-lg bg-primary px-4 py-2 font-display text-sm font-bold text-primary-foreground">
+                    <button
+                      type="button"
+                      onClick={() => setTab("upcoming")}
+                      className="rounded-lg bg-primary px-4 py-2 font-display text-sm font-bold text-primary-foreground"
+                    >
                       Ver próximas partidas ({scheduleItems.length})
                     </button>
                   }
                 />
               ) : (
-                <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} live {...sectionProps} empty="" />
+                <MatchSection
+                  title="Ao vivo"
+                  eyebrow="Confirmado pela fonte"
+                  items={live}
+                  live
+                  {...sectionProps}
+                  empty=""
+                />
               )}
               {soon.length > 0 && (
-                <button type="button" onClick={() => setTab("upcoming")}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-left">
-                  <span className="flex items-center gap-2 text-sm font-semibold"><Timer className="size-4 text-primary" aria-hidden="true" />{soon.length} {soon.length === 1 ? "partida começa" : "partidas começam"} nos próximos 20 minutos</span>
+                <button
+                  type="button"
+                  onClick={() => setTab("upcoming")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-left"
+                >
+                  <span className="flex items-center gap-2 text-sm font-semibold">
+                    <Timer className="size-4 text-primary" aria-hidden="true" />
+                    {soon.length} {soon.length === 1 ? "partida começa" : "partidas começam"} nos
+                    próximos 20 minutos
+                  </span>
                   <span className="text-xs font-semibold text-primary">Ver agenda →</span>
                 </button>
               )}
             </>
           ) : (
-            <UpcomingSchedule items={visibleSchedule} total={scheduleItems.length} soonKeys={new Set(soon.map((i) => i.key))}
-              {...boardProps} filtersActive={filtersActive} onClear={clearFilters}
-              showAll={showAllUpcoming} onToggleAll={() => setShowAllUpcoming((v) => !v)} />
+            <UpcomingSchedule
+              items={visibleSchedule}
+              total={scheduleItems.length}
+              soonKeys={new Set(soon.map((i) => i.key))}
+              {...boardProps}
+              filtersActive={filtersActive}
+              onClear={clearFilters}
+              showAll={showAllUpcoming}
+              onToggleAll={() => setShowAllUpcoming((v) => !v)}
+            />
           )}
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer select-none font-medium text-foreground/80">
@@ -1005,16 +1034,45 @@ function dayLabel(key: string, tz: string, now: number): string {
   const tomorrow = dayKey(new Date(now + 86400_000).toISOString(), tz);
   if (key === today) return "Hoje";
   if (key === tomorrow) return "Amanhã";
-  return new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "short", timeZone: "UTC" })
-    .format(new Date(key + "T12:00:00Z"));
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(key + "T12:00:00Z"));
 }
 
 /** Upcoming agenda: day-grouped, lighter schedule lines (live games use the HUD cards). */
-function UpcomingSchedule({ items, total, soonKeys, tz, insights, odds, insightLoading, analyses, researchLoading, researchError, filtersActive, onClear, showAll, onToggleAll }: {
-  items: BoardItem[]; total: number; soonKeys: Set<string>; tz: string;
-  insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>; insightLoading?: boolean;
-  analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
-  filtersActive: boolean; onClear: () => void; showAll: boolean; onToggleAll: () => void;
+function UpcomingSchedule({
+  items,
+  total,
+  soonKeys,
+  tz,
+  insights,
+  odds,
+  insightLoading,
+  analyses,
+  researchLoading,
+  researchError,
+  filtersActive,
+  onClear,
+  showAll,
+  onToggleAll,
+}: {
+  items: BoardItem[];
+  total: number;
+  soonKeys: Set<string>;
+  tz: string;
+  insights: Map<string, PregameInsight>;
+  odds: Record<string, QuoteResult>;
+  insightLoading?: boolean;
+  analyses: Record<string, CatalogGameAnalysis>;
+  researchLoading: boolean;
+  researchError: boolean;
+  filtersActive: boolean;
+  onClear: () => void;
+  showAll: boolean;
+  onToggleAll: () => void;
 }) {
   const now = Date.now();
   const groups = new Map<string, BoardItem[]>();
@@ -1025,29 +1083,64 @@ function UpcomingSchedule({ items, total, soonKeys, tz, insights, odds, insightL
   }
   if (items.length === 0)
     return (
-      <EmptyState title={filtersActive ? "Nenhuma partida futura corresponde aos filtros" : "Nenhuma partida futura registrada"}
-        action={filtersActive ? <button type="button" onClick={onClear} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button> : undefined} />
+      <EmptyState
+        title={
+          filtersActive
+            ? "Nenhuma partida futura corresponde aos filtros"
+            : "Nenhuma partida futura registrada"
+        }
+        action={
+          filtersActive ? (
+            <button
+              type="button"
+              onClick={onClear}
+              className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent"
+            >
+              Limpar filtros
+            </button>
+          ) : undefined
+        }
+      />
     );
   return (
     <section aria-label="Próximas partidas" className="space-y-4">
-      <SectionHead title="Próximas partidas" eyebrow="Agenda oficial · horário no seu fuso" count={total} />
+      <SectionHead
+        title="Próximas partidas"
+        eyebrow="Agenda oficial · horário no seu fuso"
+        count={total}
+      />
       {[...groups.entries()].map(([k, list]) => (
         <div key={k}>
           <h3 className="mb-1.5 flex items-center gap-2 px-1 font-display text-sm font-bold capitalize">
             <CalendarClock className="size-4 text-primary" aria-hidden="true" />
             {k === "sem-data" ? "Horário a confirmar" : dayLabel(k, tz, now)}
-            <span className="font-mono text-xs font-normal text-muted-foreground">({list.length})</span>
+            <span className="font-mono text-xs font-normal text-muted-foreground">
+              ({list.length})
+            </span>
           </h3>
           <Card className="overflow-hidden border-border/70 p-0">
             <ul className="divide-y divide-border/60">
               {list.map((i) => (
                 <li key={i.key}>
                   {i.kind === "fixture" ? (
-                    <MatchCard match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]}
-                      highlight={soonKeys.has(i.key)} insightLoading={insightLoading} layout="schedule" />
+                    <MatchCard
+                      match={i.match}
+                      tz={tz}
+                      insight={insights.get(i.match.id)}
+                      quote={odds[i.match.id]}
+                      highlight={soonKeys.has(i.key)}
+                      insightLoading={insightLoading}
+                      layout="schedule"
+                    />
                   ) : (
-                    <CatalogMatchCard game={i.game} report={analyses[i.game.marketId]} loading={researchLoading}
-                      researchError={researchError} tz={tz} layout="schedule" />
+                    <CatalogMatchCard
+                      game={i.game}
+                      report={analyses[i.game.marketId]}
+                      loading={researchLoading}
+                      researchError={researchError}
+                      tz={tz}
+                      layout="schedule"
+                    />
                   )}
                 </li>
               ))}
@@ -1056,7 +1149,11 @@ function UpcomingSchedule({ items, total, soonKeys, tz, insights, odds, insightL
         </div>
       ))}
       {total > items.length || showAll ? (
-        <button type="button" onClick={onToggleAll} className="w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-accent">
+        <button
+          type="button"
+          onClick={onToggleAll}
+          className="w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-accent"
+        >
           {showAll ? "Mostrar menos" : "Mostrar todas as " + total + " partidas"}
         </button>
       ) : null}

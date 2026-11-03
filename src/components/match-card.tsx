@@ -68,7 +68,11 @@ export function MatchCard({
   if (layout !== "card") {
     const compact = layout === "schedule";
     const time = match.scheduled_at
-      ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(match.scheduled_at))
+      ? new Intl.DateTimeFormat("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: tz,
+        }).format(new Date(match.scheduled_at))
       : "--:--";
     const sc = isLive ? matchSeriesScore(match, now) : null;
     const open =
@@ -174,8 +178,15 @@ export function MatchCard({
                   : "inline-flex min-h-11 flex-col items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-center text-primary-foreground shadow-glow transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               }
             >
-              <span className="font-display text-sm font-bold leading-tight">{compact ? "Palpitar" : "Fazer palpite"}</span>
-              {!compact && <span className="inline-flex items-center gap-1 text-[10px] font-medium opacity-85"><Coins className="size-3" aria-hidden="true" />Coins virtuais</span>}
+              <span className="font-display text-sm font-bold leading-tight">
+                {compact ? "Palpitar" : "Fazer palpite"}
+              </span>
+              {!compact && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium opacity-85">
+                  <Coins className="size-3" aria-hidden="true" />
+                  Coins virtuais
+                </span>
+              )}
             </Link>
           ) : (
             <Link

@@ -13,7 +13,11 @@ export const COINS_START = 50;
 export const DAILY_COINS = 5;
 export const FIXED_ARENA_ODD = 2.0;
 
-export type SettledPick = { outcome: "pending" | "won" | "lost" | "void"; odds: number | null; stakeCoins: number | null };
+export type SettledPick = {
+  outcome: "pending" | "won" | "lost" | "void";
+  odds: number | null;
+  stakeCoins: number | null;
+};
 
 const clampOdd = (o: number | null) => {
   const v = o !== null && Number.isFinite(o) && o > 1 ? o : FIXED_ARENA_ODD;
@@ -38,17 +42,35 @@ export function xpForLevel(level: number): number {
   return total;
 }
 
-export function levelForXp(xp: number): { level: number; into: number; need: number; progress: number } {
+export function levelForXp(xp: number): {
+  level: number;
+  into: number;
+  need: number;
+  progress: number;
+} {
   const v = Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;
-  let level = 1, start = 0;
-  while (level < 100 && v >= start + xpToNext(level)) { start += xpToNext(level); level++; }
+  let level = 1,
+    start = 0;
+  while (level < 100 && v >= start + xpToNext(level)) {
+    start += xpToNext(level);
+    level++;
+  }
   const need = xpToNext(level);
   return { level, into: v - start, need, progress: Math.min(1, (v - start) / need) };
 }
 
 export type ArenaRankId =
-  | "unranked" | "bronze" | "prata" | "ouro" | "platina" | "diamante"
-  | "esmeralda" | "mestre" | "grao-mestre" | "lendario" | "global-elite";
+  | "unranked"
+  | "bronze"
+  | "prata"
+  | "ouro"
+  | "platina"
+  | "diamante"
+  | "esmeralda"
+  | "mestre"
+  | "grao-mestre"
+  | "lendario"
+  | "global-elite";
 export type ArenaRank = { id: ArenaRankId; name: string; minLevel: number; tier: number };
 
 /** Ranks by level. Nobody has a rank until their first pick is settled. */
@@ -66,7 +88,10 @@ export const LEVEL_RANKS: readonly ArenaRank[] = [
 ];
 export const UNRANKED: ArenaRank = { id: "unranked", name: "Sem rank", minLevel: 0, tier: 0 };
 
-export function rankForLevel(level: number, settled: number): { rank: ArenaRank; next: ArenaRank | null } {
+export function rankForLevel(
+  level: number,
+  settled: number,
+): { rank: ArenaRank; next: ArenaRank | null } {
   if (settled <= 0) return { rank: UNRANKED, next: LEVEL_RANKS[0]! };
   let i = 0;
   for (let k = 0; k < LEVEL_RANKS.length; k++) if (level >= LEVEL_RANKS[k]!.minLevel) i = k;
@@ -76,20 +101,30 @@ export function rankForLevel(level: number, settled: number): { rank: ArenaRank;
 /** Coins returned when a pick is settled (stake already debited at pick time). */
 export function payoutCoins(p: SettledPick): number {
   const stake = p.stakeCoins ?? 0;
-  if (p.outcome === "won") return Math.floor(stake * (p.odds !== null && p.odds > 1 ? p.odds : FIXED_ARENA_ODD));
+  if (p.outcome === "won")
+    return Math.floor(stake * (p.odds !== null && p.odds > 1 ? p.odds : FIXED_ARENA_ODD));
   if (p.outcome === "void") return stake;
   return 0;
 }
 
 export function coinBalance(picks: SettledPick[], claims: number): number {
-  return COINS_START + claims * DAILY_COINS
-    - picks.reduce((s, p) => s + (p.stakeCoins ?? 0), 0)
-    + picks.reduce((s, p) => s + payoutCoins(p), 0);
+  return (
+    COINS_START +
+    claims * DAILY_COINS -
+    picks.reduce((s, p) => s + (p.stakeCoins ?? 0), 0) +
+    picks.reduce((s, p) => s + payoutCoins(p), 0)
+  );
 }
 
 export type Progression = {
-  xp: number; level: number; into: number; need: number; progress: number;
-  settled: number; rank: ArenaRank; nextRank: ArenaRank | null;
+  xp: number;
+  level: number;
+  into: number;
+  need: number;
+  progress: number;
+  settled: number;
+  rank: ArenaRank;
+  nextRank: ArenaRank | null;
 };
 
 export function progressionFor(picks: Pick<SettledPick, "outcome" | "odds">[]): Progression {
