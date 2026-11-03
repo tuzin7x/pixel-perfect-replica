@@ -23,7 +23,7 @@ import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { getPolymarketMarketCatalog } from "@/lib/polymarket.functions";
 import { CatalogMatchCard } from "@/components/polymarket-extra-catalog";
-import {getCatalogTeamAnalyses} from "@/lib/polymarket-catalog-analyses.functions";
+import {getCatalogTeamAnalyses,type CatalogGameAnalysis} from "@/lib/polymarket-catalog-analyses.functions";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
@@ -47,6 +47,9 @@ export const Route = createFileRoute("/_authenticated/painel")({
     ]),
   component: Dashboard,
 });
+
+type BoardItem = { key: string; at: number; market: boolean } & (
+  { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
 
 function Dashboard() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
@@ -136,8 +139,6 @@ function Dashboard() {
     return kickoffBucket(Date.parse(g.gameStartTime), now) !== "hidden";
   });
 
-  type BoardItem = { key: string; at: number; market: boolean } & (
-    { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
   const byKickoff = (a: BoardItem, b: BoardItem) => a.at - b.at || Number(b.market) - Number(a.market);
   const fixtureItem = (m: MatchRow): BoardItem => ({ key: m.id, kind: "fixture", match: m,
     at: Date.parse(m.scheduled_at ?? ""), market: hasVerifiedMarket(m) });
@@ -271,13 +272,6 @@ function Dashboard() {
       </Card>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={()=>setMarketOnly(true)}
-          aria-pressed={marketOnly}
-          className={marketOnly
-            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
-            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
-          Com odds Polymarket
-        </button>
         <button type="button" onClick={()=>setMarketOnly(false)}
           aria-pressed={!marketOnly}
           className={!marketOnly
@@ -285,35 +279,46 @@ function Dashboard() {
             :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
           Todas as partidas
         </button>
+        <button type="button" onClick={()=>setMarketOnly(true)}
+          aria-pressed={marketOnly}
+          className={marketOnly
+            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
+            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
+          Só com mercado verificado
+        </button>
         <p className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
           {marketQuery.isPending?"Verificando mercados…":
             marketQuery.isError?"Falha ao consultar a Polymarket; nenhum mercado é presumido ativo.":
-            marketOnly?filtered.length+" mercados com odds verificadas no painel"+(
-              catalogQuery.data?" · "+catalogQuery.data.total+" eventos no catálogo CS2":""):
-            "Jogos sem mercado ficam disponíveis só para consulta."}
+            Object.keys(oddsByMatch).length+" jogos com preço CLOB verificado"+(
+              catalogQuery.data?" · "+catalogQuery.data.total+" eventos no catálogo CS2":"")}
         </p>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
+          <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
+            items={soon} tz={tz} insights={insightByMatchId} odds={oddsByMatch}
+            analyses={extraResearchQuery.data?.analyses??{}} researchLoading={extraResearchQuery.isPending}
+            researchError={extraResearchQuery.isError}
+            empty="Nenhum confronto começa nos próximos 20 minutos." />
+          <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo confirmada pela fonte." />
           {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
             tz={tz} insights={insightByMatchId} odds={oddsByMatch} empty="Nenhuma partida favorita." />}
-          <MatchSection title="Ao vivo" eyebrow="Agora" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo — ou nenhuma fonte com dados ao vivo conectada." />
-          {marketOnly&&catalogQuery.data&&
-            <PolymarketExtraCatalog
-              games={catalogQuery.data.games} quotes={oddsByMatch}
-              analyses={extraResearchQuery.data?.analyses??{}}
-              loading={extraResearchQuery.isPending}
-              researchError={extraResearchQuery.isError}
-              tz={tz} team={team} date={date} format={format} tournament={tournament}/>}
-          {marketOnly&&catalogQuery.isError&&
+          {verifying.length>0 && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
+            items={verifying} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="" />}
+          {catalogQuery.isError&&
             <Card className="p-3 text-xs text-warning">
-              Catálogo Polymarket indisponível agora; os jogos locais continuam acessíveis.
+              Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam acessíveis.
             </Card>}
-          <MatchSection title="Partidas de hoje" eyebrow="Hoje" items={todays} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida registrada para hoje." />
-          {postponed.length>0 && <MatchSection title="Partidas adiadas" eyebrow="Agenda alterada"
-            items={postponed} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida adiada." />}
-          <MatchSection title="Próximas partidas" eyebrow="Agenda" items={upcoming} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida futura registrada." />
+          <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
+            items={visibleUpcoming} total={upcoming.length} tz={tz} insights={insightByMatchId} odds={oddsByMatch}
+            analyses={extraResearchQuery.data?.analyses??{}} researchLoading={extraResearchQuery.isPending}
+            researchError={extraResearchQuery.isError}
+            empty="Nenhuma partida futura registrada." />
+          {upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
+            className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
+            {showAllUpcoming?"Mostrar menos":"Mostrar todas as "+upcoming.length+" partidas"}
+          </button>}
         </div>
 
         <div className="space-y-8">
@@ -408,6 +413,31 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
         <div className="grid gap-3 sm:grid-cols-2">
           {items.map((m) => (
             <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError }: {
+  title: string; eyebrow: string; icon?: ReactNode; items: BoardItem[]; total?: number; tz: string; empty: string;
+  insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>;
+  analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
+}) {
+  return (
+    <section>
+      <SectionTitle eyebrow={eyebrow} title={<span className="inline-flex items-center gap-2">{icon}{title}</span>}
+        right={<span className="tabular text-xs text-muted-foreground">{total ?? items.length}</span>} />
+      {items.length === 0 ? (
+        <EmptyState title={empty} />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {items.map((i) => i.kind === "fixture" ? (
+            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} />
+          ) : (
+            <CatalogMatchCard key={i.key} game={i.game} report={analyses[i.game.marketId]}
+              loading={researchLoading} researchError={researchError} tz={tz} />
           ))}
         </div>
       )}
