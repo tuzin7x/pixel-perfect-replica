@@ -29,6 +29,13 @@
       "when": 1793667474288,
       "tag": "0003_derive_match_winner",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793667650165,
+      "tag": "0004_harden_prediction_immutability",
+      "breakpoints": true
     }
   ]
 }
