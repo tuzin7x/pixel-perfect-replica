@@ -4,19 +4,29 @@
  * Overlapping runs are skipped via the "running" log guard.
  */
 export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026";
-export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>{
+/** Job types that share the PandaScore feed overlap guard. Settlement has
+ * its own lease (scheduled-settlement.server.ts) and never blocks a sync. */
+export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026"];
+export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:number}={}):Promise<Response>{
+  const runStart=Date.now();
+  const deadline=opts.budgetMs?runStart+opts.budgetMs:null;
+  const outOfTime=()=>deadline!==null&&Date.now()>deadline;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Close orphaned "running" logs first (auditable timeout, row kept).
   try {
     const { reapStaleSyncJobs } = await import("@/lib/settlement.server");
     await reapStaleSyncJobs(supabaseAdmin);
   } catch { /* Reaping is best effort; the sync itself must still run. */ }
-  const runningAfter = new Date(Date.now() - 10 * 60_000).toISOString();
+  // Worker-bound runs cannot outlive ~30s; rows older than the worker stale
+  // limit were just reaped above, so they no longer block this run.
+  const {WORKER_JOB_STALE_MS}=await import("@/lib/engine/settlement");
+  const runningAfter = new Date(Date.now() - WORKER_JOB_STALE_MS).toISOString();
   const { data: active, error: queryError } = await supabaseAdmin
     .from("data_sync_logs")
     .select("id")
     .eq("source_id", "pandascore")
     .eq("status", "running")
+    .in("job_type", SYNC_JOB_TYPES)
     .gte("started_at", runningAfter)
     .limit(1);
   if (queryError) return Response.json({ error: "Falha ao verificar execução." }, { status: 500 });
@@ -52,6 +62,14 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     return Response.json({ error: "Falha ao registrar sincronização." }, { status: 500 });
   }
 
+  // Phase breadcrumb: if the worker is killed, the interrupted row shows
+  // where it stopped (diagnosis, never a success claim).
+  const mark=async(phase:string)=>{
+    try{await supabaseAdmin.from("data_sync_logs").update({details:{mode,phase,elapsedMs:Date.now()-runStart}})
+      .eq("id",job.id).eq("status","running");}catch{/* diagnostic only */}
+  };
+  const deferred:string[]=[];
+  await mark("liquidação inicial");
   // Settle first: if the worker is cancelled later in this run, results saved
   // by earlier runs are still reconciled. Idempotent (pending rows only).
   let earlySettlement: import("@/lib/settlement.server").SettlementRun | null = null;
@@ -64,6 +82,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     earlySettlementIssue = error instanceof Error ? error.message.slice(0, 180) : "Falha na liquidação inicial.";
   }
   try {
+    await mark(mode==="live"?"atualização ao vivo":"agenda PandaScore");
     const result = mode === "live"
       ? await (async () => {
           const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
@@ -81,9 +100,11 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
     let modelIssue: string | null = null;
     let titleStatus: unknown = null;
-    if (mode === "full" || mode === "history_daily" ||
+    if (outOfTime()) deferred.push("modelo");
+    else if (mode === "full" || mode === "history_daily" ||
         (mode === "history_2026" && result.fetched>0) ||
         ("newlyFinished" in result && result.newlyFinished>0)) {
+      await mark("modelo");
       try {
         const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
         modelStatus=await updatePredictionHistory();
@@ -101,7 +122,11 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     // Do not run twice when the model pipeline already refreshed it.
     let independentLedger:import("@/lib/bot-winrate.server").BotRefreshStatus|null=null;
     let independentLedgerIssue:string|null=null;
-    if(!modelStatus?.botLedgerReady){
+    // New bot picks and Polymarket-only signals are created by the full
+    // sync (every 15 min); the live run stays short (feed + settlement).
+    if(mode!=="live"&&!modelStatus?.botLedgerReady&&outOfTime())deferred.push("histórico do bot");
+    else if(mode!=="live"&&!modelStatus?.botLedgerReady){
+      await mark("histórico do bot");
       try{
         const {refreshBotWinrate}=await import("@/lib/bot-winrate.server");
         independentLedger=await refreshBotWinrate(supabaseAdmin);
@@ -115,7 +140,9 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     // bookmaker/ROI pick history and never reconstructs old picks.
     let catalogSignals:import("@/lib/bot-catalog-ledger.server").CatalogLedgerSync|null=null;
     let catalogIssue:string|null=null;
-    if(mode==="live"||mode==="full"){
+    if(mode==="full"&&outOfTime())deferred.push("sinais Polymarket");
+    else if(mode==="full"){
+      await mark("sinais Polymarket");
       try{
         const {refreshCatalogBotSignals}=await import("@/lib/bot-catalog-ledger.server");
         catalogSignals=await refreshCatalogBotSignals(supabaseAdmin);
@@ -128,7 +155,9 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     // settles picks/signals as soon as a final official result is saved.
     let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
     let settlementIssue:string|null=null;
-    try {
+    if (outOfTime()) deferred.push("liquidação final e registro de palpites");
+    else try {
+      await mark("liquidação final e registro de palpites");
       const { settleOfficialRecords } = await import("@/lib/settlement.server");
       settlement = await settleOfficialRecords(supabaseAdmin);
     } catch(error) {
@@ -151,6 +180,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
       ...(earlySettlementIssue?["Falha na liquidação inicial: "+earlySettlementIssue]:[]),
       ...(settlementIssue?["Falha na liquidação: "+settlementIssue]:[]),
       ...(settlement?.issues??[]).map(issue=>"Liquidação parcial: "+issue),
+      ...deferred.map(stage=>"Adiado por limite de tempo: "+stage),
     ];
     const status=issues.length?"partial":"success";
     const finishedAt = new Date().toISOString();
@@ -205,6 +235,8 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
           settlement,
           settlementIssue,
           issues,
+          deferred,
+          durationMs: Date.now()-runStart,
           modelIssue,
           titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
         },
