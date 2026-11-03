@@ -79,7 +79,7 @@ export function NoticeBar({ tone = "info", children }: { tone?: "info" | "warnin
   );
 }
 
-export function SectionTitle({ eyebrow, title, right }: { eyebrow?: string; title: string; right?: ReactNode }) {
+export function SectionTitle({ eyebrow, title, right }: { eyebrow?: string; title: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-4 flex items-end justify-between gap-4">
       <div>
