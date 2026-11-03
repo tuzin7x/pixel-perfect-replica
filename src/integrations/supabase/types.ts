@@ -14,6 +14,128 @@ export type Database = {
   }
   public: {
     Tables: {
+      arena_picks: {
+        Row: {
+          created_at: string
+          format: string
+          id: string
+          idempotency_key: string
+          match_id: string
+          odds_captured_at: string | null
+          odds_decimal: number | null
+          odds_source: string | null
+          odds_status: string
+          outcome: string
+          picked_team_id: string
+          rules_version: string
+          scheduled_at: string
+          settle_reason: string | null
+          settled_at: string | null
+          stake_units: number
+          team1_id: string
+          team2_id: string
+          tournament_id: string | null
+          user_id: string
+          winner_team_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          format: string
+          id?: string
+          idempotency_key: string
+          match_id: string
+          odds_captured_at?: string | null
+          odds_decimal?: number | null
+          odds_source?: string | null
+          odds_status?: string
+          outcome?: string
+          picked_team_id: string
+          rules_version?: string
+          scheduled_at: string
+          settle_reason?: string | null
+          settled_at?: string | null
+          stake_units: number
+          team1_id: string
+          team2_id: string
+          tournament_id?: string | null
+          user_id: string
+          winner_team_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          format?: string
+          id?: string
+          idempotency_key?: string
+          match_id?: string
+          odds_captured_at?: string | null
+          odds_decimal?: number | null
+          odds_source?: string | null
+          odds_status?: string
+          outcome?: string
+          picked_team_id?: string
+          rules_version?: string
+          scheduled_at?: string
+          settle_reason?: string | null
+          settled_at?: string | null
+          stake_units?: number
+          team1_id?: string
+          team2_id?: string
+          tournament_id?: string | null
+          user_id?: string
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arena_picks_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_picked_team_id_fkey"
+            columns: ["picked_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "arena_picks_winner_team_id_fkey"
+            columns: ["winner_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arena_profiles: {
         Row: {
           avatar_id: string

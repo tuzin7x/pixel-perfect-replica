@@ -99,6 +99,13 @@
       "when": 1793727079476,
       "tag": "0013_arena_profiles_no_self_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793728160343,
+      "tag": "0014_arena_picks_ledger",
+      "breakpoints": true
     }
   ]
 }
