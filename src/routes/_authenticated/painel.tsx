@@ -750,15 +750,15 @@ function SectionHead({
   count: number;
 }) {
   return (
-    <div className="flex items-end justify-between gap-2 px-0.5 pb-1.5">
-      <div className="min-w-0">
-        <p className="label-caps text-[9px] text-primary">{eyebrow}</p>
-        <h2 className="flex items-center gap-1.5 truncate text-sm font-bold">
-          {icon}
-          {title}
-        </h2>
+    <div className="flex items-end justify-between gap-2 px-0.5 pb-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface text-primary [&_svg]:size-4">{icon ?? <CalendarClock aria-hidden="true" />}</span>
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{eyebrow}</p>
+          <h2 className="truncate font-display text-lg font-bold">{title}</h2>
+        </div>
       </div>
-      <span className="tabular shrink-0 text-xs text-muted-foreground">{count}</span>
+      <span className="shrink-0 rounded-lg bg-surface px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground">{count}</span>
     </div>
   );
 }
@@ -813,7 +813,6 @@ function MatchSection({
               </li>
             ))}
           </ul>
-        </Card>
       )}
     </section>
   );
@@ -882,7 +881,6 @@ function BoardSection({
               </li>
             ))}
           </ul>
-        </Card>
       )}
     </section>
   );
