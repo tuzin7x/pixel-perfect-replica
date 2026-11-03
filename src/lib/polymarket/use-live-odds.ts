@@ -25,6 +25,8 @@ export function usePolymarketLiveQuotes(){
   const load=useServerFn(getPolymarketCs2Odds);
   const queryClient=useQueryClient();
   const [stream,setStream]=useState<OddsStreamStatus>("connecting");
+  /** Last time the open socket proved alive (any frame or PONG), throttled. */
+  const [feedAt,setFeedAt]=useState<number|null>(null);
   const query=useQuery({
     queryKey:POLYMARKET_LIVE_QUERY,
     queryFn:()=>load({data:{matchIds:[]}}),
@@ -69,6 +71,7 @@ export function usePolymarketLiveQuotes(){
     let reconnect:ReturnType<typeof setTimeout>|null=null;
     let backoff=1000;
     let lastFrameAt=0;
+    let lastFeedPush=0;
 
     const stopTimers=()=>{
       if(heartbeat!==null){clearInterval(heartbeat);heartbeat=null;}
@@ -134,6 +137,7 @@ export function usePolymarketLiveQuotes(){
       socket.onmessage=(event:MessageEvent)=>{
         if(!active||ws!==socket||typeof event.data!=="string")return;
         lastFrameAt=Date.now();
+        if(gotBook&&lastFrameAt-lastFeedPush>=5000){lastFeedPush=lastFrameAt;setFeedAt(lastFrameAt);}
         if(event.data==="PONG")return;
         const frames=parseMarketFrames(event.data);
         const changed=new Set<string>();
@@ -175,6 +179,7 @@ export function usePolymarketLiveQuotes(){
         ws=null;
         books.clear();
         if(!active)return;
+        setFeedAt(null);
         setStream("fallback");
         void queryClient.invalidateQueries({queryKey:POLYMARKET_LIVE_QUERY});
         scheduleReconnect();
@@ -213,5 +218,8 @@ export function usePolymarketLiveQuotes(){
     };
   },[signature,queryClient]);
 
-  return {query,stream,isStreaming:stream==="connected"};
+  return {query,stream,isStreaming:stream==="connected",
+    /** Null unless the socket is connected; ws-fed quotes are current as of it. */
+    feedAt:stream==="connected"?feedAt:null,
+    fallbackPollMs:FALLBACK_MS,reconcileMs:BOOK_RECONCILE_MS};
 }
