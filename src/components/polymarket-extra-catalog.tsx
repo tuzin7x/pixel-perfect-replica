@@ -56,7 +56,7 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
           </p>
           <div className="mt-1 flex items-center justify-between gap-2">
             <p className="text-base font-bold">{chosen??"Sem vantagem demonstrada"}</p>
-            {pick?.percent!==null&&pick?.percent!==undefined&&
+            {pick&&!pick.exploratory&&pick.percent!==null&&
               <span className="font-mono text-lg font-bold tabular-nums text-primary">
                 {pick.percent.toFixed(1)}%
               </span>}
