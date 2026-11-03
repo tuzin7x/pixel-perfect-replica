@@ -40,4 +40,8 @@ describe("compact catalog bot pick",()=>{
     expect(getCatalogPrimaryPick(report({status:"started"}))).toBeNull();
     expect(getCatalogPrimaryPick(report({assessment:null}))).toBeNull();
   });
+  it("never shows a percentage for a preliminary (1–2 series) lean",()=>{
+    const r=report();r.assessment!.kind="preliminary";
+    expect(getCatalogPrimaryPick(r)).toMatchObject({team:"team1",percent:null,exploratory:true});
+  });
 });
