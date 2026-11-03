@@ -24,7 +24,7 @@ function database(rows:Record<string,any[]>,errors:Record<string,Error>={}){
     const q:any={
       select:(columns:string)=>{selections.push({table,columns});return q;},
       update:(value:any)=>{patch=value;return q;},
-      eq:()=>q,lt:()=>q,lte:()=>q,is:()=>q,in:()=>q,
+      eq:()=>q,lt:()=>q,lte:()=>q,gte:()=>q,is:()=>q,in:()=>q,
       or:()=>{advanced=true;return q;},order:()=>q,limit:()=>q,
       then:(resolve:(value:unknown)=>unknown)=>{
         if(patch)updates.push({table,patch});
