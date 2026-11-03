@@ -6,7 +6,7 @@ import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
-import { effectiveFixtureStatus, scheduleState } from "@/lib/schedule-board";
+import { effectiveFixtureStatus, pregamePickEligible, scheduleState } from "@/lib/schedule-board";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { PickCardBody } from "@/components/pick-card";
 import { pickDisplay } from "@/lib/pick-display";
@@ -30,6 +30,10 @@ export function MatchCard({ match, tz, insight, highlight }: {
   const isLive = effectiveStatus === "live";
   const pick = pickDisplay(insight?.assessment);
   const pickName = pick.side === "team1" ? t1 : pick.side === "team2" ? t2 : null;
+  // Status labels the card; it never erases a pre-game pick (frozen at kickoff).
+  const eligible = pregamePickEligible(match, now);
+  const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
+  const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
 
   return (
     <Link
@@ -52,11 +56,11 @@ export function MatchCard({ match, tz, insight, highlight }: {
         team1={{ name: t1, logo: match.team1?.logo_url }}
         team2={{ name: t2, logo: match.team2?.logo_url }}
         center={isLive ? matchSeriesScore(match, now) : "vs"}
-        pickName={fixtureStatus ? pickName : null}
+        pickName={eligible ? pickName : null}
         pickTier={pick.tier}
         pickLabel={pick.label}
-        pickCaption={isLive ? "pré-jogo" : undefined}
-        pickPending={!fixtureStatus ? "Partida fora da janela de palpite" : !insight ? "Análise indisponível" : null}
+        pickCaption={isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
+        pickPending={!eligible ? "Partida fora da janela de palpite" : !insight ? "Análise indisponível" : null}
         when={schedule === "tbd" ? "Horário a confirmar" : formatDateTime(match.scheduled_at, tz)}
         timer={fixtureStatus === "upcoming" && schedule !== "tbd" ? <KickoffCountdown kickoff={match.scheduled_at} /> : null}
       />
