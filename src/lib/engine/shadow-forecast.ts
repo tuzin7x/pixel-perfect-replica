@@ -1,0 +1,165 @@
+/**
+ * Prospective shadow forecasts: champion Elo vs challenger V5, both computed
+ * from the SAME history snapshot strictly before the recording time. Pure
+ * functions only; the server module persists, the DB trigger enforces timing.
+ * Odds never enter (the input types have no field for them).
+ */
+import { walkV4, V4_BASELINE, pairedDelta, wilson, V4_EMBARGO_MS, type V4Row, type V4Format } from "./ai-v4-lab";
+import { prepareV5, stageKind, walkV5, v5LowConfidenceReasons, V5_SHADOW_PARAMS, V5_VERSION, type V5Match, type V5Raw } from "./v5-lab";
+import { pickSettlementDecision, type SettlementMatch } from "./settlement";
+
+export const SHADOW_CHAMPION = "elo-series-v1/k24";
+export const SHADOW_CHALLENGER = `${V5_VERSION}/hl30-l30`;
+export const SHADOW_RECORD_WINDOW_MS = 24 * 3600_000;
+/** Below this many settled pairs per segment, nothing is concluded. */
+export const SHADOW_MIN_N = 30;
+
+export type ShadowTarget = {
+  id: string; status: string; scheduled_at: string | null; format: string | null;
+  team1_id: string | null; team2_id: string | null; tournament_id?: string | null; stage?: string | null;
+};
+
+/** Eligible = upcoming, both teams known and distinct, BO1/3/5, kickoff in (now, now+24h]. */
+export function shadowEligible(t: ShadowTarget, now: number): boolean {
+  if (t.status !== "upcoming" || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
+  const f = (t.format ?? "").toUpperCase();
+  if (f !== "BO1" && f !== "BO3" && f !== "BO5") return false;
+  const at = t.scheduled_at ? Date.parse(t.scheduled_at) : NaN;
+  return Number.isFinite(at) && at > now && at <= now + SHADOW_RECORD_WINDOW_MS;
+}
+
+export type ShadowForecastDraft = {
+  match_id: string; model_version: string; model_role: "champion" | "challenger";
+  team1_id: string; team2_id: string; format: V4Format; scheduled_at: string;
+  data_cutoff_at: string; team1_prob: number; chosen_team_id: string | null;
+  hashInput: string; coverage: Record<string, unknown>; inputs: Record<string, unknown>;
+};
+
+const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
+const side = (p: number, t: ShadowTarget) => (p > 0.5 ? t.team1_id! : p < 0.5 ? t.team2_id! : null);
+
+/**
+ * Builds both forecasts for every eligible target. History rows with a
+ * kickoff at or after `now` are dropped (no future leakage); target results
+ * are placeholders that are never applied (`forecastOnly`).
+ */
+export function buildShadowForecasts(history: readonly V5Raw[], targets: readonly ShadowTarget[], now: number): ShadowForecastDraft[] {
+  const past = history.filter(h => h.status === "finished" && h.scheduled_at && Date.parse(h.scheduled_at) < now);
+  const { matches } = prepareV5(past);
+  const ok = targets.filter(t => shadowEligible(t, now));
+  if (!ok.length) return [];
+  const tgt: V5Match[] = ok.map(t => ({
+    id: t.id, at: Date.parse(t.scheduled_at!), a: t.team1_id!, b: t.team2_id!, sa: 0, sb: 0,
+    format: t.format!.toUpperCase() as V4Format, tournament: t.tournament_id ?? null, stage: stageKind(t.stage),
+  }));
+  const all = [...matches, ...tgt].sort((x, y) => x.at - y.at || x.id.localeCompare(y.id));
+  const only = new Set(tgt.map(t => t.id));
+  const elo = new Map(walkV4(all, V4_BASELINE, only).filter(r => only.has(r.id)).map(r => [r.id, r]));
+  const v5 = new Map(walkV5(all, V5_SHADOW_PARAMS, { forecastOnly: only }).rows.filter(r => only.has(r.id)).map(r => [r.id, r]));
+  const historyKey = `${matches.length}:${matches.at(-1)?.id ?? "-"}:${matches.at(-1)?.at ?? 0}`;
+  const cutoff = new Date(now - V4_EMBARGO_MS).toISOString();
+  return ok.flatMap(t => {
+    const e = elo.get(t.id)!, c = v5.get(t.id)!;
+    const base = { match_id: t.id, team1_id: t.team1_id!, team2_id: t.team2_id!, format: t.format!.toUpperCase() as V4Format,
+      scheduled_at: t.scheduled_at!, data_cutoff_at: cutoff };
+    const fixture = `${t.id}|${t.team1_id}|${t.team2_id}|${base.format}|${t.scheduled_at}|${historyKey}`;
+    return [
+      { ...base, model_version: SHADOW_CHAMPION, model_role: "champion" as const, team1_prob: r6(e.p), chosen_team_id: side(r6(e.p), t),
+        hashInput: `${SHADOW_CHAMPION}|${fixture}|nA=${e.nA}|nB=${e.nB}|p=${r6(e.p)}`,
+        coverage: { seriesTeam1: e.nA, seriesTeam2: e.nB, newTeam: Math.min(e.nA, e.nB) < 5 },
+        inputs: { historySeries: matches.length, embargoHours: 24, oddsUsed: false } },
+      { ...base, model_version: SHADOW_CHALLENGER, model_role: "challenger" as const, team1_prob: r6(c.p), chosen_team_id: side(r6(c.p), t),
+        hashInput: `${SHADOW_CHALLENGER}|${fixture}|x=${c.x.map(r6).join(",")}|p=${r6(c.p)}`,
+        coverage: { ...c.missing, fitted: c.fitted, seriesTeam1: c.nA, seriesTeam2: c.nB, reasons: v5LowConfidenceReasons(c) },
+        inputs: { historySeries: matches.length, embargoHours: 24, oddsUsed: false, features: c.x.map(r6) } },
+    ];
+  });
+}
+
+export async function sha256Hex(s: string): Promise<string> {
+  const d = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export type ShadowRow = {
+  id: string; match_id: string; model_version: string; model_role: string; team1_id: string; team2_id: string;
+  format: string; scheduled_at: string; created_at: string; team1_prob: number | string; outcome: string;
+  team1_won: boolean | null; settle_reason: string | null;
+};
+
+export type ShadowDecision =
+  | { action: "wait"; reason: string }
+  | { action: "void"; reason: string }
+  | { action: "settle"; winnerTeamId: string; team1Won: boolean };
+
+/** Same official-result rules as every other ledger; plus a defensive check
+ * that the forecast was recorded strictly before the planned kickoff. */
+export function shadowSettlementDecision(row: Pick<ShadowRow, "team1_id" | "team2_id" | "scheduled_at" | "created_at">, m: SettlementMatch): ShadowDecision {
+  if (!(Date.parse(row.created_at) < Date.parse(row.scheduled_at))) return { action: "void", reason: "recorded_after_kickoff" };
+  const d = pickSettlementDecision({ predicted_team_id: row.team1_id, scheduled_at: row.scheduled_at, created_at: row.created_at,
+    team1_id: row.team1_id, team2_id: row.team2_id }, m);
+  if (d.action === "settle") return { action: "settle", winnerTeamId: d.winnerTeamId, team1Won: d.winnerTeamId === row.team1_id };
+  return d;
+}
+
+type Seg = "ALL" | V4Format;
+export type ShadowModelMetrics = {
+  n: number; brier: number | null; logLoss: number | null; decided: number; correct: number;
+  accuracy: number | null; wilson95: { lower: number; upper: number } | null;
+};
+function modelMetrics(rows: { p: number; y: number }[]): ShadowModelMetrics {
+  const n = rows.length;
+  let b = 0, l = 0, dec = 0, ok = 0;
+  for (const r of rows) {
+    const q = Math.min(0.99, Math.max(0.01, r.p));
+    b += (q - r.y) ** 2; l += -(r.y * Math.log(q) + (1 - r.y) * Math.log(1 - q));
+    if (r.p !== 0.5) { dec++; if ((r.p > 0.5) === (r.y === 1)) ok++; }
+  }
+  return { n, brier: n ? b / n : null, logLoss: n ? l / n : null, decided: dec, correct: ok,
+    accuracy: dec ? ok / dec : null, wilson95: wilson(ok, dec) };
+}
+
+export type ShadowScoreboard = {
+  status: "aguardando partidas" | "amostra insuficiente" | "avaliável";
+  segments: Record<Seg, { pairs: number; champion: ShadowModelMetrics; challenger: ShadowModelMetrics;
+    deltaLogLoss: { mean: number; lower: number; upper: number } | null; verdict: string }>;
+  pending: number; voided: Record<string, number>; unpaired: number; total: number;
+  firstRecordedAt: string | null; lastRecordedAt: string | null;
+};
+
+/**
+ * Only fixtures where BOTH models were recorded and settled count (paired).
+ * Pending/void/unpaired are reported, never dropped silently.
+ */
+export function shadowScoreboard(rows: readonly ShadowRow[]): ShadowScoreboard {
+  const pending = rows.filter(r => r.outcome === "pending").length;
+  const voided: Record<string, number> = {};
+  for (const r of rows) if (r.outcome === "void") voided[r.settle_reason ?? "sem motivo"] = (voided[r.settle_reason ?? "sem motivo"] ?? 0) + 1;
+  const settled = rows.filter(r => r.outcome === "settled" && r.team1_won !== null);
+  const by = new Map<string, { c?: ShadowRow; v?: ShadowRow }>();
+  for (const r of settled) {
+    const e = by.get(r.match_id) ?? {};
+    if (r.model_role === "champion") e.c = r; else if (r.model_role === "challenger") e.v = r;
+    by.set(r.match_id, e);
+  }
+  const pairs = [...by.values()].filter(e => e.c && e.v) as { c: ShadowRow; v: ShadowRow }[];
+  const unpaired = settled.length - pairs.length * 2;
+  const toRow = (r: ShadowRow): V4Row => ({ id: r.match_id, at: Date.parse(r.scheduled_at), format: r.format as V4Format,
+    p: Number(r.team1_prob), y: r.team1_won ? 1 : 0, nA: 0, nB: 0 });
+  const seg = (f: Seg) => {
+    const ps = pairs.filter(p => f === "ALL" || p.c.format === f);
+    const c = ps.map(p => toRow(p.c)), v = ps.map(p => toRow(p.v));
+    const d = ps.length ? pairedDelta(c, v, 1000) : null;
+    const delta = d && d.logLoss ? d.logLoss : null;
+    const verdict = ps.length === 0 ? "aguardando partidas" : ps.length < SHADOW_MIN_N ? "amostra insuficiente" :
+      delta!.lower > 0 ? "V5 melhor (IC95 > 0)" : delta!.upper < 0 ? "V5 pior (IC95 < 0)" : "inconclusivo (IC cruza 0)";
+    return { pairs: ps.length, champion: modelMetrics(c), challenger: modelMetrics(v), deltaLogLoss: delta, verdict };
+  };
+  const segments = { ALL: seg("ALL"), BO1: seg("BO1"), BO3: seg("BO3"), BO5: seg("BO5") };
+  const times = rows.map(r => r.created_at).sort();
+  return {
+    status: segments.ALL.pairs === 0 ? "aguardando partidas" : segments.ALL.pairs < SHADOW_MIN_N ? "amostra insuficiente" : "avaliável",
+    segments, pending, voided, unpaired, total: rows.length,
+    firstRecordedAt: times[0] ?? null, lastRecordedAt: times.at(-1) ?? null,
+  };
+}
