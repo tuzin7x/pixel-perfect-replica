@@ -5,6 +5,8 @@
  * No virtual bankroll stake is permitted without a timestamped, licensed
  * odds quote and a learned model with out-of-sample validation.
  */
+import {modelPassedHoldout} from "./evidence-level";
+
 /** Historical modes remain readable, but only AI receives NEW predictions. */
 export const BOT_MODES=["ai","sniper","analyst","underdog"] as const;
 export const ACTIVE_BOT_MODES=["ai"] as const;
@@ -59,7 +61,11 @@ export function quoteTimestampValid(capturedAt:string,recordedAt:string):boolean
 const modelValid=(x:StrategyInput)=>Number.isFinite(x.team1Probability)&&
   x.team1Probability>0&&x.team1Probability<1&&
   x.trainingGames>=50&&x.backtestSamples>=20&&
-  x.team1Games>=5&&x.team2Games>=5;
+  x.team1Games>=5&&x.team2Games>=5&&
+  // A model with a short history or missing out-of-sample quality must ABSTAIN,
+  // even if the market offers tempting long odds. This does not change stored
+  // predictions or shadow evaluations. It only gates NEW bot-ledger picks.
+  modelPassedHoldout(x.holdoutCount,x.holdoutBrier);
 
 export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[]{
   const kickoff=Date.parse(input.kickoffAt);
@@ -78,7 +84,7 @@ export function selectBotStrategies(input:StrategyInput,now:number):BotDecision[
   return [{
     mode:"ai",teamId,teamName,modelProbability:pick1?p:1-p,
     reason:"CS2 Intelligence AI V2: "+teamName+
-      " é o lado com maior probabilidade no modelo pré-jogo validado. "+
+      " é o lado com maior probabilidade no modelo pré-jogo com histórico e holdout verificados. "+
       "A confiança depende do tamanho da amostra e do desempenho fora da amostra; não é certeza.",
     evidence:["Modelo "+input.modelVersion,
       input.trainingGames+" séries históricas verificadas.",

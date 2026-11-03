@@ -60,7 +60,9 @@ export function MatchCard({
       ? insightLoading
         ? "Analisando histórico…"
         : "Análise indisponível"
-      : null;
+      : !pick.side
+        ? "Sem palpite: evidência insuficiente"
+        : null;
   const ariaLabel =
     "Ver análise de " +
     t1 +
@@ -298,7 +300,9 @@ export function MatchCard({
               ? insightLoading
                 ? "Analisando histórico…"
                 : "Análise indisponível"
-              : null
+              : !pick.side
+                ? "Sem palpite: evidência insuficiente"
+                : null
         }
         metrics={
           <>

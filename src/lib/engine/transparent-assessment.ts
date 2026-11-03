@@ -60,22 +60,9 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     kind="preliminary";
     side=gap>0?"team1":"team2";basis="form";
   }
-  // Always-pick fallback (user requirement): when the stronger tiers leave no
-  // side, choose with the best REAL signal still available, labelled as a
-  // minimal lean (1 bar, no percentage). Order: recorded model direction,
-  // smoothed results gap, H2H, dated Valve ranking. Never name/odds/order.
-  let minimal=false;
-  if(!side){
-    const h2hGap=insight.h2h.team1Wins-insight.h2h.team2Wins;
-    if(model&&p!==.5){side=p>.5?"team1":"team2";basis="model";}
-    else if(gap!==0&&(f1.played>0||f2.played>0)){side=gap>0?"team1":"team2";basis="form";}
-    else if(h2hGap!==0){side=h2hGap>0?"team1":"team2";basis="form";}
-    else if(insight.rank1||insight.rank2){
-      const a=insight.rank1?.position??Infinity,b=insight.rank2?.position??Infinity;
-      if(a!==b){side=a<b?"team1":"team2";basis="ranking";}
-    }
-    if(side){minimal=true;if(kind!=="recorded_model")kind="preliminary";}
-  }
+  // No always-pick fallback. Tiny Elo gaps, a single H2H result or ranking
+  // alone are useful context, NOT a recommendation. A skipped pick is an
+  // expected outcome, never a reason to invent a side.
   const reasons=[
     team1+": "+f1.wins+" vitórias em "+f1.played+" séries registradas.",
     team2+": "+f2.wins+" vitórias em "+f2.played+" séries registradas.",
@@ -86,24 +73,37 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   if(insight.rank1&&insight.rank2)
     reasons.push("Ranking Valve: #"+insight.rank1.position+
       " / #"+insight.rank2.position+" (contexto, não probabilidade).");
-  if(!side)reasons.push("Sem vantagem verificável: nenhuma equipe é escolhida por nome, ordem alfabética ou odd.");
-  if(minimal)reasons.push(
-    "Leitura mínima: vantagem pequena ou amostra curta ("+
-    (basis==="model"?"direção do modelo registrado":basis==="ranking"?"ranking Valve datado":"resultados reais")+
-    "). Palpite de baixa evidência, sem percentual.");
+  if(!side)reasons.push("Nenhuma vantagem estatística suficiente para selecionar um vencedor.");
   else if(kind==="preliminary")reasons.push(
-    "Estimativa preliminar com 1–2 séries por equipe: viés de vencedor, sem percentual, não validada nem calibrada.");
+    "Amostra mínima: tendência apenas para investigação, sem palpite recomendado.");
   else if(basis==="form")reasons.push(
-    "Escolha de forma é exploratória, sem calibração estatística validada.");
-  const confidence=model&&side&&!minimal?"moderada":side?"baixa":"indeterminada";
-  const summary=side?("7x Intelligence AI: "+
-    (side==="team1"?team1:team2)+(model?
-      " lidera a previsão histórica registrada.":
-      (minimal?" tem leve vantagem nos dados disponíveis (leitura mínima).":kind==="preliminary"?" tem leve vantagem em amostra mínima (estimativa preliminar).":
-      " apresenta forma recente superior, apenas como leitura exploratória."))):
-    "7x Intelligence AI: sem vantagem comprovada para selecionar uma equipe.";
+    "Índice exploratório de forma, sem calibração estatística validada.");
+  const evidenceGrade=gradeEvidence({
+    side,kind,form1:f1,form2:f2,h2hTotal:insight.h2h.total,
+    rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
+    asOf:opts.asOf??Date.now(),modelValidated:opts.modelValidated,
+    lineupsVerified:opts.lineupsVerified,
+  });
+  // Public recommendation gate is STRICTER than an internal directional lean:
+  // require an actual registered model, >=58% independent probability and
+  // at least MEDIUM verified pre-game evidence. Odds never influence the side.
+  // An exploratory/low-grade lean remains descriptive research, not a pick.
+  const recommended=kind==="recorded_model"&&basis==="model"&&side!==null&&
+    evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
+  const chosenSide=recommended?side:null;
+  const confidence=recommended?"moderada":side?"baixa":"indeterminada";
+  if(!recommended)reasons.push(
+    "SEM PALPITE: exige previsão de modelo registrada, probabilidade >=58% e evidência média ou alta. "+
+    "Não preencher lacunas com ranking, H2H isolado ou odds.");
+  const summary=recommended?
+    "7x Intelligence AI: "+(chosenSide==="team1"?team1:team2)+
+    " é a seleção do modelo pré-jogo, com evidência verificada. Não há garantia de vitória.":
+    "7x Intelligence AI: sem palpite recomendado. "+
+    (side?"Existe apenas uma tendência fraca ou exploratória, insuficiente para selecionar uma equipe.":
+      "Nenhuma vantagem verificável suficiente foi encontrada.");
   const view:PublicBotView={
-    mode:"ai",side,label:"7x Intelligence AI",basis,evidence:reasons,
+    mode:"ai",side:chosenSide,label:"7x Intelligence AI",
+    basis:recommended?"model":"hypothesis",evidence:reasons,
   };
   return {
     probability1:p,probability2:round(1-p),kind,
@@ -111,11 +111,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
       Number(insight.h2h.total>0)+Number(model)+
       Number(Boolean(insight.rank1&&insight.rank2)),
     confidence,summary,botViews:[view],
-    evidenceGrade:gradeEvidence({
-      side,kind,form1:f1,form2:f2,h2hTotal:insight.h2h.total,
-      rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
-      asOf:opts.asOf??Date.now(),modelValidated:opts.modelValidated,
-      lineupsVerified:opts.lineupsVerified,
-    }),
+    evidenceGrade,
   };
 }

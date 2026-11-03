@@ -14,11 +14,12 @@ export type CatalogLedgerSync={added:number;settled:number;abstained:number;elig
 export function verifiedCatalogAiSignal(
   assessment:TransparentAssessment|null|undefined,
 ):boolean{
-  if(!assessment||assessment.kind!=="recorded_model")return false;
+  if(!assessment||assessment.kind!=="recorded_model"||
+    !assessment.evidenceGrade||assessment.evidenceGrade.level<2)return false;
   const p=assessment.probability1;
   if(!Number.isFinite(p)||p<=0||p>=1||Math.max(p,1-p)<.58)return false;
-  return assessment.botViews.some(v=>v.mode==="ai"&&
-    v.basis==="model"&&(v.side==="team1"||v.side==="team2"));
+  return assessment.botViews.some(v=>v.mode==="ai"&&v.basis==="model"&&
+    (v.side==="team1"&&p>=.58||v.side==="team2"&&p<=.42));
 }
 
 /** Never submit a catalog decision after the market's scheduled kickoff. */

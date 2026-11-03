@@ -180,9 +180,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       insight.pickTeamId=side==="team1"?match.team1_id:side==="team2"?match.team2_id:null;
       insight.pickTeamName=side==="team1"?match.team1?.name??null:
         side==="team2"?match.team2?.name??null:null;
-      insight.title=insight.pickTeamName?"Tendência: "+insight.pickTeamName:
-        estimate.kind==="neutral"?"Sem dados suficientes para estimar":
-        "Modelo sem vantagem estatística clara";
+      insight.title=insight.pickTeamName?"Palpite fundamentado: "+insight.pickTeamName:
+        "Sem palpite: evidência insuficiente";
       insight.reason=estimate.summary;
       // Remove a ranking-only claim from the case for choosing a winner.
       // Results and verified head-to-head, not prestige, are the rationale.
@@ -204,9 +203,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.evidence.push(...calendar.evidence);
         insight.risks.push(...calendar.uncertainties);
       }
-      insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
-        estimate.kind==="exploratory_form"?"Exploratório · não calibrado":
-        estimate.kind==="preliminary"?"Preliminar · baixa evidência":"Sem estimativa confiável";
+      insight.confidenceLabel=!side?"Abstenção · evidência insuficiente":
+        estimate.kind==="recorded_model"?"Modelo registrado":
+        "Exploratório · não calibrado";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";
         insight.probability1=null;

@@ -97,7 +97,9 @@ export function CatalogMatchCard({
               ? "Análise indisponível"
               : loading && !report
                 ? "Analisando histórico…"
-                : null
+                : !pick
+                  ? "Sem palpite: dados insuficientes"
+                  : null
           }
           pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
           modelPct={
@@ -179,7 +181,9 @@ export function CatalogMatchCard({
                   ? "Análise indisponível"
                   : loading && !report
                     ? "Analisando histórico…"
-                    : null
+                    : !pick
+                      ? "Sem palpite: dados insuficientes"
+                      : null
               }
               pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
               metrics={(() => {
@@ -227,7 +231,7 @@ export function CatalogMatchCard({
         <div className="space-y-3">
           <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
-              {pick ? "PALPITE · " + pick.label : "Pesquisa ainda indisponível"}
+              {pick ? "PALPITE · " + pick.label : report ? "SEM PALPITE · dados insuficientes" : "Pesquisa indisponível"}
             </p>
             <div className="mt-1 flex items-center justify-between gap-2">
               <p className="text-base font-bold">{chosen ?? "Sem vantagem demonstrada"}</p>

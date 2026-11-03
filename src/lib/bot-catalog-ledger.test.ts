@@ -54,6 +54,7 @@ const assessment:TransparentAssessment={
   evidenceCount:3,confidence:"moderada",summary:"",
   botViews:[{mode:"ai",side:"team1",label:"CS2 AI",
     evidence:[],basis:"model"}],
+  evidenceGrade:{level:2,label:"Média evidência",reasons:[]},
 };
 describe("calibrated bot opinions separated from exploratory form",()=>{
   it("counts only a recorded pregame model prediction",()=>{
@@ -62,6 +63,14 @@ describe("calibrated bot opinions separated from exploratory form",()=>{
       .toBe(false);
     expect(verifiedCatalogAiSignal({...assessment,probability1:.53}))
       .toBe(false);
+  });
+  it("rejects low evidence, missing grade and mismatched selected side",()=>{
+    expect(verifiedCatalogAiSignal({...assessment,
+      evidenceGrade:{level:1,label:"Baixa evidência",reasons:[]}})).toBe(false);
+    const {evidenceGrade,...withoutGrade}=assessment;
+    expect(verifiedCatalogAiSignal(withoutGrade)).toBe(false);
+    expect(verifiedCatalogAiSignal({...assessment,
+      botViews:[{...assessment.botViews[0]!,side:"team2"}]})).toBe(false);
   });
   it("does not treat editorial form or speculative hypotheses as the AI",()=>{
     const speculative={...assessment,botViews:[{...assessment.botViews[0]!,
