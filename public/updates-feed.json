@@ -1,9 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "v0.26.4",
-  "generatedAt": "2026-11-03T00:50:30.713Z",
+  "version": "v0.27.0",
+  "generatedAt": "2026-11-03T00:53:54.710Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-27",
+      "publishedAt": "2026-11-03T00:53:41Z",
+      "kind": "feature",
+      "title": "Feed FACEIT player evidence into AI training through immutable roster snapshots",
+      "summary": "Close the training gap where verified FACEIT player snapshots were stored but the challenger only read FACEIT TEAM snapshots. Persist exact PandaScore team roster publications as immutable timestamped groups (5-10 player IDs,",
+      "details": [],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.27.0"
+    },
+    {
+      "id": "commit-408d2b4da515",
+      "publishedAt": "2026-11-03T00:52:26Z",
+      "kind": "fix",
+      "title": "eliminate duplicated SQL tail in immutable roster observation migration",
+      "summary": "fix(db): eliminate duplicated SQL tail in immutable roster observation migration",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.16"
+    },
+    {
+      "id": "commit-acf0ee52181e",
+      "publishedAt": "2026-11-03T00:50:35Z",
+      "kind": "fix",
+      "title": "close numeric provider ID check expression",
+      "summary": "fix(db): close numeric provider ID check expression",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.15"
+    },
     {
       "id": "commit-c0dc3c540a1f",
       "publishedAt": "2026-11-03T00:50:14Z",
@@ -13,7 +46,7 @@
       "details": [],
       "featured": false,
       "source": "main-commit",
-      "version": "v0.26.4"
+      "version": "v0.26.14"
     },
     {
       "id": "commit-79cc131ee0d3",
@@ -24,7 +57,7 @@
       "details": [],
       "featured": false,
       "source": "main-commit",
-      "version": "v0.26.3"
+      "version": "v0.26.13"
     },
     {
       "id": "commit-d66a434e077b",
@@ -35,7 +68,18 @@
       "details": [],
       "featured": false,
       "source": "main-commit",
-      "version": "v0.26.2"
+      "version": "v0.26.12"
+    },
+    {
+      "id": "commit-b22dae8e2408",
+      "publishedAt": "2026-11-03T00:48:42Z",
+      "kind": "fix",
+      "title": "robust numeric identifier regex and explicit unnest column for roster uniqueness",
+      "summary": "fix(db): robust numeric identifier regex and explicit unnest column for roster uniqueness",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.11"
     },
     {
       "id": "commit-cf44b258e694",
@@ -43,6 +87,105 @@
       "kind": "feature",
       "title": "Work in progress",
       "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.10"
+    },
+    {
+      "id": "commit-7545690c491c",
+      "publishedAt": "2026-11-03T00:47:51Z",
+      "kind": "fix",
+      "title": "use immutable roster publication timestamps, not mutable membership rows",
+      "summary": "fix(model): use immutable roster publication timestamps, not mutable membership rows",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.9"
+    },
+    {
+      "id": "commit-7aba86192519",
+      "publishedAt": "2026-11-03T00:47:35Z",
+      "kind": "feature",
+      "title": "append durable as-of five-player PandaScore roster snapshots",
+      "summary": "feat(rosters): append durable as-of five-player PandaScore roster snapshots",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.8"
+    },
+    {
+      "id": "commit-32f74f231fe1",
+      "publishedAt": "2026-11-03T00:47:07Z",
+      "kind": "feature",
+      "title": "timestamped immutable official PandaScore roster publications",
+      "summary": "feat(db): timestamped immutable official PandaScore roster publications",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.7"
+    },
+    {
+      "id": "commit-02f6563ea917",
+      "publishedAt": "2026-11-03T00:46:18Z",
+      "kind": "feature",
+      "title": "prohibit cross-team player double counting at the same as-of time",
+      "summary": "test: prohibit cross-team player double counting at the same as-of time",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.6"
+    },
+    {
+      "id": "commit-1c90e7e45588",
+      "publishedAt": "2026-11-03T00:46:02Z",
+      "kind": "feature",
+      "title": "train from as-of FACEIT player strength linked to PandaScore roster observations",
+      "summary": "feat(model): train from as-of FACEIT player strength linked to PandaScore roster observations",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.5"
+    },
+    {
+      "id": "commit-549f105d5eca",
+      "publishedAt": "2026-11-03T00:45:43Z",
+      "kind": "fix",
+      "title": "reject overlapping cross-team roster membership instead of double-counting players",
+      "summary": "fix(model): reject overlapping cross-team roster membership instead of double-counting players",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.4"
+    },
+    {
+      "id": "commit-0597575a2b64",
+      "publishedAt": "2026-11-03T00:45:11Z",
+      "kind": "feature",
+      "title": "aggregate only time-safe five-player FACEIT roster evidence",
+      "summary": "test(model): aggregate only time-safe five-player FACEIT roster evidence",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.3"
+    },
+    {
+      "id": "commit-70a588978fdd",
+      "publishedAt": "2026-11-03T00:44:50Z",
+      "kind": "feature",
+      "title": "track provenance of FACEIT team vs verified-player roster features",
+      "summary": "feat(model): track provenance of FACEIT team vs verified-player roster features",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.2"
+    },
+    {
+      "id": "commit-3a9c691aa75a",
+      "publishedAt": "2026-11-03T00:44:33Z",
+      "kind": "feature",
+      "title": "timestamp-safe FACEIT player roster feature aggregation",
+      "summary": "feat(model): timestamp-safe FACEIT player roster feature aggregation",
       "details": [],
       "featured": false,
       "source": "main-commit",
@@ -3718,161 +3861,6 @@
       "featured": false,
       "source": "main-commit",
       "version": "v0.16.11"
-    },
-    {
-      "id": "commit-a1005fd8efbf",
-      "publishedAt": "2026-11-02T17:44:15Z",
-      "kind": "feature",
-      "title": "prohibit any new bot pick without verified Polymarket market",
-      "summary": "feat(bot): prohibit any new bot pick without verified Polymarket market",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.10"
-    },
-    {
-      "id": "commit-97bf00674e31",
-      "publishedAt": "2026-11-02T17:43:51Z",
-      "kind": "feature",
-      "title": "gate newly recorded pregame picks on verified Polymarket liquidity",
-      "summary": "feat(predictions): gate newly recorded pregame picks on verified Polymarket liquidity",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.9"
-    },
-    {
-      "id": "commit-86661632bf68",
-      "publishedAt": "2026-11-02T17:43:21Z",
-      "kind": "feature",
-      "title": "require verified liquid Polymarket CS2 match-winner market",
-      "summary": "feat(picks): require verified liquid Polymarket CS2 match-winner market",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.8"
-    },
-    {
-      "id": "commit-213abd7125ac",
-      "publishedAt": "2026-11-02T17:25:09Z",
-      "kind": "feature",
-      "title": "reuse warm query and route-preload caches across navigation",
-      "summary": "perf(router): reuse warm query and route-preload caches across navigation",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.7"
-    },
-    {
-      "id": "commit-5346341ef1ee",
-      "publishedAt": "2026-11-02T17:24:54Z",
-      "kind": "feature",
-      "title": "invalidate only session-dependent queries on auth events",
-      "summary": "perf(auth): invalidate only session-dependent queries on auth events",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.6"
-    },
-    {
-      "id": "commit-460b85862dad",
-      "publishedAt": "2026-11-02T17:24:44Z",
-      "kind": "feature",
-      "title": "keep live socket stable and preload sidebar pages on intent",
-      "summary": "perf(nav): keep live socket stable and preload sidebar pages on intent",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.5"
-    },
-    {
-      "id": "commit-2ff45bd804be",
-      "publishedAt": "2026-11-02T17:24:35Z",
-      "kind": "feature",
-      "title": "expose stable stream state through parent layout context",
-      "summary": "perf(realtime): expose stable stream state through parent layout context",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.4"
-    },
-    {
-      "id": "commit-afb7ce5eaf5e",
-      "publishedAt": "2026-11-02T17:24:26Z",
-      "kind": "feature",
-      "title": "persist Realtime and alerts across pages; reuse verified auth query",
-      "summary": "perf(nav): persist Realtime and alerts across pages; reuse verified auth query",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.3"
-    },
-    {
-      "id": "commit-7da3b273fedd",
-      "publishedAt": "2026-11-02T17:24:17Z",
-      "kind": "feature",
-      "title": "cache verified user briefly to avoid repeated navigation round trips",
-      "summary": "perf(auth): cache verified user briefly to avoid repeated navigation round trips",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.2"
-    },
-    {
-      "id": "commit-3e1b1aedffe9",
-      "publishedAt": "2026-11-02T17:17:54Z",
-      "kind": "feature",
-      "title": "registrar ativacao verificada da publicacao Supabase",
-      "summary": "docs(realtime): registrar ativacao verificada da publicacao Supabase",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.1"
-    },
-    {
-      "id": "pr-16",
-      "publishedAt": "2026-11-02T16:59:06Z",
-      "kind": "feature",
-      "title": "CS2 em tempo real: odds por WebSocket + partidas e Bot WinRate via Supabase Realtime",
-      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
-      "details": [
-        "Odds de CS2 agora recebem atualizações por WebSocket público Polymarket sempre que o livro de ofertas muda, sem esperar 60 segundos.",
-        "Reconexão automática, indicador de conectividade, proteção contra preços desatualizados e consultas REST de reserva caso o stream caia.",
-        "Canal Supabase Realtime para avisar todas as telas imediatamente quando partidas, placares, previsões, estatísticas e registros dos três bots forem atualizados no banco."
-      ],
-      "featured": true,
-      "source": "merged-pr",
-      "version": "v0.16.0"
-    },
-    {
-      "id": "pr-15",
-      "publishedAt": "2026-11-02T16:39:31Z",
-      "kind": "integration",
-      "title": "Integrar odds gratuitas Polymarket CS2 ao Painel, partidas e nova aba Odds CS2",
-      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
-      "details": [
-        "CS2 Intelligence agora consulta mercados públicos do Polymarket sem chave de API e exibe odds indicativas no Painel e nas fichas de partidas.",
-        "Nova aba Odds CS2 com cotações de vencedor da série, fonte oficial, horário, filtros e mercado aberto/suspenso.",
-        "Preços verificados diretamente no livro de ofertas (CLOB) e atualizados automaticamente a cada minuto com cache no servidor."
-      ],
-      "featured": false,
-      "source": "merged-pr",
-      "version": "v0.15.0"
-    },
-    {
-      "id": "pr-14",
-      "publishedAt": "2026-11-02T16:15:45Z",
-      "kind": "feature",
-      "title": "Bot WinRate: liga virtual de três bots com picks auditáveis, winrate, ROI e unidades",
-      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
-      "details": [
-        "Nova aba Bot WinRate com Sniper, Analista Equilibrado e Caçador de Zebras, históricos separados e gráficos de desempenho.",
-        "Compare winrate, unidades virtuais, ROI, maior drawdown e resultados detalhados com data e horário dos palpites.",
-        "Cada palpite é registrado antes do início e liquidado automaticamente após o resultado oficial, sem alterar a escolha original."
-      ],
-      "featured": true,
-      "source": "merged-pr",
-      "version": "v0.14.0"
     }
   ]
 }
