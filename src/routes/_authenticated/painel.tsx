@@ -155,6 +155,7 @@ function Dashboard() {
   const [marketOnly, setMarketOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
+  const [view, setView] = useState<"live" | "upcoming">("live");
   const [showFilters, setShowFilters] = useState(false);
   // Board classification re-evaluates every 15 s on the client only; the
   // per-second countdown lives inside each card. No extra network requests.
@@ -417,15 +418,19 @@ function Dashboard() {
     researchLoading: extraResearchQuery.isPending,
     researchError: extraResearchQuery.isError,
   };
-  const TABS: { id: BoardStatusFilter | "closed"; label: string; count?: number | undefined }[] = [
-    { id: "all", label: "Todos" },
+  // Three views: live (big HUD cards), upcoming (day-grouped schedule), closed.
+  const scheduleItems = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
+  const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
+  const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] = [
     { id: "live", label: "Ao vivo", count: live.length },
-    { id: "soon", label: "Em breve", count: soon.length },
-    { id: "upcoming", label: "Próximas", count: upcoming.length },
-    { id: "verifying", label: "Em verificação", count: verifying.length },
+    { id: "upcoming", label: "Próximas", count: scheduleItems.length },
     { id: "closed", label: "Encerradas", count: recentlyClosed?.length },
   ];
-  const activeTab = closedView ? "closed" : statusFilter;
+  const activeTab = closedView ? "closed" : view;
+  const setTab = (id: "live" | "upcoming" | "closed") => {
+    setClosedView(id === "closed");
+    if (id !== "closed") setView(id);
+  };
 
   return (
     <AppShell wide>
@@ -555,21 +560,13 @@ function Dashboard() {
             aria-label="Status das partidas"
             className="flex min-w-0 gap-1.5 overflow-x-auto"
           >
-            {TABS.filter(
-              (t) => t.id !== "verifying" || (t.count ?? 0) > 0 || activeTab === "verifying",
-            ).map((t) => (
+            {TABS.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === t.id}
-                onClick={() => {
-                  if (t.id === "closed") setClosedView(true);
-                  else {
-                    setClosedView(false);
-                    setStatusFilter(t.id);
-                  }
-                }}
+                onClick={() => setTab(t.id)}
                 className={
                   "inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 font-display text-sm font-semibold transition-colors " +
                   (activeTab === t.id
@@ -581,7 +578,7 @@ function Dashboard() {
                   <Radio className="size-4" aria-hidden="true" />
                 ) : t.id === "closed" ? (
                   <CircleCheck className="size-4" aria-hidden="true" />
-                ) : t.id === "all" ? null : (
+                ) : (
                   <CalendarClock className="size-4" aria-hidden="true" />
                 )}
                 {t.label}
@@ -716,89 +713,35 @@ function Dashboard() {
         <div className="min-w-0 space-y-5">
           {closedView ? (
             <ClosedList rows={closedRows} tz={tz} />
-          ) : (
+          ) : view === "live" ? (
             <>
-              {filtersActive && shownCount === 0 && (
+              {live.length === 0 ? (
                 <EmptyState
-                  title="Nenhum jogo corresponde aos filtros"
-                  description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
+                  title={filtersActive ? "Nenhum jogo ao vivo corresponde aos filtros" : "Nenhuma partida ao vivo agora"}
+                  description="Ao vivo só aparece quando a fonte oficial confirma o início. Veja a agenda das próximas partidas."
                   action={
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent"
-                    >
-                      Limpar filtros
+                    <button type="button" onClick={() => setTab("upcoming")}
+                      className="rounded-lg bg-primary px-4 py-2 font-display text-sm font-bold text-primary-foreground">
+                      Ver próximas partidas ({scheduleItems.length})
                     </button>
                   }
                 />
+              ) : (
+                <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} live {...sectionProps} empty="" />
               )}
-              {show("live") && (
-                <MatchSection
-                  title="Ao vivo"
-                  eyebrow="Confirmado pela fonte"
-                  items={live}
-                  live
-                  {...sectionProps}
-                  empty="Nenhuma partida ao vivo confirmada pela fonte."
-                />
-              )}
-              {show("soon") && (
-                <BoardSection
-                  title="Começando em breve"
-                  eyebrow="Próximos 20 minutos"
-                  icon={<Timer className="size-4" />}
-                  items={soon}
-                  highlight
-                  {...boardProps}
-                  empty="Nenhum confronto começa nos próximos 20 minutos."
-                />
-              )}
-              {show("favorites") && favorites.length > 0 && (
-                <MatchSection
-                  title="Favoritos e equipes seguidas"
-                  eyebrow="Acompanhando"
-                  items={favorites}
-                  {...sectionProps}
-                  empty="Nenhuma partida favorita."
-                />
-              )}
-              {show("verifying") && (verifying.length > 0 || statusFilter === "verifying") && (
-                <MatchSection
-                  title="Status em verificação"
-                  eyebrow="Agenda alterada"
-                  items={verifying}
-                  {...sectionProps}
-                  empty="Nenhuma partida em verificação."
-                />
-              )}
-              {catalogQuery.isError && (
-                <Card className="p-3 text-xs text-warning">
-                  Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam
-                  acessíveis.
-                </Card>
-              )}
-              {show("upcoming") && (
-                <BoardSection
-                  title="Próximas partidas"
-                  eyebrow="Agenda cronológica"
-                  items={visibleUpcoming}
-                  total={upcoming.length}
-                  {...boardProps}
-                  empty="Nenhuma partida futura registrada."
-                />
-              )}
-              {show("upcoming") && upcoming.length > 24 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllUpcoming((v) => !v)}
-                  className="w-full rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent"
-                >
-                  {showAllUpcoming
-                    ? "Mostrar menos"
-                    : "Mostrar todas as " + upcoming.length + " partidas"}
+              {soon.length > 0 && (
+                <button type="button" onClick={() => setTab("upcoming")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 text-left">
+                  <span className="flex items-center gap-2 text-sm font-semibold"><Timer className="size-4 text-primary" aria-hidden="true" />{soon.length} {soon.length === 1 ? "partida começa" : "partidas começam"} nos próximos 20 minutos</span>
+                  <span className="text-xs font-semibold text-primary">Ver agenda →</span>
                 </button>
               )}
+            </>
+          ) : (
+            <UpcomingSchedule items={visibleSchedule} total={scheduleItems.length} soonKeys={new Set(soon.map((i) => i.key))}
+              {...boardProps} filtersActive={filtersActive} onClear={clearFilters}
+              showAll={showAllUpcoming} onToggleAll={() => setShowAllUpcoming((v) => !v)} />
+          )}
             </>
           )}
           <details className="text-xs text-muted-foreground">
