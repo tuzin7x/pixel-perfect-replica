@@ -25,11 +25,19 @@ describe("single evidence-led AI pregame assessment",()=>{
     expect(r.confidence).toBe("indeterminada");
     expect(r.summary).toContain("sem vantagem comprovada");
  });
- it("does not treat VRS ordering as proof of winning",()=>{
+ it("ranking alone gives only a minimal 1-bar lean, never a %",()=>{
     const x=insight();x.rank1={position:1,points:2500};
     x.rank2={position:300,points:200};
     const r=assessPregame(x,"A","B");
+    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.botViews[0]?.basis).toBe("ranking");
+    expect(r.kind).toBe("preliminary");
+    expect(r.confidence).toBe("baixa");
+ });
+ it("identical real data on both sides still abstains",()=>{
+    const r=assessPregame(insight(5,3,5,3),"A","B");
     expect(r.botViews[0]?.side).toBeNull();
+    expect(r.kind).toBe("neutral");
  });
  it("uses real form as an exploratory directional index",()=>{
     const r=assessPregame(insight(10,10,10,0),"A","B");
@@ -37,17 +45,17 @@ describe("single evidence-led AI pregame assessment",()=>{
     expect(r.kind).toBe("exploratory_form");
     expect(r.probability1).toBeLessThanOrEqual(.56);
  });
- it("does not convert a near-even recorded model into a forced pick",()=>{
+ it("near-even recorded model follows its direction with low confidence",()=>{
     const x=insight(10,5,10,5);x.probability1=.51;
     const r=assessPregame(x,"A","B");
     expect(r.kind).toBe("recorded_model");
-    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.confidence).toBe("baixa");
  });
- it("abstains when statistical difference is below the recorded pick threshold",()=>{
-    const x=insight(12,7,12,5);x.probability1=.54;
+ it("model 46% picks team2 as a minimal lean",()=>{
+    const x=insight(12,7,12,5);x.probability1=.46;
     const r=assessPregame(x,"A","B");
-    expect(r.kind).toBe("recorded_model");
-    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.botViews[0]?.side).toBe("team2");
   });
  it("uses a registered pregame model when strong enough",()=>{
     const x=insight(12,9,12,3);x.probability1=.72;
