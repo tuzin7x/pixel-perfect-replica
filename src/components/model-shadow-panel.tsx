@@ -15,7 +15,7 @@ export function ModelShadowPanel(){
   return <Card className="space-y-3 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 text-sm font-bold"><FlaskConical className="size-4 text-primary"/> Campeão vs challenger V5</h2>
-      <Badge variant="outline">Shadow · não promovido</Badge>
+      <Badge variant="outline">Retrospectivo · shadow, não promovido</Badge>
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">
       Teste retrospectivo, em ordem cronológica, com {testN} séries encerradas desde {new Date(summary.testFrom).toLocaleDateString("pt-BR")}.

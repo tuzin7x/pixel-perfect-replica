@@ -1910,6 +1910,111 @@ export type Database = {
           },
         ]
       }
+      shadow_forecasts: {
+        Row: {
+          chosen_team_id: string | null
+          coverage: Json
+          created_at: string
+          data_cutoff_at: string
+          feature_hash: string
+          format: string
+          id: string
+          inputs: Json
+          match_id: string
+          model_role: string
+          model_version: string
+          outcome: string
+          scheduled_at: string
+          settle_reason: string | null
+          settled_at: string | null
+          team1_id: string
+          team1_prob: number
+          team1_won: boolean | null
+          team2_id: string
+          winner_team_id: string | null
+        }
+        Insert: {
+          chosen_team_id?: string | null
+          coverage?: Json
+          created_at?: string
+          data_cutoff_at: string
+          feature_hash: string
+          format: string
+          id?: string
+          inputs?: Json
+          match_id: string
+          model_role: string
+          model_version: string
+          outcome?: string
+          scheduled_at: string
+          settle_reason?: string | null
+          settled_at?: string | null
+          team1_id: string
+          team1_prob: number
+          team1_won?: boolean | null
+          team2_id: string
+          winner_team_id?: string | null
+        }
+        Update: {
+          chosen_team_id?: string | null
+          coverage?: Json
+          created_at?: string
+          data_cutoff_at?: string
+          feature_hash?: string
+          format?: string
+          id?: string
+          inputs?: Json
+          match_id?: string
+          model_role?: string
+          model_version?: string
+          outcome?: string
+          scheduled_at?: string
+          settle_reason?: string | null
+          settled_at?: string | null
+          team1_id?: string
+          team1_prob?: number
+          team1_won?: boolean | null
+          team2_id?: string
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shadow_forecasts_chosen_team_id_fkey"
+            columns: ["chosen_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shadow_forecasts_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shadow_forecasts_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shadow_forecasts_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shadow_forecasts_winner_team_id_fkey"
+            columns: ["winner_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       team_statistics: {
         Row: {
           as_of: string

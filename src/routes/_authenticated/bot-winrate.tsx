@@ -22,6 +22,7 @@ import {PostgameReportPanel} from "@/components/postgame-report-panel";
 import {IntegrationHealthPanel} from "@/components/integration-health-panel";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 import {ModelShadowPanel} from "@/components/model-shadow-panel";
+import {ShadowProspectivePanel} from "@/components/shadow-prospective-panel";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
   head:()=>({
@@ -339,7 +340,7 @@ function BotWinratePage(){
       </section>
     </div>}
     </>}
-    <div className="mt-6"><ModelShadowPanel/></div>
+    <div className="mt-6 space-y-4"><ShadowProspectivePanel/><ModelShadowPanel/></div>
     <footer className="mt-8 border-t border-border pt-4 text-[11px] leading-5 text-muted-foreground">
       Winrate = vitórias / (vitórias + derrotas), contando picks sem odd. ROI = P&L / unidades arriscadas, só quando há stakes.
       Valores estritamente virtuais; nenhum modelo garante lucro.

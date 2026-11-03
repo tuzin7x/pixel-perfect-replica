@@ -134,6 +134,13 @@
       "when": 1793734550896,
       "tag": "0018_arena_balance_revoke_public",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793738651874,
+      "tag": "0019_shadow_forecasts_prospective",
+      "breakpoints": true
     }
   ]
 }

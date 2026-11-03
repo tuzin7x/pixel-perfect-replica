@@ -122,7 +122,7 @@ describe("settlePendingLedgers time budget",()=>{
     const {settlePendingLedgers}=await import("./settlement.server");
     const {db}=database({});
     const run=await settlePendingLedgers(db,{deadline:Date.now()-1});
-    expect(run.issues.length).toBe(6);
+    expect(run.issues.length).toBe(7);
     expect(run.issues.every(i=>i.includes("adiado por limite de tempo"))).toBe(true);
     expect(db.from).not.toHaveBeenCalled();
   });

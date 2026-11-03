@@ -15,6 +15,8 @@ export type SettlementRun={
   opinionsRecorded:number;opinionsSettled:number;analysesSnapshotted:number;
   /** Prediction Arena picks settled or voided (virtual units only). */
   arenaPicksSettled?:number;
+  /** Prospective shadow forecasts (Elo champion vs V5) recorded / settled+voided. */
+  shadowRecorded?:number;shadowSettled?:number;
   issues:string[];
 };
 
@@ -110,6 +112,12 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number}={}):Pro
     const r=await settleArenaPicks(db);
     out.arenaPicksSettled=r.settled+r.voided;
   });
+  // Research-only shadow ledger: last, never blocks the visible ledgers.
+  await step("shadow",async()=>{
+    const {settleShadowForecasts}=await import("./shadow-forecasts.server");
+    const r=await settleShadowForecasts(db);
+    out.shadowSettled=r.settled+r.voided;
+  });
   return out;
 }
 
@@ -128,6 +136,10 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {snapshotPregameAnalyses}=await import("./pregame-opinions.server");
     out.analysesSnapshotted=await snapshotPregameAnalyses(db);
   });
+  await step("shadow_registro",async()=>{
+    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
+    out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
+  });
   return out;
 }
 
@@ -140,7 +152,8 @@ export function mergeSettlementRuns(a:SettlementRun,b:SettlementRun|null):Settle
     predictionsResolved:a.predictionsResolved+b.predictionsResolved,predictionsSkipped:skipped,
     botPicksSettled:a.botPicksSettled+b.botPicksSettled,catalogSettled:a.catalogSettled+b.catalogSettled,
     staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,
-    opinionsSettled:a.opinionsSettled+b.opinionsSettled,arenaPicksSettled:(a.arenaPicksSettled??0)+(b.arenaPicksSettled??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
+    opinionsSettled:a.opinionsSettled+b.opinionsSettled,arenaPicksSettled:(a.arenaPicksSettled??0)+(b.arenaPicksSettled??0),
+    shadowRecorded:(a.shadowRecorded??0)+(b.shadowRecorded??0),shadowSettled:(a.shadowSettled??0)+(b.shadowSettled??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
     issues:[...new Set([...a.issues,...b.issues])],
   };
 }
