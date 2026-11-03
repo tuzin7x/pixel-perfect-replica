@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useState,type ReactNode} from "react";
 import {Line,LineChart,ResponsiveContainer,CartesianGrid,XAxis,YAxis,Tooltip,ReferenceLine} from "recharts";
 import {Input} from "@/components/ui/input";
 import {KIND_LABEL,moneyCell} from "@/lib/opinion-ledger-view";
@@ -158,7 +158,7 @@ function Chips<T extends string>({label,value,onChange,options}:{label:string;va
   </div>;
 }
 
-function Kpi({label,value,hint,tone}:{label:string;value:React.ReactNode;hint:React.ReactNode;tone?:string}){
+function Kpi({label,value,hint,tone}:{label:string;value:ReactNode;hint:ReactNode;tone?:string|undefined}){
   return <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
     <p className={cn("mt-1 font-mono text-2xl font-bold tabular-nums",tone)}>{value}</p>
