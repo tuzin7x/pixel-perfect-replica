@@ -130,6 +130,7 @@ describe("independent scheduled settlement",()=>{
     const b=runScheduledSettlement(()=>T,{receivedAt:T}); // same instant: check-then-insert race
     await vi.waitFor(()=>expect(mocks.settle).toHaveBeenCalled());
     await new Promise(r=>setTimeout(r,10));
+    console.log('DBG',mocks.settle.mock.calls.length,JSON.stringify(rows.map(r=>[r.id,r.status])));
     release();
     const out=await Promise.all([a,b]);
     expect(mocks.settle).toHaveBeenCalledTimes(1);
