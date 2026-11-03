@@ -6,6 +6,7 @@
  * Never changes picks, odds, stakes or the production model.
  */
 import {buildShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER} from "./engine/shadow-forecast";
+import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
@@ -53,8 +54,9 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
   const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
   const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_CHAMPION)||!have.has(m.id+"|"+SHADOW_CHALLENGER));
   if(!todo.length)return {recorded:0,eligible:fixtures.length};
-  // History strictly before the recording time; the engine embargoes the last 24h of results.
-  const history=await finishedHistory(db,new Date(now).toISOString());
+  // Query only evidence that existed before the stored data_cutoff_at.
+  // The engine repeats the same check, independently of this DB filter.
+  const history=await finishedHistory(db,new Date(now-V4_EMBARGO_MS).toISOString());
   const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
   const rows=await Promise.all(drafts.map(async({hashInput,...d})=>({...d,feature_hash:await sha256Hex(hashInput)})));
   let recorded=0;
