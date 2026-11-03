@@ -269,7 +269,11 @@ export function ScheduleRowView({
       <div className="pointer-events-none relative grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,8rem)_auto]">
         <div className="flex flex-col items-start">
           <span className="font-mono text-base font-bold tabular-nums leading-none">{time}</span>
-          {timer && <span className="mt-1 block max-w-full truncate whitespace-nowrap text-[10px] [&_*]:whitespace-nowrap">{timer}</span>}
+          {timer && (
+            <span className="mt-1 block max-w-full truncate whitespace-nowrap text-[10px] [&_*]:whitespace-nowrap">
+              {timer}
+            </span>
+          )}
         </div>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
