@@ -1,70 +1,123 @@
-# CS2 Intelligence — Plano de auditoria e estabilização
+# CS2 Intelligence AI V3 — Plano para buscar +15% de melhoria preditiva real
 
-## O que já encontrei (verificado agora)
+## Resumo honesto
+Com os dados de hoje (só resultados de séries do PandaScore, ranking Valve, sem mapas, sem jogadores e sem elencos datados), um ganho de +15% relativo é **improvável**. As referências públicas para CS2 ficam em 62–66% de acerto quando há dados de mapa e de jogador. O plano abaixo busca o maior ganho possível de forma verificável. Ele separa o que dá para fazer já, o que depende de você (chaves, licenças, aprovações) e o que só se comprova com jogos futuros. Nenhuma meta aparece como atingida sem um teste fechado.
 
-- **Verificação de código quebrada**: 523 erros de tipos.
-  - 508 vêm de uma regra de escrita (acesso a campos com ponto em vez de colchetes). Não quebram o app, mas sujam o relatório e escondem erros reais. A automação do GitHub já desliga essa regra; o painel do Lovable não.
-  - 15 são reais: o índice de páginas está desatualizado (ainda aponta para a página "Azarões", que foi apagada, e não conhece Bot WinRate, Odds CS2, Ranking, Updates, Partidas anteriores e rotas automáticas).
-- **Testes**: 250 de 250 passam em 51 arquivos; 1 arquivo (navegação) não roda por causa do mesmo índice desatualizado.
-- **Banco de dados**:
-  - 1.864 partidas encerradas têm placar, mas não têm vencedor gravado. Isso afeta forma recente, Elo, treino do modelo e liquidação de palpites.
-  - 20 partidas estão marcadas "ao vivo" sem atualização há mais de 3 horas.
-  - Nenhum time ou ID externo duplicado.
-  - Nenhum palpite do Bot (8) ou sinal de catálogo (72) foi gravado depois do início da partida.
-  - Nenhuma previsão de partida encerrada ficou sem resolução.
-- **Integrações**: PandaScore sincronizou há 20 min. Firecrawl conectado. FACEIT e GRID aguardam configuração; HLTV bloqueado (correto, sem licença). Os 5 erros das últimas 24 h foram cliques manuais sem chave ou licença, e não falhas da rotina automática.
-- **Integração com assistentes de IA**: ficou pela metade no pedido anterior (falta a tela de aprovação e o retorno após login).
+## Métrica primária (fixada antes de qualquer teste)
+- **Primária: log loss** no conjunto de teste bloqueado. Ela premia probabilidades corretas e pune excesso de confiança, que é o que o bot publica.
+- **Co-primária: Brier.** Acurácia, calibração por faixa, intervalo de confiança de 95%, V/D, cobertura e abstenções aparecem sempre ao lado.
+- **Meta +15% relativa:** Brier 0,2403 → ≤0,2043, ou acerto 58,3% → ≥67,0%, sempre na **mesma população inteira**. Quando houver filtro (só picks de alta evidência), mostrar a curva cobertura × acerto e o número da população total. Acerto de um subconjunto nunca será chamado de +15%.
 
-## Etapas, em ordem de prioridade
+## Diagnóstico da v2 (o que já foi verificado)
+- 1.815 séries de 2026 utilizáveis, 0 placares por mapa, 0 estatísticas de jogador, 0 observações de elenco datadas e torneios sem nível informado.
+- O Elo é subconfiante na faixa 55–60% (prevê 57%, observa 66%, n=154). Há sinal, mas a calibração ajustada só no treino não capturou.
+- O Elo v2 piorou: mais parâmetros, mesma informação. Os fatores da matriz de cobertura (forma, força dos adversários, ranking) derivam todos dos mesmos resultados, então se sobrepõem.
 
-1. **Verificação de código limpa** (alta)
-   - Regenerar o índice de páginas.
-   - Alinhar a regra de escrita com a do GitHub, para que os 15 erros reais apareçam e sejam corrigidos.
-   - Rodar de novo a verificação de tipos e os 52 arquivos de teste.
-   - Crédito estimado: baixo (1–2 pedidos).
-2. **Dados inconsistentes** (alta)
-   - Descobrir por que o vencedor não é gravado quando a partida termina.
-   - Corrigir a rotina de sincronização.
-   - Preencher o vencedor a partir do placar oficial já salvo. É uma alteração em massa, mas reversível e sem apagar nada. **Peço aprovação antes de rodar.**
-   - Destravar as partidas "ao vivo" antigas, conferindo cada uma na fonte.
-   - Adicionar teste para a regra "placar final define vencedor".
-   - Crédito estimado: médio (2–3 pedidos).
-3. **Bot WinRate e histórico** (alta)
-   - Auditar a liquidação de cada palpite: odds e stake no momento da publicação, lucro/prejuízo em unidades, ROI, winrate e drawdown.
-   - Confirmar que repetir a rotina não duplica nada.
-   - Confirmar que o banco recusa edição retroativa.
-   - Testes com valores concretos.
-   - Crédito estimado: médio (2 pedidos).
-4. **Confiabilidade da inteligência** (média)
-   - Revisar se há vazamento de dados futuros no treino (embargo de 24 h e corte cronológico).
-   - Revisar o vínculo FACEIT por evidência, a calibração e o tratamento de amostra insuficiente.
-   - Corrigir só o que for comprovado.
-   - Crédito estimado: médio (2–3 pedidos).
-5. **Experiência do usuário** (média)
-   - Testar como usuário logado: painel, lista de partidas, ficha da partida, Bot WinRate, admin. Em computador e celular.
-   - Na lista, deixar o palpite compacto e destacado; detalhes técnicos só na ficha.
-   - Melhorar mensagens de erro e carregamento.
-   - Crédito estimado: médio-alto (3–4 pedidos).
-6. **Terminar a integração com assistentes de IA** (baixa, opcional)
-   - Crédito estimado: baixo-médio (1–2 pedidos).
-7. **Entrega**
-   - Relatório final com os 6 itens que você pediu e evidências de cada teste.
-   - Nova versão no feed de Updates.
-   - Publicar só com a sua confirmação.
+Hipóteses testáveis:
+1. A mistura de equipes academy e tier 1 numa só escala distorce os ratings.
+2. BO1 é mais ruidoso e precisa de margem própria.
+3. Mudança de elenco zera parte do rating, e hoje isso é invisível.
+4. O ranking Valve atual é usado no passado, o que pode ter vazado informação no histórico. Precisa virar snapshot datado.
+5. Placar da série (2-0 contra 2-1) carrega informação que o Elo ignora.
+6. Atividade, inatividade e o número de jogos no calendário mudam a incerteza do rating.
 
-**Total estimado: 12 a 17 pedidos.** É uma estimativa aproximada: o consumo real depende do que cada auditoria encontrar. Posso parar depois de qualquer etapa.
+## Ganho esperado por hipótese (hipóteses, não garantias)
 
-## Regras durante o trabalho
+| Hipótese | Dados necessários | Disponível agora? | Ganho esperado no Brier | Custo |
+|---|---|---|---|---|
+| Rating com incerteza (Glicko-2) | resultados | sim | 0 a −1% | baixo |
+| Margem da série (2-0/2-1) e K por formato | resultados | sim | −0,5 a −2% | baixo |
+| Ranking Valve datado como prior | snapshots históricos VRS (GitHub público) | sim, a importar | −1 a −3% | médio |
+| Separar tiers por grafo de confrontos | resultados | sim | −0,5 a −2% | médio |
+| Regressão logística regularizada + ensemble calibrado | itens acima | sim | −1 a −3% (somado, não aditivo) | médio |
+| Ajuste por elenco (5 titulares datados) | observações PandaScore por jogo | parcial | −1 a −4% | médio |
+| Modelo por mapa + vetos confirmados | placares por mapa | não (plano atual) | −3 a −8% | depende de licença |
+| Estatísticas de jogador (FACEIT verificado / demos) | identidades aprovadas, demos com permissão | não | −2 a −6% | depende de ação externa |
 
-- Nada de dados simulados.
-- Nada de apagar histórico.
-- Nenhuma funcionalidade removida sem justificativa.
-- Toda alteração em massa no banco ou mudança irreversível passa por você antes.
-- Só declaro algo resolvido com evidência: teste, consulta ou captura de tela.
+Faixa realista só com o que existe hoje: **2–6% de melhora no Brier**. Os +15% dependem de mapas e jogadores com licença.
+
+## Etapas
+
+**Etapa 1 — Protocolo e baseline fixos (já, custo baixo)**
+- Congelar o conjunto de dados com hash e reproduzir o Elo atual.
+- Dividir 2026 em blocos temporais: T0 treino até 31/07, T1 validação aninhada de agosto a setembro, T2 teste bloqueado de outubro.
+- Embargo de 24h ou pelo fim real da partida.
+- Bootstrap agrupado por dia e torneio.
+- O holdout antigo de 545 séries fica aposentado para ajuste: só é lido uma vez por candidato final.
+- Período prospectivo: jogos a partir da aprovação, sem nenhum ajuste.
+- Go: o baseline reproduz o resultado com diferença de no máximo 0,001 no Brier.
+
+**Etapa 2 — Qualidade de dados 2026 (já, custo baixo a médio)**
+- Remover duplicatas e revisar IDs, horários de início e fim, BO e placares coerentes.
+- Importar os snapshots históricos do ranking Valve com data e usar só o snapshot anterior ao jogo.
+- Coletar a escalação de cada série quando o PandaScore a fornece, com data.
+- Separar tiers pelo grafo de confrontos.
+- Relatório de cobertura antes e depois por fator.
+- Go: zero vazamento nos testes, cobertura de ranking datado ≥80% e de elenco por série medida.
+
+**Etapa 3 — Challengers só com dados atuais (já, custo médio)**
+Candidatos:
+- Glicko-2;
+- Elo com margem da série e K por formato e tier;
+- Elo com decaimento por inatividade;
+- regressão logística L2 com diferença de rating, ranking datado, BO, calendário, forma ponderada, força dos adversários e mudança de elenco;
+- ensemble com calibração isotônica ou de Platt.
+
+Ablação por feature e limite de complexidade. Gradient boosting fica de fora até haver ≥5 mil séries.
+- Go (validação T1): melhora no log loss com limite inferior do IC95% acima de zero.
+- No-go: manter o Elo e registrar a falha.
+
+**Etapa 4 — Teste bloqueado e ativação (já, após a Etapa 3)**
+- Uma única leitura em T2.
+- Ativar como modelo registrado só se: log loss e Brier melhores com IC95% > 0, calibração por faixa dentro de ±5 p.p. e nenhuma piora >2% em BO1, BO3, favorito ou azarão.
+- A previsão nova é gravada com a versão do modelo. Palpites e previsões anteriores ficam intactos.
+
+**Etapa 5 — Fontes externas (depende de você)**
+- FACEIT: aprovar os 5 candidatos e só vincular por Steam ou revisão.
+- Mapas: plano do PandaScore com placares por mapa, ou GRID (exige contrato).
+- Demos com permissão para Awpy/demoparser2.
+- HLTV só com licença.
+
+Para cada fonte, o plano mede valor esperado, cobertura antes e depois e custo antes de integrar.
+
+**Etapa 6 — Validação prospectiva (só com o tempo)**
+- Mínimo de 400 séries futuras sem ajuste.
+- Painel de drift semanal.
+- Os +15% só podem ser anunciados se aparecerem também aqui.
+
+## Risco e parte comercial
+- Unidades e lucro só com odds reais autorizadas, horário da cotação e stake definida antes.
+- A odd nunca entra no modelo e serve só para análise de valor depois.
+- Modo de abstenção quando a incerteza do modelo for alta.
+- Evidência não é probabilidade de lucro, e não há garantia financeira.
+
+## Custo estimado (ressalva: estimativa)
+- Etapas 1–4: trabalho moderado, cerca de 3 a 5 rodadas de implementação. Roda em scripts de servidor, sem serviços pagos.
+- Etapa 5: depende de licenças. Etapa 6: só tempo.
+
+## Checklist de aceitação
+- [ ] Métrica primária e divisão T0/T1/T2 registradas antes dos testes
+- [ ] Baseline reproduzido
+- [ ] Testes de vazamento (ranking, elenco, embargo) passando
+- [ ] Ablação e relatório por formato, tier, favorito/azarão e elenco verificado
+- [ ] Teste bloqueado lido uma vez, com IC95% agrupado
+- [ ] Resultado na população total junto com a curva cobertura × acerto
+- [ ] Nenhuma previsão ou palpite histórico alterado
+- [ ] Ativação só com go numérico. Senão, Elo mantido e falha documentada
+- [ ] Avaliação prospectiva iniciada, sem alegar +15% antes dela
 
 ## Detalhes técnicos
-
-- `src/routeTree.gen.ts` está obsoleto e é a causa dos TS2322/TS2345 e da falha de `src/test/app-routing.test.tsx`.
-- Os TS4111 vêm de `noPropertyAccessFromIndexSignature: true` em `tsconfig.json`. O CI usa `--noPropertyAccessFromIndexSignature false`. Proposta: alinhar o tsconfig ao CI (`false`).
-- Avisos de `createServerFn().inputValidator()` obsoleto: trocar por `.validator()`.
-- Para `matches` com `status='finished'`, placar e `winner_team_id null`: backfill via UPDATE usando o placar e os `team1_id`/`team2_id`, só com aprovação; correção na origem em `src/lib/providers/pandascore*.ts`.
+- Arquivos novos:
+  - `src/lib/engine/model-lab.ts`: protocolo de blocos, bootstrap agrupado, log loss como métrica primária;
+  - `src/lib/engine/glicko2.ts`, `src/lib/engine/rating-v3.ts` e `src/lib/engine/logit-v3.ts`;
+  - `src/lib/engine/tier-graph.ts`.
+- Dados:
+  - `scripts/` com importador dos snapshots VRS históricos para `team_statistics` ou tabela própria, com data de publicação;
+  - escalação por série em `pandascore_roster_observations`.
+- Resultados:
+  - `backtest_results` com segmentação;
+  - `model_versions` com status `draft` → `active` só com go;
+  - `docs/motor-v3-*.md` com o relatório.
+- Ativação: `src/lib/engine/prediction-jobs.server.ts` grava previsões com a nova versão.
+- Admin: painel com baseline × challenger e drift.
+- SQL de leitura usado na auditoria: contagem de finalizadas por formato/mês, duplicatas por (time1, time2, horário ±2h) e cobertura de elenco por série.
