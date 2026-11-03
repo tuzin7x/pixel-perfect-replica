@@ -24,6 +24,7 @@ import {
   predictionsQuery,
   backtestQuery,
   recentlyClosedMatchesQuery,
+  type ClosedMatchRow,
   type MatchRow,
 } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
@@ -1019,12 +1020,7 @@ function BoardSection({
 }
 
 /** Official finished/cancelled fixtures of the last 18 h, with verified score. */
-type ClosedRow = NonNullable<ReturnType<typeof useClosedType>>[number];
-function useClosedType() {
-  return useQuery(recentlyClosedMatchesQuery).data;
-}
-
-function ClosedList({ rows, tz }: { rows: ClosedRow[]; tz: string }) {
+function ClosedList({ rows, tz }: { rows: ClosedMatchRow[]; tz: string }) {
   return (
     <section aria-label="Partidas encerradas">
       <SectionHead
