@@ -10,7 +10,8 @@ import type {QuoteResult} from "@/lib/polymarket/market-data";
 import {getCatalogPrimaryPick} from "@/lib/polymarket/catalog-primary-pick";
 import {dayKey,formatDateTime} from "@/lib/format";
 import {KickoffCountdown} from "@/components/kickoff-countdown";
-import {PickCardBody} from "@/components/pick-card";
+import {MetricCell,PickCardBody} from "@/components/pick-card";
+import {modelCell} from "@/lib/board-view";
 import {pickDisplay} from "@/lib/pick-display";
 import {EvidenceBars} from "@/components/evidence-bars";
 
@@ -39,6 +40,13 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
           pickLevel={tier==="none"?0:display.level}
           pickPending={researchError?"Análise indisponível":loading&&!report?"Analisando histórico…":null}
           pickCaption={Date.parse(game.gameStartTime)<=Date.now()?"pré-jogo":undefined}
+          metrics={(()=>{const m=modelCell(assessment,speculative||!pick?null:pick.team);return <>
+            <MetricCell label="Modelo · prob." tone={m.kind==="percent"?"default":"muted"}
+              value={m.kind==="percent"?m.value.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":m.label}
+              hint={m.kind==="percent"?"Probabilidade registrada pelo modelo. Não usa odds.":m.hint}/>
+            <MetricCell label="Mercado · odd" tone="muted" value="Sem jogo oficial"
+              hint="Listado só no catálogo Gamma: sem partida oficial vinculada, nenhuma odd é exibida no card."/>
+          </>;})()}
           when={date} timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource/>}/>
       </button>
     </DialogTrigger>

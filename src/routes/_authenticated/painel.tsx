@@ -8,6 +8,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, NoticeBar, SectionTitle, SourceStatusBadge } from "@/components/status";
 import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,6 +30,8 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
 import { useServerFn } from "@tanstack/react-start";
+import { Search, X } from "lucide-react";
+import { matchesBoardSearch, sectionShown, STATUS_FILTER_LABEL, type BoardStatusFilter } from "@/lib/board-view";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -47,7 +50,27 @@ export const Route = createFileRoute("/_authenticated/painel")({
       context.queryClient.ensureQueryData(backtestQuery),
     ]),
   component: Dashboard,
+  pendingComponent: DashboardPending,
+  errorComponent: ({ error, reset }) => (
+    <AppShell>
+      <PageHeader eyebrow="Visão geral" title="Painel" />
+      <EmptyState title="Não foi possível carregar as partidas"
+        description={error instanceof Error ? error.message : "Erro desconhecido ao consultar a agenda."}
+        action={<button type="button" onClick={reset} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Tentar novamente</button>} />
+    </AppShell>
+  ),
 });
+
+function DashboardPending() {
+  return (
+    <AppShell>
+      <PageHeader eyebrow="Visão geral" title="Painel" />
+      <div aria-busy="true" aria-label="Carregando partidas" className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-56 rounded-lg" />)}
+      </div>
+    </AppShell>
+  );
+}
 
 type BoardItem = { key: string; at: number; market: boolean } & (
   { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
@@ -65,6 +88,7 @@ function Dashboard() {
   const [tournament, setTournament] = useState("all");
   const [format, setFormat] = useState("all");
   const [team, setTeam] = useState("");
+  const [statusFilter, setStatusFilter] = useState<BoardStatusFilter>("all");
   const [date, setDate] = useState("");
   const [marketOnly, setMarketOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
@@ -108,10 +132,7 @@ function Dashboard() {
     if (tournament !== "all" &&
         (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
     if (format !== "all" && m.format !== format) return false;
-    if (team) {
-      const q = team.toLowerCase();
-      if (!`${m.team1?.name ?? ""} ${m.team2?.name ?? ""}`.toLowerCase().includes(q)) return false;
-    }
+    if (team && !matchesBoardSearch([m.team1?.name, m.team1?.short_name, m.team2?.name, m.team2?.short_name, m.tournament?.name, m.stage], team)) return false;
     if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
     return true;
   });
@@ -133,7 +154,7 @@ function Dashboard() {
     if (knownMarkets.has(g.marketId)) return false;
     if (duplicatesFixture({ team1: g.team1, team2: g.team2, kickoff: g.gameStartTime, tournament: g.tournament }, localKeys)) return false;
     if (format !== "all" && g.format !== format) return false;
-    if (team && ![g.team1, g.team2].join(" ").toLowerCase().includes(team.toLowerCase())) return false;
+    if (team && !matchesBoardSearch([g.team1, g.team2, g.tournament], team)) return false;
     if (date && dayKey(g.gameStartTime, tz) !== date) return false;
     if (tournament !== "all" && tournamentNameKey(g.tournament) !== tournament) return false;
     return kickoffBucket(Date.parse(g.gameStartTime), now) !== "hidden";
@@ -208,6 +229,16 @@ function Dashboard() {
     return analysisMemory.current;
   },[extraResearchQuery.data,marketKey]);
 
+  const inFilter = (id: Parameters<typeof sectionShown>[1]) => sectionShown(statusFilter, id);
+  const shownCount = (inFilter("soon") ? soon.length : 0) + (inFilter("live") ? live.length : 0) +
+    (inFilter("verifying") ? verifying.length : 0) + (inFilter("upcoming") ? upcoming.length : 0);
+  const filtersActive = Boolean(team || date || marketOnly || tournament !== "all" || format !== "all" || statusFilter !== "all");
+  // With filters matching nothing, one empty state replaces every section's.
+  const show = (id: Parameters<typeof sectionShown>[1]) => inFilter(id) && !(filtersActive && shownCount === 0);
+  const clearFilters = () => {
+    setTeam(""); setDate(""); setMarketOnly(false); setTournament("all"); setFormat("all"); setStatusFilter("all");
+  };
+
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
 
@@ -253,81 +284,83 @@ function Dashboard() {
         </div>
       )}
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
+      <div className="mb-5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <Stat icon={<CalendarClock />} label="Partidas oficiais" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
         <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
         <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
       </div>
 
-      <Card className="mb-8 grid gap-3 p-4 md:grid-cols-4">
-        <Select value={tournament} onValueChange={setTournament}>
-          <SelectTrigger aria-label="Torneio"><SelectValue placeholder="Torneio" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os torneios</SelectItem>
-            {tournaments.map(([key, name]) => (
-              <SelectItem key={key} value={key}>{name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input placeholder="Equipe" value={team} onChange={(e) => setTeam(e.target.value)} aria-label="Equipe" />
-        <Select value={format} onValueChange={setFormat}>
-          <SelectTrigger aria-label="Formato"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos os formatos</SelectItem>
-            <SelectItem value="BO1">BO1</SelectItem>
-            <SelectItem value="BO3">BO3</SelectItem>
-            <SelectItem value="BO5">BO5</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
-      </Card>
-
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={()=>setMarketOnly(false)}
-          aria-pressed={!marketOnly}
-          className={!marketOnly
-            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
-            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
-          Todas as partidas
-        </button>
-        <button type="button" onClick={()=>setMarketOnly(true)}
-          aria-pressed={marketOnly}
-          className={marketOnly
-            ?"rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground"
-            :"rounded-md border px-3 py-2 text-xs text-muted-foreground hover:text-foreground"}>
-          Só com mercado verificado
-        </button>
-        <p className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
-          {marketQuery.isPending?"Verificando mercados…":
-            marketQuery.isError?"Falha ao consultar a Polymarket; nenhum mercado é presumido ativo.":
-            Object.keys(oddsByMatch).length+" jogos com preço CLOB verificado"+(
+      <Card role="search" aria-label="Filtrar partidas" className="z-20 mb-6 md:sticky md:top-2 space-y-3 border-border/70 bg-surface/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-surface/80">
+        <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,10rem)]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input placeholder="Buscar equipe ou torneio" value={team} onChange={(e) => setTeam(e.target.value)}
+              aria-label="Buscar equipe ou torneio" className="pl-8" />
+          </div>
+          <Select value={tournament} onValueChange={setTournament}>
+            <SelectTrigger aria-label="Torneio"><SelectValue placeholder="Torneio" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os torneios</SelectItem>
+              {tournaments.map(([key, name]) => (
+                <SelectItem key={key} value={key}>{name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Data" />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <ChipGroup label="Status" value={statusFilter} onChange={setStatusFilter}
+            options={(Object.keys(STATUS_FILTER_LABEL) as BoardStatusFilter[]).map((k) => ({ value: k, label: STATUS_FILTER_LABEL[k] }))} />
+          <ChipGroup label="Formato" value={format} onChange={setFormat}
+            options={[{ value: "all", label: "Todos" }, { value: "BO1", label: "BO1" }, { value: "BO3", label: "BO3" }, { value: "BO5", label: "BO5" }]} />
+          <button type="button" onClick={() => setMarketOnly((v) => !v)} aria-pressed={marketOnly}
+            className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (marketOnly
+              ? "border-primary bg-primary text-primary-foreground" : "border-border/70 text-muted-foreground hover:text-foreground")}>
+            Só com mercado verificado
+          </button>
+          {filtersActive && <button type="button" onClick={clearFilters}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            <X className="size-3" aria-hidden="true" />Limpar filtros
+          </button>}
+        </div>
+        <p className="text-[11px] text-muted-foreground" aria-live="polite">
+          <span className="font-semibold text-foreground">{shownCount}</span> {shownCount === 1 ? "jogo exibido" : "jogos exibidos"}
+          {" · "}
+          {marketQuery.isPending?"verificando mercados…":
+            marketQuery.isError?"falha ao consultar a Polymarket; nenhum mercado é presumido ativo":
+            Object.keys(oddsByMatch).length+" com preço CLOB verificado"+(
               catalogQuery.data?" · "+catalogQuery.data.total+" eventos no catálogo CS2":"")}
         </p>
-      </div>
+      </Card>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="min-w-0 space-y-8 lg:col-span-2">
-          <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
-            items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch}
+          {filtersActive && shownCount === 0 && (
+            <EmptyState title="Nenhum jogo corresponde aos filtros"
+              description="Os filtros só mudam a exibição; nenhum jogo foi removido. Ajuste a busca, o status ou o formato."
+              action={<button type="button" onClick={clearFilters} className="rounded-md border px-3 py-1.5 text-xs font-semibold hover:bg-accent">Limpar filtros</button>} />
+          )}
+          {show("soon") && <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
+            items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending}
             analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
             researchError={extraResearchQuery.isError}
-            empty="Nenhum confronto começa nos próximos 20 minutos." />
-          <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo confirmada pela fonte." />
-          {favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
-            tz={tz} insights={insightByMatchId} odds={oddsByMatch} empty="Nenhuma partida favorita." />}
-          {verifying.length>0 && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
-            items={verifying} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="" />}
+            empty="Nenhum confronto começa nos próximos 20 minutos." />}
+          {show("live") && <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} tz={tz} empty="Nenhuma partida ao vivo confirmada pela fonte." />}
+          {show("favorites") && favorites.length > 0 && <MatchSection title="Meus favoritos e equipes seguidas ★" eyebrow="Acompanhando" items={favorites}
+            tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} empty="Nenhuma partida favorita." />}
+          {show("verifying") && (verifying.length>0 || statusFilter === "verifying") && <MatchSection title="Status em verificação" eyebrow="Agenda alterada"
+            items={verifying} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending} tz={tz} empty="Nenhuma partida em verificação." />}
           {catalogQuery.isError&&
             <Card className="p-3 text-xs text-warning">
               Catálogo Polymarket indisponível agora; os jogos da fonte oficial continuam acessíveis.
             </Card>}
-          <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
-            items={visibleUpcoming} total={upcoming.length} tz={tz} insights={insightByMatchId} odds={oddsByMatch}
+          {show("upcoming") && <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
+            items={visibleUpcoming} total={upcoming.length} tz={tz} insights={insightByMatchId} odds={oddsByMatch} insightLoading={dossierQuery.isPending}
             analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
             researchError={extraResearchQuery.isError}
-            empty="Nenhuma partida futura registrada." />
-          {upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
+            empty="Nenhuma partida futura registrada." />}
+          {show("upcoming") && upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
             className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-accent">
             {showAllUpcoming?"Mostrar menos":"Mostrar todas as "+upcoming.length+" partidas"}
           </button>}
@@ -409,17 +442,34 @@ function Dashboard() {
 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number | string }) {
   return (
-    <Card className="flex items-center gap-4 p-4">
-      <div className="flex size-10 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-5">{icon}</div>
-      <div>
-        <p className="tabular text-2xl font-semibold">{value}</p>
-        <p className="text-xs text-muted-foreground">{label}</p>
+    <Card className="flex items-center gap-3 p-3">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-4">{icon}</div>
+      <div className="min-w-0">
+        <p className="tabular font-mono text-xl font-semibold leading-tight">{value}</p>
+        <p className="truncate text-[11px] text-muted-foreground">{label}</p>
       </div>
     </Card>
   );
 }
 
-function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult> }) {
+function ChipGroup<T extends string>({ label, value, onChange, options }: {
+  label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string }[];
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
+      <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
+          className={"rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " + (value === o.value
+            ? "border-primary/70 bg-primary/15 text-primary" : "border-border/70 text-muted-foreground hover:border-border hover:text-foreground")}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function MatchSection({ title, eyebrow, items, tz, empty, insights, odds, insightLoading }: { title: string; eyebrow: string; items: MatchRow[]; tz: string; empty: string; insights:Map<string,PregameInsight>; odds:Record<string,QuoteResult>; insightLoading?: boolean }) {
   return (
     <section>
       <SectionTitle eyebrow={eyebrow} title={title} right={<span className="tabular text-xs text-muted-foreground">{items.length}</span>} />
@@ -428,7 +478,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
       ) : (
         <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((m) => (
-            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
+            <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} insightLoading={insightLoading} />
           ))}
         </div>
       )}
@@ -436,7 +486,8 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
   );
 }
 
-function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError, highlight }: {
+function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError, highlight, insightLoading }: {
+  insightLoading?: boolean;
   highlight?: boolean | undefined;
   title: string; eyebrow: string; icon?: ReactNode; items: BoardItem[]; total?: number; tz: string; empty: string;
   insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>;
@@ -451,7 +502,7 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
       ) : (
         <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((i) => i.kind === "fixture" ? (
-            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} />
+            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} insightLoading={insightLoading} />
           ) : (
             <CatalogMatchCard key={i.key} game={i.game} report={analyses[i.game.marketId]}
               loading={researchLoading} researchError={researchError} tz={tz} />
