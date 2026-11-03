@@ -799,9 +799,7 @@ function MatchSection({
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <Card className="overflow-hidden border-border/70 p-0">
-          <ListHeader />
-          <ul className="divide-y divide-border/60">
+        <ul className="space-y-2.5">
             {items.map((m) => (
               <li key={m.id}>
                 <MatchCard
@@ -858,9 +856,7 @@ function BoardSection({
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <Card className="overflow-hidden border-border/70 p-0">
-          <ListHeader />
-          <ul className="divide-y divide-border/60">
+        <ul className="space-y-2.5">
             {items.map((i) => (
               <li key={i.key}>
                 {i.kind === "fixture" ? (
