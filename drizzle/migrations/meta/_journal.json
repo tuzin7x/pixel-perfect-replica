@@ -64,6 +64,13 @@
       "when": 1793678665291,
       "tag": "0008_faceit_webhook_events",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793679792757,
+      "tag": "0009_least_privilege_grants",
+      "breakpoints": true
     }
   ]
 }
