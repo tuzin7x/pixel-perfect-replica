@@ -13,8 +13,9 @@
  *      (limited sample, preliminary/exploratory lean, stale data, conflict).
  *  2 — MÉDIA: both teams >= MEDIUM_MIN_SERIES verified series, both with
  *      >= RECENT_MIN_SERIES series in the last 90 days, at least one
- *      corroborating source (real H2H, fresh dated Valve ranking for both,
- *      verified line-ups) and no serious inconsistency, i.e. the pick is not
+ *      corroborating INDEPENDENT source (fresh dated Valve ranking for both,
+ *      verified line-ups) and no serious inconsistency. H2H is derived from the
+ *      same match history as form, so it is context, never corroboration, i.e. the pick is not
  *      ranked >= RANK_CONFLICT_GAP positions below its opponent in a fresh
  *      ranking.
  *  3 — ALTA: level-2 gates plus both teams >= HIGH_MIN_SERIES series, >= 2
@@ -82,7 +83,6 @@ export function gradeEvidence(input: EvidenceInput): EvidenceGrade {
   const r1 = Math.max(0, input.form1.last90Days.played), r2 = Math.max(0, input.form2.last90Days.played);
   const freshRank = Boolean(input.rank1 && input.rank2) && rankingFresh(input.rankingDate, input.asOf);
   const corroboration: string[] = [];
-  if (input.h2hTotal > 0) corroboration.push("H2H real (" + input.h2hTotal + (input.h2hTotal === 1 ? " série)" : " séries)"));
   if (freshRank) corroboration.push("ranking Valve datado e recente para as duas equipes");
   if (input.lineupsVerified) corroboration.push("escalações verificadas");
 
@@ -91,13 +91,15 @@ export function gradeEvidence(input: EvidenceInput): EvidenceGrade {
   if (input.kind === "preliminary") blockers.push("estimativa preliminar com amostra mínima");
   if (Math.min(p1, p2) < MEDIUM_MIN_SERIES) blockers.push("menos de " + MEDIUM_MIN_SERIES + " séries para pelo menos uma equipe");
   if (Math.min(r1, r2) < RECENT_MIN_SERIES) blockers.push("pouca atividade recente (90 dias) de pelo menos uma equipe");
-  if (!corroboration.length) blockers.push("nenhuma fonte independente corroborando (H2H, ranking recente ou escalações)");
+  if (!corroboration.length) blockers.push("nenhuma fonte independente corroborando (ranking recente ou escalações)");
   if (freshRank && input.rank1 && input.rank2) {
     const picked = input.side === "team1" ? input.rank1.position : input.rank2.position;
     const other = input.side === "team1" ? input.rank2.position : input.rank1.position;
     if (picked - other >= RANK_CONFLICT_GAP) blockers.push("ranking Valve recente contradiz fortemente a escolha");
   }
   if (input.rank1 && input.rank2 && !freshRank) reasons.push("Ranking Valve desatualizado ou sem data: não conta como evidência.");
+  if (input.h2hTotal > 0) reasons.push("H2H: " + input.h2hTotal + (input.h2hTotal === 1 ? " série" : " séries") +
+    " na mesma base de resultados (contexto, não conta como fonte independente).");
   if (corroboration.length) reasons.push("Corroboração: " + corroboration.join("; ") + ".");
 
   if (blockers.length) return out(1, [...reasons, "Limitado a baixa evidência: " + blockers.join("; ") + "."]);

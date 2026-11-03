@@ -32,8 +32,13 @@ describe("evidence rubric (0–3 bars)", () => {
     expect(rankingFresh("2026-11-04", KICKOFF)).toBe(false);
     expect(rankingFresh("2026-10-20", KICKOFF)).toBe(true);
   });
+  it("H2H comes from the same results base: never independent corroboration", () => {
+    const r = gradeEvidence(base({ h2hTotal: 5 }));
+    expect(r.level).toBe(1);
+    expect(r.reasons.join(" ")).toContain("não conta como fonte independente");
+  });
   it("2 bars with robust bilateral coverage and one corroborating source", () => {
-    expect(gradeEvidence(base()).level).toBe(2);
+    expect(gradeEvidence(base({ lineupsVerified: true })).level).toBe(2);
     expect(gradeEvidence(base({ h2hTotal: 0, rank1: { position: 5 }, rank2: { position: 9 }, rankingDate: "2026-10-27" })).level).toBe(2);
   });
   it("serious inconsistency (fresh ranking strongly against the pick) caps at 1", () => {
@@ -41,7 +46,7 @@ describe("evidence rubric (0–3 bars)", () => {
     expect(r.level).toBe(1);
   });
   it("3 bars only for a recorded model with a passed temporal holdout", () => {
-    const strong = base({ form1: f(12), form2: f(15), h2hTotal: 2, rank1: { position: 4 }, rank2: { position: 8 }, rankingDate: "2026-10-27" });
+    const strong = base({ form1: f(12), form2: f(15), h2hTotal: 2, lineupsVerified: true, rank1: { position: 4 }, rank2: { position: 8 }, rankingDate: "2026-10-27" });
     expect(gradeEvidence({ ...strong, kind: "exploratory_form" }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: false }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: true }).level).toBe(3);
@@ -66,8 +71,8 @@ describe("assessment carries the grade", () => {
     confidenceLabel: "", evidence: [], strengths: [], risks: [], form1: form(a, aw), form2: form(b, bw),
     h2h: { total: h2h, team1Wins: 0, team2Wins: 0 }, rank1: null, rank2: null, rankingDate: null, rankingSource: null,
   });
-  it("exploratory form with H2H gets 2 bars; without corroboration 1 bar", () => {
-    expect(assessPregame(insight(8, 7, 8, 2, 1), "A", "B", { asOf: KICKOFF }).evidenceGrade?.level).toBe(2);
+  it("exploratory form with only H2H stays at 1 bar (H2H is not an independent source)", () => {
+    expect(assessPregame(insight(8, 7, 8, 2, 1), "A", "B", { asOf: KICKOFF }).evidenceGrade?.level).toBe(1);
     expect(assessPregame(insight(8, 7, 8, 2, 0), "A", "B", { asOf: KICKOFF }).evidenceGrade?.level).toBe(1);
   });
   it("no evidence -> 0 bars", () => {

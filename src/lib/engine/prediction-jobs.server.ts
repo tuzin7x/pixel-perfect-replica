@@ -239,50 +239,10 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   }
 
   // Resolve only predictions recorded BEFORE the fixture started and with
-  // an unequivocal final result. Never edit a recorded probability.
-  const {data:open,error:openError}=await db.from("predictions")
-    .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
-    .in("model_version_id",[MODEL_ID,LEARNED_VERSION,ENRICHED_MODEL_VERSION]).is("resolved_at",null)
-    .order("created_at",{ascending:true}).limit(150);
-  if(openError)throw new Error("Não foi possível carregar previsões pendentes.");
-  if(open?.length){
-    const ids=[...new Set(open.map((r:{match_id:string})=>r.match_id))];
-    const {data:finished,error:finishError}=await db.from("matches")
-      .select("id,status,team1_id,team2_id,team1_score,team2_score,scheduled_at")
-      .in("id",ids).eq("status","finished");
-    if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
-    type FinalResult = {
-      id:string; status:string; team1_id:string|null; team2_id:string|null;
-      team1_score:number|null; team2_score:number|null; scheduled_at:string|null;
-    };
-    const results=new Map<string,FinalResult>(
-      ((finished??[]) as FinalResult[]).map(m=>[m.id,m]));
-    for(const row of open){
-      const m=results.get(row.match_id);
-      if(!m?.team1_id||!m?.team2_id||!m.scheduled_at||
-        m.team1_score===null||m.team2_score===null ||
-        m.team1_score===m.team2_score)continue;
-      // Score only the exact original fixture and team positions used by
-      // the immutable probability. A provider can swap teams or move kickoff.
-      // In that case leave the prediction unresolved for manual audit.
-      const integrity=verifyForecastIntegrity({
-        createdAt:row.created_at,scheduledAt:m.scheduled_at,
-        team1Id:m.team1_id,team2Id:m.team2_id,
-        snapshot:row.inputs_snapshot,
-      });
-      if(!integrity.ok)continue;
-      const p=Number(row.team1_win_prob);
-      if(!Number.isFinite(p)||p<0||p>1)continue;
-      const outcome=m.team1_score>m.team2_score?1:0;
-      const {error:updateError}=await db.from("predictions").update({
-        actual_winner_team_id:outcome===1?m.team1_id:m.team2_id,
-        resolved_at:new Date().toISOString(),
-        brier:brierScore([{p,outcome:outcome as 0|1}]),
-        log_loss:logLoss([{p,outcome:outcome as 0|1}]),
-      }).eq("id",row.id).is("resolved_at",null);
-      if(updateError)throw new Error("Não foi possível avaliar uma previsão concluída.");
-      out.predictionsResolved++;
-    }
+  // an unequivocal final result (shared reconciler, also used by live runs).
+  {
+    const {resolveFinishedPredictions}=await import("@/lib/settlement.server");
+    out.predictionsResolved=(await resolveFinishedPredictions(db)).resolved;
   }
 
   // Persist a daily, genuinely walk-forward backtest record, not a metric

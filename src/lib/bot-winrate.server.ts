@@ -5,7 +5,8 @@ import {
 import {rankingKey} from "./engine/pregame";
 import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
-import {verifyForecastIntegrity,kickoffDriftAccepted} from "./engine/forecast-integrity";
+import {verifyForecastIntegrity} from "./engine/forecast-integrity";
+import {pickSettlementDecision} from "./engine/settlement";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -18,7 +19,9 @@ const num=(value:unknown,defaultValue=0)=>{
 const idName=(v:unknown)=>v&&typeof v==="object"?
   String((v as {name?:string}).name??"").trim():"";
 
-async function findMaturedPicks(db:Db):Promise<number> {
+/** Idempotent: only `pending` rows are touched, each at most once. Shared by
+ * scheduled_full, scheduled_live and browser_live via settleOfficialRecords. */
+export async function findMaturedPicks(db:Db):Promise<number> {
   const {data:open,error}=await db.from("bot_picks")
     .select("id,match_id,predicted_team_id,created_at,scheduled_at,odds_decimal,stake_units")
     .eq("outcome","pending").order("created_at",{ascending:true}).limit(250);
@@ -34,23 +37,12 @@ async function findMaturedPicks(db:Db):Promise<number> {
   for(const pick of open){
     const match=byId.get(pick.match_id);
     if(!match)continue;
-    const hasVerifiedScore=match.status==="finished"&&
-      Number.isInteger(match.team1_score)&&Number.isInteger(match.team2_score)&&
-      match.team1_score!==match.team2_score&&
-      match.team1_id&&match.team2_id&&match.team1_id!==match.team2_id;
-    // Compare instants, not strings; a short forward move to the real start
-    // time of the same fixture is not a reschedule (pick made before it).
-    const sameKickoff=Date.parse(pick.scheduled_at)===Date.parse(match.scheduled_at)||
-      kickoffDriftAccepted(pick.scheduled_at,match.scheduled_at,pick.created_at);
-    const mismatch=!sameKickoff||
-      ![match.team1_id,match.team2_id].includes(pick.predicted_team_id);
-    const cancelled=["cancelled","postponed"].includes(match.status);
-    if(!cancelled&&!mismatch&&!hasVerifiedScore)continue;
-    const winner=hasVerifiedScore?(
-      match.team1_score>match.team2_score?match.team1_id:match.team2_id):null;
+    const decision=pickSettlementDecision(pick,match);
+    if(decision.action==="wait")continue;
+    const winner=decision.action==="settle"?decision.winnerTeamId:null;
     const decided=settleVirtualPick(pick.predicted_team_id,winner,
       pick.odds_decimal===null?null:num(pick.odds_decimal),
-      num(pick.stake_units),cancelled||mismatch);
+      num(pick.stake_units),decision.action==="void");
     if(decided.status==="pending")continue;
     // A prediction is never rewritten. Only the outcome is updated, once.
     const {error:updateError}=await db.from("bot_picks").update({

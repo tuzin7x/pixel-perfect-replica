@@ -2,10 +2,18 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
 import {missingBotLedgerSchema} from "@/lib/bot-ledger-errors";
+import {gradeEvidence,type EvidenceLevel} from "@/lib/engine/evidence-level";
 
 const PAGE_SIZE=30;
 const PERIODS=["7d","30d","90d","all"] as const;
 export type BotPeriod=typeof PERIODS[number];
+const STATUSES=["all","pending","won","lost","void"] as const;
+export type BotStatusFilter=typeof STATUSES[number];
+/** Honest separation of what is stored: only bot_picks are official picks. */
+export type LedgerOverview={
+  predictions:{total:number;resolved:number;pending:number};
+  catalog:{selections:number;abstained:number};
+};
 export type BotStat={
   mode:BotMode;total:number;pending:number;wins:number;losses:number;voids:number;
   winrate:number|null;units:number;staked:number;roi:number|null;
@@ -20,6 +28,7 @@ export type BotHistoryRow={
   oddsCapturedAt:string|null;units:number;profit:number|null;
   reasoning:string;evidence:string[];modelVersion:string;
   score:string|null;stakeReason:string;
+  evidenceLevel:EvidenceLevel;evidenceReasons:string[];
   postgameReview:{summary:string;confirmedMaps:Array<{map:string;team1Score:number;team2Score:number}>;
     missingEvidence:string[];calendarNotes:string[]}|null;
 };
@@ -27,6 +36,7 @@ export type BotWinratePayload={
   ready:boolean;reason:string|null;
   stats:Record<BotMode,BotStat>;
   mode:BotMode;period:BotPeriod;page:number;totalRows:number;
+  status:BotStatusFilter;ledger:LedgerOverview|null;
   history:BotHistoryRow[];checkedAt:string;
 };
 
@@ -47,11 +57,12 @@ const optionalNumber=(v:unknown):number|null=>
 
 export const getBotWinrateDashboard=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .validator((input:{mode:BotMode;period:BotPeriod;page:number})=>{
+  .validator((input:{mode:BotMode;period:BotPeriod;page:number;status?:BotStatusFilter})=>{
     if(!BOT_MODES.includes(input?.mode)||!PERIODS.includes(input?.period)||
-      !Number.isInteger(input?.page)||input.page<0||input.page>200)
+      !Number.isInteger(input?.page)||input.page<0||input.page>200||
+      (input.status!==undefined&&!STATUSES.includes(input.status)))
       throw new Error("Filtro Bot WinRate inválido.");
-    return input;
+    return {...input,status:input.status??"all"};
   })
   .handler(async({context,data}):Promise<BotWinratePayload>=>{
     const now=Date.now();
@@ -59,7 +70,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
       ready:false,
       reason:"Banco do Bot WinRate ainda não ativado.",
       stats:emptyStats(),mode:data.mode,period:data.period,
-      page:data.page,totalRows:0,history:[],
+      page:data.page,totalRows:0,history:[],status:data.status,ledger:null,
       checkedAt:new Date(now).toISOString(),
     };
     const since=data.period==="all"?null:new Date(
@@ -92,9 +103,10 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     }
 
     let query=db.from("bot_picks")
-      .select("id,mode,match_id,predicted_team_id,created_at,scheduled_at,model_version,model_probability,reason,evidence,odds_decimal,odds_source,odds_captured_at,stake_units,stake_reason,outcome,settled_at,profit_units",{count:"exact"})
+      .select("id,mode,match_id,prediction_id,predicted_team_id,created_at,scheduled_at,model_version,model_probability,reason,evidence,odds_decimal,odds_source,odds_captured_at,stake_units,stake_reason,outcome,settled_at,profit_units",{count:"exact"})
       .eq("mode",data.mode);
     if(since)query=query.gte("created_at",since);
+    if(data.status!=="all")query=query.eq("outcome",data.status);
     const {data:rows,count,error:rowsError}=await query
       .order("created_at",{ascending:false})
       .range(data.page*PAGE_SIZE,(data.page+1)*PAGE_SIZE-1);
@@ -125,12 +137,31 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
       if(!reviewError)
         reviewsById=new Map((reviews??[]).map((x:any)=>[x.pick_id,x]));
     }
+    // Data quality of the immutable forecast behind each pick (sample sizes).
+    const qualityByPrediction=new Map<string,any>();
+    const predictionIds=[...new Set<string>((rows??[]).map((r:any)=>r.prediction_id).filter(Boolean))];
+    if(predictionIds.length){
+      const {data:preds}=await context.supabase.from("predictions")
+        .select("id,data_quality").in("id",predictionIds);
+      for(const x of preds??[])qualityByPrediction.set(x.id,x.data_quality);
+    }
     const history:BotHistoryRow[]=(rows??[]).map((p:any)=>{
       const m=matchesById.get(p.match_id);
       const score=m&&m.status==="finished"&&
         Number.isInteger(m.team1_score)&&Number.isInteger(m.team2_score)
         ?m.team1_score+" : "+m.team2_score:null;
       const r=reviewsById.get(p.id);
+      const q=qualityByPrediction.get(p.prediction_id)??{};
+      const g1=number(q?.team1Games),g2=number(q?.team2Games);
+      // Graded only with what the pick stored before kickoff. No ranking or
+      // line-up was frozen with it, so no independent corroboration exists.
+      const grade=gradeEvidence({
+        side:m&&p.predicted_team_id===m.team2_id?"team2":"team1",
+        kind:"recorded_model",
+        form1:{played:g1,last90Days:{played:g1}},form2:{played:g2,last90Days:{played:g2}},
+        h2hTotal:0,rank1:null,rank2:null,rankingDate:null,
+        asOf:Date.parse(p.scheduled_at),modelValidated:false,
+      });
       const calendarNotes=Array.isArray(r?.observed?.calendarBeforeKickoff?.evidence)
         ?r.observed.calendarBeforeKickoff.evidence.filter((x:unknown)=>typeof x==="string"):[];
       const confirmedMaps=Array.isArray(r?.observed?.confirmedMaps)
@@ -150,6 +181,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
         reasoning:p.reason,evidence:Array.isArray(p.evidence)
           ?p.evidence.filter((v:unknown)=>typeof v==="string").slice(0,8):[],
         modelVersion:p.model_version,score,stakeReason:p.stake_reason,
+        evidenceLevel:grade.level,evidenceReasons:grade.reasons,
         postgameReview:r?{
           summary:r.summary,confirmedMaps,calendarNotes,
           missingEvidence:Array.isArray(r.missing_evidence)
@@ -157,7 +189,18 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
         }:null,
       };
     });
+    const head=(table:string)=>db.from(table).select("id",{count:"exact",head:true});
+    const [pAll,pRes,cSel,cAbs]=await Promise.all([
+      head("predictions"),
+      head("predictions").not("resolved_at","is",null),
+      head("bot_catalog_signals").neq("outcome","abstained"),
+      head("bot_catalog_signals").eq("outcome","abstained"),
+    ]);
+    const ledger:LedgerOverview|null=[pAll,pRes,cSel,cAbs].some((x:any)=>x.error)?null:{
+      predictions:{total:pAll.count??0,resolved:pRes.count??0,pending:(pAll.count??0)-(pRes.count??0)},
+      catalog:{selections:cSel.count??0,abstained:cAbs.count??0},
+    };
     return {
-      ...base,ready:true,reason:null,stats,totalRows:count??0,history,
+      ...base,ready:true,reason:null,stats,totalRows:count??0,history,ledger,
     };
   });

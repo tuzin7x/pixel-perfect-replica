@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { teamSeriesHistory, recordOf, type HistorySeriesInput } from "./team-history";
+import { teamSeriesHistory, recordOf, headToHeadSeries, type HistorySeriesInput } from "./team-history";
 
 const g = (id: string, at: string, t1: string, t2: string, s1: number | null, s2: number | null,
   extra: Partial<HistorySeriesInput> = {}): HistorySeriesInput => ({
@@ -42,5 +42,29 @@ describe("opponent-aware team history", () => {
   });
   it("summarises the record", () => {
     expect(recordOf(items)).toEqual({ wins: 4, losses: 1 });
+  });
+});
+
+describe("headToHeadSeries (shared H2H rule)", () => {
+  const g = (id: string, at: string, t1: string, t2: string, s1: number, s2: number, status = "finished") =>
+    ({ id, scheduled_at: at, team1_id: t1, team2_id: t2, team1_score: s1, team2_score: s2, status });
+  const games = [
+    g("a", "2026-10-01T10:00:00Z", "A", "B", 2, 1),
+    g("a-dup", "2026-10-01T10:30:00Z", "B", "A", 1, 2), // same fixture from another feed
+    g("b", "2026-10-10T10:00:00Z", "B", "A", 2, 0),     // A is team2 here
+    g("c", "2026-11-02T20:00:00Z", "A", "B", 2, 0),     // within 24h embargo
+    g("d", "2026-10-05T10:00:00Z", "A", "B", 1, 1),     // tie: never counted
+    g("e", "2026-10-06T10:00:00Z", "A", "B", 0, 0, "live"),
+    g("f", "2026-11-04T10:00:00Z", "A", "B", 2, 0),     // future result
+  ];
+  it("dedupes, respects the 24h embargo, ignores ties/live/future and orients by team1", () => {
+    const r = headToHeadSeries(games, "A", "B", "2026-11-03T02:00:00Z");
+    expect(r.total).toBe(2);
+    expect(r.team1Wins).toBe(1);
+    expect(r.team2Wins).toBe(1);
+    expect(r.items.map((i) => i.id)).toEqual(["b", "a-dup"]);
+  });
+  it("no ids -> empty", () => {
+    expect(headToHeadSeries(games, null, "B", "2026-11-03T02:00:00Z").total).toBe(0);
   });
 });

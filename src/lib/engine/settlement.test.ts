@@ -1,0 +1,72 @@
+import {describe,expect,it} from "vitest";
+import {officialWinner,pickSettlementDecision,predictionResolution,staleJobIds,STALE_JOB_MS} from "./settlement";
+
+const m=(o:Partial<Parameters<typeof officialWinner>[0] & object>={})=>({
+  status:"finished",scheduled_at:"2026-11-02T19:30:00Z",team1_id:"A",team2_id:"B",
+  team1_score:2,team2_score:1,...o,
+});
+const pick={predicted_team_id:"A",scheduled_at:"2026-11-02T19:30:00Z",created_at:"2026-11-02T18:44:20Z"};
+
+describe("officialWinner",()=>{
+  it("BO1 1-0, BO3 2-1, BO5 3-2 and team2 wins",()=>{
+    expect(officialWinner(m({team1_score:1,team2_score:0}))).toBe("A");
+    expect(officialWinner(m({team1_score:2,team2_score:1}))).toBe("A");
+    expect(officialWinner(m({team1_score:2,team2_score:3}))).toBe("B");
+    expect(officialWinner(m({team1_score:0,team2_score:1}))).toBe("B");
+  });
+  it("never from a live/partial score, a tie or missing teams",()=>{
+    expect(officialWinner(m({status:"live"}))).toBeNull();
+    expect(officialWinner(m({team1_score:1,team2_score:1}))).toBeNull();
+    expect(officialWinner(m({team2_id:null}))).toBeNull();
+    expect(officialWinner(m({team1_score:null}))).toBeNull();
+  });
+});
+
+describe("pickSettlementDecision",()=>{
+  it("settles on the official winner",()=>{
+    expect(pickSettlementDecision(pick,m())).toEqual({action:"settle",winnerTeamId:"A"});
+  });
+  it("short forward kickoff drift (real start) still settles",()=>{
+    expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-02T19:42:28Z",team1_score:0,team2_score:1})))
+      .toEqual({action:"settle",winnerTeamId:"B"});
+  });
+  it("postponed with the same kickoff waits; never a loss or void",()=>{
+    expect(pickSettlementDecision(pick,m({status:"postponed",team1_score:null,team2_score:null})).action).toBe("wait");
+  });
+  it("cancelled -> void; real reschedule -> void; team swap -> void",()=>{
+    expect(pickSettlementDecision(pick,m({status:"cancelled"})).action).toBe("void");
+    expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-04T19:30:00Z"}))).toEqual({action:"void",reason:"kickoff_changed"});
+    expect(pickSettlementDecision(pick,m({team1_id:"C"}))).toEqual({action:"void",reason:"team_reassigned"});
+  });
+  it("live partial score waits",()=>{
+    expect(pickSettlementDecision(pick,m({status:"live"})).action).toBe("wait");
+  });
+});
+
+describe("predictionResolution",()=>{
+  const row={created_at:"2026-11-02T18:44:20.311549+00:00",team1_win_prob:0.55,
+    inputs_snapshot:{team1Id:"A",team2Id:"B",fixtureScheduledAt:"2026-11-02T19:30:00+00:00"}};
+  it("resolves the real BO1 0-1 case moved from 19:30 to 19:42:28",()=>{
+    expect(predictionResolution(row,m({scheduled_at:"2026-11-02T19:42:28+00:00",team1_score:0,team2_score:1})))
+      .toEqual({ok:true,winnerTeamId:"B",outcome:0});
+  });
+  it("rejects a record made after kickoff and a team swap",()=>{
+    expect(predictionResolution({...row,created_at:"2026-11-02T19:31:00Z"},m()).ok).toBe(false);
+    expect(predictionResolution(row,m({team1_id:"B",team2_id:"A"}))).toEqual({ok:false,reason:"team_reassigned"});
+  });
+  it("no official result -> not resolved",()=>{
+    expect(predictionResolution(row,m({status:"live"}))).toEqual({ok:false,reason:"no_official_result"});
+  });
+});
+
+describe("staleJobIds",()=>{
+  it("only running jobs older than the timeout",()=>{
+    const now=Date.parse("2026-11-03T02:00:00Z");
+    const rows=[
+      {id:"old",status:"running",started_at:new Date(now-STALE_JOB_MS-1).toISOString()},
+      {id:"fresh",status:"running",started_at:new Date(now-60_000).toISOString()},
+      {id:"done",status:"success",started_at:"2026-11-01T00:00:00Z"},
+    ];
+    expect(staleJobIds(rows,now)).toEqual(["old"]);
+  });
+});

@@ -22,7 +22,7 @@ import {
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
-import { teamSeriesHistory, recordOf } from "@/lib/engine/team-history";
+import { teamSeriesHistory, recordOf, headToHeadSeries } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
 import { pregamePickEligible } from "@/lib/schedule-board";
@@ -425,11 +425,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   // It scans 2026 history for THESE teams rather than the last 350 global games.
   const pregame=confirmedPregame.data?.insights[match.id];
 
-  const h2h = useMemo(() => finished.filter((m) =>
-    !!match.team1_id && !!match.team2_id &&
-    ((m.team1_id === match.team1_id && m.team2_id === match.team2_id)
-    || (m.team1_id === match.team2_id && m.team2_id === match.team1_id))
-  ).slice(0, 8), [finished, match.team1_id, match.team2_id]);
+  // One H2H rule for summary, tab and evidence: decisive finished series,
+  // 24h embargo before kickoff, one entry per real fixture (feeds deduped).
+  const h2h = useMemo(() => {
+    const ids = new Set(headToHeadSeries(finished, match.team1_id, match.team2_id, match.scheduled_at).items.map((i) => i.id));
+    return finished.filter((m) => ids.has(m.id)).slice(0, 8);
+  }, [finished, match.team1_id, match.team2_id, match.scheduled_at]);
   const overallStats = (teamId: string | null) => (stats.data ?? []).find(
     (s) => s.team_id === teamId && !s.map_id && s.matches_played != null && s.matches_played > 0,
   );
@@ -863,11 +864,11 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
       (latest.opponentName ? " · última: " + (latest.result === "W" ? "venceu " : "perdeu para ") + latest.opponentName +
         " " + latest.scoreFor + "-" + latest.scoreAgainst : "");
   };
-  let h2hWins1 = 0;
-  for (const m of h2h) {
-    const r = teamSeriesHistory([m], team1.id, kickoff, 1)[0];
-    if (r?.result === "W") h2hWins1++;
-  }
+  // The engine's count (verified base, 24h embargo) is canonical whenever the
+  // pre-game analysis exists, so the summary never disagrees with the bars.
+  const local = headToHeadSeries(h2h, team1.id, team2.id, kickoff);
+  const h2hTotal = insight ? insight.h2h.total : local.total;
+  const h2hWins1 = insight ? insight.h2h.team1Wins : local.team1Wins;
   const rank = insight?.rank1 || insight?.rank2
     ? (insight?.rank1 ? "#" + insight.rank1.position : "—") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "—") +
       (insight?.rankingDate ? " (" + insight.rankingDate + ")" : "")
@@ -892,7 +893,7 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
     <ul className="space-y-1 text-[11px] leading-5 text-muted-foreground">
       <li><strong className="text-foreground">{team1.name}:</strong> {fmt(last1)}</li>
       <li><strong className="text-foreground">{team2.name}:</strong> {fmt(last2)}</li>
-      <li><strong className="text-foreground">Confronto direto:</strong> {h2h.length ? h2hWins1 + "-" + (h2h.length - h2hWins1) + " em " + h2h.length + " séries" : "não disponível"}</li>
+      <li><strong className="text-foreground">Confronto direto:</strong> {h2hTotal ? h2hWins1 + "-" + (h2hTotal - h2hWins1) + " em " + h2hTotal + (h2hTotal === 1 ? " série" : " séries") + " (base verificada, até 24h antes)" : "não disponível"}</li>
       <li><strong className="text-foreground">Ranking Valve:</strong> {rank}</li>
     </ul>
   </div>;
