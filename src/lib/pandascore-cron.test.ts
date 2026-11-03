@@ -26,12 +26,16 @@ const post=(Route as unknown as {server:{handlers:{POST:Handler}}}).server.handl
 const managedPost=(ManagedRoute as unknown as {server:{handlers:{POST:Handler}}}).server.handlers.POST;
 const updates:Array<{table:string;value:Record<string,any>}>=[];
 let active=false;
+let recentRuns:any[]=[];
 function database(table:string){
+  let ordered=false;
   const chain:any={
     select:()=>chain,eq:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
+    order:()=>{ordered=true;return chain;},
     update:(value:Record<string,any>)=>{updates.push({table,value});return chain;},
     single:async()=>({data:{id:"job-1"},error:null}),
-    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({data:active?[{id:"existing-job"}]:[],error:null})),
+    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({
+      data:ordered?recentRuns:active?[{id:"existing-job"}]:[],error:null})),
   };
   return chain;
 }
@@ -43,7 +47,7 @@ const invoke=(mode:string,entrypoint:"oidc"|"managed")=>entrypoint==="oidc"
 const log=()=>updates.find(row=>row.table==="data_sync_logs")?.value;
 
 beforeEach(()=>{
-  vi.resetAllMocks();updates.length=0;active=false;
+  vi.resetAllMocks();updates.length=0;active=false;recentRuns=[];
   mocks.authorized.mockResolvedValue(true);
   mocks.managedAuth.mockResolvedValue(null);
   mocks.waitUntil.mockReturnValue(null);
@@ -140,12 +144,37 @@ describe("early settlement survives a cancelled or failing provider step",()=>{
     expect(order).toEqual(["settle","live"]);
     expect(mocks.early).toHaveBeenCalledOnce();
   });
-  it("an early settlement failure never blocks the sync itself",async()=>{
+  it("an early settlement failure never blocks the sync itself, but is reported as partial",async()=>{
     mocks.early.mockRejectedValue(new Error("db down"));
     const response=await invoke("live","oidc");
     expect(response.status).toBe(200);
     expect(mocks.live).toHaveBeenCalledOnce();
     expect(mocks.settle).toHaveBeenCalledOnce();
+    const body=await response.json();
+    expect(body.status).toBe("partial");
+    expect(body.issues.join(" ")).toContain("db down");
+    expect(log()?.status).toBe("partial");
+  });
+});
+
+describe("bounded backoff after repeated failures",()=>{
+  const failed=(minAgo:number)=>({job_type:"scheduled_live",status:"error",
+    started_at:new Date(Date.now()-minAgo*60_000).toISOString(),
+    finished_at:new Date(Date.now()-(minAgo-1)*60_000).toISOString(),error_message:"Tempo limite"});
+  it("skips without writing a log row after 3 recent consecutive failures",async()=>{
+    recentRuns=[failed(2),failed(5),failed(8)];
+    const response=await invoke("live","oidc");
+    expect(response.status).toBe(202);
+    const body=await response.json();
+    expect(body).toMatchObject({status:"skipped",reason:"backoff",consecutiveFailures:3});
+    expect(mocks.live).not.toHaveBeenCalled();
+    expect(mocks.early).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+  });
+  it("retries once the backoff window elapsed",async()=>{
+    recentRuns=[failed(30),failed(33),failed(36)];
+    expect((await invoke("live","oidc")).status).toBe(200);
+    expect(mocks.live).toHaveBeenCalledOnce();
   });
   it("logs the merged early + final settlement counts",async()=>{
     mocks.early.mockResolvedValue({issues:[],opinionsSettled:1});
