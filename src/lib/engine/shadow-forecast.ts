@@ -142,7 +142,16 @@ export function shadowScoreboard(rows: readonly ShadowRow[]): ShadowScoreboard {
     if (r.model_role === "champion") e.c = r; else if (r.model_role === "challenger") e.v = r;
     by.set(r.match_id, e);
   }
-  const pairs = [...by.values()].filter(e => e.c && e.v) as { c: ShadowRow; v: ShadowRow }[];
+  // Never compare forecasts from incompatible fixture snapshots or conflicting
+  // settlements. Treat these as unpaired instead of publishing false metrics.
+  const pairs = [...by.values()].filter(e => {
+    if (!e.c || !e.v) return false;
+    const c = e.c, v = e.v;
+    return c.team1_id === v.team1_id && c.team2_id === v.team2_id &&
+      c.format === v.format && c.scheduled_at === v.scheduled_at &&
+      c.team1_won === v.team1_won &&
+      c.model_version === SHADOW_CHAMPION && v.model_version === SHADOW_CHALLENGER;
+  }) as { c: ShadowRow; v: ShadowRow }[];
   const unpaired = settled.length - pairs.length * 2;
   const toRow = (r: ShadowRow): V4Row => ({ id: r.match_id, at: Date.parse(r.scheduled_at), format: r.format as V4Format,
     p: Number(r.team1_prob), y: r.team1_won ? 1 : 0, nA: 0, nB: 0 });

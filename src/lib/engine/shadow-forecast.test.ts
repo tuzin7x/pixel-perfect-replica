@@ -135,6 +135,18 @@ describe("shadowScoreboard", () => {
     expect(b.status).toBe("amostra insuficiente");
     expect(b.segments.BO5.pairs).toBe(0);
   });
+  it("excludes conflicting settled outcomes and incompatible fixture snapshots", () => {
+    const valid = [sr("ok", "champion", 0.6, true), sr("ok", "challenger", 0.7, true)];
+    const conflicting = [sr("conflict", "champion", 0.6, true), sr("conflict", "challenger", 0.7, false)];
+    const changedTeams = [sr("teams", "champion", 0.6, true), sr("teams", "challenger", 0.7, true, { team2_id: "different" })];
+    const changedKickoff = [sr("time", "champion", 0.6, true), sr("time", "challenger", 0.7, true, { scheduled_at: iso(NOW + H) })];
+    const wrongVersion = [sr("version", "champion", 0.6, true), sr("version", "challenger", 0.7, true, { model_version: "unrelated" })];
+    const b = shadowScoreboard([...valid, ...conflicting, ...changedTeams, ...changedKickoff, ...wrongVersion]);
+    expect(b.segments.ALL.pairs).toBe(1);
+    expect(b.unpaired).toBe(8);
+    expect(b.segments.ALL.champion.correct).toBe(1);
+    expect(b.segments.ALL.challenger.correct).toBe(1);
+  });
   it("needs at least 30 pairs before any verdict", () => {
     const rows = Array.from({ length: 29 }, (_, i) => [sr(`m${i}`, "champion", 0.6, i % 2 === 0), sr(`m${i}`, "challenger", 0.65, i % 2 === 0)]).flat();
     expect(shadowScoreboard(rows).segments.ALL.verdict).toBe("amostra insuficiente");
