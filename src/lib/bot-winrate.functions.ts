@@ -3,6 +3,7 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
 import {missingBotLedgerSchema} from "@/lib/bot-ledger-errors";
 import {gradeEvidence,type EvidenceLevel} from "@/lib/engine/evidence-level";
+import {summarizeByFormat,type FormatSummary} from "@/lib/engine/ledger-summary";
 
 const PAGE_SIZE=30;
 const PERIODS=["7d","30d","90d","all"] as const;
@@ -38,6 +39,8 @@ export type BotWinratePayload={
   mode:BotMode;period:BotPeriod;page:number;totalRows:number;
   status:BotStatusFilter;ledger:LedgerOverview|null;
   history:BotHistoryRow[];checkedAt:string;
+  /** Selected mode, split by series format (winrate ignores voids/pending). */
+  byFormat:FormatSummary[];
 };
 
 const zero=(mode:BotMode):BotStat=>({
@@ -71,7 +74,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
       reason:"Banco do Bot WinRate ainda não ativado.",
       stats:emptyStats(),mode:data.mode,period:data.period,
       page:data.page,totalRows:0,history:[],status:data.status,ledger:null,
-      checkedAt:new Date(now).toISOString(),
+      checkedAt:new Date(now).toISOString(),byFormat:[],
     };
     const since=data.period==="all"?null:new Date(
       now-(data.period==="7d"?7:data.period==="30d"?30:90)*86400_000,
@@ -101,6 +104,16 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
         averageStake:optionalNumber(metric.average_stake),
       };
     }
+
+    let formatQuery=db.from("bot_picks")
+      .select("outcome,stake_units,profit_units,match:matches(format)").eq("mode",data.mode);
+    if(since)formatQuery=formatQuery.gte("created_at",since);
+    const {data:formatRows,error:formatError}=await formatQuery.limit(10000);
+    if(formatError)throw new Error("Falha ao separar o desempenho por formato.");
+    const byFormat=summarizeByFormat((formatRows??[]).map((r:any)=>({
+      outcome:r.outcome,format:r.match?.format??null,
+      stake:optionalNumber(r.stake_units),profit:optionalNumber(r.profit_units),
+    }))).formats;
 
     let query=db.from("bot_picks")
       .select("id,mode,match_id,prediction_id,predicted_team_id,created_at,scheduled_at,model_version,model_probability,reason,evidence,odds_decimal,odds_source,odds_captured_at,stake_units,stake_reason,outcome,settled_at,profit_units",{count:"exact"})
@@ -201,6 +214,6 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
       catalog:{selections:cSel.count??0,abstained:cAbs.count??0},
     };
     return {
-      ...base,ready:true,reason:null,stats,totalRows:count??0,history,ledger,
+      ...base,ready:true,reason:null,stats,totalRows:count??0,history,ledger,byFormat,
     };
   });
