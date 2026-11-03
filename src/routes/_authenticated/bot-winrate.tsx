@@ -17,6 +17,8 @@ import type {BotMode} from "@/lib/engine/bot-winrate";
 import {FormatBreakdown} from "@/components/format-breakdown";
 import {BotResearchHistory} from "@/components/bot-research-history";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
+import {PostgameReportPanel} from "@/components/postgame-report-panel";
+import {IntegrationHealthPanel} from "@/components/integration-health-panel";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 
 export const Route=createFileRoute("/_authenticated/bot-winrate")({
@@ -127,7 +129,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
 }
 
 function BotWinratePage(){
-  const [view,setView]=useState<"opinions"|"ledger">("opinions");
+  const [view,setView]=useState<"opinions"|"ledger"|"postgame">("opinions");
   const [mode,setMode]=useState<BotMode>("ai");
   const [period,setPeriod]=useState<BotPeriod>("all");
   const [status,setStatus]=useState<BotStatusFilter>("all");
@@ -161,10 +163,10 @@ function BotWinratePage(){
       </Button>
     </header>
 
-    <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
-      {([["opinions","Todos os palpites"],["ledger","Apostas com odds"]] as const).map(([id,label])=>
+    <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
+      {([["opinions","Todos os palpites"],["ledger","Apostas com odds"],["postgame","Pós-jogo e saúde"]] as const).map(([id,label])=>
         <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}
-          className={cn("rounded-lg px-4 py-2 text-sm font-bold transition-colors",
+          className={cn("rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:px-4 sm:text-sm",
             view===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
     </div>
     {view==="opinions"&&<div className="mb-4 flex justify-end">
@@ -176,6 +178,7 @@ function BotWinratePage(){
       </div>
     </div>}
     {view==="opinions"&&<PregameOpinionHistory period={period}/>}
+    {view==="postgame"&&<div className="space-y-8"><PostgameReportPanel/><IntegrationHealthPanel/></div>}
     {view==="ledger"&&<>
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label="Modo do bot" className="inline-flex rounded-lg border border-border bg-card/60 p-0.5">
