@@ -239,7 +239,7 @@ function FinishedList({rows,loading,error,tz}:{
             <p>Palpite: <span className="font-semibold">{p.pickedTeamName??"abstenção"}</span></p>
             <p className="text-muted-foreground">
               {p.referenceOdds!==null&&p.referenceOddsCapturedAt?
-                "Odd pré-jogo "+p.referenceOdds.toFixed(2)+" · "+formatDateTime(p.referenceOddsCapturedAt,tz):
+                "Odd pré-jogo "+p.referenceOdds.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" · "+formatDateTime(p.referenceOddsCapturedAt,tz):
                 "Sem odd pré-jogo gravada"}
             </p>
             {result&&<Badge variant={p.outcome==="won"?"success":p.outcome==="lost"?"danger":"muted"} className="mt-1 text-[10px]">{result}</Badge>}
