@@ -2,7 +2,7 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
 import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
-import {effectiveFixtureStatus} from "@/lib/schedule-board";
+import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
@@ -32,13 +32,15 @@ export const getPregameInsights=createServerFn({method:"POST"})
       .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
       .in("id",data.matchIds)
       .in("status",["upcoming","live","postponed"])
-      .gte("scheduled_at",new Date(now-8*3600_000).toISOString());
+      .gte("scheduled_at",new Date(now-PREGAME_PICK_WINDOW_MS).toISOString());
     if(matchError)throw new Error("Falha ao identificar os próximos confrontos.");
-    // A postponed row counts only as a PandaScore-confirmed reschedule with a
-    // fresh ID check; its status is then treated as upcoming for analysis.
+    // The pick uses pre-kickoff evidence only, so status transitions
+    // (rescheduled, awaiting the official start, stale check, live) never
+    // erase it. Status only labels the card; it is not a gate on the pick.
     const fixtures=(upcoming??[]).flatMap(m=>{
-      const status=effectiveFixtureStatus(m,now);
-      return status&&m.team1_id&&m.team2_id?[{...m,status}]:[];
+      if(!pregamePickEligible(m,now)||!m.team1_id||!m.team2_id)return [];
+      const status=effectiveFixtureStatus(m,now)??(m.status==="live"?"live":"upcoming");
+      return [{...m,status}];
     });
     if(!fixtures.length)return empty;
     const teamIds=[...new Set(fixtures.flatMap(m=>
@@ -106,7 +108,8 @@ export const getPregameInsights=createServerFn({method:"POST"})
       // Every live analysis uses PRE-kickoff evidence only, and excludes
       // results within 24 hours of the fixture to prevent result leakage.
       // A market quote may update in-play, but this baseline never does.
-      const baselineAt=match.status==="live"?Math.min(now,kickoff-1):now;
+      // Frozen at kickoff: after the planned start nothing newer is used.
+      const baselineAt=Math.min(now,kickoff-1);
       const historyAsOf=historyBeforeKickoff(history,kickoff,now);
       const recorded=byMatch.get(match.id);
       const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&

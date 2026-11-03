@@ -41,6 +41,21 @@ export function scheduleState(m:ScheduleRow,now:number):ScheduleState|null{
     now-checked<=RESCHEDULE_EVIDENCE_FRESH_MS?"rescheduled":"verifying";
 }
 
+/** How long after the planned kickoff a fixture keeps its pre-game pick. */
+export const PREGAME_PICK_WINDOW_MS=8*3600_000;
+
+/**
+ * Whether a fixture keeps showing its PRE-GAME pick. The pick depends only on
+ * evidence from before kickoff, so a reschedule, the wait for the official
+ * start, a stale check ("em verificação") or a confirmed live state never
+ * erase it. Finished/cancelled rows and rows without a kickoff never get one.
+ */
+export function pregamePickEligible(m:ScheduleRow,now:number):boolean{
+  if(m.status!=="upcoming"&&m.status!=="live"&&m.status!=="postponed")return false;
+  const kickoff=m.scheduled_at?Date.parse(m.scheduled_at):NaN;
+  return Number.isFinite(kickoff)&&kickoff>=now-PREGAME_PICK_WINDOW_MS;
+}
+
 /** Status used for market matching/insights. Null = do not treat as a fixture. */
 export function effectiveFixtureStatus(m:ScheduleRow,now:number):"upcoming"|"live"|null{
   if(m.status==="live")return displayMatchStatus(m,now)==="live"?"live":null;
