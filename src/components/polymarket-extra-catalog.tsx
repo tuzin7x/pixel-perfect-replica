@@ -36,6 +36,7 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
           pickTier={tier} pickLabel={tier==="none"?display.label:
             tier==="model"?"Modelo":tier==="preliminary"?"Preliminar · baixa evidência":"Exploratório · baixa evidência"}
           pickPending={researchError?"Análise indisponível":loading&&!report?"Analisando histórico…":null}
+          pickCaption={Date.parse(game.gameStartTime)<=Date.now()?"pré-jogo":undefined}
           when={date} timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource/>}/>
       </button>
     </DialogTrigger>
