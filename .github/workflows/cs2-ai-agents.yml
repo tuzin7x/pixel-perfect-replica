@@ -11,6 +11,8 @@ on:
       - "src/lib/engine/enriched-learning.ts"
       - "src/lib/engine/enrichment-jobs.server.ts"
       - "src/lib/engine/pandascore-rosters.server.ts"
+      - "src/lib/engine/faceit-discovery.server.ts"
+      - "src/lib/providers/faceit.server.ts"
 permissions:
   contents: read
   id-token: write

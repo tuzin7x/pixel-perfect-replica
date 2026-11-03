@@ -75,3 +75,57 @@ export const linkFaceitToCanonical=createServerFn({method:"POST"})
       canonicalName:String((entity as any)[localColumn]),
       faceitName:identity.name};
   });
+
+/** A nickname/country match is a suggestion, NOT a training link.
+ * All candidates are read only by admins, and actual links are recorded with
+ * linkFaceitToCanonical's existing auditable transactional RPC.
+ */
+export const getFaceitReviewQueue=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth]).handler(async({context})=>{
+    await assertAdmin(context);
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {data:candidates,error}=await (db as any)
+      .from("faceit_player_candidates")
+      .select("id,player_id,faceit_player_id,pandascore_nickname,pandascore_url,faceit_nickname,pandascore_country,faceit_country,faceit_url,reason,discovered_at")
+      .eq("status","pending").order("discovered_at",{ascending:false}).limit(75);
+    if(error)throw new Error("Falha ao consultar candidatos de vínculo FACEIT.");
+    const ids=[...new Set((candidates??[]).map((x:any)=>x.player_id))];
+    const {data:linked,error:linkError}=ids.length?
+      await (db as any).from("external_ids").select("entity_id")
+        .eq("source_id","faceit").eq("entity_type","player")
+        .in("entity_id",ids):
+      {data:[],error:null};
+    if(linkError)throw new Error("Falha ao verificar candidatos já confirmados.");
+    const approved=new Set((linked??[]).map((x:any)=>x.entity_id));
+    return {candidates:(candidates??[]).filter((x:any)=>!approved.has(x.player_id))
+      .map((x:any)=>({
+        id:String(x.id),playerId:String(x.player_id),
+        faceitId:String(x.faceit_player_id),
+        playerName:String(x.pandascore_nickname),
+        playerUrl:String(x.pandascore_url),
+        faceitName:String(x.faceit_nickname),
+        playerCountry:x.pandascore_country as string|null,
+        faceitCountry:x.faceit_country as string|null,
+        faceitUrl:String(x.faceit_url),
+        reason:x.reason as string,discoveredAt:String(x.discovered_at),
+      }))};
+  });
+
+export const rejectFaceitCandidate=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((x:{candidateId:string})=>{
+    if(!x||typeof x.candidateId!=="string"||!idPattern.test(x.candidateId))
+      throw new Error("Identificador de candidato inválido.");
+    return x;
+  }).handler(async({context,data})=>{
+    await assertAdmin(context);
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {data:changed,error}=await (db as any)
+      .from("faceit_player_candidates")
+      .update({status:"rejected",reviewed_at:new Date().toISOString(),
+        reviewed_by:context.userId})
+      .eq("id",data.candidateId).eq("status","pending")
+      .select("id").maybeSingle();
+    if(error||!changed)throw new Error("Candidato ausente ou já revisado.");
+    return {rejected:true};
+  });

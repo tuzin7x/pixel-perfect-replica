@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {useMutation,useQuery} from "@tanstack/react-query";
+import {useMutation,useQuery,useQueryClient} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {toast} from "sonner";
 import {Database,FileJson,Search} from "lucide-react";
@@ -11,12 +11,54 @@ import {SectionTitle} from "@/components/status";
 import {getFaceitResearch} from "@/lib/faceit.functions";
 import {importAwpyDemoReport} from "@/lib/awpy.functions";
 import {validateAwpyDemoReport,type AwpyDemoReport} from "@/lib/awpy-report";
-import {findCanonicalFaceitTargets,linkFaceitToCanonical} from "@/lib/faceit-link.functions";
+import {findCanonicalFaceitTargets,linkFaceitToCanonical,getFaceitReviewQueue,rejectFaceitCandidate} from "@/lib/faceit-link.functions";
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
 
+type FaceitLinkCandidate={
+  id:string;playerId:string;faceitId:string;
+  playerName:string;playerUrl:string;faceitName:string;faceitUrl:string;
+  playerCountry:string|null;faceitCountry:string|null;
+  reason:string;discoveredAt:string;
+};
 export function FaceitAwpyAdminPanel(){
+  const client=useQueryClient();
+  const readReviewQueue=useServerFn(getFaceitReviewQueue);
+  const reviewQueue=useQuery({
+    queryKey:["faceit_player_candidate_review"],
+    queryFn:()=>readReviewQueue(),staleTime:90_000,refetchInterval:4*60_000,
+    refetchIntervalInBackground:false,retry:0,
+  });
+  const [reviewSelected,setReviewSelected]=useState<string|null>(null);
+  const [reviewConfirmed,setReviewConfirmed]=useState(false);
+  const approveReview=useServerFn(linkFaceitToCanonical);
+  const approveCandidate=useMutation({
+    mutationFn:async()=>{
+      const c=reviewQueue.data?.candidates.find((x:FaceitLinkCandidate)=>x.id===reviewSelected);
+      if(!c||!reviewConfirmed)throw new Error("Confira ambos os perfis antes de aprovar.");
+      return approveReview({data:{
+        kind:"player",entityId:c.playerId,faceitId:c.faceitId,
+      }});
+    },
+    onSuccess:()=>{
+      toast.success("Identidade FACEIT vinculada. Coleta automática liberada.");
+      setReviewSelected(null);setReviewConfirmed(false);
+      void client.invalidateQueries({queryKey:["faceit_player_candidate_review"]});
+      void client.invalidateQueries({queryKey:["ai_enrichment_status_v2"]});
+    },
+    onError:(e:Error)=>toast.error(e.message),
+  });
+  const rejectReview=useServerFn(rejectFaceitCandidate);
+  const rejectCandidate=useMutation({
+    mutationFn:(candidateId:string)=>rejectReview({data:{candidateId}}),
+    onSuccess:()=>{
+      toast.success("Correspondência descartada. Não será usada pelo modelo.");
+      setReviewSelected(null);setReviewConfirmed(false);
+      void client.invalidateQueries({queryKey:["faceit_player_candidate_review"]});
+    },
+    onError:(e:Error)=>toast.error(e.message),
+  });
   const readReliability=useServerFn(getAiReliabilityDiagnostics);
   const reliability=useQuery({
     queryKey:["cs2_ai_reliability_4_pillars"],
@@ -172,6 +214,66 @@ export function FaceitAwpyAdminPanel(){
     {status.isError&&<p role="alert" className="text-xs text-warning">
       Diagnóstico de agentes indisponível. Consulte os registros do servidor.
     </p>}
+    <Card className="space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="text-sm">Vinculação FACEIT · candidatos encontrados automaticamente</strong>
+        <Badge variant="muted">{reviewQueue.data?.candidates.length??0} aguardando revisão</Badge>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        O agente pesquisa os jogadores importados. Mesmo nickname e país iguais
+        NÃO comprovam identidade: compare os perfis antes de aprovar.
+        Só vínculos confirmados ou Steam IDs oficiais idênticos liberam estatísticas.
+      </p>
+      {reviewQueue.isError&&<p className="text-xs text-warning" role="alert">
+        A lista de candidatos está indisponível. Confira se a migração 0009 foi aplicada.
+      </p>}
+      {reviewQueue.isPending&&<p className="text-xs text-muted-foreground">
+        Buscando candidatos do banco…
+      </p>}
+      {reviewQueue.data&&reviewQueue.data.candidates.length===0&&
+        <p className="text-xs text-muted-foreground">
+          Nenhuma identidade aguardando revisão. O agente continuará pesquisando novos jogadores.
+        </p>}
+      {reviewQueue.data&&<div className="max-h-[480px] space-y-2 overflow-y-auto">
+        {reviewQueue.data.candidates.map((c:FaceitLinkCandidate)=><div key={c.id}
+          className="space-y-2 rounded-md border p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong>{c.playerName} ({c.playerCountry??"país não informado"})</strong>
+            <Badge variant="muted">Pendente, não confirmado</Badge>
+          </div>
+          <p>FACEIT: <strong>{c.faceitName}</strong>
+            {" · "}{c.faceitCountry??"país não informado"}</p>
+          <p className="text-muted-foreground">
+            {c.reason==="nickname_and_country_candidate"?
+              "Nickname e país coincidem, mas não confirmam identidade.":
+              "Somente nickname coincide. Identidade com evidência insuficiente."}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <a className="text-primary underline" href={c.playerUrl}
+              target="_blank" rel="noopener noreferrer">Perfil PandaScore</a>
+            <a className="text-primary underline" href={c.faceitUrl}
+              target="_blank" rel="noopener noreferrer">Perfil FACEIT</a>
+          </div>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={reviewSelected===c.id&&reviewConfirmed}
+              onChange={e=>{setReviewSelected(e.target.checked?c.id:null);
+                setReviewConfirmed(e.target.checked);}}/>
+            Verifiquei em fontes independentes que ambos os perfis são da
+            mesma pessoa. Não estou aprovando apenas pelo nickname.
+          </label>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={reviewSelected!==c.id||!reviewConfirmed||
+              approveCandidate.isPending}
+              onClick={()=>approveCandidate.mutate()}>
+              {approveCandidate.isPending&&reviewSelected===c.id?"Vinculando…":
+                "Confirmar vínculo"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={rejectCandidate.isPending}
+              onClick={()=>rejectCandidate.mutate(c.id)}>Descartar</Button>
+          </div>
+        </div>)}
+      </div>}
+    </Card>
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
