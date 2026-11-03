@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { getMyArenaPicks } from "@/lib/arena-picks.functions";
+import { useMyArenaPicks } from "@/lib/use-my-arena-picks";
+import { matchesBoardSearch } from "@/lib/board-view";
 import { OUTCOME_LABEL, SETTLE_REASON_LABEL, type ArenaOutcome } from "@/lib/arena/ledger-rules";
 import {
   ARENA_PERIODS,
@@ -85,13 +84,8 @@ function Stat({
 }
 
 export function ArenaPickHistory({ tz }: { tz: string }) {
-  const fetchPicks = useServerFn(getMyArenaPicks);
-  const q = useQuery({
-    queryKey: ["arena_my_picks"],
-    queryFn: () => fetchPicks(),
-    staleTime: 30_000,
-    retry: 1,
-  });
+  const q = useMyArenaPicks();
+  const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<ArenaPeriod>("all");
   const [format, setFormat] = useState<"all" | (typeof FORMATS)[number]>("all");
   const [result, setResult] = useState<ArenaResultFilter>("all");
@@ -103,8 +97,13 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
   );
   const stats = useMemo(() => computeArenaStats(scoped), [scoped]);
   const rows = useMemo(
-    () => scoped.filter((p) => result === "all" || p.outcome === result),
-    [scoped, result],
+    () =>
+      scoped.filter(
+        (p) =>
+          (result === "all" || p.outcome === result) &&
+          matchesBoardSearch([p.team1Name, p.team2Name, p.pickedName, p.tournamentName], search),
+      ),
+    [scoped, result, search],
   );
 
   return (
@@ -275,6 +274,16 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
               }))}
             />
           </div>
+          <label className="mt-2 block">
+            <span className="sr-only">Buscar por equipe ou torneio</span>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar equipe ou torneio"
+              className="h-9 w-full max-w-sm rounded-md border border-border/70 bg-background/50 px-3 text-xs placeholder:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+            />
+          </label>
           {q.data?.truncated && (
             <p className="mt-1 text-[11px] text-warning">
               Mostrando os 5.000 palpites mais recentes.
@@ -282,7 +291,17 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
           )}
           {rows.length === 0 ? (
             <Card className="mt-2 p-4 text-sm text-muted-foreground">
-              Nenhum palpite neste filtro.
+              {all.length === 0 ? (
+                <>
+                  Você ainda não registrou nenhum palpite.{" "}
+                  <Link to="/painel" className="font-semibold text-primary hover:underline">
+                    Escolha uma partida no Painel
+                  </Link>{" "}
+                  e use “Palpitar”.
+                </>
+              ) : (
+                "Nenhum palpite neste filtro."
+              )}
             </Card>
           ) : (
             <ul className="mt-2 space-y-2">
