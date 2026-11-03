@@ -14,6 +14,133 @@ export type Database = {
   }
   public: {
     Tables: {
+      awpy_demo_reports: {
+        Row: {
+          demo_sha256: string
+          id: string
+          imported_at: string
+          kill_count: number
+          map_name: string
+          match_id: string
+          parsed_at: string
+          player_stats: Json
+          round_count: number
+          source: string
+          uploaded_by: string | null
+        }
+        Insert: {
+          demo_sha256: string
+          id?: string
+          imported_at?: string
+          kill_count: number
+          map_name: string
+          match_id: string
+          parsed_at: string
+          player_stats: Json
+          round_count: number
+          source?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          demo_sha256?: string
+          id?: string
+          imported_at?: string
+          kill_count?: number
+          map_name?: string
+          match_id?: string
+          parsed_at?: string
+          player_stats?: Json
+          round_count?: number
+          source?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "awpy_demo_reports_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      awpy_team_attestations: {
+        Row: {
+          attested_at: string
+          attested_by: string | null
+          id: string
+          match_id: string
+          report_id: string
+          team1_adr: number | null
+          team1_id: string
+          team1_kast: number | null
+          team1_steam_ids: string[]
+          team2_adr: number | null
+          team2_id: string
+          team2_kast: number | null
+          team2_steam_ids: string[]
+        }
+        Insert: {
+          attested_at?: string
+          attested_by?: string | null
+          id?: string
+          match_id: string
+          report_id: string
+          team1_adr?: number | null
+          team1_id: string
+          team1_kast?: number | null
+          team1_steam_ids: string[]
+          team2_adr?: number | null
+          team2_id: string
+          team2_kast?: number | null
+          team2_steam_ids: string[]
+        }
+        Update: {
+          attested_at?: string
+          attested_by?: string | null
+          id?: string
+          match_id?: string
+          report_id?: string
+          team1_adr?: number | null
+          team1_id?: string
+          team1_kast?: number | null
+          team1_steam_ids?: string[]
+          team2_adr?: number | null
+          team2_id?: string
+          team2_kast?: number | null
+          team2_steam_ids?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "awpy_team_attestations_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "awpy_team_attestations_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: true
+            referencedRelation: "awpy_demo_reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "awpy_team_attestations_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "awpy_team_attestations_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       backtest_results: {
         Row: {
           accuracy: number | null
@@ -63,6 +190,257 @@ export type Database = {
             columns: ["model_version_id"]
             isOneToOne: false
             referencedRelation: "model_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bot_catalog_signals: {
+        Row: {
+          event_id: string
+          evidence: Json
+          form_index: number | null
+          id: string
+          market_id: string
+          matched_result_id: string | null
+          mode: string
+          outcome: string
+          picked_team_id: string | null
+          reason: string
+          recorded_at: string
+          scheduled_at: string
+          settled_at: string | null
+          source: string
+          team1_id: string
+          team1_name: string
+          team2_id: string
+          team2_name: string
+          winner_team_id: string | null
+        }
+        Insert: {
+          event_id: string
+          evidence?: Json
+          form_index?: number | null
+          id?: string
+          market_id: string
+          matched_result_id?: string | null
+          mode: string
+          outcome?: string
+          picked_team_id?: string | null
+          reason: string
+          recorded_at?: string
+          scheduled_at: string
+          settled_at?: string | null
+          source?: string
+          team1_id: string
+          team1_name: string
+          team2_id: string
+          team2_name: string
+          winner_team_id?: string | null
+        }
+        Update: {
+          event_id?: string
+          evidence?: Json
+          form_index?: number | null
+          id?: string
+          market_id?: string
+          matched_result_id?: string | null
+          mode?: string
+          outcome?: string
+          picked_team_id?: string | null
+          reason?: string
+          recorded_at?: string
+          scheduled_at?: string
+          settled_at?: string | null
+          source?: string
+          team1_id?: string
+          team1_name?: string
+          team2_id?: string
+          team2_name?: string
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_catalog_signals_matched_result_id_fkey"
+            columns: ["matched_result_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_catalog_signals_picked_team_id_fkey"
+            columns: ["picked_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_catalog_signals_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_catalog_signals_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_catalog_signals_winner_team_id_fkey"
+            columns: ["winner_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bot_pick_reviews: {
+        Row: {
+          analysis_version: string
+          id: string
+          match_id: string
+          missing_evidence: Json
+          observed: Json
+          pick_id: string
+          reviewed_at: string
+          summary: string
+        }
+        Insert: {
+          analysis_version?: string
+          id?: string
+          match_id: string
+          missing_evidence?: Json
+          observed?: Json
+          pick_id: string
+          reviewed_at?: string
+          summary: string
+        }
+        Update: {
+          analysis_version?: string
+          id?: string
+          match_id?: string
+          missing_evidence?: Json
+          observed?: Json
+          pick_id?: string
+          reviewed_at?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_pick_reviews_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_pick_reviews_pick_id_fkey"
+            columns: ["pick_id"]
+            isOneToOne: true
+            referencedRelation: "bot_picks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      bot_picks: {
+        Row: {
+          actual_winner_team_id: string | null
+          created_at: string
+          evidence: Json
+          expected_edge: number | null
+          id: string
+          match_id: string
+          mode: string
+          model_probability: number
+          model_version: string
+          odds_captured_at: string | null
+          odds_decimal: number | null
+          odds_source: string | null
+          outcome: string
+          predicted_team_id: string
+          prediction_id: string
+          profit_units: number | null
+          reason: string
+          scheduled_at: string
+          settled_at: string | null
+          stake_reason: string
+          stake_units: number
+        }
+        Insert: {
+          actual_winner_team_id?: string | null
+          created_at?: string
+          evidence?: Json
+          expected_edge?: number | null
+          id?: string
+          match_id: string
+          mode: string
+          model_probability: number
+          model_version: string
+          odds_captured_at?: string | null
+          odds_decimal?: number | null
+          odds_source?: string | null
+          outcome?: string
+          predicted_team_id: string
+          prediction_id: string
+          profit_units?: number | null
+          reason: string
+          scheduled_at: string
+          settled_at?: string | null
+          stake_reason: string
+          stake_units?: number
+        }
+        Update: {
+          actual_winner_team_id?: string | null
+          created_at?: string
+          evidence?: Json
+          expected_edge?: number | null
+          id?: string
+          match_id?: string
+          mode?: string
+          model_probability?: number
+          model_version?: string
+          odds_captured_at?: string | null
+          odds_decimal?: number | null
+          odds_source?: string | null
+          outcome?: string
+          predicted_team_id?: string
+          prediction_id?: string
+          profit_units?: number | null
+          reason?: string
+          scheduled_at?: string
+          settled_at?: string | null
+          stake_reason?: string
+          stake_units?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bot_picks_actual_winner_team_id_fkey"
+            columns: ["actual_winner_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_picks_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_picks_predicted_team_id_fkey"
+            columns: ["predicted_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bot_picks_prediction_id_fkey"
+            columns: ["prediction_id"]
+            isOneToOne: false
+            referencedRelation: "predictions"
             referencedColumns: ["id"]
           },
         ]
@@ -171,6 +549,66 @@ export type Database = {
           },
         ]
       }
+      enriched_model_audits: {
+        Row: {
+          awpy_samples: number
+          baseline_brier: number | null
+          distinct_teams: number | null
+          eligible: boolean
+          evaluated_at: string
+          evaluated_on: string
+          faceit_samples: number
+          form_baseline_brier: number | null
+          form_improvement_lower95: number | null
+          holdout_count: number
+          id: string
+          improvement_lower95: number | null
+          model_brier: number | null
+          params: Json
+          reason: string
+          train_count: number
+          version: string
+        }
+        Insert: {
+          awpy_samples?: number
+          baseline_brier?: number | null
+          distinct_teams?: number | null
+          eligible?: boolean
+          evaluated_at?: string
+          evaluated_on?: string
+          faceit_samples?: number
+          form_baseline_brier?: number | null
+          form_improvement_lower95?: number | null
+          holdout_count?: number
+          id?: string
+          improvement_lower95?: number | null
+          model_brier?: number | null
+          params?: Json
+          reason: string
+          train_count?: number
+          version: string
+        }
+        Update: {
+          awpy_samples?: number
+          baseline_brier?: number | null
+          distinct_teams?: number | null
+          eligible?: boolean
+          evaluated_at?: string
+          evaluated_on?: string
+          faceit_samples?: number
+          form_baseline_brier?: number | null
+          form_improvement_lower95?: number | null
+          holdout_count?: number
+          id?: string
+          improvement_lower95?: number | null
+          model_brier?: number | null
+          params?: Json
+          reason?: string
+          train_count?: number
+          version?: string
+        }
+        Relationships: []
+      }
       external_ids: {
         Row: {
           created_at: string
@@ -202,6 +640,186 @@ export type Database = {
             columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "data_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      faceit_identity_reviews: {
+        Row: {
+          canonical_name: string
+          entity_id: string
+          faceit_id: string
+          faceit_name: string
+          id: string
+          kind: string
+          source_url: string
+          verification_method: string
+          verified_at: string
+          verified_by: string | null
+        }
+        Insert: {
+          canonical_name: string
+          entity_id: string
+          faceit_id: string
+          faceit_name: string
+          id?: string
+          kind: string
+          source_url: string
+          verification_method?: string
+          verified_at?: string
+          verified_by?: string | null
+        }
+        Update: {
+          canonical_name?: string
+          entity_id?: string
+          faceit_id?: string
+          faceit_name?: string
+          id?: string
+          kind?: string
+          source_url?: string
+          verification_method?: string
+          verified_at?: string
+          verified_by?: string | null
+        }
+        Relationships: []
+      }
+      faceit_player_candidates: {
+        Row: {
+          discovered_at: string
+          faceit_country: string | null
+          faceit_nickname: string
+          faceit_player_id: string
+          faceit_url: string
+          id: string
+          pandascore_country: string | null
+          pandascore_nickname: string
+          pandascore_url: string
+          player_id: string
+          reason: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        Insert: {
+          discovered_at?: string
+          faceit_country?: string | null
+          faceit_nickname: string
+          faceit_player_id: string
+          faceit_url: string
+          id?: string
+          pandascore_country?: string | null
+          pandascore_nickname: string
+          pandascore_url: string
+          player_id: string
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          discovered_at?: string
+          faceit_country?: string | null
+          faceit_nickname?: string
+          faceit_player_id?: string
+          faceit_url?: string
+          id?: string
+          pandascore_country?: string | null
+          pandascore_nickname?: string
+          pandascore_url?: string
+          player_id?: string
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faceit_player_candidates_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      faceit_player_snapshots: {
+        Row: {
+          elo: number | null
+          faceit_player_id: string
+          id: string
+          metrics: Json
+          observed_at: string
+          player_id: string
+          skill_level: number | null
+          source_url: string
+        }
+        Insert: {
+          elo?: number | null
+          faceit_player_id: string
+          id?: string
+          metrics?: Json
+          observed_at?: string
+          player_id: string
+          skill_level?: number | null
+          source_url: string
+        }
+        Update: {
+          elo?: number | null
+          faceit_player_id?: string
+          id?: string
+          metrics?: Json
+          observed_at?: string
+          player_id?: string
+          skill_level?: number | null
+          source_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faceit_player_snapshots_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      faceit_team_snapshots: {
+        Row: {
+          faceit_team_id: string
+          id: string
+          matches_played: number | null
+          metrics: Json
+          observed_at: string
+          source_url: string
+          team_id: string
+          win_rate: number | null
+        }
+        Insert: {
+          faceit_team_id: string
+          id?: string
+          matches_played?: number | null
+          metrics?: Json
+          observed_at?: string
+          source_url: string
+          team_id: string
+          win_rate?: number | null
+        }
+        Update: {
+          faceit_team_id?: string
+          id?: string
+          matches_played?: number | null
+          metrics?: Json
+          observed_at?: string
+          source_url?: string
+          team_id?: string
+          win_rate?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faceit_team_snapshots_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
             referencedColumns: ["id"]
           },
         ]
@@ -1034,10 +1652,53 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      bot_winrate_metrics: {
+        Args: { p_since?: string }
+        Returns: {
+          average_odds: number
+          average_stake: number
+          losses: number
+          max_drawdown_units: number
+          mode: string
+          net_units: number
+          pending_picks: number
+          staked_units: number
+          total_picks: number
+          voids: number
+          wins: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
+        }
+        Returns: boolean
+      }
+      link_faceit_by_official_steam: {
+        Args: {
+          p_faceit_country: string
+          p_faceit_id: string
+          p_faceit_nickname: string
+          p_faceit_steam: string
+          p_faceit_url: string
+          p_panda_country: string
+          p_panda_external_id: string
+          p_panda_nickname: string
+          p_panda_steam: string
+          p_player_id: string
+        }
+        Returns: boolean
+      }
+      link_verified_faceit_identity: {
+        Args: {
+          p_canonical_name: string
+          p_entity_id: string
+          p_faceit_id: string
+          p_faceit_name: string
+          p_kind: string
+          p_source_url: string
+          p_verified_by: string
         }
         Returns: boolean
       }

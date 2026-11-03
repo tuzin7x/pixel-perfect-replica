@@ -15,11 +15,18 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
-import { Route as AuthenticatedAzaroesRouteImport } from './routes/_authenticated/azaroes'
+import { Route as AuthenticatedBotWinrateRouteImport } from './routes/_authenticated/bot-winrate'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
+import { Route as AuthenticatedOddsCs2RouteImport } from './routes/_authenticated/odds-cs2'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
+import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_authenticated/partidas-anteriores'
+import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
+import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
+import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
+import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
+import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -51,9 +58,9 @@ const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedAzaroesRoute = AuthenticatedAzaroesRouteImport.update({
-  id: '/azaroes',
-  path: '/azaroes',
+const AuthenticatedBotWinrateRoute = AuthenticatedBotWinrateRouteImport.update({
+  id: '/bot-winrate',
+  path: '/bot-winrate',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedConfiguracoesRoute =
@@ -67,9 +74,30 @@ const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOddsCs2Route = AuthenticatedOddsCs2RouteImport.update({
+  id: '/odds-cs2',
+  path: '/odds-cs2',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPartidasAnterioresRoute =
+  AuthenticatedPartidasAnterioresRouteImport.update({
+    id: '/partidas-anteriores',
+    path: '/partidas-anteriores',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedRankingRoute = AuthenticatedRankingRouteImport.update({
+  id: '/ranking',
+  path: '/ranking',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedUpdatesRoute = AuthenticatedUpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedPartidasMatchIdRoute =
@@ -78,6 +106,22 @@ const AuthenticatedPartidasMatchIdRoute =
     path: '/partidas/$matchId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiCronModelAgentsRoute = ApiCronModelAgentsRouteImport.update({
+  id: '/api/cron/model-agents',
+  path: '/api/cron/model-agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronPandascoreRoute = ApiCronPandascoreRouteImport.update({
+  id: '/api/cron/pandascore',
+  path: '/api/cron/pandascore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksFirecrawlRankingRoute =
+  ApiWebhooksFirecrawlRankingRouteImport.update({
+    id: '/api/webhooks/firecrawl-ranking',
+    path: '/api/webhooks/firecrawl-ranking',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -85,11 +129,18 @@ export interface FileRoutesByFullPath {
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin': typeof AuthenticatedAdminRoute
-  '/azaroes': typeof AuthenticatedAzaroesRoute
+  '/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
+  '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
+  '/ranking': typeof AuthenticatedRankingRoute
+  '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
+  '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -97,11 +148,18 @@ export interface FileRoutesByTo {
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin': typeof AuthenticatedAdminRoute
-  '/azaroes': typeof AuthenticatedAzaroesRoute
+  '/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
+  '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
+  '/ranking': typeof AuthenticatedRankingRoute
+  '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
+  '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -111,11 +169,18 @@ export interface FileRoutesById {
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
-  '/_authenticated/azaroes': typeof AuthenticatedAzaroesRoute
+  '/_authenticated/bot-winrate': typeof AuthenticatedBotWinrateRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
+  '/_authenticated/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
+  '/_authenticated/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
+  '/_authenticated/ranking': typeof AuthenticatedRankingRoute
+  '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
+  '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -125,11 +190,18 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
     | '/admin'
-    | '/azaroes'
+    | '/bot-winrate'
     | '/configuracoes'
     | '/historico'
+    | '/odds-cs2'
     | '/painel'
+    | '/partidas-anteriores'
+    | '/ranking'
+    | '/updates'
     | '/partidas/$matchId'
+    | '/api/cron/model-agents'
+    | '/api/cron/pandascore'
+    | '/api/webhooks/firecrawl-ranking'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -137,11 +209,18 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
     | '/admin'
-    | '/azaroes'
+    | '/bot-winrate'
     | '/configuracoes'
     | '/historico'
+    | '/odds-cs2'
     | '/painel'
+    | '/partidas-anteriores'
+    | '/ranking'
+    | '/updates'
     | '/partidas/$matchId'
+    | '/api/cron/model-agents'
+    | '/api/cron/pandascore'
+    | '/api/webhooks/firecrawl-ranking'
   id:
     | '__root__'
     | '/'
@@ -150,11 +229,18 @@ export interface FileRouteTypes {
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
     | '/_authenticated/admin'
-    | '/_authenticated/azaroes'
+    | '/_authenticated/bot-winrate'
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
+    | '/_authenticated/odds-cs2'
     | '/_authenticated/painel'
+    | '/_authenticated/partidas-anteriores'
+    | '/_authenticated/ranking'
+    | '/_authenticated/updates'
     | '/_authenticated/partidas/$matchId'
+    | '/api/cron/model-agents'
+    | '/api/cron/pandascore'
+    | '/api/webhooks/firecrawl-ranking'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -163,6 +249,9 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
+  ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
+  ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -209,11 +298,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/azaroes': {
-      id: '/_authenticated/azaroes'
-      path: '/azaroes'
-      fullPath: '/azaroes'
-      preLoaderRoute: typeof AuthenticatedAzaroesRouteImport
+    '/_authenticated/bot-winrate': {
+      id: '/_authenticated/bot-winrate'
+      path: '/bot-winrate'
+      fullPath: '/bot-winrate'
+      preLoaderRoute: typeof AuthenticatedBotWinrateRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/configuracoes': {
@@ -230,11 +319,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoricoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/odds-cs2': {
+      id: '/_authenticated/odds-cs2'
+      path: '/odds-cs2'
+      fullPath: '/odds-cs2'
+      preLoaderRoute: typeof AuthenticatedOddsCs2RouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/painel': {
       id: '/_authenticated/painel'
       path: '/painel'
       fullPath: '/painel'
       preLoaderRoute: typeof AuthenticatedPainelRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/partidas-anteriores': {
+      id: '/_authenticated/partidas-anteriores'
+      path: '/partidas-anteriores'
+      fullPath: '/partidas-anteriores'
+      preLoaderRoute: typeof AuthenticatedPartidasAnterioresRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/ranking': {
+      id: '/_authenticated/ranking'
+      path: '/ranking'
+      fullPath: '/ranking'
+      preLoaderRoute: typeof AuthenticatedRankingRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/updates': {
+      id: '/_authenticated/updates'
+      path: '/updates'
+      fullPath: '/updates'
+      preLoaderRoute: typeof AuthenticatedUpdatesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/partidas/$matchId': {
@@ -244,24 +361,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartidasMatchIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/cron/model-agents': {
+      id: '/api/cron/model-agents'
+      path: '/api/cron/model-agents'
+      fullPath: '/api/cron/model-agents'
+      preLoaderRoute: typeof ApiCronModelAgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/pandascore': {
+      id: '/api/cron/pandascore'
+      path: '/api/cron/pandascore'
+      fullPath: '/api/cron/pandascore'
+      preLoaderRoute: typeof ApiCronPandascoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/firecrawl-ranking': {
+      id: '/api/webhooks/firecrawl-ranking'
+      path: '/api/webhooks/firecrawl-ranking'
+      fullPath: '/api/webhooks/firecrawl-ranking'
+      preLoaderRoute: typeof ApiWebhooksFirecrawlRankingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
-  AuthenticatedAzaroesRoute: typeof AuthenticatedAzaroesRoute
+  AuthenticatedBotWinrateRoute: typeof AuthenticatedBotWinrateRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
+  AuthenticatedOddsCs2Route: typeof AuthenticatedOddsCs2Route
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
+  AuthenticatedPartidasAnterioresRoute: typeof AuthenticatedPartidasAnterioresRoute
+  AuthenticatedRankingRoute: typeof AuthenticatedRankingRoute
+  AuthenticatedUpdatesRoute: typeof AuthenticatedUpdatesRoute
   AuthenticatedPartidasMatchIdRoute: typeof AuthenticatedPartidasMatchIdRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
-  AuthenticatedAzaroesRoute: AuthenticatedAzaroesRoute,
+  AuthenticatedBotWinrateRoute: AuthenticatedBotWinrateRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
+  AuthenticatedOddsCs2Route: AuthenticatedOddsCs2Route,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
+  AuthenticatedPartidasAnterioresRoute: AuthenticatedPartidasAnterioresRoute,
+  AuthenticatedRankingRoute: AuthenticatedRankingRoute,
+  AuthenticatedUpdatesRoute: AuthenticatedUpdatesRoute,
   AuthenticatedPartidasMatchIdRoute: AuthenticatedPartidasMatchIdRoute,
 }
 
@@ -275,6 +421,9 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
+  ApiCronPandascoreRoute: ApiCronPandascoreRoute,
+  ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
