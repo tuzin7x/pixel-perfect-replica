@@ -4,6 +4,7 @@ import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedS
 import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
 import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
+import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
 /**
@@ -77,7 +78,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
     // does not run training or produce invented percentages.
     const {data:models,error:predictionError}=await context.supabase
       .from("predictions")
-      .select("match_id,created_at,model_version_id,team1_win_prob,is_pre_match")
+      .select("match_id,created_at,model_version_id,team1_win_prob,is_pre_match,data_quality")
       .in("match_id",fixtures.map(m=>m.id))
       .eq("is_pre_match",true)
       .order("created_at",{ascending:false}).limit(100);
@@ -134,7 +135,16 @@ export const getPregameInsights=createServerFn({method:"POST"})
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
-      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B");
+      const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
+        ?recorded.data_quality:{}) as Record<string,unknown>;
+      const enriched=recorded?.model_version_id==="cs2-enriched-evidence-v2";
+      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
+        asOf:kickoff,
+        // High evidence needs a real temporal holdout; odds never enter here.
+        modelValidated:Boolean(prediction)&&modelPassedHoldout(
+          enriched?quality["enrichmentHoldoutSize"]:quality["learningHoldoutSize"]??null,
+          enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null),
+      });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
@@ -168,7 +178,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
         insight.risks.push(...calendar.uncertainties);
       }
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
-        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":
+        estimate.kind==="exploratory_form"?"Exploratório · não calibrado":
         estimate.kind==="preliminary"?"Preliminar · baixa evidência":"Sem estimativa confiável";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";

@@ -59,6 +59,7 @@ export function MatchCard({ match, tz, insight, highlight }: {
         pickName={eligible ? pickName : null}
         pickTier={pick.tier}
         pickLabel={pick.label}
+        pickLevel={pick.level}
         pickCaption={isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
         pickPending={!eligible ? "Partida fora da janela de palpite" : !insight ? "Análise indisponível" : null}
         when={schedule === "tbd" ? "Horário a confirmar" : formatDateTime(match.scheduled_at, tz)}

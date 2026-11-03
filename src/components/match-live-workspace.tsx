@@ -35,6 +35,7 @@ import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
+import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
 import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
@@ -878,11 +879,9 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
         <p className={"break-words font-display font-bold uppercase " + pickClasses(Boolean(pickName)).name}>
           {pending ? "Analisando…" : pickName ?? "Sem palpite fundamentado"}
         </p>
-        {pickName && <Badge variant={pick.tier === "model" ? "success" : "warning"} className="text-[9px]">{pick.label}</Badge>}
+        {pickName && <EvidenceBars level={pick.level} legend detail={pick.label} />}
       </div>
-      {pickName && pick.tier !== "model" && <p className="mt-1 text-[10px] text-muted-foreground">
-        Opinião de baixa evidência: não é probabilidade calibrada, previsão registrada nem sugestão de stake.
-      </p>}
+      {pickName && <EvidenceDetails pick={pick} />}
     </div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
@@ -896,6 +895,15 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
       <li><strong className="text-foreground">Confronto direto:</strong> {h2h.length ? h2hWins1 + "-" + (h2h.length - h2hWins1) + " em " + h2h.length + " séries" : "não disponível"}</li>
       <li><strong className="text-foreground">Ranking Valve:</strong> {rank}</li>
     </ul>
+  </div>;
+}
+
+/** Data-based explanation of the evidence bars; level is not a probability. */
+function EvidenceDetails({ pick }: { pick: ReturnType<typeof pickDisplay> }) {
+  return <div className="mt-1.5 space-y-1 text-[10px] leading-4 text-muted-foreground">
+    <p><strong className="text-foreground">{EVIDENCE_TEXT[pick.level]}</strong> · origem: {pick.tier === "model" ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
+    {pick.evidence?.reasons.map((r) => <p key={r}>{r}</p>)}
+    {pick.tier !== "model" && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
   </div>;
 }
 

@@ -5,7 +5,7 @@ import {
 import {rankingKey} from "./engine/pregame";
 import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
-import {verifyForecastIntegrity} from "./engine/forecast-integrity";
+import {verifyForecastIntegrity,kickoffDriftAccepted} from "./engine/forecast-integrity";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -38,7 +38,11 @@ async function findMaturedPicks(db:Db):Promise<number> {
       Number.isInteger(match.team1_score)&&Number.isInteger(match.team2_score)&&
       match.team1_score!==match.team2_score&&
       match.team1_id&&match.team2_id&&match.team1_id!==match.team2_id;
-    const mismatch=(pick.scheduled_at!==match.scheduled_at)||
+    // Compare instants, not strings; a short forward move to the real start
+    // time of the same fixture is not a reschedule (pick made before it).
+    const sameKickoff=Date.parse(pick.scheduled_at)===Date.parse(match.scheduled_at)||
+      kickoffDriftAccepted(pick.scheduled_at,match.scheduled_at,pick.created_at);
+    const mismatch=!sameKickoff||
       ![match.team1_id,match.team2_id].includes(pick.predicted_team_id);
     const cancelled=["cancelled","postponed"].includes(match.status);
     if(!cancelled&&!mismatch&&!hasVerifiedScore)continue;

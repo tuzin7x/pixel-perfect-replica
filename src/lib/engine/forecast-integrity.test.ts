@@ -37,3 +37,16 @@ describe("immutable model input and official fixture reconciliation",()=>{
       scheduledAt:"2026-11-03T16:00:00-03:00"})).toEqual({ok:true});
   });
 });
+
+describe("provider records the real start a few minutes later",()=>{
+  const drift={createdAt:"2026-11-02T18:44:20Z",scheduledAt:"2026-11-02T19:42:28Z",
+    team1Id:"a",team2Id:"b",snapshot:{team1Id:"a",team2Id:"b",fixtureScheduledAt:"2026-11-02T19:30:00+00:00"}};
+  it("accepts a short forward drift for a record made before the planned start",()=>{
+    expect(verifyForecastIntegrity(drift)).toEqual({ok:true});
+  });
+  it("rejects an earlier kickoff, a drift above 3h, or a record after the planned start",()=>{
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T19:00:00Z"}).ok).toBe(false);
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T22:31:00Z"}).ok).toBe(false);
+    expect(verifyForecastIntegrity({...drift,createdAt:"2026-11-02T19:35:00Z"}).ok).toBe(false);
+  });
+});

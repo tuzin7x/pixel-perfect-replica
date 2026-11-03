@@ -1,4 +1,5 @@
 import type {PregameInsight} from "./pregame";
+import {gradeEvidence,type EvidenceGrade} from "./evidence-level";
 
 /** One evidence-led CS2 AI opinion. It is not a language model pretending
  * to have watched games, nor a recalculation from market odds.
@@ -22,7 +23,10 @@ export type TransparentAssessment={
   evidenceCount:number;
   confidence:"moderada"|"baixa"|"indeterminada";
   summary:string;botViews:PublicBotView[];
+  /** Deterministic 0-3 evidence rubric (evidence-level.ts). Not a probability. */
+  evidenceGrade?:EvidenceGrade;
 };
+export type AssessOptions={asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean};
 const round=(p:number)=>Math.round(p*1000)/1000;
 const smooth=(wins:number,n:number)=>(wins+4)/(n+8);
 /** Cold-start thresholds (explicit, tested). */
@@ -33,7 +37,7 @@ export const COLD_START_MIN_SERIES=1;
  * 1-0 vs 0-1 (gap .111) or 2-0 vs 1-1 (gap .1) do not. */
 export const COLD_START_MIN_GAP=.12;
 
-export function assessPregame(insight:PregameInsight,team1:string,team2:string):TransparentAssessment{
+export function assessPregame(insight:PregameInsight,team1:string,team2:string,opts:AssessOptions={}):TransparentAssessment{
   const {form1:f1,form2:f2}=insight;
   const model=insight.probability1!==null&&Number.isFinite(insight.probability1)&&
     insight.probability1>0&&insight.probability1<1;
@@ -87,5 +91,11 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string):
       Number(insight.h2h.total>0)+Number(model)+
       Number(Boolean(insight.rank1&&insight.rank2)),
     confidence,summary,botViews:[view],
+    evidenceGrade:gradeEvidence({
+      side,kind,form1:f1,form2:f2,h2hTotal:insight.h2h.total,
+      rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
+      asOf:opts.asOf??Date.now(),modelValidated:opts.modelValidated,
+      lineupsVerified:opts.lineupsVerified,
+    }),
   };
 }

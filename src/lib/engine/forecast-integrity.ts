@@ -14,6 +14,19 @@ export type ForecastIntegrityInput={
 export type ForecastIntegrityResult=
   {ok:true}|{ok:false;reason:"missing_snapshot"|"team_reassigned"|
   "kickoff_changed"|"invalid_time"|"recorded_after_kickoff"};
+/** Providers often overwrite the planned kickoff with the real start time a
+ * few minutes later. A record made before the PLANNED start is still a
+ * genuine pre-match record for that same fixture. Only forward drift up to
+ * this limit is tolerated; earlier kickoffs or bigger moves stay invalid. */
+export const KICKOFF_DRIFT_TOLERANCE_MS=3*3600_000;
+export function kickoffDriftAccepted(planned:unknown,actual:unknown,recordedAt:unknown):boolean{
+  if(typeof planned!=="string"||typeof actual!=="string"||typeof recordedAt!=="string")return false;
+  const p=Date.parse(planned),a=Date.parse(actual),r=Date.parse(recordedAt);
+  if(!Number.isFinite(p)||!Number.isFinite(a)||!Number.isFinite(r))return false;
+  if(r>=p)return false;
+  const drift=a-p;
+  return drift>=0&&drift<=KICKOFF_DRIFT_TOLERANCE_MS;
+}
 export function verifyForecastIntegrity(input:ForecastIntegrityInput):
   ForecastIntegrityResult{
   const shot=input.snapshot;
@@ -36,7 +49,8 @@ export function verifyForecastIntegrity(input:ForecastIntegrityInput):
   if(!Number.isFinite(started)||!Number.isFinite(prior)||
     !Number.isFinite(registered))
     return {ok:false,reason:"invalid_time"};
-  if(started!==prior)return {ok:false,reason:"kickoff_changed"};
+  if(started!==prior&&!kickoffDriftAccepted(saved.fixtureScheduledAt,input.scheduledAt,input.createdAt))
+    return {ok:false,reason:"kickoff_changed"};
   if(registered>=started)return {ok:false,reason:"recorded_after_kickoff"};
   return {ok:true};
 }

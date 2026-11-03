@@ -12,6 +12,7 @@ import {dayKey,formatDateTime} from "@/lib/format";
 import {KickoffCountdown} from "@/components/kickoff-countdown";
 import {PickCardBody} from "@/components/pick-card";
 import {pickDisplay} from "@/lib/pick-display";
+import {EvidenceBars} from "@/components/evidence-bars";
 
 export function CatalogMatchCard({game,report,loading,researchError,tz}:{
   game:PolymarketCatalogGame;
@@ -34,7 +35,8 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
           team1={{name:game.team1}} team2={{name:game.team2}}
           pickName={speculative?null:chosen}
           pickTier={tier} pickLabel={tier==="none"?display.label:
-            tier==="model"?"Modelo":tier==="preliminary"?"Preliminar · baixa evidência":"Exploratório · baixa evidência"}
+            tier==="model"?"Modelo":tier==="preliminary"?"Preliminar":"Exploratório"}
+          pickLevel={tier==="none"?0:display.level}
           pickPending={researchError?"Análise indisponível":loading&&!report?"Analisando histórico…":null}
           pickCaption={Date.parse(game.gameStartTime)<=Date.now()?"pré-jogo":undefined}
           when={date} timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource/>}/>
@@ -69,6 +71,13 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
                 ?"Preferência exploratória, sem probabilidade calibrada ou garantia."
                 :"Probabilidade histórica registrada. Não garante vitória."}
           </p>}
+          {pick&&!speculative&&<div className="mt-2 space-y-1 text-[10px] leading-4 text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <EvidenceBars level={display.level} legend detail={pick.exploratory?"Exploratório":"Modelo"}/>
+              <span>Barras = evidência verificada antes do jogo, não chance de vitória.</span>
+            </div>
+            {display.evidence?.reasons.map(r=><p key={r}>{r}</p>)}
+          </div>}
         </div>
         {report&&<div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 text-xs">

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { CircleCheck, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import type { PickTier } from "@/lib/pick-display";
+import type { EvidenceLevel } from "@/lib/engine/evidence-level";
+import { EvidenceBars } from "@/components/evidence-bars";
 
 export function TeamLogo({ url, name, size = "size-8" }: { url: string | null | undefined; name: string; size?: string }) {
   return url && /^https:\/\//i.test(url) ? (
@@ -11,17 +12,13 @@ export function TeamLogo({ url, name, size = "size-8" }: { url: string | null | 
   </span>;
 }
 
-const tierVariant: Record<PickTier, "success" | "warning" | "muted"> = {
-  model: "success", exploratory: "warning", preliminary: "warning", none: "muted",
-};
-
 /**
  * Shared closed-card body for fixtures and Polymarket-only games. Contains
  * only: tournament/format/status, teams, the dominant pick, a short time.
  * Everything else lives in the details view opened by the wrapper.
  */
 export function PickCardBody({
-  tournament, format, badges, team1, team2, center, pickName, pickTier, pickLabel, pickPending,
+  tournament, format, badges, team1, team2, center, pickName, pickTier, pickLabel, pickLevel, pickPending,
   pickCaption, when, timer, highlight,
 }: {
   tournament: string;
@@ -33,6 +30,7 @@ export function PickCardBody({
   pickName: string | null;
   pickTier: PickTier;
   pickLabel: string;
+  pickLevel: EvidenceLevel;
   pickPending?: string | null;
   pickCaption?: string | undefined;
   when: ReactNode;
@@ -59,7 +57,7 @@ export function PickCardBody({
           <span className="min-w-0 truncate text-right text-xs font-semibold" title={team2.name}>{team2.name}</span>
         </div>
       </div>
-      <PickBlock pickName={pickName} pickTier={pickTier} pickLabel={pickLabel}
+      <PickBlock pickName={pickName} pickTier={pickTier} pickLabel={pickLabel} pickLevel={pickLevel}
         pickPending={pickPending} pickCaption={pickCaption} />
       <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
         <span className="min-w-0 truncate tabular-nums">{when}</span>
@@ -79,8 +77,8 @@ export function pickClasses(hasPick: boolean) {
     : { box: "border-border/60 bg-muted/10", name: "text-muted-foreground text-sm", icon: "text-muted-foreground" };
 }
 
-export function PickBlock({ pickName, pickTier, pickLabel, pickPending, pickCaption }: {
-  pickName: string | null; pickTier: PickTier; pickLabel: string;
+export function PickBlock({ pickName, pickTier, pickLabel, pickLevel, pickPending, pickCaption }: {
+  pickName: string | null; pickTier: PickTier; pickLabel: string; pickLevel: EvidenceLevel;
   pickPending?: string | null | undefined; pickCaption?: string | undefined;
 }) {
   const c = pickClasses(Boolean(pickName));
@@ -95,7 +93,7 @@ export function PickBlock({ pickName, pickTier, pickLabel, pickPending, pickCapt
         <p className={"min-w-0 break-words font-display font-bold uppercase leading-tight " + c.name}>
           {pickName ?? pickPending ?? "Sem palpite fundamentado"}
         </p>
-        {pickName && <Badge variant={tierVariant[pickTier]} className="text-[9px]">{pickLabel}</Badge>}
+        {pickName && <EvidenceBars level={pickTier === "none" ? 0 : pickLevel} legend detail={pickLabel} />}
       </div>
     </div>
   );
