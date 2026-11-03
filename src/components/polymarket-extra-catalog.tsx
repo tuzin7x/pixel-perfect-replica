@@ -12,6 +12,7 @@ import {dayKey,formatDateTime} from "@/lib/format";
 import {KickoffCountdown} from "@/components/kickoff-countdown";
 import {PickCardBody} from "@/components/pick-card";
 import {pickDisplay} from "@/lib/pick-display";
+import {EvidenceBars} from "@/components/evidence-bars";
 
 export function CatalogMatchCard({game,report,loading,researchError,tz}:{
   game:PolymarketCatalogGame;
