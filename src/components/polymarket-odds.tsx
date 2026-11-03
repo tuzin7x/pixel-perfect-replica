@@ -57,7 +57,7 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
         <Activity className="size-3.5 text-primary"/> Odds Polymarket · Série
       </span>}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant={phase==="live"?"destructive":phase==="verifying"?"warning":"outline"} className="text-[10px]">
+        <Badge variant={phase==="live"?"danger":phase==="verifying"?"warning":"outline"} className="text-[10px]">
           {PHASE_LABEL[phase]}
         </Badge>
         <Badge variant={ok?"success":"warning"} className="text-[10px]">
