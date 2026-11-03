@@ -1,0 +1,82 @@
+/**
+ * Prospective shadow ledger (champion Elo vs challenger V5). Recording runs
+ * inside `settleOfficialRecords` (T-24h .. kickoff), settlement inside
+ * `settlePendingLedgers`. Both are idempotent: unique (match, version) +
+ * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
+ * Never changes picks, odds, stakes or the production model.
+ */
+import {buildShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER} from "./engine/shadow-forecast";
+import {pendingLedgerPages} from "./pending-ledger-pages";
+
+type Db=any;
+const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
+
+async function finishedHistory(db:Db,before:string):Promise<any[]>{
+  const out:any[]=[];
+  for(let from=0;from<20_000;from+=1000){
+    const {data,error}=await db.from("matches").select(HISTORY_COLS)
+      .eq("status","finished").lt("scheduled_at",before)
+      .order("scheduled_at",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
+    if(error)throw error;
+    out.push(...(data??[]));
+    if(!data||data.length<1000)break;
+  }
+  return out;
+}
+
+export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  if(!fixtures?.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("match_id",fixtures.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
+  const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_CHAMPION)||!have.has(m.id+"|"+SHADOW_CHALLENGER));
+  if(!todo.length)return {recorded:0,eligible:fixtures.length};
+  // History strictly before the recording time; the engine embargoes the last 24h of results.
+  const history=await finishedHistory(db,new Date(now).toISOString());
+  const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
+  const rows=await Promise.all(drafts.map(async({hashInput,...d})=>({...d,feature_hash:await sha256Hex(hashInput)})));
+  let recorded=0;
+  for(let i=0;i<rows.length;i+=100){
+    const {data,error:insErr}=await db.from("shadow_forecasts")
+      .upsert(rows.slice(i,i+100),{onConflict:"match_id,model_version",ignoreDuplicates:true}).select("id");
+    if(insErr)throw insErr;
+    recorded+=(data??[]).length;
+  }
+  return {recorded,eligible:fixtures.length};
+}
+
+/** Idempotent: pending rows whose kickoff passed; outcome filled once. */
+export async function settleShadowForecasts(db:Db):Promise<{settled:number;voided:number}>{
+  let settled=0,voided=0;
+  const cutoff=new Date().toISOString();
+  for await(const open of pendingLedgerPages<any>(()=>db.from("shadow_forecasts")
+    .select("id,match_id,team1_id,team2_id,scheduled_at,created_at")
+    .eq("outcome","pending").lt("scheduled_at",cutoff),"scheduled_at",cutoff,300)){
+    const {data:matches,error}=await db.from("matches")
+      .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+      .in("id",[...new Set(open.map((o:any)=>o.match_id))]);
+    if(error)throw error;
+    const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+    for(const o of open){
+      const m=byId.get(o.match_id);
+      if(!m)continue;
+      const d=shadowSettlementDecision(o,m);
+      if(d.action==="wait")continue;
+      const patch=d.action==="void"?{outcome:"void",settle_reason:d.reason}:
+        {outcome:"settled",winner_team_id:d.winnerTeamId,team1_won:d.team1Won,settle_reason:"official_result"};
+      // eq outcome=pending: a concurrent run that already settled makes this a no-op.
+      const {data,error:upErr}=await db.from("shadow_forecasts").update(patch)
+        .eq("id",o.id).eq("outcome","pending").select("id");
+      if(upErr)throw upErr;
+      if((data??[]).length){if(d.action==="void")voided++;else settled++;}
+    }
+  }
+  return {settled,voided};
+}
