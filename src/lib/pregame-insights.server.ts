@@ -111,7 +111,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         if(r.fetched_at&&(!rosterObservedAt||r.fetched_at>rosterObservedAt))rosterObservedAt=r.fetched_at;
       }
     }
-    // player_statistics rows are admin/server-only (migration 0011); only the
+    // player_statistics rows are admin/server-only (migration 0010_restrict_internal_reads); only the
     // aggregate row count feeds the coverage matrix, read with server access
     // so the Painel and the recorded opinion see the same evidence.
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
