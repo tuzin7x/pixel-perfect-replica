@@ -87,7 +87,7 @@ describe("settleArenaPicks", () => {
     const { db, updates } = fakeDb(picks, [{ id: "m1", ...m({}) }]);
     const first = await settleArenaPicks(db, "2026-11-11T00:00:00.000Z");
     expect(first.settled).toBe(1);
-    expect(picks[0].outcome).toBe("won");
+    expect(picks[0]!.outcome).toBe("won");
     const second = await settleArenaPicks(db, "2026-11-11T00:00:00.000Z");
     expect(second.settled + second.voided).toBe(0);
     expect(updates).toEqual(["p1"]);
