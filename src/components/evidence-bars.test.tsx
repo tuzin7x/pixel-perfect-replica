@@ -25,7 +25,7 @@ describe("PickBlock evidence marker", () => {
     const { container } = render(<PickBlock pickName="Aurora Gaming" pickTier="exploratory" pickLabel="Exploratório" pickLevel={1} />);
     expect(screen.getByRole("img", { name: "Baixa evidência · Exploratório" })).toBeTruthy();
     expect(container.textContent).not.toContain("baixa evidência");
-    expect(container.querySelector(".text-pick")?.textContent).toBe("Aurora Gaming");
+    expect(container.querySelector("p.text-pick")?.textContent).toBe("Aurora Gaming");
   });
   it("no pick: neutral text and no bars", () => {
     const { container } = render(<PickBlock pickName={null} pickTier="none" pickLabel="Sem palpite fundamentado" pickLevel={0} />);
