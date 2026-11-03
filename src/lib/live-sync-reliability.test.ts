@@ -58,19 +58,19 @@ const now = Date.parse(at);
 
 describe("terminal states from the official source", () => {
   it("finished 2-1 BO3 leaves every active board section", () => {
-    const [m] = normalizePandascoreMatches([panda({})], at);
+    const m = normalizePandascoreMatches([panda({})], at)[0]!;
     expect(m.status).toBe("finished");
     expect([m.team1Score, m.team2Score]).toEqual([2, 1]);
     expect(boardBucket({ status: m.status, scheduled_at: m.scheduledAt, live_updated_at: null,
       format: m.format, team1_score: m.team1Score, team2_score: m.team2Score }, now)).toBe("hidden");
   });
   it("cancelled never carries a score", () => {
-    const [m] = normalizePandascoreMatches([panda({ status: "canceled", results: [] })], at);
+    const m = normalizePandascoreMatches([panda({ status: "canceled", results: [] })], at)[0]!;
     expect(m.status).toBe("cancelled");
     expect(m.team1Score).toBeNull();
   });
   it("a running game with a partial payload (no results) stays live without a score", () => {
-    const [m] = normalizePandascoreMatches([panda({ status: "running", results: undefined })], at);
+    const m = normalizePandascoreMatches([panda({ status: "running", results: undefined })], at)[0]!;
     expect(m.status).toBe("live");
     expect(m.team1Score).toBeNull();
   });
@@ -81,7 +81,7 @@ describe("terminal states from the official source", () => {
     expect(m.team1Score).toBeNull();
   });
   it("a forfeit with an incomplete series score is stored as given; the DB trigger then derives no winner", () => {
-    const [m] = normalizePandascoreMatches([panda({ forfeit: true, results: [{ team_id: 131505, score: 1 }, { team_id: 3210, score: 0 }] })], at);
+    const m = normalizePandascoreMatches([panda({ forfeit: true, results: [{ team_id: 131505, score: 1 }, { team_id: 3210, score: 0 }] })], at)[0]!;
     expect(m.status).toBe("finished");
     expect([m.team1Score, m.team2Score]).toEqual([1, 0]); // BO3 1-0 is not format-consistent → no winner
   });
