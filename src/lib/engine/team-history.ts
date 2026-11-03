@@ -30,6 +30,20 @@ export interface TeamSeriesItem {
   tournament: string | null;
 }
 
+/**
+ * Cutoff for "what was known before this match". A finished/cancelled match
+ * without an official kickoff has no verifiable anchor, so it gets NO history
+ * (never "everything up to today", which leaks later results).
+ */
+export function historyAnchor(
+  status: string | null | undefined,
+  scheduledAt: string | null | undefined,
+  nowIso: string,
+): string | null {
+  if (scheduledAt && Number.isFinite(Date.parse(scheduledAt))) return scheduledAt;
+  return status === "upcoming" || status === "postponed" || status === "live" ? nowIso : null;
+}
+
 export function teamSeriesHistory(
   games: readonly HistorySeriesInput[],
   teamId: string | null | undefined,

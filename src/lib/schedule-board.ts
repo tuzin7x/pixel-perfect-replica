@@ -126,3 +126,21 @@ export function duplicatesFixture(market:FixtureKey,fixtures:FixtureKey[]):boole
     return Math.abs(Date.parse(f.kickoff!)-Date.parse(market.kickoff!))<=30*60_000;
   });
 }
+
+export type CatalogDedupeRow={
+  scheduled_at:string|null;status?:string|null;
+  team1?:{name:string|null}|null;team2?:{name:string|null}|null;
+  tournament?:{name:string|null}|null;
+};
+/**
+ * Keys a Polymarket-only game is deduplicated against: every open fixture on
+ * the board AND every fixture the official source already finished/cancelled.
+ * Without the closed ones, a market whose game is over kept showing as
+ * "Só Polymarket · Aguardando início oficial" until the grace period expired.
+ */
+export function catalogDedupeKeys(open:CatalogDedupeRow[],closed:CatalogDedupeRow[]):FixtureKey[]{
+  return [...open,...closed].filter(m=>!!m.scheduled_at).map(m=>({
+    team1:m.team1?.name??"",team2:m.team2?.name??"",
+    kickoff:m.scheduled_at,tournament:m.tournament?.name??null,
+  }));
+}

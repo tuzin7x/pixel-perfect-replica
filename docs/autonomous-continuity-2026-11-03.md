@@ -4,7 +4,10 @@ Responsável: Codex (agente principal), com agentes de revisão de segurança e
 integridade. Repositório: `tuzin7x/pixel-perfect-replica`.
 
 Branch: `codex/integrity-hardening-2026-11-03`. Base verificada contra `main`:
-`c22e281033f762e264996750af88782b9b2a2049`. O checkout começou limpo.
+`c22e281033f762e264996750af88782b9b2a2049`. O checkout começou limpo. Antes de
+concluir, a `main` avançou para `774c4e7eeea3f75dac03d9f71ecb24a4634b901b`.
+Esse estado foi incorporado por merge na branch de revisão, sem reescrever os
+commits publicados nem alterar a branch principal.
 
 ## Mandato e limites
 
@@ -39,7 +42,7 @@ para 1–0, preservando os testes de isolamento temporal e asserções do challe
 
 ## Validação e integração
 
-Validação final: **73 suítes, 444 testes passaram**, sem falhas ou testes
+Validação final após integrar a nova `main`: **74 suítes, 470 testes passaram**, sem falhas ou testes
 ignorados reportados pelo runner. Build de produção, TypeScript, sintaxe do
 extrator Awpy e `git diff --check` passaram. Smoke HTTP local: home e login 200,
 com texto esperado; cron sem autenticação 401. Fluxos autenticados/admin e
@@ -58,6 +61,18 @@ Commits de código:
 - `ee376f0`: limites de leitura dos webhooks e proteção da cota FACEIT.
 - `c743159`: erros parciais do cron e validação semântica na Action.
 - `5dc1923`: identidade, placares e paginação da liquidação.
+
+A nova `main` extraiu o cron para `runScheduledSync` e adicionou o endpoint de
+agendamento gerenciado Lovable. O único conflito ficou na rota antiga; a
+resolução preservou a rota fina da nova `main` e transferiu a correção de
+`partial` para `src/lib/scheduled-sync.server.ts`, compartilhado pelos dois
+endpoints. Preservados autenticação gerenciada, `waitUntil`, novas correções de
+cards/histórico e novo `AGENTS.md`. Testes cobrem ambos os endpoints, autenticação
+antes da leitura do corpo, modos históricos OIDC, JSON inválido e resposta 202
+do caminho em background seguida do registro `partial` no banco simulado.
+
+O primeiro push foi confirmado no GitHub em `b662972`; o merge de compatibilidade
+e este relatório atualizado fazem parte da atualização seguinte da mesma branch.
 
 O relatório, o handoff e o [corpo do PR preparado](pr-integrity-hardening.md)
 ficam em commit de documentação separado. A API bloqueada impediu a abertura do
@@ -97,8 +112,11 @@ git diff --check
 - Os valores existentes no `.env` ignorado foram preservados. Não copiar
   credenciais para commits ou relatórios. Nenhuma credencial adicional foi pedida.
 - Não há ferramenta de agendamento autônomo de tarefas Codex disponível. As
-  Actions existentes agendam sincronização/modelos, não esta manutenção de
-  código. Nenhuma execução indefinida ou continuação automática foi iniciada.
+  Actions e o novo endpoint de agendamento gerenciado agendam
+  sincronização/modelos, não esta manutenção de código. O código do endpoint
+  gerenciado veio da nova `main`; seu agendamento real não foi criado nem
+  inspecionado por esta execução. Nenhum ciclo autônomo de manutenção de código
+  foi iniciado.
 
 ## Próximas etapas
 
@@ -106,6 +124,8 @@ git diff --check
    e alertas; separar erros anteriores dos introduzidos pela entrega.
 2. Revisar a integração da branch com o trabalho atual do Lovable e validar
    fluxos de usuário/admin em ambiente de teste antes de publicar.
+   Seguir também `docs/roadmap-2026-11-03.md`, incorporado da nova `main`, para
+   monitoramento administrativo e análise pós-jogo dos `pregame_opinions`.
 3. Auditar, somente por leitura, registros que possam ter sido anulados ou
    liquidados incorretamente antes desta correção. Não reescrever histórico.
 4. Avaliar cobertura de evidências e modelos usando dados reais autorizados.

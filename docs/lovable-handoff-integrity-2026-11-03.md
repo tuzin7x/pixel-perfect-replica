@@ -2,7 +2,8 @@
 
 Estado: preparado pelo Codex, **não enviado ao Lovable**. Não há conector Lovable
 disponível nesta execução. Branch: `codex/integrity-hardening-2026-11-03`, baseada
-em `main` no commit `c22e281033f762e264996750af88782b9b2a2049`.
+em `main` no commit `c22e281033f762e264996750af88782b9b2a2049`, com merge posterior
+da nova `main` em `774c4e7eeea3f75dac03d9f71ecb24a4634b901b`.
 
 ## O que integrar
 
@@ -18,7 +19,9 @@ em `main` no commit `c22e281033f762e264996750af88782b9b2a2049`.
   Resultados legados sem formato preservam a regra de inteiros não negativos
   e decisivos; não inventar seu formato.
 - Monitoramento: falha parcial na liquidação aparece como `partial` no log e
-  na resposta do cron. A Action sinaliza falha mesmo se o HTTP for 200.
+  na resposta do runner compartilhado. A Action sinaliza falha mesmo se o HTTP
+  for 200. No agendamento gerenciado com `waitUntil`, a resposta continua sendo
+  `accepted`/202 e o resultado final fica no log da execução.
 - Paginação: percorrer pendências por timestamp/ID e ler todos os candidatos
   oficiais da janela do catálogo antes de decidir. Registros antigos inválidos
   não podem bloquear novos palpites; duplicatas em páginas diferentes continuam
@@ -28,7 +31,10 @@ em `main` no commit `c22e281033f762e264996750af88782b9b2a2049`.
 Arquivos principais: `src/lib/engine/settlement.ts`, `series.ts`, `elo.ts`,
 `pregame-history.ts`; `src/lib/{settlement,bot-winrate,pregame-opinions}.server.ts`;
 `src/lib/bot-catalog-ledger.server.ts`; `src/lib/match-status.ts`;
-`src/lib/webhook-body.ts`; três rotas alteradas e `.github/workflows/cs2-sync.yml`.
+`src/lib/webhook-body.ts`; duas rotas de webhook e `.github/workflows/cs2-sync.yml`.
+Após incorporar a refatoração da nova `main`, a correção do cron fica em
+`src/lib/scheduled-sync.server.ts`. Os endpoints OIDC e gerenciado continuam
+delegando à mesma rotina, preservando autenticação e `waitUntil`.
 Também inclui `src/lib/pending-ledger-pages.ts` e testes com atualização das
 pendências durante a leitura.
 

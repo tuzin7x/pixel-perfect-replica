@@ -15,6 +15,9 @@ Bound public webhook bodies by streamed UTF-8 bytes, preserve original HMAC
 input, and authenticate FACEIT before charging its delivery allowance. Surface
 downstream sync failures as `partial` in both the audit log and HTTP JSON; the
 scheduled workflow validates the JSON status instead of accepting HTTP 200 alone.
+The latest main was merged without rewriting history; partial reporting lives
+in the new shared `runScheduledSync`, preserving both the managed Lovable
+schedule (including `waitUntil`) and the GitHub OIDC backup route.
 
 Validation details and exact final results are recorded in
 [the continuity report](autonomous-continuity-2026-11-03.md). Regression coverage

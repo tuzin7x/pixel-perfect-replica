@@ -11,12 +11,12 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, type MatchRow } from "@/lib/queries";
+import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, backtestQuery, recentlyClosedMatchesQuery, type MatchRow } from "@/lib/queries";
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { visibleOnMatchBoard } from "@/lib/match-status";
-import { boardBucket, duplicatesFixture, effectiveFixtureStatus, kickoffBucket } from "@/lib/schedule-board";
+import { boardBucket, catalogDedupeKeys, duplicatesFixture, effectiveFixtureStatus, kickoffBucket } from "@/lib/schedule-board";
 import { useNow } from "@/lib/use-now";
 import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import type { PregameInsight } from "@/lib/engine/pregame";
@@ -58,6 +58,7 @@ function Dashboard() {
   const { data: predictions } = useSuspenseQuery(predictionsQuery);
   const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
+  const { data: recentlyClosed } = useQuery(recentlyClosedMatchesQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const liveStatus = useLiveStatus(Boolean(me?.isAdmin));
 
@@ -125,10 +126,8 @@ function Dashboard() {
 
   // Polymarket catalog entries without any local fixture (teams + tournament +
   // tolerant time). Only series-winner markets reach the catalog.
-  const localKeys = matches.filter((m) => m.scheduled_at && visibleOnMatchBoard(m, now)).map((m) => ({
-    team1: m.team1?.name ?? "", team2: m.team2?.name ?? "",
-    kickoff: m.scheduled_at, tournament: m.tournament?.name ?? null,
-  }));
+  // Closed fixtures count too: a finished game's market must not linger.
+  const localKeys = catalogDedupeKeys(matches.filter((m) => visibleOnMatchBoard(m, now)), recentlyClosed ?? []);
   const knownMarkets = new Set(Object.values(oddsByMatch).map((q) => q.marketId));
   const catalogOnly = (catalogQuery.data?.games ?? []).filter((g) => {
     if (knownMarkets.has(g.marketId)) return false;

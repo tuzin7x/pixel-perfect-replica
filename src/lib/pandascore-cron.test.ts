@@ -3,9 +3,12 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
   authorized:vi.fn(),from:vi.fn(),sync:vi.fn(),live:vi.fn(),model:vi.fn(),
   ledger:vi.fn(),catalog:vi.fn(),settle:vi.fn(),reap:vi.fn(),titles:vi.fn(),
+  managedAuth:vi.fn(),waitUntil:vi.fn(),
 }));
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=> (options:unknown)=>options}));
 vi.mock("@/lib/cron-oidc.server",()=>({authorizedCronRequest:mocks.authorized}));
+vi.mock("@/integrations/supabase/cron-auth",()=>({authenticateCronRequest:mocks.managedAuth}));
+vi.mock("@/lib/worker-context",()=>({currentWaitUntil:mocks.waitUntil}));
 vi.mock("@/integrations/supabase/client.server",()=>({supabaseAdmin:{from:mocks.from}}));
 vi.mock("@/lib/providers/pandascore.server",()=>({syncPandascoreSchedule:mocks.sync}));
 vi.mock("@/lib/providers/pandascore-live.server",()=>({refreshPandascoreLiveMatches:mocks.live}));
@@ -15,9 +18,11 @@ vi.mock("@/lib/bot-winrate.server",()=>({refreshBotWinrate:mocks.ledger}));
 vi.mock("@/lib/bot-catalog-ledger.server",()=>({refreshCatalogBotSignals:mocks.catalog}));
 vi.mock("@/lib/settlement.server",()=>({settleOfficialRecords:mocks.settle,reapStaleSyncJobs:mocks.reap}));
 import {Route} from "@/routes/api/cron/pandascore";
+import {Route as ManagedRoute} from "@/routes/api/public/jobs/cs2-sync";
 
 type Handler=(args:{request:Request})=>Promise<Response>;
 const post=(Route as unknown as {server:{handlers:{POST:Handler}}}).server.handlers.POST;
+const managedPost=(ManagedRoute as unknown as {server:{handlers:{POST:Handler}}}).server.handlers.POST;
 const updates:Array<{table:string;value:Record<string,any>}>=[];
 let active=false;
 function database(table:string){
@@ -29,12 +34,18 @@ function database(table:string){
   };
   return chain;
 }
-const run=(mode="full")=>post({request:new Request("https://app.invalid/api/cron/pandascore?mode="+mode,{method:"POST"})});
+const invoke=(mode:string,entrypoint:"oidc"|"managed")=>entrypoint==="oidc"
+  ?post({request:new Request("https://app.invalid/api/cron/pandascore?mode="+mode,{method:"POST"})})
+  :managedPost({request:new Request("https://app.invalid/api/public/jobs/cs2-sync",{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mode}),
+  })});
 const log=()=>updates.find(row=>row.table==="data_sync_logs")?.value;
 
 beforeEach(()=>{
   vi.resetAllMocks();updates.length=0;active=false;
   mocks.authorized.mockResolvedValue(true);
+  mocks.managedAuth.mockResolvedValue(null);
+  mocks.waitUntil.mockReturnValue(null);
   mocks.from.mockImplementation(database);
   mocks.sync.mockResolvedValue({fetched:5,imported:4});
   mocks.live.mockResolvedValue({checked:5,updated:4,newlyFinished:0});
@@ -46,7 +57,8 @@ beforeEach(()=>{
   mocks.settle.mockResolvedValue({issues:[]});
 });
 
-describe("PandaScore cron semantic outcomes",()=>{
+describe.each(["oidc","managed"] as const)("PandaScore %s scheduled sync semantic outcomes",entrypoint=>{
+  const run=(mode="full")=>invoke(mode,entrypoint);
   it("keeps optional model ineligibility distinct from failed operations",async()=>{
     const response=await run();
     expect(response.status).toBe(200);
@@ -112,7 +124,57 @@ describe("PandaScore cron semantic outcomes",()=>{
   });
   it("rejects unauthenticated requests before database access",async()=>{
     mocks.authorized.mockResolvedValue(false);
+    mocks.managedAuth.mockResolvedValue(new Response("Unauthorized",{status:401}));
     expect((await run()).status).toBe(401);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+});
+
+describe("scheduled sync entrypoint contracts",()=>{
+  it.each(["history_daily","history_2026"])("keeps OIDC backup support for %s",async mode=>{
+    expect((await invoke(mode,"oidc")).status).toBe(200);
+    expect(mocks.sync).toHaveBeenCalledWith(mode);
+    expect(log()?.details.mode).toBe(mode);
+  });
+  it.each(["{}",'{"mode":"history_daily"}',"invalid JSON"])(
+    "rejects malformed managed requests before starting the shared runner: %s",async body=>{
+      const response=await managedPost({request:new Request("https://app.invalid/api/public/jobs/cs2-sync",{
+        method:"POST",headers:{"content-type":"application/json"},body,
+      })});
+      expect(response.status).toBe(400);
+      expect(mocks.from).not.toHaveBeenCalled();
+      expect(mocks.sync).not.toHaveBeenCalled();
+      expect(mocks.waitUntil).not.toHaveBeenCalled();
+    },
+  );
+  it("passes the original managed request to authentication before reading its body",async()=>{
+    const request=new Request("https://app.invalid/api/public/jobs/cs2-sync",{
+      method:"POST",headers:{Authorization:"Bearer test-only-managed-token"},body:"invalid JSON",
+    });
+    mocks.managedAuth.mockResolvedValue(new Response("Unauthorized",{status:401}));
+    const response=await managedPost({request});
+    expect(response.status).toBe(401);
+    expect(mocks.managedAuth).toHaveBeenCalledWith(request);
+    expect(request.bodyUsed).toBe(false);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+  it("returns accepted promptly through waitUntil while the shared job still records partial",async()=>{
+    let finishLive!:(value:unknown)=>void;
+    mocks.live.mockReturnValue(new Promise(resolve=>{finishLive=resolve;}));
+    mocks.settle.mockResolvedValue({issues:["palpites: gravação indisponível"]});
+    const background:Promise<unknown>[]=[];
+    mocks.waitUntil.mockReturnValue((promise:Promise<unknown>)=>{background.push(promise);});
+    const response=await invoke("live","managed");
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({status:"accepted",mode:"live"});
+    expect(background).toHaveLength(1);
+    expect(log()).toBeUndefined();
+    finishLive({checked:5,updated:4,newlyFinished:0});
+    await background[0];
+    expect(log()).toMatchObject({status:"partial"});
+    expect(log()?.error_message).toContain("palpites");
+    expect(updates.find(row=>row.table==="data_sources")?.value)
+      .toMatchObject({status:"connected",last_error:null});
+    expect(JSON.stringify(updates)).not.toContain("test-only-managed-token");
   });
 });
