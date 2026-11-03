@@ -52,6 +52,17 @@ describe("Elo without betting odds", () => {
     expect(report.evaluation.count).toBe(0);
     expect(report.evaluation.brier).toBeNull();
   });
+  it("does not train on partial or impossible scores for a known series format", () => {
+    const source = {...fixture(0, "a"), format: "BO3"};
+    const invalid = [
+      {...source, id: "partial", team1Score: 1, team2Score: 0},
+      {...source, id: "over-target", team1Score: 3, team2Score: 1},
+      {...source, id: "both-finished", team1Score: 3, team2Score: 2},
+      {...source, id: "bo5-partial", format: "BO5", team1Score: 2, team2Score: 1},
+    ];
+    for (const row of invalid) expect(isResolvedMatch(row)).toBe(false);
+    expect(buildEloReport([source, ...invalid]).finishedCount).toBe(1);
+  });
   it("walk-forward evaluates without using future results", () => {
     const past = Array.from({length:80}, (_,i) => fixture(i,i % 3 === 0 ? "b" : "a"));
     const report = buildEloReport(past);

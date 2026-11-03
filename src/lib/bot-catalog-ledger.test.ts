@@ -30,6 +30,13 @@ describe("real-result settlement of Gamma pregame opinions",()=>{
       finished("distant","2026-11-04T18:00:00Z"),
     ])).toBeNull();
   });
+  it("does not settle partial, negative or impossible official series scores",()=>{
+    for (const [a,b] of [[1,0],[0,-1],[3,1],[3,2]]) {
+      expect(selectVerifiedCatalogResult(pick,[
+        finished("invalid","2026-11-04T12:30:00Z","a","b",a,b),
+      ])).toBeNull();
+    }
+  });
 });
 
 describe("pregame research must remain pregame",()=>{

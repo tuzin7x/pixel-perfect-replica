@@ -7,6 +7,7 @@ import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
 import {verifyForecastIntegrity} from "./engine/forecast-integrity";
 import {pickSettlementDecision} from "./engine/settlement";
+import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -22,36 +23,47 @@ const idName=(v:unknown)=>v&&typeof v==="object"?
 /** Idempotent: only `pending` rows are touched, each at most once. Shared by
  * scheduled_full, scheduled_live and browser_live via settleOfficialRecords. */
 export async function findMaturedPicks(db:Db):Promise<number> {
-  const {data:open,error}=await db.from("bot_picks")
-    .select("id,match_id,predicted_team_id,created_at,scheduled_at,odds_decimal,stake_units")
-    .eq("outcome","pending").order("created_at",{ascending:true}).limit(250);
-  if(error)throw error;
-  if(!open?.length)return 0;
-  const ids=[...new Set(open.map((p:{match_id:string})=>p.match_id))];
-  const {data:matches,error:matchError}=await db.from("matches")
-    .select("id,status,scheduled_at,team1_id,team2_id,team1_score,team2_score")
-    .in("id",ids);
-  if(matchError)throw matchError;
-  const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
   let settled=0;
-  for(const pick of open){
-    const match=byId.get(pick.match_id);
-    if(!match)continue;
-    const decision=pickSettlementDecision(pick,match);
-    if(decision.action==="wait")continue;
-    const winner=decision.action==="settle"?decision.winnerTeamId:null;
-    const decided=settleVirtualPick(pick.predicted_team_id,winner,
-      pick.odds_decimal===null?null:num(pick.odds_decimal),
-      num(pick.stake_units),decision.action==="void");
-    if(decided.status==="pending")continue;
-    // A prediction is never rewritten. Only the outcome is updated, once.
-    const {error:updateError}=await db.from("bot_picks").update({
-      outcome:decided.status,actual_winner_team_id:
-        decided.status==="void"?null:winner,
-      settled_at:new Date().toISOString(),profit_units:decided.profitUnits,
-    }).eq("id",pick.id).eq("outcome","pending");
-    if(updateError)throw updateError;
-    settled++;
+  for await(const open of pendingLedgerPages<any>(()=>db.from("bot_picks")
+    .select("id,match_id,prediction_id,predicted_team_id,created_at,scheduled_at,odds_decimal,stake_units")
+    .eq("outcome","pending"),"created_at")){
+    const ids=[...new Set(open.map((p:{match_id:string})=>p.match_id))];
+    const {data:matches,error:matchError}=await db.from("matches")
+      .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+      .in("id",ids);
+    if(matchError)throw matchError;
+    const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+    const predictionIds=[...new Set<string>(open.map((p:any)=>p.prediction_id)
+      .filter((id:unknown):id is string=>typeof id==="string"&&!!id))];
+    const forecasts=new Map<string,any>();
+    if(predictionIds.length){
+      const {data:predictions,error:predictionError}=await db.from("predictions")
+        .select("id,match_id,inputs_snapshot").in("id",predictionIds);
+      if(predictionError)throw predictionError;
+      for(const p of predictions??[])forecasts.set(p.id,p);
+    }
+    for(const pick of open){
+      const match=byId.get(pick.match_id);
+      if(!match)continue;
+      const forecast=forecasts.get(pick.prediction_id);
+      const snapshot=forecast?.match_id===pick.match_id?forecast.inputs_snapshot:null;
+      const decision=pickSettlementDecision({...pick,
+        team1_id:snapshot?.team1Id,team2_id:snapshot?.team2Id},match);
+      if(decision.action==="wait")continue;
+      const winner=decision.action==="settle"?decision.winnerTeamId:null;
+      const decided=settleVirtualPick(pick.predicted_team_id,winner,
+        pick.odds_decimal===null?null:num(pick.odds_decimal),
+        num(pick.stake_units),decision.action==="void");
+      if(decided.status==="pending")continue;
+      // A prediction is never rewritten. Only the outcome is updated, once.
+      const {error:updateError}=await db.from("bot_picks").update({
+        outcome:decided.status,actual_winner_team_id:
+          decided.status==="void"?null:winner,
+        settled_at:new Date().toISOString(),profit_units:decided.profitUnits,
+      }).eq("id",pick.id).eq("outcome","pending");
+      if(updateError)throw updateError;
+      settled++;
+    }
   }
   return settled;
 }

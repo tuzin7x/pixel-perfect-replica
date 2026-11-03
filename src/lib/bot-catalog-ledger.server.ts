@@ -2,6 +2,8 @@ import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import {researchGammaGames} from "./polymarket/catalog-research.server";
 import {ACTIVE_BOT_MODES} from "./engine/bot-winrate";
 import type {TransparentAssessment} from "./engine/transparent-assessment";
+import {isCompleteSeriesScore} from "./engine/series";
+import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
@@ -37,8 +39,7 @@ export function selectVerifiedCatalogResult(pick:{
   const eligible=matches.filter(m=>
     m.status==="finished"&&m.team1_id&&m.team2_id&&
     m.team1_id!==m.team2_id&&
-    Number.isInteger(m.team1_score)&&Number.isInteger(m.team2_score)&&
-    m.team1_score!==m.team2_score&&m.scheduled_at&&
+    isCompleteSeriesScore(m)&&m.scheduled_at&&
     Math.abs(Date.parse(m.scheduled_at)-scheduled)<=3*3600_000&&
     ((m.team1_id===pick.team1_id&&m.team2_id===pick.team2_id)||
      (m.team1_id===pick.team2_id&&m.team2_id===pick.team1_id)));
@@ -50,32 +51,33 @@ export function selectVerifiedCatalogResult(pick:{
 }
 
 export async function settleCatalogSignals(db:Db):Promise<number>{
-  const {data:pending,error}=await db.from("bot_catalog_signals")
+  let settled=0;
+  const now=Date.now(),cutoff=new Date(now-60_000).toISOString();
+  for await(const pending of pendingLedgerPages<any>(()=>db.from("bot_catalog_signals")
     .select("id,team1_id,team2_id,scheduled_at,picked_team_id,outcome")
     .eq("outcome","pending")
-    .lt("scheduled_at",new Date(Date.now()-60_000).toISOString())
-    .order("scheduled_at",{ascending:true}).limit(180);
-  if(error)throw error;
-  if(!pending?.length)return 0;
-  const since=Math.min(...pending.map((p:any)=>Date.parse(p.scheduled_at)))-3*3600_000;
-  const {data:finished,error:resultError}=await db.from("matches")
-    .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
-    .eq("status","finished")
-    .gte("scheduled_at",new Date(since).toISOString())
-    .lte("scheduled_at",new Date().toISOString())
-    .order("scheduled_at",{ascending:false}).limit(1600);
-  if(resultError)throw resultError;
-  let settled=0;
-  for(const pick of pending){
-    const matched=selectVerifiedCatalogResult(pick,finished??[]);
-    if(!matched)continue;
-    const {error:updateError}=await db.from("bot_catalog_signals").update({
-      outcome:matched.winnerId===pick.picked_team_id?"won":"lost",
-      winner_team_id:matched.winnerId,matched_result_id:matched.matchId,
-      settled_at:new Date().toISOString(),
-    }).eq("id",pick.id).eq("outcome","pending");
-    if(updateError)throw updateError;
-    settled++;
+    .lt("scheduled_at",cutoff),"scheduled_at",cutoff,180)){
+    const times=pending.map((p:any)=>Date.parse(p.scheduled_at));
+    const since=new Date(Math.min(...times)-3*3600_000).toISOString();
+    const until=new Date(Math.min(now,Math.max(...times)+3*3600_000)).toISOString();
+    const finished:any[]=[];
+    // Read the complete candidate window before choosing a result. A matching
+    // duplicate on a later page must preserve ambiguity, never score a pick.
+    for await(const page of pendingLedgerPages<any>(()=>db.from("matches")
+      .select("id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+      .eq("status","finished").gte("scheduled_at",since),"scheduled_at",until,1000))
+      finished.push(...page);
+    for(const pick of pending){
+      const matched=selectVerifiedCatalogResult(pick,finished);
+      if(!matched)continue;
+      const {error:updateError}=await db.from("bot_catalog_signals").update({
+        outcome:matched.winnerId===pick.picked_team_id?"won":"lost",
+        winner_team_id:matched.winnerId,matched_result_id:matched.matchId,
+        settled_at:new Date().toISOString(),
+      }).eq("id",pick.id).eq("outcome","pending");
+      if(updateError)throw updateError;
+      settled++;
+    }
   }
   return settled;
 }

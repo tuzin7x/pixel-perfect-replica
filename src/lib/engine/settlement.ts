@@ -4,38 +4,51 @@
  * probabilities, odds and stakes are never inputs that get rewritten.
  */
 import {kickoffDriftAccepted,verifyForecastIntegrity} from "./forecast-integrity";
+import {isCompleteSeriesScore} from "./series";
 
 export type SettlementMatch={
   status:string;scheduled_at:string|null;
+  format?:string|null;
   team1_id:string|null;team2_id:string|null;
   team1_score:number|null;team2_score:number|null;
 };
 
 /** A final, unequivocal official result: finished, two distinct teams,
- * integer scores and no tie. A partial (live) score never qualifies. */
+ * complete, format-consistent series score. A partial score never qualifies. */
 export function officialWinner(m:SettlementMatch|null|undefined):string|null{
   if(!m||m.status!=="finished")return null;
   if(!m.team1_id||!m.team2_id||m.team1_id===m.team2_id)return null;
-  if(!Number.isInteger(m.team1_score)||!Number.isInteger(m.team2_score))return null;
-  if(m.team1_score===m.team2_score)return null;
+  if(!isCompleteSeriesScore(m))return null;
   return m.team1_score!>m.team2_score!?m.team1_id:m.team2_id;
 }
 
 export type PickSettlementDecision=
-  {action:"wait";reason:"no_result"|"postponed_same_kickoff"}|
+  {action:"wait";reason:"no_result"|"postponed_same_kickoff"|"postponed_unknown_kickoff"|"missing_identity"}|
   {action:"void";reason:"cancelled"|"kickoff_changed"|"team_reassigned"}|
   {action:"settle";winnerTeamId:string};
 
 export function pickSettlementDecision(
-  pick:{predicted_team_id:string;scheduled_at:string;created_at:string},
+  pick:{predicted_team_id:string;scheduled_at:string;created_at:string;
+    team1_id?:unknown;team2_id?:unknown},
   match:SettlementMatch,
 ):PickSettlementDecision{
   if(match.status==="cancelled")return {action:"void",reason:"cancelled"};
+  // A selected team alone cannot establish fixture identity: its opponent may
+  // have been replaced. Never reconstruct the original pair from mutable slots.
+  const a=pick.team1_id,b=pick.team2_id;
+  if(typeof a!=="string"||typeof b!=="string"||!a||!b||a===b)
+    return {action:"wait",reason:"missing_identity"};
+  if(!match.team1_id||!match.team2_id)return {action:"wait",reason:"no_result"};
+  if(!((match.team1_id===a&&match.team2_id===b)||(match.team1_id===b&&match.team2_id===a))||
+    ![a,b].includes(pick.predicted_team_id))
+    return {action:"void",reason:"team_reassigned"};
+  // PandaScore clears the old kickoff for an unannounced postponement. That
+  // missing time is not a confirmed reschedule and must not void the record.
+  if(match.status==="postponed"&&match.scheduled_at===null)
+    return {action:"wait",reason:"postponed_unknown_kickoff"};
   const same=Date.parse(pick.scheduled_at)===Date.parse(match.scheduled_at??"")||
     kickoffDriftAccepted(pick.scheduled_at,match.scheduled_at,pick.created_at);
   if(!same)return {action:"void",reason:"kickoff_changed"};
-  if(![match.team1_id,match.team2_id].includes(pick.predicted_team_id))
-    return {action:"void",reason:"team_reassigned"};
   // A postponement alone is never a loss nor a void: the pick waits until the
   // provider confirms a new kickoff (then void) or a final result.
   if(match.status==="postponed")return {action:"wait",reason:"postponed_same_kickoff"};

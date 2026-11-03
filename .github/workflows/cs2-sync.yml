@@ -73,11 +73,18 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error \
+          RESPONSE="$(curl --fail --silent --show-error \
             --connect-timeout 15 --max-time 180 \
             --retry 1 --retry-delay 5 \
             --request POST \
             --header "Authorization: Bearer ${OIDC_TOKEN}" \
-            "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}"
+            "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}")"
 
+          # HTTP 200 alone does not establish that picks and outcomes were saved.
+          # Keep upstream response details and authentication out of action logs.
+          if ! jq -e 'type == "object" and (.status == "success" or (.status == "skipped" and .reason == "already_running"))' \
+            <<< "${RESPONSE}" >/dev/null 2>&1; then
+            echo "::error::CS2 sync incomplete or invalid response; inspect the admin diagnostics."
+            exit 1
+          fi
           echo "Sync request finished (${MODE})."

@@ -6,6 +6,7 @@
  */
 import {brierScore,logLoss} from "./engine/metrics";
 import {predictionResolution,staleJobIds,STALE_JOB_MESSAGE} from "./engine/settlement";
+import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 export type SettlementRun={
@@ -32,32 +33,31 @@ export async function reapStaleSyncJobs(db:Db,now=Date.now()):Promise<number>{
 
 export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number;skipped:Record<string,number>}>{
   const skipped:Record<string,number>={};
-  const {data:open,error}=await db.from("predictions")
-    .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
-    .is("resolved_at",null).order("created_at",{ascending:true}).limit(300);
-  if(error)throw new Error("Não foi possível carregar previsões pendentes.");
-  if(!open?.length)return {resolved:0,skipped};
-  const ids=[...new Set(open.map((r:{match_id:string})=>r.match_id))];
-  const {data:finished,error:finishError}=await db.from("matches")
-    .select("id,status,team1_id,team2_id,team1_score,team2_score,scheduled_at")
-    .in("id",ids).eq("status","finished");
-  if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
-  const byId=new Map<string,any>((finished??[]).map((m:any)=>[m.id,m]));
   let resolved=0;
-  for(const row of open){
-    const m=byId.get(row.match_id);
-    if(!m)continue; // not finished yet: nothing to resolve
-    const decision=predictionResolution(row,m);
-    if(!decision.ok){skipped[decision.reason]=(skipped[decision.reason]??0)+1;continue;}
-    const p=Number(row.team1_win_prob);
-    const {error:updateError}=await db.from("predictions").update({
-      actual_winner_team_id:decision.winnerTeamId,
-      resolved_at:new Date().toISOString(),
-      brier:brierScore([{p,outcome:decision.outcome}]),
-      log_loss:logLoss([{p,outcome:decision.outcome}]),
-    }).eq("id",row.id).is("resolved_at",null);
-    if(updateError)throw new Error("Não foi possível avaliar uma previsão concluída.");
-    resolved++;
+  for await(const open of pendingLedgerPages<any>(()=>db.from("predictions")
+    .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
+    .is("resolved_at",null),"created_at",new Date().toISOString(),300)){
+    const ids=[...new Set(open.map((r:{match_id:string})=>r.match_id))];
+    const {data:finished,error:finishError}=await db.from("matches")
+      .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
+      .in("id",ids).eq("status","finished");
+    if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
+    const byId=new Map<string,any>((finished??[]).map((m:any)=>[m.id,m]));
+    for(const row of open){
+      const m=byId.get(row.match_id);
+      if(!m)continue; // not finished yet: nothing to resolve
+      const decision=predictionResolution(row,m);
+      if(!decision.ok){skipped[decision.reason]=(skipped[decision.reason]??0)+1;continue;}
+      const p=Number(row.team1_win_prob);
+      const {error:updateError}=await db.from("predictions").update({
+        actual_winner_team_id:decision.winnerTeamId,
+        resolved_at:new Date().toISOString(),
+        brier:brierScore([{p,outcome:decision.outcome}]),
+        log_loss:logLoss([{p,outcome:decision.outcome}]),
+      }).eq("id",row.id).is("resolved_at",null);
+      if(updateError)throw new Error("Não foi possível avaliar uma previsão concluída.");
+      resolved++;
+    }
   }
   return {resolved,skipped};
 }

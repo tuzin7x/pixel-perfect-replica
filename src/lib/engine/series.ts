@@ -8,6 +8,26 @@
 
 export type SeriesFormat = "BO1" | "BO3" | "BO5";
 
+/** Validate map wins, never round scores or the provider's status alone.
+ * Older history without a recorded format keeps its decisive integer result;
+ * when a format is recorded, both scores must describe a possible final.
+ * Callers that infer completion from a live score must require a known format.
+ */
+export function isCompleteSeriesScore(match: {
+  format?: string | null | undefined;
+  team1_score?: number | null | undefined;
+  team2_score?: number | null | undefined;
+}): boolean {
+  const a = match.team1_score, b = match.team2_score;
+  if (typeof a !== "number" || typeof b !== "number" ||
+      !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a === b) return false;
+  if (match.format == null) return true;
+  const format = match.format.toUpperCase();
+  if (format !== "BO1" && format !== "BO3" && format !== "BO5") return false;
+  const target = mapsToWin(format);
+  return (a === target && b < target) || (b === target && a < target);
+}
+
 export interface ScoreOutcome {
   /** Placar final, ex.: "2-1" (equipe A primeiro). */
   score: string;

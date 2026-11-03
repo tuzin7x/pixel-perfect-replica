@@ -42,6 +42,16 @@ describe("confirmed live status",()=>{
     expect(matchSeriesScore({...zero,status:"live",live_updated_at:new Date(now-1000).toISOString(),
       team2_score:null},now)).toBe("VS");
   });
+  it("does not hide live matches or claim completion from impossible scores",()=>{
+    for (const [a,b] of [[2,null],[2,-1],[2,2],[3,1]] as const) {
+      const match={status:"live",live_updated_at:new Date(now-1000).toISOString(),
+        scheduled_at:new Date(now-60_000).toISOString(),format:"BO3",
+        team1_score:a,team2_score:b};
+      expect(seriesHasWinner(match)).toBe(false);
+      expect(displayMatchStatus(match,now)).toBe("live");
+      expect(visibleOnMatchBoard(match,now)).toBe(true);
+    }
+  });
   it("keeps postponed fixtures with no time on the board",()=>{
     expect(visibleOnMatchBoard({status:"postponed",scheduled_at:null,live_updated_at:null,
       team1_score:0,team2_score:0},now)).toBe(true);

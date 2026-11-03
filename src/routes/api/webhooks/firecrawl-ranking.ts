@@ -1,5 +1,6 @@
 import {createFileRoute} from "@tanstack/react-router";
 import {verifyFirecrawlSignature} from "@/lib/firecrawl-ranking.server";
+import {readWebhookBody,WebhookBodyError} from "@/lib/webhook-body";
 
 /**
  * This route accepts only signed monitor POSTs.
@@ -14,8 +15,13 @@ export const Route=createFileRoute("/api/webhooks/firecrawl-ranking")({
       POST:async({request})=>{
         if(!(request.headers.get("content-type")??"").includes("application/json"))
           return Response.json({error:"Invalid content type"},{status:415});
-        const raw=await request.text();
-        if(raw.length>2_000_000)return Response.json({error:"Payload too large"},{status:413});
+        let raw:string;
+        try{raw=await readWebhookBody(request,2_000_000);}
+        catch(error){
+          if(error instanceof WebhookBodyError)
+            return Response.json({error:error.message},{status:error.status});
+          throw error;
+        }
         if(!verifyFirecrawlSignature(raw,request.headers.get("x-firecrawl-signature"),
           process.env["FIRECRAWL_WEBHOOK_SECRET"]))
           return Response.json({error:"Unauthorized"},{status:401});

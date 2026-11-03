@@ -81,4 +81,10 @@ describe("CS2 pregame: archived and just-finished results",()=>{
     expect(teamIdChunks(["b","a","c","d","c","e"],2))
       .toEqual([["a","b"],["c","d"],["e"]]);
   });
+  it("does not use a finished flag to turn a partial series into pregame evidence",()=>{
+    const valid={...row("valid","2026-10-05T12:00:00Z","alpha",true),format:"BO3"};
+    const partial={...valid,id:"partial",team1Score:1};
+    const impossible={...valid,id:"impossible",team1Score:3};
+    expect(verifiedPregameResults([partial,valid,impossible],now)).toEqual([valid]);
+  });
 });
