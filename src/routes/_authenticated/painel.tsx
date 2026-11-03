@@ -379,7 +379,7 @@ function Dashboard() {
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
 
-  const closedRows = (recentlyClosed ?? []).filter((m: any) => {
+  const closedRows = (recentlyClosed ?? []).filter((m) => {
     if (format !== "all" && m.format !== format) return false;
     if (team && !matchesBoardSearch([m.team1?.name, m.team2?.name, m.tournament?.name], team))
       return false;
@@ -1019,7 +1019,12 @@ function BoardSection({
 }
 
 /** Official finished/cancelled fixtures of the last 18 h, with verified score. */
-function ClosedList({ rows, tz }: { rows: any[]; tz: string }) {
+type ClosedRow = NonNullable<ReturnType<typeof useClosedType>>[number];
+function useClosedType() {
+  return useQuery(recentlyClosedMatchesQuery).data;
+}
+
+function ClosedList({ rows, tz }: { rows: ClosedRow[]; tz: string }) {
   return (
     <section aria-label="Partidas encerradas">
       <SectionHead
