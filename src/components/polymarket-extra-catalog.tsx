@@ -52,13 +52,43 @@ export function CatalogMatchCard({
         : "exploratory"
       : "model"
     : "none";
+  const rowModel = modelCell(assessment, speculative || !pick ? null : pick.team);
   return (
     <Dialog>
+      {layout === "row" ? (
+        <MatchRowView
+          tournament={game.tournament}
+          format={game.format}
+          badges={<Badge variant="warning" className="text-[10px]" title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial">SÓ POLYMARKET</Badge>}
+          team1={{ name: game.team1 }}
+          team2={{ name: game.team2 }}
+          score={null}
+          when={date}
+          timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource />}
+          pickName={speculative ? null : chosen}
+          pickTier={tier}
+          pickLabel={tier === "none" ? display.label : tier === "model" ? "Modelo" : tier === "preliminary" ? "Preliminar" : "Exploratório"}
+          pickLevel={tier === "none" ? 0 : display.level}
+          pickPending={researchError ? "Análise indisponível" : loading && !report ? "Analisando histórico…" : null}
+          pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
+          modelPct={rowModel.kind === "percent" ? rowModel.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%" : null}
+          modelHint="Probabilidade registrada pelo modelo. Não usa odds."
+          odds={null}
+          oddsLabel="Sem jogo oficial"
+          overlay={
+            <DialogTrigger asChild>
+              <button type="button" aria-label={"Ver análise de " + game.team1 + " contra " + game.team2 + (chosen && !speculative ? ". Palpite: " + chosen : "")}
+                className="absolute inset-0 z-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" />
+            </DialogTrigger>
+          }
+          action={<span className="inline-flex min-h-10 items-center rounded-lg border border-dashed border-border/70 px-3 text-[11px] text-muted-foreground" title="Palpite virtual só em partidas oficiais">Sem jogo oficial</span>}
+        />
+      ) : (
       <DialogTrigger asChild>
         <button
           type="button"
           className={
-            (layout === "row" ? "group block w-full " : "group block h-full w-full rounded-lg ") +
+            "group block h-full w-full rounded-lg " +
             "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           }
           aria-label={
@@ -72,7 +102,6 @@ export function CatalogMatchCard({
           <PickCardBody
             tournament={game.tournament}
             format={game.format}
-            layout={layout}
             badges={
               <Badge
                 variant="warning"
@@ -136,6 +165,7 @@ export function CatalogMatchCard({
           />
         </button>
       </DialogTrigger>
+      )}
       <DialogContent className="max-h-[85vh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="pr-6 text-left text-base">
