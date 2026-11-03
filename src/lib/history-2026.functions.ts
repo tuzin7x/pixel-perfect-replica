@@ -1,7 +1,7 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 
-/** Read-only progress, explicitly restricted to CS2 Intelligence admins. */
+/** Read-only progress, explicitly restricted to 7x Intelligence admins. */
 export const get2026ArchiveStatus=createServerFn({method:"GET"})
   .middleware([requireSupabaseAuth])
   .handler(async({context})=>{

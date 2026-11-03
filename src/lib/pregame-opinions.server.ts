@@ -1,5 +1,5 @@
 /**
- * Records EVERY CS2 Intelligence pre-game pick shown on the Painel, once per
+ * Records EVERY 7x Intelligence pre-game pick shown on the Painel, once per
  * fixture, strictly before kickoff (DB trigger stamps the server clock and
  * rejects late inserts). Recording waits until T-24h because the analysis
  * embargoes the last 24h of results: from then on the pick is final and

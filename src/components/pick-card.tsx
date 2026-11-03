@@ -113,7 +113,7 @@ export function PickBlock({ pickName, pickTier, pickLabel, pickLevel, pickPendin
     <div data-pick={pickName ? "selected" : "none"}
       className={"flex min-h-[3.75rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " + c.box}>
       <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-        Palpite CS2 Intelligence{pickCaption ? " · " + pickCaption : ""}
+        Palpite 7x Intelligence{pickCaption ? " · " + pickCaption : ""}
       </p>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         {pickName && <CircleCheck className={"size-4 shrink-0 " + c.icon} aria-hidden="true" />}

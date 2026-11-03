@@ -96,14 +96,14 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   else if(basis==="form")reasons.push(
     "Escolha de forma é exploratória, sem calibração estatística validada.");
   const confidence=model&&side&&!minimal?"moderada":side?"baixa":"indeterminada";
-  const summary=side?("CS2 Intelligence AI: "+
+  const summary=side?("7x Intelligence AI: "+
     (side==="team1"?team1:team2)+(model?
       " lidera a previsão histórica registrada.":
       (minimal?" tem leve vantagem nos dados disponíveis (leitura mínima).":kind==="preliminary"?" tem leve vantagem em amostra mínima (estimativa preliminar).":
       " apresenta forma recente superior, apenas como leitura exploratória."))):
-    "CS2 Intelligence AI: sem vantagem comprovada para selecionar uma equipe.";
+    "7x Intelligence AI: sem vantagem comprovada para selecionar uma equipe.";
   const view:PublicBotView={
-    mode:"ai",side,label:"CS2 Intelligence AI",basis,evidence:reasons,
+    mode:"ai",side,label:"7x Intelligence AI",basis,evidence:reasons,
   };
   return {
     probability1:p,probability2:round(1-p),kind,

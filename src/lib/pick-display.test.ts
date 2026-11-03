@@ -5,7 +5,7 @@ import type { TransparentAssessment } from "@/lib/engine/transparent-assessment"
 const a = (kind: TransparentAssessment["kind"], side: "team1" | "team2" | null,
   basis: "model" | "form" | "hypothesis" = "form"): TransparentAssessment => ({
   probability1: 0.5, probability2: 0.5, kind, evidenceCount: 2, confidence: "baixa", summary: "",
-  botViews: [{ mode: "ai", side, label: "CS2 Intelligence AI", evidence: [], basis }],
+  botViews: [{ mode: "ai", side, label: "7x Intelligence AI", evidence: [], basis }],
 });
 
 describe("card pick badge", () => {

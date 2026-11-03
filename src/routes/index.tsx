@@ -7,12 +7,12 @@ import { Brand } from "@/components/app-shell";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "CS2 Intelligence — Previsões de CS2 baseadas em dados" },
+      { title: "7x Intelligence — Previsões de CS2 baseadas em dados" },
       {
         name: "description",
         content: "Análise quantitativa de partidas de Counter-Strike 2: força relativa, mapas, elencos e probabilidades independentes de odds.",
       },
-      { property: "og:title", content: "CS2 Intelligence — Previsões de CS2 baseadas em dados" },
+      { property: "og:title", content: "7x Intelligence — Previsões de CS2 baseadas em dados" },
       { property: "og:description", content: "Probabilidades calculadas a partir de dados competitivos reais, com origem e horário de cada informação." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

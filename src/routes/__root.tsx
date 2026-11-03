@@ -77,9 +77,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "CS2 Intelligence — Análise quantitativa de CS2" },
+      { title: "7x Intelligence — Análise quantitativa de CS2" },
       { name: "description", content: "Plataforma de análise e previsão de partidas de Counter-Strike 2 baseada em dados." },
-      { property: "og:title", content: "CS2 Intelligence" },
+      { property: "og:title", content: "7x Intelligence" },
       { property: "og:description", content: "Análise e previsão de partidas de CS2 baseada em dados, independente de odds." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -14,7 +14,7 @@ import {useMatchFavorites} from "@/lib/use-favorites";
 import type {CitoRankingKind} from "@/lib/cito-rankings";
 
 export const Route=createFileRoute("/_authenticated/ranking")({
-  head:()=>({meta:[{title:"Ranking mundial CS2 e Valve VRS — CS2 Intelligence"}]}),
+  head:()=>({meta:[{title:"Ranking mundial CS2 e Valve VRS — 7x Intelligence"}]}),
   loader:({context})=>context.queryClient.ensureQueryData(teamsQuery),
   component:RankingsPage,
 });

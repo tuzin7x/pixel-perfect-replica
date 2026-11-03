@@ -111,7 +111,7 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     "PandaScore · elenco",x.rosterObservedAt);
   add("model","Modelo validado",x.recordedModel?"available":"missing",
     x.recordedModel?"Previsão gravada antes do jogo":"Nenhum modelo aprovado no holdout para este jogo",
-    "CS2 Intelligence",null);
+    "7x Intelligence",null);
   add("maps","Mapas e vetos",x.mapResults>0?"partial":"missing",
     x.mapResults>0?x.mapResults+" mapas confirmados":"Sem placares por mapa na fonte atual; vetos não são inferidos",
     "PandaScore (plano atual sem mapas)",null);

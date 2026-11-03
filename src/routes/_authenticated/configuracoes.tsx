@@ -15,9 +15,9 @@ import { currentUserQuery } from "@/lib/queries";
 export const Route = createFileRoute("/_authenticated/configuracoes")({
   head: () => ({
     meta: [
-      { title: "Configurações — CS2 Intelligence" },
+      { title: "Configurações — 7x Intelligence" },
       { name: "description", content: "Preferências de visualização e fuso horário." },
-      { property: "og:title", content: "Configurações — CS2 Intelligence" },
+      { property: "og:title", content: "Configurações — 7x Intelligence" },
       { property: "og:description", content: "Preferências de visualização." },
     ],
   }),

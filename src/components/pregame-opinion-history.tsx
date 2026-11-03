@@ -60,7 +60,7 @@ function Row({r}:{r:OpinionRow}){
       </div>
       <div className="shrink-0 text-right">
         <MoneyLabel r={r}/>
-        <p className="text-[10px] text-muted-foreground">CS2 Intelligence AI · {KIND[r.kind]??r.kind}</p>
+        <p className="text-[10px] text-muted-foreground">7x Intelligence AI · {KIND[r.kind]??r.kind}</p>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>
@@ -196,7 +196,7 @@ function WinrateChart({series}:{series:OpinionDashboard["series"]}){
 function BotBreakdown({d}:{d:OpinionDashboard}){
   return <Card className="overflow-hidden p-0">
     <div className="border-b border-border/70 p-4">
-      <h3 className="text-sm font-bold">CS2 Intelligence AI · por base de análise</h3>
+      <h3 className="text-sm font-bold">7x Intelligence AI · por base de análise</h3>
       <p className="text-[11px] text-muted-foreground">Único bot que registra palpites pré-jogo. Winrate = V / (V + D); pendentes, anulados e abstenções ficam fora do denominador.</p>
     </div>
     <div className="overflow-x-auto">
@@ -288,7 +288,7 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
     {d&&<Categories d={d}/>}
     {d&&<Coverage d={d} onSettled={()=>void q2.refetch()}/>}
     <div>
-      <h2 className="text-sm font-bold">Todos os palpites do CS2 Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
+      <h2 className="text-sm font-bold">Todos os palpites do 7x Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
       <p className="mt-0.5 text-[11px] text-muted-foreground">
         Cada jogo novo recebe o palpite automaticamente nas últimas 24h antes do início, com a análise congelada. Todo palpite com equipe escolhida conta no winrate, com ou sem odd. Vitórias e derrotas aparecem igualmente.
       </p>

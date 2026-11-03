@@ -18,7 +18,7 @@ export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2
   return <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-xs font-bold">
-        {status==="live"?"AO VIVO · CS2 Intelligence AI":"Análise independente x mercado"}
+        {status==="live"?"AO VIVO · 7x Intelligence AI":"Análise independente x mercado"}
       </h3>
       <span className="text-[10px] font-semibold text-primary">
         {reading.relationship==="conflict"?"DIVERGÊNCIA":reading.relationship==="aligned"?"CONVERGÊNCIA":"SEM CONFIRMAÇÃO"}
@@ -55,7 +55,7 @@ export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2
     <div className="grid gap-2">
       {reading.bots.map(b=><div key={b.mode} className="rounded-md border bg-background/30 p-2">
         <p className="text-[11px] font-semibold">
-          {"CS2 Intelligence AI"}
+          {"7x Intelligence AI"}
         </p>
         <p className="mt-1 text-xs font-semibold">
           {b.pick?"ESSE É MEU PALPITE: "+team(b.pick):"Sem palpite independente"}

@@ -21,7 +21,7 @@ export const GATE_LABELS:Record<TrainingGate,string>={
   insufficient_backtest:"Menos de 20 avaliações cronológicas fora da amostra",
   market_not_verified:"Mercado não verificado (não afeta análise)",
   weak_signal:"Modelo sem vantagem estatística mínima (58%)",
-  ready:"Elegível para seleção pelo CS2 Intelligence AI",
+  ready:"Elegível para seleção pelo 7x Intelligence AI",
 };
 export function trainingGate(input:ReadinessInput):TrainingGate{
   if(input.status!=="upcoming")return "not_upcoming";
