@@ -24,7 +24,7 @@ export const getCitoStatus = createServerFn({ method: "GET" })
 
 export const fetchCitoLive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: {automatic?: boolean}) => ({
+  .validator((input: {automatic?: boolean}) => ({
     automatic:input?.automatic===true,
   }))
   .handler(async ({ data }) => {
@@ -34,7 +34,7 @@ export const fetchCitoLive = createServerFn({ method: "POST" })
 
 export const fetchCitoDetails = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { matchId: string; kind: "overview" | "state" | "scoreboard" | "player-stats" | "veto"; automatic?: boolean }) => {
+  .validator((input: { matchId: string; kind: "overview" | "state" | "scoreboard" | "player-stats" | "veto"; automatic?: boolean }) => {
     const matchId = typeof input?.matchId === "string" ? input.matchId : "";
     const kind = input?.kind;
     if (!/^cs2-match-\d{1,16}$/.test(matchId) ||
@@ -54,7 +54,7 @@ export const fetchCitoDetails = createServerFn({ method: "POST" })
  */
 export const fetchCitoTeamPortraits = createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{teamIds:[string,string]})=>{
+  .validator((input:{teamIds:[string,string]})=>{
     const ids=input?.teamIds;
     if (!Array.isArray(ids) || ids.length!==2 ||
         ids.some(id=>typeof id!=="string" || !/^cs2-team-\d{1,16}$/.test(id)) ||

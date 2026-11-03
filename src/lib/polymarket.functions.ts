@@ -10,7 +10,7 @@ import type {LocalFixture} from "./polymarket/market-data";
  */
 export const getPolymarketCs2Odds=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{matchIds?:string[]})=>{
+  .validator((input:{matchIds?:string[]})=>{
     const ids=input?.matchIds??[];
     if(!Array.isArray(ids)||ids.length>80||ids.some(id=>
       typeof id!=="string"||

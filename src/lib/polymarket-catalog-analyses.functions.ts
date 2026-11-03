@@ -8,7 +8,7 @@ export type CatalogGameAnalysis=CatalogResearchRow;
 /** Read-only pregame analysis; ledger writes are exclusively by signed cron. */
 export const getCatalogTeamAnalyses=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{marketIds:string[]})=>{
+  .validator((input:{marketIds:string[]})=>{
     if(!input||!Array.isArray(input.marketIds)||input.marketIds.length>80||
       input.marketIds.some(id=>typeof id!=="string"||!/^[A-Za-z0-9_-]{1,100}$/.test(id)))
       throw new Error("Mercados inválidos.");
