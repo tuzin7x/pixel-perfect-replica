@@ -97,6 +97,38 @@ describe("metrics", () => {
     expect(w.lower).toBeLessThan(0.25);
     expect(w.upper).toBeGreaterThan(0.85);
   });
+  it("Wilson rejects fractional successes (half-point ties are not binomial)", () => {
+    expect(() => wilson(233.5, 401)).toThrow();
+  });
+  it("computes the Wilson CI only on effective binary picks, excluding 50% coin flips", () => {
+    const row = (i: number, p: number, y: 0 | 1) => ({ id: String(i), at: 0, format: "BO3" as const, p, y, nA: 0, nB: 0 });
+    // 6 correct, 4 wrong decided picks + 3 exact 50% ties.
+    const rows = [
+      ...Array.from({ length: 6 }, (_, i) => row(i, 0.7, 1)),
+      ...Array.from({ length: 4 }, (_, i) => row(10 + i, 0.7, 0)),
+      row(20, 0.5, 1), row(21, 0.5, 0), row(22, 0.5, 1),
+    ];
+    const m = metricsV4(rows);
+    expect(m.n).toBe(13);
+    expect(m.correct).toBe(7.5);
+    expect(m.accuracy).toBeCloseTo(7.5 / 13);
+    expect(m.coinFlips).toBe(3);
+    expect(m.decided).toBe(10);
+    expect(m.decidedCorrect).toBe(6);
+    expect(m.decidedAccuracy).toBeCloseTo(0.6);
+    expect(m.coverage).toBeCloseTo(10 / 13);
+    expect(m.wilson95).toEqual(wilson(6, 10));
+    // Brier/log loss still cover all 13 games, ties included.
+    expect(m.brier).toBeCloseTo((6 * 0.09 + 4 * 0.49 + 3 * 0.25) / 13);
+  });
+  it("all-tie sample has a descriptive accuracy but no binary CI", () => {
+    const m = metricsV4([{ id: "x", at: 0, format: "BO5", p: 0.5, y: 1, nA: 0, nB: 0 }]);
+    expect(m.accuracy).toBe(0.5);
+    expect(m.decided).toBe(0);
+    expect(m.decidedAccuracy).toBeNull();
+    expect(m.wilson95).toBeNull();
+    expect(m.coverage).toBe(0);
+  });
   it("ECE is zero for perfectly calibrated bins", () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({ id: String(i), at: 0, format: "BO3" as const, p: 0.6, y: (i < 6 ? 1 : 0) as 0 | 1, nA: 0, nB: 0 }));
     expect(metricsV4(rows).ece).toBeCloseTo(0);
