@@ -11,6 +11,7 @@ const WS_URL="wss://ws-subscriptions-clob.polymarket.com/ws/market";
 const PING_MS=10_000;
 const BOOK_RECONCILE_MS=4*60_000;
 const FALLBACK_MS=45_000;
+const FLUSH_MS=1000;
 export type OddsStreamStatus="connecting"|"connected"|"reconnecting"|"fallback"|"unavailable";
 
 /**
@@ -72,6 +73,8 @@ export function usePolymarketLiveQuotes(){
     let backoff=1000;
     let lastFrameAt=0;
     let lastFeedPush=0;
+    const pendingTokens=new Set<string>();
+    let flushTimer:ReturnType<typeof setTimeout>|null=null;
 
     const stopTimers=()=>{
       if(heartbeat!==null){clearInterval(heartbeat);heartbeat=null;}
@@ -170,7 +173,15 @@ export function usePolymarketLiveQuotes(){
           }
         }
         if(gotBook)setStream("connected");
-        if(changed.size)updateQuote(changed);
+        // Coalesce bursts (~50 deltas/s observed) into one render per second.
+        if(changed.size){
+          changed.forEach(t=>pendingTokens.add(t));
+          if(flushTimer===null)flushTimer=setTimeout(()=>{
+            flushTimer=null;
+            const ids=new Set(pendingTokens);pendingTokens.clear();
+            if(active)updateQuote(ids);
+          },FLUSH_MS);
+        }
       };
       socket.onerror=()=>{if(ws===socket)socket.close();};
       socket.onclose=()=>{
@@ -214,6 +225,7 @@ export function usePolymarketLiveQuotes(){
       window.removeEventListener("online",online);
       document.removeEventListener("visibilitychange",visible);
       if(reconnect!==null)clearTimeout(reconnect);
+      if(flushTimer!==null)clearTimeout(flushTimer);
       disconnect();
     };
   },[signature,queryClient]);
