@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {
   normalizedTeam,matchGammaEvent,executableBookSide,buildQuoteResult,
+  linkFixturesToMarkets,matchGammaEventDetailed,quoteAgeMs,
   type GammaEvent,type LocalFixture,type CLOBBook,
 } from "./market-data";
 const NOW=Date.parse("2026-11-02T16:00:00.000Z");
@@ -93,8 +94,11 @@ describe("CLOB quote verification",()=>{
     expect(q.marketUrl).toBe("https://polymarket.com/event/cs2-furia-navi-2026-11-03");
     expect(q.simulationOnly).toBe(true);
   });
-  it("rejects stale, mismatched, crossed and insufficient-depth books",()=>{
-    expect(executableBookSide({...book1,timestamp:String(NOW-15*60_000)},aToken,NOW)).toBeNull();
+  it("rejects future-stamped, mismatched, crossed and insufficient-depth books",()=>{
+    // An OLD last-change stamp is a quiet book, not a stale one (live CLOB:
+    // books unchanged for 16+ minutes were wrongly hidden before).
+    expect(executableBookSide({...book1,timestamp:String(NOW-15*60_000)},aToken,NOW)?.side.ask).toBe(.55);
+    expect(executableBookSide({...book1,timestamp:String(NOW+10*60_000)},aToken,NOW)).toBeNull();
     expect(executableBookSide({...book1,asset_id:bToken},aToken,NOW)).toBeNull();
     expect(executableBookSide({...book1,asks:[{price:"0.53",size:"1"}]},aToken,NOW)).toBeNull();
     expect(executableBookSide({...book1,bids:[{price:".56",size:"100"}]},aToken,NOW)).toBeNull();
@@ -105,5 +109,58 @@ describe("CLOB quote verification",()=>{
     expect(q.status).toBe("suspended");
     expect(q.tradeable).toBe(false);
     expect(q.team2).toBeNull();
+  });
+});
+
+describe("Etapa 5 — linking, market types and liquidity states",()=>{
+  it("refuses map, total and handicap markets even when titled like a series",()=>{
+    const mapOnly:GammaEvent={...event,markets:[{...event.markets![1]!,sportsMarketType:"child_moneyline"}]};
+    expect(matchGammaEvent([mapOnly],fixture,NOW)).toBeNull();
+    expect(matchGammaEvent([{...event,markets:[{...event.markets![1]!,sportsMarketType:"moneyline"}]}],fixture,NOW)?.marketId).toBe("6578146");
+  });
+  it("one market claimed by two official fixtures (duplicate rows) links neither",()=>{
+    const dup={...fixture,id:"duplicate-row"};
+    const r=linkFixturesToMarkets([event],[fixture,dup],NOW);
+    expect(r.links).toEqual([]);
+    expect(r.ambiguousFixtureIds.sort()).toEqual(["duplicate-row","local-match"]);
+  });
+  it("two distinct markets for one fixture are ambiguous, not the first one",()=>{
+    const other:GammaEvent={...event,id:"999",slug:"cs2-furia-navi-dup",markets:[{...event.markets![1]!,id:"other-market"}]};
+    const r=matchGammaEventDetailed([event,other],fixture,NOW);
+    expect(r.match).toBeNull();
+    expect(r.reason).toBe("ambiguous");
+  });
+  it("opponent change: same team, different rival, never links",()=>{
+    const r=matchGammaEventDetailed([event],{...fixture,team2Name:"Vitality"},NOW);
+    expect(r).toEqual({match:null,reason:"no_market"});
+  });
+  it("cancelled or finished fixtures are not eligible for a live price",()=>{
+    expect(matchGammaEventDetailed([event],{...fixture,status:"cancelled"},NOW).reason).toBe("ineligible_fixture");
+    expect(matchGammaEventDetailed([event],{...fixture,status:"finished"},NOW).reason).toBe("ineligible_fixture");
+  });
+  it("carries tournament, format and verification flag into the quote",()=>{
+    const m=matchGammaEvent([event],{...fixture,verifying:true},NOW)!;
+    const q=buildQuoteResult(m,book1,book2,new Date(NOW).toISOString(),NOW);
+    expect(q.tournament).toBe("IEM Beijing Group A");
+    expect(q.format).toBe("BO3");
+    expect(q.verifying).toBe(true);
+    expect(q.feed).toBe("rest");
+  });
+  it("classifies no book, one-sided and wide-spread books without inventing odds",()=>{
+    const m=matchGammaEvent([event],fixture,NOW)!;
+    const at=new Date(NOW).toISOString();
+    expect(buildQuoteResult(m,null,book2,at,NOW).liquidity).toBe("no_book");
+    expect(buildQuoteResult(m,{...book1,asks:[]},book2,at,NOW).liquidity).toBe("one_sided");
+    const wide=buildQuoteResult(m,{...book1,bids:[{price:"0.05",size:"100"}]},
+      {...book2,bids:[{price:"0.05",size:"100"}]},at,NOW);
+    expect(wide.liquidity).toBe("wide_spread");
+    expect(wide.tradeable).toBe(false);
+    expect(buildQuoteResult(m,book1,book2,at,NOW).liquidity).toBe("tradeable");
+  });
+  it("quote age uses observation time, re-confirmed only by a connected WS feed",()=>{
+    const q={capturedAt:new Date(NOW-300_000).toISOString(),feed:"ws" as const};
+    expect(quoteAgeMs(q,NOW,null)).toBe(300_000);
+    expect(quoteAgeMs(q,NOW,NOW-2000)).toBe(2000);
+    expect(quoteAgeMs({...q,feed:"rest"},NOW,NOW-2000)).toBe(300_000);
   });
 });
