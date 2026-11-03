@@ -104,7 +104,7 @@ function ArenaPage() {
             <div className="space-y-1.5">
               <Label htmlFor="arena-nick">Apelido</Label>
               <Input id="arena-nick" value={nickname} maxLength={20} autoComplete="off" spellCheck={false}
-                disabled={q.isPending || (nickLocked && !nickChanged && false)}
+                disabled={q.isPending}
                 onChange={(e) => setNickname(e.target.value)} aria-invalid={nickname.length > 0 && !check.ok}
                 aria-describedby="arena-nick-help" />
               <p id="arena-nick-help" className={cn("text-[11px]", nickname && !check.ok ? "text-destructive" : "text-muted-foreground")}>
