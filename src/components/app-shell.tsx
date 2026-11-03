@@ -2,7 +2,7 @@ import { useContext, useId, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity, Bot, CalendarCheck, ChevronDown, Coins, FlaskConical, Home, LayoutDashboard, LogOut, Medal,
+  Activity, Bot, ChevronDown, Coins, FlaskConical, Home, LayoutDashboard, LogOut, Medal,
   ScrollText, Settings, ShieldCheck, Swords, Trophy,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -210,4 +210,3 @@ export function PageHeader({ eyebrow, title, description, right }: { eyebrow?: s
   );
 }
 
-export { CalendarCheck };
