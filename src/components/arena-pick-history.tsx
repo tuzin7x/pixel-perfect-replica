@@ -16,7 +16,6 @@ const RESULTS: ArenaResultFilter[] = ["all", "pending", "won", "lost", "void"];
 const TONE: Record<ArenaOutcome, string> = {
   pending: "text-muted-foreground", won: "text-success", lost: "text-destructive", void: "text-muted-foreground",
 };
-const u = (n: number) => n + (n === 1 ? " unidade" : " unidades");
 
 function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
   return (
@@ -57,7 +56,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
     <section className="mt-8" aria-labelledby="arena-history-title">
       <div>
         <h2 id="arena-history-title" className="text-sm font-bold">Meus palpites e estatísticas</h2>
-        <p className="text-[11px] text-muted-foreground">Privado: só você vê. Unidades virtuais, sem dinheiro real e sem odds. Sem XP e sem ranking.</p>
+        <p className="text-[11px] text-muted-foreground">Privado: só você vê. Coins virtuais, sem dinheiro real.</p>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -91,7 +90,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
               <thead className="bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground">
                 <tr><th scope="col" className="px-3 py-2 text-left">Formato</th><th scope="col" className="px-3 py-2 text-right">V</th><th scope="col" className="px-3 py-2 text-right">D</th>
                   <th scope="col" className="px-3 py-2 text-right">Anul.</th><th scope="col" className="px-3 py-2 text-right">Pend.</th><th scope="col" className="px-3 py-2 text-right">Acerto</th>
-                  <th scope="col" className="px-3 py-2 text-right">Unid. +/−</th></tr>
+                  <th scope="col" className="px-3 py-2 text-right">Coins +/−</th></tr>
               </thead>
               <tbody className="font-mono">
                 {FORMATS.map((f) => { const b = stats.byFormat[f]; return (
@@ -107,7 +106,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
           </div>
           <p className="mt-1.5 flex items-start gap-1 text-[11px] leading-4 text-muted-foreground">
             <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-            Unidades acertadas/erradas somam o que você escolheu apostar virtualmente em cada palpite vencido/perdido. Não são lucro: sem odds registrada não existe ganho líquido nem ROI.
+            Coins ganhas = Coins × odd − Coins apostadas nos acertos (odd lida pelo servidor no registro; sem odd de mercado a Arena paga 2,00×). Perdidas = Coins apostadas nos erros. Anulados devolvem as Coins.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
