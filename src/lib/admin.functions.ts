@@ -229,3 +229,15 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
       publishedUrl: "https://screenshot-to-story-504.lovable.app",
     };
   });
+
+
+/** Admin diagnostic: run the same safe pre-match snapshot/backtest job used
+ * by the cron. No model output is generated unless historical samples qualify.
+ */
+export const runPredictionEvaluation = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .handler(async ({context})=>{
+    await assertAdmin(context);
+    const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
+    return updatePredictionHistory();
+  });
