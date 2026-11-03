@@ -211,14 +211,14 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
     ]);
     if (logResult.error) throw new Error("Não foi possível conferir os jobs automáticos.");
     const windowFixtures = (windowRows.data ?? []).slice(0, 300);
-    const registered: Array<{ match_id: string; model_version: string }> = [];
+    const registered: Array<{ match_id: string; model_version: string; team1_id: string; team2_id: string; format: string; scheduled_at: string; outcome: string }> = [];
     let coverageError = Boolean(windowRows.error);
     if (!coverageError) {
       // Avoid exceeding URL/query parameter limits with a single large IN.
       for (let offset = 0; offset < windowFixtures.length; offset += 75) {
         const ids = windowFixtures.slice(offset, offset + 75).map(f => f.id);
         const { data, error } = await supabaseAdmin.from("shadow_forecasts")
-          .select("match_id,model_version").in("match_id", ids);
+          .select("match_id,model_version,team1_id,team2_id,format,scheduled_at,outcome").in("match_id", ids);
         if (error) { coverageError = true; break; }
         registered.push(...(data ?? []));
       }
