@@ -86,7 +86,7 @@ export const getFaceitReviewQueue=createServerFn({method:"GET"})
     const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
     const {data:candidates,error}=await (db as any)
       .from("faceit_player_candidates")
-      .select("id,player_id,faceit_player_id,pandascore_nickname,faceit_nickname,pandascore_country,faceit_country,faceit_url,reason,discovered_at")
+      .select("id,player_id,faceit_player_id,pandascore_nickname,pandascore_url,faceit_nickname,pandascore_country,faceit_country,faceit_url,reason,discovered_at")
       .eq("status","pending").order("discovered_at",{ascending:false}).limit(75);
     if(error)throw new Error("Falha ao consultar candidatos de vínculo FACEIT.");
     const ids=[...new Set((candidates??[]).map((x:any)=>x.player_id))];
@@ -102,6 +102,7 @@ export const getFaceitReviewQueue=createServerFn({method:"GET"})
         id:String(x.id),playerId:String(x.player_id),
         faceitId:String(x.faceit_player_id),
         playerName:String(x.pandascore_nickname),
+        playerUrl:String(x.pandascore_url),
         faceitName:String(x.faceit_nickname),
         playerCountry:x.pandascore_country as string|null,
         faceitCountry:x.faceit_country as string|null,
