@@ -124,9 +124,9 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
     db.from("faceit_player_snapshots")
       .select("player_id,observed_at,metrics")
       .order("observed_at",{ascending:false}).limit(3000),
-    db.from("rosters").select("team_id,player_id,source_id,fetched_at,left_at")
-      .eq("source_id","pandascore")
-      .order("fetched_at",{ascending:false}).limit(3000),
+    db.from("pandascore_roster_observations")
+      .select("team_id,player_ids,observed_at")
+      .order("observed_at",{ascending:false}).limit(3000),
   ]);
   if(playerData.error||rosterData.error)
     throw new Error("Falha ao consultar jogadores FACEIT e elencos PandaScore para o modelo.");
@@ -135,12 +135,14 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
       faceitRows:0,awpyRows:awpyRaw?.length??0,report:null};
   const rosterFeatures=deriveFaceitRosterEvidence(
     (rosterData.data??[]).flatMap((r:any)=>
-      typeof r.team_id==="string"&&typeof r.player_id==="string"&&
-      typeof r.fetched_at==="string"?[{
-        teamId:r.team_id,playerId:r.player_id,
-        observedAt:r.fetched_at,sourceId:r.source_id as string,
-        leftAt:r.left_at as string|null,
-      }]:[]),
+      typeof r.team_id==="string"&&typeof r.observed_at==="string"&&
+      Array.isArray(r.player_ids)?r.player_ids
+        .filter((id:unknown):id is string=>typeof id==="string")
+        .map((id:string)=>({
+          teamId:r.team_id as string,playerId:id,
+          observedAt:r.observed_at as string,sourceId:"pandascore",
+          leftAt:null,
+        })):[]),
     (playerData.data??[]).flatMap((r:any)=>
       typeof r.player_id==="string"&&typeof r.observed_at==="string"?[{
         playerId:r.player_id,observedAt:r.observed_at,
