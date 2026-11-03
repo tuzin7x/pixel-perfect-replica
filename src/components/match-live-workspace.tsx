@@ -904,6 +904,19 @@ function ColdStartBox({ result, team1, team2, games1, games2, samples }: {
   const lean = result.lean === "team1" ? team1 : result.lean === "team2" ? team2 : null;
   if (result.tier === "none") return <Placeholder title="Sem palpite fundamentado"
     detail={(games1 === 0 ? team1 : team2) + " não tem séries encerradas no histórico importado. Sem viés e sem percentual (0u)."} />;
+  if (result.tier === "calibrated" && result.probability1 !== null) return <div className="space-y-3">
+    <p className="text-xs leading-5 text-muted-foreground">
+      Estimativa exploratória do Elo a partir de séries encerradas reais ({samples} no total). Não usa odds e não é previsão registrada.
+    </p>
+    <div className="grid grid-cols-2 gap-3">
+      <div className="rounded-lg bg-muted/20 p-3"><p className="truncate text-xs text-muted-foreground">{team1}</p>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-team-a">{formatPct(result.probability1)}</p>
+        <p className="text-xs text-muted-foreground">{games1} séries</p></div>
+      <div className="rounded-lg bg-muted/20 p-3"><p className="truncate text-xs text-muted-foreground">{team2}</p>
+        <p className="mt-1 text-2xl font-bold tabular-nums text-team-b">{formatPct(1 - result.probability1)}</p>
+        <p className="text-xs text-muted-foreground">{games2} séries</p></div>
+    </div>
+  </div>;
   return <div className="space-y-2">
     <p className="text-xs font-semibold text-warning">Estimativa preliminar · não validada nem calibrada</p>
     <p className="text-sm font-bold">{lean ? "Viés: " + lean : "Sem vantagem identificável"}</p>
