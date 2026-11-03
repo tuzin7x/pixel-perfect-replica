@@ -78,7 +78,7 @@ async function loadBooks(tokens:string[]):Promise<Map<string,{at:number;value:CL
         .map(b=>[b.asset_id!,b]));
     }catch{/* every token in the chunk becomes unavailable */}
     for(const t of chunk){
-      const entry={at:Date.now()>at?at:Date.now(),value:byToken.get(t)??null};
+      const entry={at,value:byToken.get(t)??null};
       bookCache.set(t,entry);out.set(t,entry);
     }
   }
