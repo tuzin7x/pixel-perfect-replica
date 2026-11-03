@@ -70,6 +70,13 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
                 ?"Preferência exploratória, sem probabilidade calibrada ou garantia."
                 :"Probabilidade histórica registrada. Não garante vitória."}
           </p>}
+          {pick&&!speculative&&<div className="mt-2 space-y-1 text-[10px] leading-4 text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <EvidenceBars level={display.level} legend detail={pick.exploratory?"Exploratório":"Modelo"}/>
+              <span>Barras = evidência verificada antes do jogo, não chance de vitória.</span>
+            </div>
+            {display.evidence?.reasons.map(r=><p key={r}>{r}</p>)}
+          </div>}
         </div>
         {report&&<div className="space-y-3">
           <div className="grid grid-cols-2 gap-2 text-xs">
