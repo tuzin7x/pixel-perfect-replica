@@ -1,0 +1,113 @@
+/**
+ * Records EVERY CS2 Intelligence pre-game pick shown on the Painel, once per
+ * fixture, strictly before kickoff (DB trigger stamps the server clock and
+ * rejects late inserts). Recording waits until T-24h because the analysis
+ * embargoes the last 24h of results: from then on the pick is final and
+ * identical to the one the Painel shows. Never retroactive.
+ */
+import {pickSettlementDecision} from "./engine/settlement";
+
+type Db=any;
+export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v1";
+export const OPINION_RECORD_WINDOW_MS=24*3600_000;
+
+export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
+  const {data:fixtures,error}=await db.from("matches")
+    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .in("status",["upcoming","postponed"])
+    .not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(200);
+  if(error)throw error;
+  if(!fixtures?.length)return {recorded:0,checked:0};
+  const {data:existing,error:existingError}=await db.from("pregame_opinions")
+    .select("match_id").in("match_id",fixtures.map((m:any)=>m.id));
+  if(existingError)throw existingError;
+  const seen=new Set((existing??[]).map((x:any)=>x.match_id));
+  const todo=fixtures.filter((m:any)=>!seen.has(m.id)&&m.team1_id!==m.team2_id);
+  if(!todo.length)return {recorded:0,checked:fixtures.length};
+
+  // Optional market REFERENCE price (never a model input, never a stake).
+  let quotes:Record<string,any>={};
+  try{
+    const {getPolymarketQuotesForFixtures}=await import("./polymarket/market-data.server");
+    quotes=(await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
+      id:m.id,status:"upcoming",scheduledAt:m.scheduled_at,format:m.format,
+      team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
+    })))).quotes;
+  }catch{quotes={};}
+  const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
+  const {computePregameInsights}=await import("./pregame-insights.server");
+  let recorded=0;
+  for(let i=0;i<todo.length;i+=40){
+    const slice=todo.slice(i,i+40);
+    const {insights}=await computePregameInsights(db,{matchIds:slice.map((m:any)=>m.id),includeNews:false},now);
+    const rows:any[]=[];
+    for(const m of slice){
+      const insight=insights[m.id];
+      const a=insight?.assessment;
+      if(!insight||!a)continue;
+      const view=a.botViews.find(v=>v.mode==="ai");
+      const side=view?.side??null;
+      const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
+      const q=quotes[m.id];
+      const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
+      const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
+      rows.push({
+        match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
+        kind:a.kind,basis:view?.basis??null,
+        evidence_level:a.evidenceGrade?.level??0,
+        summary:a.summary.slice(0,500),
+        evidence:[...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
+        inputs:{
+          form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
+          rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
+          probability1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+        },
+        analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
+        reference_odds:sideQuote&&sideQuote.decimalOdds>1?sideQuote.decimalOdds:null,
+        reference_odds_source:sideQuote?"Polymarket CLOB (referência, não executável)":null,
+        reference_odds_captured_at:sideQuote?okQuote.capturedAt:null,
+      });
+    }
+    if(!rows.length)continue;
+    const {data:inserted,error:insertError}=await db.from("pregame_opinions")
+      .upsert(rows,{onConflict:"match_id",ignoreDuplicates:true}).select("id");
+    if(insertError)throw insertError;
+    recorded+=(inserted??[]).length;
+  }
+  return {recorded,checked:fixtures.length};
+}
+
+/** Idempotent: pending rows only, outcome filled once (DB trigger enforces). */
+export async function settlePregameOpinions(db:Db):Promise<number>{
+  const {data:open,error}=await db.from("pregame_opinions")
+    .select("id,match_id,picked_team_id,scheduled_at,recorded_at")
+    .eq("outcome","pending").lt("scheduled_at",new Date().toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  if(!open?.length)return 0;
+  const {data:matches,error:matchError}=await db.from("matches")
+    .select("id,status,scheduled_at,team1_id,team2_id,team1_score,team2_score")
+    .in("id",[...new Set(open.map((o:any)=>o.match_id))]);
+  if(matchError)throw matchError;
+  const byId=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+  let settled=0;
+  for(const o of open){
+    const m=byId.get(o.match_id);
+    if(!m)continue;
+    const d=pickSettlementDecision({predicted_team_id:o.picked_team_id,
+      scheduled_at:o.scheduled_at,created_at:o.recorded_at},m);
+    if(d.action==="wait")continue;
+    const patch=d.action==="void"?{outcome:"void",settled_at:new Date().toISOString()}:{
+      outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
+      winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
+    };
+    const {error:updateError}=await db.from("pregame_opinions").update(patch)
+      .eq("id",o.id).eq("outcome","pending");
+    if(updateError)throw updateError;
+    settled++;
+  }
+  return settled;
+}
