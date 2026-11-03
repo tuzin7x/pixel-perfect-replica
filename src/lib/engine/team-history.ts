@@ -76,3 +76,27 @@ export function recordOf(items: readonly TeamSeriesItem[]): { wins: number; loss
   const wins = items.filter((i) => i.result === "W").length;
   return { wins, losses: items.length - wins };
 }
+
+/** Same rule as the pre-game engine: decisive finished series strictly
+ * before `before - embargoMs` (24h default), from team1's perspective. The
+ * same fixture seen twice (DB row + provider context, within 2h) counts once. */
+export const H2H_EMBARGO_MS = 24 * 3600_000;
+export function headToHeadSeries(
+  games: readonly HistorySeriesInput[],
+  team1Id: string | null | undefined,
+  team2Id: string | null | undefined,
+  before: string | null | undefined,
+  embargoMs = H2H_EMBARGO_MS,
+): { items: TeamSeriesItem[]; total: number; team1Wins: number; team2Wins: number } {
+  if (!team1Id || !team2Id || team1Id === team2Id) return { items: [], total: 0, team1Wins: 0, team2Wins: 0 };
+  const cutoff = before && Number.isFinite(Date.parse(before))
+    ? new Date(Date.parse(before) - embargoMs).toISOString() : before;
+  const raw = teamSeriesHistory(games, team1Id, cutoff, 1000).filter((i) => i.opponentId === team2Id);
+  const items: TeamSeriesItem[] = [];
+  for (const i of raw) {
+    const dup = items.some((k) => Math.abs(Date.parse(k.scheduledAt) - Date.parse(i.scheduledAt)) < 2 * 3600_000);
+    if (!dup) items.push(i);
+  }
+  const team1Wins = items.filter((i) => i.result === "W").length;
+  return { items, total: items.length, team1Wins, team2Wins: items.length - team1Wins };
+}
