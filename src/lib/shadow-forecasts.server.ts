@@ -11,17 +11,32 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
 
-async function finishedHistory(db:Db,before:string):Promise<any[]>{
+/** Keep the MOST RECENT pre-cutoff series if history exceeds the read cap.
+ * A previous ascending query took the oldest 20k games and silently ignored
+ * all new results once the archive grew. The engine receives chronological
+ * order after reversing the paged descending snapshot.
+ *
+ * Stable (scheduled_at, id) ordering prevents duplicated/skipped fixtures
+ * at identical kickoff timestamps. The limits also bound worker memory.
+ */
+export async function finishedHistory(
+  db:Db,before:string,maxRows=20_000,pageSize=1000,
+):Promise<any[]>{
+  if(!Number.isFinite(Date.parse(before))||!Number.isInteger(maxRows)||maxRows<1||
+    !Number.isInteger(pageSize)||pageSize<1||pageSize>1000)
+    throw new Error("Configuração inválida do histórico prospectivo.");
   const out:any[]=[];
-  for(let from=0;from<20_000;from+=1000){
+  for(let from=0;from<maxRows;from+=pageSize){
+    const take=Math.min(pageSize,maxRows-from);
     const {data,error}=await db.from("matches").select(HISTORY_COLS)
       .eq("status","finished").lt("scheduled_at",before)
-      .order("scheduled_at",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
+      .order("scheduled_at",{ascending:false}).order("id",{ascending:false})
+      .range(from,from+take-1);
     if(error)throw error;
     out.push(...(data??[]));
-    if(!data||data.length<1000)break;
+    if(!data||data.length<take)break;
   }
-  return out;
+  return out.reverse();
 }
 
 export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
