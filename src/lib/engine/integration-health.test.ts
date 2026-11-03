@@ -42,11 +42,27 @@ describe("job health",()=>{
     const rows=[run("running",15),run("success",18)];
     expect(assessJob({id:"x",label:"x",rows,expectedEveryMs:15*60_000,now:NOW}).state).toBe("degraded");
   });
+  it("does not mislabel a partial run as the last successful execution",()=>{
+    const rows=[run("partial",2),run("success",30)];
+    const h=assessJob({id:"scheduled_settlement",label:"Settlement",rows,expectedEveryMs:5*60_000,now:NOW,backoff:null});
+    expect(h.state).toBe("degraded");
+    expect(h.lastSuccessAt).toBe(ago(29));
+    expect(assessJob({id:"scheduled_settlement",label:"Settlement",rows:[run("partial",2)],
+      expectedEveryMs:5*60_000,now:NOW,backoff:null}).lastSuccessAt).toBeNull();
+  });
   it("treats a partial run as degraded, not ok",()=>{
     expect(assessJob({id:"x",label:"x",rows:[run("partial",2)],expectedEveryMs:15*60_000,now:NOW}).state).toBe("degraded");
   });
   it("is ok when the last run succeeded on time",()=>{
     expect(assessJob({id:"x",label:"x",rows:[run("success",2)],expectedEveryMs:3*60_000,now:NOW}).state).toBe("ok");
+  });
+  it("tracks dedicated settlement independently even when live sync is healthy",()=>{
+    const live=assessJob({id:"scheduled_live",label:"Live",rows:[run("success",2)],expectedEveryMs:5*60_000,now:NOW});
+    const settlement=assessJob({id:"scheduled_settlement",label:"Settlement",
+      rows:[{...run("success",23),job_type:"scheduled_settlement"}],expectedEveryMs:5*60_000,now:NOW,backoff:null});
+    expect(live.state).toBe("ok");
+    expect(settlement.state).toBe("degraded");
+    expect(settlement.summary).toContain("Atualização mais lenta");
   });
   it("is waiting when nothing ever ran",()=>{
     expect(assessJob({id:"x",label:"x",rows:[],expectedEveryMs:60_000,now:NOW}).state).toBe("waiting");

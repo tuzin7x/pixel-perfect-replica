@@ -177,23 +177,56 @@ export const importHistoricalMatches = createServerFn({ method: "POST" })
     }
   });
 
-/** Only reveal whether cron configuration exists, never the secret itself. */
+/** Admin-only, read-only operational proof from actual job and forecast rows.
+ * A deployed route or configured schedule alone does not prove a running job.
+ * Missing shadow tables / denied counts must be "indisponível", not zero. */
 export const getAutomationSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: lastJob } = await supabaseAdmin.from("data_sync_logs")
-      .select("status, job_type, started_at, finished_at, error_message")
-      .eq("source_id","pandascore")
-      .in("job_type",["scheduled_full","scheduled_live"])
-      .order("started_at",{ascending:false}).limit(1).maybeSingle();
+    const { assessJob } = await import("@/lib/engine/integration-health");
+    const now = Date.now();
+    const types = ["scheduled_full", "scheduled_live", "scheduled_settlement"];
+    const [logResult, latest, pending, settled, voided] = await Promise.all([
+      supabaseAdmin.from("data_sync_logs")
+        .select("job_type,status,started_at,finished_at,error_message")
+        .eq("source_id", "pandascore").in("job_type", types)
+        .order("started_at", { ascending: false }).limit(180),
+      supabaseAdmin.from("shadow_forecasts")
+        .select("created_at,scheduled_at,model_version,outcome")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "pending"),
+      supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "settled"),
+      supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "void"),
+    ]);
+    if (logResult.error) throw new Error("Não foi possível conferir os jobs automáticos.");
+    const rows = logResult.data ?? [];
+    const by = (jobType: string) => rows.filter(r => r.job_type === jobType);
+    const jobs = [
+      assessJob({ id: "scheduled_full", label: "Agenda completa (15 min)",
+        rows: by("scheduled_full"), expectedEveryMs: 15 * 60_000, now }),
+      assessJob({ id: "scheduled_live", label: "Partidas ao vivo (3-5 min)",
+        rows: by("scheduled_live"), expectedEveryMs: 5 * 60_000, now }),
+      assessJob({ id: "scheduled_settlement", label: "Liquidação de palpites (5 min)",
+        rows: by("scheduled_settlement"), expectedEveryMs: 5 * 60_000, now, backoff: null }),
+    ];
+    const shadowAvailable = !latest.error && !pending.error && !settled.error && !voided.error;
     return {
-      authMode:"GitHub OIDC",
-      endpointReady:true,
-      lastRun:lastJob??null,
-      frequency: { liveMinutes: 5, scheduleMinutes: 15 },
-      publishedUrl:"https://screenshot-to-story-504.lovable.app",
+      authMode: "GitHub OIDC + agendamento gerenciado",
+      // "Ready" describes the route implementation, not a verified execution.
+      endpointReady: true,
+      checkedAt: new Date(now).toISOString(),
+      lastRun: rows.find(r => r.job_type === "scheduled_full" || r.job_type === "scheduled_live") ?? null,
+      jobs,
+      shadow: shadowAvailable ? {
+        available: true, pending: pending.count ?? 0, settled: settled.count ?? 0,
+        voided: voided.count ?? 0, latestRecordedAt: latest.data?.created_at ?? null,
+      } : {
+        available: false, pending: null, settled: null, voided: null, latestRecordedAt: null,
+      },
+      frequency: { liveMinutes: 5, scheduleMinutes: 15, settlementMinutes: 5 },
+      publishedUrl: "https://screenshot-to-story-504.lovable.app",
     };
   });
 

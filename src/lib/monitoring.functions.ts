@@ -55,6 +55,10 @@ export const getIntegrationHealth=createServerFn({method:"GET"})
     const checks:HealthCheck[]=[
       assessJob({id:"scheduled_live",label:"Atualização ao vivo agendada (3 min)",rows:by("scheduled_live"),expectedEveryMs:3*MIN,now}),
       assessJob({id:"scheduled_full",label:"Agenda completa agendada (15 min)",rows:by("scheduled_full"),expectedEveryMs:15*MIN,now}),
+      // Dedicated ledger reconciler is independent from the match sync. Without
+      // this check, pending Elo/V5 and Arena outcomes may silently stop updating.
+      assessJob({id:"scheduled_settlement",label:"Liquidação automática dos palpites (5 min)",
+        rows:by("scheduled_settlement"),expectedEveryMs:5*MIN,now,backoff:null}),
       assessJob({id:"model_agents",label:"Agentes de dados (4 h)",rows:by("model_agents","roster_discovery"),expectedEveryMs:240*MIN,now,backoff:null}),
     ];
     checks.push(assessFixtureFreshness((fixtures.data??[]) as any[],now));

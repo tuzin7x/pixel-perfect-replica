@@ -85,7 +85,8 @@ export function assessJob(x:{
   const stuck=rows.find(r=>r.status==="running"&&x.now-t(r.started_at)>10*MIN);
   const base:HealthCheck={
     id:x.id,label:x.label,state:"ok",summary:"",
-    lastSuccessAt:(completed?.finished_at??completed?.started_at)??null,
+    // A partial execution is not a success, even when it made progress.
+    lastSuccessAt:(lastSuccess?.finished_at??lastSuccess?.started_at)??null,
     lastAttemptAt:rows[0]?.started_at??null,
     attempts24h:recent.length,
     failures24h:recent.filter(r=>r.status==="error").length,
