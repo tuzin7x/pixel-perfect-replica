@@ -326,6 +326,23 @@ function Admin() {
             {cron.data.shadow.available?<div className="space-y-1 text-muted-foreground">
               <p>Registros por modelo: {cron.data.shadow.pending} pendentes · {cron.data.shadow.settled} liquidados · {cron.data.shadow.voided} anulados</p>
               <p>Última previsão gravada: {cron.data.shadow.latestRecordedAt?formatDateTime(cron.data.shadow.latestRecordedAt,tz):"nenhuma registrada"}</p>
+              {cron.data.shadow.coverage ? (
+                <div className="space-y-1 rounded-md border border-border/60 p-2">
+                  <p className="font-semibold text-foreground">Cobertura dos próximos jogos (24 h)</p>
+                  <p>{cron.data.shadow.coverage.eligible} partidas elegíveis · {cron.data.shadow.coverage.paired} com Elo + V5 · {cron.data.shadow.coverage.partial} com um único modelo · {cron.data.shadow.coverage.missing} sem nenhum registro</p>
+                  {cron.data.shadow.coverage.missingWithin30Min > 0 && (
+                    <p className="font-medium text-amber-500" role="alert">
+                      {cron.data.shadow.coverage.missingWithin30Min} partida(s) começam em até 30 minutos sem o par completo de previsões.
+                    </p>
+                  )}
+                  {cron.data.shadow.coverage.truncated && (
+                    <p className="text-amber-500">Prévia limitada às primeiras 300 partidas: não representa a cobertura total.</p>
+                  )}
+                  {cron.data.shadow.coverage.eligible === 0 && (
+                    <p>Nenhuma partida elegível confirmada nesta janela. Não significa que o bot tenha previsto 100% dos jogos.</p>
+                  )}
+                </div>
+              ) : <p className="text-amber-500">Cobertura prospectiva indisponível; não é seguro assumir zero faltantes.</p>}
               <p>Contagens não são partidas nem taxa de acerto. A criação automática no site publicado depende da versão efetivamente implantada.</p>
             </div>:<p className="text-amber-500">Ledger shadow indisponível. Verifique a migração e as permissões; não foi assumido zero.</p>}
           </div>}
