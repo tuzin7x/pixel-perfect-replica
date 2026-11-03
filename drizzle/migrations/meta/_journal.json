@@ -127,6 +127,13 @@
       "when": 1793732602894,
       "tag": "0017_arena_claim_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793734550896,
+      "tag": "0018_arena_balance_revoke_public",
+      "breakpoints": true
     }
   ]
 }
