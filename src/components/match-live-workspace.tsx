@@ -22,7 +22,7 @@ import {
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
 import { eloReportQuery } from "@/lib/queries";
-import { teamSeriesHistory, recordOf, headToHeadSeries } from "@/lib/engine/team-history";
+import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
 import { pregamePickEligible } from "@/lib/schedule-board";
@@ -418,9 +418,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       }
     }
     return [...collected.values()]
-      .filter((game) => !match.scheduled_at || (game.scheduled_at && game.scheduled_at < match.scheduled_at))
+      .filter((game) => historyCutoff !== null && !!game.scheduled_at && game.scheduled_at < historyCutoff)
       .sort((a, b) => (b.scheduled_at ?? "").localeCompare(a.scheduled_at ?? ""));
-  }, [recent.data, pandaContext.data, match.scheduled_at, match.team1_id, match.team2_id]);
+  }, [recent.data, pandaContext.data, historyCutoff, match.team1_id, match.team2_id]);
   // The same evidence pipeline powers the dashboard and individual fixtures.
   // It scans 2026 history for THESE teams rather than the last 350 global games.
   const pregame=confirmedPregame.data?.insights[match.id];
@@ -749,6 +749,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
               <span className="text-[10px] text-muted-foreground">Dados verificados</span>
             </div>
+            {historyCutoff===null&&<p className="border-b px-3 py-2 text-[11px] text-muted-foreground">
+              Sem data oficial desta partida: o histórico anterior a ela não pode ser determinado.</p>}
             <Tabs defaultValue="form">
               <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:px-2.5 [&_button]:text-[11px]">
                 <TabsTrigger value="form">Forma</TabsTrigger>
