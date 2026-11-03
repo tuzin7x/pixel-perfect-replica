@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {researchFaceit,probeFaceitConnection} from "./faceit.server";
+import {researchFaceit,probeFaceitConnection,lookupFaceitPlayerCandidate} from "./faceit.server";
 describe("FACEIT server research security",()=>{
   const old=process.env.FACEIT_API_KEY;
   beforeEach(()=>{process.env.FACEIT_API_KEY="unit-test-key";vi.restoreAllMocks();});
@@ -48,6 +48,31 @@ describe("FACEIT server research security",()=>{
     vi.stubGlobal("fetch",vi.fn(async()=>
       new Response("Unauthorized",{status:401})));
     await expect(probeFaceitConnection()).rejects.toThrow(/recusou/);
+  });
+
+  it("discovers a real CS2 candidate with only one metadata request",async()=>{
+    let calls=0;
+    vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+      calls++;
+      expect(url).toContain("/players?nickname=ZywOo&game=cs2");
+      return new Response(JSON.stringify({
+        player_id:"12345678-abcd-1234-5678-123456789abc",
+        nickname:"ZywOo",country:"FR",
+        games:{cs2:{game_player_id:"76561198000000000",faceit_elo:2500}},
+      }),{status:200});
+    }));
+    const c=await lookupFaceitPlayerCandidate("ZywOo");
+    expect(c?.hasCs2).toBe(true);
+    expect(c?.country).toBe("FR");
+    expect(c?.gamePlayerId).toBe("76561198000000000");
+    expect(calls).toBe(1);
+  });
+  it("never treats a FACEIT profile without CS2 as a verified CS2 candidate",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({
+      player_id:"12345678-abcd-1234-5678-123456789abc",
+      nickname:"ZywOo",country:"FR",games:{csgo:{}},
+    }),{status:200})));
+    expect((await lookupFaceitPlayerCandidate("ZywOo"))?.hasCs2).toBe(false);
   });
 
 });
