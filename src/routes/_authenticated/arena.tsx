@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
 import { ArenaPickHistory } from "@/components/arena-pick-history";
 import { currentUserQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
+import { useArenaStatus } from "@/lib/use-arena-status";
+import { LEVEL_RANKS, PROGRESSION_VERSION } from "@/lib/arena/progression";
 import { getMyArenaProfile, saveMyArenaProfile } from "@/lib/arena.functions";
 import { ARENA_RULES_VERSION, AVATARS, AVATAR_LABEL, NICKNAME_COOLDOWN_DAYS, RANKS, STARTING_XP, XP_POLICY,
   rankForXp, validateNickname, type AvatarId } from "@/lib/arena/rules";
@@ -59,12 +61,17 @@ function ArenaPage() {
     onSuccess: (p) => { qc.setQueryData(["arena_profile_v1"], { profile: p, rulesVersion: ARENA_RULES_VERSION }); toast.success("Perfil salvo."); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não foi possível salvar o perfil."),
   });
-  const { rank, next, progress } = rankForXp(profile?.xp ?? STARTING_XP);
+  const status = useArenaStatus();
+  const st = status.data;
+  const rank = RANKS.find((r) => r.id === st?.rank.id) ?? RANKS[0]!;
+  const unranked = !st || st.rank.id === "unranked";
+  const progress = st?.progress ?? 0;
+  const minLevelOf = (id: string) => LEVEL_RANKS.find((r) => r.id === id)?.minLevel ?? 1;
 
   return (
     <AppShell>
-      <PageHeader eyebrow="Prediction Arena · fundação" title="Perfil e patentes"
-        description="Seu apelido e avatar na Arena. Por enquanto ninguém ganha XP: todas as contas começam em Bronze, com 0 XP." />
+      <PageHeader eyebrow="Prediction Arena" title="Perfil, nível e rank"
+        description="Você começa sem rank. Cada palpite liquidado dá XP: acertar com odd maior vale mais. Suba de nível para ganhar patentes." />
 
       {q.isError && <Card className="mb-5 border-destructive/30 p-4 text-sm text-destructive">
         Não foi possível carregar seu perfil da Arena.
@@ -80,24 +87,24 @@ function ArenaPage() {
             <div className="min-w-0 flex-1">
               <p className="truncate font-display text-2xl font-black tracking-tight">{profile?.nickname ?? (check.ok ? check.value : "Seu apelido")}</p>
               <div className="mt-1 flex items-center gap-2">
-                <RankEmblem rank={rank} size={36} />
+                {unranked ? <span className="flex size-9 items-center justify-center rounded-full border border-dashed border-border font-mono text-xs text-muted-foreground" aria-hidden="true">—</span> : <RankEmblem rank={rank} size={36} />}
                 <div>
-                  <p className="text-sm font-bold" style={{ color: `var(--rank-${rank.id})` }}>{rank.name}</p>
-                  <p className="font-mono text-[11px] text-muted-foreground">{profile?.xp ?? STARTING_XP} XP · regras {ARENA_RULES_VERSION}</p>
+                  <p className="text-sm font-bold" style={unranked ? undefined : { color: `var(--rank-${rank.id})` }}>{st?.rank.name ?? "Sem rank"} · Nível {st?.level ?? 1}</p>
+                  <p className="font-mono text-[11px] text-muted-foreground">{st?.xp ?? STARTING_XP} XP · {st?.coins ?? 50} Coins · regras {PROGRESSION_VERSION}</p>
                 </div>
               </div>
             </div>
             <div className="w-full">
               <div className="flex justify-between text-[10px] text-muted-foreground">
-                <span>{rank.name}</span><span>{next ? next.name + " · " + next.minXp + " XP" : "Patente máxima"}</span>
+                <span>Nível {st?.level ?? 1} · {st?.into ?? 0}/{st?.need ?? 100} XP</span><span>{st?.nextRank ? st.nextRank.name + " · nível " + st.nextRank.minLevel + (unranked ? " (após o 1º palpite liquidado)" : "") : "Patente máxima"}</span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso até a próxima patente"
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso até o próximo nível"
                 aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
                 <div className="h-full rounded-full" style={{ width: progress * 100 + "%", background: `var(--rank-${rank.id})` }} />
               </div>
               <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                 {profile ? "Perfil criado em " + fmtDate(profile.createdAt) + ". " : "Perfil ainda não criado. "}
-                Vitórias, palpites e XP aparecem só quando a Arena passar a contar palpites verificados.
+                {st ? st.settled + " palpite(s) liquidado(s)." : "Carregando progresso…"}
               </p>
             </div>
           </div>}
@@ -163,8 +170,8 @@ function ArenaPage() {
               r.id === rank.id ? "border-primary/60" : "border-border/70")}>
               <RankEmblem rank={r} size={64} />
               <p className="text-sm font-bold" style={{ color: `var(--rank-${r.id})` }}>{r.name}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">{r.minXp === 0 ? "Início · 0 XP" : "a partir de " + r.minXp + " XP"}</p>
-              {r.id === rank.id && <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Sua patente</span>}
+              <p className="font-mono text-[11px] text-muted-foreground">{"a partir do nível " + minLevelOf(r.id)}</p>
+              {!unranked && r.id === rank.id && <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Sua patente</span>}
             </li>
           ))}
         </ol>
