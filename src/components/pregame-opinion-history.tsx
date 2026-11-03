@@ -66,7 +66,9 @@ function Row({r}:{r:OpinionRow}){
 }
 
 const JOB:Record<string,string>={scheduled_live:"Ao vivo",scheduled_full:"Completa",scheduled_history:"Histórico",
-  scheduled_history_2026:"Histórico 2026",manual_settlement:"Manual"};
+  scheduled_history_2026:"Histórico 2026",scheduled_settlement:"Liquidação automática",manual_settlement:"Manual"};
+const COUNT_OF:Record<OpinionStatus,(s:OpinionDashboard["stats"])=>number>={
+  all:s=>s.total-s.abstained,pending:s=>s.pending,won:s=>s.won,lost:s=>s.lost,void:s=>s.voids,abstained:s=>s.abstained};
 
 function Coverage({d,onSettled}:{d:OpinionDashboard;onSettled:()=>void}){
   const settle=useServerFn(runLedgerSettlement);
@@ -112,6 +114,24 @@ function Coverage({d,onSettled}:{d:OpinionDashboard;onSettled:()=>void}){
   </section>;
 }
 
+/** What is counted where, so no category hides a registered result. */
+function Categories({d}:{d:OpinionDashboard}){
+  const s=d.stats;
+  const items:[string,string,string][]=[
+    ["Palpites com vencedor",String(s.total-s.abstained),"Equipe escolhida antes do jogo. Entram no winrate quando o resultado oficial sai."],
+    ["Abstenções",String(s.abstained),"Sem nenhum dado que diferencie as equipes. Não entram no winrate."],
+    ["Sinais só-Polymarket",d.signals?String(d.signals.selections):"—","Mercados sem partida oficial na base. Ficam separados, na aba Apostas com odds."],
+    ["Operações com odds","ver aba","Só palpites com cotação pré-jogo auditável e stake fixada antes. Subconjunto, não substitui este winrate."],
+  ];
+  return <section aria-label="O que é contado" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    {items.map(([label,value,note])=><div key={label} className="rounded-xl border border-border/70 bg-card/50 p-3">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="font-mono text-lg font-bold">{value}</p>
+      <p className="text-[10px] leading-4 text-muted-foreground">{note}</p>
+    </div>)}
+  </section>;
+}
+
 /** Every pre-game pick the bot showed, recorded automatically before kickoff. */
 export function PregameOpinionHistory({period}:{period:BotPeriod}){
   const [status,setStatus]=useState<OpinionStatus>("all");
@@ -120,7 +140,8 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
   const q=useQuery({
     queryKey:["pregame_opinions_v1",period,status,page],
     queryFn:()=>fetch({data:{period,status,page}}),
-    staleTime:30_000,refetchInterval:60_000,refetchIntervalInBackground:false,retry:0,
+    // Light auto-refresh: new picks and settlements appear without clicking.
+    staleTime:15_000,refetchInterval:30_000,refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:0,
   });
   const d=q.data;const s=d?.stats;
   const pct=s?.winrate==null?"—":(s.winrate*100).toFixed(1).replace(".",",")+"%";
@@ -145,16 +166,18 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
         <p className="text-[10px] text-muted-foreground">{s.abstained} sem lado (sem nenhum dado)</p></div>
     </section>}
     {d&&<FormatBreakdown formats={d.byFormat}/>}
+    {d&&<Categories d={d}/>}
     {d&&<Coverage d={d} onSettled={()=>void q.refetch()}/>}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-bold">Todos os palpites do CS2 Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
       <div className="flex flex-wrap gap-1">{FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={status===id}
         onClick={()=>{setStatus(id);setPage(0);}}
         className={cn("rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-          status===id?"border-primary/60 bg-primary/15 text-primary":"border-border text-muted-foreground hover:text-foreground")}>{label}</button>)}</div>
+          status===id?"border-primary/60 bg-primary/15 text-primary":"border-border text-muted-foreground hover:text-foreground")}>
+          {label}{s&&<span className="ml-1 font-mono opacity-70">{COUNT_OF[id](s)}</span>}</button>)}</div>
     </div>
     <p className="-mt-3 text-[11px] text-muted-foreground">
-      Cada jogo novo recebe o palpite automaticamente e ele é gravado nas últimas 24h antes do início (quando a análise já está congelada). Sem stake: o P&L fica no livro-caixa oficial.
+      Cada jogo novo recebe o palpite automaticamente nas últimas 24h antes do início, com a análise congelada. Todo palpite com equipe escolhida conta no winrate, com ou sem odd.
     </p>
     {!d&&q.isPending&&<div className="h-40 animate-pulse rounded-xl border border-border/60 bg-card/50"/>}
     {d&&!d.rows.length&&<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-8 text-center">
