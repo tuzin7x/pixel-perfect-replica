@@ -1,9 +1,53 @@
 {
   "schemaVersion": 1,
-  "version": "v0.26.0",
-  "generatedAt": "2026-11-03T00:35:02.748Z",
+  "version": "v0.26.4",
+  "generatedAt": "2026-11-03T00:50:30.713Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-c0dc3c540a1f",
+      "publishedAt": "2026-11-03T00:50:14Z",
+      "kind": "feature",
+      "title": "Added plan for GPT remix",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.4"
+    },
+    {
+      "id": "commit-79cc131ee0d3",
+      "publishedAt": "2026-11-03T00:50:14Z",
+      "kind": "feature",
+      "title": "Changes",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.3"
+    },
+    {
+      "id": "commit-d66a434e077b",
+      "publishedAt": "2026-11-03T00:50:09Z",
+      "kind": "feature",
+      "title": "Changes",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.2"
+    },
+    {
+      "id": "commit-cf44b258e694",
+      "publishedAt": "2026-11-03T00:48:21Z",
+      "kind": "feature",
+      "title": "Work in progress",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.26.1"
+    },
     {
       "id": "pr-26",
       "publishedAt": "2026-11-03T00:34:41Z",
@@ -3829,63 +3873,6 @@
       "featured": true,
       "source": "merged-pr",
       "version": "v0.14.0"
-    },
-    {
-      "id": "pr-13",
-      "publishedAt": "2026-11-02T15:44:43Z",
-      "kind": "feature",
-      "title": "Nova aba Updates: notas de versão ao vivo, histórico e horário de cada lançamento",
-      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
-      "details": [
-        "Estreia a aba Updates abaixo de Painel, com visual profissional inspirado em notas de atualização de jogos.",
-        "Acompanhe versão atual, novidades, correções, melhorias e integrações, com data e horário reais em Brasília.",
-        "O histórico reúne 12 atualizações já feitas e marcos iniciais; novas alterações integradas no GitHub geram notas automaticamente e a página consulta novidades a cada 60 s"
-      ],
-      "featured": true,
-      "source": "merged-pr",
-      "version": "v0.13.0"
-    },
-    {
-      "id": "pr-12",
-      "version": "v0.12.0",
-      "publishedAt": "2026-11-02T15:29:20Z",
-      "kind": "feature",
-      "title": "Os palpites ganharam memória de jogo",
-      "summary": "O bot agora cruza resultados históricos de 2026 com partidas recém-finalizadas para analisar os próximos confrontos.",
-      "details": [
-        "Forma e confrontos anteriores são buscados por equipe, sem depender dos últimos 350 jogos globais.",
-        "Novos resultados entram nas análises automaticamente após confirmação da fonte.",
-        "Resultados recentes têm mais peso; probabilidades só aparecem quando existe modelo validado."
-      ],
-      "featured": true
-    },
-    {
-      "id": "pr-11",
-      "version": "v0.11.0",
-      "publishedAt": "2026-11-02T15:15:09Z",
-      "kind": "feature",
-      "title": "O histórico completo de 2026 começou a ganhar vida",
-      "summary": "Criamos uma importação progressiva de partidas de todas as equipes cobertas pela PandaScore e uma página para consultar os resultados.",
-      "details": [
-        "Coleta paginada de janeiro a dezembro, com checkpoint para retomar o progresso.",
-        "Pesquisa por equipe e navegação por páginas no histórico de resultados.",
-        "A tela de administração mostra cobertura e avanço da coleta, sem prometer jogos fora da fonte."
-      ],
-      "featured": true
-    },
-    {
-      "id": "pr-10",
-      "version": "v0.10.0",
-      "publishedAt": "2026-11-02T15:05:00Z",
-      "kind": "improvement",
-      "title": "Mais dados para palpites melhores",
-      "summary": "Corrigimos as datas de partidas antigas e aceleramos a recuperação do histórico para o treinamento.",
-      "details": [
-        "Resultados finalizados usam o horário de início confirmado pela PandaScore quando necessário.",
-        "Histórico de jogos válidos agora é auditado antes de alimentar o modelo.",
-        "Snapshots antigos não substituem nomes e escudos atuais das equipes."
-      ],
-      "featured": false
     }
   ]
 }
