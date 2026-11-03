@@ -268,7 +268,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
       <div className="flex">
         {/* Side nav */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-3 lg:flex">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-3 lg:flex">
           <nav aria-label="Seções" className="flex flex-col gap-1">
             {side.map(({ to, label, icon: Icon, tag }) => (
               <Link

@@ -266,10 +266,10 @@ export function ScheduleRowView({
       }
     >
       {overlay}
-      <div className="pointer-events-none relative grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @3xl:grid-cols-[4.25rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,8.5rem)_auto]">
+      <div className="pointer-events-none relative grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,8rem)_auto]">
         <div className="flex flex-col items-start">
           <span className="font-mono text-base font-bold tabular-nums leading-none">{time}</span>
-          {timer && <span className="mt-1 text-[10px]">{timer}</span>}
+          {timer && <span className="mt-1 block max-w-full truncate whitespace-nowrap text-[10px] [&_*]:whitespace-nowrap">{timer}</span>}
         </div>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -310,7 +310,7 @@ export function ScheduleRowView({
         </div>
         <div
           className={
-            "col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @3xl:col-span-1 " +
+            "col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
             (pickName ? "bg-pick/10" : "bg-background/30")
           }
           title={pickName ? EVIDENCE_TEXT[level] + " · " + pickLabel : undefined}
@@ -336,7 +336,7 @@ export function ScheduleRowView({
               <EvidenceBars level={level} detail={pickLabel} />
             ))}
         </div>
-        <div className="hidden min-w-0 text-[11px] @3xl:block">
+        <div className="hidden min-w-0 text-[11px] @2xl:block">
           {odds ? (
             odds.map((o) => (
               <div key={o.name} className="flex justify-between gap-2">
@@ -350,7 +350,7 @@ export function ScheduleRowView({
             <span className="font-mono text-muted-foreground">{oddsLabel}</span>
           )}
         </div>
-        <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @3xl:col-span-1">
+        <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @2xl:col-span-1">
           {action}
         </div>
       </div>
