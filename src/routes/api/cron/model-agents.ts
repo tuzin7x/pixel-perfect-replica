@@ -32,23 +32,29 @@ export const Route=createFileRoute("/api/cron/model-agents")({
       // These are unconfirmed roster observations, NOT trusted FACEIT links.
       const {seedPandascoreRosterIdentities}=await import("@/lib/engine/pandascore-rosters.server");
       const roster=await seedPandascoreRosterIdentities(db);
+      // Discover FACEIT profiles for imported players, but never
+      // count name-only candidates as verified training identities.
+      const {discoverFaceitPlayerCandidates}=await import("@/lib/engine/faceit-discovery.server");
+      const discovery=await discoverFaceitPlayerCandidates(db);
       const {refreshFaceitEvidence}=await import("@/lib/engine/enrichment-jobs.server");
       const source=await refreshFaceitEvidence(db);
       const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
       const model=await updatePredictionHistory();
       // A successful HTTP request is not proof that model, history and
       // collector all worked. Partial runs must be visible to operators.
-      const status=source.ready&&model.botLedgerReady?"success":"partial";
+      const status=source.ready&&model.botLedgerReady&&
+        discovery.failures===0&&roster.failures===0?"success":"partial";
       const {error:logError}=await db.from("data_sync_logs").update({
         status,finished_at:new Date().toISOString(),
         items_fetched:source.scanned,items_upserted:source.stored,
-        error_message:source.reason??model.botLedgerIssue??null,
+        error_message:source.reason??model.botLedgerIssue??
+          discovery.reason??roster.reason??null,
         details:{
           collector:"FACEIT server data v4",trainer:"chronological_24h_embargo",
           training:"Elo + source snapshots",release:"strict challenger gate",
           faceitAuth:{authenticated:faceitAuth.authenticated,game:faceitAuth.game,
             checkedAt:faceitAuth.checkedAt},
-          roster,
+          roster,discovery,
           faceit:source,
           enrichedModelEligible:model.enrichedModelEligible,
           enrichedModelReason:model.enrichedModelReason,
@@ -67,7 +73,7 @@ export const Route=createFileRoute("/api/cron/model-agents")({
       if(logError)throw new Error("Falha no registro da auditoria de agentes.");
       return Response.json({status,
         faceitAuth:{authenticated:faceitAuth.authenticated},
-        roster,faceit:source,
+        roster,discovery,faceit:source,
         model:{eligible:model.enrichedModelEligible,
           reason:model.enrichedModelReason,train:model.enrichedTrainSize,
           holdout:model.enrichedHoldoutSize,
