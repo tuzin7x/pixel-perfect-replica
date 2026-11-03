@@ -427,7 +427,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((m) => (
             <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
           ))}
@@ -450,7 +450,7 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((i) => i.kind === "fixture" ? (
             <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} />
           ) : (

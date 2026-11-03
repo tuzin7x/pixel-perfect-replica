@@ -179,7 +179,7 @@ export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchEr
     {!selectable.length?<Card className="p-3 text-xs text-muted-foreground">
       Nenhum mercado adicional para os filtros selecionados.
     </Card>:<>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {visible.map(g=><CatalogMatchCard key={g.marketId} game={g}
           report={analyses[g.marketId]} loading={loading}
           researchError={researchError} tz={tz}/>)}
