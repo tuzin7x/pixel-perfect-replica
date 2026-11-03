@@ -20,6 +20,8 @@ export type ReconcileRun={jobType:string;status:string;startedAt:string;finished
 export type OpinionCoverage={eligible:number;withPick:number;withoutPick:number;pct:number|null;since:string|null};
 export type OpinionDashboard={ready:boolean;stats:OpinionStats;rows:OpinionRow[];totalRows:number;page:number;
   byFormat:FormatSummary[];coverage:OpinionCoverage|null;isAdmin:boolean;
+  /** Polymarket-only signals (no official fixture): counted apart, never in this winrate. */
+  signals:{selections:number;abstained:number}|null;
   lastReconciledAt:string|null;recentFailures:number;runs:ReconcileRun[]};
 
 /** Last reconciler runs (admin-only log table, read with service access;
@@ -57,22 +59,35 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     const since=data.period==="all"?null:new Date(Date.now()-
       (data.period==="7d"?7:data.period==="30d"?30:90)*86400_000).toISOString();
     const stats:OpinionStats={total:0,won:0,lost:0,pending:0,voids:0,abstained:0,winrate:null};
-    const empty={byFormat:[],coverage:null,isAdmin:false,lastReconciledAt:null,recentFailures:0,runs:[]};
-    let all=db.from("pregame_opinions").select("outcome,match_id,match:matches(format)");
-    if(since)all=all.gte("scheduled_at",since);
-    const {data:outcomes,error}=await all.limit(10000);
-    if(error){
-      if(["42P01","PGRST205"].includes(error.code??""))return {ready:false,stats,rows:[],totalRows:0,page:data.page,...empty};
+    const empty={byFormat:[],coverage:null,isAdmin:false,lastReconciledAt:null,recentFailures:0,runs:[],signals:null};
+    // Exact counters straight from the table (same filters as the list), so
+    // every filter chip equals what the database holds.
+    const counted=(outcome:string)=>{
+      let c=db.from("pregame_opinions").select("id",{count:"exact",head:true}).eq("outcome",outcome);
+      if(since)c=c.gte("scheduled_at",since);
+      return c;
+    };
+    const counts=await Promise.all(["won","lost","pending","void","abstained"].map(counted));
+    const countError=counts.find((c:any)=>c.error)?.error;
+    if(countError){
+      if(["42P01","PGRST205"].includes(countError.code??""))return {ready:false,stats,rows:[],totalRows:0,page:data.page,...empty};
       throw new Error("Não foi possível ler os palpites registrados.");
     }
-    for(const r of outcomes??[]){
-      stats.total++;
-      if(r.outcome==="won")stats.won++;else if(r.outcome==="lost")stats.lost++;
-      else if(r.outcome==="pending")stats.pending++;else if(r.outcome==="void")stats.voids++;
-      else if(r.outcome==="abstained")stats.abstained++;
-    }
+    [stats.won,stats.lost,stats.pending,stats.voids,stats.abstained]=counts.map((c:any)=>c.count??0);
+    stats.total=stats.won+stats.lost+stats.pending+stats.voids+stats.abstained;
     stats.winrate=stats.won+stats.lost?stats.won/(stats.won+stats.lost):null;
-    const byFormat=summarizeByFormat((outcomes??[]).map((r:any)=>({outcome:r.outcome,format:r.match?.format??null}))).formats;
+    // Per-format rows, paged (the API caps each response at 1000 rows).
+    const outcomes:any[]=[];
+    for(let from=0;from<50_000;from+=1000){
+      let page=db.from("pregame_opinions").select("id,outcome,match_id,match:matches(format)")
+        .order("id",{ascending:true}).range(from,from+999);
+      if(since)page=page.gte("scheduled_at",since);
+      const {data:chunk,error}=await page;
+      if(error)throw new Error("Não foi possível ler os palpites registrados.");
+      outcomes.push(...(chunk??[]));
+      if((chunk??[]).length<1000)break;
+    }
+    const byFormat=summarizeByFormat(outcomes.map((r:any)=>({outcome:r.outcome,format:r.match?.format??null}))).formats;
     // Coverage: finished fixtures since the ledger's first record (never the
     // 2085 historical games played before any pick existed).
     let coverage:OpinionCoverage|null=null;
@@ -84,12 +99,20 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       const {data:done}=await db.from("matches").select("id").eq("status","finished")
         .not("team1_id","is",null).not("team2_id","is",null)
         .gte("scheduled_at",start).lte("scheduled_at",new Date().toISOString()).limit(5000);
-      const picked=(outcomes??[]).filter((r:any)=>r.outcome!=="abstained").map((r:any)=>r.match_id);
+      const picked=outcomes.filter((r:any)=>r.outcome!=="abstained").map((r:any)=>r.match_id);
       coverage={...ledgerCoverage((done??[]).map((m:any)=>m.id),picked),since:start};
     }
     const {data:adminFlag}=await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"});
     const isAdmin=adminFlag===true;
     const recon=await reconcileStatus(isAdmin);
+    const signalCount=(abstained:boolean)=>{
+      let c=db.from("bot_catalog_signals").select("id",{count:"exact",head:true}).eq("mode","ai");
+      c=abstained?c.eq("outcome","abstained"):c.neq("outcome","abstained");
+      if(since)c=c.gte("scheduled_at",since);
+      return c;
+    };
+    const [sel,abs]=await Promise.all([signalCount(false),signalCount(true)]);
+    const signals=sel.error||abs.error?null:{selections:sel.count??0,abstained:abs.count??0};
     let q=db.from("pregame_opinions").select("*",{count:"exact"});
     if(since)q=q.gte("scheduled_at",since);
     q=data.status==="all"?q.neq("outcome","abstained"):q.eq("outcome",data.status);
@@ -104,7 +127,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     ]);
     const name=new Map<string,string>((teams.data??[]).map((t:any)=>[t.id,t.name]));
     const match=new Map<string,any>((matches.data??[]).map((m:any)=>[m.id,m]));
-    return {ready:true,stats,totalRows:count??0,page:data.page,byFormat,coverage,isAdmin,...recon,rows:(rows??[]).map((r:any)=>{
+    return {ready:true,stats,totalRows:count??0,page:data.page,byFormat,coverage,isAdmin,signals,...recon,rows:(rows??[]).map((r:any)=>{
       const m=match.get(r.match_id);
       return {
         id:r.id,matchId:r.match_id,team1Name:name.get(r.team1_id)??"Equipe 1",team2Name:name.get(r.team2_id)??"Equipe 2",
