@@ -549,7 +549,7 @@ function Dashboard() {
         aria-label="Filtrar partidas"
         className="z-20 mb-4 scroll-mt-20 space-y-2 md:sticky md:top-[4.5rem]"
       >
-        <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card/95 p-2 backdrop-blur lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-2 rounded-2xl border border-border/70 bg-card/95 p-2 backdrop-blur 2xl:flex-row 2xl:items-center">
           <div
             role="tablist"
             aria-label="Status das partidas"
@@ -591,8 +591,8 @@ function Dashboard() {
               </button>
             ))}
           </div>
-          <div className="flex min-w-0 flex-1 items-center gap-2 lg:justify-end">
-            <div className="relative min-w-0 flex-1 lg:max-w-sm">
+          <div className="flex min-w-0 flex-1 items-center gap-2 2xl:justify-end">
+            <div className="relative min-w-0 flex-1 2xl:max-w-sm">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
