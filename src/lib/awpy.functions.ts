@@ -10,7 +10,7 @@ export type AwpyMatchLookup={ready:boolean;reports:SavedAwpyReport[]};
 
 export const getAwpyMatchReports=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((i:{matchId:string})=>{
+  .validator((i:{matchId:string})=>{
     if(!i||typeof i.matchId!=="string"||
       !/^[a-f0-9]{8}-[a-f0-9-]{27,36}$/i.test(i.matchId))
       throw new Error("ID de partida inválido.");
@@ -42,7 +42,7 @@ export const getAwpyMatchReports=createServerFn({method:"POST"})
  * machine-learning predictions or odds are generated. */
 export const importAwpyDemoReport=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((value:unknown)=>validateAwpyDemoReport(value))
+  .validator((value:unknown)=>validateAwpyDemoReport(value))
   .handler(async({context,data})=>{
     const {data:isAdmin,error:roleError}=await context.supabase.rpc("has_role",{
       _user_id:context.userId,_role:"admin",

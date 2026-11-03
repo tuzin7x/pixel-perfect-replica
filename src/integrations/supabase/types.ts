@@ -1129,6 +1129,41 @@ export type Database = {
           },
         ]
       }
+      pandascore_roster_observations: {
+        Row: {
+          id: string
+          observed_at: string
+          pandascore_team_id: string
+          player_ids: string[]
+          source_url: string
+          team_id: string
+        }
+        Insert: {
+          id?: string
+          observed_at?: string
+          pandascore_team_id: string
+          player_ids: string[]
+          source_url: string
+          team_id: string
+        }
+        Update: {
+          id?: string
+          observed_at?: string
+          pandascore_team_id?: string
+          player_ids?: string[]
+          source_url?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pandascore_roster_observations_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       player_statistics: {
         Row: {
           adr: number | null

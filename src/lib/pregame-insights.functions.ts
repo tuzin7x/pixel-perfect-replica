@@ -13,7 +13,7 @@ import {competitiveContext} from "@/lib/engine/competitive-context";
  */
 export const getPregameInsights=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{matchIds:string[];includeNews?:boolean})=>{
+  .validator((input:{matchIds:string[];includeNews?:boolean})=>{
     const ids=input?.matchIds;
     if(!Array.isArray(ids)||ids.length>60||
       ids.some(id=>typeof id!=="string"||

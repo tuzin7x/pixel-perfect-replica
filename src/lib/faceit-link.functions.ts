@@ -9,7 +9,7 @@ async function assertAdmin(context:{supabase:any;userId:string}){
 }
 export const findCanonicalFaceitTargets=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((x:{kind:Kind;query:string})=>{
+  .validator((x:{kind:Kind;query:string})=>{
     if(!x||(x.kind!=="team"&&x.kind!=="player")||
       typeof x.query!=="string"||x.query.trim().length<2||x.query.length>60||
       !/^[\p{L}\p{N} ._-]+$/u.test(x.query))
@@ -31,7 +31,7 @@ export const findCanonicalFaceitTargets=createServerFn({method:"POST"})
 
 export const linkFaceitToCanonical=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((x:{kind:Kind;entityId:string;faceitId:string})=>{
+  .validator((x:{kind:Kind;entityId:string;faceitId:string})=>{
     if(!x||(x.kind!=="team"&&x.kind!=="player")||
       typeof x.entityId!=="string"||!idPattern.test(x.entityId)||
       typeof x.faceitId!=="string"||!/^[a-zA-Z0-9-]{8,100}$/.test(x.faceitId))
@@ -113,7 +113,7 @@ export const getFaceitReviewQueue=createServerFn({method:"GET"})
 
 export const rejectFaceitCandidate=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((x:{candidateId:string})=>{
+  .validator((x:{candidateId:string})=>{
     if(!x||typeof x.candidateId!=="string"||!idPattern.test(x.candidateId))
       throw new Error("Identificador de candidato inválido.");
     return x;
