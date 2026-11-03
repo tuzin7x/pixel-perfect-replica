@@ -75,8 +75,8 @@ describe("terminal states from the official source", () => {
     expect(m.team1Score).toBeNull();
   });
   it("a not-started game whose time passed is never treated as live or finished", () => {
-    const [m] = normalizePandascoreMatches([panda({ status: "not_started", rescheduled: false,
-      original_scheduled_at: "2026-11-03T02:00:00Z", begin_at: null, results: [] })], at);
+    const m = normalizePandascoreMatches([panda({ status: "not_started", rescheduled: false,
+      original_scheduled_at: "2026-11-03T02:00:00Z", begin_at: null, results: [] })], at)[0]!;
     expect(m.status).toBe("upcoming");
     expect(m.team1Score).toBeNull();
   });
