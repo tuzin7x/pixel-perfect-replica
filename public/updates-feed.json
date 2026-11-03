@@ -1,9 +1,64 @@
 {
   "schemaVersion": 1,
-  "version": "v0.27.0",
-  "generatedAt": "2026-11-03T00:53:54.710Z",
+  "version": "v0.27.5",
+  "generatedAt": "2026-11-03T01:17:51.524Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "commit-3544cb71eec3",
+      "publishedAt": "2026-11-03T01:17:36Z",
+      "kind": "fix",
+      "title": "Corrigiu erro de merge GitHub",
+      "summary": "Corrigiu erro de merge GitHub",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.27.5"
+    },
+    {
+      "id": "commit-f4e42c3d5e65",
+      "publishedAt": "2026-11-03T01:17:14Z",
+      "kind": "feature",
+      "title": "Changes",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.27.4"
+    },
+    {
+      "id": "commit-7c2aa459a52a",
+      "publishedAt": "2026-11-03T01:16:05Z",
+      "kind": "feature",
+      "title": "Changes",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.27.3"
+    },
+    {
+      "id": "commit-7a4be397a873",
+      "publishedAt": "2026-11-03T01:15:38Z",
+      "kind": "feature",
+      "title": "Changes",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.27.2"
+    },
+    {
+      "id": "commit-a6520aed8b86",
+      "publishedAt": "2026-11-03T01:14:45Z",
+      "kind": "feature",
+      "title": "Work in progress",
+      "summary": "Nova evolução do CS2 Intelligence incorporada ao projeto principal.",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.27.1"
+    },
     {
       "id": "pr-27",
       "publishedAt": "2026-11-03T00:53:41Z",
@@ -3806,61 +3861,6 @@
       "featured": false,
       "source": "main-commit",
       "version": "v0.16.16"
-    },
-    {
-      "id": "commit-2fbe2d25e0bc",
-      "publishedAt": "2026-11-02T17:47:35Z",
-      "kind": "feature",
-      "title": "registrar auditoria de treino e filtro conservador Polymarket",
-      "summary": "docs(v0.17): registrar auditoria de treino e filtro conservador Polymarket",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.15"
-    },
-    {
-      "id": "commit-378b01f79380",
-      "publishedAt": "2026-11-02T17:46:41Z",
-      "kind": "fix",
-      "title": "guard optional CLOB market in bot evidence",
-      "summary": "fix(types): guard optional CLOB market in bot evidence",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.14"
-    },
-    {
-      "id": "commit-c358ab4831fa",
-      "publishedAt": "2026-11-02T17:46:07Z",
-      "kind": "fix",
-      "title": "skip empty selected-market query without blocking backtest",
-      "summary": "fix(pregame): skip empty selected-market query without blocking backtest",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.13"
-    },
-    {
-      "id": "commit-266a8928ecfc",
-      "publishedAt": "2026-11-02T17:45:05Z",
-      "kind": "feature",
-      "title": "require fresh liquid uniquely matched Polymarket series market",
-      "summary": "test(picks): require fresh liquid uniquely matched Polymarket series market",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.12"
-    },
-    {
-      "id": "commit-308cd96b276f",
-      "publishedAt": "2026-11-02T17:44:46Z",
-      "kind": "fix",
-      "title": "default to verified Polymarket fixtures with opt-in full schedule",
-      "summary": "feat(dashboard): default to verified Polymarket fixtures with opt-in full schedule",
-      "details": [],
-      "featured": false,
-      "source": "main-commit",
-      "version": "v0.16.11"
     }
   ]
 }
