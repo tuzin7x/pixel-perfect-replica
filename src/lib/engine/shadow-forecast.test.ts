@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildShadowForecasts, shadowEligible, shadowSettlementDecision, shadowScoreboard, sha256Hex,
+  SHADOW_CHAMPION, SHADOW_CHALLENGER, type ShadowRow, type ShadowTarget,
+} from "./shadow-forecast";
+import type { V5Raw } from "./v5-lab";
+
+const H = 3600_000;
+const NOW = Date.UTC(2026, 10, 3, 12);
+const iso = (t: number) => new Date(t).toISOString();
+
+function history(n: number, seed = 3): V5Raw[] {
+  let x = seed;
+  const rnd = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+  const out: V5Raw[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = `t${Math.floor(rnd() * 10)}`; let b = `t${Math.floor(rnd() * 10)}`; if (a === b) b = a === "t0" ? "t1" : "t0";
+    const w = rnd() < 0.55;
+    out.push({ id: `h${i}`, scheduled_at: iso(NOW - (n - i) * 6 * H), status: "finished", format: "BO3",
+      team1_id: a, team2_id: b, team1_score: w ? 2 : 1, team2_score: w ? 1 : 2, tournament_id: "T", stage: "Group A" });
+  }
+  return out;
+}
+const target = (o: Partial<ShadowTarget> = {}): ShadowTarget =>
+  ({ id: "up1", status: "upcoming", scheduled_at: iso(NOW + 5 * H), format: "BO3", team1_id: "t1", team2_id: "t2", tournament_id: "T", stage: "Playoffs", ...o });
+
+describe("eligibility", () => {
+  it("only upcoming fixtures with known distinct teams, valid format, kickoff in (now, now+24h]", () => {
+    expect(shadowEligible(target(), NOW)).toBe(true);
+    expect(shadowEligible(target({ scheduled_at: iso(NOW - 1) }), NOW)).toBe(false);
+    expect(shadowEligible(target({ scheduled_at: iso(NOW + 25 * H) }), NOW)).toBe(false);
+    expect(shadowEligible(target({ status: "postponed" }), NOW)).toBe(false);
+    expect(shadowEligible(target({ status: "live" }), NOW)).toBe(false);
+    expect(shadowEligible(target({ team2_id: null }), NOW)).toBe(false);
+    expect(shadowEligible(target({ team2_id: "t1" }), NOW)).toBe(false);
+    expect(shadowEligible(target({ format: null }), NOW)).toBe(false);
+  });
+});
+
+describe("buildShadowForecasts", () => {
+  const h = history(600);
+  it("records exactly one champion and one challenger forecast per eligible fixture", () => {
+    const d = buildShadowForecasts(h, [target(), target({ id: "late", scheduled_at: iso(NOW - H) })], NOW);
+    expect(d.map(x => x.model_version)).toEqual([SHADOW_CHAMPION, SHADOW_CHALLENGER]);
+    expect(d.every(x => x.match_id === "up1" && x.team1_prob > 0 && x.team1_prob < 1)).toBe(true);
+    expect(d.every(x => Date.parse(x.data_cutoff_at) === NOW - 24 * H)).toBe(true);
+  });
+  it("no future leakage: history rows at/after now (even with results) are ignored", () => {
+    const leak: V5Raw = { id: "future", scheduled_at: iso(NOW + H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 0 };
+    expect(buildShadowForecasts([...h, leak], [target()], NOW)).toEqual(buildShadowForecasts(h, [target()], NOW));
+  });
+  it("results inside the 24h embargo do not change the forecast", () => {
+    const recent: V5Raw = { id: "recent", scheduled_at: iso(NOW - 2 * H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 0 };
+    const a = buildShadowForecasts(h, [target()], NOW).map(x => x.team1_prob);
+    const b = buildShadowForecasts([...h, recent], [target()], NOW).map(x => x.team1_prob);
+    expect(b).toEqual(a);
+  });
+  it("other upcoming fixtures never feed each other (placeholder results never applied)", () => {
+    const alone = buildShadowForecasts(h, [target({ scheduled_at: iso(NOW + 23 * H) })], NOW);
+    const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H) }), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
+      .filter(x => x.match_id === "up1");
+    expect(withOther.map(x => x.team1_prob)).toEqual(alone.map(x => x.team1_prob));
+  });
+  it("odds fields on inputs never change any forecast", () => {
+    const withOdds = h.map(r => ({ ...r, team1_odds: 4.76, reference_odds: 1.2 })) as V5Raw[];
+    expect(buildShadowForecasts(withOdds, [{ ...target(), odds: 4.76 } as ShadowTarget], NOW).map(x => x.team1_prob))
+      .toEqual(buildShadowForecasts(h, [target()], NOW).map(x => x.team1_prob));
+  });
+  it("is deterministic, including the feature hash", async () => {
+    const a = buildShadowForecasts(h, [target()], NOW), b = buildShadowForecasts(h, [target()], NOW);
+    expect(a).toEqual(b);
+    expect(await sha256Hex(a[1]!.hashInput)).toMatch(/^[0-9a-f]{64}$/);
+    expect(await sha256Hex(a[0]!.hashInput)).not.toBe(await sha256Hex(a[1]!.hashInput));
+  });
+  it("without any history both models fall back to 50% and abstain from a side", () => {
+    const d = buildShadowForecasts([], [target()], NOW);
+    expect(d.map(x => x.team1_prob)).toEqual([0.5, 0.5]);
+    expect(d.map(x => x.chosen_team_id)).toEqual([null, null]);
+    expect(d[1]!.coverage).toMatchObject({ fitted: false, newTeam: true });
+  });
+});
+
+const match = { id: "up1", status: "finished", format: "BO3", scheduled_at: iso(NOW + 5 * H), team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 1 };
+const row = { team1_id: "t1", team2_id: "t2", scheduled_at: iso(NOW + 5 * H), created_at: iso(NOW) };
+
+describe("shadowSettlementDecision", () => {
+  it("settles a consistent official result", () => {
+    expect(shadowSettlementDecision(row, match)).toEqual({ action: "settle", winnerTeamId: "t1", team1Won: true });
+    expect(shadowSettlementDecision(row, { ...match, team1_score: 0, team2_score: 2 })).toMatchObject({ team1Won: false });
+  });
+  it("cancelled voids; postponed and unknown kickoff wait", () => {
+    expect(shadowSettlementDecision(row, { ...match, status: "cancelled" })).toMatchObject({ action: "void", reason: "cancelled" });
+    expect(shadowSettlementDecision(row, { ...match, status: "postponed", scheduled_at: null })).toMatchObject({ action: "wait" });
+    expect(shadowSettlementDecision(row, { ...match, status: "postponed" })).toMatchObject({ action: "wait" });
+  });
+  it("conflicting or partial scores wait instead of scoring", () => {
+    expect(shadowSettlementDecision(row, { ...match, team1_score: 1, team2_score: 1 })).toMatchObject({ action: "wait" });
+    expect(shadowSettlementDecision(row, { ...match, team1_score: 3, team2_score: 1 })).toMatchObject({ action: "wait" });
+    expect(shadowSettlementDecision(row, { ...match, format: null })).toMatchObject({ action: "wait" });
+  });
+  it("moved kickoff or replaced team voids; small forward drift is accepted", () => {
+    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 30 * H) })).toMatchObject({ action: "void", reason: "kickoff_changed" });
+    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 4 * H) })).toMatchObject({ action: "void", reason: "kickoff_changed" });
+    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 5.5 * H) })).toMatchObject({ action: "settle" });
+    expect(shadowSettlementDecision(row, { ...match, team2_id: "t9" })).toMatchObject({ action: "void", reason: "team_reassigned" });
+  });
+  it("a forecast created at/after kickoff is never scored", () => {
+    expect(shadowSettlementDecision({ ...row, created_at: row.scheduled_at }, match)).toMatchObject({ action: "void", reason: "recorded_after_kickoff" });
+  });
+});
+
+const sr = (id: string, role: "champion" | "challenger", p: number, y: boolean | null, o: Partial<ShadowRow> = {}): ShadowRow => ({
+  id: id + role, match_id: id, model_version: role === "champion" ? SHADOW_CHAMPION : SHADOW_CHALLENGER, model_role: role,
+  team1_id: "a", team2_id: "b", format: "BO3", scheduled_at: iso(NOW), created_at: iso(NOW - H), team1_prob: p,
+  outcome: y === null ? "pending" : "settled", team1_won: y, settle_reason: null, ...o });
+
+describe("shadowScoreboard", () => {
+  it("with no rows everything is n=0 and 'aguardando partidas'", () => {
+    const b = shadowScoreboard([]);
+    expect(b.status).toBe("aguardando partidas");
+    expect(b.segments.ALL).toMatchObject({ pairs: 0, verdict: "aguardando partidas" });
+    expect(b.segments.ALL.champion.accuracy).toBeNull();
+  });
+  it("counts only paired settled fixtures; pending, void and unpaired are reported", () => {
+    const b = shadowScoreboard([
+      sr("m1", "champion", 0.6, true), sr("m1", "challenger", 0.7, true),
+      sr("m2", "champion", 0.6, null), sr("m2", "challenger", 0.6, null),
+      sr("m3", "champion", 0.6, null, { outcome: "void", settle_reason: "cancelled" }),
+      sr("m4", "champion", 0.6, false),
+    ]);
+    expect(b.segments.ALL.pairs).toBe(1);
+    expect(b.pending).toBe(2);
+    expect(b.voided).toEqual({ cancelled: 1 });
+    expect(b.unpaired).toBe(1);
+    expect(b.status).toBe("amostra insuficiente");
+    expect(b.segments.BO5.pairs).toBe(0);
+  });
+  it("needs at least 30 pairs before any verdict", () => {
+    const rows = Array.from({ length: 29 }, (_, i) => [sr(`m${i}`, "champion", 0.6, i % 2 === 0), sr(`m${i}`, "challenger", 0.65, i % 2 === 0)]).flat();
+    expect(shadowScoreboard(rows).segments.ALL.verdict).toBe("amostra insuficiente");
+  });
+  it("50% forecasts are abstentions for accuracy but still count in Brier/log loss", () => {
+    const b = shadowScoreboard([sr("m1", "champion", 0.5, true), sr("m1", "challenger", 0.6, true)]);
+    expect(b.segments.ALL.champion).toMatchObject({ n: 1, decided: 0, accuracy: null });
+    expect(b.segments.ALL.champion.brier).toBeCloseTo(0.25);
+  });
+});
+
+describe("server ledger (fake db)", () => {
+  function fake(tables: Record<string, any[]>) {
+    const writes: { table: string; op: string; value: any }[] = [];
+    const db = { from: vi.fn((table: string) => {
+      let op = "select", value: any, advanced = false;
+      const q: any = {
+        select: () => q, eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
+        or: () => { advanced = true; return q; },
+        update: (v: any) => { op = "update"; value = v; return q; },
+        upsert: (v: any) => { op = "upsert"; value = v; return q; },
+        then: (res: (v: unknown) => unknown) => {
+          if (op !== "select") writes.push({ table, op, value });
+          const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : advanced ? [] : tables[table] ?? [];
+          return Promise.resolve(res({ data, error: null }));
+        },
+      };
+      return q;
+    }) };
+    return { db, writes };
+  }
+  it("records both models once and skips fixtures already recorded", async () => {
+    const { recordShadowForecasts } = await import("../shadow-forecasts.server");
+    const up = { ...target(), team1_score: null, team2_score: null };
+    const first = fake({ matches: [up], shadow_forecasts: [] });
+    expect((await recordShadowForecasts(first.db, NOW)).recorded).toBe(2);
+    const rows = first.writes.find(w => w.op === "upsert")!.value;
+    expect(rows.every((r: any) => /^[0-9a-f]{64}$/.test(r.feature_hash) && !("hashInput" in r))).toBe(true);
+    const again = fake({ matches: [up], shadow_forecasts: [{ match_id: "up1", model_version: SHADOW_CHAMPION }, { match_id: "up1", model_version: SHADOW_CHALLENGER }] });
+    expect((await recordShadowForecasts(again.db, NOW)).recorded).toBe(0);
+    expect(again.writes).toEqual([]);
+  });
+  it("settlement is idempotent: only pending rows are updated, guarded by outcome=pending", async () => {
+    const { settleShadowForecasts } = await import("../shadow-forecasts.server");
+    const pending = { id: "s1", match_id: "up1", ...row };
+    const run = fake({ shadow_forecasts: [pending], matches: [match] });
+    expect(await settleShadowForecasts(run.db)).toEqual({ settled: 1, voided: 0 });
+    expect(run.writes[0]!.value).toMatchObject({ outcome: "settled", team1_won: true, winner_team_id: "t1" });
+    const second = fake({ shadow_forecasts: [], matches: [match] });
+    expect(await settleShadowForecasts(second.db)).toEqual({ settled: 0, voided: 0 });
+    expect(second.writes).toEqual([]);
+  });
+});
