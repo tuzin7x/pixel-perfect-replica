@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeShadowCoverage, type ShadowCoverageFixture } from "./shadow-coverage";
 const NOW = Date.UTC(2026, 10, 3, 12);
-const H = 3_600_000;
 const ELO = "elo-series-v1/k24", V5 = "v5-shadow/hl30";
 const fixture = (id: string, minFromNow: number, extra: Partial<ShadowCoverageFixture> = {}): ShadowCoverageFixture => ({
   id, status: "upcoming", scheduled_at: new Date(NOW + minFromNow * 60_000).toISOString(),
