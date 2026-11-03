@@ -11,7 +11,8 @@ import { pickSettlementDecision, type PickSettlementDecision, type SettlementMat
 
 export const ARENA_LEDGER_VERSION = "arena-ledger-v1";
 export const ARENA_CUTOFF_MS = 5 * 60_000;
-export const ARENA_STAKES = [1, 2, 3, 4, 5] as const;
+/** Stake in virtual Coins (ledger v2). */
+export const ARENA_STAKES = [5, 10, 25, 50, 100] as const;
 export const ARENA_DAILY_LIMIT = 60;
 export type ArenaOutcome = "pending" | "won" | "lost" | "void";
 
@@ -67,6 +68,8 @@ const ERRORS: Record<string, string> = {
   arena_team_not_in_match: "Essa equipe não está nesta partida.",
   arena_daily_limit: `Limite de ${ARENA_DAILY_LIMIT} palpites em 24 horas atingido.`,
   arena_pick_immutable: "Palpite registrado não pode ser alterado.",
+  arena_insufficient_coins: "Coins insuficientes para essa aposta virtual.",
+  arena_stake_invalid: "Escolha 5, 10, 25, 50 ou 100 Coins.",
   arena_picks_one_per_match: "Você já registrou um palpite para esta partida.",
 };
 

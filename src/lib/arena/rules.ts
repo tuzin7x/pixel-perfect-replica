@@ -28,12 +28,12 @@ export const RANKS: readonly RankDef[] = [
   { id: "global-elite", name: "Global Elite", minXp: 6000, tier: 10 },
 ];
 
-/** XP policy for the future ledger stage. Inactive: awards nothing today. */
+/** XP policy (arena-xp-v1, see progression.ts). */
 export const XP_POLICY = {
-  active: false,
-  source: "Somente palpites pré-jogo registrados antes do início e liquidados com resultado oficial.",
-  voidsAndPending: "Anulados, pendentes e abstenções valem 0 XP.",
-  antiAbuse: "Um palpite por partida, sem edição depois do registro; limite diário a definir na etapa do ledger.",
+  active: true,
+  source: "XP só de palpites pré-jogo liquidados pelo placar oficial: acerto vale 20 × odd (odd maior, mais XP; sem odd de mercado conta 2,00), erro vale 5 XP.",
+  voidsAndPending: "Anulados e pendentes valem 0 XP. Sem rank até o primeiro palpite liquidado.",
+  antiAbuse: "Um palpite por partida, sem edição, até 5 min antes do início; máximo de 60 por dia; odd gravada pelo servidor.",
 } as const;
 
 /** Rank for an XP total. Invalid / negative XP falls back to Bronze (0). */

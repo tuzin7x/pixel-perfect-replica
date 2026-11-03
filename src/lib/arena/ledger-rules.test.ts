@@ -22,9 +22,9 @@ describe("arena pick window (cutoff 5 min before kickoff)", () => {
 });
 
 describe("input validation", () => {
-  it("accepts only 1..5 virtual units", () => {
-    expect([1, 5].every(isValidStake)).toBe(true);
-    expect([0, 6, 2.5, -1, "3"].some(isValidStake)).toBe(false);
+  it("accepts only 5/10/25/50/100 virtual Coins", () => {
+    expect([5, 10, 25, 50, 100].every(isValidStake)).toBe(true);
+    expect([0, 1, 6, 2.5, -1, "10", 1000].some(isValidStake)).toBe(false);
   });
   it("requires a 16–64 char idempotency key without injection characters", () => {
     expect(isValidIdempotencyKey(crypto.randomUUID())).toBe(true);
