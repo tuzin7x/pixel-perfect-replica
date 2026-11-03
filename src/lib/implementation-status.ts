@@ -11,6 +11,8 @@ export interface ImplItem {
 export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area:"Interface, navegação, autenticação e PostgreSQL",stage:1,state:"done",
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
+  { area:"Prediction Arena: perfis e patentes",stage:9,state:"pending_integration",
+    note:"Perfil próprio (apelido validado, avatar do sistema, privacidade) e 10 patentes originais nas regras arena-ranks-v1. Todos começam em Bronze com 0 XP; XP, ledger de palpites, ranking e chat ainda não existem." },
   { area:"FACEIT: identidade verificada e snapshots",stage:3,state:"pending_integration",
     note:"Chave autenticada e descoberta de candidatos a cada 4 h, mas 0 identidades verificadas: o PandaScore não expõe SteamID64 nos perfis, então o vínculo forte automático é impossível e apelido+país fica só como candidato. Vínculo só por revisão manual com fonte. Sem snapshots; treinamento enriquecido pendente." },
   { area:"FACEIT: webhook de organizador",stage:3,state:"pending_integration",

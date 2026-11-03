@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      arena_profiles: {
+        Row: {
+          avatar_id: string
+          created_at: string
+          nickname: string
+          nickname_changed_at: string
+          rules_version: string
+          updated_at: string
+          user_id: string
+          visibility: string
+        }
+        Insert: {
+          avatar_id?: string
+          created_at?: string
+          nickname: string
+          nickname_changed_at?: string
+          rules_version?: string
+          updated_at?: string
+          user_id: string
+          visibility?: string
+        }
+        Update: {
+          avatar_id?: string
+          created_at?: string
+          nickname?: string
+          nickname_changed_at?: string
+          rules_version?: string
+          updated_at?: string
+          user_id?: string
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arena_profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       awpy_demo_reports: {
         Row: {
           demo_sha256: string
