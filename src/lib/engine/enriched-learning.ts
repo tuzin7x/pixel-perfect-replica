@@ -35,7 +35,7 @@ export function pairedImprovementLower95(model:Array<{p:number;y:0|1}>,
     mean-1.96*Math.sqrt(variance/diff.length):null;
 }
 const fit=(items:Item[]):Feature=>{
-  let w:Feature=[0,1,0,0,0,0];const rate=.15,regularization=.13;
+  const w:Feature=[0,1,0,0,0,0];const rate=.15,regularization=.13;
   for(let round=0;round<240;round++){
     const grad:Feature=[0,0,0,0,0,0];
     for(const item of items){
