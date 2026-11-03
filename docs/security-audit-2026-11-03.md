@@ -24,3 +24,16 @@ Nenhum achado foi marcado como ignorado. Marcar como "intencional" requer aprova
 ## Pendências
 - Qualquer pessoa pode criar conta, então "logado" equivale a público na prática. Se o produto precisar restringir, é decisão de negócio (convite/assinatura), não de banco.
 - CI do GitHub não pôde ser lido: o repositório é privado e não há conexão GitHub disponível.
+
+## Etapa 2 (03/11/2026 ~05:30 UTC) — migração `0010_restrict_internal_reads`
+Scanner antes: 15 críticos + 5 avisos. Depois: 12 críticos + 5 avisos.
+
+Corrigidos (leitura passou a ser só de administrador; código do servidor usa acesso próprio):
+- `external_ids` (3.900 vínculos internos de IDs de provedores). Leitores de usuário eram só ferramentas de admin.
+- `map_pool_periods` (vazia, nenhuma tela lê).
+- `player_statistics` (vazia; só a contagem entra na cobertura e agora é lida pelo servidor).
+
+Testes reais (REST): visitante 401 em todas as tabelas; admin 200; PATCH em matches/bot_picks/pregame_opinions/user_roles e POST em faceit_webhook_events → 403 mesmo com token de admin; `awpy_demo_reports.uploaded_by` → 403.
+Limite: só existe uma conta (admin). O comportamento de um membro comum foi conferido pela regra `has_role` e não com um token real de membro comum.
+
+Mantidos por exigirem decisão do dono (conteúdo exibido a todo membro): matches, match_maps, teams, players, tournaments, rosters, team_statistics, predictions, model_versions, backtest_results, bot_picks, pregame_opinions; avisos: maps, data_sources, bot_pick_reviews, bot_catalog_signals, awpy_demo_reports. Nenhum contém dado pessoal, token ou segredo (`data_sources.last_error` vazio hoje).

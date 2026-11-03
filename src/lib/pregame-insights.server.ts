@@ -111,9 +111,13 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         if(r.fetched_at&&(!rosterObservedAt||r.fetched_at>rosterObservedAt))rosterObservedAt=r.fetched_at;
       }
     }
+    // player_statistics rows are admin/server-only (migration 0010_restrict_internal_reads); only the
+    // aggregate row count feeds the coverage matrix, read with server access
+    // so the Painel and the recorded opinion see the same evidence.
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const [{count:mapRows},{count:playerRows},{count:lanRows}]=await Promise.all([
       context.supabase.from("match_maps").select("id",{count:"exact",head:true}).not("winner_team_id","is",null),
-      context.supabase.from("player_statistics").select("id",{count:"exact",head:true}),
+      supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true}),
       context.supabase.from("matches").select("id",{count:"exact",head:true}).not("is_lan","is",null),
     ]);
     const insights:Record<string,PregameInsight>={};
