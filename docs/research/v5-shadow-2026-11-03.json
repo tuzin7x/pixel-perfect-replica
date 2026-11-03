@@ -1,0 +1,1432 @@
+{
+ "version": "v5-shadow-2026-11-03",
+ "dataset": {
+  "input": "/tmp/v5/finished.json",
+  "rows": 2295,
+  "included": 2292,
+  "excluded": {
+   "not_finished": 0,
+   "no_date": 1,
+   "no_teams": 1,
+   "same_team": 0,
+   "bad_format": 1,
+   "bad_score": 0,
+   "duplicate_id": 0
+  },
+  "hash": "bfb2e48ca356f713",
+  "first": "2021-01-31T20:00:00.000Z",
+  "last": "2026-11-03T19:42:25.000Z",
+  "stage": {
+   "playoff": 988,
+   "group": 1304,
+   "unknown": 0
+  }
+ },
+ "periods": {
+  "warmupUntil": "2026-09-01T00:00:00.000Z",
+  "trainUntil": "2026-10-16T10:36:12.000Z",
+  "validationUntil": "2026-10-24T14:30:39.000Z",
+  "testStatus": "retrospectivo reutilizado (sobrepõe holdouts V2/V3/V4); não é virgem"
+ },
+ "features": [
+  "intercept",
+  "elo",
+  "form",
+  "event",
+  "rest",
+  "load",
+  "playoffElo",
+  "newTeamElo"
+ ],
+ "excludedFeatures": {
+  "mapas": "match_maps = 0 linhas",
+  "roster": "sem escalações datadas (joined_at ausente)",
+  "tier_lan": "não preenchidos",
+  "odds": "proibido por regra"
+ },
+ "selection": {
+  "grid": [
+   "hl14/lambda3",
+   "hl14/lambda10",
+   "hl14/lambda30",
+   "hl30/lambda3",
+   "hl30/lambda10",
+   "hl30/lambda30"
+  ],
+  "chosen": "hl30/lambda30",
+  "by": "menor log loss na validação",
+  "validationLogLoss": {
+   "hl14/lambda3": 0.6774,
+   "hl14/lambda10": 0.675,
+   "hl14/lambda30": 0.6736,
+   "hl30/lambda3": 0.6773,
+   "hl30/lambda10": 0.675,
+   "hl30/lambda30": 0.6735
+  }
+ },
+ "coefficients": {
+  "at": "2026-11-01T09:02:02.000Z",
+  "trainN": 2139,
+  "beta": {
+   "intercept": 0.1828,
+   "elo": 1.0698,
+   "form": 0.1577,
+   "event": 0.0902,
+   "rest": 0.0502,
+   "load": 0.0165,
+   "playoffElo": -0.0613,
+   "newTeamElo": 0.0862
+  }
+ },
+ "missingness": {
+  "form": 0.2546,
+  "event": 0.5622,
+  "rest": 0.1447,
+  "stage": 0,
+  "newTeam": 0.6056,
+  "unfitted": 0.1755
+ },
+ "validation": {
+  "champion": {
+   "ALL": {
+    "n": 442,
+    "correct": 240,
+    "accuracy": 0.542986,
+    "decided": 436,
+    "decidedCorrect": 237,
+    "decidedAccuracy": 0.543578,
+    "wilson95": {
+     "lower": 0.496646,
+     "upper": 0.589749
+    },
+    "coverage": 0.986425,
+    "brier": 0.245113,
+    "logLoss": 0.683198,
+    "ece": 0.029001,
+    "favouriteWins": 237,
+    "underdogWins": 199,
+    "coinFlips": 6,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 225,
+      "predicted": 0.52191,
+      "observed": 0.488889
+     },
+     {
+      "bin": "55–60%",
+      "n": 131,
+      "predicted": 0.573692,
+      "observed": 0.580153
+     },
+     {
+      "bin": "60–65%",
+      "n": 66,
+      "predicted": 0.619641,
+      "observed": 0.575758
+     },
+     {
+      "bin": "65–70%",
+      "n": 18,
+      "predicted": 0.663417,
+      "observed": 0.722222
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.706109,
+      "observed": 1
+     }
+    ]
+   },
+   "BO1": {
+    "n": 64,
+    "correct": 34,
+    "accuracy": 0.53125,
+    "decided": 62,
+    "decidedCorrect": 33,
+    "decidedAccuracy": 0.532258,
+    "wilson95": {
+     "lower": 0.409838,
+     "upper": 0.650914
+    },
+    "coverage": 0.96875,
+    "brier": 0.25012,
+    "logLoss": 0.69334,
+    "ece": 0.127032,
+    "favouriteWins": 33,
+    "underdogWins": 29,
+    "coinFlips": 2,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 43,
+      "predicted": 0.519576,
+      "observed": 0.465116
+     },
+     {
+      "bin": "55–60%",
+      "n": 12,
+      "predicted": 0.578698,
+      "observed": 0.75
+     },
+     {
+      "bin": "60–65%",
+      "n": 6,
+      "predicted": 0.616382,
+      "observed": 0.166667
+     },
+     {
+      "bin": "65–70%",
+      "n": 3,
+      "predicted": 0.655217,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 374,
+    "correct": 203,
+    "accuracy": 0.542781,
+    "decided": 370,
+    "decidedCorrect": 201,
+    "decidedAccuracy": 0.543243,
+    "wilson95": {
+     "lower": 0.492302,
+     "upper": 0.593296
+    },
+    "coverage": 0.989305,
+    "brier": 0.244162,
+    "logLoss": 0.68126,
+    "ece": 0.023279,
+    "favouriteWins": 201,
+    "underdogWins": 169,
+    "coinFlips": 4,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 180,
+      "predicted": 0.522387,
+      "observed": 0.488889
+     },
+     {
+      "bin": "55–60%",
+      "n": 118,
+      "predicted": 0.573256,
+      "observed": 0.559322
+     },
+     {
+      "bin": "60–65%",
+      "n": 59,
+      "predicted": 0.619994,
+      "observed": 0.627119
+     },
+     {
+      "bin": "65–70%",
+      "n": 15,
+      "predicted": 0.665057,
+      "observed": 0.666667
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.706109,
+      "observed": 1
+     }
+    ]
+   },
+   "BO5": {
+    "n": 4,
+    "correct": 3,
+    "accuracy": 0.75,
+    "decided": 4,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.75,
+    "wilson95": {
+     "lower": 0.300636,
+     "upper": 0.954414
+    },
+    "coverage": 1,
+    "brier": 0.253926,
+    "logLoss": 0.702116,
+    "ece": 0.498778,
+    "favouriteWins": 3,
+    "underdogWins": 1,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 2,
+      "predicted": 0.529096,
+      "observed": 1
+     },
+     {
+      "bin": "55–60%",
+      "n": 1,
+      "predicted": 0.56511,
+      "observed": 1
+     },
+     {
+      "bin": "60–65%",
+      "n": 1,
+      "predicted": 0.618412,
+      "observed": 0
+     }
+    ]
+   }
+  },
+  "eloMap": {
+   "ALL": {
+    "n": 442,
+    "correct": 245,
+    "accuracy": 0.554299,
+    "decided": 436,
+    "decidedCorrect": 242,
+    "decidedAccuracy": 0.555046,
+    "wilson95": {
+     "lower": 0.508119,
+     "upper": 0.601012
+    },
+    "coverage": 0.986425,
+    "brier": 0.244118,
+    "logLoss": 0.681084,
+    "ece": 0.028087,
+    "favouriteWins": 242,
+    "underdogWins": 194,
+    "coinFlips": 6,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 212,
+      "predicted": 0.521982,
+      "observed": 0.5
+     },
+     {
+      "bin": "55–60%",
+      "n": 124,
+      "predicted": 0.575238,
+      "observed": 0.58871
+     },
+     {
+      "bin": "60–65%",
+      "n": 68,
+      "predicted": 0.620462,
+      "observed": 0.573529
+     },
+     {
+      "bin": "65–70%",
+      "n": 29,
+      "predicted": 0.672442,
+      "observed": 0.62069
+     },
+     {
+      "bin": "70–80%",
+      "n": 9,
+      "predicted": 0.734255,
+      "observed": 0.888889
+     }
+    ]
+   },
+   "BO1": {
+    "n": 64,
+    "correct": 34,
+    "accuracy": 0.53125,
+    "decided": 62,
+    "decidedCorrect": 33,
+    "decidedAccuracy": 0.532258,
+    "wilson95": {
+     "lower": 0.409838,
+     "upper": 0.650914
+    },
+    "coverage": 0.96875,
+    "brier": 0.246466,
+    "logLoss": 0.685985,
+    "ece": 0.055418,
+    "favouriteWins": 33,
+    "underdogWins": 29,
+    "coinFlips": 2,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 45,
+      "predicted": 0.516398,
+      "observed": 0.511111
+     },
+     {
+      "bin": "55–60%",
+      "n": 16,
+      "predicted": 0.572839,
+      "observed": 0.4375
+     },
+     {
+      "bin": "60–65%",
+      "n": 3,
+      "predicted": 0.618858,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 374,
+    "correct": 208,
+    "accuracy": 0.55615,
+    "decided": 370,
+    "decidedCorrect": 206,
+    "decidedAccuracy": 0.556757,
+    "wilson95": {
+     "lower": 0.505812,
+     "upper": 0.606535
+    },
+    "coverage": 0.989305,
+    "brier": 0.243813,
+    "logLoss": 0.680425,
+    "ece": 0.040856,
+    "favouriteWins": 206,
+    "underdogWins": 164,
+    "coinFlips": 4,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 166,
+      "predicted": 0.523429,
+      "observed": 0.493976
+     },
+     {
+      "bin": "55–60%",
+      "n": 107,
+      "predicted": 0.575464,
+      "observed": 0.607477
+     },
+     {
+      "bin": "60–65%",
+      "n": 63,
+      "predicted": 0.620207,
+      "observed": 0.555556
+     },
+     {
+      "bin": "65–70%",
+      "n": 29,
+      "predicted": 0.672442,
+      "observed": 0.62069
+     },
+     {
+      "bin": "70–80%",
+      "n": 9,
+      "predicted": 0.734255,
+      "observed": 0.888889
+     }
+    ]
+   },
+   "BO5": {
+    "n": 4,
+    "correct": 3,
+    "accuracy": 0.75,
+    "decided": 4,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.75,
+    "wilson95": {
+     "lower": 0.300636,
+     "upper": 0.954414
+    },
+    "coverage": 1,
+    "brier": 0.235129,
+    "logLoss": 0.664315,
+    "ece": 0.284845,
+    "favouriteWins": 3,
+    "underdogWins": 1,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 1,
+      "predicted": 0.533004,
+      "observed": 1
+     },
+     {
+      "bin": "55–60%",
+      "n": 1,
+      "predicted": 0.589438,
+      "observed": 1
+     },
+     {
+      "bin": "60–65%",
+      "n": 2,
+      "predicted": 0.630912,
+      "observed": 0.5
+     }
+    ]
+   }
+  },
+  "v5": {
+   "ALL": {
+    "n": 442,
+    "correct": 246,
+    "accuracy": 0.556561,
+    "decided": 442,
+    "decidedCorrect": 246,
+    "decidedAccuracy": 0.556561,
+    "wilson95": {
+     "lower": 0.509956,
+     "upper": 0.602191
+    },
+    "coverage": 1,
+    "brier": 0.24058,
+    "logLoss": 0.673548,
+    "ece": 0.053227,
+    "favouriteWins": 246,
+    "underdogWins": 196,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 172,
+      "predicted": 0.527549,
+      "observed": 0.511628
+     },
+     {
+      "bin": "55–60%",
+      "n": 123,
+      "predicted": 0.572858,
+      "observed": 0.455285
+     },
+     {
+      "bin": "60–65%",
+      "n": 74,
+      "predicted": 0.622657,
+      "observed": 0.689189
+     },
+     {
+      "bin": "65–70%",
+      "n": 42,
+      "predicted": 0.675999,
+      "observed": 0.666667
+     },
+     {
+      "bin": "70–80%",
+      "n": 28,
+      "predicted": 0.730614,
+      "observed": 0.714286
+     },
+     {
+      "bin": "80–100%",
+      "n": 3,
+      "predicted": 0.815369,
+      "observed": 1
+     }
+    ]
+   },
+   "BO1": {
+    "n": 64,
+    "correct": 30,
+    "accuracy": 0.46875,
+    "decided": 64,
+    "decidedCorrect": 30,
+    "decidedAccuracy": 0.46875,
+    "wilson95": {
+     "lower": 0.351758,
+     "upper": 0.589281
+    },
+    "coverage": 1,
+    "brier": 0.248143,
+    "logLoss": 0.688831,
+    "ece": 0.1442,
+    "favouriteWins": 30,
+    "underdogWins": 34,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 30,
+      "predicted": 0.529221,
+      "observed": 0.433333
+     },
+     {
+      "bin": "55–60%",
+      "n": 22,
+      "predicted": 0.566332,
+      "observed": 0.363636
+     },
+     {
+      "bin": "60–65%",
+      "n": 8,
+      "predicted": 0.628202,
+      "observed": 0.75
+     },
+     {
+      "bin": "65–70%",
+      "n": 2,
+      "predicted": 0.663229,
+      "observed": 0.5
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.703975,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 374,
+    "correct": 214,
+    "accuracy": 0.572193,
+    "decided": 374,
+    "decidedCorrect": 214,
+    "decidedAccuracy": 0.572193,
+    "wilson95": {
+     "lower": 0.521565,
+     "upper": 0.621352
+    },
+    "coverage": 1,
+    "brier": 0.239258,
+    "logLoss": 0.670847,
+    "ece": 0.043202,
+    "favouriteWins": 214,
+    "underdogWins": 160,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 141,
+      "predicted": 0.527284,
+      "observed": 0.531915
+     },
+     {
+      "bin": "55–60%",
+      "n": 101,
+      "predicted": 0.57428,
+      "observed": 0.475248
+     },
+     {
+      "bin": "60–65%",
+      "n": 65,
+      "predicted": 0.621589,
+      "observed": 0.676923
+     },
+     {
+      "bin": "65–70%",
+      "n": 38,
+      "predicted": 0.676244,
+      "observed": 0.684211
+     },
+     {
+      "bin": "70–80%",
+      "n": 26,
+      "predicted": 0.732663,
+      "observed": 0.692308
+     },
+     {
+      "bin": "80–100%",
+      "n": 3,
+      "predicted": 0.815369,
+      "observed": 1
+     }
+    ]
+   },
+   "BO5": {
+    "n": 4,
+    "correct": 2,
+    "accuracy": 0.5,
+    "decided": 4,
+    "decidedCorrect": 2,
+    "decidedAccuracy": 0.5,
+    "wilson95": {
+     "lower": 0.150036,
+     "upper": 0.849964
+    },
+    "coverage": 1,
+    "brier": 0.243195,
+    "logLoss": 0.681575,
+    "ece": 0.308831,
+    "favouriteWins": 2,
+    "underdogWins": 2,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 1,
+      "predicted": 0.51477,
+      "observed": 0
+     },
+     {
+      "bin": "60–65%",
+      "n": 1,
+      "predicted": 0.647678,
+      "observed": 1
+     },
+     {
+      "bin": "65–70%",
+      "n": 2,
+      "predicted": 0.684117,
+      "observed": 0.5
+     }
+    ]
+   }
+  }
+ },
+ "test": {
+  "champion": {
+   "ALL": {
+    "n": 443,
+    "correct": 254.5,
+    "accuracy": 0.574492,
+    "decided": 440,
+    "decidedCorrect": 253,
+    "decidedAccuracy": 0.575,
+    "wilson95": {
+     "lower": 0.528356,
+     "upper": 0.620346
+    },
+    "coverage": 0.993228,
+    "brier": 0.2387,
+    "logLoss": 0.670226,
+    "ece": 0.051312,
+    "favouriteWins": 253,
+    "underdogWins": 187,
+    "coinFlips": 3,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 223,
+      "predicted": 0.521211,
+      "observed": 0.493274
+     },
+     {
+      "bin": "55–60%",
+      "n": 125,
+      "predicted": 0.572055,
+      "observed": 0.608
+     },
+     {
+      "bin": "60–65%",
+      "n": 68,
+      "predicted": 0.621466,
+      "observed": 0.764706
+     },
+     {
+      "bin": "65–70%",
+      "n": 25,
+      "predicted": 0.668151,
+      "observed": 0.6
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.71791,
+      "observed": 1
+     }
+    ]
+   },
+   "BO1": {
+    "n": 71,
+    "correct": 39,
+    "accuracy": 0.549296,
+    "decided": 71,
+    "decidedCorrect": 39,
+    "decidedAccuracy": 0.549296,
+    "wilson95": {
+     "lower": 0.434009,
+     "upper": 0.659522
+    },
+    "coverage": 1,
+    "brier": 0.235979,
+    "logLoss": 0.664461,
+    "ece": 0.105229,
+    "favouriteWins": 39,
+    "underdogWins": 32,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 42,
+      "predicted": 0.521578,
+      "observed": 0.428571
+     },
+     {
+      "bin": "55–60%",
+      "n": 15,
+      "predicted": 0.571301,
+      "observed": 0.733333
+     },
+     {
+      "bin": "60–65%",
+      "n": 11,
+      "predicted": 0.621175,
+      "observed": 0.636364
+     },
+     {
+      "bin": "65–70%",
+      "n": 3,
+      "predicted": 0.677527,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 367,
+    "correct": 212.5,
+    "accuracy": 0.579019,
+    "decided": 364,
+    "decidedCorrect": 211,
+    "decidedAccuracy": 0.57967,
+    "wilson95": {
+     "lower": 0.528387,
+     "upper": 0.629289
+    },
+    "coverage": 0.991826,
+    "brier": 0.239437,
+    "logLoss": 0.671782,
+    "ece": 0.045736,
+    "favouriteWins": 211,
+    "underdogWins": 153,
+    "coinFlips": 3,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 180,
+      "predicted": 0.521133,
+      "observed": 0.511111
+     },
+     {
+      "bin": "55–60%",
+      "n": 108,
+      "predicted": 0.571982,
+      "observed": 0.583333
+     },
+     {
+      "bin": "60–65%",
+      "n": 56,
+      "predicted": 0.621413,
+      "observed": 0.803571
+     },
+     {
+      "bin": "65–70%",
+      "n": 21,
+      "predicted": 0.666205,
+      "observed": 0.52381
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.71791,
+      "observed": 1
+     }
+    ]
+   },
+   "BO5": {
+    "n": 5,
+    "correct": 3,
+    "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
+    "wilson95": {
+     "lower": 0.23072,
+     "upper": 0.882382
+    },
+    "coverage": 1,
+    "brier": 0.223186,
+    "logLoss": 0.63789,
+    "ece": 0.460637,
+    "favouriteWins": 3,
+    "underdogWins": 2,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 1,
+      "predicted": 0.519732,
+      "observed": 0
+     },
+     {
+      "bin": "55–60%",
+      "n": 2,
+      "predicted": 0.581645,
+      "observed": 1
+     },
+     {
+      "bin": "60–65%",
+      "n": 1,
+      "predicted": 0.627641,
+      "observed": 0
+     },
+     {
+      "bin": "65–70%",
+      "n": 1,
+      "predicted": 0.680896,
+      "observed": 1
+     }
+    ]
+   }
+  },
+  "eloMap": {
+   "ALL": {
+    "n": 443,
+    "correct": 258.5,
+    "accuracy": 0.583521,
+    "decided": 440,
+    "decidedCorrect": 257,
+    "decidedAccuracy": 0.584091,
+    "wilson95": {
+     "lower": 0.537503,
+     "upper": 0.629223
+    },
+    "coverage": 0.993228,
+    "brier": 0.237205,
+    "logLoss": 0.666985,
+    "ece": 0.023485,
+    "favouriteWins": 257,
+    "underdogWins": 183,
+    "coinFlips": 3,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 204,
+      "predicted": 0.521277,
+      "observed": 0.514706
+     },
+     {
+      "bin": "55–60%",
+      "n": 138,
+      "predicted": 0.573527,
+      "observed": 0.586957
+     },
+     {
+      "bin": "60–65%",
+      "n": 50,
+      "predicted": 0.620816,
+      "observed": 0.72
+     },
+     {
+      "bin": "65–70%",
+      "n": 40,
+      "predicted": 0.669206,
+      "observed": 0.725
+     },
+     {
+      "bin": "70–80%",
+      "n": 11,
+      "predicted": 0.728994,
+      "observed": 0.727273
+     }
+    ]
+   },
+   "BO1": {
+    "n": 71,
+    "correct": 42,
+    "accuracy": 0.591549,
+    "decided": 71,
+    "decidedCorrect": 42,
+    "decidedAccuracy": 0.591549,
+    "wilson95": {
+     "lower": 0.475386,
+     "upper": 0.698314
+    },
+    "coverage": 1,
+    "brier": 0.24045,
+    "logLoss": 0.673818,
+    "ece": 0.057015,
+    "favouriteWins": 42,
+    "underdogWins": 29,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 51,
+      "predicted": 0.516934,
+      "observed": 0.568627
+     },
+     {
+      "bin": "55–60%",
+      "n": 17,
+      "predicted": 0.570492,
+      "observed": 0.588235
+     },
+     {
+      "bin": "60–65%",
+      "n": 3,
+      "predicted": 0.629983,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 367,
+    "correct": 213.5,
+    "accuracy": 0.581744,
+    "decided": 364,
+    "decidedCorrect": 212,
+    "decidedAccuracy": 0.582418,
+    "wilson95": {
+     "lower": 0.531151,
+     "upper": 0.631962
+    },
+    "coverage": 0.991826,
+    "brier": 0.236506,
+    "logLoss": 0.665493,
+    "ece": 0.032274,
+    "favouriteWins": 212,
+    "underdogWins": 152,
+    "coinFlips": 3,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 153,
+      "predicted": 0.522724,
+      "observed": 0.496732
+     },
+     {
+      "bin": "55–60%",
+      "n": 119,
+      "predicted": 0.574258,
+      "observed": 0.588235
+     },
+     {
+      "bin": "60–65%",
+      "n": 47,
+      "predicted": 0.620231,
+      "observed": 0.702128
+     },
+     {
+      "bin": "65–70%",
+      "n": 39,
+      "predicted": 0.66926,
+      "observed": 0.717949
+     },
+     {
+      "bin": "70–80%",
+      "n": 9,
+      "predicted": 0.727042,
+      "observed": 0.777778
+     }
+    ]
+   },
+   "BO5": {
+    "n": 5,
+    "correct": 3,
+    "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
+    "wilson95": {
+     "lower": 0.23072,
+     "upper": 0.882382
+    },
+    "coverage": 1,
+    "brier": 0.242446,
+    "logLoss": 0.679387,
+    "ece": 0.184,
+    "favouriteWins": 3,
+    "underdogWins": 2,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "55–60%",
+      "n": 2,
+      "predicted": 0.555777,
+      "observed": 0.5
+     },
+     {
+      "bin": "65–70%",
+      "n": 1,
+      "predicted": 0.667102,
+      "observed": 1
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.737775,
+      "observed": 0.5
+     }
+    ]
+   }
+  },
+  "v5": {
+   "ALL": {
+    "n": 443,
+    "correct": 264,
+    "accuracy": 0.595937,
+    "decided": 443,
+    "decidedCorrect": 264,
+    "decidedAccuracy": 0.595937,
+    "wilson95": {
+     "lower": 0.549605,
+     "upper": 0.640619
+    },
+    "coverage": 1,
+    "brier": 0.237107,
+    "logLoss": 0.666771,
+    "ece": 0.014038,
+    "favouriteWins": 264,
+    "underdogWins": 179,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 155,
+      "predicted": 0.526348,
+      "observed": 0.529032
+     },
+     {
+      "bin": "55–60%",
+      "n": 126,
+      "predicted": 0.573355,
+      "observed": 0.595238
+     },
+     {
+      "bin": "60–65%",
+      "n": 95,
+      "predicted": 0.624538,
+      "observed": 0.631579
+     },
+     {
+      "bin": "65–70%",
+      "n": 33,
+      "predicted": 0.672595,
+      "observed": 0.69697
+     },
+     {
+      "bin": "70–80%",
+      "n": 33,
+      "predicted": 0.738725,
+      "observed": 0.69697
+     },
+     {
+      "bin": "80–100%",
+      "n": 1,
+      "predicted": 0.805536,
+      "observed": 1
+     }
+    ]
+   },
+   "BO1": {
+    "n": 71,
+    "correct": 38,
+    "accuracy": 0.535211,
+    "decided": 71,
+    "decidedCorrect": 38,
+    "decidedAccuracy": 0.535211,
+    "wilson95": {
+     "lower": 0.42039,
+     "upper": 0.646417
+    },
+    "coverage": 1,
+    "brier": 0.240405,
+    "logLoss": 0.673492,
+    "ece": 0.082543,
+    "favouriteWins": 38,
+    "underdogWins": 33,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 32,
+      "predicted": 0.526933,
+      "observed": 0.40625
+     },
+     {
+      "bin": "55–60%",
+      "n": 26,
+      "predicted": 0.569869,
+      "observed": 0.576923
+     },
+     {
+      "bin": "60–65%",
+      "n": 11,
+      "predicted": 0.620637,
+      "observed": 0.727273
+     },
+     {
+      "bin": "65–70%",
+      "n": 2,
+      "predicted": 0.678834,
+      "observed": 1
+     }
+    ]
+   },
+   "BO3": {
+    "n": 367,
+    "correct": 223,
+    "accuracy": 0.607629,
+    "decided": 367,
+    "decidedCorrect": 223,
+    "decidedAccuracy": 0.607629,
+    "wilson95": {
+     "lower": 0.556805,
+     "upper": 0.656224
+    },
+    "coverage": 1,
+    "brier": 0.236378,
+    "logLoss": 0.665376,
+    "ece": 0.025538,
+    "favouriteWins": 223,
+    "underdogWins": 144,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 122,
+      "predicted": 0.526402,
+      "observed": 0.557377
+     },
+     {
+      "bin": "55–60%",
+      "n": 100,
+      "predicted": 0.574261,
+      "observed": 0.6
+     },
+     {
+      "bin": "60–65%",
+      "n": 83,
+      "predicted": 0.625247,
+      "observed": 0.626506
+     },
+     {
+      "bin": "65–70%",
+      "n": 30,
+      "predicted": 0.671525,
+      "observed": 0.7
+     },
+     {
+      "bin": "70–80%",
+      "n": 31,
+      "predicted": 0.737627,
+      "observed": 0.677419
+     },
+     {
+      "bin": "80–100%",
+      "n": 1,
+      "predicted": 0.805536,
+      "observed": 1
+     }
+    ]
+   },
+   "BO5": {
+    "n": 5,
+    "correct": 3,
+    "accuracy": 0.6,
+    "decided": 5,
+    "decidedCorrect": 3,
+    "decidedAccuracy": 0.6,
+    "wilson95": {
+     "lower": 0.23072,
+     "upper": 0.882382
+    },
+    "coverage": 1,
+    "brier": 0.243836,
+    "logLoss": 0.673767,
+    "ece": 0.457674,
+    "favouriteWins": 3,
+    "underdogWins": 2,
+    "coinFlips": 0,
+    "bins": [
+     {
+      "bin": "50–55%",
+      "n": 1,
+      "predicted": 0.501,
+      "observed": 1
+     },
+     {
+      "bin": "60–65%",
+      "n": 1,
+      "predicted": 0.608632,
+      "observed": 0
+     },
+     {
+      "bin": "65–70%",
+      "n": 1,
+      "predicted": 0.69222,
+      "observed": 0
+     },
+     {
+      "bin": "70–80%",
+      "n": 2,
+      "predicted": 0.755741,
+      "observed": 1
+     }
+    ]
+   }
+  }
+ },
+ "deltaVsChampion": {
+  "ALL": {
+   "n": 443,
+   "logLoss": {
+    "mean": 0.003455,
+    "lower": -0.008071,
+    "upper": 0.014217
+   },
+   "brier": {
+    "mean": 0.001592,
+    "lower": -0.003913,
+    "upper": 0.006854
+   },
+   "verdict": "inconclusivo (IC cruza 0)"
+  },
+  "BO1": {
+   "n": 71,
+   "logLoss": {
+    "mean": -0.00903,
+    "lower": -0.023777,
+    "upper": 0.007533
+   },
+   "brier": {
+    "mean": -0.004426,
+    "lower": -0.011697,
+    "upper": 0.00362
+   },
+   "verdict": "inconclusivo (IC cruza 0)"
+  },
+  "BO3": {
+   "n": 367,
+   "logLoss": {
+    "mean": 0.006407,
+    "lower": -0.006956,
+    "upper": 0.018589
+   },
+   "brier": {
+    "mean": 0.00306,
+    "lower": -0.00334,
+    "upper": 0.009004
+   },
+   "verdict": "inconclusivo (IC cruza 0)"
+  },
+  "BO5": {
+   "n": 5,
+   "logLoss": {
+    "mean": -0.035877,
+    "lower": -0.204697,
+    "upper": 0.057117
+   },
+   "brier": {
+    "mean": -0.02065,
+    "lower": -0.100312,
+    "upper": 0.023158
+   },
+   "verdict": "inconclusivo (amostra)"
+  }
+ },
+ "rolling": [
+  {
+   "from": "2026-09-19T17:23:33.000Z",
+   "to": "2026-09-27T18:08:12.000Z",
+   "n": 442,
+   "championLogLoss": 0.697,
+   "v5LogLoss": 0.6967,
+   "championAcc": 0.4819,
+   "v5Acc": 0.5057
+  },
+  {
+   "from": "2026-09-27T18:08:12.000Z",
+   "to": "2026-10-07T19:04:47.000Z",
+   "n": 442,
+   "championLogLoss": 0.6781,
+   "v5LogLoss": 0.668,
+   "championAcc": 0.5769,
+   "v5Acc": 0.629
+  },
+  {
+   "from": "2026-10-07T19:04:47.000Z",
+   "to": "2026-10-16T10:36:12.000Z",
+   "n": 442,
+   "championLogLoss": 0.6798,
+   "v5LogLoss": 0.6786,
+   "championAcc": 0.5814,
+   "v5Acc": 0.5543
+  },
+  {
+   "from": "2026-10-16T10:36:12.000Z",
+   "to": "2026-10-24T14:30:39.000Z",
+   "n": 442,
+   "championLogLoss": 0.6832,
+   "v5LogLoss": 0.6735,
+   "championAcc": 0.543,
+   "v5Acc": 0.5566
+  }
+ ],
+ "progression": [
+  {
+   "seriesInEvent": "1",
+   "n": 1674,
+   "meanResidual": -0.003963,
+   "ci95": {
+    "lower": -0.027623,
+    "upper": 0.019696
+   },
+   "status": "sem efeito detectável"
+  },
+  {
+   "seriesInEvent": "2",
+   "n": 1299,
+   "meanResidual": 0.007313,
+   "ci95": {
+    "lower": -0.019574,
+    "upper": 0.034199
+   },
+   "status": "sem efeito detectável"
+  },
+  {
+   "seriesInEvent": "3",
+   "n": 786,
+   "meanResidual": -0.014251,
+   "ci95": {
+    "lower": -0.048774,
+    "upper": 0.020272
+   },
+   "status": "sem efeito detectável"
+  },
+  {
+   "seriesInEvent": "4+",
+   "n": 663,
+   "meanResidual": 0.012575,
+   "ci95": {
+    "lower": -0.025227,
+    "upper": 0.050377
+   },
+   "status": "sem efeito detectável"
+  }
+ ],
+ "oddsDiagnostic": {
+  "nWithPregameOdds": 26,
+  "nInTest": 15,
+  "buckets": [
+   {
+    "bucket": "< 1,50",
+    "n": 5,
+    "impliedMean": 0.789999,
+    "modelMean": 0.614914,
+    "observed": 0.8,
+    "status": "inconclusivo (amostra)"
+   },
+   {
+    "bucket": "1,50–2,50",
+    "n": 5,
+    "impliedMean": 0.539993,
+    "modelMean": 0.503996,
+    "observed": 0.4,
+    "status": "inconclusivo (amostra)"
+   },
+   {
+    "bucket": "≥ 2,50",
+    "n": 5,
+    "impliedMean": 0.298001,
+    "modelMean": 0.475231,
+    "observed": 0.2,
+    "status": "inconclusivo (amostra)"
+   }
+  ],
+  "note": "Diagnóstico separado. Odds nunca entram nas features; uma odd alta (ex.: 4,76) só indicaria valor se a probabilidade própria calibrada superasse 1/odd com amostra suficiente — aqui não há amostra."
+ },
+ "lowConfidenceReasonsInTest": {
+  "equipe com menos de 5 séries confirmadas": 138,
+  "probabilidade próxima de 50%: praticamente moeda": 155,
+  "sem forma recente em uma das equipes": 35,
+  "descanso desconhecido (sem jogo anterior registrado)": 24,
+  "BO5: amostra histórica escassa, sem parâmetro próprio": 5
+ },
+ "decision": {
+  "status": "shadow",
+  "promoted": false,
+  "reason": "Sem superioridade fora da amostra — inconclusivo (IC cruza 0); permanece em shadow."
+ }
+}
