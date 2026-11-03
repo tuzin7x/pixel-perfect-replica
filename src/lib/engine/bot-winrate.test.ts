@@ -32,9 +32,14 @@ describe("single CS2 Intelligence AI bot",()=>{
     expect(selectBotStrategies({...base,team1Probability:.5},now)).toEqual([]);
     expect(selectBotStrategies({...base,team1Probability:.58},now)[0]?.mode).toBe("ai");
   });
-  it("uses an evaluated Elo baseline when learned regression is not ready",()=>{
+  it("abstains when historical Elo has no independently validated temporal holdout",()=>{
     expect(selectBotStrategies({...base,modelVersion:"elo-series-v1",
-      holdoutCount:null,holdoutBrier:null},now).map(p=>p.mode)).toEqual(["ai"]);
+      holdoutCount:null,holdoutBrier:null},now)).toEqual([]);
+    expect(selectBotStrategies({...base,holdoutCount:39},now)).toEqual([]);
+    expect(selectBotStrategies({...base,holdoutBrier:.26},now)).toEqual([]);
+    // A real qualified long-shot is not rejected based on its market odds.
+    expect(selectBotStrategies({...base,marketUnderdogTeamId:"team-a"},now)[0]?.teamId)
+      .toBe("team-a");
   });
   it("never changes picks based on odds, underdog or ranking",()=>{
     const a=selectBotStrategies({...base,marketUnderdogTeamId:"team-b"},now);
