@@ -35,7 +35,9 @@ export type ScheduledSettlementResult=
   |{status:"success"|"partial";settled:number;resolved:number;issues:string[];settlement:SettlementRun}
   |{status:"error";message:string};
 
-type Opts={receivedAt?:number;budgetMs?:number;hardStopMs?:number;mode?:"inline"|"background"};
+type Opts={receivedAt?:number;budgetMs?:number;hardStopMs?:number;mode?:"inline"|"background";
+  /** Test seam: inject the database and reconciler instead of loading them. */
+  deps?:{db:any;settle:(db:any,o:{deadline?:number})=>Promise<SettlementRun>}};
 
 const timeout=(ms:number)=>new Promise<"timeout">(resolve=>setTimeout(()=>resolve("timeout"),ms));
 
@@ -43,8 +45,8 @@ export async function runScheduledSettlement(now=()=>Date.now(),opts:Opts={}):Pr
   const receivedAt=opts.receivedAt??now();
   const budgetMs=opts.budgetMs??SETTLEMENT_BUDGET_MS;
   const hardStopMs=opts.hardStopMs??SETTLEMENT_HARD_STOP_MS;
-  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-  const {settlePendingLedgers}=await import("./settlement.server");
+  const supabaseAdmin=opts.deps?.db??(await import("@/integrations/supabase/client.server")).supabaseAdmin;
+  const settlePendingLedgers=opts.deps?.settle??(await import("./settlement.server")).settlePendingLedgers;
   const started=now();
   const since=new Date(started-SETTLEMENT_LEASE_MS).toISOString();
   const activeRuns=()=>supabaseAdmin.from("data_sync_logs")

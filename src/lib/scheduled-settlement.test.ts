@@ -131,13 +131,13 @@ describe("independent scheduled settlement",()=>{
     expect((await runScheduledSettlement()).status).toBe("success");
   });
   it("overlapping cron calls: exactly one settles, the other marks itself skipped",async()=>{
-    // Warm the dynamic imports so both calls reach the lease check concurrently.
-    await import("@/integrations/supabase/client.server");await import("./settlement.server");
+    // Injected deps: vitest serialises concurrent dynamic imports, which would hide the race.
+    const deps={db:{from:mocks.from},settle:mocks.settle};
     let release!:()=>void;
     mocks.settle.mockImplementation(()=>new Promise(r=>{release=()=>r(run({opinionsSettled:1}));}));
     barrier={n:2,waiting:[]}; // both runs pass the first check before either inserts
-    const a=runScheduledSettlement(()=>T,{receivedAt:T});
-    const b=runScheduledSettlement(()=>T,{receivedAt:T}); // same instant: check-then-insert race
+    const a=runScheduledSettlement(()=>T,{receivedAt:T,deps});
+    const b=runScheduledSettlement(()=>T,{receivedAt:T,deps}); // same instant: check-then-insert race
     await vi.waitFor(()=>expect(mocks.settle).toHaveBeenCalled());
     await new Promise(r=>setTimeout(r,10));
     release();
