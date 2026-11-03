@@ -1,5 +1,6 @@
 import { normalizePandascoreMatches } from "./pandascore";
 import type { NormalizedMatch } from "./types";
+import { liveRowDiff } from "./live-diff";
 
 /** Pequena consulta de status para manter o painel atualizado sem publicar o site. */
 async function readStatus(endpoint: "running" | "past", apiKey: string, at: string) {
@@ -192,10 +193,7 @@ export async function refreshPandascoreLiveMatches() {
     // A postponed game cannot silently become upcoming at its OLD time.
     // PandaScore's new schedule has rescheduled=true and normalizes to postponed.
     if(row.status==="postponed" && match.status==="upcoming")continue;
-    const stateChanged = row.status !== match.status;
-    const scheduleChanged = row.scheduled_at !== match.scheduledAt;
-    const scoreChanged = row.team1_score !== match.team1Score ||
-      row.team2_score !== match.team2Score;
+    const {stateChanged,scheduleChanged,scoreChanged}=liveRowDiff(row,match);
     // Refresh freshness on each individual detail check, even if its
     // postponement still has no confirmed new time.
     if (stateChanged || scheduleChanged || scoreChanged || match.status==="live" ||

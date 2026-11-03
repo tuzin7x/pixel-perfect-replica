@@ -49,7 +49,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
-      const response = await runWithWorkerContext(ctx, () => handler.fetch(request, env, ctx));
+      const response = await runWithWorkerContext(ctx, () => handler.fetch(request, env, ctx), request);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
       console.error(error);

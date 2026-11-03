@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/public/jobs/cs2-sync")({
         }
         const { runScheduledSync } = await import("@/lib/scheduled-sync.server");
         const { currentWaitUntil } = await import("@/lib/worker-context");
-        const waitUntil = currentWaitUntil();
+        const waitUntil = currentWaitUntil(request);
         if (waitUntil) {
           // Reply before the scheduler's ~5s timeout; the run is logged in data_sync_logs.
           waitUntil(runScheduledSync(mode).catch(() => undefined));
