@@ -256,7 +256,7 @@ function Dashboard() {
       <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat icon={<CalendarClock />} label="Partidas disponíveis" value={filtered.length} />
         <Stat icon={<Radio />} label="Ao vivo agora" value={live.length} />
-        <Stat icon={<Sigma />} label="Análises pré-jogo" value={Object.keys(dossierQuery.data?.insights??{}).length} />
+        <Stat icon={<Sigma />} label="Análises pré-jogo" value={dossierQuery.data ? Object.keys(dossierQuery.data.insights ?? {}).length : dossierQuery.isFetching ? "…" : "—"} />
         <Stat icon={<Activity />} label="Mercados CS2 na Polymarket" value={catalogQuery.data?.total??(catalogQuery.isPending?"…":"—")} />
       </div>
 
