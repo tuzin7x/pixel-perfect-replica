@@ -1,0 +1,45 @@
+import {describe,expect,it} from "vitest";
+import {buildCoverageMatrix,teamProfile,type CoverageResult} from "./evidence-coverage";
+const D=86400_000,K=Date.parse("2026-11-03T18:00:00Z");
+const g=(id:string,days:number,a:string,b:string,sa:number,sb:number,format="BO3"):CoverageResult=>
+  ({id,scheduledAt:new Date(K-days*D).toISOString(),format,team1Id:a,team2Id:b,team1Score:sa,team2Score:sb});
+const rank:Record<string,number>={X:5,Y:10,Z:200,W:220};
+const base={team1Id:"A",team2Id:"B",team1Name:"Alfa",team2Name:"Beta",format:"BO3",kickoff:K,
+  rankOf:(id:string)=>rank[id]??null,rank1:20,rank2:80,rankingDate:"2026-11-02",
+  h2h:{total:0,team1Wins:0,team2Wins:0},rosterPlayers1:5,rosterPlayers2:5,rosterObservedAt:null,
+  restHours1:48,restHours2:30,recordedModel:false,mapResults:0,playerStatRows:0,lanKnown:false};
+describe("motor v2 coverage matrix",()=>{
+  const hist=[g("1",2,"A","X",2,1),g("2",5,"A","Y",2,0),g("3",8,"Z","A",2,1),
+    g("4",3,"B","Z",2,0),g("5",6,"W","B",0,2),g("6",9,"B","W",2,1)];
+  it("never counts results at or after kickoff (no future leakage)",()=>{
+    const p=teamProfile("A",[...hist,g("late",-1,"A","X",0,2)],K,()=>null);
+    expect(p.last20.played).toBe(3);
+  });
+  it("computes 5/10/20 windows and strength of schedule from dated ranks",()=>{
+    const p=teamProfile("A",hist,K,id=>rank[id]??null);
+    expect(p.last5).toEqual({played:3,wins:2});
+    expect(p.avgOpponentRank).toBe(72);
+    expect(p.winsVsTop30).toBe(2);
+    expect(p.gamesVsTop30).toBe(2);
+  });
+  it("credits the side that beat stronger opponents, not raw win count",()=>{
+    const m=buildCoverageMatrix({...base,history:hist});
+    // B is 3-0 but vs rank 200+; A beat two top-10 teams.
+    expect(m.arguments.some(a=>a.factor==="sos"&&a.side==="team1")).toBe(true);
+    expect(m.arguments.some(a=>a.factor==="form"&&a.side==="team2")).toBe(true);
+    expect(m.conflicts.length).toBe(1);
+  });
+  it("reports unconnected sources as missing, never filled",()=>{
+    const m=buildCoverageMatrix({...base,history:hist});
+    expect(m.factors.find(f=>f.id==="maps")?.status).toBe("missing");
+    expect(m.factors.find(f=>f.id==="players")?.status).toBe("missing");
+    expect(m.factors.find(f=>f.id==="model")?.status).toBe("missing");
+    expect(m.coveragePct).toBeGreaterThan(0);
+    expect(m.coveragePct).toBeLessThan(100);
+  });
+  it("empty history gives no arguments",()=>{
+    const m=buildCoverageMatrix({...base,history:[],rank1:null,rank2:null});
+    expect(m.arguments).toEqual([]);
+    expect(m.factors.find(f=>f.id==="form")?.status).toBe("missing");
+  });
+});
