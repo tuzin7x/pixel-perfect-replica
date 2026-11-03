@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * CS2 Intelligence design system — tactical dark terminal.
- * Black / deep graphite surfaces, orange as the primary signal,
- * blue for information / team 2, green for verified / positive.
+ * 7x Intelligence design system — esports HUD.
+ * Near-black violet-tinted surfaces, violet as the brand/primary signal and
+ * bot pick, orange/blue for team A/B, green for verified / positive.
  * All colors in oklch. Components must only use these tokens.
  */
 
@@ -74,51 +74,51 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.13 0.004 260);
+  --background: oklch(0.12 0.012 290);
   --foreground: oklch(0.95 0.005 260);
-  --surface: oklch(0.16 0.005 260);
-  --surface-raised: oklch(0.2 0.006 260);
-  --card: oklch(0.17 0.005 260);
+  --surface: oklch(0.155 0.016 290);
+  --surface-raised: oklch(0.2 0.02 290);
+  --card: oklch(0.165 0.016 290);
   --card-foreground: oklch(0.95 0.005 260);
-  --popover: oklch(0.19 0.006 260);
+  --popover: oklch(0.19 0.02 290);
   --popover-foreground: oklch(0.95 0.005 260);
-  --primary: oklch(0.72 0.19 48);
-  --primary-foreground: oklch(0.15 0.02 48);
-  --primary-glow: oklch(0.8 0.17 62);
-  --secondary: oklch(0.23 0.007 260);
+  --primary: oklch(0.68 0.22 298);
+  --primary-foreground: oklch(0.13 0.03 298);
+  --primary-glow: oklch(0.76 0.18 315);
+  --secondary: oklch(0.23 0.022 290);
   --secondary-foreground: oklch(0.92 0.005 260);
-  --muted: oklch(0.22 0.006 260);
-  --muted-foreground: oklch(0.66 0.012 260);
-  --accent: oklch(0.25 0.008 260);
+  --muted: oklch(0.22 0.02 290);
+  --muted-foreground: oklch(0.7 0.025 290);
+  --accent: oklch(0.25 0.03 292);
   --accent-foreground: oklch(0.95 0.005 260);
   --info: oklch(0.68 0.15 240);
   --info-foreground: oklch(0.14 0.03 240);
   --success: oklch(0.74 0.17 150);
   --success-foreground: oklch(0.15 0.04 150);
-  /* Vivid green reserved for the CS2 Intelligence selected team. */
-  --pick: oklch(0.86 0.24 145);
+  /* Vivid violet reserved for the 7x Intelligence bot pick. */
+  --pick: oklch(0.8 0.17 305);
   --warning: oklch(0.82 0.15 85);
   --warning-foreground: oklch(0.18 0.04 85);
   --destructive: oklch(0.64 0.21 25);
   --destructive-foreground: oklch(0.97 0.01 25);
   --team-a: oklch(0.72 0.19 48);
   --team-b: oklch(0.68 0.15 240);
-  --border: oklch(0.27 0.008 260);
-  --input: oklch(0.28 0.008 260);
-  --ring: oklch(0.72 0.19 48);
-  --chart-1: oklch(0.72 0.19 48);
+  --border: oklch(0.28 0.03 292);
+  --input: oklch(0.29 0.03 292);
+  --ring: oklch(0.68 0.22 298);
+  --chart-1: oklch(0.68 0.22 298);
   --chart-2: oklch(0.68 0.15 240);
   --chart-3: oklch(0.74 0.17 150);
   --chart-4: oklch(0.82 0.15 85);
   --chart-5: oklch(0.64 0.21 25);
-  --sidebar: oklch(0.11 0.004 260);
+  --sidebar: oklch(0.1 0.014 290);
   --sidebar-foreground: oklch(0.86 0.008 260);
-  --sidebar-primary: oklch(0.72 0.19 48);
-  --sidebar-primary-foreground: oklch(0.15 0.02 48);
-  --sidebar-accent: oklch(0.19 0.006 260);
+  --sidebar-primary: oklch(0.68 0.22 298);
+  --sidebar-primary-foreground: oklch(0.13 0.03 298);
+  --sidebar-accent: oklch(0.2 0.035 295);
   --sidebar-accent-foreground: oklch(0.96 0.005 260);
-  --sidebar-border: oklch(0.22 0.006 260);
-  --sidebar-ring: oklch(0.72 0.19 48);
+  --sidebar-border: oklch(0.22 0.025 292);
+  --sidebar-ring: oklch(0.68 0.22 298);
 
   /* Prediction Arena rank palette (original, v1). */
   --rank-bronze: oklch(0.62 0.11 55);
@@ -203,6 +203,17 @@
 @utility tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+@utility bg-hud {
+  background-image:
+    linear-gradient(135deg, color-mix(in oklab, var(--primary) 16%, transparent), transparent 45%),
+    linear-gradient(180deg, var(--surface-raised), var(--card));
+}
+
+@utility hud-edge {
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  box-shadow: inset 0 1px 0 0 color-mix(in oklab, var(--primary) 18%, transparent), var(--shadow-card);
 }
 
 @utility label-caps {
