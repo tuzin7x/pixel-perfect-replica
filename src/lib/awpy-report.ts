@@ -32,6 +32,7 @@ export function validateAwpyDemoReport(value:unknown):AwpyDemoReport {
   const players:AwpyPlayer[]=s.players.map((raw:unknown)=>{
     const v=object(raw);
     if(!v||typeof v.name!=="string"||v.name.length<1||v.name.length>80||
+      // eslint-disable-next-line no-control-regex -- intentionally rejects control characters in names
       !/^[^<>\r\n\u0000-\u001f]+$/.test(v.name)||
       !(v.steamId===null||(typeof v.steamId==="string"&&/^\d{16,18}$/.test(v.steamId)))||
       !count(v.kills,150)||!count(v.deaths,150)||!count(v.assists,150)||
