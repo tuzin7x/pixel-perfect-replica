@@ -96,7 +96,7 @@ const out = {
   missingness: { form: miss("form"), event: miss("event"), rest: miss("rest"), stage: miss("stage"), newTeam: miss("newTeam"), unfitted: r4(v5Scored.filter(r => !r.fitted).length / v5Scored.length) },
   validation, test, deltaVsChampion: delta, rolling, progression, oddsDiagnostic: oddsDiag, lowConfidenceReasonsInTest: reasonsCount,
   decision: { status: "shadow", promoted: false,
-    reason: testAll.verdict.startsWith("V5 melhor") ? "Melhora retrospectiva, mas o teste é reutilizado: exige validação prospectiva antes de qualquer promoção." : `Sem superioridade fora da amostra (${testAll.verdict}); permanece em shadow.` },
+    reason: testAll.verdict.startsWith("V5 melhor") ? "Melhora retrospectiva, mas o teste é reutilizado: exige validação prospectiva antes de qualquer promoção." : `Sem superioridade fora da amostra — ${testAll.verdict}; permanece em shadow.` },
 };
 const json = JSON.stringify(out, (_k, v) => (typeof v === "number" ? +v.toFixed(6) : v), 1);
 if (outFile) writeFileSync(outFile, json);

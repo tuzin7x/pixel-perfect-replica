@@ -1427,6 +1427,6 @@
  "decision": {
   "status": "shadow",
   "promoted": false,
-  "reason": "Sem superioridade fora da amostra (inconclusivo (IC cruza 0)); permanece em shadow."
+  "reason": "Sem superioridade fora da amostra — inconclusivo (IC cruza 0); permanece em shadow."
  }
 }
