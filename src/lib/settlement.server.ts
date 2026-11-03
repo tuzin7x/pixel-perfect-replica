@@ -62,11 +62,16 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
   return {resolved,skipped};
 }
 
-/** Each step is isolated so one failure is logged without blocking others. */
-export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
-  const out:SettlementRun={predictionsResolved:0,predictionsSkipped:{},
-    botPicksSettled:0,catalogSettled:0,staleJobsClosed:0,
-    opinionsRecorded:0,opinionsSettled:0,analysesSnapshotted:0,issues:[]};
+const emptyRun=():SettlementRun=>({predictionsResolved:0,predictionsSkipped:{},
+  botPicksSettled:0,catalogSettled:0,staleJobsClosed:0,
+  opinionsRecorded:0,opinionsSettled:0,analysesSnapshotted:0,issues:[]});
+
+/** Settlement only (no new records, no analysis): cheap and idempotent. Runs
+ * at the START of every scheduled sync too, so a run cancelled later by the
+ * worker still settles results saved by earlier runs. Each step is isolated:
+ * a failure is reported in `issues` (job becomes "partial"), never hidden. */
+export async function settlePendingLedgers(db:Db):Promise<SettlementRun>{
+  const out=emptyRun();
   const step=async(name:string,fn:()=>Promise<void>)=>{
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
@@ -84,9 +89,21 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     out.catalogSettled=await settleCatalogSignals(db);
   });
   await step("palpites",async()=>{
-    const {settlePregameOpinions,recordPregameOpinions}=await import("./pregame-opinions.server");
+    const {settlePregameOpinions}=await import("./pregame-opinions.server");
     out.opinionsSettled=await settlePregameOpinions(db);
-    // Every sync path also records new pre-game picks (T-24h .. kickoff).
+  });
+  return out;
+}
+
+/** Full reconciler: settlement plus recording of new pre-game picks
+ * (T-24h .. kickoff) and versioned analysis snapshots. */
+export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
+  const out=await settlePendingLedgers(db);
+  const step=async(name:string,fn:()=>Promise<void>)=>{
+    try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
+  };
+  await step("registro",async()=>{
+    const {recordPregameOpinions}=await import("./pregame-opinions.server");
     out.opinionsRecorded=(await recordPregameOpinions(db)).recorded;
   });
   await step("analises",async()=>{
