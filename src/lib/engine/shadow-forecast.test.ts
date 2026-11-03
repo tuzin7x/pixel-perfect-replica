@@ -57,7 +57,7 @@ describe("buildShadowForecasts", () => {
   });
   it("other upcoming fixtures never feed each other (placeholder results never applied)", () => {
     const alone = buildShadowForecasts(h, [target({ scheduled_at: iso(NOW + 23 * H) })], NOW);
-    const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H), team1_id: "t3", team2_id: "t4", team1_score: 2, team2_score: 0 } as ShadowTarget), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
+    const withOther = buildShadowForecasts(h, [target({ id: "up0", scheduled_at: iso(NOW + H), team1_id: "t3", team2_id: "t4" }), target({ scheduled_at: iso(NOW + 23 * H) })], NOW)
       .filter(x => x.match_id === "up1");
     expect(withOther.map(x => x.team1_prob)).toEqual(alone.map(x => x.team1_prob));
   });
