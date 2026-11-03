@@ -9,7 +9,7 @@ type RosterOutcome={
 /** PandaScore's documented single-team endpoint is /teams/{id}.
  * The /csgo/ prefix applies to CS2 matches, list and stats, but NOT here. */
 export function pandaTeamUrl(externalId:string):string{
-  if(!/^\\d{1,18}$/.test(externalId))
+  if(!/^\d{1,18}$/.test(externalId))
     throw new Error("ID PandaScore inválido.");
   return "https://api.pandascore.co/teams/"+encodeURIComponent(externalId);
 }
