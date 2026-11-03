@@ -12,6 +12,9 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AvatarGlyph, FramedAvatar, RankEmblem } from "@/components/arena-emblems";
 import { cn } from "@/lib/utils";
+import { ArenaPickHistory } from "@/components/arena-pick-history";
+import { currentUserQuery } from "@/lib/queries";
+import { DEFAULT_TZ } from "@/lib/format";
 import { getMyArenaProfile, saveMyArenaProfile } from "@/lib/arena.functions";
 import { ARENA_RULES_VERSION, AVATARS, AVATAR_LABEL, NICKNAME_COOLDOWN_DAYS, RANKS, STARTING_XP, XP_POLICY,
   rankForXp, validateNickname, type AvatarId } from "@/lib/arena/rules";
@@ -36,6 +39,8 @@ function ArenaPage() {
   const fetchProfile = useServerFn(getMyArenaProfile);
   const save = useServerFn(saveMyArenaProfile);
   const qc = useQueryClient();
+  const me = useQuery(currentUserQuery).data;
+  const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const q = useQuery({ queryKey: ["arena_profile_v1"], queryFn: () => fetchProfile(), staleTime: 60_000, retry: 1 });
   const profile = q.data?.profile ?? null;
   const [nickname, setNickname] = useState("");
@@ -147,6 +152,8 @@ function ArenaPage() {
           </form>
         </Card>
       </div>
+
+      <ArenaPickHistory tz={tz} />
 
       <section className="mt-8" aria-label="Patentes">
         <h2 className="text-sm font-bold">Patentes <span className="font-normal text-muted-foreground">· regras {ARENA_RULES_VERSION}, limites provisórios</span></h2>
