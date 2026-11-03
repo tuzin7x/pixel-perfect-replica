@@ -22,13 +22,27 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
   if (queryError) return Response.json({ error: "Falha ao verificar execução." }, { status: 500 });
   if (active?.length) return Response.json({ status: "skipped", reason: "already_running" }, { status: 202 });
 
+  const jobType = mode === "live" ? "scheduled_live" :
+    mode === "history_2026" ? "scheduled_history_2026" :
+    mode === "history_daily" ? "scheduled_history" : "scheduled_full";
+  // Bounded exponential backoff after repeated failures (e.g. worker
+  // timeouts): skipped calls write no log row, so failures never spam.
+  const { data: recentRuns } = await supabaseAdmin.from("data_sync_logs")
+    .select("job_type,status,started_at,finished_at,error_message")
+    .eq("source_id", "pandascore").eq("job_type", jobType)
+    .order("started_at", { ascending: false }).limit(8);
+  const { cronBackoff } = await import("@/lib/engine/integration-health");
+  const backoff = cronBackoff((recentRuns ?? []) as any[], Date.now());
+  if (!backoff.allowed) {
+    return Response.json({ status: "skipped", reason: "backoff",
+      consecutiveFailures: backoff.consecutiveFailures, nextAttemptAt: backoff.nextAttemptAt }, { status: 202 });
+  }
+
   const startedAt = new Date().toISOString();
   const { data: job, error: startError } = await supabaseAdmin.from("data_sync_logs")
     .insert({
       source_id: "pandascore",
-      job_type: mode === "live" ? "scheduled_live" :
-        mode === "history_2026" ? "scheduled_history_2026" :
-        mode === "history_daily" ? "scheduled_history" : "scheduled_full",
+      job_type: jobType,
       started_at: startedAt,
       status: "running",
     })
@@ -41,12 +55,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
   // Settle first: if the worker is cancelled later in this run, results saved
   // by earlier runs are still reconciled. Idempotent (pending rows only).
   let earlySettlement: import("@/lib/settlement.server").SettlementRun | null = null;
+  let earlySettlementIssue: string | null = null;
   try {
     const { settlePendingLedgers } = await import("@/lib/settlement.server");
     earlySettlement = await settlePendingLedgers(supabaseAdmin);
   } catch (error) {
     earlySettlement = null;
-    console.error("Early settlement failed", error instanceof Error ? error.message : error);
+    earlySettlementIssue = error instanceof Error ? error.message.slice(0, 180) : "Falha na liquidação inicial.";
   }
   try {
     const result = mode === "live"
