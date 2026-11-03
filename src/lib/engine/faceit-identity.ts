@@ -32,3 +32,24 @@ export function assessFaceitCandidate(
   return {eligible:true,reason:pc&&fc?
     "nickname_and_country_candidate":"nickname_only_candidate"};
 }
+
+/** Auto-link ONLY when the two official providers independently expose the
+ * same durable CS2 Steam account, not based on nickname or country alone. */
+export function matchingOfficialSteam(
+  pandaRaw:unknown,expectedPandaId:string,expectedNickname:string,
+  faceit:FaceitCandidateIdentity,
+):string|null{
+  if(!pandaRaw||typeof pandaRaw!=="object"||Array.isArray(pandaRaw))
+    return null;
+  const p=pandaRaw as Record<string,unknown>;
+  if(String(p.id??"")!==expectedPandaId||
+    typeof p.name!=="string"||
+    normalized(p.name)!==normalized(expectedNickname))
+    return null;
+  const values=[p.steam_id,p.steam_id64,p.steamid64]
+    .filter((x):x is string=>typeof x==="string"&&x.length>0);
+  if(values.length===0||new Set(values).size!==1)return null;
+  const steam=values[0]!;
+  if(!/^7656119[0-9]{10}$/.test(steam))return null;
+  return faceit.gamePlayerId===steam?steam:null;
+}
