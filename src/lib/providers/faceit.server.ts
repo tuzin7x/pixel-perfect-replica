@@ -81,3 +81,36 @@ export async function probeFaceitConnection():Promise<{
     throw new Error("FACEIT retornou resposta de jogo inválida.");
   return {authenticated:true,game:"cs2",checkedAt:new Date().toISOString()};
 }
+
+/** Minimal, quota-conscious FACEIT player lookup for background discovery.
+ * Reads identity metadata ONLY. It does not imply the same PandaScore player.
+ */
+export async function lookupFaceitPlayerCandidate(nickname:string):
+  Promise<import("@/lib/engine/faceit-identity").FaceitCandidateIdentity|null>{
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente.");
+  const q=nickname.trim();
+  if(q.length<2||q.length>60||!/^[-\p{L}\p{N}_. ]+$/u.test(q))
+    return null;
+  const raw=await request("/players?nickname="+encodeURIComponent(q)+
+    "&game=cs2",key);
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return null;
+  const player=raw as Record<string,unknown>;
+  const id=typeof player.player_id==="string"?player.player_id:"";
+  const faceitName=typeof player.nickname==="string"?player.nickname:"";
+  if(!/^[A-Za-z0-9-]{8,100}$/.test(id)||!faceitName)return null;
+  const games=player.games&&typeof player.games==="object"?
+    player.games as Record<string,unknown>:{};
+  const cs2=games.cs2&&typeof games.cs2==="object"?
+    games.cs2 as Record<string,unknown>:null;
+  const steam=cs2&&typeof cs2.game_player_id==="string"?
+    cs2.game_player_id:null;
+  const country=typeof player.country==="string"&&
+    /^[A-Za-z]{2}$/.test(player.country)?player.country.toUpperCase():null;
+  return {
+    id,nickname:faceitName,country,hasCs2:Boolean(cs2),
+    gamePlayerId:steam&&/^7656119[0-9]{10}$/.test(steam)?steam:null,
+    sourceUrl:"https://www.faceit.com/en/players/"+
+      encodeURIComponent(faceitName),
+  };
+}
