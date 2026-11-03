@@ -178,7 +178,7 @@ function ArenaPage() {
       </section>
 
       <Card className="mt-6 space-y-1.5 p-4 text-xs leading-5 text-muted-foreground">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-foreground"><ShieldCheck className="size-4 text-success" aria-hidden="true" /> Como o XP vai funcionar</h2>
+        <h2 className="flex items-center gap-2 text-sm font-bold text-foreground"><ShieldCheck className="size-4 text-success" aria-hidden="true" /> Como o XP funciona</h2>
         <p>• Status: <span className="font-semibold text-foreground">{XP_POLICY.active ? "ativo" : "ainda não ativo, ninguém recebe XP"}</span>.</p>
         <p>• {XP_POLICY.source}</p>
         <p>• {XP_POLICY.voidsAndPending}</p>
