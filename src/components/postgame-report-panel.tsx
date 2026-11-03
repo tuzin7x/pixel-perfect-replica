@@ -25,14 +25,17 @@ function FormatCard({r,title}:{r:FormatReport;title:string}){
       <p className="font-mono text-lg font-bold tabular-nums">{pct(r.winrate)}</p>
     </div>
     <p className="text-[10px] text-muted-foreground">
-      {r.resolved?<>IC 95%: {pct(r.ci?.low)}–{pct(r.ci?.high)}</>:"Sem resultados resolvidos"}
+      {r.resolved?<>Palpites · IC 95%: {pct(r.ci?.low)}–{pct(r.ci?.high)}</>:"Palpites: sem resultados resolvidos"}
     </p>
     <p className="mt-1 text-[11px]"><span className="text-success">{r.won}V</span> · <span className="text-destructive">{r.lost}D</span>
       <span className="text-muted-foreground"> · {r.voids} anulados · {r.abstained} sem lado · {r.pending} pendentes</span></p>
     <p className="mt-1 text-[10px] text-muted-foreground">{VERDICT[r.verdict]}</p>
-    <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-      {r.forecasts.n?<>Brier {num(r.forecasts.brier)} · log loss {num(r.forecasts.logLoss)} · n={r.forecasts.n}</>:"Sem previsões com probabilidade resolvidas"}
-    </p>
+    <div className="mt-2 border-t border-border/60 pt-1.5">
+      <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Previsões do modelo · outra base</p>
+      <p className="font-mono text-[10px] text-muted-foreground">
+        {r.forecasts.n?<>Brier {num(r.forecasts.brier)} · log loss {num(r.forecasts.logLoss)} · n={r.forecasts.n}</>:"Sem previsões com probabilidade resolvidas"}
+      </p>
+    </div>
   </div>;
 }
 
@@ -58,10 +61,11 @@ export function PostgameReportPanel(){
         <span>{pct(b.from)}–{pct(b.to)}</span>
         <span>previsto {pct(b.meanPredicted)} · observado {pct(b.observedRate)} (IC {pct(b.ci?.low)}–{pct(b.ci?.high)}) · n={b.count}</span>
       </div>)}</div>:<p className="text-muted-foreground">Nenhuma previsão pré-jogo com probabilidade já resolvida.</p>}
-      <p className="mt-2 text-[10px] text-muted-foreground">{d.forecastSource} {d.forecastExcluded?d.forecastExcluded+" excluídas por terem sido gravadas após o horário previsto.":""} Palpites de leitura mínima não têm percentual e ficam fora do Brier.</p>
+      <p className="mt-2 text-[10px] text-muted-foreground">Brier e log loss medem as previsões com percentual do modelo, não o acerto dos palpites acima; por isso um formato pode ter Brier sem palpites resolvidos. {d.forecastSource} {d.forecastExcluded?d.forecastExcluded+" excluídas por terem sido gravadas após o horário previsto.":""} Palpites de leitura mínima não têm percentual e ficam fora do Brier.</p>
     </Card>
     <div>
       <p className="mb-2 text-xs font-semibold">Revisões recentes</p>
+      <p className="mb-2 text-[10px] text-muted-foreground">Só palpites com placar oficial confirmado ou anulados.</p>
       {d.reviews.length===0?<p className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
         Nenhum palpite liquidado ainda.</p>:
       <ul className="space-y-2">{d.reviews.map(r=><li key={r.id} className="rounded-xl border border-border/70 bg-card/50 p-3 text-[11px]">
@@ -78,5 +82,14 @@ export function PostgameReportPanel(){
         <p className="mt-1 text-[10px] text-muted-foreground/80">{r.review.caution}</p>
       </li>)}</ul>}
     </div>
+    {d.awaitingAbstentions.length>0&&<div>
+      <p className="mb-1 text-xs font-semibold">Abstenções aguardando placar oficial</p>
+      <p className="mb-2 text-[10px] text-muted-foreground">Nenhum lado foi escolhido e o jogo ainda não terminou oficialmente. Não é revisão nem resultado.</p>
+      <ul className="space-y-1">{d.awaitingAbstentions.map(r=><li key={r.id}
+        className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-[11px]">
+        <span className="font-semibold">{r.team1Name} x {r.team2Name} <span className="font-normal text-muted-foreground">· {r.format??"formato ?"}</span></span>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sem lado · aguardando</span>
+      </li>)}</ul>
+    </div>}
   </section>;
 }

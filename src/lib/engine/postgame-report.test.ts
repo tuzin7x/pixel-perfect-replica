@@ -72,4 +72,18 @@ describe("opinion review uses only frozen pre-game evidence",()=>{
     expect(reviewOpinion({...base,outcome:"pending"})).toBeNull();
     expect(reviewOpinion({...base,recordedAt:"2026-11-03T06:00:00Z"})).toBeNull();
   });
+  it("an abstention without official final score is awaiting, never a result",()=>{
+    const r=reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,team1Score:null,team2Score:null,matchStatus:"upcoming"})!;
+    expect(r.awaitingResult).toBe(true);
+    expect(r.headline).not.toContain("Placar oficial");
+    expect(r.headline).not.toContain("Resultado");
+    const live=reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,team1Score:1,team2Score:0,matchStatus:"live"})!;
+    expect(live.awaitingResult).toBe(true);
+    expect(live.headline).not.toContain("1–0");
+  });
+  it("an abstention on a finished fixture is a resolved review with the official score",()=>{
+    const r=reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,matchStatus:"finished"})!;
+    expect(r.awaitingResult).toBe(false);
+    expect(r.headline).toContain("TYLOO 0–2 9z");
+  });
 });

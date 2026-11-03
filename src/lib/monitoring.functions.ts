@@ -109,6 +109,8 @@ export type ReviewedOpinion={id:string;matchId:string;team1Name:string;team2Name
   scheduledAt:string;settledAt:string|null;evidenceLevel:number;review:OpinionReview};
 export type PostgameDashboard={
   all:FormatReport;formats:FormatReport[];reviews:ReviewedOpinion[];
+  /** Abstentions whose fixture has no official final score yet (not reviews). */
+  awaitingAbstentions:ReviewedOpinion[];
   forecastExcluded:number;forecastSource:string;
 };
 
@@ -119,7 +121,7 @@ export const getPostgameReport=createServerFn({method:"GET"})
     const db=context.supabase as any;
     const [ops,preds]=await Promise.all([
       db.from("pregame_opinions")
-        .select("id,match_id,team1_id,team2_id,picked_team_id,kind,evidence_level,evidence,inputs,outcome,recorded_at,scheduled_at,settled_at,match:matches(format,team1_score,team2_score)")
+        .select("id,match_id,team1_id,team2_id,picked_team_id,kind,evidence_level,evidence,inputs,outcome,recorded_at,scheduled_at,settled_at,match:matches(format,status,team1_score,team2_score)")
         .order("scheduled_at",{ascending:false}).limit(5000),
       db.from("predictions")
         .select("id,created_at,team1_win_prob,actual_winner_team_id,is_pre_match,match:matches(team1_id,format,scheduled_at,status)")
@@ -136,7 +138,7 @@ export const getPostgameReport=createServerFn({method:"GET"})
       return [{p:p1,outcome:(p.actual_winner_team_id===m.team1_id?1:0) as 0|1,format:m.format??null}];
     });
     const report=postgameReport(opinions.map(o=>({outcome:o.outcome,format:o.match?.format??null,kind:o.kind})),forecasts);
-    const settled=opinions.filter(o=>o.outcome!=="pending").slice(0,20);
+    const settled=opinions.filter(o=>o.outcome!=="pending").slice(0,40);
     const teamIds=[...new Set(settled.flatMap(o=>[o.team1_id,o.team2_id]))];
     const {data:teams}=teamIds.length?await db.from("teams").select("id,name").in("id",teamIds):{data:[]};
     const name=new Map(((teams??[]) as any[]).map(t=>[t.id,t.name as string]));
@@ -145,11 +147,13 @@ export const getPostgameReport=createServerFn({method:"GET"})
         team2Id:o.team2_id,team1Name:name.get(o.team1_id)??"Equipe A",team2Name:name.get(o.team2_id)??"Equipe B",
         kind:o.kind,evidenceLevel:o.evidence_level,evidence:o.evidence,inputs:o.inputs,
         recordedAt:o.recorded_at,scheduledAt:o.scheduled_at,
-        team1Score:o.match?.team1_score??null,team2Score:o.match?.team2_score??null});
+        team1Score:o.match?.team1_score??null,team2Score:o.match?.team2_score??null,
+        matchStatus:o.match?.status??null});
       return review?[{id:o.id,matchId:o.match_id,team1Name:name.get(o.team1_id)??"Equipe A",
         team2Name:name.get(o.team2_id)??"Equipe B",format:o.match?.format??null,
         scheduledAt:o.scheduled_at,settledAt:o.settled_at,evidenceLevel:o.evidence_level,review}]:[];
     });
-    return {...report,reviews,forecastExcluded:excluded,
+    return {...report,reviews:reviews.filter(r=>!r.review.awaitingResult).slice(0,20),
+      awaitingAbstentions:reviews.filter(r=>r.review.awaitingResult).slice(0,20),forecastExcluded:excluded,
       forecastSource:"Previsões pré-jogo do modelo com resultado oficial (tabela de previsões)."};
   });

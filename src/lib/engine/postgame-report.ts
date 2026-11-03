@@ -77,10 +77,15 @@ export type ReviewInput={
   team1Name:string;team2Name:string;kind:string;evidenceLevel:number;
   evidence:unknown;inputs:unknown;recordedAt:string;scheduledAt:string;
   team1Score:number|null;team2Score:number|null;
+  /** Official fixture status; an abstention only counts as reviewed once finished. */
+  matchStatus?:string|null;
 };
 export type OpinionReview={
   version:string;verdict:"hit"|"miss"|"void"|"abstained";
   headline:string;preGameEvidence:string[];gaps:string[];caution:string;
+  /** True for an abstention whose fixture has no official final score yet:
+   * it is not a resolved review and must not suggest a result. */
+  awaitingResult:boolean;
 };
 
 /** Review for a SETTLED opinion only (won/lost/void/abstained). Returns null
@@ -91,17 +96,20 @@ export function reviewOpinion(x:ReviewInput):OpinionReview|null{
   const evidence=Array.isArray(x.evidence)?x.evidence.filter((e):e is string=>typeof e==="string").slice(0,6):[];
   const inputs=x.inputs&&typeof x.inputs==="object"?x.inputs as Record<string,unknown>:{};
   const picked=x.pickedTeamId===x.team1Id?x.team1Name:x.pickedTeamId===x.team2Id?x.team2Name:null;
-  const score=Number.isInteger(x.team1Score)&&Number.isInteger(x.team2Score)?
-    x.team1Name+" "+x.team1Score+"–"+x.team2Score+" "+x.team2Name:"ainda não confirmado";
+  const hasScore=Number.isInteger(x.team1Score)&&Number.isInteger(x.team2Score);
+  const officialFinal=hasScore&&(x.matchStatus===undefined||x.matchStatus==="finished");
+  const score=hasScore?x.team1Name+" "+x.team1Score+"–"+x.team2Score+" "+x.team2Name:"ainda não confirmado";
   const gaps:string[]=[];
   if(typeof inputs.probability1!=="number")
     gaps.push("Sem probabilidade calibrada: Brier e log loss não se aplicam a este palpite.");
   if(x.evidenceLevel<=1)gaps.push("Evidência pré-jogo baixa (leitura mínima).");
   gaps.push("Sem escalação datada, veto de mapas ou estatísticas FACEIT vinculadas a esta série.");
   const caution="Avaliação feita só com o que estava gravado antes do início e o placar oficial; não indica causa do resultado.";
-  const base={version:POSTGAME_VERSION,preGameEvidence:evidence,gaps,caution};
-  if(x.outcome==="abstained")return {...base,verdict:"abstained",
-    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. Resultado: "+score+"."};
+  const base={version:POSTGAME_VERSION,preGameEvidence:evidence,gaps,caution,awaitingResult:false};
+  if(x.outcome==="abstained")return officialFinal?{...base,verdict:"abstained",
+    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. Placar oficial: "+score+"."}:
+    {...base,verdict:"abstained",awaitingResult:true,
+    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. O jogo ainda não tem placar oficial."};
   if(x.outcome==="void")return {...base,verdict:"void",
     headline:"Anulado: jogo cancelado, adversário trocado ou horário alterado de verdade. Nenhum acerto ou erro atribuído."};
   if(!picked)return null;
