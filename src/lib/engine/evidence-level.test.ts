@@ -45,7 +45,7 @@ describe("evidence rubric (0–3 bars)", () => {
     expect(gradeEvidence({ ...strong, kind: "exploratory_form" }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: false }).level).toBe(2);
     expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: true }).level).toBe(3);
-    expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: true, h2hTotal: 0, rankingDate: null }).level).toBe(2);
+    expect(gradeEvidence({ ...strong, kind: "recorded_model", modelValidated: true, rankingDate: null }).level).toBe(2);
   });
   it("holdout gate: >=40 samples and Brier <= 0.25", () => {
     expect(modelPassedHoldout(40, 0.24)).toBe(true);
