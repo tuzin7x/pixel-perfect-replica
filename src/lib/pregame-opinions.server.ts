@@ -117,11 +117,10 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
 /** "Nova análise": versioned snapshot for every not-yet-started fixture in the
  * pick window, once per analysis version. Bounded per run; never post-kickoff. */
 export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Promise<number>{
-  const {PREGAME_PICK_WINDOW_MS}=await import("./schedule-board");
   const {data:fixtures,error}=await db.from("matches").select("id,scheduled_at,team1_id,team2_id")
     .in("status",["upcoming","postponed"]).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
-    .lte("scheduled_at",new Date(now+PREGAME_PICK_WINDOW_MS).toISOString())
+    .lte("scheduled_at",new Date(now+7*24*3600_000).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
   if(!fixtures?.length)return 0;
