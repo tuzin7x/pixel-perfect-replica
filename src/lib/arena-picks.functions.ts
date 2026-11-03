@@ -3,11 +3,11 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { arenaPickErrorMessage, isValidIdempotencyKey, isValidStake, type ArenaOutcome } from "@/lib/arena/ledger-rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLS = "id,match_id,picked_team_id,team1_id,team2_id,format,scheduled_at,stake_units,odds_status,created_at,outcome,settled_at,winner_team_id,settle_reason,rules_version";
+const COLS = "id,match_id,picked_team_id,team1_id,team2_id,format,scheduled_at,stake_units,stake_coins,odds_decimal,odds_status,created_at,outcome,settled_at,winner_team_id,settle_reason,rules_version";
 
 export type ArenaPick = {
   id: string; matchId: string; pickedTeamId: string; team1Id: string; team2Id: string;
-  format: string; scheduledAt: string; stakeUnits: number; oddsStatus: "sem_odds";
+  format: string; scheduledAt: string; stakeUnits: number; stakeCoins: number | null; odds: number | null; oddsStatus: "sem_odds" | "polymarket_ref";
   createdAt: string; outcome: ArenaOutcome; settledAt: string | null; winnerTeamId: string | null;
   settleReason: string | null; rulesVersion: string;
 };
@@ -17,44 +17,102 @@ export type ArenaPickRow = ArenaPick & {
 
 const toPick = (r: any): ArenaPick => ({
   id: r.id, matchId: r.match_id, pickedTeamId: r.picked_team_id, team1Id: r.team1_id, team2Id: r.team2_id,
-  format: r.format, scheduledAt: r.scheduled_at, stakeUnits: r.stake_units, oddsStatus: r.odds_status,
+  format: r.format, scheduledAt: r.scheduled_at, stakeUnits: r.stake_units, stakeCoins: r.stake_coins ?? null,
+  odds: r.odds_decimal === null || r.odds_decimal === undefined ? null : Number(r.odds_decimal), oddsStatus: r.odds_status,
   createdAt: r.created_at, outcome: r.outcome, settledAt: r.settled_at, winnerTeamId: r.winner_team_id,
   settleReason: r.settle_reason, rulesVersion: r.rules_version,
 });
 
 /**
- * Records ONE pick for the caller. The client never sends user_id, time,
- * odds, snapshot or outcome: user_id comes from the verified session and the
- * DB trigger fills/validates the rest (cutoff by server clock). A replay of
- * the same idempotency key returns the original row instead of a duplicate.
+ * Records ONE pick for the caller. The client sends only fixture, side, stake
+ * (Coins) and an idempotency key. The server reads the fixture, captures the
+ * current Polymarket price of the chosen side itself (never from the client),
+ * and inserts with user_id from the verified session. The DB trigger
+ * re-validates cutoff, teams, format, Coin balance, and only accepts a price
+ * from the backend captured in the last 3 minutes.
  */
 export const placeArenaPick = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((i: { matchId: string; pickedTeamId: string; stakeUnits: number; idempotencyKey: string }) => {
+  .validator((i: { matchId: string; pickedTeamId: string; stakeCoins: number; idempotencyKey: string }) => {
     if (!i || typeof i.matchId !== "string" || !UUID.test(i.matchId) || typeof i.pickedTeamId !== "string" || !UUID.test(i.pickedTeamId))
       throw new Error("Dados inválidos.");
-    if (!isValidStake(i.stakeUnits)) throw new Error("Escolha de 1 a 5 unidades virtuais.");
+    if (!isValidStake(i.stakeCoins)) throw new Error("Escolha 5, 10, 25, 50 ou 100 Coins.");
     if (!isValidIdempotencyKey(i.idempotencyKey)) throw new Error("Chave de envio inválida.");
-    return { matchId: i.matchId, pickedTeamId: i.pickedTeamId, stakeUnits: i.stakeUnits, idempotencyKey: i.idempotencyKey };
+    return { matchId: i.matchId, pickedTeamId: i.pickedTeamId, stakeCoins: i.stakeCoins, idempotencyKey: i.idempotencyKey };
   })
   .handler(async ({ context, data }): Promise<{ pick: ArenaPick; replayed: boolean }> => {
     const db = context.supabase;
-    const { data: row, error } = await db.from("arena_picks").insert({
+    const { data: same } = await db.from("arena_picks").select(COLS)
+      .eq("user_id", context.userId).eq("idempotency_key", data.idempotencyKey).maybeSingle();
+    if (same) {
+      if ((same as any).match_id === data.matchId) return { pick: toPick(same), replayed: true };
+      throw new Error("Chave de envio já usada.");
+    }
+    const { data: m, error: mErr } = await db.from("matches")
+      .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .eq("id", data.matchId).maybeSingle();
+    if (mErr || !m) throw new Error(arenaPickErrorMessage({ message: "arena_match_unknown" }));
+    if (data.pickedTeamId !== m.team1_id && data.pickedTeamId !== m.team2_id)
+      throw new Error(arenaPickErrorMessage({ message: "arena_team_not_in_match" }));
+
+    // Market price of the chosen side, read by the server right now.
+    let odds: number | null = null;
+    try {
+      const { getPolymarketQuotesForFixtures } = await import("@/lib/polymarket/market-data.server");
+      const { marketCell } = await import("@/lib/board-view");
+      const res = await Promise.race([
+        getPolymarketQuotesForFixtures([{ id: m.id, status: "upcoming", scheduledAt: m.scheduled_at, format: m.format,
+          team1Name: (m as any).team1?.name ?? "", team2Name: (m as any).team2?.name ?? "" }]),
+        new Promise<null>((r) => setTimeout(() => r(null), 4500)),
+      ]);
+      const cell = res ? marketCell(res.quotes[m.id], m.id, Date.now()) : null;
+      if (cell && cell.kind === "odds") odds = data.pickedTeamId === m.team1_id ? cell.odds1 : cell.odds2;
+    } catch { odds = null; }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row, error } = await supabaseAdmin.from("arena_picks").insert({
       user_id: context.userId, match_id: data.matchId, picked_team_id: data.pickedTeamId,
-      stake_units: data.stakeUnits, idempotency_key: data.idempotencyKey,
+      stake_coins: data.stakeCoins, stake_units: 1, idempotency_key: data.idempotencyKey,
+      odds_decimal: odds, odds_source: odds ? "polymarket" : null, odds_captured_at: odds ? new Date().toISOString() : null,
       // Placeholders: the trigger overwrites every snapshot field from `matches`.
       team1_id: data.pickedTeamId, team2_id: data.pickedTeamId, format: "BO1", scheduled_at: new Date().toISOString(),
     }).select(COLS).single();
     if (!error) return { pick: toPick(row), replayed: false };
     if (error.code === "23505") {
-      // Same key = network retry: hand back the original. Same match with a
-      // new key = second pick attempt: refused.
-      const { data: same } = await db.from("arena_picks").select(COLS + ",idempotency_key")
+      const { data: again } = await db.from("arena_picks").select(COLS)
         .eq("user_id", context.userId).eq("idempotency_key", data.idempotencyKey).maybeSingle();
-      if (same && (same as any).match_id === data.matchId) return { pick: toPick(same), replayed: true };
+      if (again && (again as any).match_id === data.matchId) return { pick: toPick(again), replayed: true };
       throw new Error(arenaPickErrorMessage({ message: "arena_picks_one_per_match" }));
     }
     throw new Error(arenaPickErrorMessage(error));
+  });
+
+/** Caller's Coins, XP, level and rank — all derived on the server from their own rows. */
+export const getMyArenaStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = context.supabase;
+    const [{ data: bal, error: bErr }, { data: picks, error: pErr }, { data: claims, error: cErr }] = await Promise.all([
+      db.rpc("arena_coin_balance", { _uid: context.userId }),
+      db.from("arena_picks").select("outcome,odds_decimal,stake_coins").eq("user_id", context.userId).limit(5000),
+      db.from("arena_coin_claims").select("claim_day").eq("user_id", context.userId).order("claim_day", { ascending: false }).limit(14),
+    ]);
+    if (bErr || pErr || cErr) throw new Error("Não foi possível carregar seu saldo e nível.");
+    const { progressionFor } = await import("@/lib/arena/progression");
+    const prog = progressionFor((picks ?? []).map((p: any) => ({ outcome: p.outcome, odds: p.odds_decimal === null ? null : Number(p.odds_decimal) })));
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const days = (claims ?? []).map((c: any) => String(c.claim_day));
+    return { coins: Number(bal ?? 0), claimedToday: days.includes(today), claimDays: days, today, ...prog };
+  });
+
+/** +5 Coins once per day (São Paulo). Server function → SECURITY DEFINER RPC for the caller only. */
+export const claimDailyCoins = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ claimed: boolean; balance: number }> => {
+    const { data, error } = await context.supabase.rpc("claim_daily_coins");
+    if (error) throw new Error("Não foi possível resgatar a recompensa agora.");
+    const r = data as { claimed: boolean; balance: number };
+    return { claimed: Boolean(r?.claimed), balance: Number(r?.balance ?? 0) };
   });
 
 /** The caller's pick for one fixture (RLS: own rows only), or null. */
