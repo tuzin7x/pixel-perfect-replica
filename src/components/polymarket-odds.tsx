@@ -4,12 +4,12 @@ import {Badge} from "@/components/ui/badge";
 import {Card} from "@/components/ui/card";
 import {Collapsible,CollapsibleContent,CollapsibleTrigger} from "@/components/ui/collapsible";
 import {usePolymarketLiveQuotes,type OddsStreamStatus} from "@/lib/polymarket/use-live-odds";
-import {quoteAgeMs,type MarketSide,type QuoteResult} from "@/lib/polymarket/market-data";
+import {normalizedTeam,quoteAgeMs,type MarketSide,type QuoteResult} from "@/lib/polymarket/market-data";
 import {PRICE_LABEL,PHASE_LABEL,fixturePhase,formatAge,grossGap,priceState,showsOdds,
   type PriceState} from "@/lib/polymarket/odds-board";
 import type {OddsPickRef} from "@/lib/polymarket.functions";
 import {useNow} from "@/lib/use-now";
-import {DEFAULT_TZ,formatDateTime} from "@/lib/format";
+import {DEFAULT_TZ,formatDateTime,formatPct} from "@/lib/format";
 
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const cents=(p:number|null)=>p===null?"—":(Math.round(p*1000)/10).toLocaleString("pt-BR")+"¢";
@@ -45,8 +45,9 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
   const state=priceState(quote,t,feedAt);
   const age=quoteAgeMs(quote,t,feedAt);
   const phase=fixturePhase(quote);
-  const pickedSide=pick?.pickedTeamName?
-    (pick.pickedTeamName===team1?1:pick.pickedTeamName===team2?2:null):null;
+  // Ledger stores official team names; Gamma labels may use aliases.
+  const pk=pick?.pickedTeamName?normalizedTeam(pick.pickedTeamName):null;
+  const pickedSide=pk?(pk===normalizedTeam(team1)?1:pk===normalizedTeam(team2)?2:null):null;
   const pickedAsk=pickedSide===1?quote.team1?.ask??null:pickedSide===2?quote.team2?.ask??null:null;
   const gap=grossGap(pick?.probability1??null,pickedAsk,state);
   const ok=state==="tradeable";
@@ -75,18 +76,18 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
           {pick.pickedTeamName??"abstenção (sem vantagem demonstrada)"}
           <span className="text-muted-foreground"> · gravado {time(pick.recordedAt)}</span></p>
         <p className="text-muted-foreground">
-          {pick.probability1!==null?"Probabilidade do modelo registrado: "+(pick.probability1*100).toFixed(1)+"%":
+          {pick.probability1!==null?"Probabilidade do modelo registrado: "+formatPct(pick.probability1):
             "Sem probabilidade calibrada (leitura "+(pick.kind==="preliminary"?"preliminar":"exploratória")+")"}
           {pick.referenceOdds!==null&&pick.referenceOddsCapturedAt?
             " · odd de referência pré-jogo "+fmt(pick.referenceOdds)+" em "+time(pick.referenceOddsCapturedAt):
             " · nenhuma odd pré-jogo registrada"}
         </p>
         {gap!==null&&<p className="text-muted-foreground">
-          Diferença bruta modelo − ASK atual: <span className="font-mono">{(gap*100).toFixed(1)} p.p.</span>{" "}
+          Diferença bruta modelo − ASK atual: <span className="font-mono">{(gap*100).toLocaleString("pt-BR",{maximumFractionDigits:1})} p.p.</span>{" "}
           (não é edge líquido: taxas e slippage não verificados)
         </p>}
       </div>}
-      {!compact&&<p className="text-[11px] leading-4 text-muted-foreground">
+      {!compact&&!header&&<p className="text-[11px] leading-4 text-muted-foreground">
         Odd = 1 ÷ melhor ASK com profundidade mínima, só quando os dois lados têm
         spread ≤ 12¢. Bruta de taxas e slippage; não garante execução.
       </p>}
