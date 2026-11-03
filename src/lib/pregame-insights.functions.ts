@@ -178,7 +178,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
         insight.risks.push(...calendar.uncertainties);
       }
       insight.confidenceLabel=estimate.kind==="recorded_model"?"Modelo registrado":
-        estimate.kind==="exploratory_form"?"Exploratório · baixa confiança":
+        estimate.kind==="exploratory_form"?"Exploratório · não calibrado":
         estimate.kind==="preliminary"?"Preliminar · baixa evidência":"Sem estimativa confiável";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";

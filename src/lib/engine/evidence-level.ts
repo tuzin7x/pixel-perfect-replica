@@ -82,7 +82,7 @@ export function gradeEvidence(input: EvidenceInput): EvidenceGrade {
   const r1 = Math.max(0, input.form1.last90Days.played), r2 = Math.max(0, input.form2.last90Days.played);
   const freshRank = Boolean(input.rank1 && input.rank2) && rankingFresh(input.rankingDate, input.asOf);
   const corroboration: string[] = [];
-  if (input.h2hTotal > 0) corroboration.push("H2H real (" + input.h2hTotal + " séries)");
+  if (input.h2hTotal > 0) corroboration.push("H2H real (" + input.h2hTotal + (input.h2hTotal === 1 ? " série)" : " séries)"));
   if (freshRank) corroboration.push("ranking Valve datado e recente para as duas equipes");
   if (input.lineupsVerified) corroboration.push("escalações verificadas");
 
