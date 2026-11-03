@@ -274,7 +274,10 @@ function PickRowBody({
       </div>
       {/* desktop: when / status */}
       <div className="hidden min-w-0 flex-col gap-1 md:flex">
-        <span className="truncate font-mono text-[11px] font-semibold tabular-nums text-foreground/90">
+        {score && (
+          <span className="font-mono text-lg font-bold leading-none tabular-nums text-foreground">{score}</span>
+        )}
+        <span className="font-mono text-[11px] font-semibold leading-tight tabular-nums text-foreground/90">
           {when}
         </span>
         {timer && <span className="text-[10px]">{timer}</span>}
