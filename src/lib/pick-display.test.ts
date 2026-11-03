@@ -1,34 +1,51 @@
 import { describe, expect, it } from "vitest";
 import { pickDisplay } from "./pick-display";
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
+import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 
-const a = (kind: TransparentAssessment["kind"], side: "team1" | "team2" | null,
-  basis: "model" | "form" | "hypothesis" = "form"): TransparentAssessment => ({
-  probability1: 0.5, probability2: 0.5, kind, evidenceCount: 2, confidence: "baixa", summary: "",
-  botViews: [{ mode: "ai", side, label: "7x Intelligence AI", evidence: [], basis }],
+const grade=(level:EvidenceLevel)=>({
+  level,
+  label: level===0?"Sem evidência" as const:
+    level===1?"Baixa evidência" as const:
+    level===2?"Média evidência" as const:"Alta evidência" as const,
+  reasons:[],
 });
-
-describe("card pick badge", () => {
-  it("calls only a recorded model 'Modelo'", () => {
-    expect(pickDisplay(a("recorded_model", "team2", "model"))).toMatchObject({ side: "team2", tier: "model", label: "Modelo" });
+const assessment=(kind:TransparentAssessment["kind"],side:"team1"|"team2"|null,
+  level:EvidenceLevel,p=.72,basis:"model"|"form"|"hypothesis"="model"
+):TransparentAssessment=>({
+  probability1:p,probability2:1-p,kind,evidenceCount:2,
+  confidence:"baixa",summary:"",
+  botViews:[{mode:"ai",side,label:"7x Intelligence AI",evidence:[],basis}],
+  evidenceGrade:grade(level),
+});
+describe("public bot recommendation gate",()=>{
+  it("only highlights a robust registered model with >=2 evidence bars",()=>{
+    const a=assessment("recorded_model","team1",2,.72);
+    expect(pickDisplay(a)).toMatchObject({
+      side:"team1",tier:"model",label:"Modelo",level:2,
+    });
+    const b=assessment("recorded_model","team2",3,.3);
+    expect(pickDisplay(b)).toMatchObject({side:"team2",level:3});
   });
-  it("marks form-based picks as exploratory and 1–2 series picks as preliminary", () => {
-    expect(pickDisplay(a("exploratory_form", "team1")).tier).toBe("exploratory");
-    expect(pickDisplay(a("preliminary", "team1")).tier).toBe("preliminary");
+  it("abstains from 1-bar high-odd-looking picks even at 80% claimed probability",()=>{
+    expect(pickDisplay(assessment("recorded_model","team1",1,.8))).toMatchObject({
+      side:null,tier:"none",level:0,
+    });
+    expect(pickDisplay(assessment("preliminary","team1",1,.5,"form")).side).toBeNull();
+    expect(pickDisplay(assessment("exploratory_form","team1",2,.56,"form")).side).toBeNull();
   });
-  it("has no pick without assessment, side, or with a hypothesis basis", () => {
-    expect(pickDisplay(undefined).tier).toBe("none");
-    expect(pickDisplay(a("neutral", null)).label).toBe("Sem palpite fundamentado");
-    expect(pickDisplay(a("exploratory_form", "team1", "hypothesis")).side).toBeNull();
+  it("rejects an old cached pick without a grade and an unaudited hypothesis",()=>{
+    const a=assessment("recorded_model","team1",2,.8);
+    expect(pickDisplay({...a,evidenceGrade:undefined}).side).toBeNull();
+    expect(pickDisplay({...a,botViews:[{...a.botViews[0]!,basis:"hypothesis"}]}).side).toBeNull();
   });
-  it("maps the rubric to bars conservatively", () => {
-    const g = (level: 0 | 1 | 2 | 3) => ({ level, label: "Baixa evidência" as const, reasons: [] });
-    expect(pickDisplay(undefined).level).toBe(0);
-    expect(pickDisplay({ ...a("exploratory_form", "team1"), evidenceGrade: g(2) }).level).toBe(2);
-    // Non-model picks never reach 3 bars; preliminary is always 1; missing grade falls back to 1.
-    expect(pickDisplay({ ...a("exploratory_form", "team1"), evidenceGrade: g(3) }).level).toBe(2);
-    expect(pickDisplay({ ...a("preliminary", "team1"), evidenceGrade: g(2) }).level).toBe(1);
-    expect(pickDisplay(a("exploratory_form", "team1")).level).toBe(1);
-    expect(pickDisplay({ ...a("recorded_model", "team1", "model"), evidenceGrade: g(3) }).level).toBe(3);
+  it("never creates a green pick from nearly even model probabilities or mismatched sides",()=>{
+    expect(pickDisplay(assessment("recorded_model","team1",3,.579)).side).toBeNull();
+    expect(pickDisplay(assessment("recorded_model","team2",3,.8)).side).toBeNull();
+    expect(pickDisplay(assessment("recorded_model","team2",2,.41)).side).toBe("team2");
+  });
+  it("returns a clear abstention for missing or neutral assessments",()=>{
+    expect(pickDisplay(undefined)).toMatchObject({side:null,level:0,tier:"none"});
+    expect(pickDisplay(assessment("neutral",null,0)).label).toContain("evidência insuficiente");
   });
 });
