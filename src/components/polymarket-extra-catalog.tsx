@@ -18,6 +18,7 @@ import { getCatalogPrimaryPick } from "@/lib/polymarket/catalog-primary-pick";
 import { dayKey, formatDateTime } from "@/lib/format";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
+import { MatchRowView } from "@/components/match-row";
 import { modelCell } from "@/lib/board-view";
 import { pickDisplay } from "@/lib/pick-display";
 import { EvidenceBars } from "@/components/evidence-bars";
@@ -52,90 +53,162 @@ export function CatalogMatchCard({
         : "exploratory"
       : "model"
     : "none";
+  const rowModel = modelCell(assessment, speculative || !pick ? null : pick.team);
   return (
     <Dialog>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          className={
-            (layout === "row" ? "group block w-full " : "group block h-full w-full rounded-lg ") +
-            "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      {layout === "row" ? (
+        <MatchRowView
+          tournament={game.tournament}
+          format={game.format}
+          badges={
+            <Badge
+              variant="warning"
+              className="text-[10px]"
+              title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial"
+            >
+              SÓ POLYMARKET
+            </Badge>
           }
-          aria-label={
-            "Ver análise de " +
-            game.team1 +
-            " contra " +
-            game.team2 +
-            (chosen && !speculative ? ". Palpite: " + chosen : "")
+          team1={{ name: game.team1 }}
+          team2={{ name: game.team2 }}
+          score={null}
+          when={date}
+          timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource />}
+          pickName={speculative ? null : chosen}
+          pickTier={tier}
+          pickLabel={
+            tier === "none"
+              ? display.label
+              : tier === "model"
+                ? "Modelo"
+                : tier === "preliminary"
+                  ? "Preliminar"
+                  : "Exploratório"
           }
-        >
-          <PickCardBody
-            tournament={game.tournament}
-            format={game.format}
-            layout={layout}
-            badges={
-              <Badge
-                variant="warning"
-                className="text-[9px]"
-                title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial"
-              >
-                SÓ POLYMARKET
-              </Badge>
+          pickLevel={tier === "none" ? 0 : display.level}
+          pickPending={
+            researchError
+              ? "Análise indisponível"
+              : loading && !report
+                ? "Analisando histórico…"
+                : null
+          }
+          pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
+          modelPct={
+            rowModel.kind === "percent"
+              ? rowModel.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
+              : null
+          }
+          modelHint="Probabilidade registrada pelo modelo. Não usa odds."
+          odds={null}
+          oddsLabel="Sem jogo oficial"
+          overlay={
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                aria-label={
+                  "Ver análise de " +
+                  game.team1 +
+                  " contra " +
+                  game.team2 +
+                  (chosen && !speculative ? ". Palpite: " + chosen : "")
+                }
+                className="absolute inset-0 z-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+              />
+            </DialogTrigger>
+          }
+          action={
+            <span
+              className="inline-flex min-h-10 items-center rounded-lg border border-dashed border-border/70 px-3 text-[11px] text-muted-foreground"
+              title="Palpite virtual só em partidas oficiais"
+            >
+              Sem jogo oficial
+            </span>
+          }
+        />
+      ) : (
+        <DialogTrigger asChild>
+          <button
+            type="button"
+            className={
+              "group block h-full w-full rounded-lg " +
+              "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             }
-            team1={{ name: game.team1 }}
-            team2={{ name: game.team2 }}
-            pickName={speculative ? null : chosen}
-            pickTier={tier}
-            pickLabel={
-              tier === "none"
-                ? display.label
-                : tier === "model"
-                  ? "Modelo"
-                  : tier === "preliminary"
-                    ? "Preliminar"
-                    : "Exploratório"
+            aria-label={
+              "Ver análise de " +
+              game.team1 +
+              " contra " +
+              game.team2 +
+              (chosen && !speculative ? ". Palpite: " + chosen : "")
             }
-            pickLevel={tier === "none" ? 0 : display.level}
-            pickPending={
-              researchError
-                ? "Análise indisponível"
-                : loading && !report
-                  ? "Analisando histórico…"
-                  : null
-            }
-            pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
-            metrics={(() => {
-              const m = modelCell(assessment, speculative || !pick ? null : pick.team);
-              return (
-                <>
-                  <MetricCell
-                    label="Modelo · prob."
-                    tone={m.kind === "percent" ? "default" : "muted"}
-                    value={
-                      m.kind === "percent"
-                        ? m.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
-                        : m.label
-                    }
-                    hint={
-                      m.kind === "percent"
-                        ? "Probabilidade registrada pelo modelo. Não usa odds."
-                        : m.hint
-                    }
-                  />
-                  <MetricCell
-                    label="Mercado · odd"
-                    tone="muted"
-                    value="Sem jogo oficial"
-                    hint="Listado só no catálogo Gamma: sem partida oficial vinculada, nenhuma odd é exibida no card."
-                  />
-                </>
-              );
-            })()}
-            when={date}
-            timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource />}
-          />
-        </button>
-      </DialogTrigger>
+          >
+            <PickCardBody
+              tournament={game.tournament}
+              format={game.format}
+              badges={
+                <Badge
+                  variant="warning"
+                  className="text-[9px]"
+                  title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial"
+                >
+                  SÓ POLYMARKET
+                </Badge>
+              }
+              team1={{ name: game.team1 }}
+              team2={{ name: game.team2 }}
+              pickName={speculative ? null : chosen}
+              pickTier={tier}
+              pickLabel={
+                tier === "none"
+                  ? display.label
+                  : tier === "model"
+                    ? "Modelo"
+                    : tier === "preliminary"
+                      ? "Preliminar"
+                      : "Exploratório"
+              }
+              pickLevel={tier === "none" ? 0 : display.level}
+              pickPending={
+                researchError
+                  ? "Análise indisponível"
+                  : loading && !report
+                    ? "Analisando histórico…"
+                    : null
+              }
+              pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
+              metrics={(() => {
+                const m = modelCell(assessment, speculative || !pick ? null : pick.team);
+                return (
+                  <>
+                    <MetricCell
+                      label="Modelo · prob."
+                      tone={m.kind === "percent" ? "default" : "muted"}
+                      value={
+                        m.kind === "percent"
+                          ? m.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
+                          : m.label
+                      }
+                      hint={
+                        m.kind === "percent"
+                          ? "Probabilidade registrada pelo modelo. Não usa odds."
+                          : m.hint
+                      }
+                    />
+                    <MetricCell
+                      label="Mercado · odd"
+                      tone="muted"
+                      value="Sem jogo oficial"
+                      hint="Listado só no catálogo Gamma: sem partida oficial vinculada, nenhuma odd é exibida no card."
+                    />
+                  </>
+                );
+              })()}
+              when={date}
+              timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource />}
+            />
+          </button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[85vh] w-[calc(100vw-2rem)] max-w-xl overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="pr-6 text-left text-base">
