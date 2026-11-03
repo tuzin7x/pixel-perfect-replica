@@ -36,7 +36,8 @@ describe("public bot recommendation gate",()=>{
   });
   it("rejects an old cached pick without a grade and an unaudited hypothesis",()=>{
     const a=assessment("recorded_model","team1",2,.8);
-    expect(pickDisplay({...a,evidenceGrade:undefined}).side).toBeNull();
+    const {evidenceGrade: _omitted, ...withoutGrade}=a;
+    expect(pickDisplay(withoutGrade).side).toBeNull();
     expect(pickDisplay({...a,botViews:[{...a.botViews[0]!,basis:"hypothesis"}]}).side).toBeNull();
   });
   it("never creates a green pick from nearly even model probabilities or mismatched sides",()=>{
