@@ -38,6 +38,16 @@ export async function runScheduledSync(mode:ScheduledSyncMode):Promise<Response>
     return Response.json({ error: "Falha ao registrar sincronização." }, { status: 500 });
   }
 
+  // Settle first: if the worker is cancelled later in this run, results saved
+  // by earlier runs are still reconciled. Idempotent (pending rows only).
+  let earlySettlement: import("@/lib/settlement.server").SettlementRun | null = null;
+  try {
+    const { settlePendingLedgers } = await import("@/lib/settlement.server");
+    earlySettlement = await settlePendingLedgers(supabaseAdmin);
+  } catch (error) {
+    earlySettlement = null;
+    console.error("Early settlement failed", error instanceof Error ? error.message : error);
+  }
   try {
     const result = mode === "live"
       ? await (async () => {
