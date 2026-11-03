@@ -6,7 +6,9 @@ import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
 
-type Db=any;
+import type {SupabaseClient} from "@supabase/supabase-js";
+import type {Database} from "@/integrations/supabase/types";
+type Db=SupabaseClient<Database>;
 /** Shared pre-game analysis used by the Painel (as the signed-in viewer) and by
  * the cron recorder (service role). Same inputs -> same pick. */
 export async function computePregameInsights(db:Db,data:{matchIds:string[];includeNews:boolean},nowArg?:number){
