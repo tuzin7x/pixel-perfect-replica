@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS public.pandascore_roster_observations(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  team_id uuid NOT NULL REFERENCES public.teams(id) ON DELETE RESTRICT,
- pandascore_team_id text NOT NULL CHECK(pandascore_team_id ~ '^[0-9]{1,18},
+ pandascore_team_id text NOT NULL CHECK(pandascore_team_id ~ '^[0-9]{1,18}$'),
  observed_at timestamptz NOT NULL DEFAULT now(),
  player_ids uuid[] NOT NULL CHECK(cardinality(player_ids) BETWEEN 5 AND 10),
  source_url text NOT NULL CHECK(source_url LIKE 'https://api.pandascore.co/teams/%'),
