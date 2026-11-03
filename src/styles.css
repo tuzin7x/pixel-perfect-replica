@@ -44,6 +44,7 @@
   --color-info-foreground: var(--info-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-pick: var(--pick);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-destructive: var(--destructive);
@@ -94,6 +95,8 @@
   --info-foreground: oklch(0.14 0.03 240);
   --success: oklch(0.74 0.17 150);
   --success-foreground: oklch(0.15 0.04 150);
+  /* Vivid green reserved for the CS2 Intelligence selected team. */
+  --pick: oklch(0.86 0.24 145);
   --warning: oklch(0.82 0.15 85);
   --warning-foreground: oklch(0.18 0.04 85);
   --destructive: oklch(0.64 0.21 25);

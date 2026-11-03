@@ -36,6 +36,7 @@ export function CatalogMatchCard({game,report,loading,researchError,tz}:{
           pickTier={tier} pickLabel={tier==="none"?display.label:
             tier==="model"?"Modelo":tier==="preliminary"?"Preliminar · baixa evidência":"Exploratório · baixa evidência"}
           pickPending={researchError?"Análise indisponível":loading&&!report?"Analisando histórico…":null}
+          pickCaption={Date.parse(game.gameStartTime)<=Date.now()?"pré-jogo":undefined}
           when={date} timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource/>}/>
       </button>
     </DialogTrigger>
@@ -178,7 +179,7 @@ export function PolymarketExtraCatalog({games,quotes,analyses,loading,researchEr
     {!selectable.length?<Card className="p-3 text-xs text-muted-foreground">
       Nenhum mercado adicional para os filtros selecionados.
     </Card>:<>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {visible.map(g=><CatalogMatchCard key={g.marketId} game={g}
           report={analyses[g.marketId]} loading={loading}
           researchError={researchError} tz={tz}/>)}

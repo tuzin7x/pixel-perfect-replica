@@ -25,7 +25,8 @@ import { eloReportQuery } from "@/lib/queries";
 import { teamSeriesHistory, recordOf } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
-import { effectiveFixtureStatus } from "@/lib/schedule-board";
+import { pregamePickEligible } from "@/lib/schedule-board";
+import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
@@ -355,9 +356,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
   // Confirmed reschedules count as upcoming (schedule-board rule); unconfirmed
   // postponements never get a pre-game reading.
-  const fixtureState=effectiveFixtureStatus(match,Date.now());
-  const canPreviewElo=(fixtureState==="upcoming"&&Boolean(match.scheduled_at)&&
-    Date.parse(match.scheduled_at!)>Date.now())||fixtureState==="live";
+  // The pre-game reading is frozen at kickoff, so reschedules, the wait for
+  // the official start and the live state keep showing it (schedule-board).
+  const canPreviewElo=pregamePickEligible(match,Date.now());
   const {query:liveOdds,stream:oddsStream}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const requestPregame=useServerFn(getPregameInsights);
@@ -871,10 +872,10 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
       (insight?.rankingDate ? " (" + insight.rankingDate + ")" : "")
     : "não disponível";
   return <div className="space-y-2.5">
-    <div className={"rounded-md border px-3 py-2 " + (pickName ? "border-primary/40 bg-primary/10" : "border-border/60 bg-muted/10")}>
-      <p className="text-[9px] font-bold uppercase tracking-wider text-primary">Palpite CS2 Intelligence (pré-jogo, sem odds)</p>
+    <div className={"rounded-md border px-3 py-2 " + pickClasses(Boolean(pickName)).box}>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Palpite CS2 Intelligence (pré-jogo, sem odds{kickoff && Date.parse(kickoff) <= Date.now() ? ", congelado no início" : ""})</p>
       <div className="mt-0.5 flex flex-wrap items-center gap-2">
-        <p className={"break-words font-display text-base font-bold uppercase " + (pickName ? "text-primary" : "text-muted-foreground")}>
+        <p className={"break-words font-display font-bold uppercase " + pickClasses(Boolean(pickName)).name}>
           {pending ? "Analisando…" : pickName ?? "Sem palpite fundamentado"}
         </p>
         {pickName && <Badge variant={pick.tier === "model" ? "success" : "warning"} className="text-[9px]">{pick.label}</Badge>}

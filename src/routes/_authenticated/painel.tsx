@@ -1,7 +1,8 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Timer } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { mergePickMemory } from "@/lib/pick-memory";
 import { Activity, CalendarClock, Radio, Sigma } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { EmptyState, NoticeBar, SectionTitle, SourceStatusBadge } from "@/components/status";
@@ -163,7 +164,7 @@ function Dashboard() {
   const extraResearchQuery=useQuery({
     queryKey:["cs2_catalog_research_v1",standaloneMarketIds.join(",")],
     queryFn:()=>research({data:{marketIds:standaloneMarketIds}}),
-    enabled:standaloneMarketIds.length>0,
+    enabled:standaloneMarketIds.length>0,placeholderData:keepPreviousData,
     staleTime:3*60_000,refetchInterval:5*60_000,
     refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
   });
@@ -171,7 +172,7 @@ function Dashboard() {
   // Pregame pick for every confirmed upcoming/live fixture, NOT only those
   // with a market: odds are a comparison, never a precondition of analysis.
   const eligibleIds = filtered
-    .filter((m) => m.team1_id && m.team2_id && ["live", "soon", "awaiting", "upcoming"].includes(bucket.get(m.id) ?? ""))
+    .filter((m) => m.team1_id && m.team2_id && ["live", "soon", "awaiting", "upcoming", "verifying"].includes(bucket.get(m.id) ?? ""))
     .sort((a, b) => Date.parse(a.scheduled_at ?? "") - Date.parse(b.scheduled_at ?? ""))
     .slice(0, 120).map((m) => m.id).sort();
   const fetchDossiers=useServerFn(getPregameInsights);
@@ -188,13 +189,25 @@ function Dashboard() {
       return {insights:Object.assign({},...results.map(r=>r.insights)),
         lastUpdated:results[0]?.updatedAt??null};
     },
-    enabled:eligibleIds.length>0,
+    enabled:eligibleIds.length>0,placeholderData:keepPreviousData,
     staleTime:60_000,refetchInterval:3*60_000,
     refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:0,
   });
-  const insightByMatchId=useMemo(()=>
-    new Map<string,PregameInsight>(Object.entries(dossierQuery.data?.insights??{})),
-    [dossierQuery.data]);
+  // A pick already shown is never blanked by a refetch gap or status change.
+  const insightMemory=useRef<Record<string,PregameInsight>>({});
+  const eligibleKey=eligibleIds.join(",");
+  const insightByMatchId=useMemo(()=>{
+    insightMemory.current=mergePickMemory(insightMemory.current,
+      dossierQuery.data?.insights as Record<string,PregameInsight>|undefined,eligibleKey?eligibleKey.split(","):[]);
+    return new Map<string,PregameInsight>(Object.entries(insightMemory.current));
+  },[dossierQuery.data,eligibleKey]);
+  const analysisMemory=useRef<Record<string,CatalogGameAnalysis>>({});
+  const marketKey=standaloneMarketIds.join(",");
+  const catalogAnalyses=useMemo(()=>{
+    analysisMemory.current=mergePickMemory(analysisMemory.current,
+      extraResearchQuery.data?.analyses,marketKey?marketKey.split(","):[]);
+    return analysisMemory.current;
+  },[extraResearchQuery.data,marketKey]);
 
   const connected = sources.filter((s) => s.status === "connected");
   const noSource = connected.length === 0;
@@ -294,11 +307,11 @@ function Dashboard() {
         </p>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-3">
-        <div className="space-y-8 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+        <div className="min-w-0 space-y-8 lg:col-span-2">
           <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
             items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch}
-            analyses={extraResearchQuery.data?.analyses??{}} researchLoading={extraResearchQuery.isPending}
+            analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
             researchError={extraResearchQuery.isError}
             empty="Nenhum confronto começa nos próximos 20 minutos." />
           <MatchSection title="Ao vivo" eyebrow="Confirmado pela fonte" items={live} insights={insightByMatchId} odds={oddsByMatch} tz={tz} empty="Nenhuma partida ao vivo confirmada pela fonte." />
@@ -312,7 +325,7 @@ function Dashboard() {
             </Card>}
           <BoardSection title="Próximas partidas" eyebrow="Agenda cronológica"
             items={visibleUpcoming} total={upcoming.length} tz={tz} insights={insightByMatchId} odds={oddsByMatch}
-            analyses={extraResearchQuery.data?.analyses??{}} researchLoading={extraResearchQuery.isPending}
+            analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
             researchError={extraResearchQuery.isError}
             empty="Nenhuma partida futura registrada." />
           {upcoming.length>24&&<button type="button" onClick={()=>setShowAllUpcoming(v=>!v)}
@@ -321,7 +334,7 @@ function Dashboard() {
           </button>}
         </div>
 
-        <div className="space-y-8">
+        <div className="min-w-0 space-y-8">
           <section>
             <details className="group">
             <summary className="cursor-pointer list-none">
@@ -414,7 +427,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((m) => (
             <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
           ))}
@@ -437,7 +450,7 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((i) => i.kind === "fixture" ? (
             <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} />
           ) : (

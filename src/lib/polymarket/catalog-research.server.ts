@@ -86,7 +86,9 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       explanation:"Equipes sem identificação única no histórico.",
       source:"PandaScore historical series",
     };
-    if(!Number.isFinite(kickoff)||kickoff<=now){
+    // A game that already started keeps its pre-game reading for 8h; it is
+    // built only from results before kickoff-24h with now frozen at kickoff.
+    if(!Number.isFinite(kickoff)||kickoff<=now-8*3600_000){
       out[g.marketId]={...base,status:"started",explanation:
         "Início previsto já passou. Não criamos um palpite pré-jogo retroativo."};
       continue;
@@ -98,7 +100,7 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
         match:{id:g.marketId,status:"upcoming",scheduledAt:g.gameStartTime,
           team1Id:null,team2Id:null,team1Name:g.team1,
           team2Name:g.team2,format:g.format},
-        history:[],ranking:null,model:null,now,
+        history:[],ranking:null,model:null,now:Math.min(now,kickoff-1),
       });
       empty.rank1=findRank(g.team1);
       empty.rank2=findRank(g.team2);
@@ -113,7 +115,7 @@ export async function researchGammaGames(db:any,games:PolymarketCatalogGame[],
       match:{id:g.marketId,status:"upcoming",scheduledAt:g.gameStartTime,
         team1Id:t1.id,team2Id:t2.id,team1Name:g.team1,
         team2Name:g.team2,format:g.format},
-      history,ranking,model:null,now,
+      history,ranking,model:null,now:Math.min(now,kickoff-1),
     });
     const assessment=assessPregame(insight,g.team1,g.team2);
     const enough=insight.form1.played>=3&&insight.form2.played>=3;

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Flame, ChevronRight } from "lucide-react";
+import { CircleCheck, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { PickTier } from "@/lib/pick-display";
 
@@ -59,25 +59,43 @@ export function PickCardBody({
           <span className="min-w-0 truncate text-right text-xs font-semibold" title={team2.name}>{team2.name}</span>
         </div>
       </div>
-      <div className={"flex min-h-[3.75rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " +
-        (pickName ? "border-primary/40 bg-primary/10" : "border-border/60 bg-muted/10")}>
-        <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-primary">
-          <Flame className="size-3" aria-hidden="true" /> Palpite CS2 Intelligence{pickCaption ? " · " + pickCaption : ""}
-        </p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className={"break-words font-display font-bold uppercase leading-tight " +
-            (pickName ? "text-base text-primary sm:text-lg" : "text-sm text-muted-foreground")}>
-            {pickName ?? pickPending ?? "Sem palpite fundamentado"}
-          </p>
-          {pickName && <Badge variant={tierVariant[pickTier]} className="text-[9px]">{pickLabel}</Badge>}
-        </div>
-      </div>
+      <PickBlock pickName={pickName} pickTier={pickTier} pickLabel={pickLabel}
+        pickPending={pickPending} pickCaption={pickCaption} />
       <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
         <span className="min-w-0 truncate tabular-nums">{when}</span>
         <div className="flex shrink-0 items-center gap-2">
           {timer}
           <span className="inline-flex items-center font-semibold text-primary">Ver análise<ChevronRight className="size-3" aria-hidden="true" /></span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Class names for the pick: vivid green ONLY when a team is selected. */
+export function pickClasses(hasPick: boolean) {
+  return hasPick
+    ? { box: "border-pick/50 bg-pick/10", name: "text-pick text-lg sm:text-xl", icon: "text-pick" }
+    : { box: "border-border/60 bg-muted/10", name: "text-muted-foreground text-sm", icon: "text-muted-foreground" };
+}
+
+export function PickBlock({ pickName, pickTier, pickLabel, pickPending, pickCaption }: {
+  pickName: string | null; pickTier: PickTier; pickLabel: string;
+  pickPending?: string | null | undefined; pickCaption?: string | undefined;
+}) {
+  const c = pickClasses(Boolean(pickName));
+  return (
+    <div data-pick={pickName ? "selected" : "none"}
+      className={"flex min-h-[4.25rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " + c.box}>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+        Palpite CS2 Intelligence{pickCaption ? " · " + pickCaption : ""}
+      </p>
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+        {pickName && <CircleCheck className={"size-4 shrink-0 " + c.icon} aria-hidden="true" />}
+        <p className={"min-w-0 break-words font-display font-bold uppercase leading-tight " + c.name}>
+          {pickName ?? pickPending ?? "Sem palpite fundamentado"}
+        </p>
+        {pickName && <Badge variant={tierVariant[pickTier]} className="text-[9px]">{pickLabel}</Badge>}
       </div>
     </div>
   );
