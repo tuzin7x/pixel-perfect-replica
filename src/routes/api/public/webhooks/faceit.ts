@@ -2,6 +2,7 @@ import {createFileRoute} from "@tanstack/react-router";
 import {
   FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES,createRateLimiter,parseFaceitEvent,tokenMatches,
 } from "@/lib/faceit-webhook";
+import {readWebhookBody,WebhookBodyError} from "@/lib/webhook-body";
 
 const allow=createRateLimiter(120,60_000);
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -17,17 +18,20 @@ export const Route=createFileRoute("/api/public/webhooks/faceit")({
       GET:async()=>notAllowed(),PUT:async()=>notAllowed(),
       PATCH:async()=>notAllowed(),DELETE:async()=>notAllowed(),
       POST:async({request})=>{
-        if(!allow())return json({error:"Too many requests"},429);
         const expected=process.env["FACEIT_WEBHOOK_TOKEN"];
         if(!expected||expected.length<32)return json({error:"Webhook not configured"},503);
         if(!tokenMatches(request.headers.get(FACEIT_WEBHOOK_HEADER),expected))
           return json({error:"Unauthorized"},401);
+        // Rejected public traffic must not exhaust the provider's delivery quota.
+        if(!allow())return json({error:"Too many requests"},429);
         if(!(request.headers.get("content-type")??"").toLowerCase().includes("application/json"))
           return json({error:"Invalid content type"},415);
-        const len=Number(request.headers.get("content-length")??"0");
-        if(len>FACEIT_WEBHOOK_MAX_BYTES)return json({error:"Payload too large"},413);
-        const raw=await request.text();
-        if(raw.length>FACEIT_WEBHOOK_MAX_BYTES)return json({error:"Payload too large"},413);
+        let raw:string;
+        try{raw=await readWebhookBody(request,FACEIT_WEBHOOK_MAX_BYTES);}
+        catch(error){
+          if(error instanceof WebhookBodyError)return json({error:error.message},error.status);
+          throw error;
+        }
         let body:unknown;
         try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
         const parsed=parseFaceitEvent(body);
