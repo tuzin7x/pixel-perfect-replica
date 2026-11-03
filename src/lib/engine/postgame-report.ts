@@ -1,0 +1,110 @@
+/**
+ * Post-game evaluation of already recorded pre-game picks. Pure and
+ * deterministic: it reads the frozen opinion (evidence captured before
+ * kickoff) plus the official final score. It never recomputes the pick with
+ * later data, never edits the original record and never asserts causes.
+ */
+import {brierScore,logLoss,accuracy} from "./metrics";
+import {normalizeFormat,summarize,SERIES_FORMATS,type FormatSummary} from "./ledger-summary";
+
+export const POSTGAME_VERSION="postgame-v1";
+export const TARGET_WINRATE=0.65;
+export const MIN_SAMPLE_FOR_TARGET=30;
+
+/** Wilson score interval for k successes in n trials (95% by default). */
+export function wilson(k:number,n:number,z=1.96):{low:number;high:number}|null{
+  if(!Number.isInteger(n)||n<=0||k<0||k>n)return null;
+  const p=k/n,z2=z*z,den=1+z2/n;
+  const centre=(p+z2/(2*n))/den;
+  const half=(z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/den;
+  return {low:Math.max(0,centre-half),high:Math.min(1,centre+half)};
+}
+
+export type TargetVerdict="insufficient"|"above"|"below"|"inconclusive";
+export function targetVerdict(won:number,resolved:number,target=TARGET_WINRATE):TargetVerdict{
+  if(resolved<MIN_SAMPLE_FOR_TARGET)return "insufficient";
+  const ci=wilson(won,resolved);
+  if(!ci)return "insufficient";
+  if(ci.low>=target)return "above";
+  if(ci.high<target)return "below";
+  return "inconclusive";
+}
+
+export type OpinionRow={outcome:string;format:string|null;kind:string};
+export type ForecastRow={p:number;outcome:0|1;format:string|null};
+export type CalibrationBucket={from:number;to:number;count:number;meanPredicted:number|null;
+  observedRate:number|null;ci:{low:number;high:number}|null};
+export type ForecastMetrics={n:number;brier:number|null;logLoss:number|null;accuracy:number|null;
+  calibration:CalibrationBucket[]};
+export type FormatReport=FormatSummary&{ci:{low:number;high:number}|null;verdict:TargetVerdict;
+  forecasts:ForecastMetrics};
+
+const finiteOrNull=(v:number)=>Number.isFinite(v)?v:null;
+export function forecastMetrics(rows:ForecastRow[],bins=5):ForecastMetrics{
+  const valid=rows.filter(r=>Number.isFinite(r.p)&&r.p>=0&&r.p<=1&&(r.outcome===0||r.outcome===1));
+  const calibration:CalibrationBucket[]=[];
+  for(let i=0;i<bins;i++){
+    const from=i/bins,to=(i+1)/bins;
+    const inBin=valid.filter(x=>x.p>=from&&(i===bins-1?x.p<=to:x.p<to));
+    const hits=inBin.reduce((s,x)=>s+x.outcome,0);
+    calibration.push({from,to,count:inBin.length,
+      meanPredicted:inBin.length?inBin.reduce((s,x)=>s+x.p,0)/inBin.length:null,
+      observedRate:inBin.length?hits/inBin.length:null,ci:wilson(hits,inBin.length)});
+  }
+  return {n:valid.length,
+    brier:valid.length?finiteOrNull(brierScore(valid)):null,
+    logLoss:valid.length?finiteOrNull(logLoss(valid)):null,
+    accuracy:valid.length?finiteOrNull(accuracy(valid)):null,calibration};
+}
+
+/** Global + BO1/BO3/BO5 report. Abstentions are shown, never in denominators. */
+export function postgameReport(opinions:OpinionRow[],forecasts:ForecastRow[]):{
+  all:FormatReport;formats:FormatReport[];
+}{
+  const build=(o:OpinionRow[],f:ForecastRow[],format:FormatSummary["format"]):FormatReport=>{
+    const s=summarize(o.map(r=>({outcome:r.outcome,format:r.format})),format);
+    return {...s,ci:wilson(s.won,s.resolved),verdict:targetVerdict(s.won,s.resolved),
+      forecasts:forecastMetrics(f)};
+  };
+  const formats=SERIES_FORMATS.map(fm=>build(
+    opinions.filter(o=>normalizeFormat(o.format)===fm),
+    forecasts.filter(f=>normalizeFormat(f.format)===fm),fm));
+  return {all:build(opinions,forecasts,"unknown"),formats};
+}
+
+export type ReviewInput={
+  outcome:string;pickedTeamId:string|null;team1Id:string;team2Id:string;
+  team1Name:string;team2Name:string;kind:string;evidenceLevel:number;
+  evidence:unknown;inputs:unknown;recordedAt:string;scheduledAt:string;
+  team1Score:number|null;team2Score:number|null;
+};
+export type OpinionReview={
+  version:string;verdict:"hit"|"miss"|"void"|"abstained";
+  headline:string;preGameEvidence:string[];gaps:string[];caution:string;
+};
+
+/** Review for a SETTLED opinion only (won/lost/void/abstained). Returns null
+ * while pending or when the stored record is internally inconsistent. */
+export function reviewOpinion(x:ReviewInput):OpinionReview|null{
+  if(!["won","lost","void","abstained"].includes(x.outcome))return null;
+  if(!(Date.parse(x.recordedAt)<=Date.parse(x.scheduledAt)))return null;
+  const evidence=Array.isArray(x.evidence)?x.evidence.filter((e):e is string=>typeof e==="string").slice(0,6):[];
+  const inputs=x.inputs&&typeof x.inputs==="object"?x.inputs as Record<string,unknown>:{};
+  const picked=x.pickedTeamId===x.team1Id?x.team1Name:x.pickedTeamId===x.team2Id?x.team2Name:null;
+  const score=Number.isInteger(x.team1Score)&&Number.isInteger(x.team2Score)?
+    x.team1Name+" "+x.team1Score+"–"+x.team2Score+" "+x.team2Name:"placar não confirmado";
+  const gaps:string[]=[];
+  if(typeof inputs.probability1!=="number")
+    gaps.push("Sem probabilidade calibrada: Brier e log loss não se aplicam a este palpite.");
+  if(x.evidenceLevel<=1)gaps.push("Evidência pré-jogo baixa (leitura mínima).");
+  gaps.push("Sem escalação datada, veto de mapas ou estatísticas FACEIT vinculadas a esta série.");
+  const caution="Avaliação feita só com o que estava gravado antes do início e o placar oficial; não indica causa do resultado.";
+  const base={version:POSTGAME_VERSION,preGameEvidence:evidence,gaps,caution};
+  if(x.outcome==="abstained")return {...base,verdict:"abstained",
+    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. Resultado: "+score+"."};
+  if(x.outcome==="void")return {...base,verdict:"void",
+    headline:"Anulado: jogo cancelado, adversário trocado ou horário alterado de verdade. Nenhum acerto ou erro atribuído."};
+  if(!picked)return null;
+  return {...base,verdict:x.outcome==="won"?"hit":"miss",
+    headline:(x.outcome==="won"?"Acerto: ":"Erro: ")+"palpite em "+picked+" registrado antes do início. Resultado oficial "+score+"."};
+}
