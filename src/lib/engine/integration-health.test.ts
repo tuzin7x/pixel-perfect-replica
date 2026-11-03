@@ -42,6 +42,14 @@ describe("job health",()=>{
     const rows=[run("running",15),run("success",18)];
     expect(assessJob({id:"x",label:"x",rows,expectedEveryMs:15*60_000,now:NOW}).state).toBe("degraded");
   });
+  it("does not mislabel a partial run as the last successful execution",()=>{
+    const rows=[run("partial",2),run("success",30)];
+    const h=assessJob({id:"scheduled_settlement",label:"Settlement",rows,expectedEveryMs:5*60_000,now:NOW,backoff:null});
+    expect(h.state).toBe("degraded");
+    expect(h.lastSuccessAt).toBe(ago(29));
+    expect(assessJob({id:"scheduled_settlement",label:"Settlement",rows:[run("partial",2)],
+      expectedEveryMs:5*60_000,now:NOW,backoff:null}).lastSuccessAt).toBeNull();
+  });
   it("treats a partial run as degraded, not ok",()=>{
     expect(assessJob({id:"x",label:"x",rows:[run("partial",2)],expectedEveryMs:15*60_000,now:NOW}).state).toBe("degraded");
   });
