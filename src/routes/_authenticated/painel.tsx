@@ -297,7 +297,7 @@ function Dashboard() {
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="space-y-8 lg:col-span-2">
           <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
-            items={soon} tz={tz} insights={insightByMatchId} odds={oddsByMatch}
+            items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch}
             analyses={extraResearchQuery.data?.analyses??{}} researchLoading={extraResearchQuery.isPending}
             researchError={extraResearchQuery.isError}
             empty="Nenhum confronto começa nos próximos 20 minutos." />
@@ -323,7 +323,10 @@ function Dashboard() {
 
         <div className="space-y-8">
           <section>
-            <SectionTitle eyebrow="Fontes" title="Qualidade e disponibilidade dos dados" />
+            <details className="group">
+            <summary className="cursor-pointer list-none">
+              <SectionTitle eyebrow="Fontes · toque para abrir" title="Qualidade e disponibilidade dos dados" />
+            </summary>
             <Card className="divide-y">
               {sources.map((s) => (
                 <div key={s.id} className="flex items-center justify-between gap-3 p-4">
@@ -345,6 +348,7 @@ function Dashboard() {
                 </div>
               ))}
             </Card>
+            </details>
           </section>
 
           <section>
@@ -410,7 +414,7 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((m) => (
             <MatchCard key={m.id} match={m} tz={tz} insight={insights.get(m.id)} quote={odds[m.id]} />
           ))}
@@ -420,7 +424,8 @@ function MatchSection({ title, eyebrow, items, tz, empty, insights, odds }: { ti
   );
 }
 
-function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError }: {
+function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights, odds, analyses, researchLoading, researchError, highlight }: {
+  highlight?: boolean;
   title: string; eyebrow: string; icon?: ReactNode; items: BoardItem[]; total?: number; tz: string; empty: string;
   insights: Map<string, PregameInsight>; odds: Record<string, QuoteResult>;
   analyses: Record<string, CatalogGameAnalysis>; researchLoading: boolean; researchError: boolean;
@@ -432,9 +437,9 @@ function BoardSection({ title, eyebrow, icon, items, total, tz, empty, insights,
       {items.length === 0 ? (
         <EmptyState title={empty} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {items.map((i) => i.kind === "fixture" ? (
-            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} />
+            <MatchCard key={i.key} match={i.match} tz={tz} insight={insights.get(i.match.id)} quote={odds[i.match.id]} highlight={highlight} />
           ) : (
             <CatalogMatchCard key={i.key} game={i.game} report={analyses[i.game.marketId]}
               loading={researchLoading} researchError={researchError} tz={tz} />
