@@ -3,7 +3,8 @@ import {teamMatchKey} from "../providers/normalize";
 type Db=any;
 type RosterOutcome={
   attemptedTeams:number;teamsWithPlayers:number;playersAdded:number;
-  rosterObservations:number;failures:number;reason:string|null;
+  rosterObservations:number;rosterSnapshots?:number;
+  failures:number;reason:string|null;
   failureReasons:Record<string,number>;
 };
 /** PandaScore's documented single-team endpoint is /teams/{id}.
@@ -86,7 +87,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   const slice=Array.from({length:Math.min(6,candidates.length)},(_,i)=>
     candidates[(index+i)%candidates.length]!);
   let attemptedTeams=0,teamsWithPlayers=0,playersAdded=0;
-  let rosterObservations=0,failures=0;
+  let rosterObservations=0,rosterSnapshots=0,failures=0;
   const failureReasons:Record<string,number>={};
   const note=(reason:string)=>{failureReasons[reason]=(failureReasons[reason]??0)+1;};
   let quotaBlocked=false;
@@ -112,6 +113,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
       const parsed=parsePandaRoster(await response.json(),byName.get(team.entity_id)!);
       if(!parsed.length){note("no_matching_team_or_players");continue;}
       teamsWithPlayers++;
+      const observedPlayerIds=new Set<string>();
       for(const player of parsed){
         const slug="pandascore-player-"+player.externalId;
         const sourceUrl="https://api.pandascore.co/players/"+
@@ -136,6 +138,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
           if(linkError)throw new Error("Falha ao registrar identidade PandaScore.");
           playersAdded++;
         }
+        observedPlayerIds.add(localId);
         const {data:existing,error:rosterError}=await db.from("rosters")
           .select("id").eq("team_id",team.entity_id).eq("player_id",localId)
           .eq("source_id","pandascore").is("left_at",null).limit(1);
@@ -150,6 +153,17 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
           if(writeError)throw new Error("Falha ao registrar observação de elenco.");
           rosterObservations++;
         }
+      }
+      // Current PandaScore team roster, not confirmed match starters.
+      // Persist one immutable timestamped publication per verified team.
+      // A 4-person or partial response does not qualify as a five-player roster.
+      if(observedPlayerIds.size>=5&&observedPlayerIds.size<=10){
+        const {error:snapshotError}=await db.from("pandascore_roster_observations")
+          .insert({team_id:team.entity_id,pandascore_team_id:team.external_id,
+            observed_at:timestamp,player_ids:[...observedPlayerIds],
+            source_url:pandaTeamUrl(team.external_id)});
+        if(snapshotError)throw new Error("Falha ao salvar snapshot de elenco verificável.");
+        rosterSnapshots++;
       }
     }catch(error){
       failures++;
@@ -168,11 +182,12 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     details:{nextOffset:(index+(quotaBlocked?
       Math.max(0,attemptedTeams-1):slice.length))%candidates.length,
       totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations,
+      rosterSnapshots,
       failureReasons,endpoint:"/teams/{id}",quotaBlocked},
   });
   if(logError)throw new Error("Falha ao registrar progresso dos elencos.");
   return {attemptedTeams,teamsWithPlayers,playersAdded,
-    rosterObservations,failures,failureReasons,reason:failures?
+    rosterObservations,rosterSnapshots,failures,failureReasons,reason:failures?
       quotaBlocked?"A PandaScore bloqueou as consultas; consulte código HTTP na auditoria.":
       "Alguns times falharam; veja failureReasons no log do agente.":
       teamsWithPlayers===0?"As equipes consultadas não tinham elencos verificáveis.":null};

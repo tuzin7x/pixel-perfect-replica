@@ -7,6 +7,7 @@ import {ELO_INITIAL,ELO_K,ELO_RESULT_EMBARGO_MS,eloProbability,isResolvedMatch,
 export const ENRICHED_MODEL_VERSION="cs2-enriched-evidence-v2";
 export type FaceitTeamEvidence={
   teamId:string;observedAt:string;matchesPlayed:number;winRate:number;
+  sourceKind?:"faceit_team"|"player_roster_average";
 };
 export type AwpyTeamEvidence={
   teamId:string;observedAt:string;sourceMatchAt:string;adr:number;kast:number|null;
