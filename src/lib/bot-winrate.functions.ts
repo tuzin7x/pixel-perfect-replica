@@ -47,7 +47,7 @@ const optionalNumber=(v:unknown):number|null=>
 
 export const getBotWinrateDashboard=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((input:{mode:BotMode;period:BotPeriod;page:number})=>{
+  .validator((input:{mode:BotMode;period:BotPeriod;page:number})=>{
     if(!BOT_MODES.includes(input?.mode)||!PERIODS.includes(input?.period)||
       !Number.isInteger(input?.page)||input.page<0||input.page>200)
       throw new Error("Filtro Bot WinRate inválido.");

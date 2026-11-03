@@ -29,7 +29,7 @@ export const getProviderEnvStatus = createServerFn({ method: "GET" })
  */
 export const runManualSync = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { sourceId: string }) => {
+  .validator((input: { sourceId: string }) => {
     if (!input || typeof input.sourceId !== "string" || !(input.sourceId in PROVIDERS)) {
       throw new Error("Fonte inválida.");
     }

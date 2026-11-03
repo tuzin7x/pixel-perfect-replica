@@ -52,7 +52,7 @@ function parsePlayers(value: unknown): PlayerSummary[] {
  */
 export const getPandascoreMatchContext = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { matchId: string }) => {
+  .validator((input: { matchId: string }) => {
     const matchId = typeof input?.matchId === "string" ? input.matchId : "";
     if (!/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(matchId)) {
       throw new Error("Partida inválida.");

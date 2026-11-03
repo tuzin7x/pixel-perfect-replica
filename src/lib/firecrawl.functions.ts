@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 /** Busca manual restrita ao administrador: nunca expõe a chave de API ao navegador. */
 export const searchCS2WebSources = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { query: string }) => {
+  .validator((input: { query: string }) => {
     const query = typeof input?.query === "string" ? input.query.trim() : "";
     if (query.length < 3 || query.length > 120) {
       throw new Error("Digite uma pesquisa de 3 a 120 caracteres.");

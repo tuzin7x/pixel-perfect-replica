@@ -40,7 +40,7 @@ export const getRankingIntegrationStatus = createServerFn({method:"GET"})
 /** Reads an existing monitor check, so no additional Firecrawl run is billed. */
 export const importRankingCheck = createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
-  .inputValidator((value:{checkId:string})=>{
+  .validator((value:{checkId:string})=>{
     if(typeof value?.checkId!=="string" || !/^[a-f0-9-]{32,40}$/i.test(value.checkId))
       throw new Error("Identificador da verificação inválido.");
     return {checkId:value.checkId};
