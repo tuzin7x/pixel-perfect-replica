@@ -8,7 +8,9 @@ on:
     - cron: "23 */6 * * *"
   workflow_dispatch:
 
-# Automatic notes are generated only from changes already integrated on main.
+# Notes come only from the curated src/lib/release-notes.json plus merged PRs
+# with an explicit "## Notas de versão" section. Output is deterministic, so
+# no commit happens unless a curated release actually changed.
 # The workflow may commit the public, secret-free JSON feed; it never publishes
 # raw private repository data, diffs, tokens or secrets.
 permissions:
@@ -57,7 +59,7 @@ jobs:
               echo "Release notes already up to date."
               exit 0
             fi
-            git commit -m "chore(updates): refresh public release feed [skip ci]"
+            git commit -m "chore(updates): notas de versão [skip ci]"
             if git push origin HEAD:main; then
               exit 0
             fi
