@@ -1,0 +1,91 @@
+import {describe,it,expect,vi,beforeEach,afterEach} from "vitest";
+
+const A="62724510943005574015541457988451629132565631942443944533334305291885089584823";
+const B="54767785566023983265881248396901668895558331358489423288673554913491980334998";
+const now=Date.now();
+const kickoff=new Date(now+3*3600_000);
+const pgTime=kickoff.toISOString().replace("T"," ").replace(/\.\d+Z$/,"+00");
+const event=(id:string,over:Record<string,unknown>={})=>({
+  id,slug:"cs2-furia-navi-"+id,title:"Counter-Strike: FURIA vs Natus Vincere (BO3) - IEM Beijing",
+  active:true,closed:false,markets:[
+    {id:"map-"+id,groupItemTitle:"Map 1 Winner",sportsMarketType:"child_moneyline",question:"x",outcomes:"[]"},
+    {id:"mw-"+id,groupItemTitle:"Match Winner",sportsMarketType:"moneyline",
+      question:"Counter-Strike: FURIA vs Natus Vincere (BO3) - IEM Beijing",
+      outcomes:'["FURIA","Natus Vincere"]',clobTokenIds:'["'+A+'","'+B+'"]',
+      acceptingOrders:true,closed:false,gameStartTime:pgTime},
+  ],...over,
+});
+const filler=(i:number)=>({id:"old"+i,slug:"cs2-old-"+i,title:"Counter-Strike: X"+i+" vs Y"+i+" (BO1) - Old",
+  markets:[{id:"o"+i,groupItemTitle:"Match Winner",gameStartTime:"2025-01-01 00:00:00+00",
+    outcomes:'["X'+i+'","Y'+i+'"]',clobTokenIds:"[]",acceptingOrders:true}]});
+const book=(asset:string,ask:string,bid:string)=>({asset_id:asset,timestamp:String(now-3600_000),
+  min_order_size:"5",asks:[{price:ask,size:"500"}],bids:[{price:bid,size:"500"}]});
+const fixture={id:"11111111-1111-1111-1111-111111111111",team1Name:"FURIA",team2Name:"NAVI",
+  scheduledAt:kickoff.toISOString(),format:"BO3",status:"upcoming"};
+
+let fetchMock:ReturnType<typeof vi.fn>;
+beforeEach(()=>{vi.resetModules();fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);});
+afterEach(()=>{vi.unstubAllGlobals();});
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
+
+describe("Polymarket server fetch (Gamma pagination + CLOB /books)",()=>{
+  it("paginates Gamma past the first 100 stale-open events and finds the series market",async()=>{
+    const page1=Array.from({length:100},(_,i)=>filler(i));
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api")&&url.includes("offset=0"))return json(page1);
+      if(url.includes("gamma-api")&&url.includes("offset=100"))return json([event("1")]);
+      if(url.endsWith("/books"))return json([book(A,"0.55","0.53"),book(B,"0.46","0.44")]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const r=await getPolymarketQuotesForFixtures([fixture],{withUnlinked:true});
+    const q=r.quotes[fixture.id]!;
+    expect(q.marketId).toBe("mw-1");
+    expect(q.tradeable).toBe(true);
+    // Quiet book (last change 1h ago) is current: observed now.
+    expect(Date.now()-Date.parse(q.capturedAt)).toBeLessThan(5000);
+    expect(r.diagnostics?.gammaEvents).toBe(101);
+    expect(r.diagnostics?.staleOpenEvents).toBe(100);
+    expect(r.diagnostics?.ignoredMarketKinds.map).toBe(1);
+    expect(fetchMock.mock.calls.filter(c=>String(c[0]).endsWith("/books"))).toHaveLength(1);
+  });
+  it("token without an order book becomes no_book, never a price",async()=>{
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      if(url.endsWith("/books"))return json([book(A,"0.55","0.53")]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const q=(await getPolymarketQuotesForFixtures([fixture])).quotes[fixture.id]!;
+    expect(q.liquidity).toBe("no_book");
+    expect(q.team2).toBeNull();
+    expect(q.tradeable).toBe(false);
+  });
+  it("CLOB outage: link is kept, prices are unavailable",async()=>{
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      return json({error:"down"},503);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const q=(await getPolymarketQuotesForFixtures([fixture])).quotes[fixture.id]!;
+    expect(q.liquidity).toBe("no_book");
+    expect(q.team1).toBeNull();
+  });
+  it("Gamma outage or rate limit surfaces an error instead of empty odds",async()=>{
+    fetchMock.mockResolvedValue(json({},429));
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    await expect(getPolymarketQuotesForFixtures([fixture])).rejects.toThrow(/limite/);
+  });
+  it("unlinked Gamma series markets are listed separately, not forced onto a fixture",async()=>{
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      if(url.endsWith("/books"))return json([]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const r=await getPolymarketQuotesForFixtures([{...fixture,team2Name:"Vitality"}],{withUnlinked:true});
+    expect(r.quotes).toEqual({});
+    expect(r.unlinked.map(g=>g.marketId)).toEqual(["mw-1"]);
+    expect(r.diagnostics?.noMarket).toBe(1);
+  });
+});
