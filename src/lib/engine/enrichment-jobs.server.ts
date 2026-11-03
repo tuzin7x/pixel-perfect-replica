@@ -3,6 +3,7 @@ import {trainEnrichedModel,ENRICHED_MODEL_VERSION,
   type EnrichedTrainingReport} from "./enriched-learning";
 import type {EloFixture} from "./elo";
 import {researchFaceitById} from "../providers/faceit.server";
+import {deriveFaceitRosterEvidence} from "./faceit-roster-evidence";
 
 type Db=any;
 const validNumber=(x:unknown):number|null=>{
@@ -119,12 +120,42 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
   if((faceitRaw??[]).length===3000||(awpyRaw??[]).length===3000)
     return {ready:false,reason:"Snapshots atingiram limite de leitura; paginação necessária antes de treinar.",
       faceitRows:faceitRaw?.length??0,awpyRows:awpyRaw?.length??0,report:null};
+  const [playerData,rosterData]=await Promise.all([
+    db.from("faceit_player_snapshots")
+      .select("player_id,observed_at,metrics")
+      .order("observed_at",{ascending:false}).limit(3000),
+    db.from("rosters").select("team_id,player_id,source_id,fetched_at,left_at")
+      .eq("source_id","pandascore")
+      .order("fetched_at",{ascending:false}).limit(3000),
+  ]);
+  if(playerData.error||rosterData.error)
+    throw new Error("Falha ao consultar jogadores FACEIT e elencos PandaScore para o modelo.");
+  if((playerData.data??[]).length>=3000||(rosterData.data??[]).length>=3000)
+    return {ready:false,reason:"Amostras de jogadores/elencos excederam a janela segura; paginação necessária.",
+      faceitRows:0,awpyRows:awpyRaw?.length??0,report:null};
+  const rosterFeatures=deriveFaceitRosterEvidence(
+    (rosterData.data??[]).flatMap((r:any)=>
+      typeof r.team_id==="string"&&typeof r.player_id==="string"&&
+      typeof r.fetched_at==="string"?[{
+        teamId:r.team_id,playerId:r.player_id,
+        observedAt:r.fetched_at,sourceId:r.source_id as string,
+        leftAt:r.left_at as string|null,
+      }]:[]),
+    (playerData.data??[]).flatMap((r:any)=>
+      typeof r.player_id==="string"&&typeof r.observed_at==="string"?[{
+        playerId:r.player_id,observedAt:r.observed_at,
+        metrics:Array.isArray(r.metrics?.lifetime)?
+          r.metrics.lifetime.filter((x:any)=>
+            typeof x?.name==="string"&&typeof x?.value==="string"):[],
+      }]:[]),
+  );
   const faceit:FaceitTeamEvidence[]=(faceitRaw??[]).flatMap((r:any)=>{
     const played=validNumber(r.matches_played),rate=validNumber(r.win_rate);
     return typeof r.team_id==="string"&&played!==null&&rate!==null?
       [{teamId:r.team_id,observedAt:r.observed_at,
         matchesPlayed:played,winRate:rate}]:[];
   });
+  faceit.push(...rosterFeatures);
   const awpy:AwpyTeamEvidence[]=(awpyRaw??[]).flatMap((r:any)=>{
     const match=Array.isArray(r.match)?r.match[0]:r.match;
     const sourceMatchAt=match?.scheduled_at;
@@ -159,7 +190,11 @@ export async function evaluateEnrichedModel(db:Db,fixtures:EloFixture[]):
       trainedThrough:report.trainedThrough,
       asOfRule:"snapshot_observed_before_T_minus_24h",
       embargoHours:24,sourceMatchVerification:"admin_attested",
-      oddsUsed:false},
+      oddsUsed:false,
+      faceitTeamSnapshots:(faceitRaw??[]).length,
+      faceitRosterDerivedSnapshots:rosterFeatures.length,
+      faceitPlayerSnapshots:(playerData.data??[]).length,
+      verifiedPlayerCount:new Set((playerData.data??[]).map((x:any)=>x.player_id)).size},
   });
   if(auditError)throw new Error("Falha ao registrar auditoria imutável do modelo.");
   const {error:modelError}=await db.from("model_versions").upsert({
