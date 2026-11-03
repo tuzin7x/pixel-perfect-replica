@@ -308,7 +308,7 @@ function Dashboard() {
       </div>
 
       <div className="grid gap-8 lg:grid-cols-3">
-        <div className="space-y-8 lg:col-span-2">
+        <div className="min-w-0 space-y-8 lg:col-span-2">
           <BoardSection title="Começando em breve" eyebrow="Próximos 20 minutos" icon={<Timer className="size-4" />}
             items={soon} highlight tz={tz} insights={insightByMatchId} odds={oddsByMatch}
             analyses={catalogAnalyses} researchLoading={extraResearchQuery.isPending}
@@ -334,7 +334,7 @@ function Dashboard() {
           </button>}
         </div>
 
-        <div className="space-y-8">
+        <div className="min-w-0 space-y-8">
           <section>
             <details className="group">
             <summary className="cursor-pointer list-none">
