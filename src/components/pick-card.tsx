@@ -59,7 +59,7 @@ export function PickCardBody({
 }) {
   const pickedSide = pickName === null ? null : pickName === team1.name ? 1 : pickName === team2.name ? 2 : null;
   return (
-    <div className={"flex h-full min-w-0 flex-col gap-2.5 rounded-lg border bg-surface p-3 text-left shadow-[var(--shadow-card)] transition-colors group-hover:border-primary/50 group-hover:bg-surface-raised " +
+    <div className={"flex h-full min-w-0 flex-col gap-2.5 rounded-lg border bg-hud p-3 text-left shadow-[var(--shadow-card)] transition-[border-color,box-shadow] group-hover:border-primary/60 group-hover:shadow-glow " +
       (highlight ? "border-primary/50" : "border-border/70")}>
       <div className="flex min-w-0 items-center gap-2">
         {format && <span className="shrink-0 rounded border border-border/70 bg-background/60 px-1.5 py-0.5 font-mono text-[9px] font-bold text-foreground/90">{format}</span>}
