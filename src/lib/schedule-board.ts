@@ -99,13 +99,15 @@ function tournamentsOverlap(a?:string|null,b?:string|null):boolean{
 }
 
 /**
- * Index of the local fixture that represents this market, or -1.
- * Teams + tolerant time; tournament breaks ties. Ambiguity => -1 (no merge
- * of prices onto a possibly wrong fixture), the caller keeps both visible.
+ * True when a Polymarket catalog game is the same series as a local
+ * fixture: normalized teams + tolerant kickoff, plus tournament overlap
+ * (or a near-identical time when one side lacks a usable tournament name).
+ * Used only to avoid duplicate cards; prices are never merged by this.
  */
-export function findFixtureForMarket(market:FixtureKey,fixtures:FixtureKey[]):number{
-  const hits=fixtures.map((f,i)=>sameSeries(f,market)?i:-1).filter(i=>i>=0);
-  if(hits.length===1)return hits[0]!;
-  const narrowed=hits.filter(i=>tournamentsOverlap(fixtures[i]!.tournament,market.tournament));
-  return narrowed.length===1?narrowed[0]!:hits.length>1?hits[0]!:-1;
+export function duplicatesFixture(market:FixtureKey,fixtures:FixtureKey[]):boolean{
+  return fixtures.some(f=>{
+    if(!sameSeries(f,market))return false;
+    if(tournamentsOverlap(f.tournament,market.tournament))return true;
+    return Math.abs(Date.parse(f.kickoff!)-Date.parse(market.kickoff!))<=30*60_000;
+  });
 }
