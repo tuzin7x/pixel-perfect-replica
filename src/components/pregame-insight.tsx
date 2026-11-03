@@ -2,6 +2,7 @@ import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lu
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { PregameInsight } from "@/lib/engine/pregame";
+import { CoveragePanel } from "@/components/coverage-panel";
 
 function FormLine({name,wins,losses,played}:{
   name:string;wins:number;losses:number;played:number;
@@ -86,6 +87,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
           </div>)}
         </div>
       </>}
+      {insight.coverage&&<CoveragePanel m={insight.coverage} team1Name={team1Name} team2Name={team2Name}/>}
       {insight.calendarContext?.hasScheduleEvidence&&
         <div className="rounded-md border border-primary/20 bg-primary/5 p-3">
           <p className="mb-2 text-xs font-semibold">Agenda real e confrontos repetidos</p>
