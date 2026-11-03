@@ -67,6 +67,19 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           probability1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
           coveragePct:insight.coverage?.coveragePct??null,
           coverageFactors:insight.coverage?.factors.map(f=>({id:f.id,status:f.status}))??[],
+          // Pre-kickoff CLOB snapshot of the picked side, frozen with the
+          // record for later audit. Reference only: no stake, no edge
+          // (prices are not calibrated against the model).
+          referenceQuote:okQuote&&sideQuote?{
+            marketId:okQuote.marketId,eventId:okQuote.eventId,marketUrl:okQuote.marketUrl,
+            side:picked===m.team1_id?"team1":"team2",
+            token:picked===m.team1_id?okQuote.token1:okQuote.token2,
+            bestAsk:sideQuote.ask,bestBid:sideQuote.bid,askSize:sideQuote.askSize,
+            spread:picked===m.team1_id?okQuote.spread1:okQuote.spread2,
+            capturedAt:okQuote.capturedAt,bookUpdatedAt:okQuote.bookUpdatedAt,
+            tradeable:okQuote.tradeable,liquidity:okQuote.liquidity,
+            link:"verifiedPolymarketMarket",edgeComputed:false,
+          }:null,
         },
         analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
         reference_odds:sideQuote&&sideQuote.decimalOdds>1?sideQuote.decimalOdds:null,
