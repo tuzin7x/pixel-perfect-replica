@@ -71,30 +71,58 @@ export const getMyArenaPickForMatch = createServerFn({ method: "POST" })
     return row ? toPick(row) : null;
   });
 
-/** The caller's own history, newest first, with team/tournament names. */
+export type ArenaPickDetail = ArenaPickRow & {
+  matchStatus: string | null; team1Score: number | null; team2Score: number | null; winnerName: string | null;
+};
+
+const PAGE = 1000, MAX_ROWS = 5000;
+
+/** The caller's own full history (paged, RLS + explicit user filter), newest
+ * first, with names and the official score so each result is verifiable. */
 export const getMyArenaPicks = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ picks: ArenaPickRow[]; counts: Record<ArenaOutcome, number>; stakedUnits: number }> => {
+  .handler(async ({ context }): Promise<{ picks: ArenaPickDetail[]; truncated: boolean }> => {
     const db = context.supabase;
-    const { data, error } = await db.from("arena_picks").select(COLS + ",tournament_id")
-      .eq("user_id", context.userId).order("created_at", { ascending: false }).limit(500);
-    if (error) throw new Error("Não foi possível carregar seus palpites.");
-    const rows = (data ?? []) as any[];
-    const teamIds = [...new Set(rows.flatMap((r) => [r.team1_id, r.team2_id]))];
-    const tourIds = [...new Set(rows.map((r) => r.tournament_id).filter(Boolean))];
-    const [teams, tours] = await Promise.all([
-      teamIds.length ? db.from("teams").select("id,name").in("id", teamIds) : Promise.resolve({ data: [] as any[] }),
-      tourIds.length ? db.from("tournaments").select("id,name").in("id", tourIds) : Promise.resolve({ data: [] as any[] }),
+    const rows: any[] = [];
+    for (let from = 0; from < MAX_ROWS; from += PAGE) {
+      const { data, error } = await db.from("arena_picks").select(COLS + ",tournament_id")
+        .eq("user_id", context.userId).order("created_at", { ascending: false }).order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error("Não foi possível carregar seus palpites.");
+      rows.push(...(data ?? []));
+      if (!data || data.length < PAGE) break;
+    }
+    const uniq = <T,>(xs: T[]) => [...new Set(xs)];
+    const teamIds = uniq(rows.flatMap((r) => [r.team1_id, r.team2_id]));
+    const tourIds = uniq(rows.map((r) => r.tournament_id).filter(Boolean));
+    const matchIds = uniq(rows.map((r) => r.match_id));
+    const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids.slice(i * 200, i * 200 + 200));
+    const fetchAll = async (table: string, cols: string, ids: string[]) => {
+      const out: any[] = [];
+      for (const c of chunks(ids)) {
+        const { data, error } = await (db.from as any)(table).select(cols).in("id", c);
+        if (error) throw new Error("Não foi possível carregar os detalhes das partidas.");
+        out.push(...(data ?? []));
+      }
+      return out;
+    };
+    const [teams, tours, matches] = await Promise.all([
+      fetchAll("teams", "id,name", teamIds), fetchAll("tournaments", "id,name", tourIds),
+      fetchAll("matches", "id,status,team1_id,team2_id,team1_score,team2_score", matchIds),
     ]);
-    const tn = new Map<string, string>(((teams as any).data ?? []).map((t: any) => [t.id, t.name]));
-    const tr = new Map<string, string>(((tours as any).data ?? []).map((t: any) => [t.id, t.name]));
-    const counts: Record<ArenaOutcome, number> = { pending: 0, won: 0, lost: 0, void: 0 };
-    let stakedUnits = 0;
-    const picks = rows.map((r) => {
-      counts[r.outcome as ArenaOutcome]++;
-      if (r.outcome !== "void") stakedUnits += r.stake_units;
+    const tn = new Map<string, string>(teams.map((t) => [t.id, t.name]));
+    const tr = new Map<string, string>(tours.map((t) => [t.id, t.name]));
+    const mm = new Map<string, any>(matches.map((m) => [m.id, m]));
+    const picks = rows.map((r): ArenaPickDetail => {
+      const m = mm.get(r.match_id);
+      // Score is shown oriented to the pick's frozen snapshot (team1 vs team2);
+      // a re-paired fixture (voided) shows no score.
+      const same = m && m.team1_id === r.team1_id && m.team2_id === r.team2_id;
       return { ...toPick(r), team1Name: tn.get(r.team1_id) ?? null, team2Name: tn.get(r.team2_id) ?? null,
-        pickedName: tn.get(r.picked_team_id) ?? null, tournamentName: r.tournament_id ? tr.get(r.tournament_id) ?? null : null };
+        pickedName: tn.get(r.picked_team_id) ?? null, tournamentName: r.tournament_id ? tr.get(r.tournament_id) ?? null : null,
+        matchStatus: m?.status ?? null,
+        team1Score: same ? m.team1_score ?? null : null, team2Score: same ? m.team2_score ?? null : null,
+        winnerName: r.winner_team_id ? tn.get(r.winner_team_id) ?? null : null };
     });
-    return { picks, counts, stakedUnits };
+    return { picks, truncated: rows.length >= MAX_ROWS };
   });
