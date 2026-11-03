@@ -17,6 +17,8 @@ não uma autorização de redistribuição comercial nem resultados estatístico
 - [x] **Etapa 6**: previsão pré-jogo imutável, resolução posterior pelo resultado, Brier, Log Loss e backtests cronológicos salvos
 - [x] **Etapa 7**: rounds, mapa, bomba, economia, jogadores, score e transmissão via CitoAPI quando a fonte disponibiliza
 
+- [x] **Painel**: "Começando em breve" (0–20 min), cronômetro T-minus, reagendamentos confirmados visíveis, jogos só-Polymarket na agenda, palpite antes do kickoff sem exigir mercado
+
 ## O que ainda depende de dados, licença ou execução real
 
 - [ ] **Etapa 3/5**: estatísticas por mapa/round e jogadores em quantidade suficiente para alimentar o comparativo e prever mapas; não há licença premium PandaScore/GRID confirmada aqui
