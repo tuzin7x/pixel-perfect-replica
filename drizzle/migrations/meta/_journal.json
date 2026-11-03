@@ -36,6 +36,13 @@
       "when": 1793667650165,
       "tag": "0004_harden_prediction_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793668134865,
+      "tag": "0005_winner_requires_format_consistent_score",
+      "breakpoints": true
     }
   ]
 }
