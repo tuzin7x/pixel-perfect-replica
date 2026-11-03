@@ -18,6 +18,8 @@ const post=(Route as unknown as {server:{handlers:{POST:Handler}}}).server.handl
 type Row={id:string;job_type:string;status:string;started_at:string;[k:string]:unknown};
 let rows:Row[]=[];let seq=0;
 const failNext={select:false,insert:false};
+/** Hold the first N lease checks until all N arrived: forces the check-then-insert race. */
+let barrier:{n:number;waiting:(()=>void)[]}|null=null;
 function table(){
   const filters:((r:Row)=>boolean)[]=[];let patch:Record<string,unknown>|null=null;let inserted:Row|null=null;
   const chain:any={
@@ -32,8 +34,13 @@ function table(){
       const match=rows.filter(r=>filters.every(f=>f(r)));
       if(patch){for(const r of match)Object.assign(r,patch);return Promise.resolve(resolve({data:null,error:null}));}
       if(failNext.select){failNext.select=false;return Promise.resolve(resolve({data:null,error:{message:"db"}}));}
-      const sorted=[...match].sort((a,b)=>a.started_at.localeCompare(b.started_at));
-      return Promise.resolve(resolve({data:sorted,error:null}));
+      const answer=()=>resolve({data:[...rows.filter(r=>filters.every(f=>f(r)))]
+        .sort((a,b)=>a.started_at.localeCompare(b.started_at)),error:null});
+      if(barrier&&barrier.n>0){
+        const b=barrier;b.n--;
+        return new Promise(res=>{b.waiting.push(()=>res(answer()));if(b.n===0)b.waiting.splice(0).forEach(f=>f());});
+      }
+      return Promise.resolve(answer());
     },
   };
   return chain;
@@ -45,7 +52,7 @@ const req=(body:string)=>new Request("https://app.invalid/api/public/jobs/settle
 const last=()=>rows.at(-1)!;
 
 beforeEach(()=>{
-  vi.resetAllMocks();rows=[];seq=0;failNext.select=false;failNext.insert=false;
+  vi.resetAllMocks();rows=[];seq=0;barrier=null;failNext.select=false;failNext.insert=false;
   mocks.from.mockImplementation(table);
   mocks.reap.mockResolvedValue(0);
   mocks.managedAuth.mockResolvedValue(null);
@@ -126,11 +133,11 @@ describe("independent scheduled settlement",()=>{
   it("overlapping cron calls: exactly one settles, the other marks itself skipped",async()=>{
     let release!:()=>void;
     mocks.settle.mockImplementation(()=>new Promise(r=>{release=()=>r(run({opinionsSettled:1}));}));
+    barrier={n:2,waiting:[]}; // both runs pass the first check before either inserts
     const a=runScheduledSettlement(()=>T,{receivedAt:T});
     const b=runScheduledSettlement(()=>T,{receivedAt:T}); // same instant: check-then-insert race
     await vi.waitFor(()=>expect(mocks.settle).toHaveBeenCalled());
     await new Promise(r=>setTimeout(r,10));
-    console.log('DBG',mocks.settle.mock.calls.length,JSON.stringify(rows.map(r=>[r.id,r.status])));
     release();
     const out=await Promise.all([a,b]);
     expect(mocks.settle).toHaveBeenCalledTimes(1);
