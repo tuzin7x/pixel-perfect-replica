@@ -96,14 +96,14 @@ export function MatchRowView({
   return (
     <div
       className={
-        "group relative isolate rounded-xl border bg-hud px-3 py-3 transition-[border-color,box-shadow] hover:border-primary/60 hover:shadow-glow focus-within:border-primary/60 md:px-4 " +
+        "group @container relative isolate rounded-xl border bg-hud px-3 py-3 transition-[border-color,box-shadow] hover:border-primary/60 hover:shadow-glow focus-within:border-primary/60 md:px-4 " +
         (live ? "border-destructive/35" : highlight ? "border-primary/45" : "border-border/70")
       }
     >
       {overlay}
-      <div className="pointer-events-none relative grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,11rem)_auto] lg:items-center lg:gap-4">
+      <div className="pointer-events-none relative grid min-w-0 grid-cols-1 gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @2xl:items-center @4xl:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,11rem)_auto] @4xl:gap-4">
         {/* match */}
-        <div className="min-w-0">
+        <div className="min-w-0 @2xl:col-span-3 @4xl:col-span-1">
           <div className="flex min-w-0 items-center gap-1.5">
             {badges}
             {format && (
@@ -219,7 +219,7 @@ export function MatchRowView({
         <div className="pointer-events-auto relative z-10 flex items-center justify-end gap-2">
           {action}
           <ChevronRight
-            className="hidden size-4 text-muted-foreground transition-colors group-hover:text-primary lg:block"
+            className="hidden size-4 text-muted-foreground transition-colors group-hover:text-primary @4xl:block"
             aria-hidden="true"
           />
         </div>
