@@ -5,7 +5,7 @@
  * triggers; probabilities, odds and stakes are never touched.
  */
 import {brierScore,logLoss} from "./engine/metrics";
-import {predictionResolution,staleJobIds,STALE_JOB_MESSAGE} from "./engine/settlement";
+import {predictionResolution,staleJobsByType} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
@@ -19,16 +19,20 @@ export type SettlementRun={
 /** Close sync logs whose worker died; the row is kept for the audit trail. */
 export async function reapStaleSyncJobs(db:Db,now=Date.now()):Promise<number>{
   const {data,error}=await db.from("data_sync_logs")
-    .select("id,status,started_at").eq("status","running")
+    .select("id,status,started_at,job_type").eq("status","running")
     .order("started_at",{ascending:true}).limit(100);
   if(error)throw error;
-  const ids=staleJobIds(data??[],now);
-  if(!ids.length)return 0;
-  const {error:updateError}=await db.from("data_sync_logs").update({
-    status:"error",finished_at:new Date(now).toISOString(),error_message:STALE_JOB_MESSAGE,
-  }).in("id",ids).eq("status","running");
-  if(updateError)throw updateError;
-  return ids.length;
+  const stale=staleJobsByType(data??[],now);
+  if(!stale.length)return 0;
+  const byMessage=new Map<string,string[]>();
+  for(const s of stale)byMessage.set(s.message,[...(byMessage.get(s.message)??[]),s.id]);
+  for(const [message,ids] of byMessage){
+    const {error:updateError}=await db.from("data_sync_logs").update({
+      status:"error",finished_at:new Date(now).toISOString(),error_message:message,
+    }).in("id",ids).eq("status","running");
+    if(updateError)throw updateError;
+  }
+  return stale.length;
 }
 
 export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number;skipped:Record<string,number>}>{
@@ -70,15 +74,21 @@ const emptyRun=():SettlementRun=>({predictionsResolved:0,predictionsSkipped:{},
  * at the START of every scheduled sync too, so a run cancelled later by the
  * worker still settles results saved by earlier runs. Each step is isolated:
  * a failure is reported in `issues` (job becomes "partial"), never hidden. */
-export async function settlePendingLedgers(db:Db):Promise<SettlementRun>{
+export async function settlePendingLedgers(db:Db,opts:{deadline?:number}={}):Promise<SettlementRun>{
   const out=emptyRun();
   const step=async(name:string,fn:()=>Promise<void>)=>{
+    // Time budget: a step that would start after the deadline is deferred
+    // (reported, so the run is "partial") instead of being cut mid-write.
+    if(opts.deadline!==undefined&&Date.now()>opts.deadline){
+      out.issues.push(name+": adiado por limite de tempo; continua na próxima execução");return;
+    }
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
   await step("jobs",async()=>{out.staleJobsClosed=await reapStaleSyncJobs(db);});
-  await step("previsões",async()=>{
-    const r=await resolveFinishedPredictions(db);
-    out.predictionsResolved=r.resolved;out.predictionsSkipped=r.skipped;
+  // Visible picks first: they are what the Bot WinRate counts.
+  await step("palpites",async()=>{
+    const {settlePregameOpinions}=await import("./pregame-opinions.server");
+    out.opinionsSettled=await settlePregameOpinions(db);
   });
   await step("bot_picks",async()=>{
     const {findMaturedPicks}=await import("./bot-winrate.server");
@@ -88,9 +98,9 @@ export async function settlePendingLedgers(db:Db):Promise<SettlementRun>{
     const {settleCatalogSignals}=await import("./bot-catalog-ledger.server");
     out.catalogSettled=await settleCatalogSignals(db);
   });
-  await step("palpites",async()=>{
-    const {settlePregameOpinions}=await import("./pregame-opinions.server");
-    out.opinionsSettled=await settlePregameOpinions(db);
+  await step("previsões",async()=>{
+    const r=await resolveFinishedPredictions(db);
+    out.predictionsResolved=r.resolved;out.predictionsSkipped=r.skipped;
   });
   return out;
 }
