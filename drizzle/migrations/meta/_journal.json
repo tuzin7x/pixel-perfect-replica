@@ -50,6 +50,13 @@
       "when": 1793675687958,
       "tag": "0006_restrict_has_role_execute",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793676940755,
+      "tag": "0007_create_pregame_analyses",
+      "breakpoints": true
     }
   ]
 }
