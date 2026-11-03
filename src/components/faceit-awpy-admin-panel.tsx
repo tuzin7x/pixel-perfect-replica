@@ -16,6 +16,12 @@ import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
 
+type FaceitLinkCandidate={
+  id:string;playerId:string;faceitId:string;
+  playerName:string;playerUrl:string;faceitName:string;faceitUrl:string;
+  playerCountry:string|null;faceitCountry:string|null;
+  reason:string;discoveredAt:string;
+};
 export function FaceitAwpyAdminPanel(){
   const client=useQueryClient();
   const readReviewQueue=useServerFn(getFaceitReviewQueue);
@@ -29,7 +35,7 @@ export function FaceitAwpyAdminPanel(){
   const approveReview=useServerFn(linkFaceitToCanonical);
   const approveCandidate=useMutation({
     mutationFn:async()=>{
-      const c=reviewQueue.data?.candidates.find(x=>x.id===reviewSelected);
+      const c=reviewQueue.data?.candidates.find((x:FaceitLinkCandidate)=>x.id===reviewSelected);
       if(!c||!reviewConfirmed)throw new Error("Confira ambos os perfis antes de aprovar.");
       return approveReview({data:{
         kind:"player",entityId:c.playerId,faceitId:c.faceitId,
@@ -229,7 +235,7 @@ export function FaceitAwpyAdminPanel(){
           Nenhuma identidade aguardando revisão. O agente continuará pesquisando novos jogadores.
         </p>}
       {reviewQueue.data&&<div className="max-h-[480px] space-y-2 overflow-y-auto">
-        {reviewQueue.data.candidates.map(c=><div key={c.id}
+        {reviewQueue.data.candidates.map((c:FaceitLinkCandidate)=><div key={c.id}
           className="space-y-2 rounded-md border p-3 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong>{c.playerName} ({c.playerCountry??"país não informado"})</strong>
