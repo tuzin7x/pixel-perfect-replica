@@ -274,7 +274,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
       <div className="flex">
         {/* Side nav */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-3 lg:flex">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[4.5rem] shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-2.5 lg:flex 2xl:w-64 2xl:p-3">
           <nav aria-label="Seções" className="flex flex-col gap-1">
             {side.map(({ to, label, icon: Icon, tag }) => (
               <Link
@@ -288,7 +288,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 }}
               >
                 <Icon className="size-[18px] shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className="sr-only min-w-0 flex-1 truncate 2xl:not-sr-only">{label}</span>
                 {tag && (
                   <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">
                     {tag}
@@ -298,7 +298,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             ))}
           </nav>
           <div className="mt-auto space-y-3">
-            <div className="relative overflow-hidden rounded-xl border border-primary/30">
+            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 2xl:block">
               <img
                 src={heroOperator}
                 alt=""
