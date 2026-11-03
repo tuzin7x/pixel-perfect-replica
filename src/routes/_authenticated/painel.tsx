@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Timer } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Activity, CalendarClock, Radio, Sigma } from "lucide-react";
@@ -13,12 +14,15 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, bac
 import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
-import { displayMatchStatus, visibleOnMatchBoard } from "@/lib/match-status";
+import { visibleOnMatchBoard } from "@/lib/match-status";
+import { boardBucket, duplicatesFixture, effectiveFixtureStatus, kickoffBucket } from "@/lib/schedule-board";
+import { useNow } from "@/lib/use-now";
+import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { getPolymarketMarketCatalog } from "@/lib/polymarket.functions";
-import { PolymarketExtraCatalog } from "@/components/polymarket-extra-catalog";
+import { CatalogMatchCard } from "@/components/polymarket-extra-catalog";
 import {getCatalogTeamAnalyses} from "@/lib/polymarket-catalog-analyses.functions";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
@@ -57,27 +61,19 @@ function Dashboard() {
   const [format, setFormat] = useState("all");
   const [team, setTeam] = useState("");
   const [date, setDate] = useState("");
-  const [marketOnly, setMarketOnly] = useState(true);
+  const [marketOnly, setMarketOnly] = useState(false);
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
+  // Board classification re-evaluates every 15 s on the client only; the
+  // per-second countdown lives inside each card. No extra network requests.
+  const tick = useNow(15_000);
+  const now = tick ?? Date.now();
   const {query:marketQuery}=usePolymarketLiveQuotes();
   const oddsByMatch=useMemo(()=>marketQuery.data?.quotes??{},[marketQuery.data?.quotes]);
   const fetchCatalog=useServerFn(getPolymarketMarketCatalog);
   const catalogQuery=useQuery({
     queryKey:["cs2_polymarket_catalog_v1"],
     queryFn:()=>fetchCatalog(),
-    staleTime:90_000,refetchInterval:2*60_000,
-    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
-  });
-  // Gamma-only CS2 events also deserve a research dossier. Resolve teams
-  // against imported official series without requiring a local fixture ID.
-  const standaloneMarketIds=useMemo(()=>(catalogQuery.data?.games??[])
-    .filter(g=>Date.parse(g.gameStartTime)>Date.now())
-    .slice(0,80).map(g=>g.marketId),[catalogQuery.data]);
-  const research=useServerFn(getCatalogTeamAnalyses);
-  const extraResearchQuery=useQuery({
-    queryKey:["cs2_catalog_research_v1",standaloneMarketIds.join(",")],
-    queryFn:()=>research({data:{marketIds:standaloneMarketIds}}),
-    enabled:marketOnly&&standaloneMarketIds.length>0,
-    staleTime:3*60_000,refetchInterval:5*60_000,
+    staleTime:60_000,refetchInterval:2*60_000,
     refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
   });
 
@@ -97,45 +93,86 @@ function Dashboard() {
       a[1].localeCompare(b[1], "pt-BR", { sensitivity: "base" }));
   }, [matches]);
 
-  const now = Date.now();
-  const filtered = useMemo(
-    () =>
-      matches.filter((m) => {
-        // Never show an expired live match in any main-board collection,
-        // including followed teams and favorites.
-        if (!visibleOnMatchBoard(m, now)) return false;
-        if (marketOnly && !verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now,
-          m.status==="live"?"live":"upcoming")) return false;
-        if (tournament !== "all" &&
-          (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
-        if (format !== "all" && m.format !== format) return false;
-        if (team) {
-          const q = team.toLowerCase();
-          if (!`${m.team1?.name ?? ""} ${m.team2?.name ?? ""}`.toLowerCase().includes(q)) return false;
-        }
-        if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
-        return true;
-      }),
-    [matches, tournament, format, team, date, tz, now, marketOnly, oddsByMatch],
-  );
+  const hasVerifiedMarket = (m: MatchRow) => {
+    const phase = effectiveFixtureStatus(m, now);
+    return phase !== null && verifiedPolymarketMarket(oddsByMatch[m.id], m.id, now, phase);
+  };
+  const filtered = matches.filter((m) => {
+    if (!visibleOnMatchBoard(m, now)) return false;
+    if (marketOnly && !hasVerifiedMarket(m)) return false;
+    if (tournament !== "all" &&
+        (!m.tournament?.name || tournamentNameKey(m.tournament.name) !== tournament)) return false;
+    if (format !== "all" && m.format !== format) return false;
+    if (team) {
+      const q = team.toLowerCase();
+      if (!`${m.team1?.name ?? ""} ${m.team2?.name ?? ""}`.toLowerCase().includes(q)) return false;
+    }
+    if (date && (!m.scheduled_at || dayKey(m.scheduled_at, tz) !== date)) return false;
+    return true;
+  });
 
-  const today = dayKey(new Date(now), tz);
   const preferred = readMatchPreferences(me?.profile?.preferences);
   const favorites = filtered.filter((m) => preferred.favoriteMatchIds.includes(m.id) ||
     (m.team1_id !== null && preferred.favoriteTeamIds.includes(m.team1_id)) ||
     (m.team2_id !== null && preferred.favoriteTeamIds.includes(m.team2_id)));
-  const live = filtered.filter((m) => displayMatchStatus(m,now) === "live");
-  const todays = filtered.filter((m) => m.status === "upcoming" && m.scheduled_at && dayKey(m.scheduled_at, tz) === today);
-  const postponed = filtered.filter((m) => displayMatchStatus(m,now) === "postponed");
-  const upcoming = filtered.filter(
-    (m) => m.status === "upcoming" && m.scheduled_at && new Date(m.scheduled_at).getTime() > now && dayKey(m.scheduled_at, tz) !== today,
-  );
+  const bucket = new Map(filtered.map((m) => [m.id, boardBucket(m, now)]));
+  const live = filtered.filter((m) => bucket.get(m.id) === "live");
+  const verifying = filtered.filter((m) => bucket.get(m.id) === "verifying");
 
-  const eligibleIds=useMemo(()=>filtered
-    .filter(m=>(m.status==="upcoming"||m.status==="live")&&
-      m.scheduled_at&&m.team1_id&&m.team2_id&&
-      verifiedPolymarketMarket(oddsByMatch[m.id],m.id,now,m.status==="live"?"live":"upcoming"))
-    .map(m=>m.id),[filtered,now,oddsByMatch]);
+  // Polymarket catalog entries without any local fixture (teams + tournament +
+  // tolerant time). Only series-winner markets reach the catalog.
+  const localKeys = matches.filter((m) => m.scheduled_at && visibleOnMatchBoard(m, now)).map((m) => ({
+    team1: m.team1?.name ?? "", team2: m.team2?.name ?? "",
+    kickoff: m.scheduled_at, tournament: m.tournament?.name ?? null,
+  }));
+  const knownMarkets = new Set(Object.values(oddsByMatch).map((q) => q.marketId));
+  const catalogOnly = (catalogQuery.data?.games ?? []).filter((g) => {
+    if (knownMarkets.has(g.marketId)) return false;
+    if (duplicatesFixture({ team1: g.team1, team2: g.team2, kickoff: g.gameStartTime, tournament: g.tournament }, localKeys)) return false;
+    if (format !== "all" && g.format !== format) return false;
+    if (team && ![g.team1, g.team2].join(" ").toLowerCase().includes(team.toLowerCase())) return false;
+    if (date && dayKey(g.gameStartTime, tz) !== date) return false;
+    if (tournament !== "all" && tournamentNameKey(g.tournament) !== tournament) return false;
+    return kickoffBucket(Date.parse(g.gameStartTime), now) !== "hidden";
+  });
+
+  type BoardItem = { key: string; at: number; market: boolean } & (
+    { kind: "fixture"; match: MatchRow } | { kind: "catalog"; game: PolymarketCatalogGame });
+  const byKickoff = (a: BoardItem, b: BoardItem) => a.at - b.at || Number(b.market) - Number(a.market);
+  const fixtureItem = (m: MatchRow): BoardItem => ({ key: m.id, kind: "fixture", match: m,
+    at: Date.parse(m.scheduled_at ?? ""), market: hasVerifiedMarket(m) });
+  const catalogItem = (g: PolymarketCatalogGame): BoardItem => ({ key: "pm-" + g.marketId, kind: "catalog", game: g,
+    at: Date.parse(g.gameStartTime), market: true });
+  const catalogBucket = (g: PolymarketCatalogGame) => kickoffBucket(Date.parse(g.gameStartTime), now);
+  const soon = [
+    ...filtered.filter((m) => ["soon", "awaiting"].includes(bucket.get(m.id) ?? "")).map(fixtureItem),
+    ...catalogOnly.filter((g) => catalogBucket(g) !== "upcoming").map(catalogItem),
+  ].sort(byKickoff);
+  const upcoming = [
+    ...filtered.filter((m) => bucket.get(m.id) === "upcoming").map(fixtureItem),
+    ...catalogOnly.filter((g) => catalogBucket(g) === "upcoming").map(catalogItem),
+  ].sort(byKickoff);
+  const visibleUpcoming = showAllUpcoming ? upcoming : upcoming.slice(0, 24);
+
+  // Gamma-only games get a research dossier from imported official history,
+  // never registered in the ledger without a confirmed local fixture.
+  const standaloneMarketIds = [...soon, ...visibleUpcoming]
+    .flatMap((i) => i.kind === "catalog" ? [i.game.marketId] : []).slice(0, 80);
+  const research=useServerFn(getCatalogTeamAnalyses);
+  const extraResearchQuery=useQuery({
+    queryKey:["cs2_catalog_research_v1",standaloneMarketIds.join(",")],
+    queryFn:()=>research({data:{marketIds:standaloneMarketIds}}),
+    enabled:standaloneMarketIds.length>0,
+    staleTime:3*60_000,refetchInterval:5*60_000,
+    refetchIntervalInBackground:false,refetchOnWindowFocus:true,retry:1,
+  });
+
+  // Pregame pick for every confirmed upcoming/live fixture, NOT only those
+  // with a market: odds are a comparison, never a precondition of analysis.
+  const eligibleIds = filtered
+    .filter((m) => m.team1_id && m.team2_id && ["live", "soon", "awaiting", "upcoming"].includes(bucket.get(m.id) ?? ""))
+    .sort((a, b) => Date.parse(a.scheduled_at ?? "") - Date.parse(b.scheduled_at ?? ""))
+    .slice(0, 120).map((m) => m.id).sort();
   const fetchDossiers=useServerFn(getPregameInsights);
   // Cache just the compact dossiers, not thousands of raw historical records.
   // Recheck every three minutes to include newly confirmed finishes.
