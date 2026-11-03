@@ -130,7 +130,7 @@ export function MatchCard({
         (eligible && pickName ? ". Palpite: " + pickName : "")
       }
       className={
-        (layout === "row" ? "group block " : "group block h-full rounded-lg ") +
+        "group block h-full rounded-lg " +
         "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
       }
     >
@@ -139,8 +139,6 @@ export function MatchCard({
         stage={match.stage}
         format={match.format}
         highlight={highlight}
-        layout={layout}
-        live={isLive}
         badges={
           <>
             {isLive && (
