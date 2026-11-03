@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   arenaPickErrorMessage,
+  arenaMarketSnapshot,
   isValidIdempotencyKey,
   isValidStake,
   type ArenaOutcome,
@@ -112,10 +113,10 @@ export const placeArenaPick = createServerFn({ method: "POST" })
 
     // Market price of the chosen side, read by the server right now.
     let odds: number | null = null;
+    let priceCapturedAt: string | null = null;
     try {
       const { getPolymarketQuotesForFixtures } =
         await import("@/lib/polymarket/market-data.server");
-      const { marketCell } = await import("@/lib/board-view");
       const res = await Promise.race([
         getPolymarketQuotesForFixtures([
           {
@@ -129,11 +130,14 @@ export const placeArenaPick = createServerFn({ method: "POST" })
         ]),
         new Promise<null>((r) => setTimeout(() => r(null), 4500)),
       ]);
-      const cell = res ? marketCell(res.quotes[m.id], m.id, Date.now()) : null;
-      if (cell && cell.kind === "odds")
-        odds = data.pickedTeamId === m.team1_id ? cell.odds1 : cell.odds2;
+      const captured = arenaMarketSnapshot(
+        res?.quotes[m.id], m.id, data.pickedTeamId, m.team1_id, m.team2_id, Date.now(),
+      );
+      odds = captured.odds;
+      priceCapturedAt = captured.capturedAt;
     } catch {
       odds = null;
+      priceCapturedAt = null;
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -148,7 +152,7 @@ export const placeArenaPick = createServerFn({ method: "POST" })
         idempotency_key: data.idempotencyKey,
         odds_decimal: odds,
         odds_source: odds ? "polymarket" : null,
-        odds_captured_at: odds ? new Date().toISOString() : null,
+        odds_captured_at: priceCapturedAt,
         // Placeholders: the trigger overwrites every snapshot field from `matches`.
         team1_id: data.pickedTeamId,
         team2_id: data.pickedTeamId,
@@ -203,9 +207,8 @@ export const getMyArenaStatus = createServerFn({ method: "POST" })
         odds: p.odds_decimal === null ? null : Number(p.odds_decimal),
       })),
     );
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
-      new Date(),
-    );
+    const { dayKey } = await import("@/lib/format");
+    const today = dayKey(new Date(), "America/Sao_Paulo");
     const days = (claims ?? []).map((c: any) => String(c.claim_day));
     return {
       coins: Number(bal ?? 0),
