@@ -33,6 +33,7 @@ import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
+import { pickDisplay } from "@/lib/pick-display";
 import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
@@ -832,4 +833,85 @@ function HeadToHead({ matches, tz }: { matches: HistoricGame[]; tz: string }) {
       ))}
     </div>
   );
+}
+
+function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
+  return <div className="min-w-0 rounded-md bg-muted/20 px-2.5 py-2">
+    <p className="text-[10px] text-muted-foreground">{label}</p>
+    <p className="truncate text-xs font-semibold">{value}</p>
+  </div>;
+}
+
+/** Concise, verifiable pre-game summary. Missing items say "não disponível"
+ * individually; history is strictly before kickoff. */
+function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending }: {
+  tz: string; status: string; isLan: boolean | null; format: string | null; tournament: string | null;
+  kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
+  games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
+}) {
+  const pick = pickDisplay(insight?.assessment);
+  const pickName = pick.side === "team1" ? team1.name : pick.side === "team2" ? team2.name : null;
+  const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
+  const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
+  const fmt = (items: typeof last1) => {
+    if (!items.length) return "não disponível";
+    const r = recordOf(items);
+    const latest = items[0]!;
+    return r.wins + "V-" + r.losses + "D nas últimas " + items.length +
+      (latest.opponentName ? " · última: " + (latest.result === "W" ? "venceu " : "perdeu para ") + latest.opponentName +
+        " " + latest.scoreFor + "-" + latest.scoreAgainst : "");
+  };
+  let h2hWins1 = 0;
+  for (const m of h2h) {
+    const r = teamSeriesHistory([m], team1.id, kickoff, 1)[0];
+    if (r?.result === "W") h2hWins1++;
+  }
+  const rank = insight?.rank1 || insight?.rank2
+    ? (insight?.rank1 ? "#" + insight.rank1.position : "—") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "—") +
+      (insight?.rankingDate ? " (" + insight.rankingDate + ")" : "")
+    : "não disponível";
+  return <div className="space-y-2.5">
+    <div className={"rounded-md border px-3 py-2 " + (pickName ? "border-primary/40 bg-primary/10" : "border-border/60 bg-muted/10")}>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-primary">Palpite CS2 Intelligence (pré-jogo, sem odds)</p>
+      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+        <p className={"break-words font-display text-base font-bold uppercase " + (pickName ? "text-primary" : "text-muted-foreground")}>
+          {pending ? "Analisando…" : pickName ?? "Sem palpite fundamentado"}
+        </p>
+        {pickName && <Badge variant={pick.tier === "model" ? "success" : "warning"} className="text-[9px]">{pick.label}</Badge>}
+      </div>
+      {pickName && pick.tier !== "model" && <p className="mt-1 text-[10px] text-muted-foreground">
+        Opinião de baixa evidência: não é probabilidade calibrada, previsão registrada nem sugestão de stake.
+      </p>}
+    </div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
+      <SummaryCell label="Formato" value={format ?? "não disponível"} />
+      <SummaryCell label="Horário" value={kickoff ? formatDateTime(kickoff, tz) : "a confirmar"} />
+      <SummaryCell label="Status" value={status + (isLan === null ? "" : isLan ? " · LAN" : " · Online")} />
+    </div>
+    <ul className="space-y-1 text-[11px] leading-5 text-muted-foreground">
+      <li><strong className="text-foreground">{team1.name}:</strong> {fmt(last1)}</li>
+      <li><strong className="text-foreground">{team2.name}:</strong> {fmt(last2)}</li>
+      <li><strong className="text-foreground">Confronto direto:</strong> {h2h.length ? h2hWins1 + "-" + (h2h.length - h2hWins1) + " em " + h2h.length + " séries" : "não disponível"}</li>
+      <li><strong className="text-foreground">Ranking Valve:</strong> {rank}</li>
+    </ul>
+  </div>;
+}
+
+function ColdStartBox({ result, team1, team2, games1, games2, samples }: {
+  result: ColdStartResult; team1: string; team2: string; games1: number; games2: number; samples: number;
+}) {
+  const lean = result.lean === "team1" ? team1 : result.lean === "team2" ? team2 : null;
+  if (result.tier === "none") return <Placeholder title="Sem palpite fundamentado"
+    detail={(games1 === 0 ? team1 : team2) + " não tem séries encerradas no histórico importado. Sem viés e sem percentual (0u)."} />;
+  return <div className="space-y-2">
+    <p className="text-xs font-semibold text-warning">Estimativa preliminar · não validada nem calibrada</p>
+    <p className="text-sm font-bold">{lean ? "Viés: " + lean : "Sem vantagem identificável"}</p>
+    <p className="text-[11px] leading-5 text-muted-foreground">
+      Elo com amostra pequena ({team1}: {games1} séries · {team2}: {games2} séries · {samples} séries no total).
+      O resultado é encolhido em direção a 50% com peso {Math.round(result.weight * 100)}% (m/(m+10), m = menor amostra),
+      por isso não mostramos percentual. A projeção completa exige 50 séries no total e 5 por equipe.
+      Não usa odds; só resultados com mais de 24h antes de agora.
+    </p>
+  </div>;
 }
