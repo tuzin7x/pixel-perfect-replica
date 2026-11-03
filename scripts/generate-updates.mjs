@@ -17,7 +17,7 @@ const curated=JSON.parse(fs.readFileSync(path.join(root,"src/lib/release-notes.j
 const output=path.join(root,"public/updates-feed.json");
 const KIND={novidade:"feature",melhoria:"improvement","correção":"fix",correcao:"fix","integração":"integration",integracao:"integration"};
 const NOISE=/^(changes|work in progress|wip|update|merge|save|chore|docs?|refactor|test)\b/i;
-const ENGLISH=/\b(the|and|with|for|from|into|add|added|fix|fixed|feat|improve|update|refactor)\b/i;
+const ENGLISH=/(?<!\p{L})(the|and|with|for|from|into|add|added|fix|fixed|feat|improve|update|refactor)(?!\p{L})/iu;
 const SECRET=/(secret|api[_ -]?key|token|password|senha)\s*[:=]/i;
 const ok=(s,max)=>typeof s==="string"&&s.length>=4&&s.length<=max&&!NOISE.test(s)&&!ENGLISH.test(s)&&!SECRET.test(s)&&!/https?:\/\//.test(s);
 const clean=s=>String(s??"").replace(/[\x60*_#\t\r<>]/g,"").replace(/\s+/g," ").trim();

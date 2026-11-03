@@ -19,7 +19,7 @@ const VERSION=/^v\d+\.\d+\.\d+$/;
 const ISO=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
 /** Rejects commit-log noise and English placeholders. */
 const NOISE=/^(changes|work in progress|wip|update|updates|merge|save|chore|docs?|refactor|test)\b/i;
-const ENGLISH=/\b(the|and|with|for|from|into|add|added|fix|fixed|feat|improve|update|refactor)\b/i;
+const ENGLISH=/(?<!\p{L})(the|and|with|for|from|into|add|added|fix|fixed|feat|improve|update|refactor)(?!\p{L})/iu;
 const SECRET=/(secret|api[_ -]?key|token|password|senha)\s*[:=]/i;
 
 export function isUserFacingText(s:unknown,max:number):s is string{
