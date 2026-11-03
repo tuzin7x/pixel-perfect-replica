@@ -17,12 +17,13 @@ import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
  * recorded model probability and the current market odds sit in separate
  * cells. Evidence, history and explanations live only in the match page.
  */
-export function MatchCard({ match, tz, insight, insightLoading, quote, highlight }: {
+export function MatchCard({ match, tz, insight, insightLoading, quote, highlight, layout = "card" }: {
   match: MatchRow; tz: string; insight?: PregameInsight | undefined;
   insightLoading?: boolean | undefined;
   /** Display-only market price; never an input to the pick. */
   quote?: QuoteResult | undefined;
   highlight?: boolean | undefined;
+  layout?: "card" | "row";
 }) {
   const now = Date.now();
   const t1 = match.team1?.name ?? "A definir";
@@ -45,13 +46,15 @@ export function MatchCard({ match, tz, insight, insightLoading, quote, highlight
       to="/partidas/$matchId"
       params={{ matchId: match.id }}
       aria-label={"Ver análise de " + t1 + " contra " + t2 + (eligible && pickName ? ". Palpite: " + pickName : "")}
-      className="group block h-full rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      className={(layout === "row" ? "group block " : "group block h-full rounded-lg ") + "focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
     >
       <PickCardBody
         tournament={match.tournament?.name ?? "Torneio não informado"}
         stage={match.stage}
         format={match.format}
         highlight={highlight}
+        layout={layout}
+        live={isLive}
         badges={<>
           {isLive && <Badge variant="danger" className="text-[9px]"><Radio className="mr-1 size-3" />AO VIVO</Badge>}
           {effectiveStatus === "unconfirmed" && <Badge variant="warning" className="text-[9px]">A CONFIRMAR</Badge>}
