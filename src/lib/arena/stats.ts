@@ -7,6 +7,7 @@
  * even-money odds.
  */
 import type { ArenaOutcome } from "./ledger-rules";
+import { payoutCoins } from "./progression";
 
 export type ArenaPeriod = "7d" | "30d" | "90d" | "all";
 export type ArenaResultFilter = ArenaOutcome | "all";
@@ -18,7 +19,7 @@ export const FORMATS = ["BO1", "BO3", "BO5"] as const;
 
 export type StatPick = {
   outcome: ArenaOutcome; format: string; stakeUnits: number; scheduledAt: string;
-  oddsStatus: string;
+  oddsStatus: string; stakeCoins?: number | null; odds?: number | null;
 };
 
 export type Bucket = {
@@ -38,9 +39,11 @@ const empty = (): Bucket => ({ total: 0, pending: 0, won: 0, lost: 0, void: 0, r
 function add(b: Bucket, p: StatPick) {
   b.total++;
   b[p.outcome]++;
-  if (p.outcome === "won") b.unitsWon += p.stakeUnits;
-  else if (p.outcome === "lost") b.unitsLost += p.stakeUnits;
-  else if (p.outcome === "pending") b.unitsPending += p.stakeUnits;
+  // Coins (ledger v2): won = profit (payout − stake), lost = stake, pending = stake in play.
+  const stake = p.stakeCoins ?? 0;
+  if (p.outcome === "won") b.unitsWon += payoutCoins({ outcome: "won", odds: p.odds ?? null, stakeCoins: stake }) - stake;
+  else if (p.outcome === "lost") b.unitsLost += stake;
+  else if (p.outcome === "pending") b.unitsPending += stake;
 }
 function finish(b: Bucket) {
   b.resolved = b.won + b.lost;
@@ -68,16 +71,11 @@ export function computeArenaStats(picks: StatPick[]): ArenaStats {
     if (p.format === "BO1" || p.format === "BO3" || p.format === "BO5") add(byFormat[p.format], p);
   }
   finish(all); Object.values(byFormat).forEach(finish);
-  const priced = picks.filter((p) => p.outcome === "won" || p.outcome === "lost");
-  const anyUnpriced = priced.some((p) => p.oddsStatus !== "priced");
+  const resolved = picks.filter((p) => p.outcome === "won" || p.outcome === "lost");
   return {
     ...all, byFormat,
-    netUnits: null,
-    netUnavailableReason: priced.length === 0
-      ? "Ainda não há palpites resolvidos."
-      : anyUnpriced
-        ? "Indisponível: os palpites foram registrados sem odds, então não há preço para calcular ganho líquido. Assumir odd 2,00 seria inventar dados."
-        : "Indisponível nesta versão do registro.",
+    netUnits: resolved.length ? all.unitsWon - all.unitsLost : null,
+    netUnavailableReason: resolved.length ? null : "Ainda não há palpites resolvidos.",
   };
 }
 
