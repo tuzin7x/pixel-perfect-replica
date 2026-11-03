@@ -42,11 +42,12 @@ export function sanitizeIssue(raw:string|null|undefined):string|null{
 const newestFirst=(rows:RunRow[])=>[...rows].sort((a,b)=>t(b.started_at)-t(a.started_at));
 
 /** Consecutive `error` runs from the newest completed attempt backwards.
- * `running` rows are ignored; `success`/`partial` end the streak. */
+ * `running` and `skipped` (overlap guard, no work) rows are ignored;
+ * `success`/`partial` end the streak. */
 export function consecutiveFailures(rows:RunRow[]):number{
   let n=0;
   for(const r of newestFirst(rows)){
-    if(r.status==="running")continue;
+    if(r.status==="running"||r.status==="skipped")continue;
     if(r.status==="error"){n++;continue;}
     break;
   }
@@ -79,7 +80,7 @@ export function assessJob(x:{
   const recent=rows.filter(r=>x.now-t(r.started_at)<=DAY);
   const completed=rows.find(r=>r.status==="success"||r.status==="partial");
   const lastSuccess=rows.find(r=>r.status==="success")??null;
-  const latest=rows.find(r=>r.status!=="running")??null;
+  const latest=rows.find(r=>r.status!=="running"&&r.status!=="skipped")??null;
   const fails=consecutiveFailures(rows);
   const stuck=rows.find(r=>r.status==="running"&&x.now-t(r.started_at)>10*MIN);
   const base:HealthCheck={
