@@ -135,7 +135,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       insight.isLiveAnalysis=match.status==="live";
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
       const ai=estimate.botViews.find(b=>b.mode==="ai");
-      const side=ai&&ai.basis!=="hypothesis"?ai.side:null;
+      const side=ai?.side??null;
       insight.pickTeamId=side==="team1"?match.team1_id:side==="team2"?match.team2_id:null;
       insight.pickTeamName=side==="team1"?match.team1?.name??null:
         side==="team2"?match.team2?.name??null:null;

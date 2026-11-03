@@ -60,6 +60,22 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     kind="preliminary";
     side=gap>0?"team1":"team2";basis="form";
   }
+  // Always-pick fallback (user requirement): when the stronger tiers leave no
+  // side, choose with the best REAL signal still available, labelled as a
+  // minimal lean (1 bar, no percentage). Order: recorded model direction,
+  // smoothed results gap, H2H, dated Valve ranking. Never name/odds/order.
+  let minimal=false;
+  if(!side){
+    const h2hGap=insight.h2h.team1Wins-insight.h2h.team2Wins;
+    if(model&&p!==.5){side=p>.5?"team1":"team2";basis="model";}
+    else if(gap!==0&&(f1.played>0||f2.played>0)){side=gap>0?"team1":"team2";basis="form";}
+    else if(h2hGap!==0){side=h2hGap>0?"team1":"team2";basis="form";}
+    else if(insight.rank1||insight.rank2){
+      const a=insight.rank1?.position??Infinity,b=insight.rank2?.position??Infinity;
+      if(a!==b){side=a<b?"team1":"team2";basis="ranking";}
+    }
+    if(side){minimal=true;if(kind!=="recorded_model")kind="preliminary";}
+  }
   const reasons=[
     team1+": "+f1.wins+" vitórias em "+f1.played+" séries registradas.",
     team2+": "+f2.wins+" vitórias em "+f2.played+" séries registradas.",
@@ -71,15 +87,19 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     reasons.push("Ranking Valve: #"+insight.rank1.position+
       " / #"+insight.rank2.position+" (contexto, não probabilidade).");
   if(!side)reasons.push("Sem vantagem verificável: nenhuma equipe é escolhida por nome, ordem alfabética ou odd.");
-  if(kind==="preliminary")reasons.push(
+  if(minimal)reasons.push(
+    "Leitura mínima: vantagem pequena ou amostra curta ("+
+    (basis==="model"?"direção do modelo registrado":basis==="ranking"?"ranking Valve datado":"resultados reais")+
+    "). Palpite de baixa evidência, sem percentual.");
+  else if(kind==="preliminary")reasons.push(
     "Estimativa preliminar com 1–2 séries por equipe: viés de vencedor, sem percentual, não validada nem calibrada.");
   else if(basis==="form")reasons.push(
     "Escolha de forma é exploratória, sem calibração estatística validada.");
-  const confidence=model&&side?"moderada":side?"baixa":"indeterminada";
+  const confidence=model&&side&&!minimal?"moderada":side?"baixa":"indeterminada";
   const summary=side?("CS2 Intelligence AI: "+
     (side==="team1"?team1:team2)+(model?
       " lidera a previsão histórica registrada.":
-      (kind==="preliminary"?" tem leve vantagem em amostra mínima (estimativa preliminar).":
+      (minimal?" tem leve vantagem nos dados disponíveis (leitura mínima).":kind==="preliminary"?" tem leve vantagem em amostra mínima (estimativa preliminar).":
       " apresenta forma recente superior, apenas como leitura exploratória."))):
     "CS2 Intelligence AI: sem vantagem comprovada para selecionar uma equipe.";
   const view:PublicBotView={
