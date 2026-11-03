@@ -90,9 +90,9 @@ function PickRow({pick}:{pick:BotHistoryRow}){
       <div className="shrink-0 text-right">
         <p className={cn("font-mono text-base font-bold tabular-nums",
           pick.profit!==null&&pick.profit>0&&"text-success",pick.profit!==null&&pick.profit<0&&"text-destructive")}>
-          {pick.outcome==="pending"?"—":pick.units>0?units(pick.profit??0):"0u"}
+          {pick.units>0&&pick.outcome!=="pending"?units(pick.profit??0):"—"}
         </p>
-        <p className="text-[10px] text-muted-foreground">{pick.odds!==null?"odd "+pick.odds.toFixed(2):"sem odd"}</p>
+        <p className="text-[10px] text-muted-foreground">{pick.odds!==null?"odd "+pick.odds.toFixed(2)+(pick.units>0?"":" · sem stake"):"sem cotação pré-jogo"}</p>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>
@@ -132,7 +132,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
 /** Honest framing of the odds ledger against the main winrate. */
 function OddsLedgerNote({priced,onOpen}:{priced:number;onOpen:()=>void}){
   const fetch=useServerFn(getPregameOpinionHistory);
-  const q=useQuery({queryKey:["pregame_opinions_v1","all","all",0],
+  const q=useQuery({queryKey:["pregame_opinions_v2","all","all",0,"all","all","",null,null],
     queryFn:()=>fetch({data:{period:"all",status:"all",page:0}}),staleTime:30_000,retry:0});
   const st=q.data?.stats;
   const counted=st?st.won+st.lost:null;
@@ -140,7 +140,7 @@ function OddsLedgerNote({priced,onOpen}:{priced:number;onOpen:()=>void}){
     <p className="font-semibold text-foreground">{priced>0?"Operações com odds auditáveis":"Sem odds históricas"}</p>
     <p>{priced>0?"Os valores de P&L e ROI abaixo vêm só de operações com cotação pré-jogo verificável e stake fixada antes do início.":
       "Nenhuma operação tinha cotação pré-jogo auditável e stake fixada antes do jogo, então não há P&L nem ROI. Nada é estimado."}
-      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) estão contabilizados na aba <button type="button" className="font-semibold text-primary hover:underline" onClick={onOpen}>Todos os palpites</button>.</>}</p>
+      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) e {st!.pending} pendente(s) sem odds continuam no histórico e no winrate da aba <button type="button" className="font-semibold text-primary hover:underline" onClick={onOpen}>Todos os palpites</button>.</>}</p>
     <p className="mt-1">Para os próximos jogos, o preço da Polymarket do lado escolhido (compra, venda, spread e horário) fica gravado junto com o palpite, só como referência; nenhuma vantagem é calculada sem calibração.</p>
   </Card>;
 }
@@ -231,12 +231,12 @@ function BotWinratePage(){
           </p>
           <p className="mt-0.5 text-[10px] text-muted-foreground">{s.total} picks · {s.pending} pendentes · {s.voids} anulados</p>
         </div>
-        <Kpi label="P&L" value={units(s.units)} hint={s.staked>0?"Somente stakes com odd pré-jogo":"Sem stakes reais: 0u"}
+        <Kpi label="P&L" value={s.staked>0?units(s.units):"Indisponível"} hint={s.staked>0?"Somente stakes com odd pré-jogo":"Sem cotação e stake pré-jogo: nada é calculado"}
           tone={s.units>0?"pos":s.units<0?"neg":undefined}/>
         <Kpi label="ROI" value={s.roi===null?"Indisponível":pct(s.roi)} hint={s.staked>0?units(s.staked).replace("+","")+" arriscadas":"Exige stake e odd válidas"}
           tone={(s.roi??0)>0?"pos":(s.roi??0)<0?"neg":undefined}/>
-        <Kpi label="Banca virtual" value={s.bankroll.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"u"} hint="Início: 100u"/>
-        <Kpi label="Drawdown máx." value={s.drawdown>0?"-"+units(s.drawdown).replace("+",""):"0,00u"} hint="Maior queda a partir de um pico"/>
+        <Kpi label="Banca virtual" value={s.staked>0?s.bankroll.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+"u":"—"} hint={s.staked>0?"Início: 100u":"Sem operações precificadas"}/>
+        <Kpi label="Drawdown máx." value={s.staked>0?(s.drawdown>0?"-"+units(s.drawdown).replace("+",""):"0,00u"):"—"} hint="Maior queda a partir de um pico"/>
         <Kpi label="Odd média" value={s.averageOdds===null?"—":s.averageOdds.toFixed(2)} hint="Somente picks liquidados com odd"/>
         <Kpi label="Stake média" value={s.averageStake===null?"—":units(s.averageStake).replace("+","")} hint="Somente stakes > 0u"/>
       </section>
