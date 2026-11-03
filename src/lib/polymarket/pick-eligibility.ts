@@ -15,6 +15,7 @@ export function verifiedPolymarketMarket(
   if(!quote||quote.matchId!==fixtureId||
     quote.source!=="Polymarket CLOB"||
     quote.fixtureStatus!==status||
+    quote.verifying===true||
     quote.status!=="open"||quote.tradeable!==true||
     quote.simulationOnly!==true||
     !/^https:\/\/polymarket\.com\/event\/cs2-[a-z0-9-]+$/.test(quote.marketUrl)||
