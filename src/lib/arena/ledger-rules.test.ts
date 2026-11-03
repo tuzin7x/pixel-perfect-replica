@@ -115,3 +115,11 @@ describe("arena ledger migration guarantees", () => {
       expect(sql).toContain(f);
   });
 });
+
+describe("arena ledger default privileges", () => {
+  it("revokes default UPDATE/DELETE from authenticated (migration 0015)", () => {
+    const sql = readFileSync("drizzle/migrations/0015_arena_picks_revoke_default_privs.sql", "utf8");
+    expect(sql).toMatch(/REVOKE ALL ON public\.arena_picks FROM authenticated, anon;/);
+    expect(sql).toMatch(/GRANT SELECT, INSERT ON public\.arena_picks TO authenticated;/);
+  });
+});
