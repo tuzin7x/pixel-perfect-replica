@@ -44,7 +44,13 @@ const side = (p: number, t: ShadowTarget) => (p > 0.5 ? t.team1_id! : p < 0.5 ? 
  * are placeholders that are never applied (`forecastOnly`).
  */
 export function buildShadowForecasts(history: readonly V5Raw[], targets: readonly ShadowTarget[], now: number): ShadowForecastDraft[] {
-  const past = history.filter(h => h.status === "finished" && h.scheduled_at && Date.parse(h.scheduled_at) < now);
+  // The evidence cutoff is anchored to the time this forecast is RECORDED,
+  // not the (potentially 24h-later) fixture kickoff. Otherwise results from
+  // the previous few hours could influence tomorrow's pick while the stored
+  // data_cutoff_at falsely claims they were embargoed.
+  const cutoffMs = now - V4_EMBARGO_MS;
+  const past = history.filter(h => h.status === "finished" && h.scheduled_at &&
+    Date.parse(h.scheduled_at) < cutoffMs);
   const { matches } = prepareV5(past);
   const ok = targets.filter(t => shadowEligible(t, now));
   if (!ok.length) return [];
@@ -57,7 +63,7 @@ export function buildShadowForecasts(history: readonly V5Raw[], targets: readonl
   const elo = new Map(walkV4(all, V4_BASELINE, only).filter(r => only.has(r.id)).map(r => [r.id, r]));
   const v5 = new Map(walkV5(all, V5_SHADOW_PARAMS, { forecastOnly: only }).rows.filter(r => only.has(r.id)).map(r => [r.id, r]));
   const historyKey = `${matches.length}:${matches.at(-1)?.id ?? "-"}:${matches.at(-1)?.at ?? 0}`;
-  const cutoff = new Date(now - V4_EMBARGO_MS).toISOString();
+  const cutoff = new Date(cutoffMs).toISOString();
   return ok.flatMap(t => {
     const e = elo.get(t.id)!, c = v5.get(t.id)!;
     const base = { match_id: t.id, team1_id: t.team1_id!, team2_id: t.team2_id!, format: t.format!.toUpperCase() as V4Format,
