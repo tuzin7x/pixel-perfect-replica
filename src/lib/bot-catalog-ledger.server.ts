@@ -49,7 +49,7 @@ export function selectVerifiedCatalogResult(pick:{
     m.team1_score!>m.team2_score!?m.team1_id!:m.team2_id!};
 }
 
-async function settleCatalogSignals(db:Db):Promise<number>{
+export async function settleCatalogSignals(db:Db):Promise<number>{
   const {data:pending,error}=await db.from("bot_catalog_signals")
     .select("id,team1_id,team2_id,scheduled_at,picked_team_id,outcome")
     .eq("outcome","pending")
