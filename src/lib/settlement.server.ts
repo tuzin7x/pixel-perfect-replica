@@ -11,6 +11,7 @@ type Db=any;
 export type SettlementRun={
   predictionsResolved:number;predictionsSkipped:Record<string,number>;
   botPicksSettled:number;catalogSettled:number;staleJobsClosed:number;
+  opinionsRecorded:number;opinionsSettled:number;
   issues:string[];
 };
 
@@ -64,7 +65,8 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
 /** Each step is isolated so one failure is logged without blocking others. */
 export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
   const out:SettlementRun={predictionsResolved:0,predictionsSkipped:{},
-    botPicksSettled:0,catalogSettled:0,staleJobsClosed:0,issues:[]};
+    botPicksSettled:0,catalogSettled:0,staleJobsClosed:0,
+    opinionsRecorded:0,opinionsSettled:0,issues:[]};
   const step=async(name:string,fn:()=>Promise<void>)=>{
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
@@ -80,6 +82,12 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
   await step("sinais",async()=>{
     const {settleCatalogSignals}=await import("./bot-catalog-ledger.server");
     out.catalogSettled=await settleCatalogSignals(db);
+  });
+  await step("palpites",async()=>{
+    const {settlePregameOpinions,recordPregameOpinions}=await import("./pregame-opinions.server");
+    out.opinionsSettled=await settlePregameOpinions(db);
+    // Every sync path also records new pre-game picks (T-24h .. kickoff).
+    out.opinionsRecorded=(await recordPregameOpinions(db)).recorded;
   });
   return out;
 }
