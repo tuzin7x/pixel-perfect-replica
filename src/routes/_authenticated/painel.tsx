@@ -351,9 +351,9 @@ function Dashboard() {
 
 function Stat({ icon, label, value }: { icon: ReactNode; label: string; value: number | string }) {
   return (
-    <Card className="flex items-center gap-4 p-4">
-      <div className="flex size-10 items-center justify-center rounded-md bg-primary/10 text-primary [&_svg]:size-5">{icon}</div>
-      <div>
+    <Card className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4">
+      <div className="hidden size-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary sm:flex [&_svg]:size-5">{icon}</div>
+      <div className="min-w-0">
         <p className="tabular text-2xl font-semibold">{value}</p>
         <p className="text-xs text-muted-foreground">{label}</p>
       </div>
