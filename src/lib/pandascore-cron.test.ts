@@ -232,3 +232,28 @@ describe("scheduled sync entrypoint contracts",()=>{
     expect(JSON.stringify(updates)).not.toContain("test-only-managed-token");
   });
 });
+
+describe("live run stays short; feed guard ignores settlement",()=>{
+  it("live mode never runs bot-pick creation or Polymarket signal capture",async()=>{
+    mocks.model.mockResolvedValue({botLedgerReady:false});
+    await invoke("live","oidc");
+    expect(mocks.ledger).not.toHaveBeenCalled();
+    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect(mocks.settle).toHaveBeenCalledOnce();
+  });
+  it("defers remaining stages past the time budget and logs partial, not success",async()=>{
+    mocks.waitUntil.mockReturnValue(null);
+    const {runScheduledSync}=await import("@/lib/scheduled-sync.server");
+    mocks.sync.mockImplementation(async()=>{await new Promise(r=>setTimeout(r,30));return {fetched:1,imported:1};});
+    const body=await (await runScheduledSync("full",{budgetMs:5})).json();
+    expect(body.status).toBe("partial");
+    expect(body.issues.join(" ")).toContain("Adiado por limite de tempo");
+    expect(mocks.settle).not.toHaveBeenCalled();
+    expect(log()?.details.deferred.length).toBeGreaterThan(0);
+  });
+  it("writes phase breadcrumbs so an interrupted row shows where it stopped",async()=>{
+    await invoke("live","oidc");
+    const phases=updates.filter(u=>u.table==="data_sync_logs"&&!("status" in u.value)).map(u=>u.value.details.phase);
+    expect(phases).toEqual(expect.arrayContaining(["liquidação inicial","atualização ao vivo"]));
+  });
+});
