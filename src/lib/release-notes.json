@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "publishedProof": {
+    "checkedAt": "2026-11-03T03:30:00Z",
+    "publishedUntil": "2026-11-03T01:17:51Z",
+    "note": "O site publicado serve o feed gerado em 2026-11-03T01:17:51Z; versões até esse horário estão no ar."
+  },
+  "releases": [
+    {
+      "version": "v1.6.0",
+      "releasedAt": "2026-11-03T03:45:00Z",
+      "title": "Palpite em todos os jogos e motor de análise v2",
+      "summary": "Todo jogo com algum dado real recebe palpite, gravado sozinho antes do início e listado no Bot WinRate.",
+      "items": [
+        {"kind": "feature", "title": "Todos os palpites no Bot WinRate", "summary": "Cada palpite exibido no Painel é registrado nas últimas 24 horas antes do início e liquidado pelo placar oficial."},
+        {"kind": "feature", "title": "Palpite para cada jogo", "summary": "Com pouca amostra o bot mostra uma leitura mínima (1 barra, sem porcentagem) em vez de deixar o jogo vazio."},
+        {"kind": "improvement", "title": "Dossiê com cobertura de evidências", "summary": "A ficha mostra quais fatores existem, quais faltam, força dos adversários, descanso entre séries e de onde veio cada dado."},
+        {"kind": "improvement", "title": "Odd de referência separada", "summary": "Quando há mercado verificável, a odd aparece só para comparação; ela nunca decide o palpite."},
+        {"kind": "improvement", "title": "Updates reformulada", "summary": "Somente novidades reais, em português, agrupadas por versão e com status de publicação honesto."}
+      ]
+    },
+    {
+      "version": "v1.5.0",
+      "releasedAt": "2026-11-03T03:00:00Z",
+      "title": "Bot WinRate confiável e barras de evidência",
+      "summary": "Resultados liquidados automaticamente, histórico com filtros e um indicador de evidência de 0 a 3 barras.",
+      "items": [
+        {"kind": "fix", "title": "Liquidação automática", "summary": "Palpites e previsões são encerrados assim que o placar oficial chega, em todas as sincronizações."},
+        {"kind": "feature", "title": "Barras de evidência", "summary": "Três barras medem quanta evidência sustenta o palpite, nunca a chance de vitória."},
+        {"kind": "improvement", "title": "Página Bot WinRate redesenhada", "summary": "Indicadores, gráfico só com stakes reais e histórico expansível com os motivos de cada escolha."},
+        {"kind": "fix", "title": "Confronto direto consistente", "summary": "Resumo, aba e barras usam a mesma contagem de confrontos, sem repetir partidas."}
+      ]
+    },
+    {
+      "version": "v1.4.0",
+      "releasedAt": "2026-11-03T01:10:00Z",
+      "title": "Cards compactos com o time escolhido em verde",
+      "summary": "O palpite domina o card e não some mais quando o jogo muda de status.",
+      "items": [
+        {"kind": "improvement", "title": "Time escolhido em destaque", "summary": "O nome do time do palpite aparece em verde forte em todas as partidas."},
+        {"kind": "fix", "title": "Palpites não somem ao vivo", "summary": "O palpite pré-jogo fica congelado quando a partida começa, atrasa ou entra em verificação."},
+        {"kind": "feature", "title": "Histórico da equipe na ficha", "summary": "Últimos adversários e placares, só de partidas já confirmadas antes do jogo."}
+      ]
+    },
+    {
+      "version": "v1.3.0",
+      "releasedAt": "2026-11-03T00:55:00Z",
+      "title": "Começando em breve e cronômetro",
+      "summary": "Uma seção para os jogos dos próximos 20 minutos, com contagem regressiva e remarcações sinalizadas.",
+      "items": [
+        {"kind": "feature", "title": "Começando em breve", "summary": "Jogos dos próximos 20 minutos ganham destaque com cronômetro ao vivo."},
+        {"kind": "fix", "title": "Jogos remarcados visíveis", "summary": "Partidas adiadas ou remarcadas aparecem como \"em verificação\" em vez de desaparecer."},
+        {"kind": "integration", "title": "Mercados Polymarket na agenda", "summary": "Jogos que só existem no catálogo da Polymarket aparecem na agenda, separados dos oficiais."}
+      ]
+    },
+    {
+      "version": "v1.2.0",
+      "releasedAt": "2026-11-03T00:53:41Z",
+      "title": "Preparação FACEIT e demos",
+      "summary": "Base para usar dados FACEIT e demos de forma verificável; os vínculos dependem de aprovação manual.",
+      "items": [
+        {"kind": "integration", "title": "Identidades FACEIT com revisão", "summary": "Jogadores candidatos são encontrados automaticamente e só entram depois de aprovados ou confirmados pela Steam."},
+        {"kind": "fix", "title": "Elencos PandaScore corrigidos", "summary": "A importação de jogadores usa o endpoint oficial da equipe e mostra erros claros."}
+      ]
+    },
+    {
+      "version": "v1.1.0",
+      "releasedAt": "2026-11-02T22:29:23Z",
+      "title": "Análise independente das odds",
+      "summary": "O bot passou a usar uma única análise baseada em evidências, sem nenhuma influência das cotações.",
+      "items": [
+        {"kind": "feature", "title": "Análise única por evidências", "summary": "Os três filtros antigos viraram uma só leitura do bot, explicada em português."},
+        {"kind": "fix", "title": "Winrate protegido", "summary": "Mudanças de horário ou de equipe não alteram mais palpites antigos."}
+      ]
+    },
+    {
+      "version": "v1.0.0",
+      "releasedAt": "2026-11-02T15:29:20Z",
+      "title": "Fundação do CS2 Intelligence",
+      "summary": "Painel, rankings Valve, histórico de 2026 e previsões imutáveis com sincronização automática.",
+      "items": [
+        {"kind": "feature", "title": "Motor Elo independente de odds", "summary": "Previsões pré-jogo gravadas antes do início e avaliadas depois pelo resultado oficial."},
+        {"kind": "integration", "title": "Agenda e resultados PandaScore", "summary": "Jogos sincronizados a cada 5 minutos e agenda a cada 15 minutos."},
+        {"kind": "integration", "title": "Ranking Valve completo", "summary": "Ranking oficial VRS além do top 100, com posições corretas."},
+        {"kind": "fix", "title": "Torneios e placares corretos", "summary": "Fim dos torneios duplicados e placares atualizados na hora certa."}
+      ]
+    }
+  ]
+}
