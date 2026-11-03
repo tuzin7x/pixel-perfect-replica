@@ -1,9 +1,207 @@
 {
   "schemaVersion": 1,
-  "version": "v0.25.0",
-  "generatedAt": "2026-11-03T00:16:00.605Z",
+  "version": "v0.26.0",
+  "generatedAt": "2026-11-03T00:35:02.748Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-26",
+      "publishedAt": "2026-11-03T00:34:41Z",
+      "kind": "feature",
+      "title": "FACEIT identity reconciliation: safe candidate discovery, evidence reviews and Steam matching",
+      "summary": "Enable end-to-end safe FACEIT identity onboarding. 1) Signed agents query official FACEIT player profiles for bounded PandaScore player batches, recording auditable candidates; 2) Only matching official SteamID64 from both pr",
+      "details": [],
+      "featured": true,
+      "source": "merged-pr",
+      "version": "v0.26.0"
+    },
+    {
+      "id": "commit-a191c18831b5",
+      "publishedAt": "2026-11-03T00:32:27Z",
+      "kind": "fix",
+      "title": "explicitly type FACEIT admin review candidates",
+      "summary": "fix(types): explicitly type FACEIT admin review candidates",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.17"
+    },
+    {
+      "id": "commit-40e6f23bfccc",
+      "publishedAt": "2026-11-03T00:30:47Z",
+      "kind": "fix",
+      "title": "skip players without a traceable PandaScore source profile",
+      "summary": "fix(identity): skip players without a traceable PandaScore source profile",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.16"
+    },
+    {
+      "id": "commit-50e1ace53998",
+      "publishedAt": "2026-11-03T00:30:27Z",
+      "kind": "feature",
+      "title": "verify one-call CS2 candidate discovery and reject profiles without game",
+      "summary": "test(faceit): verify one-call CS2 candidate discovery and reject profiles without game",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.15"
+    },
+    {
+      "id": "commit-3bd1557d4e56",
+      "publishedAt": "2026-11-03T00:30:03Z",
+      "kind": "fix",
+      "title": "run verified FACEIT discovery automatically on model source changes",
+      "summary": "fix(ci): run verified FACEIT discovery automatically on model source changes",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.14"
+    },
+    {
+      "id": "commit-08dc34cd4e2a",
+      "publishedAt": "2026-11-03T00:29:52Z",
+      "kind": "feature",
+      "title": "discover and audit FACEIT player matches before training refresh",
+      "summary": "feat(agent): discover and audit FACEIT player matches before training refresh",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.13"
+    },
+    {
+      "id": "commit-2e9129af21e8",
+      "publishedAt": "2026-11-03T00:29:35Z",
+      "kind": "feature",
+      "title": "review provider identity candidates with two source links and explicit approval",
+      "summary": "feat(ui): review provider identity candidates with two source links and explicit approval",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.12"
+    },
+    {
+      "id": "commit-b8390c1ac12c",
+      "publishedAt": "2026-11-03T00:29:07Z",
+      "kind": "feature",
+      "title": "include source links for manual cross-provider validation",
+      "summary": "feat(admin): include source links for manual cross-provider validation",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.11"
+    },
+    {
+      "id": "commit-9e2e29143bb1",
+      "publishedAt": "2026-11-03T00:29:04Z",
+      "kind": "feature",
+      "title": "retain original player source on candidate",
+      "summary": "feat(faceit): retain original player source on candidate",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.10"
+    },
+    {
+      "id": "commit-f71bf333a656",
+      "publishedAt": "2026-11-03T00:29:00Z",
+      "kind": "feature",
+      "title": "retain PandaScore source link for evidence review",
+      "summary": "feat(db): retain PandaScore source link for evidence review",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.9"
+    },
+    {
+      "id": "commit-688c1d84ec3e",
+      "publishedAt": "2026-11-03T00:28:42Z",
+      "kind": "feature",
+      "title": "review FACEIT candidates with audited approval or rejection",
+      "summary": "feat(admin): review FACEIT candidates with audited approval or rejection",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.8"
+    },
+    {
+      "id": "commit-e546dbce92f0",
+      "publishedAt": "2026-11-03T00:28:14Z",
+      "kind": "feature",
+      "title": "prevent account collision, country mismatch and phantom Steam proof",
+      "summary": "test(faceit): prevent account collision, country mismatch and phantom Steam proof",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.7"
+    },
+    {
+      "id": "commit-f009dee8d43a",
+      "publishedAt": "2026-11-03T00:27:54Z",
+      "kind": "feature",
+      "title": "safely discover candidate accounts, auto-link only corroborated Steam IDs",
+      "summary": "feat(faceit): safely discover candidate accounts, auto-link only corroborated Steam IDs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.6"
+    },
+    {
+      "id": "commit-f1533504025a",
+      "publishedAt": "2026-11-03T00:27:11Z",
+      "kind": "feature",
+      "title": "transactional auto-binding only for matching official Steam IDs",
+      "summary": "feat(db): transactional auto-binding only for matching official Steam IDs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.5"
+    },
+    {
+      "id": "commit-6c75fd01bca8",
+      "publishedAt": "2026-11-03T00:26:46Z",
+      "kind": "feature",
+      "title": "allow auto-binding only with matching official SteamID64",
+      "summary": "feat(identity): allow auto-binding only with matching official SteamID64",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.4"
+    },
+    {
+      "id": "commit-856daf7cfa85",
+      "publishedAt": "2026-11-03T00:26:06Z",
+      "kind": "feature",
+      "title": "low-cost server-only lookup of real CS2 profile metadata",
+      "summary": "feat(faceit): low-cost server-only lookup of real CS2 profile metadata",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.3"
+    },
+    {
+      "id": "commit-94cf27095411",
+      "publishedAt": "2026-11-03T00:25:48Z",
+      "kind": "feature",
+      "title": "cautious cross-provider candidate scoring without trusting names",
+      "summary": "feat(faceit): cautious cross-provider candidate scoring without trusting names",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.2"
+    },
+    {
+      "id": "commit-1ed7c5949604",
+      "publishedAt": "2026-11-03T00:25:26Z",
+      "kind": "feature",
+      "title": "track provisional FACEIT player candidates for audited identity matching",
+      "summary": "feat(db): track provisional FACEIT player candidates for audited identity matching",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.25.1"
+    },
     {
       "id": "pr-25",
       "publishedAt": "2026-11-03T00:15:49Z",
@@ -3686,188 +3884,6 @@
         "Resultados finalizados usam o horário de início confirmado pela PandaScore quando necessário.",
         "Histórico de jogos válidos agora é auditado antes de alimentar o modelo.",
         "Snapshots antigos não substituem nomes e escudos atuais das equipes."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-9",
-      "version": "v0.9.0",
-      "publishedAt": "2026-11-02T14:55:25Z",
-      "kind": "integration",
-      "title": "Firecrawl conectado, status transparente",
-      "summary": "O painel agora reconhece os webhooks autenticados do monitor sem confundir conexão com importação de rankings.",
-      "details": [
-        "Registra a última entrega com assinatura verificada.",
-        "Mostra o estado real da integração no painel.",
-        "Mantém a distinção entre monitoramento HLTV e rankings via fontes independentes."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-8",
-      "version": "v0.8.0",
-      "publishedAt": "2026-11-02T14:50:31Z",
-      "kind": "fix",
-      "title": "Adeus, torneios duplicados!",
-      "summary": "O filtro de campeonatos ficou mais limpo e preciso, sem repetir o mesmo evento diversas vezes.",
-      "details": [
-        "Campeonatos são agrupados pelo nome normalizado, mesmo quando possuem IDs diferentes.",
-        "Selecionar um campeonato inclui todas as suas partidas.",
-        "A lista passou a ser organizada alfabeticamente."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-7",
-      "version": "v0.7.0",
-      "publishedAt": "2026-11-02T14:45:13Z",
-      "kind": "fix",
-      "title": "Placar certo, na hora certa",
-      "summary": "O falso 0:0 desapareceu das partidas não iniciadas, e os adiamentos ganharam tratamento completo.",
-      "details": [
-        "Antes do início o card mostra VS, não placar numérico.",
-        "Partidas adiadas exibem o novo horário confirmado ou avisam que ele ainda não está disponível.",
-        "O sincronizador revisita jogos adiados para atualizar a agenda automaticamente."
-      ],
-      "featured": true
-    },
-    {
-      "id": "pr-6",
-      "version": "v0.6.0",
-      "publishedAt": "2026-11-02T14:33:17Z",
-      "kind": "improvement",
-      "title": "Valve VRS com fonte oficial de reserva",
-      "summary": "Quando a CitoAPI não disponibiliza o VRS, o site tenta a última classificação datada publicada pela Valve.",
-      "details": [
-        "A interface identifica claramente se os dados vêm da CitoAPI ou da ValveSoftware.",
-        "Datas de publicação ficam visíveis para evitar rankings apresentados como instantâneos.",
-        "O ranking mundial permanece independente."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-5",
-      "version": "v0.5.0",
-      "publishedAt": "2026-11-02T14:28:40Z",
-      "kind": "fix",
-      "title": "Valve VRS: elencos diferentes, posições corretas",
-      "summary": "Resolvemos a falha que descartava equipes repetidas no ranking por causa de formações distintas.",
-      "details": [
-        "Aceita múltiplos elencos de uma organização no Valve VRS.",
-        "Continua rejeitando posições duplicadas ou inválidas.",
-        "Diferencia elencos secundários na apresentação."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-4",
-      "version": "v0.4.0",
-      "publishedAt": "2026-11-02T14:23:23Z",
-      "kind": "improvement",
-      "title": "O ranking não termina mais no top 100",
-      "summary": "Adicionamos paginação para mostrar mais equipes conforme a cobertura disponibilizada pela API.",
-      "details": [
-        "O sistema percorre páginas adicionais dos rankings Mundial e VRS.",
-        "Valida posições, pontuações e datas antes de publicar.",
-        "Evita exibir uma lista parcial como se estivesse completa."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-3",
-      "version": "v0.3.0",
-      "publishedAt": "2026-11-02T14:15:21Z",
-      "kind": "integration",
-      "title": "Rankings reais e integração Firecrawl revisada",
-      "summary": "A página de classificações passou a usar a CitoAPI e ganhou uma integração mais transparente com o monitor Firecrawl.",
-      "details": [
-        "Ranking Mundial e Valve VRS têm fontes e metodologias identificadas.",
-        "A conexão Firecrawl registra webhooks assinados e oferece diagnóstico.",
-        "O carregamento usa cache e proteção de cota da API."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-2",
-      "version": "v0.2.0",
-      "publishedAt": "2026-11-02T13:38:16Z",
-      "kind": "integration",
-      "title": "Nova estrutura de rankings e monitoramento",
-      "summary": "Substituímos o ranking antigo por uma estrutura capaz de receber snapshots validados com segurança.",
-      "details": [
-        "Adicionado endpoint de webhook com verificação de assinatura.",
-        "Criado painel administrativo para acompanhar integração e importações.",
-        "A coleta e republicação HLTV continuam condicionadas a autorização."
-      ],
-      "featured": false
-    },
-    {
-      "id": "pr-1",
-      "version": "v0.1.0",
-      "publishedAt": "2026-11-02T12:22:53Z",
-      "kind": "fix",
-      "title": "Histórico e previsões com base mais confiável",
-      "summary": "Melhoramos a ingestão de partidas terminadas, o acompanhamento das importações e a avaliação do modelo.",
-      "details": [
-        "Jogos cancelados deixam de ser interpretados como vitórias.",
-        "A paginação histórica passou a usar checkpoints persistentes.",
-        "Diagnósticos do modelo ganharam mais clareza."
-      ],
-      "featured": false
-    },
-    {
-      "id": "milestone-pregame",
-      "version": "v0.0.4",
-      "publishedAt": "2026-11-02T12:16:38Z",
-      "kind": "feature",
-      "title": "Pré-jogo mais inteligente, sem seguir odds",
-      "summary": "Adicionamos resumos dos dois lados, tendências recentes e um detector de azarões orientado por dados.",
-      "details": [
-        "Análise de forma em janelas de 30 e 90 dias, com riscos e pontos fortes.",
-        "Confrontos sem evidências suficientes não recebem porcentagens inventadas.",
-        "O detector compara sinais independentes para destacar possíveis surpresas."
-      ],
-      "featured": false
-    },
-    {
-      "id": "milestone-automation",
-      "version": "v0.0.3",
-      "publishedAt": "2026-11-02T05:30:30Z",
-      "kind": "integration",
-      "title": "Sincronizações automáticas com autenticação segura",
-      "summary": "Conectamos rotinas agendadas para manter calendário, resultados e fontes do site em atualização.",
-      "details": [
-        "GitHub Actions usa identidade OIDC em vez de senhas compartilhadas.",
-        "Campeonatos, fases e nomes são reconciliados com a fonte.",
-        "O painel administrativo ganhou indicadores de execução."
-      ],
-      "featured": false
-    },
-    {
-      "id": "milestone-elo",
-      "version": "v0.0.2",
-      "publishedAt": "2026-11-02T03:27:57Z",
-      "kind": "feature",
-      "title": "Nasce o motor de análise independente",
-      "summary": "Criamos o primeiro modelo histórico de séries com avaliações cronológicas e uma área para detectar azarões.",
-      "details": [
-        "Modelo Elo de séries sem depender das odds das casas.",
-        "Avaliações com Brier Score, Log Loss e verificações temporais.",
-        "Base inicial de histórico, favoritos e acompanhamento de partidas."
-      ],
-      "featured": false
-    },
-    {
-      "id": "milestone-foundation",
-      "version": "v0.0.1",
-      "publishedAt": "2026-11-02T00:31:38Z",
-      "kind": "feature",
-      "title": "A fundação do CS2 Intelligence",
-      "summary": "Primeira estrutura da plataforma de Counter-Strike: dados de partidas, navegação e a base do painel.",
-      "details": [
-        "Interface escura com foco em partidas, campeonatos e informações competitivas.",
-        "Estrutura de banco, autenticação e fontes de dados.",
-        "Este marco agrupa a fase inicial do projeto, anterior às notas de versão automatizadas."
       ],
       "featured": false
     }
