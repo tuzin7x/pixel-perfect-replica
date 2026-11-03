@@ -116,24 +116,37 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           // Dedicated idempotent reconciler on EVERY mode: resolves forecasts and
           // settles picks/signals as soon as a final official result is saved.
           let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
+          let settlementIssue:string|null=null;
           try {
             const { settleOfficialRecords } = await import("@/lib/settlement.server");
             settlement = await settleOfficialRecords(supabaseAdmin);
-          } catch { settlement = null; }
+          } catch(error) {
+            settlementIssue=error instanceof Error?error.message.slice(0,180):
+              "Falha na liquidação dos registros oficiais.";
+          }
+          // Optional model eligibility and missing premium evidence are normal
+          // diagnostics. Failed required operations must not report success.
+          // A successful independent ledger retry supersedes its earlier issue.
+          const botLedgerIssue=independentLedger?.enabled?null:
+            independentLedgerIssue??independentLedger?.reason??modelStatus?.botLedgerIssue??null;
+          const issues=[
+            ...(modelIssue?["Falha no modelo: "+modelIssue]:[]),
+            ...(botLedgerIssue?["Falha no histórico do bot: "+botLedgerIssue]:[]),
+            ...(catalogIssue?["Falha na pesquisa de mercados: "+catalogIssue]:[]),
+            ...(settlementIssue?["Falha na liquidação: "+settlementIssue]:[]),
+            ...(settlement?.issues??[]).map(issue=>"Liquidação parcial: "+issue),
+          ];
+          const status=issues.length?"partial":"success";
           const finishedAt = new Date().toISOString();
           const [log, source] = await Promise.all([
             supabaseAdmin.from("data_sync_logs").update({
-              status: modelIssue||independentLedgerIssue||catalogIssue?"partial":"success",
+              status,
               finished_at: finishedAt,
               items_fetched: result.fetched,
               items_upserted: result.imported,
               // Sync success and model readiness are separate outcomes.
               // Keep the model warning visible to administrators.
-              error_message: modelIssue?
-                "Falha no modelo: "+modelIssue:
-                independentLedgerIssue?
-                "Falha no histórico do bot: "+independentLedgerIssue:
-                catalogIssue?"Falha na pesquisa de mercados: "+catalogIssue:null,
+              error_message: issues.length?issues.join(" | ").slice(0,1000):null,
               details: {
                 mode,
                 historyPage: "historyPage" in result ? result.historyPage : null,
@@ -167,14 +180,15 @@ export const Route = createFileRoute("/api/cron/pandascore")({
                 botLedgerReady: independentLedger?.enabled ?? modelStatus?.botLedgerReady ?? null,
                 botPicksAdded: (modelStatus?.botPicksAdded ?? 0)+(independentLedger?.added ?? 0),
                 botPicksSettled: (modelStatus?.botPicksSettled ?? 0)+(independentLedger?.settled ?? 0),
-                botLedgerIssue: independentLedgerIssue??independentLedger?.reason??
-                  modelStatus?.botLedgerIssue??null,
+                botLedgerIssue,
                 catalogSignalsAdded:catalogSignals?.added??null,
                 catalogSignalsSettled:catalogSignals?.settled??null,
                 catalogSignalsAbstained:catalogSignals?.abstained??null,
                 catalogSignalsEligible:catalogSignals?.eligible??null,
                 catalogSignalsIssue:catalogIssue,
                 settlement,
+                settlementIssue,
+                issues,
                 modelIssue,
                 titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
               },
@@ -188,11 +202,10 @@ export const Route = createFileRoute("/api/cron/pandascore")({
           ]);
           if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
           return Response.json({
-            status:"success",mode,...result,modelStatus,modelIssue,
+            ...result,status,mode,modelStatus,modelIssue,
             botLedger:independentLedger,
-            botLedgerIssue:independentLedgerIssue??independentLedger?.reason??
-              modelStatus?.botLedgerIssue??null,
-            catalogSignals,catalogIssue,titleStatus,
+            botLedgerIssue,
+            catalogSignals,catalogIssue,titleStatus,settlement,settlementIssue,issues,
           });
         } catch (error) {
           // Never expose secrets or upstream payloads in HTTP errors.
