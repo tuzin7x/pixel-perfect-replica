@@ -9,12 +9,10 @@ import {PRICE_LABEL,PHASE_LABEL,fixturePhase,formatAge,grossGap,priceState,shows
   type PriceState} from "@/lib/polymarket/odds-board";
 import type {OddsPickRef} from "@/lib/polymarket.functions";
 import {useNow} from "@/lib/use-now";
+import {DEFAULT_TZ,formatDateTime} from "@/lib/format";
 
 const fmt=(n:number)=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 const cents=(p:number|null)=>p===null?"—":(Math.round(p*1000)/10).toLocaleString("pt-BR")+"¢";
-const time=(date:string)=>new Intl.DateTimeFormat("pt-BR",{
-  timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",
-}).format(new Date(date));
 
 function OddsSide({label,side,spread,state,picked}:{label:string;side:MarketSide|null;
   spread:number|null;state:PriceState;picked:boolean}){
@@ -36,10 +34,11 @@ function OddsSide({label,side,spread,state,picked}:{label:string;side:MarketSide
 }
 
 /** An informational quote, not a trading button or a sportsbook price. */
-export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feedAt=null,pick,header}:{
+export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feedAt=null,pick,header,tz=DEFAULT_TZ}:{
   quote:QuoteResult;team1:string;team2:string;compact?:boolean;stream?:OddsStreamStatus;
-  feedAt?:number|null;pick?:OddsPickRef|null;header?:React.ReactNode;
+  feedAt?:number|null;pick?:OddsPickRef|null;header?:React.ReactNode;tz?:string;
 }){
+  const time=(iso:string)=>formatDateTime(iso,tz);
   const now=useNow(5000);
   const [open,setOpen]=useState(false);
   const t=now??Date.parse(quote.capturedAt);
@@ -74,7 +73,7 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
       {pick&&<div className="rounded-md border border-border/60 bg-background/40 px-3 py-2 text-[11px] leading-5">
         <p><span className="font-semibold text-foreground">Palpite registrado:</span>{" "}
           {pick.pickedTeamName??"abstenção (sem vantagem demonstrada)"}
-          <span className="text-muted-foreground"> · gravado {time(pick.recordedAt)} (Brasília)</span></p>
+          <span className="text-muted-foreground"> · gravado {time(pick.recordedAt)}</span></p>
         <p className="text-muted-foreground">
           {pick.probability1!==null?"Probabilidade do modelo registrado: "+(pick.probability1*100).toFixed(1)+"%":
             "Sem probabilidade calibrada (leitura "+(pick.kind==="preliminary"?"preliminar":"exploratória")+")"}
