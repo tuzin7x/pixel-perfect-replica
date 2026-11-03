@@ -30,3 +30,15 @@ export function teamIdChunks(teamIds:string[],size=8):string[][]{
   for(let i=0;i<unique.length;i+=size)chunks.push(unique.slice(i,i+size));
   return chunks;
 }
+
+/** Pre-kickoff embargo shared by every pregame dossier: only results that
+ * started before BOTH now and kickoff-24h may inform the pick. A result
+ * imported later (or a game played after kickoff) can never leak in. */
+export const PREGAME_EMBARGO_MS=24*3600_000;
+export function historyBeforeKickoff(history:HistoricResult[],kickoff:number,now:number):HistoricResult[]{
+  const cutoff=Math.min(now,kickoff-PREGAME_EMBARGO_MS);
+  return history.filter(h=>{
+    const when=h.scheduledAt?Date.parse(h.scheduledAt):NaN;
+    return Number.isFinite(when)&&when<cutoff;
+  });
+}
