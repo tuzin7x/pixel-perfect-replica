@@ -130,7 +130,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
 }
 
 /** Honest framing of the odds ledger against the main winrate. */
-function OddsLedgerNote({priced}:{priced:number}){
+function OddsLedgerNote({priced,onOpen}:{priced:number;onOpen:()=>void}){
   const fetch=useServerFn(getPregameOpinionHistory);
   const q=useQuery({queryKey:["pregame_opinions_v1","all","all",0],
     queryFn:()=>fetch({data:{period:"all",status:"all",page:0}}),staleTime:30_000,retry:0});
@@ -140,7 +140,7 @@ function OddsLedgerNote({priced}:{priced:number}){
     <p className="font-semibold text-foreground">{priced>0?"Operações com odds auditáveis":"Sem odds históricas"}</p>
     <p>{priced>0?"Os valores de P&L e ROI abaixo vêm só de operações com cotação pré-jogo verificável e stake fixada antes do início.":
       "Nenhuma operação tinha cotação pré-jogo auditável e stake fixada antes do jogo, então não há P&L nem ROI. Nada é estimado."}
-      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) estão contabilizados na aba <button type="button" className="font-semibold text-primary hover:underline" onClick={()=>window.scrollTo({top:0})}>Todos os palpites</button>.</>}</p>
+      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) estão contabilizados na aba <button type="button" className="font-semibold text-primary hover:underline" onClick={onOpen}>Todos os palpites</button>.</>}</p>
     <p className="mt-1">Para os próximos jogos, o preço da Polymarket do lado escolhido (compra, venda, spread e horário) fica gravado junto com o palpite, só como referência; nenhuma vantagem é calculada sem calibração.</p>
   </Card>;
 }
@@ -197,7 +197,7 @@ function BotWinratePage(){
     {view==="opinions"&&<PregameOpinionHistory period={period}/>}
     {view==="postgame"&&<div className="space-y-8"><PostgameReportPanel/><IntegrationHealthPanel/></div>}
     {view==="ledger"&&<>
-    <OddsLedgerNote priced={s?.staked??0}/>
+    <OddsLedgerNote priced={s?.staked??0} onOpen={()=>setView("opinions")}/>
     <div className="mb-5 flex flex-wrap items-center gap-2">
       <div role="tablist" aria-label="Modo do bot" className="inline-flex rounded-lg border border-border bg-card/60 p-0.5">
         {MODES.map(([id,label])=><button key={id} role="tab" aria-selected={mode===id} type="button"
