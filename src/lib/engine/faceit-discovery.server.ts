@@ -82,6 +82,9 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
         if(response.ok){
           officialSteam=matchingOfficialSteam(await response.json(),
             sourceId,p.nickname,faceit);
+          // PandaScore profiles on the current plan expose no SteamID64, so
+          // a strong link is impossible; record why instead of guessing.
+          if(!officialSteam)note("no_official_steam_id_match");
         }else note("panda_profile_http_"+response.status);
       }
       if(officialSteam&&sourceId){
