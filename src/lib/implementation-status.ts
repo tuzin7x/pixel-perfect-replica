@@ -33,6 +33,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Forma, retrospecto, equipes e comparação de mapas funcionam quando há registros reais; estatísticas premium podem estar indisponíveis." },
   { area:"Favoritos e avisos",stage:3,state:"done",
     note:"Favoritos de partidas/equipes e avisos pelo navegador com permissão explícita e site aberto; sem notificações push externas." },
+  { area:"Motor AI V4 (pesquisa, não aprovado)",stage:7,state:"pending_integration",
+    note:"Elo por mapa com séries BO1/BO3/BO5 agrupadas, Glicko e ensemble testados só em pesquisa (docs/etapa-7-ai-v4-2026-11-03.md). Nenhum superou o Elo atual com IC95% positivo no teste lacrado; meta de 65% por formato não atingida; nada promovido." },
   { area:"Probabilidades independentes de odds",stage:4,state:"done",
     note:"Elo de séries com embargo de 24h. Regressão logística Elo+forma só é ativada com amostra e validação cronológica aceitáveis; resumo pré-jogo mostra evidências e riscos. Indicador de 3 barras usa rubrica determinística de evidência (engine/evidence-level.ts), separada da probabilidade; 3 barras só com modelo validado em holdout." },
   { area:"Odds CS2 (Polymarket, somente leitura)",stage:5,state:"done",
