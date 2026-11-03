@@ -136,7 +136,7 @@ describe("independent scheduled settlement",()=>{
     barrier={n:2,waiting:[]}; // both runs pass the first check before either inserts
     const a=runScheduledSettlement(()=>T,{receivedAt:T});
     const b=runScheduledSettlement(()=>T,{receivedAt:T}); // same instant: check-then-insert race
-    await new Promise(r=>setTimeout(r,50));console.log('DBG',JSON.stringify(rows), await Promise.race([a,new Promise(r=>setTimeout(()=>r('pending'),10))]));
+    await new Promise(r=>setTimeout(r,50));console.log('DBG',JSON.stringify(barrierconsole.log('DBG',JSON.stringify(rows),&{n:barrier.n,w:barrier.waiting.length}),mocks.from.mock.calls.length, await Promise.race([a,new Promise(r=>setTimeout(()=>r('pending'),10))]));
     await vi.waitFor(()=>expect(mocks.settle).toHaveBeenCalled());
     await new Promise(r=>setTimeout(r,10));
     release();
