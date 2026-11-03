@@ -1,6 +1,12 @@
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
-import { PRICE_LABEL, priceState, showsOdds } from "@/lib/polymarket/odds-board";
+import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
+
+/** Short card labels; the Odds CS2 page keeps the long PRICE_LABEL texts. */
+export const MARKET_SHORT_LABEL: Record<PriceState, string> = {
+  tradeable: "Negociável", stale: "Preço desatualizado", wide_spread: "Spread largo",
+  one_sided: "Só um lado", no_book: "Sem livro", resolved: "Encerrado",
+};
 
 /**
  * Pure display rules for the Painel "Pro Terminal" cards and toolbar.
@@ -59,13 +65,13 @@ export type MarketCell =
 
 /** Market cell: decimal odds only for a fresh, tradeable CLOB quote of this fixture. */
 export function marketCell(quote: QuoteResult | null | undefined, fixtureId: string, now: number): MarketCell {
-  if (!quote || quote.matchId !== fixtureId) return { kind: "none", label: "Sem mercado vinculado" };
+  if (!quote || quote.matchId !== fixtureId) return { kind: "none", label: "Sem mercado" };
   if (quote.status === "suspended") return { kind: "none", label: "Mercado suspenso" };
   const state = priceState(quote, now, null);
   if (showsOdds(state) && quote.team1 && quote.team2 &&
       quote.team1.decimalOdds > 1 && quote.team2.decimalOdds > 1)
     return { kind: "odds", odds1: quote.team1.decimalOdds, odds2: quote.team2.decimalOdds };
-  return { kind: "none", label: PRICE_LABEL[state] };
+  return { kind: "none", label: MARKET_SHORT_LABEL[state] };
 }
 
 export const formatDecimalOdds = (n: number) =>

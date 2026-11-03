@@ -56,11 +56,11 @@ describe("market cell", () => {
     expect(marketCell(q(), "m1", NOW)).toEqual({ kind: "odds", odds1: 1.82, odds2: 2.13 });
   });
   it("never shows a price when missing, other fixture, stale, wide spread or suspended", () => {
-    expect(marketCell(undefined, "m1", NOW)).toEqual({ kind: "none", label: "Sem mercado vinculado" });
+    expect(marketCell(undefined, "m1", NOW)).toEqual({ kind: "none", label: "Sem mercado" });
     expect(marketCell(q(), "m2", NOW).kind).toBe("none");
     expect(marketCell(q({ capturedAt: new Date(NOW - 10 * 60_000).toISOString() }), "m1", NOW))
       .toEqual({ kind: "none", label: "Preço desatualizado" });
-    expect(marketCell(q({ liquidity: "wide_spread" }), "m1", NOW)).toEqual({ kind: "none", label: "Spread largo · sem odd" });
+    expect(marketCell(q({ liquidity: "wide_spread" }), "m1", NOW)).toEqual({ kind: "none", label: "Spread largo" });
     expect(marketCell(q({ status: "suspended" }), "m1", NOW)).toEqual({ kind: "none", label: "Mercado suspenso" });
   });
 });
