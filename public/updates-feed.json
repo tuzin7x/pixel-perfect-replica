@@ -1,9 +1,64 @@
 {
   "schemaVersion": 1,
-  "version": "v0.24.0",
-  "generatedAt": "2026-11-02T23:56:11.401Z",
+  "version": "v0.25.0",
+  "generatedAt": "2026-11-03T00:16:00.605Z",
   "source": "github-main",
   "entries": [
+    {
+      "id": "pr-25",
+      "publishedAt": "2026-11-03T00:15:49Z",
+      "kind": "fix",
+      "title": "Fix PandaScore roster import: official team endpoint and diagnostic errors",
+      "summary": "Fix the six failed roster requests: PandaScore's documented single-team API is GET /teams/{id}, not /csgo/teams/{id}. Keep CS2 fixture/stats endpoints unchanged. Store redacted HTTP status counts and safe failure categories, ",
+      "details": [],
+      "featured": false,
+      "source": "merged-pr",
+      "version": "v0.25.0"
+    },
+    {
+      "id": "commit-3a99b19d8da1",
+      "publishedAt": "2026-11-03T00:13:50Z",
+      "kind": "fix",
+      "title": "run roster collection after source collector fixes reach main",
+      "summary": "fix(ops): run roster collection after source collector fixes reach main",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.24.4"
+    },
+    {
+      "id": "commit-4b19605c546c",
+      "publishedAt": "2026-11-03T00:13:37Z",
+      "kind": "feature",
+      "title": "assert documented team endpoint and safe numeric IDs",
+      "summary": "test(rosters): assert documented team endpoint and safe numeric IDs",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.24.3"
+    },
+    {
+      "id": "commit-93794b5ef84d",
+      "publishedAt": "2026-11-03T00:13:17Z",
+      "kind": "fix",
+      "title": "enforce numeric PandaScore IDs correctly",
+      "summary": "fix(rosters): enforce numeric PandaScore IDs correctly",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.24.2"
+    },
+    {
+      "id": "commit-a167f2fb1542",
+      "publishedAt": "2026-11-03T00:12:53Z",
+      "kind": "fix",
+      "title": "use documented /teams/{id} route and audit redacted HTTP failures without wasting quota",
+      "summary": "fix(pandascore): use documented /teams/{id} route and audit redacted HTTP failures without wasting quota",
+      "details": [],
+      "featured": false,
+      "source": "main-commit",
+      "version": "v0.24.1"
+    },
     {
       "id": "pr-24",
       "publishedAt": "2026-11-02T23:55:59Z",
