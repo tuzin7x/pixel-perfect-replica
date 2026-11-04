@@ -31,6 +31,10 @@ describe("GitHub Actions OIDC cron authorization",()=>{
     expect(matchesGithubCronClaims(claims)).toBe(true);
     expect(matchesGithubCronClaims({...claims,
       workflow_ref:"tuzin7x/pixel-perfect-replica/.github/workflows/cs2-ai-agents.yml@refs/heads/main"})).toBe(true);
+    expect(matchesGithubCronClaims({...claims,
+      workflow_ref:"tuzin7x/pixel-perfect-replica/.github/workflows/cs2-roster-backfill.yml@refs/heads/main"})).toBe(true);
+    expect(matchesGithubCronClaims({...claims,
+      workflow_ref:"tuzin7x/pixel-perfect-replica/.github/workflows/cs2-roster-backfill.yml@refs/heads/dev"})).toBe(false);
     expect(matchesGithubCronClaims({...claims,event_name:"push"})).toBe(true);
     expect(matchesGithubCronClaims({...claims,repository:"tuzin7x/other"})).toBe(false);
     expect(matchesGithubCronClaims({...claims,repository_id:"123"})).toBe(false);
