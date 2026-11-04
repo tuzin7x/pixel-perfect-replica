@@ -37,10 +37,19 @@ describe("Gamma-only catalog recommendation",()=>{
     a.assessment!.kind="recorded_model";
     a.assessment!.probability1=.7;a.assessment!.probability2=.3;
     a.assessment!.evidenceGrade={level:2,label:"Média evidência",reasons:[]};
+    a.assessment!.validatedModel=true;
     a.assessment!.botViews[0]!.basis="model";
     expect(getCatalogPrimaryPick(a)).toMatchObject({
       team:"team1",mode:"ai",percent:70,exploratory:false,
     });
+  });
+  it("does not recommend a cached 70% model without temporal holdout",()=>{
+    const a=report();
+    a.assessment!.kind="recorded_model";
+    a.assessment!.probability1=.7;a.assessment!.probability2=.3;
+    a.assessment!.evidenceGrade={level:2,label:"Média evidência",reasons:[]};
+    a.assessment!.botViews[0]!.basis="model";
+    expect(getCatalogPrimaryPick(a)).toBeNull();
   });
   it("blocks a nominal 70% model when evidence is still low",()=>{
     const a=report();
