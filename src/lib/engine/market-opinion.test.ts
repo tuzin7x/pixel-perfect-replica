@@ -63,7 +63,7 @@ describe("live and pregame market disagreement",()=>{
   it("flags real model-market conflict rather than following favorite odds",()=>{
     const model={...historical,probability1:.72,probability2:.28,
       validatedModel:true,evidenceGrade:{level:2 as const,label:"Média evidência" as const,reasons:[]},
-      botViews:[{mode:"ai" as const,label:"7x Intelligence AI",side:"team1" as const,evidence:["pré-jogo"]}]};
+      botViews:[{mode:"ai" as const,label:"7x Intelligence AI",side:"team1" as const,basis:"model" as const,evidence:["pré-jogo"]}]};
     const r=marketOpinion(odds,"series1","upcoming",model,now)!;
     expect(r.relationship).toBe("conflict");
     expect(r.bots).toHaveLength(1);
