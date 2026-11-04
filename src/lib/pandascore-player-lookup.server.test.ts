@@ -26,11 +26,14 @@ describe("official PandaScore CS player search (separate from FACEIT identity)",
     process.env.PANDASCORE_API_KEY="unit-test-private-key";
     process.env.PANDASCORE_BETTING_LICENSE_APPROVED="true";
     try{
-      const fetchMock=vi.fn(async(_url:string,opts:RequestInit)=>
-        ({ok:true,status:200,json:async()=>[{
-          id:123,name:"donk",first_name:"Danil",last_name:"Kryshkovets",
-          nationality:"RU",current_team:{name:"Spirit"},
-        }]}));
+      const player={
+        id:123,name:"donk",first_name:"Danil",last_name:"Kryshkovets",
+        nationality:"RU",current_team:{name:"Spirit"},
+      };
+      const fetchMock=vi.fn(async(url:URL|string,opts:RequestInit)=>({
+        ok:true,status:200,
+        json:async()=>String(url).includes("/players/123")?player:[player],
+      }));
       vi.stubGlobal("fetch",fetchMock);
       const result=await searchOfficialPandaPlayers("donk");
       const url=new URL(String(fetchMock.mock.calls[0]![0]));
