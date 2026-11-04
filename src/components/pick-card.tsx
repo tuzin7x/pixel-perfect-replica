@@ -332,7 +332,8 @@ function PickRowBody({
       >
         <div className="min-w-0">
           <p className="truncate text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-            7x Bot{pickCaption ? " · " + pickCaption : ""}
+            {pickPending?.startsWith("Tendência:") ? "Leitura 7x Bot" : "7x Bot"}
+            {pickCaption ? " · " + pickCaption : ""}
           </p>
           <p
             className={
@@ -443,7 +444,8 @@ export function PickBlock({
       }
     >
       <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-        Palpite 7x Intelligence{pickCaption ? " · " + pickCaption : ""}
+        {pickPending?.startsWith("Tendência:") ? "Leitura do 7x Bot" : "Palpite 7x Intelligence"}
+        {pickCaption ? " · " + pickCaption : ""}
       </p>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         {pickName && <CircleCheck className={"size-4 shrink-0 " + c.icon} aria-hidden="true" />}
