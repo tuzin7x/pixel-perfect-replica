@@ -248,6 +248,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         inputs_snapshot:{
           source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
           matchFormat:m.format??null,recentForm,
+          // Before-game stage labels and same-event phase history are frozen.
+          // These facts are descriptive only and never influence Elo odds.
+          matchStage:m.stage??null,stageTrajectory,
           learnedCoefficients:useLearning?learned!.coefficients:null,
           enrichedCoefficients:useEnriched?enrichedReport!.coefficients:null,
           enrichedTrainedThrough:useEnriched?enrichedReport!.trainedThrough:null,
