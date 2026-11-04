@@ -60,19 +60,30 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     .select("team1_id,team2_id").eq("status","upcoming")
     .order("scheduled_at",{ascending:true}).limit(250);
   if(gError)throw new Error("Falha ao listar equipes para identificação dos elencos.");
-  const ids=[...new Set((games??[]).flatMap((m:any)=>
-    [m.team1_id,m.team2_id]).filter((s:any)=>typeof s==="string"))];
+  // Include top-tier teams missing from the current 250-fixture window.
+  // This is an ingestion priority only: it never changes any prediction.
+  const featuredNames=["FURIA","Spirit","Vitality","Natus Vincere"];
+  const {data:featured,error:featuredError}=await db.from("teams")
+    .select("id,name").in("name",featuredNames);
+  if(featuredError)throw new Error("Falha ao consultar equipes prioritárias.");
+  const ids=[...new Set([
+    ...(games??[]).flatMap((m:any)=>[m.team1_id,m.team2_id]),
+    ...(featured??[]).map((t:any)=>t.id),
+  ].filter((v:unknown):v is string=>typeof v==="string"&&v.length>0))];
   if(!ids.length)return {attemptedTeams:0,teamsWithPlayers:0,
-    playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},reason:"Sem confrontos futuros identificados."};
-  const [teams,links,last]=await Promise.all([
+    playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},reason:"Sem equipes identificadas para importação."};
+  const [teams,links,last,activeRosters]=await Promise.all([
     db.from("teams").select("id,name").in("id",ids),
     db.from("external_ids").select("entity_id,external_id")
       .eq("source_id","pandascore").eq("entity_type","team").in("entity_id",ids),
     db.from("data_sync_logs").select("details")
       .eq("source_id","pandascore").eq("job_type","roster_discovery")
       .order("started_at",{ascending:false}).limit(1).maybeSingle(),
+    db.from("rosters").select("team_id,player_id")
+      .in("team_id",(featured??[]).map((t:any)=>t.id))
+      .eq("source_id","pandascore").is("left_at",null).limit(300),
   ]);
-  if(teams.error||links.error||last.error)
+  if(teams.error||links.error||last.error||activeRosters.error)
     throw new Error("Falha ao carregar vínculos PandaScore dos times.");
   const byName=new Map<string,string>((teams.data??[]).map((x:any)=>[x.id,x.name]));
   const candidates=(links.data??[]).filter((x:any)=>byName.has(x.entity_id)&&
@@ -83,9 +94,24 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     reason:"Equipes sem identificação PandaScore utilizável."};
   const d=last.data?.details&&typeof last.data.details==="object"?last.data.details:{};
   const prev=(d as {nextOffset?:unknown}).nextOffset;
-  const index=typeof prev==="number"&&Number.isInteger(prev)&&prev>=0?prev:0;
-  const slice=Array.from({length:Math.min(6,candidates.length)},(_,i)=>
-    candidates[(index+i)%candidates.length]!);
+  const featuredIds=new Set((featured??[]).map((t:any)=>t.id));
+  const activeCounts=new Map<string,Set<string>>();
+  for(const r of activeRosters.data??[]){
+    const players=activeCounts.get(r.team_id)??new Set<string>();
+    players.add(r.player_id);activeCounts.set(r.team_id,players);
+  }
+  // Prioritize verified PandaScore team IDs that have fewer than five linked
+  // players. The remaining slots still rotate across ALL other teams.
+  const priority=candidates.filter((c:any)=>featuredIds.has(c.entity_id)&&
+    (activeCounts.get(c.entity_id)?.size??0)<5).slice(0,4);
+  const priorityIds=new Set(priority.map((c:any)=>c.entity_id));
+  const rest=candidates.filter((c:any)=>!priorityIds.has(c.entity_id));
+  const index=rest.length&&(typeof prev==="number"&&Number.isInteger(prev)&&prev>=0)
+    ?prev%rest.length:0;
+  const remaining=Math.min(12,candidates.length)-priority.length;
+  const rotating=Array.from({length:Math.min(remaining,rest.length)},(_,i)=>
+    rest[(index+i)%rest.length]!);
+  const slice=[...priority,...rotating];
   let attemptedTeams=0,teamsWithPlayers=0,playersAdded=0;
   let rosterObservations=0,rosterSnapshots=0,failures=0;
   const failureReasons:Record<string,number>={};
@@ -179,8 +205,11 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     status:failures?"partial":"success",
     items_fetched:attemptedTeams,items_upserted:playersAdded,
     error_message:failures?"Alguns elencos não puderam ser verificados.":null,
-    details:{nextOffset:(index+(quotaBlocked?
-      Math.max(0,attemptedTeams-1):slice.length))%candidates.length,
+    details:{nextOffset:rest.length?
+      (index+(quotaBlocked?Math.max(0,attemptedTeams-1-priority.length):
+        rotating.length))%rest.length:0,
+      priorityTeamNames:(featured??[]).map((t:any)=>t.name),
+      priorityAttempted:priority.map((c:any)=>byName.get(c.entity_id)),
       totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations,
       rosterSnapshots,
       failureReasons,endpoint:"/teams/{id}",quotaBlocked},
