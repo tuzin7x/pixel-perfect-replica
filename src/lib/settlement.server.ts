@@ -46,11 +46,16 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
     .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
     .is("resolved_at",null),"created_at",new Date().toISOString(),300)){
     const ids=[...new Set(open.map((r:{match_id:string})=>r.match_id))];
-    const {data:finished,error:finishError}=await db.from("matches")
-      .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
-      .in("id",ids).eq("status","finished");
-    if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
-    const byId=new Map<string,any>((finished??[]).map((m:any)=>[m.id,m]));
+    // PostgREST encodes UUID filters into the request URL. Bound each lookup
+    // to avoid oversized URLs on large pending ledger pages.
+    const byId=new Map<string,any>();
+    for(let start=0;start<ids.length;start+=80){
+      const {data:finished,error:finishError}=await db.from("matches")
+        .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
+        .in("id",ids.slice(start,start+80)).eq("status","finished");
+      if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
+      for(const match of finished??[])byId.set(match.id,match);
+    }
     for(const row of open){
       const m=byId.get(row.match_id);
       if(!m)continue; // not finished yet: nothing to resolve
