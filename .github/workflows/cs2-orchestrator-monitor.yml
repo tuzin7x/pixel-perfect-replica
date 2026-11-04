@@ -1,0 +1,35 @@
+name: CS2 Orchestrator Monitor (read-only)
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: cs2-orchestrator-monitor
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read current HEAD and CI state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "UTC: $(date -u +%FT%TZ)"
+          gh api "repos/$REPO/commits/main" --jq '{sha: .sha, date: .commit.committer.date, message: .commit.message}'
+          echo "Latest CI workflow runs:"
+          gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&per_page=5" --jq '[.workflow_runs[] | {id,head_sha,status,conclusion,event,created_at}]'
+          echo "Open PRs:"
+          gh api "repos/$REPO/pulls?state=open&per_page=20" --jq '[.[] | {number,title,draft,head:.head.sha}]'
+          echo "::notice::Read-only monitor. No Lovable actions, deploy, database writes or auto-merge."
