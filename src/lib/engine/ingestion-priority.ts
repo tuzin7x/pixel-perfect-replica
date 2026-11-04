@@ -1,0 +1,34 @@
+/**
+ * Rotating ingestion queues for provider-linked teams and players.
+ * They change REQUEST ORDER only, never identity proof or model probabilities.
+ */
+export function chooseRosterBatch<T extends {entity_id:string}>(
+  candidates:readonly T[], featuredMissing:ReadonlySet<string>,
+  offset:number, maxCount=12, priorityLimit=4,
+):{selected:T[];priority:T[];rotating:T[];rest:T[];index:number}{
+  const priority=candidates.filter(c=>featuredMissing.has(c.entity_id))
+    .slice(0,Math.min(priorityLimit,maxCount));
+  const priorityIds=new Set(priority.map(c=>c.entity_id));
+  const rest=candidates.filter(c=>!priorityIds.has(c.entity_id));
+  const index=rest.length&&Number.isInteger(offset)&&offset>=0?offset%rest.length:0;
+  const rotating=Array.from({
+    length:Math.min(Math.max(0,maxCount-priority.length),rest.length),
+  },(_,i)=>rest[(index+i)%rest.length]!);
+  return {selected:[...priority,...rotating],priority,rotating,rest,index};
+}
+
+export function chooseFaceitBatch<T extends {id:string}>(
+  priorityPool:readonly T[],regularRows:readonly T[],
+  priorityOffset:number,priorityLimit=6,
+):{selected:T[];priority:T[];offset:number}{
+  const offset=priorityPool.length&&Number.isInteger(priorityOffset)&&priorityOffset>=0
+    ?priorityOffset%priorityPool.length:0;
+  const priority=Array.from({length:Math.min(priorityLimit,priorityPool.length)},
+    (_,i)=>priorityPool[(offset+i)%priorityPool.length]!);
+  const seen=new Set<string>();
+  const selected=[...priority,...regularRows].filter(p=>{
+    if(seen.has(p.id))return false;
+    seen.add(p.id);return true;
+  });
+  return {selected,priority,offset};
+}
