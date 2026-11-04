@@ -18,9 +18,9 @@ export function BotPickSignal({
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&
     visual.percent > 0 && visual.percent < 100;
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-2" title={visual.title}
+    <span className="inline-flex min-w-0 max-w-full flex-col items-start gap-0.5" title={visual.title}
       data-bot-signal={visual.kind}>
-      <span className={
+      <span className="inline-flex min-w-0 items-center gap-2"><span className={
         "min-w-0 truncate font-display font-extrabold " +
         (official ? "text-[#39FF88] drop-shadow-[0_0_7px_rgba(57,255,136,0.35)] " : "text-amber-400 ") +
         (compact ? "text-xs" : "text-sm")
@@ -38,6 +38,7 @@ export function BotPickSignal({
           <span>—</span>
         </span>
       )}
+      </span>
       {official ? <span className="block text-[9px] font-medium text-emerald-400/80" aria-label={status}>{status}</span> : <span className="shrink-0 text-[9px] text-amber-400" aria-label={status}>{status}</span>}
       <span className="sr-only">{visual.title}</span>
     </span>
