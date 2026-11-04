@@ -22,11 +22,12 @@ export function botPickVisual(args: {
 }): BotPickVisual | null {
   const { insight, team1, team2, live, eligible } = args;
   const frozen = insight?.frozenBotPick;
-  // Legacy frozen opinions are audit records, not proof of validated evidence.
-  // Do not promote them into a visible recommendation.
-  if (frozen) return null;
-  // No stored opinion? Never manufacture a live pick retrospectively.
-  if (live || !eligible || !insight) return null;
+  // Legacy opinions alone are NOT validated. A separate frozen model
+  // forecast may coexist with an old opinion, but only the integrity-checked
+  // recorded model qualifies, even after kickoff.
+  if (!insight || !eligible) return null;
+  if (live && insight.recordedPregameModel !== true) return null;
+  if (frozen && insight.recordedPregameModel !== true) return null;
   const display = pickDisplay(insight.assessment);
   const side = display.side;
   if (!side) return null;
