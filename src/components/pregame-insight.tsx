@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CoveragePanel } from "@/components/coverage-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
+import { botPickVisual } from "@/lib/bot-pick-presentation";
 
 function FormLine({name,wins,losses,played}:{
   name:string;wins:number;losses:number;played:number;
@@ -20,9 +21,8 @@ function FormLine({name,wins,losses,played}:{
 export function PregameInsightPanel({insight,team1Name,team2Name}:{
   insight:PregameInsight;team1Name:string;team2Name:string;
 }){
-  const frozen=insight.isLiveAnalysis?insight.frozenBotPick:null;
-  const frozenName=frozen?(frozen.side==="team1"?team1Name:team2Name):null;
-  const hasPick=Boolean(insight.pickTeamName||frozenName);
+  const qualified=botPickVisual({insight,team1:team1Name,team2:team2Name,live:Boolean(insight.isLiveAnalysis),eligible:true});
+  const hasPick=Boolean(qualified);
   const isModel=insight.type==="model" && insight.probability1!==null;
   const anyForm=insight.form1.played>0||insight.form2.played>0;
   return <Card className="overflow-hidden border-primary/25">
@@ -30,7 +30,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
       <h2 className="flex items-center gap-2 text-xs font-bold">
         <Sparkles className="size-4 text-primary"/> Análise pré-jogo
       </h2>
-      <Badge variant={hasPick?"warning":"muted"}>{frozenName?"Pré-jogo registrado":insight.confidenceLabel}</Badge>
+      <Badge variant={hasPick?"warning":"muted"}>{hasPick?"Palpite qualificado":"Skippar"}</Badge>
     </div>
     <div className="space-y-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -38,23 +38,18 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
           {hasPick?<TrendingUp className="size-4 text-primary"/>:
             insight.type==="balanced"?<Scale className="size-4 text-muted-foreground"/>:
             <TriangleAlert className="size-4 text-muted-foreground"/>}
-          {frozenName?"Leitura pré-jogo congelada":insight.title}
+          {hasPick?"Palpite Qualificado por 7x":"Skippar"}
         </h3>
-        {isModel&&!frozenName&&<span className="text-sm font-semibold tabular-nums text-primary">
+        {isModel&&hasPick&&<span className="text-sm font-semibold tabular-nums text-primary">
           {Math.round(100*(insight.pickTeamId ? (insight.pickTeamName===team1Name?
             insight.probability1!:1-insight.probability1!) : insight.probability1!)*10)/10}%
         </span>}
       </div>
-      {frozenName ? <div className="rounded-md border border-[#39FF88]/35 bg-[#39FF88]/[0.06] p-2.5">
-        <BotPickSignal visual={{
-          name:frozenName,percent:frozen!.percent,kind:"frozen",
-          title:frozen!.source==="model"
-            ?"Opinião salva antes do início; modelo ainda não validado como probabilidade calibrada."
-            :"Opinião pré-jogo baseada em forma, sem porcentagem calibrada.",
-        }}/>
+      {qualified ? <div className="rounded-md border border-[#39FF88]/35 bg-[#39FF88]/[0.06] p-2.5">
+        <BotPickSignal visual={qualified}/>
       </div> : <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>}
       {insight.assessment&&<>
-        {!frozenName && insight.assessment.researchSide && !insight.pickTeamId && (
+        {false && insight.assessment.researchSide && !insight.pickTeamId && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-500">
               Tendência do 7x Bot · experimental
@@ -98,13 +93,13 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
               :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
           </p>
         </div>
-        {!frozenName && <div className="grid gap-2">
+        {!hasPick && <div className="grid gap-2">
           {insight.assessment.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
             className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
-              {bot.side?"PALPITE: ":"SEM PALPITE FUNDAMENTADO: "}
-              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Opinião indisponível"}
+              {bot.side?"PALPITE: ":""}
+              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Skippar"}
             </p>
             {!bot.side&&<p className="text-[10px] font-semibold text-warning">
               A IA não escolhe um time sem dados suficientes; não inventa confiança.
