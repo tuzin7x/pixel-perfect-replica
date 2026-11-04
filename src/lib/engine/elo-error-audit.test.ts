@@ -154,6 +154,24 @@ describe("Elo error diagnostics use only integrity-checked, frozen probabilities
     expect(m.diagnostics.byStageTrajectory["Sem melhora prévia"].n).toBe(1);
   });
 
+  it("keeps explicitly unknown frozen stage and format instead of backfilling later labels", () => {
+    const baseline = forecast("unknown-frozen", .61, true, "BO3", 45);
+    const row = {
+      ...baseline,
+      match: {format:"BO3",stage:"Playoffs"},
+      inputs_snapshot: {
+        ...(baseline.inputs_snapshot as object),
+        matchStage:null,matchFormat:null,
+      },
+    };
+    const scored = evaluateProspectiveElo([row], asOf);
+    expect(scored.n).toBe(1);
+    expect(scored.diagnostics.byStage["Fase desconhecida"].n).toBe(1);
+    expect(scored.diagnostics.byStage["Playoffs"].n).toBe(0);
+    expect(scored.diagnostics.byFormat["Sem formato"].n).toBe(1);
+    expect(scored.diagnostics.byFormat.BO3.n).toBe(0);
+  });
+
   it("excludes both duplicated predictions from all segments, not only headline count", () => {
     const x = forecast("repeat", .75, true, "BO3", 10);
     const copy = { ...x, id: "other", team1_win_prob: .99 };
