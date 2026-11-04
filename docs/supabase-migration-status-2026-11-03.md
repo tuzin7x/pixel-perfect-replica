@@ -1,0 +1,63 @@
+# 7x Intelligence: migração Lovable Cloud → Supabase próprio
+
+**Referência temporal:** 2026-11-03 BRT / 2026-11-04 UTC.
+**Origem:** Lovable project `92cb60c8-1618-48f6-bd01-8230b0446f24`.
+**Destino:** Supabase `pokureiuqwtemdynrqsw`, `sa-east-1`.
+**Estado:** estrutura reproduzida, instantâneo de dados de domínio importado, conta/autenticação e cutover ainda NÃO realizados.
+
+## Estrutura verificada
+
+Origem e destino: 37 tabelas `public`, 441 colunas, 89 índices, 215 constraints, 87 políticas RLS, 22 funções, 27 triggers. As definições de colunas, índices, constraints, policies, funções e triggers foram comparadas por chave e conteúdo, sem discrepâncias. As permissões de tabelas e colunas para `anon`, `authenticated` e `service_role` também foram comparadas, sem divergências. Todas as tabelas de aplicação mantêm RLS ativo. Realtime publicações em 6 tabelas preservadas. `pg_cron` e `pg_net` habilitados nas mesmas versões e schemas de origem.
+
+As migrations de GitHub foram aplicadas na ordem de dependência. A função `derive_match_winner()`/trigger e a proteção contra DELETE de `predictions` foram restauradas das definições efetivas de origem, pois arquivos antigos não as reproduziam integralmente.
+
+## Dados de domínio copiados para public (IDs originais preservados)
+
+| Tabela | Registros |
+| --- | ---: |
+| backtest_results | 4 |
+| bot_catalog_signals | 194 |
+| bot_pick_reviews | 7 |
+| bot_picks | 21 |
+| enriched_model_audits | 105 |
+| external_ids | 4.354 |
+| faceit_player_candidates | 15 |
+| matches | 3.454 |
+| model_versions | 3 |
+| pandascore_roster_observations | 21 |
+| players | 200 |
+| predictions | 81 |
+| pregame_analyses | 155 |
+| pregame_opinions | 111 |
+| rosters | 200 |
+| shadow_forecasts | 64 |
+| teams | 699 |
+| tournaments | 484 |
+| **Total de registros de domínio** | **10.172** |
+
+`public.data_sources` contém 5 registros já criados pelas migrations, **mantidos desconectados** até reconfiguração validada. A configuração original foi arquivada para consulta, não aplicada como se a nova instância já tivesse credenciais.
+
+**Integridade de dados:** igualdade completa de digests de linhas em 15 das 18 tabelas acima. Nas tabelas em atualização contínua (`teams`, `tournaments` e `matches`), os digests dos campos estáveis coincidiram após excluir somente timestamps de atualização/coleta (`fetched_at`, `updated_at`; e `live_updated_at` de `matches`). As contagens de 3.454 partidas, 2.483 terminadas e 2.480 vencedores derivados coincidiram no instante da conferência. Como o banco original permanece ativo, é necessária sincronização delta final antes do cutover.
+
+Registros históricos de `pregame_analyses`, `pregame_opinions` e `shadow_forecasts` preservaram horário e IDs originais por importação administrativa transacional com `SET LOCAL session_replication_role=replica`, restaurado na mesma transação. Depois foi confirmado `session_replication_role=origin`, sem referências ausentes às partidas e com **zero** horários inválidos (`recorded_at/computed_at/created_at < scheduled_at`, `data_cutoff_at <= created_at`). Triggers e RLS permanecem ativos. Não foram fabricadas novas previsões ou odds.
+
+## Arquivo privado fora da API pública
+
+Schema `legacy_archive`, RLS habilitada e USAGE negado a `anon`:
+
+- `data_sync_logs`: 868 registros históricos até o cutoff **2026-11-04 00:33:52.105753+00**. Não misturar logs de crons do Lovable com telemetria de futuros crons Supabase.
+- `data_sources`: 5 configurações históricas originais.
+- `profiles`: 1; `user_roles`: 2; `arena_profiles`: 1; `arena_picks`: 1; `arena_coin_claims`: 1. **Total de registros vinculados a identidade: 6**, mantidos em staging privado, não publicados.
+
+Nenhum dado foi alterado ou apagado no banco de origem. Não foram migrados hashes de senha, tokens, contas `auth.users` ou segredos de integração.
+
+## Bloqueadores deliberados para publicar ou trocar de banco
+
+1. **Auth:** nova instância ainda tem 0 usuários versus 1 conta na origem. Definir procedimento Supabase Auth com preservação de identidade ou mapeamento de UUID e atualização transacional das dependências; validar login, cargo de admin, Arena e RLS sem copiar credenciais em chat.
+2. **Provider credentials:** reconfigurar PandaScore, FACEIT, Firecrawl etc., respeitando licenças, rate limits e sem publicar secret/service_role.
+3. **Agendadores:** antigo banco tem 3 jobs (`cs2-sync-live`, `cs2-sync-full`, `cs2-settle-ledgers`); destino tem **0 jobs**. Não ativar sem ter migrado Auth, reconfigurado APIs, validado endpoint e prevenido duplicação.
+4. **Última sincronização:** congelar/suspender fonte por janela curta e executar delta por PK + timestamps antes de trocar; reconferir contagem, hashes estáveis, foreign keys, histórico de apostas e resultados. Não considerar a cópia atual como espelho em tempo real.
+5. **Segurança:** revisar warnings do advisor `pg_net` em public, `has_role`/ `claim_daily_coins` como SECURITY DEFINER acessíveis a authenticated. Não conceder acessos mais amplos como atalho.
+6. **Testes e publicação:** CI do commit alvo, teste como usuário não-admin em desktop/mobile, observação de emissão/settlement prospectivo, realtime e rollback. `is_published=true` do Lovable não comprova que novo backend esteja ativo.
+
+**Regra operacional:** manter Lovable Cloud como origem ativa até autenticação, sincronização delta, endpoints, cron e smoke tests serem aprovados. Nunca ativar dois agendadores concorrentes.
