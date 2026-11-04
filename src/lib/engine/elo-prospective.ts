@@ -210,7 +210,8 @@ function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
   // Historical series often lack matchFormat, because this context only
   // started being frozen in newer predictions. The official match format is
   // a descriptive fallback, NEVER an input to model validation or scoring.
-  const rawFormat = s["matchFormat"] ?? row.match?.format;
+  const rawFormat = Object.prototype.hasOwnProperty.call(s,"matchFormat")
+    ? s["matchFormat"] : row.match?.format;
   const fmt = typeof rawFormat === "string" ? rawFormat.toUpperCase() : "";
   const format: Valid["format"] = fmt === "BO1" || fmt === "BO3" || fmt === "BO5" ? fmt : "Sem formato";
   const r1 = numeric(s["team1Rating"]), r2 = numeric(s["team2Rating"]);
@@ -219,7 +220,8 @@ function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
     created: row.created_at, settled: row.resolved_at!, format, ratingGap,
     recentFormDiff: frozenRecentDiff(s, created, kickoff),
     stage: (() => {
-      const raw = s["matchStage"] ?? row.match?.stage;
+      const raw = Object.prototype.hasOwnProperty.call(s,"matchStage")
+        ? s["matchStage"] : row.match?.stage;
       const phase = typeof raw === "string" ? stageKind(raw) : "unknown";
       return phase === "group" ? "Grupos / Play-In" :
         phase === "playoff" ? "Playoffs" : "Fase desconhecida";
