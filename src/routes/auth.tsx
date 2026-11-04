@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { googleAuthFlow } from "@/lib/auth-provider-mode";
 import { Brand } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,7 @@ function AuthPage() {
   const { redirect } = Route.useSearch();
   const navigate = useNavigate();
   const target = safeRedirect(redirect);
+  const googleFlow = googleAuthFlow(import.meta.env["VITE_AUTH_BACKEND"], import.meta.env["VITE_GOOGLE_OAUTH_ENABLED"]);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
 
@@ -86,6 +88,15 @@ function AuthPage() {
   };
 
   const google = async () => {
+    if (googleFlow === "native") {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + "/auth" },
+      });
+      if (error) toast.error("Google indisponível neste Supabase. Entre com e-mail e senha.");
+      return;
+    }
+    if (googleFlow === "hidden") return;
     const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin + "/auth" });
     if (result.error) toast.error("Não foi possível entrar com o Google.");
   };
@@ -130,12 +141,16 @@ function AuthPage() {
                 </Button>
               </form>
             </TabsContent>
-            <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" /> ou <span className="h-px flex-1 bg-border" />
-            </div>
-            <Button variant="outline" className="w-full" onClick={google}>
-              Continuar com Google
-            </Button>
+            {googleFlow !== "hidden" && (
+              <>
+                <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="h-px flex-1 bg-border" /> ou <span className="h-px flex-1 bg-border" />
+                </div>
+                <Button variant="outline" className="w-full" onClick={google}>
+                  Continuar com Google
+                </Button>
+              </>
+            )}
           </Tabs>
         )}
       </div>
