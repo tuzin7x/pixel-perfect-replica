@@ -33,8 +33,11 @@ export const findCanonicalFaceitTargets=createServerFn({method:"POST"})
     let providerError:string|null=null;
     if(data.kind==="player"){
       try{
-        const {searchOfficialPandaPlayers}=await import("./pandascore-player-lookup.server");
-        pandaCandidates=await searchOfficialPandaPlayers(data.query);
+        const {searchOfficialPandaPlayers,getOfficialPandaPlayer}=
+          await import("./pandascore-player-lookup.server");
+        pandaCandidates=/^\d{1,18}$/.test(data.query)
+          ?[await getOfficialPandaPlayer(data.query)]
+          :await searchOfficialPandaPlayers(data.query);
       }catch(e){
         providerError=e instanceof Error?e.message:"Consulta PandaScore indisponível.";
       }
