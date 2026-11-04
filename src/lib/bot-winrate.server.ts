@@ -6,6 +6,7 @@ import {rankingKey} from "./engine/pregame";
 import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
 import {verifyForecastIntegrity} from "./engine/forecast-integrity";
+import {prospectiveEloValidated} from "./engine/elo-prospective";
 import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
@@ -173,12 +174,24 @@ async function addFuturePicks(db:Db):Promise<number>{
       trainingGames:num(quality.trainingGames),
       backtestSamples:num(quality.historicalBacktestSample),
       team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
-      holdoutCount:f.model_version_id==="cs2-enriched-evidence-v2"?
-        num(quality.enrichmentHoldoutSize):
-        quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
-      holdoutBrier:f.model_version_id==="cs2-enriched-evidence-v2"?
-        num(quality.enrichmentBrier,NaN):
-        quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
+      holdoutCount:f.model_version_id==="elo-series-v1"?
+        (prospectiveEloValidated({
+          n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
+          brier:quality.eloProspectiveBrier,
+          wilsonLower:quality.eloProspectiveWilsonLower,
+        })?num(quality.eloProspectiveCount):null):
+        f.model_version_id==="cs2-enriched-evidence-v2"?
+          num(quality.enrichmentHoldoutSize):
+          quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
+      holdoutBrier:f.model_version_id==="elo-series-v1"?
+        (prospectiveEloValidated({
+          n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
+          brier:quality.eloProspectiveBrier,
+          wilsonLower:quality.eloProspectiveWilsonLower,
+        })?num(quality.eloProspectiveBrier,NaN):null):
+        f.model_version_id==="cs2-enriched-evidence-v2"?
+          num(quality.enrichmentBrier,NaN):
+          quality.learningHoldoutBrier===null?null:num(quality.learningHoldoutBrier,NaN),
       calendarEvidence:Array.isArray(f.inputs_snapshot?.calendarContext?.evidence)
         ?f.inputs_snapshot.calendarContext.evidence.filter((x:unknown)=>typeof x==="string").slice(0,6):[],
       marketUnderdogTeamId:observed?.team1&&observed?.team2&&

@@ -148,6 +148,19 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   }
 
   const nowMs=Date.now();
+  // Evaluate ONLY already settled, genuinely pregame Elo predictions as of
+  // this recording instant. A read failure must not stop feed synchronization,
+  // but must fail closed for public recommendations.
+  let prospectiveElo:import("./elo-prospective").EloProspectiveMetrics|null=null;
+  try {
+    const {loadProspectiveElo}=await import("../elo-prospective.server");
+    const audit=await loadProspectiveElo(db,nowMs);
+    // A truncated archive is not a valid audit: do not freeze a seemingly
+    // passing partial score that a later reader could mistake for approval.
+    prospectiveElo=audit.truncated?null:audit.metrics;
+  }catch{
+    prospectiveElo=null;
+  }
   // Collect enough upcoming candidates first; previously registered fixtures
   // are filtered out BEFORE the batch limit is applied.
   const qualifying=selectUpcoming(report.predictions,fixtures,new Set<string>(),
@@ -197,6 +210,15 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         enrichmentAwpySamples:useEnriched?enrichedReport!.awpySamples:null,
         learningHoldoutSize:useLearning?learned!.holdoutCount:null,
         learningHoldoutBrier:useLearning?learned!.testBrier:null,
+        // Snapshot observed prospectively settled Elo performance only for
+        // NEW baseline forecasts. Never add these numbers to older picks.
+        eloProspectiveCount:!useLearning&&!useEnriched?prospectiveElo?.n??null:null,
+        eloProspectiveDecided:!useLearning&&!useEnriched?prospectiveElo?.decided??null:null,
+        eloProspectiveBrier:!useLearning&&!useEnriched?prospectiveElo?.brier??null:null,
+        eloProspectiveWilsonLower:!useLearning&&!useEnriched
+          ?prospectiveElo?.wilson95?.lower??null:null,
+        eloProspectiveCheckedAt:!useLearning&&!useEnriched
+          ?new Date(nowMs).toISOString():null,
         trainingGames:report.finishedCount,
         team1Games:p.team1.games,team2Games:p.team2.games,
         historicalCutoff:report.trainingCutoff,

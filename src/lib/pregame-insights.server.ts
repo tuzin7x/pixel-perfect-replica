@@ -3,6 +3,7 @@ import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY
 import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {modelPassedHoldout} from "@/lib/engine/evidence-level";
+import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 
 
@@ -168,9 +169,17 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
         asOf:kickoff,
         // High evidence needs a real temporal holdout; odds never enter here.
-        modelValidated:Boolean(prediction)&&modelPassedHoldout(
-          enriched?quality["enrichmentHoldoutSize"]:quality["learningHoldoutSize"]??null,
-          enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null),
+        modelValidated:Boolean(prediction)&&(
+          recorded?.model_version_id==="elo-series-v1"
+            ?prospectiveEloValidated({
+              n:quality["eloProspectiveCount"],decided:quality["eloProspectiveDecided"],
+              brier:quality["eloProspectiveBrier"],
+              wilsonLower:quality["eloProspectiveWilsonLower"],
+            })
+            :modelPassedHoldout(
+              enriched?quality["enrichmentHoldoutSize"]:quality["learningHoldoutSize"]??null,
+              enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null)
+        ),
       });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
