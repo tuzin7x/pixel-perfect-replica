@@ -1,0 +1,61 @@
+name: CS2 Safe Auto Publish
+
+on:
+  workflow_run:
+    workflows: ["CS2 Intelligence checks"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cs2-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ vars.CS2_AUTO_PUBLISH == 'enabled' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    environment: cs2-production
+    timeout-minutes: 10
+    steps:
+      - name: Confirm main HEAD exactly matches successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAIN_SHA="$(gh api "repos/$REPO/commits/main" --jq .sha)"
+          test "$MAIN_SHA" = "$VERIFIED_SHA" || { echo "::error::HEAD changed since CI"; exit 1; }
+          echo "Verified CI SHA: $VERIFIED_SHA"
+      - name: Enforce external security and license approval
+        env:
+          APPROVED_SHA: ${{ vars.CS2_DEPLOY_APPROVED_SHA }}
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          test "$APPROVED_SHA" = "$VERIFIED_SHA" || { echo "::error::Explicit SHA approval required (RLS, odds licensing, smoke tests)"; exit 1; }
+      - name: Publish Lovable snapshot
+        env:
+          LOVABLE_API_KEY: ${{ secrets.LOVABLE_API_KEY }}
+          PROJECT_ID: 92cb60c8-1618-48f6-bd01-8230b0446f24
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$LOVABLE_API_KEY" || { echo "::error::Missing Lovable API key"; exit 1; }
+          # Official management API only; does not send AI build prompts.
+          curl --fail-with-body --silent --show-error --retry 2 --max-time 90 \
+            -X POST "https://api.lovable.dev/v1/projects/$PROJECT_ID/deployments" \
+            -H "Lovable-API-Key: $LOVABLE_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}' | tee /tmp/cs2-deployment.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/cs2-deployment.json'))
+          print("Deployment accepted:", data.get("deployment_id"), data.get("status"))
+          if not data.get("deployment_id"):
+              raise SystemExit("No deployment ID; cannot verify publication")
+          PY
