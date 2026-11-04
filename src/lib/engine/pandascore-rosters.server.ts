@@ -87,15 +87,16 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   if(teams.error||links.error||last.error||activeRosters.error)
     throw new Error("Falha ao carregar vínculos PandaScore dos times.");
   const byName=new Map<string,string>((teams.data??[]).map((x:any)=>[x.id,x.name]));
-  const candidates=(links.data??[]).filter((x:any)=>byName.has(x.entity_id)&&
-    /^\d{1,18}$/.test(x.external_id))
-    .sort((a:any,b:any)=>a.entity_id.localeCompare(b.entity_id));
+  type TeamLink={entity_id:string;external_id:string};
+  const candidates:TeamLink[]=((links.data??[]) as TeamLink[]).filter(x=>
+    byName.has(x.entity_id)&&/^\d{1,18}$/.test(x.external_id))
+    .sort((a,b)=>a.entity_id.localeCompare(b.entity_id));
   if(!candidates.length)return {attemptedTeams:0,teamsWithPlayers:0,
     playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},
     reason:"Equipes sem identificação PandaScore utilizável."};
   const d=last.data?.details&&typeof last.data.details==="object"?last.data.details:{};
   const prev=(d as {nextOffset?:unknown}).nextOffset;
-  const featuredIds=new Set((featured??[]).map((t:any)=>t.id));
+  const featuredIds=new Set<string>((featured??[]).map((t:any)=>String(t.id)));
   const activeCounts=new Map<string,Set<string>>();
   for(const r of activeRosters.data??[]){
     const players=activeCounts.get(r.team_id)??new Set<string>();
@@ -103,7 +104,7 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   }
   // Prioritize verified PandaScore team IDs that have fewer than five linked
   // players. The remaining slots still rotate across ALL other teams.
-  const featuredMissing=new Set([...featuredIds].filter(teamId=>
+  const featuredMissing=new Set<string>([...featuredIds].filter(teamId=>
     (activeCounts.get(teamId)?.size??0)<5));
   const {priority,rest,index,rotating,selected:slice}=chooseRosterBatch(
     candidates,featuredMissing,typeof prev==="number"?prev:0);
