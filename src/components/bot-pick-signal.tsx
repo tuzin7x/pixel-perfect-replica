@@ -6,7 +6,7 @@ import type { BotPickVisual } from "@/lib/bot-pick-presentation";
  * or a claim that the probability is calibrated.
  */
 export function BotPickSignal({
-  visual, compact = false, fallback = "—",
+  visual, compact = false, fallback = "Skippar",
 }:{
   visual: BotPickVisual | null | undefined;
   compact?: boolean;
