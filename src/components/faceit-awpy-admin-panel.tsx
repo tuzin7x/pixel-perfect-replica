@@ -377,7 +377,7 @@ export function FaceitAwpyAdminPanel(){
               <p role="alert" className="text-xs text-warning">
                 Busca externa: {targets.data.providerError}
               </p>}
-            {targets.data?.pandaCandidates?.length>0&&kind==="player"&&
+            {targets.data&&targets.data.pandaCandidates.length>0&&kind==="player"&&
               <div className="space-y-2 rounded-md border p-2">
                 <strong>Jogadores encontrados diretamente na PandaScore</strong>
                 <p className="text-muted-foreground">
