@@ -23,6 +23,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Parser offline extrai JSON de demos autorizadas; admin atribui SteamIDs às equipes da partida concluída, armazenando data do atestado. Migrações 0005 e 0007 e demos reais necessárias. Alimenta challenger só após amostra/validação." },
   { area:"7x Bot V5: avaliação prospectiva em sombra",stage:4,state:"pending_integration",
     note:"Elo (produção) e V5 (sombra) gravam uma previsão imutável cada antes do início (T-24h, hora do servidor) e são liquidados só por placar oficial. O placar prospectivo no Bot WinRate (só admins) começa em n=0. Os jobs agendados só executam este código depois de publicado; o V5 só seria promovido com IC95 positivo prospectivo." },
+  { area:"Elo: validação prospectiva de palpites",stage:4,state:"pending_integration",
+    note:"Painel admin calcula Brier, acerto e IC95 somente de previsões Elo imutáveis pré-jogo e oficialmente resolvidas. A liberação futura exige 200 partidas distintas, Brier <=0,24 e limite inferior Wilson >50%; até lá não há recomendação pública validada. O snapshot de evidência é congelado em NOVAS previsões, sem reescrever o histórico. Testes e publicação ainda sujeitos ao CI." },
   { area:"Bot único AI V2: treinamento por FACEIT/Awpy",stage:4,state:"pending_integration",
     note:"Três filtros aposentados e histórico preservado. Challenger com snapshots as-of T-24h, treino/holdout cronológicos e gate estatístico; segue Elo ou logit até haver evidência externa suficiente. Agentes agendados de 4 em 4h, não contínuos." },
   { area:"PandaScore: agenda, resultados e reconciliação",stage:2,state:"done",
