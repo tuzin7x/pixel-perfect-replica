@@ -1,0 +1,45 @@
+name: External Supabase staging build (no deployment)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/routes/auth.tsx"
+      - "src/lib/auth-provider-mode*"
+      - "scripts/supabase-cutover-env*"
+      - "vite.config.ts"
+      - ".github/workflows/supabase-staging-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-external-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      # This job validates bundle compatibility only. The key is deliberately fake.
+      # Never deploy, authenticate or invoke server-side writes from this job.
+      VITE_AUTH_BACKEND: external-supabase
+      VITE_GOOGLE_OAUTH_ENABLED: "false"
+      VITE_SUPABASE_PROJECT_ID: pokureiuqwtemdynrqsw
+      SUPABASE_PROJECT_ID: pokureiuqwtemdynrqsw
+      VITE_SUPABASE_URL: https://pokureiuqwtemdynrqsw.supabase.co
+      SUPABASE_URL: https://pokureiuqwtemdynrqsw.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_real
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_not_real
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build with external Supabase mode (synthetic public key)
+        run: bun run build
+      - name: TypeScript
+        run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
+      - name: Auth and cutover environment regression tests
+        run: bunx vitest run src/lib/auth-provider-mode.test.ts scripts/supabase-cutover-env.test.ts
