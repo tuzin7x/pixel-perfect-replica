@@ -21,13 +21,14 @@ describe("EvidenceBars", () => {
 });
 
 describe("PickBlock neon signal", () => {
-  it("shows only neon team and the frozen model WiFi percentage", () => {
+  it("shows neon team, percentage and qualified caption for a validated pick", () => {
     render(<PickBlock pickName={null} pickTier="none" pickLabel="Modelo" pickLevel={0}
-      botVisual={{name:"Aurora Gaming",percent:63.2,kind:"frozen",title:"Modelo pré-jogo"}} />);
+      botVisual={{name:"Aurora Gaming",percent:63.2,kind:"validated",title:"Modelo pré-jogo"}} />);
     const team=screen.getByText("Aurora Gaming");
     expect(team.className).toContain("text-[#39FF88]");
     expect(screen.getByText("63,2%")).toBeTruthy();
     expect(screen.getByLabelText("Estimativa registrada: 63,2 por cento")).toBeTruthy();
+    expect(screen.getByText("Palpite Qualificado por 7x")).toBeTruthy();
     expect(screen.queryByText(/baixa evidência|pré-jogo congelado|fundamentado/i)).toBeNull();
   });
   it("legacy/form opinion has no invented percentage", () => {
@@ -36,9 +37,9 @@ describe("PickBlock neon signal", () => {
     expect(screen.getByLabelText("Sem probabilidade registrada")).toBeTruthy();
     expect(screen.queryByText(/%/)).toBeNull();
   });
-  it("no pick: a single neutral dash, no fake team or WiFi percentage", () => {
+  it("no pick: Skippar without fake team or WiFi percentage", () => {
     const { container } = render(<PickBlock pickName={null} pickTier="none" pickLabel="Sem palpite fundamentado" pickLevel={0} />);
-    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getByText("Skippar")).toBeTruthy();
     expect(container.querySelector("[data-bot-signal]")).toBeNull();
   });
 });

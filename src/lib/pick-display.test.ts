@@ -81,6 +81,6 @@ describe("public bot recommendation gate",()=>{
   });
   it("returns a clear abstention for missing or neutral assessments",()=>{
     expect(pickDisplay(undefined)).toMatchObject({side:null,level:0,tier:"none"});
-    expect(pickDisplay(assessment("neutral",null,0)).label).toContain("evidência insuficiente");
+    expect(pickDisplay(assessment("neutral",null,0)).label).toBe("Skippar");
   });
 });

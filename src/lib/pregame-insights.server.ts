@@ -226,7 +226,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         estimate.researchSide==="team2"?match.team2?.name:null;
       insight.title=insight.pickTeamName?"Palpite fundamentado: "+insight.pickTeamName:
         tentativeTeam?"Tendência experimental: "+tentativeTeam:
-        "Sem palpite: evidência insuficiente";
+        "Skippar";
       insight.reason=estimate.summary;
       // Remove a ranking-only claim from the case for choosing a winner.
       // Results and verified head-to-head, not prestige, are the rationale.
