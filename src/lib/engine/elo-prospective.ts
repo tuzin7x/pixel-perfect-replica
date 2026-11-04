@@ -1,5 +1,6 @@
 import { wilson } from "./ai-v4-lab";
 import { ELO_VERSION } from "./elo";
+import { stageKind } from "./v5-lab";
 
 /** Genuine pregame, settled-as-of observations. Never train or tune on these rows. */
 export type EloProspectiveRow = {
@@ -13,7 +14,7 @@ export type EloProspectiveRow = {
   actual_winner_team_id: string | null;
   inputs_snapshot: unknown;
   /** Official format fallback for historical predictions predating frozen format. */
-  match?: { format: string | null } | null;
+  match?: { format: string | null; stage?: string | null } | null;
 };
 
 export const ELO_PROSPECTIVE_MIN_N = 200;
@@ -44,6 +45,8 @@ export const ELO_ERROR_FORMATS = ["BO1","BO3","BO5","Sem formato"] as const;
 export const ELO_ERROR_CONFIDENCE = ["50–54%","55–59%","60–64%","65%+"] as const;
 export const ELO_ERROR_RATING_GAPS = ["0–49 Elo","50–99 Elo","100+ Elo","Sem rating"] as const;
 export const ELO_ERROR_RECENT_FORM = ["Diferença <20 pp","Diferença ≥20 pp","Sem forma congelada"] as const;
+export const ELO_ERROR_STAGES = ["Grupos / Play-In","Playoffs","Fase desconhecida"] as const;
+export const ELO_ERROR_TRAJECTORY = ["Melhora prévia entre fases","Sem melhora prévia","Histórico de fases insuficiente"] as const;
 export type EloSegmentStats = {
   n: number; decided: number; correct: number; accuracy: number | null;
   brier: number | null; wilson95: { lower: number; upper: number } | null;
@@ -53,6 +56,8 @@ export type EloErrorDiagnostics = {
   byConfidence: Record<typeof ELO_ERROR_CONFIDENCE[number], EloSegmentStats>;
   byRatingGap: Record<typeof ELO_ERROR_RATING_GAPS[number], EloSegmentStats>;
   byRecentForm: Record<typeof ELO_ERROR_RECENT_FORM[number], EloSegmentStats>;
+  byStage: Record<typeof ELO_ERROR_STAGES[number], EloSegmentStats>;
+  byStageTrajectory: Record<typeof ELO_ERROR_TRAJECTORY[number], EloSegmentStats>;
 };
 
 /** A probability alone does not prove a predictive edge.
@@ -81,6 +86,8 @@ type Valid = {
   format: typeof ELO_ERROR_FORMATS[number];
   ratingGap: number | null;
   recentFormDiff: number | null;
+  stage: typeof ELO_ERROR_STAGES[number];
+  trajectory: typeof ELO_ERROR_TRAJECTORY[number];
 };
 
 function numeric(value: unknown): number | null {
@@ -107,6 +114,45 @@ function frozenRecentDiff(snapshot: Record<string, unknown>, created: number, ki
     // when the forecast was recorded, even for a fixture days in the future.
     Date.parse(o["cutoffAt"]) > Math.min(created, kickoff) - 24 * 3_600_000) return null;
   return Math.abs(wa / pa - wb / pb);
+}
+
+/** Frozen group vs playoff trend for at least one identified team, available
+ * before this prediction. This is descriptive, NOT causal and not model input.
+ * Missing/legacy/late snapshots are always shown as insufficient.
+ */
+function stageTrajectoryCategory(s: Record<string, unknown>, created: number, kickoff: number):
+  typeof ELO_ERROR_TRAJECTORY[number] {
+  const fallback = "Histórico de fases insuficiente";
+  const raw = s["stageTrajectory"];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const t = raw as Record<string, unknown>;
+  if (t["version"] !== "stage-trajectory-v1" || typeof t["tournamentId"] !== "string" ||
+    !t["tournamentId"] ||
+    typeof t["recordedAt"] !== "string" || typeof t["resultCutoffAt"] !== "string") return fallback;
+  const recorded = Date.parse(t["recordedAt"]), cutoff = Date.parse(t["resultCutoffAt"]);
+  if (!Number.isFinite(recorded) || !Number.isFinite(cutoff) ||
+    recorded > created || recorded >= kickoff ||
+    cutoff > recorded - 24 * 3_600_000) return fallback;
+
+  const phaseDelta = (team: unknown): number | null => {
+    if (!team || typeof team !== "object" || Array.isArray(team)) return null;
+    const x = team as Record<string, unknown>;
+    const stats = (name: "group" | "playoff") => {
+      const v = x[name];
+      if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+      const o = v as Record<string, unknown>;
+      const played = numeric(o["played"]), wins = numeric(o["wins"]);
+      if (played === null || wins === null ||
+        !Number.isInteger(played) || !Number.isInteger(wins) ||
+        played < 3 || wins < 0 || wins > played) return null;
+      return wins / played;
+    };
+    const group = stats("group"), playoff = stats("playoff");
+    return group === null || playoff === null ? null : playoff - group;
+  };
+  const deltas = [phaseDelta(t["team1"]), phaseDelta(t["team2"])].filter((n): n is number => n !== null);
+  if (!deltas.length) return fallback;
+  return deltas.some(n => n >= 0.2) ? "Melhora prévia entre fases" : "Sem melhora prévia";
 }
 
 function summarizeSegment(items: readonly Valid[]): EloSegmentStats {
@@ -140,6 +186,8 @@ function buildErrorDiagnostics(unique: readonly Valid[]): EloErrorDiagnostics {
       v.recentFormDiff === null ? "Sem forma congelada" :
       v.recentFormDiff < .2 ? "Diferença <20 pp" : "Diferença ≥20 pp",
     ),
+    byStage: make(ELO_ERROR_STAGES, v => v.stage),
+    byStageTrajectory: make(ELO_ERROR_TRAJECTORY, v => v.trajectory),
   };
 }
 
@@ -169,7 +217,15 @@ function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
   const ratingGap = r1 === null || r2 === null || r1 < 0 || r2 < 0 ? null : Math.abs(r1 - r2);
   return { id: row.id, matchId: row.match_id, p, result: row.actual_winner_team_id === a ? 1 : 0,
     created: row.created_at, settled: row.resolved_at!, format, ratingGap,
-    recentFormDiff: frozenRecentDiff(s, created, kickoff) };
+    recentFormDiff: frozenRecentDiff(s, created, kickoff),
+    stage: (() => {
+      const raw = s["matchStage"] ?? row.match?.stage;
+      const phase = typeof raw === "string" ? stageKind(raw) : "unknown";
+      return phase === "group" ? "Grupos / Play-In" :
+        phase === "playoff" ? "Playoffs" : "Fase desconhecida";
+    })(),
+    trajectory: stageTrajectoryCategory(s, created, kickoff),
+  };
 }
 
 /** Read-only prospective scoring. No filtering by winner/favorite or model's pick side.
