@@ -6,6 +6,13 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
+import { loadEnv } from "vite";
+import { validateSupabaseCutoverEnv } from "./scripts/supabase-cutover-env";
+
+// Prevent a half-migrated build from pointing the browser and server at different databases.
+// Read .env files and shell variables consistently with Vite's build-time environment.
+const envMode = process.env.NODE_ENV === "development" ? "development" : "production";
+validateSupabaseCutoverEnv({ ...loadEnv(envMode, process.cwd(), ""), ...process.env });
 
 export default defineConfig({
   plugins: [mcpPlugin()],
