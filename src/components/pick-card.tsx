@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { CircleCheck, ChevronRight } from "lucide-react";
 import { BotPickSignal } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import type { PickTier } from "@/lib/pick-display";
@@ -101,7 +101,7 @@ export function PickCardBody({
   team2: { name: string; logo?: string | null | undefined };
   center?: ReactNode;
   pickName: string | null;
-  botVisual?: BotPickVisual | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
@@ -233,7 +233,7 @@ function PickRowBody({
   team2: { name: string; logo?: string | null | undefined };
   center?: ReactNode;
   pickName: string | null;
-  botVisual?: BotPickVisual | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
@@ -395,7 +395,7 @@ export function PickBlock({
   pickName, botVisual, pickTier, pickLabel,
 }: {
   pickName: string | null;
-  botVisual?: BotPickVisual | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
