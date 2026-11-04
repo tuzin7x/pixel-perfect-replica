@@ -31,7 +31,7 @@ export async function approveReviewedFaceitBatch<T extends FaceitBulkItem>(
   // Parallelism 2 avoids a burst of provider requests / rate limits.
   for(let i=0;i<selected.length;i+=2){
     const batch=selected.slice(i,i+2);
-    const outcomes=await Promise.allSettled(batch.map(c=>{
+    const outcomes=await Promise.allSettled(batch.map(async c=>{
       const key=c.playerId+":"+c.faceitId;
       if(seen.has(key))throw new Error("Par duplicado.");
       seen.add(key);
