@@ -203,6 +203,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
     const existingByMatch=new Map<string,Set<string>>();
+    const frozenOpinions=new Set<string>();
     // Avoid oversize PostgREST URLs if hundreds of future fixtures are loaded.
     for(let i=0;i<ids.length;i+=80){
       const {data:already,error}=await db.from("predictions")
@@ -213,6 +214,10 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         versions.add(p.model_version_id);
         existingByMatch.set(p.match_id,versions);
       }
+      const {data:opinions,error:opinionError}=await db.from("pregame_opinions")
+        .select("match_id").in("match_id",ids.slice(i,i+80));
+      if(opinionError)throw new Error("Falha ao conferir opiniões imutáveis.");
+      for(const opinion of opinions??[])frozenOpinions.add(opinion.match_id);
     }
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
     // A new, separately validated BO3 version may supersede a still-future
@@ -253,9 +258,16 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         useLearning?LEARNED_VERSION:
         useOddsmakerBo3?ODDSMAKER_BO3_VERSION:MODEL_ID;
       const older=existingByMatch.get(p.matchId);
-      if(!shouldRecordForecastVersion(older,predictionVersion))continue;
+      if(!shouldRecordForecastVersion(
+        older,predictionVersion,frozenOpinions.has(p.matchId)))continue;
       if(!m.scheduledAt||Date.parse(m.scheduledAt)<=Date.now()+60_000)
         continue;
+      // Reduce the race with a concurrent T-24h opinion recorder. Never
+      // supersede an immutable official opinion by a later model forecast.
+      const {data:latestOpinion,error:latestOpinionError}=await db
+        .from("pregame_opinions").select("id").eq("match_id",p.matchId).limit(1);
+      if(latestOpinionError)throw new Error("Falha na verificação final de opinião.");
+      if(latestOpinion?.length)continue;
       const quality={
         modelKind:useEnriched?"trained_faceit_awpy":
           useLearning?"trained_logistic":
