@@ -114,6 +114,7 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
         });
         if([401,403,429].includes(response.status)){
           quotaBlocked=true;
+          failures++;
           note("pandascore_http_"+response.status);
           break;
         }
