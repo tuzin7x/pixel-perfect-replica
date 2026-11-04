@@ -1,0 +1,51 @@
+name: CS2 Intelligence full professional roster import
+
+on:
+  schedule:
+    - cron: "11,41 * * * *" # bounded batches every 30m until verified rosters are covered
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cs2-roster-backfill.yml"
+      - "src/routes/api/cron/roster-backfill.ts"
+      - "src/lib/engine/full-roster-backfill.ts"
+      - "src/lib/engine/pandascore-rosters.server.ts"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cs2-professional-roster-backfill
+  cancel-in-progress: false
+
+jobs:
+  ingest-rosters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Import verified PandaScore CS2 team rosters
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::error::GitHub OIDC token service unavailable"
+            exit 1
+          fi
+          TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
+          [[ -n "${TOKEN}" ]] || { echo "::error::OIDC token missing"; exit 1; }
+          RESPONSE="$(curl --fail --silent --show-error --connect-timeout 10 \
+            --max-time 170 --retry 2 --retry-delay 12 --retry-all-errors \
+            --request POST --header "Authorization: Bearer ${TOKEN}" \
+            "https://screenshot-to-story-504.lovable.app/api/cron/roster-backfill")"
+          STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
+          echo "${RESPONSE}" | jq '{status,attemptedTeams,playersAdded,teamsWithPlayers,failures,reason}'
+          case "${STATUS}" in
+            success) echo "Verified CS2 roster batch imported." ;;
+            partial) echo "::warning::PandaScore import partial. Check API quota and admin logs." ;;
+            skipped) echo "Other import is already in progress." ;;
+            *) echo "::error::CS2 roster import failed. Inspect admin logs."; exit 1 ;;
+          esac

@@ -1,5 +1,6 @@
 import {teamMatchKey} from "../providers/normalize";
 import {chooseRosterBatch} from "./ingestion-priority";
+import {chooseFullRosterBatch,unambiguousProviderTeams} from "./full-roster-backfill";
 
 type Db=any;
 type RosterOutcome={
@@ -52,7 +53,10 @@ export function parsePandaRoster(raw:unknown,expectedTeamName:string):PandaRoste
  * existed before their observation time. This prepares verified player IDs
  * to be researched separately on FACEIT.
  */
-export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcome>{
+export async function seedPandascoreRosterIdentities(db:Db,opts:{
+  mode?:"active"|"full";
+}={}):Promise<RosterOutcome>{
+  const full=opts.mode==="full";
   const token=process.env.PANDASCORE_API_KEY;
   if(!token||process.env.PANDASCORE_BETTING_LICENSE_APPROVED!=="true")
     return {attemptedTeams:0,teamsWithPlayers:0,playersAdded:0,
@@ -71,26 +75,39 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     ...(games??[]).flatMap((m:any)=>[m.team1_id,m.team2_id]),
     ...(featured??[]).map((t:any)=>t.id),
   ].filter((v:unknown):v is string=>typeof v==="string"&&v.length>0))];
-  if(!ids.length)return {attemptedTeams:0,teamsWithPlayers:0,
+  if(!ids.length&&!full)return {attemptedTeams:0,teamsWithPlayers:0,
     playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},reason:"Sem equipes identificadas para importação."};
-  const [teams,links,last,activeRosters]=await Promise.all([
-    db.from("teams").select("id,name").in("id",ids),
-    db.from("external_ids").select("entity_id,external_id")
-      .eq("source_id","pandascore").eq("entity_type","team").in("entity_id",ids),
+  const [teams,links,last,activeRosters,completedSnapshots]=await Promise.all([
+    full?db.from("teams").select("id,name").limit(2000):
+      db.from("teams").select("id,name").in("id",ids),
+    full?db.from("external_ids").select("entity_id,external_id")
+      .eq("source_id","pandascore").eq("entity_type","team").limit(2000):
+      db.from("external_ids").select("entity_id,external_id")
+        .eq("source_id","pandascore").eq("entity_type","team").in("entity_id",ids),
     db.from("data_sync_logs").select("details")
-      .eq("source_id","pandascore").eq("job_type","roster_discovery")
+      .eq("source_id","pandascore").eq("job_type",full?"roster_backfill":"roster_discovery")
       .order("started_at",{ascending:false}).limit(1).maybeSingle(),
-    db.from("rosters").select("team_id,player_id")
-      .in("team_id",(featured??[]).map((t:any)=>t.id))
-      .eq("source_id","pandascore").is("left_at",null).limit(300),
+    full?Promise.resolve({data:[],error:null}):
+      db.from("rosters").select("team_id,player_id")
+        .in("team_id",(featured??[]).map((t:any)=>t.id))
+        .eq("source_id","pandascore").is("left_at",null).limit(300),
+    full?db.from("pandascore_roster_observations")
+      .select("team_id,player_ids,observed_at")
+      .order("observed_at",{ascending:false}).limit(5000):
+      Promise.resolve({data:[],error:null}),
   ]);
-  if(teams.error||links.error||last.error||activeRosters.error)
-    throw new Error("Falha ao carregar vínculos PandaScore dos times.");
+  if(teams.error||links.error||last.error||activeRosters.error||completedSnapshots.error)
+    throw new Error("Falha ao carregar vínculos e snapshots PandaScore dos times.");
+  if(full&&((teams.data??[]).length>=2000||(links.data??[]).length>=2000||
+    (completedSnapshots.data??[]).length>=5000))
+    throw new Error("Catálogo maior que o limite de leitura; paginação necessária antes de importar.");
   const byName=new Map<string,string>((teams.data??[]).map((x:any)=>[x.id,x.name]));
   type TeamLink={entity_id:string;external_id:string};
-  const candidates:TeamLink[]=((links.data??[]) as TeamLink[]).filter(x=>
-    byName.has(x.entity_id)&&/^\d{1,18}$/.test(x.external_id))
-    .sort((a,b)=>a.entity_id.localeCompare(b.entity_id));
+  const validTeamLinks=unambiguousProviderTeams(
+    (links.data??[]) as TeamLink[]);
+  const candidates:TeamLink[]=validTeamLinks.teams.filter(x=>
+    byName.has(x.entity_id)).sort((a,b)=>
+      a.entity_id.localeCompare(b.entity_id));
   if(!candidates.length)return {attemptedTeams:0,teamsWithPlayers:0,
     playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},
     reason:"Equipes sem identificação PandaScore utilizável."};
@@ -106,8 +123,33 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   // players. The remaining slots still rotate across ALL other teams.
   const featuredMissing=new Set<string>([...featuredIds].filter(teamId=>
     (activeCounts.get(teamId)?.size??0)<5));
-  const {priority,rest,index,rotating,selected:slice}=chooseRosterBatch(
+  // A team is complete ONLY after an immutable five-player roster snapshot
+  // was successfully persisted. Active player rows alone are not enough:
+  // a failed snapshot insert must be retried on the next backfill.
+  const completeSnapshotCounts=new Map<string,number>();
+  const freshnessCutoff=Date.now()-14*86400_000;
+  for(const r of completedSnapshots.data??[]){
+    const ids=Array.isArray(r.player_ids)?r.player_ids:[];
+    if(ids.length>=5&&ids.length<=10&&
+      Date.parse(r.observed_at)>=freshnessCutoff)
+      completeSnapshotCounts.set(r.team_id,ids.length);
+  }
+  const fullSelection=full?chooseFullRosterBatch(
+    candidates,completeSnapshotCounts,
+    new Set(ids),
+    typeof (d as any).lastUrgentId==="string"?(d as any).lastUrgentId:"",
+    typeof (d as any).lastGeneralId==="string"?(d as any).lastGeneralId:"",
+  ):null;
+  const regularSelection=full?null:chooseRosterBatch(
     candidates,featuredMissing,typeof prev==="number"?prev:0);
+  const slice=fullSelection?.selected??regularSelection!.selected;
+  const priority=regularSelection?.priority??fullSelection!.urgent;
+  const rest=regularSelection?.rest??[];
+  const index=regularSelection?.index??0;
+  const rotating=regularSelection?.rotating??fullSelection!.general;
+  if(!slice.length)return {attemptedTeams:0,teamsWithPlayers:0,
+    playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},
+    reason:"Todos os elencos das equipes com identificação PandaScore já possuem pelo menos cinco jogadores."};
   let attemptedTeams=0,teamsWithPlayers=0,playersAdded=0;
   let rosterObservations=0,rosterSnapshots=0,failures=0;
   const failureReasons:Record<string,number>={};
@@ -196,17 +238,30 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
     }
   }
   const {error:logError}=await db.from("data_sync_logs").insert({
-    source_id:"pandascore",job_type:"roster_discovery",
+    source_id:"pandascore",job_type:full?"roster_backfill":"roster_discovery",
     started_at:timestamp,finished_at:new Date().toISOString(),
     status:failures?"partial":"success",
     items_fetched:attemptedTeams,items_upserted:playersAdded,
     error_message:failures?"Alguns elencos não puderam ser verificados.":null,
-    details:{nextOffset:rest.length?
-      (index+(quotaBlocked?Math.max(0,attemptedTeams-1-priority.length):
-        rotating.length))%rest.length:0,
+    details:{...(full?{
+        lastUrgentId:fullSelection!.urgent.filter(c=>slice.slice(0,
+          quotaBlocked?attemptedTeams-1:attemptedTeams).some(x=>x.entity_id===c.entity_id))
+          .at(-1)?.entity_id??(d as any).lastUrgentId??"",
+        lastGeneralId:fullSelection!.general.filter(c=>slice.slice(0,
+          quotaBlocked?attemptedTeams-1:attemptedTeams).some(x=>x.entity_id===c.entity_id))
+          .at(-1)?.entity_id??(d as any).lastGeneralId??"",
+        missingBefore:fullSelection!.missing,
+        catalogTeams:fullSelection!.total,
+      }:{
+        nextOffset:rest.length?
+          (index+(quotaBlocked?Math.max(0,attemptedTeams-1-priority.length):
+            rotating.length))%rest.length:0,
+      }),
       priorityTeamNames:(featured??[]).map((t:any)=>t.name),
       priorityAttempted:priority.map((c:any)=>byName.get(c.entity_id)),
-      totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations,
+      totalCandidateTeams:candidates.length,
+      ambiguousTeamIds:validTeamLinks.conflictedIds,
+      teamsWithPlayers,rosterObservations,
       rosterSnapshots,
       failureReasons,endpoint:"/teams/{id}",quotaBlocked},
   });
