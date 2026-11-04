@@ -352,14 +352,14 @@ export function FaceitAwpyAdminPanel(){
               <Input value={targetName}
                 onChange={e=>{setTargetName(e.target.value);setTargetId("");
                   setImportedTarget(null);setConfirmedLink(false);}}
-                maxLength={60} placeholder="Nick profissional ou nome real (ex.: donk)"/>
+                maxLength={60} placeholder="Nick profissional ou ID PandaScore (ex.: donk)"/>
               <Button size="sm" variant="outline"
                 disabled={targets.isPending||!(targetName.trim()||r?.name)}
                 onClick={()=>targets.mutate()}>{targets.isPending?"Buscando…":"Localizar"}</Button>
             </div>
             <p className="text-muted-foreground">
               O nickname FACEIT pode ser diferente do nickname competitivo.
-              Pesquise pelo nome usado nos campeonatos ou pelo nome real.
+              Pesquise pelo nome usado nos campeonatos, nome real local ou ID PandaScore.
               A busca consulta o banco e a API oficial PandaScore, sem vincular por apelido.
             </p>
             {targets.data&&<select className="w-full rounded-md border bg-background p-2"
