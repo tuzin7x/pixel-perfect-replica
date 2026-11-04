@@ -95,6 +95,65 @@ describe("Elo error diagnostics use only integrity-checked, frozen probabilities
     expect(m.diagnostics.byRecentForm["Diferença ≥20 pp"].n).toBe(0);
   });
 
+  it("uses frozen provider phase for new forecasts and official phase only for old descriptive rows", () => {
+    const legacy = { ...forecast("legacy", .6, false, "BO3", 30),
+      match: { format: "BO3", stage: "Group A" } };
+    const recent = { ...forecast("recent", .65, true, "BO3", 75),
+      match: { format: "BO3", stage: "Group Stage" },
+      inputs_snapshot: {
+        ...(forecast("recent", .65, true, "BO3", 75).inputs_snapshot as object),
+        matchStage: "Playoffs",
+      } };
+    const unknown = { ...forecast("unknown", .6, true, "BO1", 30),
+      match: { format: "BO1", stage: "Main Stage" } };
+    const m = evaluateProspectiveElo([legacy, recent, unknown], asOf);
+    expect(m.diagnostics.byStage["Grupos / Play-In"].n).toBe(1);
+    expect(m.diagnostics.byStage["Playoffs"].n).toBe(1);
+    expect(m.diagnostics.byStage["Fase desconhecida"].n).toBe(1);
+    expect(m.diagnostics.byStage["Playoffs"].correct).toBe(1);
+  });
+
+  it("measures earlier group-to-playoff improvement only from an as-of frozen snapshot", () => {
+    const original = forecast("shift", .63, true, "BO3", 110);
+    const base = original.inputs_snapshot as Record<string, unknown>;
+    const trajectory = {
+      version: "stage-trajectory-v1",
+      tournamentId: "event-1", stageAtRecording: "Playoffs",
+      phaseAtRecording: "playoff",
+      recordedAt: new Date(T - 2 * H).toISOString(),
+      resultCutoffAt: new Date(T - 26 * H).toISOString(),
+      team1: { group: { played: 4, wins: 1 }, playoff: { played: 4, wins: 4 } },
+      team2: { group: { played: 2, wins: 2 }, playoff: { played: 4, wins: 1 } },
+    };
+    const approved = { ...original,
+      inputs_snapshot: { ...base, matchStage: "Playoffs", stageTrajectory: trajectory } };
+    const without = { ...forecast("without", .6, false, "BO3", 40) };
+    const forged = { ...forecast("forged", .7, false, "BO3", 35),
+      inputs_snapshot: { ...base, stageTrajectory: {
+        ...trajectory, resultCutoffAt: new Date(T - 10 * H).toISOString(),
+      } } };
+    const m = evaluateProspectiveElo([approved, without, forged], asOf);
+    expect(m.diagnostics.byStageTrajectory["Melhora prévia entre fases"].n).toBe(1);
+    expect(m.diagnostics.byStageTrajectory["Histórico de fases insuficiente"].n).toBe(2);
+    expect(m.diagnostics.byStageTrajectory["Melhora prévia entre fases"].brier)
+      .toBeCloseTo((.63 - 1) ** 2);
+  });
+
+  it("does not label a previous stage comparison as improvement without enough results", () => {
+    const a = forecast("not-improved", .72, true, "BO3", 40);
+    const t = {
+      version: "stage-trajectory-v1", tournamentId: "event-1",
+      recordedAt: new Date(T - 2 * H).toISOString(),
+      resultCutoffAt: new Date(T - 26 * H).toISOString(),
+      team1: { group: { played: 3, wins: 3 }, playoff: { played: 3, wins: 1 } },
+      team2: { group: { played: 3, wins: 2 }, playoff: { played: 3, wins: 2 } },
+    };
+    const m = evaluateProspectiveElo([{
+      ...a, inputs_snapshot: { ...(a.inputs_snapshot as object), stageTrajectory: t },
+    }], asOf);
+    expect(m.diagnostics.byStageTrajectory["Sem melhora prévia"].n).toBe(1);
+  });
+
   it("excludes both duplicated predictions from all segments, not only headline count", () => {
     const x = forecast("repeat", .75, true, "BO3", 10);
     const copy = { ...x, id: "other", team1_win_prob: .99 };
