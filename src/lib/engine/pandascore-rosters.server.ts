@@ -1,6 +1,6 @@
 import {teamMatchKey} from "../providers/normalize";
 import {chooseRosterBatch} from "./ingestion-priority";
-import {chooseFullRosterBatch} from "./full-roster-backfill";
+import {chooseFullRosterBatch,unambiguousProviderTeams} from "./full-roster-backfill";
 
 type Db=any;
 type RosterOutcome={
@@ -100,9 +100,11 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
     throw new Error("Catálogo maior que o limite de leitura; paginação necessária antes de importar.");
   const byName=new Map<string,string>((teams.data??[]).map((x:any)=>[x.id,x.name]));
   type TeamLink={entity_id:string;external_id:string};
-  const candidates:TeamLink[]=((links.data??[]) as TeamLink[]).filter(x=>
-    byName.has(x.entity_id)&&/^\d{1,18}$/.test(x.external_id))
-    .sort((a,b)=>a.entity_id.localeCompare(b.entity_id));
+  const validTeamLinks=unambiguousProviderTeams(
+    (links.data??[]) as TeamLink[]);
+  const candidates:TeamLink[]=validTeamLinks.teams.filter(x=>
+    byName.has(x.entity_id)).sort((a,b)=>
+      a.entity_id.localeCompare(b.entity_id));
   if(!candidates.length)return {attemptedTeams:0,teamsWithPlayers:0,
     playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},
     reason:"Equipes sem identificação PandaScore utilizável."};
@@ -243,7 +245,9 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
       }),
       priorityTeamNames:(featured??[]).map((t:any)=>t.name),
       priorityAttempted:priority.map((c:any)=>byName.get(c.entity_id)),
-      totalCandidateTeams:candidates.length,teamsWithPlayers,rosterObservations,
+      totalCandidateTeams:candidates.length,
+      ambiguousTeamIds:validTeamLinks.conflictedIds,
+      teamsWithPlayers,rosterObservations,
       rosterSnapshots,
       failureReasons,endpoint:"/teams/{id}",quotaBlocked},
   });
