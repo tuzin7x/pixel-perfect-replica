@@ -36,7 +36,7 @@ describe("read-only Elo prospective ledger", () => {
     const result = await loadProspectiveElo(state, base + 2 * 3_600_000);
     expect(result.metrics.n).toBe(501);
     expect(result.truncated).toBe(false);
-    expect(state.columns[0]).toContain("match:matches(format)");
+    expect(state.columns[0]).toContain("match:matches(format,stage)");
     expect(state.calls).toEqual([
       { table: "predictions", range: [0, 499] },
       { table: "predictions", range: [500, 999] },
