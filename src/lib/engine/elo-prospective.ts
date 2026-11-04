@@ -89,7 +89,7 @@ function numeric(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function frozenRecentDiff(snapshot: Record<string, unknown>): number | null {
+function frozenRecentDiff(snapshot: Record<string, unknown>, created: number, kickoff: number): number | null {
   const f = snapshot["recentForm"];
   if (!f || typeof f !== "object" || Array.isArray(f)) return null;
   const o = f as Record<string, unknown>;
@@ -102,7 +102,10 @@ function frozenRecentDiff(snapshot: Record<string, unknown>): number | null {
     !Number.isInteger(pa) || !Number.isInteger(pb) || !Number.isInteger(wa) || !Number.isInteger(wb) ||
     pa < 3 || pb < 3 || pa > 5 || pb > 5 ||
     wa < 0 || wa > pa || wb < 0 || wb > pb ||
-    typeof o["cutoffAt"] !== "string" || !Number.isFinite(Date.parse(o["cutoffAt"]))) return null;
+    typeof o["cutoffAt"] !== "string" || !Number.isFinite(Date.parse(o["cutoffAt"])) ||
+    // A genuine frozen form cannot see any result younger than T-24h
+    // when the forecast was recorded, even for a fixture days in the future.
+    Date.parse(o["cutoffAt"]) > Math.min(created, kickoff) - 24 * 3_600_000) return null;
   return Math.abs(wa / pa - wb / pb);
 }
 
@@ -166,7 +169,7 @@ function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
   const ratingGap = r1 === null || r2 === null || r1 < 0 || r2 < 0 ? null : Math.abs(r1 - r2);
   return { id: row.id, matchId: row.match_id, p, result: row.actual_winner_team_id === a ? 1 : 0,
     created: row.created_at, settled: row.resolved_at!, format, ratingGap,
-    recentFormDiff: frozenRecentDiff(s) };
+    recentFormDiff: frozenRecentDiff(s, created, kickoff) };
 }
 
 /** Read-only prospective scoring. No filtering by winner/favorite or model's pick side.
