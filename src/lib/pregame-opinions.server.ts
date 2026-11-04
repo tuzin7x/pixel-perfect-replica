@@ -119,10 +119,11 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
         outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
         winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
       };
-      const {error:updateError}=await db.from("pregame_opinions").update(patch)
-        .eq("id",o.id).eq("outcome","pending");
+      const {data:updated,error:updateError}=await db.from("pregame_opinions").update(patch)
+        .eq("id",o.id).eq("outcome","pending").select("id");
       if(updateError)throw updateError;
-      settled++;
+      // A concurrent settlement may already have claimed this row.
+      settled+=(updated??[]).length;
     }
   }
   settled+=await voidCancelledUpcomingOpinions(db,cutoff);
@@ -153,11 +154,11 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
       scheduled_at:o.scheduled_at,created_at:o.recorded_at,
       team1_id:o.team1_id,team2_id:o.team2_id},m);
     if(d.action!=="void")continue;
-    const {error:updateError}=await db.from("pregame_opinions")
+    const {data:updated,error:updateError}=await db.from("pregame_opinions")
       .update({outcome:"void",settled_at:new Date().toISOString()})
-      .eq("id",o.id).eq("outcome","pending");
+      .eq("id",o.id).eq("outcome","pending").select("id");
     if(updateError)throw updateError;
-    voided++;
+    voided+=(updated??[]).length;
   }
   return voided;
 }
