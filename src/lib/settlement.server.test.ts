@@ -15,7 +15,10 @@ const opinion={id:"opinion",match_id:"match",picked_team_id:"A",team1_id:"A",tea
   recorded_at:created,scheduled_at:kickoff};
 
 /** Small read/update fake: no external services or real competitive data. */
-function database(rows:Record<string,any[]>,errors:Record<string,Error>={}){
+function database(
+  rows:Record<string,any[]>,errors:Record<string,Error>={},
+  updatedRows:Record<string,any[]>={},
+){
   const updates:Array<{table:string;patch:any}>=[];
   const selections:Array<{table:string;columns:string}>=[];
   const db={from:vi.fn((table:string)=>{
@@ -28,7 +31,10 @@ function database(rows:Record<string,any[]>,errors:Record<string,Error>={}){
       or:()=>{advanced=true;return q;},order:()=>q,limit:()=>q,
       then:(resolve:(value:unknown)=>unknown)=>{
         if(patch)updates.push({table,patch});
-        return Promise.resolve(resolve({data:advanced?[]:rows[table]??[],error:errors[table]??null}));
+        return Promise.resolve(resolve({
+          data:advanced?[]:patch?(updatedRows[table]??rows[table]??[]):(rows[table]??[]),
+          error:errors[table]??null,
+        }));
       },
     };
     return q;
@@ -70,6 +76,17 @@ describe("official settlement uses immutable fixture identity",()=>{
       expect(await findMaturedPicks(state.db)).toBe(0);
       expect(state.updates).toEqual([]);
     }
+  });
+  it("bot settlement counts only rows actually updated when a parallel cron wins first",async()=>{
+    // The stale reader sees a pending pick, but its conditional UPDATE returns
+    // zero rows because another cron has already moved outcome from pending.
+    const state=database({
+      bot_picks:[bot],matches:[match],predictions:[prediction],
+    },{}, {bot_picks:[]});
+    expect(await findMaturedPicks(state.db)).toBe(0);
+    expect(state.updates).toHaveLength(1);
+    expect(state.updates[0]?.patch.outcome).toBe("won");
+    expect(state.selections).toContainEqual({table:"bot_picks",columns:"id"});
   });
   it("a failed forecast read prevents bot settlement",async()=>{
     const state=database({bot_picks:[bot],matches:[match]}, {predictions:new Error("read failed")});
