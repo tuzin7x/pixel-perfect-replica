@@ -64,7 +64,7 @@ export function EloProspectivePanel() {
           </div>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          {m.pending} aguardando liquidação · {m.excluded} sem integridade verificável ·
+          {m.pending} aguardando liquidação · {m.decided} decisões efetivas · {m.excluded} sem integridade verificável ·
           {" "}{m.duplicated} duplicadas excluídas.
           {remaining > 0 && <> Faltam pelo menos <b>{remaining}</b> resultados válidos.</>}
         </p>
@@ -75,7 +75,7 @@ export function EloProspectivePanel() {
           <span className={m.eligible && !result.truncated ? "text-success" : "text-muted-foreground"}>{m.reason}</span>
         </div>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          Aprovação exige 200 previsões oficiais, Brier até 0,2400 e limite inferior de Wilson acima de 50%.
+          Aprovação exige 200 previsões oficiais, pelo menos 160 decisões efetivas (mínimo de 80% da amostra), Brier até 0,2400 e limite inferior de Wilson acima de 50%.
           Mesmo se passar, cada partida ainda precisa de evidência própria; isso não promete 62% de acerto.
         </p>
       </>;
