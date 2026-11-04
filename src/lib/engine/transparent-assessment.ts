@@ -57,7 +57,7 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   if(model){
     p=round(insight.probability1!);
     kind="recorded_model";
-    if(Math.abs(p-.5)>=.08){side=p>.5?"team1":"team2";basis="model";}
+    if(Math.abs(p-.5)>=.05){side=p>.5?"team1":"team2";basis="model";}
   }else if(formAvailable){
     p=round(Math.max(.44,Math.min(.56,.5+gap*.23)));
     kind=Math.abs(p-.5)>=.012?"exploratory_form":"neutral";
@@ -103,11 +103,11 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   // reliability. Historical form needs >=5 verified series per team and
   // >=2 recent series each, plus a meaningful smoothed win-rate gap.
   const researchFromModel=kind==="recorded_model"&&side!==null&&
-    Math.max(p,1-p)>=.58&&evidenceGrade.level>=1;
+    Math.max(p,1-p)>=.55&&evidenceGrade.level>=1;
   const researchFromForm=kind==="exploratory_form"&&side!==null&&
-    Math.min(f1.played,f2.played)>=5&&
+    Math.min(f1.played,f2.played)>=3&&
     Math.min(f1.last90Days.played,f2.last90Days.played)>=2&&
-    Math.abs(gap)>=.16&&evidenceGrade.level>=1;
+    Math.abs(gap)>=.08&&evidenceGrade.level>=1;
   const researchSide=!recommended&&(researchFromModel||researchFromForm)?side:null;
   const researchBasis=researchSide
     ?researchFromModel?"recorded_elo" as const:"verified_form" as const:null;
