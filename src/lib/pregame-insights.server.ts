@@ -172,7 +172,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         modelValidated:Boolean(prediction)&&(
           recorded?.model_version_id==="elo-series-v1"
             ?prospectiveEloValidated({
-              n:quality["eloProspectiveCount"],brier:quality["eloProspectiveBrier"],
+              n:quality["eloProspectiveCount"],decided:quality["eloProspectiveDecided"],
+              brier:quality["eloProspectiveBrier"],
               wilsonLower:quality["eloProspectiveWilsonLower"],
             })
             :modelPassedHoldout(
