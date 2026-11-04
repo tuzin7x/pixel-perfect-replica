@@ -37,6 +37,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
         id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
         team1Score:m.team1_score,team2Score:m.team2_score,
         scheduledAt:m.scheduled_at,status:m.status,format:m.format,
+        tournamentId:m.tournament_id,stage:m.stage,
       });
     }
     if(!data||data.length<1000)break;
