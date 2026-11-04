@@ -27,6 +27,10 @@ export type TransparentAssessment={
   evidenceGrade?:EvidenceGrade;
   /** True only if a recorded model passed a real temporal holdout. Old cached assessments omit this and must not yield a public pick. */
   validatedModel?:boolean;
+  /** Named *research* direction, never a public betting recommendation.
+   * Kept separate from botViews[].side and from the immutable WinRate ledger. */
+  researchSide?:"team1"|"team2"|null;
+  researchBasis?:"recorded_elo"|"verified_form"|null;
 };
 export type AssessOptions={asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean};
 const round=(p:number)=>Math.round(p*1000)/1000;
@@ -94,6 +98,19 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   const recommended=kind==="recorded_model"&&basis==="model"&&side!==null&&
     opts.modelValidated===true&&evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
   const chosenSide=recommended?side:null;
+  // An unvalidated model direction can still be useful to inspect. It must
+  // remain visibly experimental: no green pick, stake, winrate or claimed
+  // reliability. Historical form needs >=5 verified series per team and
+  // >=2 recent series each, plus a meaningful smoothed win-rate gap.
+  const researchFromModel=kind==="recorded_model"&&side!==null&&
+    Math.max(p,1-p)>=.58&&evidenceGrade.level>=1;
+  const researchFromForm=kind==="exploratory_form"&&side!==null&&
+    Math.min(f1.played,f2.played)>=5&&
+    Math.min(f1.last90Days.played,f2.last90Days.played)>=2&&
+    Math.abs(gap)>=.16&&evidenceGrade.level>=1;
+  const researchSide=!recommended&&(researchFromModel||researchFromForm)?side:null;
+  const researchBasis=researchSide
+    ?researchFromModel?"recorded_elo" as const:"verified_form" as const:null;
   const confidence=recommended?"moderada":side?"baixa":"indeterminada";
   if(!recommended)reasons.push(
     "SEM PALPITE: exige previsão de modelo registrada e validada em holdout temporal, probabilidade >=58% e evidência média ou alta. "+
@@ -115,5 +132,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
       Number(Boolean(insight.rank1&&insight.rank2)),
     confidence,summary,botViews:[view],
     evidenceGrade,validatedModel:kind==="recorded_model"&&opts.modelValidated===true,
+    researchSide,researchBasis,
   };
 }
