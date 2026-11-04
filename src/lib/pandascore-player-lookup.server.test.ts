@@ -17,7 +17,7 @@ describe("official PandaScore CS player search (separate from FACEIT identity)",
   });
   it("rejects missing provider identity and does not fabricate profile data",()=>{
     expect(parseOfficialPandaPlayer({id:"fake",name:"donk"})).toBeNull();
-    expect(parseOfficialPandaPlayer({id:1,name:"x"}).realName).toBeNull();
+    expect(parseOfficialPandaPlayer({id:1,name:"x"})?.realName).toBeNull();
     expect(parseOfficialPandaPlayer({id:1})).toBeNull();
   });
   it("queries the documented /csgo/players search[name] server-side",async()=>{
