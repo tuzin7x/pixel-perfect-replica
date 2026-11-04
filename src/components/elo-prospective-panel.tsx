@@ -115,8 +115,8 @@ export function EloProspectivePanel() {
               Análise descritiva dos mesmos jogos válidos da avaliação prospectiva.
               Não decide o vencedor nem ajusta probabilidades ou limites de aprovação.
               Faixas com menos de 30 jogos são exploratórias, sem conclusão estatística.
-              Formatos antigos usam a classificação oficial atual; o formato das próximas
-              previsões será congelado no registro.
+              Formatos e fases antigos usam a classificação oficial atual apenas
+              para descrição; nas novas previsões ambos serão congelados no registro.
             </p>
             <div className="grid gap-4 lg:grid-cols-2">
               <ErrorBreakdown title="Formato da série"
@@ -127,11 +127,18 @@ export function EloProspectivePanel() {
                 values={Object.entries(m.diagnostics.byRatingGap)}/>
               <ErrorBreakdown title="Diferença de vitórias nas últimas cinco séries"
                 values={Object.entries(m.diagnostics.byRecentForm)}/>
+              <ErrorBreakdown title="Fase do campeonato"
+                values={Object.entries(m.diagnostics.byStage)}/>
+              <ErrorBreakdown title="Trajetória anterior na mesma competição"
+                values={Object.entries(m.diagnostics.byStageTrajectory)}/>
             </div>
             <p className="text-[11px] text-muted-foreground">
               Forma recente é apenas contexto congelado, com embargo de 24 h.
               Para comparar taxas, ambas as equipes precisam de três séries válidas;
               jogos antigos sem esse snapshot aparecem como “Sem forma congelada”.
+              A trajetória entre grupos e playoffs requer pelo menos 3 jogos de cada fase
+              para uma equipe, registrados antes da previsão. Uma melhora histórica
+              não comprova vantagem contra adversários de força diferente.
               Sem odds de mercado e sem retroagir previsões.
             </p>
           </div>

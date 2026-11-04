@@ -16,7 +16,7 @@ export async function loadProspectiveElo(db: Db, asOf = Date.now()): Promise<Elo
   const rows: EloProspectiveRow[] = [];
   for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
     const { data, error } = await db.from("predictions")
-      .select("id,match_id,model_version_id,is_pre_match,created_at,resolved_at,team1_win_prob,actual_winner_team_id,inputs_snapshot,match:matches(format)")
+      .select("id,match_id,model_version_id,is_pre_match,created_at,resolved_at,team1_win_prob,actual_winner_team_id,inputs_snapshot,match:matches(format,stage)")
       .eq("model_version_id", ELO_VERSION).eq("is_pre_match", true)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })

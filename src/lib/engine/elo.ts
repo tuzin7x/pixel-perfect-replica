@@ -19,6 +19,9 @@ export interface EloFixture {
   scheduledAt: string | null;
   status: string;
   format?: string | null;
+  /** Provider-supplied event metadata, context only; never changes Elo ratings. */
+  tournamentId?: string | null;
+  stage?: string | null;
 }
 
 export interface EloTeam {

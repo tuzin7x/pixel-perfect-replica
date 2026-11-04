@@ -4,6 +4,7 @@ import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
 import {freezeRecentForm} from "./frozen-recent-form";
+import {freezeStageTrajectory} from "./frozen-stage-trajectory";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
 import {verifyForecastIntegrity} from "./forecast-integrity";
@@ -26,7 +27,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
   const fixtures:EloFixture[]=[];
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
-      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format")
+      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format,tournament_id,stage")
       // After a full-year backfill, avoid selecting only the oldest 5000
       // archived rows and dropping current fixtures from the model.
       .order("scheduled_at",{ascending:false,nullsFirst:false}).range(i,i+999);
@@ -36,6 +37,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
         id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
         team1Score:m.team1_score,team2Score:m.team2_score,
         scheduledAt:m.scheduled_at,status:m.status,format:m.format,
+        tournamentId:m.tournament_id,stage:m.stage,
       });
     }
     if(!data||data.length<1000)break;
@@ -193,6 +195,10 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const recentForm=freezeRecentForm(
         fixtures,p.team1.id,p.team2.id,nowMs,m.scheduledAt!,
       );
+      const stageTrajectory=freezeStageTrajectory(fixtures,{
+        id:m.id,tournamentId:m.tournamentId,stage:m.stage,
+        team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
+      },nowMs);
       const learnedEstimate=learned?.eligible
         ?learned.predict(p.team1.id,p.team2.id):null;
       const enrichedEstimate=enrichedReport?.eligible&&m.scheduledAt
@@ -242,6 +248,9 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         inputs_snapshot:{
           source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
           matchFormat:m.format??null,recentForm,
+          // Before-game stage labels and same-event phase history are frozen.
+          // These facts are descriptive only and never influence Elo odds.
+          matchStage:m.stage??null,stageTrajectory,
           learnedCoefficients:useLearning?learned!.coefficients:null,
           enrichedCoefficients:useEnriched?enrichedReport!.coefficients:null,
           enrichedTrainedThrough:useEnriched?enrichedReport!.trainedThrough:null,
