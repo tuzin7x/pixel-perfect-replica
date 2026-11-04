@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {certifyBo3Elo,validateBo3Evidence,ODDSMAKER_BO3_METHOD} from "./odds-maker-bo3";
+import {certifyBo3Elo,validateBo3Evidence,oddsMakerWilsonLower,ODDSMAKER_BO3_METHOD} from "./odds-maker-bo3";
 import type {ChallengerReport} from "./elo-challenger";
 const data=(n=376,correct=230,brier=.235):ChallengerReport=>({
  chosenK:24,baselineK:24,trainFixtures:1500,validationCount:250,
@@ -20,6 +20,11 @@ describe("BO3 independent chronological odds-maker certification",()=>{
   expect(validateBo3Evidence(proof,"BO3")).toBe(true);
   expect(validateBo3Evidence(proof,"BO1")).toBe(false);
   expect(validateBo3Evidence({...proof,method:"elo-series-v1"},"BO3")).toBe(false);
+ });
+ it("calculates standard 95% Wilson lower bound without pessimistic denominator bug",()=>{
+  expect(oddsMakerWilsonLower(229,376)).toBeCloseTo(.55885518752656,10);
+  expect(oddsMakerWilsonLower(0,0)).toBeNull();
+  expect(oddsMakerWilsonLower(377,376)).toBeNull();
  });
  it("rejects missing or unreliable chronological evidence",()=>{
   expect(certifyBo3Elo(data(50,38,.2)).eligible).toBe(false);
