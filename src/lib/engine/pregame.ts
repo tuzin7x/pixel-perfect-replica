@@ -47,6 +47,7 @@ export type PregameInsight = {
   /** Immutable opinion actually saved before kickoff. Never recalculate at live scores. */
   frozenBotPick?: import("../frozen-bot-pick").FrozenBotPick | null;
   isLiveAnalysis?:boolean;
+  recordedPregameModel?:boolean;
   calendarContext?:MatchContext;
   coverage?:import("./evidence-coverage").CoverageMatrix;
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};

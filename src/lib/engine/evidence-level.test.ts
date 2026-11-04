@@ -39,6 +39,7 @@ describe("evidence rubric (0–3 bars)", () => {
   });
   it("2 bars with robust bilateral coverage and one corroborating source", () => {
     expect(gradeEvidence(base({ lineupsVerified: true })).level).toBe(2);
+    expect(gradeEvidence(base({ rostersVerified: true })).level).toBe(2);
     expect(gradeEvidence(base({ h2hTotal: 0, rank1: { position: 5 }, rank2: { position: 9 }, rankingDate: "2026-10-27" })).level).toBe(2);
   });
   it("serious inconsistency (fresh ranking strongly against the pick) caps at 1", () => {

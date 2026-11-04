@@ -13,8 +13,9 @@
  *      (limited sample, preliminary/exploratory lean, stale data, conflict).
  *  2 — MÉDIA: both teams >= MEDIUM_MIN_SERIES verified series, both with
  *      >= RECENT_MIN_SERIES series in the last 90 days, at least one
- *      corroborating INDEPENDENT source (fresh dated Valve ranking for both,
- *      verified line-ups) and no serious inconsistency. H2H is derived from the
+ *      independent pregame information channel (fresh dated Valve ranking,
+ *      verified current PandaScore roster observations or verified starters),
+ *      and no serious inconsistency. H2H is derived from the
  *      same match history as form, so it is context, never corroboration, i.e. the pick is not
  *      ranked >= RANK_CONFLICT_GAP positions below its opponent in a fresh
  *      ranking.
@@ -47,6 +48,9 @@ export interface EvidenceInput {
   asOf: number;
   modelValidated?: boolean | undefined;
   lineupsVerified?: boolean | undefined;
+  /** Both PandaScore five-player rosters witnessed before this forecast.
+   * A roster is NOT confirmation that these five actually started a match. */
+  rostersVerified?: boolean | undefined;
 }
 
 export interface EvidenceGrade {
@@ -85,14 +89,17 @@ export function gradeEvidence(input: EvidenceInput): EvidenceGrade {
   const freshRank = Boolean(input.rank1 && input.rank2) && rankingFresh(input.rankingDate, input.asOf);
   const corroboration: string[] = [];
   if (freshRank) corroboration.push("ranking Valve datado e recente para as duas equipes");
-  if (input.lineupsVerified) corroboration.push("escalações verificadas");
+  if (input.lineupsVerified) corroboration.push("escalações titulares verificadas");
+  if (input.rostersVerified) corroboration.push(
+    "elencos oficiais observados antes da previsão (não são titulares confirmados)");
 
   const reasons = ["Séries verificadas antes do jogo: " + p1 + " × " + p2 + " (últimos 90 dias: " + r1 + " × " + r2 + ")."];
   const blockers: string[] = [];
   if (input.kind === "preliminary") blockers.push("estimativa preliminar com amostra mínima");
   if (Math.min(p1, p2) < MEDIUM_MIN_SERIES) blockers.push("menos de " + MEDIUM_MIN_SERIES + " séries para pelo menos uma equipe");
   if (Math.min(r1, r2) < RECENT_MIN_SERIES) blockers.push("pouca atividade recente (90 dias) de pelo menos uma equipe");
-  if (!corroboration.length) blockers.push("nenhuma fonte independente corroborando (ranking recente ou escalações)");
+  if (!corroboration.length) blockers.push(
+    "sem ranking recente, elenco oficial anterior à previsão ou titulares confirmados");
   if (freshRank && input.rank1 && input.rank2) {
     const picked = input.side === "team1" ? input.rank1.position : input.rank2.position;
     const other = input.side === "team1" ? input.rank2.position : input.rank1.position;

@@ -12,6 +12,21 @@ const a = (additional:Partial<TransparentAssessment>={}):TransparentAssessment=>
 const insight=(assessment:TransparentAssessment):PregameInsight=>
   ({assessment} as PregameInsight);
 describe("bot presentation, live and compact",()=>{
+  it("shows only the already frozen validated model during live",()=>{
+    const good=insight(a({validatedModel:true,confidence:"moderada",
+      evidenceGrade:{level:2,label:"Média evidência",reasons:[]},
+      botViews:[{mode:"ai",side:"team1",label:"7x",basis:"model",evidence:[]}],
+    }));
+    good.recordedPregameModel=true;
+    good.frozenBotPick={side:"team2",percent:null,source:"form",
+      validated:false,recordedAt:"2026-11-03T10:00:00Z"};
+    const v=botPickVisual({insight:good,team1:"FURIA",team2:"NAVI",
+      live:true,eligible:true});
+    expect(v).toMatchObject({name:"FURIA",percent:68,kind:"validated"});
+    good.recordedPregameModel=false;
+    expect(botPickVisual({insight:good,team1:"FURIA",team2:"NAVI",
+      live:true,eligible:true})).toBeNull();
+  });
   it("does not promote unverified frozen opinion during live",()=>{
     const x=insight(a());
     x.frozenBotPick={side:"team2",percent:52.3,source:"model",
