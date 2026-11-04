@@ -11,7 +11,7 @@ const id=(n:number)=>"00000000-0000-0000-0000-"+String(n).padStart(12,"0");
 type Row=Record<string,any>;
 
 /** In-memory PostgREST query semantics, including shrinking pending filters. */
-function database(tables:Record<string,Row[]>,serverRowCap=Infinity){
+function database(tables:Record<string,Row[]>,serverRowCap=Infinity,noOpUpdates=new Set<string>()){
   const reads:Array<{table:string;cursor:string|null;cutoff:string|null}>=[];
   const updates:Array<{table:string;id:string}>=[];
   let failureAt:number|null=null,readCount=0;
@@ -46,8 +46,10 @@ function database(tables:Record<string,Row[]>,serverRowCap=Infinity){
           for(const key of order){if(a[key]!==b[key])return a[key]<b[key]?-1:1;}
           return 0;
         }).slice(0,Math.min(size,serverRowCap));
-        if(patch)for(const r of rows){Object.assign(r,patch);updates.push({table,id:r.id});}
-        return Promise.resolve(resolve({data:rows.map(r=>({...r})),error:null}));
+        // Simulate another cron settling first, so conditional UPDATE affects 0 rows.
+        const affected=patch&&noOpUpdates.has(table)?[]:rows;
+        if(patch)for(const r of affected){Object.assign(r,patch);updates.push({table,id:r.id});}
+        return Promise.resolve(resolve({data:affected.map(r=>({...r})),error:null}));
       },
     };
     return q;
@@ -133,6 +135,13 @@ describe("settlement reaches records beyond a permanently invalid oldest batch",
       recorded_at:created,scheduled_at:kickoff,picked_team_id:"A",team1_id:"A",team2_id:"B",outcome:"pending"}));
     return {predictions,matches,bot_picks,pregame_opinions};
   }
+  it("counts no forecast as resolved when a parallel cron won the update",async()=>{
+    const tables=setup();
+    tables.predictions=tables.predictions.slice(-1);
+    const state=database(tables,Infinity,new Set(["predictions"]));
+    expect((await resolveFinishedPredictions(state.db)).resolved).toBe(0);
+    expect(state.updates).toEqual([]);
+  });
   for(const ledger of ["predictions","bot_picks","pregame_opinions"] as const){
     it(`${ledger}: settles every eligible row once, across page boundaries and repeated runs`,async()=>{
       const tables=setup(),state=database(tables);
@@ -154,6 +163,12 @@ describe("catalog settlement paginates both pending signals and every result can
     scheduled_at:new Date(Date.parse(kickoff)+i*1000).toISOString(),
     team1_id:i===0?"A":"C",team2_id:i===0?"B":"D",team1_score:2,team2_score:1}));
 
+  it("does not inflate settled signal count when another worker won the conditional update",async()=>{
+    const state=database({bot_catalog_signals:[signal(1)],matches:results()},
+      Infinity,new Set(["bot_catalog_signals"]));
+    expect(await settleCatalogSignals(state.db)).toBe(0);
+    expect(state.updates).toEqual([]);
+  });
   it("finds the older official result beyond the former newest-1600 window",async()=>{
     const state=database({bot_catalog_signals:[signal(1)],matches:results()});
     expect(await settleCatalogSignals(state.db)).toBe(1);
