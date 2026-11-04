@@ -10,15 +10,15 @@
 
 **Amostra consultada em produção:** 63 confrontos com ambas as equipes confirmadas nas 48 horas seguintes; 41 têm previsão pré-jogo imutável, 22 ainda não têm previsão registrada. Das 41, 10 têm direção Elo >=58% (23 >=54%). O histórico de 90 previsões Elo registra 24 jogos oficialmente liquidados, 12 acertos e Brier ~0,2555: **modelo não aprovado estatisticamente**.
 
-**Correção em [PR #45](https://github.com/tuzin7x/pixel-perfect-replica/pull/45):**
+**Correção integrada à main via [PR #45](https://github.com/tuzin7x/pixel-perfect-replica/pull/45), commit `2e75560b`:**
 - [x] Separar lado do palpite certificado (`botViews[].side` / `pickDisplay.side`) da `researchSide` experimental; não usar a segunda em apostas, histórico oficial, stakes, odds ou análise de divergência de mercado.
 - [x] Exibir no Painel e ficha “Tendência: equipe · não validada” quando há sinal verificável: Elo registrado >=58% ou forma histórica com amostra e diferença suficientes.
 - [x] Mostrar a percentagem **somente** se veio de um modelo registrado; forma exploratória continua “sem %”. Rótulo neutro, sem barra/confiança verde.
 - [x] Preservar abstenção quando não existe sinal ou dados suficientes; 22 jogos sem previsão Elo **não são inventados** para preencher o painel.
 - [x] Remover o corte global de 100 previsões na consulta do Painel, com paginação por partida e erro explícito no lugar de truncamento silencioso.
 - [x] Acrescentar testes de segurança da fronteira entre leitura experimental e palpite formal e de paginação.
-- [ ] CI da PR #45 **aprovada na versão final**; merge na `main`; CI da `main`.
-- [ ] Confirmação de deploy público **da mesma versão** e teste humano: Painel aberto, partida com Elo >=58%, ficha detalhada, jogo sem Elo, mobile, status live, refresh, tela de WinRate e Odds.
+- [x] CI da PR #45 **aprovada no commit final** (762 testes, build e TypeScript), merge na `main` realizado; CI da `main` igualmente aprovada.
+- [ ] Publicação da nova versão **solicitada**, Lovable retornou `pending` (deployment `a107bec2-3380-4383-a2ea-822765fb2f48`); confirmação de deploy público **da mesma versão** e teste humano: Painel aberto, partida com Elo >=58%, ficha detalhada, jogo sem Elo, mobile, status live, refresh, tela de WinRate e Odds.
 - [ ] Confirmar quantidade efetiva de tendências mostradas no horário do teste (não extrapolar 10/41 para outra hora/competição).
 
 ## 2. Estado da cópia Supabase própria
@@ -79,4 +79,4 @@ Estes valores são **fotografias de momentos diferentes**. Não aplicar uma sinc
 5. Nenhum jogo deve perder estimativa por truncamento de 100 linhas; um erro de banco vira erro explícito.
 6. Previsões antigas, resultados, WinRate, Coins, roles e timestamps não são alterados nesta PR.
 
-**Critério de saída para migração:** a correção de UI deve estar integrada, aprovada em CI e confirmada no site público; **a migração do banco permanece pausada** até os demais portões passarem.
+**Critério de saída para migração:** a correção de UI está integrada e passou em CI, mas precisa ser confirmada no site público; **a migração do banco permanece pausada** até os demais portões passarem.
