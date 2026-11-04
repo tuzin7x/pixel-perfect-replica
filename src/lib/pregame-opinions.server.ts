@@ -17,19 +17,15 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   // beyond an arbitrary first-page limit. All pages are ordered by
   // (scheduled_at, id) for deterministic traversal. Never record post-kickoff.
   const fixtures:any[]=[];
-  const pageSize=300;
-  for(let offset=0;;offset+=pageSize){
-    const {data:page,error}=await db.from("matches")
-      .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-      .in("status",["upcoming","postponed"])
-      .not("team1_id","is",null).not("team2_id","is",null)
-      .gt("scheduled_at",new Date(now+60_000).toISOString())
-      .lte("scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString())
-      .order("scheduled_at",{ascending:true}).order("id",{ascending:true})
-      .range(offset,offset+pageSize-1);
-    if(error)throw error;
-    fixtures.push(...(page??[]));
-    if(!page||page.length<pageSize)break;
+  // Keyset pagination handles server-side row caps and concurrent fixture
+  // inserts without skipping rows. The cutoff is frozen for this run.
+  for await(const page of pendingLedgerPages<any>(()=>db.from("matches")
+    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .in("status",["upcoming","postponed"])
+    .not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString()),
+    "scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString(),300)){
+    fixtures.push(...page);
   }
   if(!fixtures.length)return {recorded:0,checked:0};
   // Keep PostgREST IN lists bounded and avoid silent truncation of existing
