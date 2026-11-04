@@ -26,8 +26,10 @@ import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_a
 import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
+import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
+import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
@@ -122,6 +124,11 @@ const AuthenticatedPartidasMatchIdRoute =
     path: '/partidas/$matchId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiCronFaceitAutoVerifyRoute = ApiCronFaceitAutoVerifyRouteImport.update({
+  id: '/api/cron/faceit-auto-verify',
+  path: '/api/cron/faceit-auto-verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronModelAgentsRoute = ApiCronModelAgentsRouteImport.update({
   id: '/api/cron/model-agents',
   path: '/api/cron/model-agents',
@@ -130,6 +137,11 @@ const ApiCronModelAgentsRoute = ApiCronModelAgentsRouteImport.update({
 const ApiCronPandascoreRoute = ApiCronPandascoreRouteImport.update({
   id: '/api/cron/pandascore',
   path: '/api/cron/pandascore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCronRosterBackfillRoute = ApiCronRosterBackfillRouteImport.update({
+  id: '/api/cron/roster-backfill',
+  path: '/api/cron/roster-backfill',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksFirecrawlRankingRoute =
@@ -171,8 +183,10 @@ export interface FileRoutesByFullPath {
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -195,8 +209,10 @@ export interface FileRoutesByTo {
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -221,8 +237,10 @@ export interface FileRoutesById {
   '/_authenticated/ranking': typeof AuthenticatedRankingRoute
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
+  '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -247,8 +265,10 @@ export interface FileRouteTypes {
     | '/ranking'
     | '/updates'
     | '/partidas/$matchId'
+    | '/api/cron/faceit-auto-verify'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
+    | '/api/cron/roster-backfill'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/settle'
@@ -271,8 +291,10 @@ export interface FileRouteTypes {
     | '/ranking'
     | '/updates'
     | '/partidas/$matchId'
+    | '/api/cron/faceit-auto-verify'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
+    | '/api/cron/roster-backfill'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/settle'
@@ -296,8 +318,10 @@ export interface FileRouteTypes {
     | '/_authenticated/ranking'
     | '/_authenticated/updates'
     | '/_authenticated/partidas/$matchId'
+    | '/api/cron/faceit-auto-verify'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
+    | '/api/cron/roster-backfill'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/settle'
@@ -310,8 +334,10 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiCronFaceitAutoVerifyRoute: typeof ApiCronFaceitAutoVerifyRoute
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
+  ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
@@ -439,6 +465,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartidasMatchIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/cron/faceit-auto-verify': {
+      id: '/api/cron/faceit-auto-verify'
+      path: '/api/cron/faceit-auto-verify'
+      fullPath: '/api/cron/faceit-auto-verify'
+      preLoaderRoute: typeof ApiCronFaceitAutoVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/model-agents': {
       id: '/api/cron/model-agents'
       path: '/api/cron/model-agents'
@@ -451,6 +484,13 @@ declare module '@tanstack/react-router' {
       path: '/api/cron/pandascore'
       fullPath: '/api/cron/pandascore'
       preLoaderRoute: typeof ApiCronPandascoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cron/roster-backfill': {
+      id: '/api/cron/roster-backfill'
+      path: '/api/cron/roster-backfill'
+      fullPath: '/api/cron/roster-backfill'
+      preLoaderRoute: typeof ApiCronRosterBackfillRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/firecrawl-ranking': {
@@ -524,8 +564,10 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiCronFaceitAutoVerifyRoute: ApiCronFaceitAutoVerifyRoute,
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
+  ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
