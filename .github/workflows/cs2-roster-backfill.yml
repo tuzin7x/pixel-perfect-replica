@@ -11,6 +11,7 @@ on:
       - "src/routes/api/cron/roster-backfill.ts"
       - "src/lib/engine/full-roster-backfill.ts"
       - "src/lib/engine/pandascore-rosters.server.ts"
+      - "src/lib/engine/faceit-discovery.server.ts" # Refresh source rosters when identity pipeline changes
 
 permissions:
   contents: read

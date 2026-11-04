@@ -14,6 +14,7 @@ const WORKFLOW_REFS = [
   "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-sync.yml@refs/heads/main",
   "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-ai-agents.yml@refs/heads/main",
   "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-roster-backfill.yml@refs/heads/main",
+  "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-faceit-auto-verify.yml@refs/heads/main",
 ] as const;
 const GITHUB_JWKS_URL = "https://token.actions.githubusercontent.com/.well-known/jwks";
 type Jwk = JsonWebKey & { kid?:string; kty?:string; use?:string; alg?:string };

@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {assessFaceitCandidate,matchingOfficialSteam,
+import {assessFaceitCandidate,matchingOfficialSteam,officialPandaSteamId,
   type FaceitCandidateIdentity} from "./faceit-identity";
 const faceit:FaceitCandidateIdentity={
   id:"0cd6b9fe-ff1a-4780-83b3-e623781501be",
@@ -36,6 +36,23 @@ describe("FACEIT candidate review must not silently merge people",()=>{
       "player-123",faceit)).toBeNull();
     expect(matchingOfficialSteam({...raw,name:"impostor"},"4321",
       "player-123",faceit)).toBeNull();
+  });
+  it("automatically accepts verified Steam accounts with different pro and FACEIT nicknames",()=>{
+    const pandaRaw={id:4321,name:"donk",steam_id64:"76561198000000000"};
+    const alias={...faceit,nickname:"donk666",country:"GB"};
+    expect(officialPandaSteamId(pandaRaw,"4321","donk"))
+      .toBe("76561198000000000");
+    expect(matchingOfficialSteam(pandaRaw,"4321","donk",alias))
+      .toBe("76561198000000000");
+    expect(matchingOfficialSteam(pandaRaw,"4321","donk",{
+      ...alias,gamePlayerId:"76561198000000001",
+    })).toBeNull();
+  });
+  it("does not confuse an unverified competition identity with the real player",()=>{
+    expect(officialPandaSteamId({id:4321,name:"unrelated",steam_id64:
+      "76561198000000000"},"4321","donk")).toBeNull();
+    expect(officialPandaSteamId({id:4321,name:"donk",steam_id64:
+      "76561198000000000",steam_id:123},"4321","donk")).toBeNull();
   });
   it("never accepts ambiguous or guessed Steam identifiers",()=>{
     expect(matchingOfficialSteam({id:4321,name:"Player-123"},

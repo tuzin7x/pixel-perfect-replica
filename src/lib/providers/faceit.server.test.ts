@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {researchFaceit,probeFaceitConnection,lookupFaceitPlayerCandidate} from "./faceit.server";
+import {researchFaceit,probeFaceitConnection,lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "./faceit.server";
 describe("FACEIT server research security",()=>{
   const old=process.env.FACEIT_API_KEY;
   beforeEach(()=>{process.env.FACEIT_API_KEY="unit-test-key";vi.restoreAllMocks();});
@@ -66,6 +66,28 @@ describe("FACEIT server research security",()=>{
     expect(c?.country).toBe("FR");
     expect(c?.gamePlayerId).toBe("76561198000000000");
     expect(calls).toBe(1);
+  });
+  it("resolves a different FACEIT nickname by exact CS2 SteamID64",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async(url:string)=>{
+      expect(url).toBe("https://open.faceit.com/data/v4/players?game=cs2&game_player_id=76561198000000000");
+      return new Response(JSON.stringify({
+        player_id:"12345678-abcd-1234-5678-123456789abc",
+        nickname:"donk666",country:"RU",
+        games:{cs2:{game_player_id:"76561198000000000"}},
+      }),{status:200});
+    }));
+    expect(await lookupFaceitPlayerBySteam("76561198000000000"))
+      .toMatchObject({nickname:"donk666",gamePlayerId:"76561198000000000"});
+  });
+  it("rejects impersonating FACEIT responses with different SteamID64",async()=>{
+    vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({
+      player_id:"12345678-abcd-1234-5678-123456789abc",
+      nickname:"donk666",country:"RU",
+      games:{cs2:{game_player_id:"76561198000000001"}},
+    }),{status:200})));
+    expect(await lookupFaceitPlayerBySteam("76561198000000000")).toBeNull();
+    expect(await lookupFaceitPlayerBySteam("invalid-steam")).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it("never treats a FACEIT profile without CS2 as a verified CS2 candidate",async()=>{
     vi.stubGlobal("fetch",vi.fn(async()=>new Response(JSON.stringify({

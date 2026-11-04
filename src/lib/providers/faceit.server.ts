@@ -94,6 +94,26 @@ export async function lookupFaceitPlayerCandidate(nickname:string):
     return null;
   const raw=await request("/players?nickname="+encodeURIComponent(q)+
     "&game=cs2",key);
+  return parseFaceitPlayerIdentity(raw);
+}
+
+/** FACEIT's official player lookup by CS2 SteamID64 works even when the
+ * FACEIT nickname differs from the professional competition nickname.
+ * Only accept a result whose returned CS2 game_player_id matches EXACTLY.
+ */
+export async function lookupFaceitPlayerBySteam(steamId:string):
+  Promise<import("@/lib/engine/faceit-identity").FaceitCandidateIdentity|null>{
+  if(!/^7656119[0-9]{10}$/.test(steamId))return null;
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente.");
+  const result=await request("/players?game=cs2&game_player_id="+
+    encodeURIComponent(steamId),key);
+  const faceit=parseFaceitPlayerIdentity(result);
+  return faceit?.hasCs2&&faceit.gamePlayerId===steamId?faceit:null;
+}
+
+function parseFaceitPlayerIdentity(raw:unknown):
+  import("@/lib/engine/faceit-identity").FaceitCandidateIdentity|null{
   if(!raw||typeof raw!=="object"||Array.isArray(raw))return null;
   const player=raw as Record<string,unknown>;
   const id=typeof player.player_id==="string"?player.player_id:"";

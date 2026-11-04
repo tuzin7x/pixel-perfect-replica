@@ -234,14 +234,19 @@ export function FaceitAwpyAdminPanel(){
     </p>}
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-sm">Vinculação FACEIT · candidatos encontrados automaticamente</strong>
-        <Badge variant="muted">{reviewQueue.data?.candidates.length??0} aguardando revisão</Badge>
+        <strong className="text-sm">Verificação automática FACEIT · jogadores profissionais</strong>
+        <Badge variant="muted">{reviewQueue.data?.candidates.length??0} sem identidade oficial comprovada</Badge>
       </div>
       <p className="text-xs text-muted-foreground">
-        O agente pesquisa os jogadores importados. Mesmo nickname e país iguais
-        NÃO comprovam identidade: compare os perfis antes de aprovar.
-        Só vínculos confirmados ou Steam IDs oficiais idênticos liberam estatísticas.
+        O sistema importa jogadores pelo ID PandaScore e verifica automaticamente
+        identidades FACEIT a cada 30 minutos. Não é necessário aprovar perfis
+        manualmente. Vínculos com SteamID64 oficial idêntico são aprovados
+        sozinhos; os demais continuam sem acesso ao treinamento até existir prova.
       </p>
+      <details className="rounded-md border p-3 text-xs">
+        <summary className="cursor-pointer font-medium">
+          Ver candidatos ainda sem prova (revisão manual opcional)
+        </summary>
       {reviewQueue.isError&&<p className="text-xs text-warning" role="alert">
         A lista de candidatos está indisponível. Confira se a migração 0009 foi aplicada.
       </p>}
@@ -291,6 +296,7 @@ export function FaceitAwpyAdminPanel(){
           </div>
         </div>)}
       </div>}
+      </details>
     </Card>
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="space-y-3 p-4">
