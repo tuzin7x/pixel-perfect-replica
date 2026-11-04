@@ -117,8 +117,12 @@ export function FaceitAwpyAdminPanel(){
       if(!r||!targetId||!confirmedLink)throw new Error("Confirme a identidade manualmente.");
       return linkFn({data:{kind,entityId:targetId,faceitId:r.id}});
     },
-    onSuccess:(v)=>toast.success(v.already?
-      "Vínculo já existia.":"Identidade FACEIT vinculada e auditada."),
+    onSuccess:(v)=>{
+      toast.success(v.already?"Vínculo já existia.":"Identidade FACEIT vinculada e auditada.");
+      setTargetId("");setConfirmedLink(false);setImportedTarget(null);
+      void client.invalidateQueries({queryKey:["ai_enrichment_status_v2"]});
+      void client.invalidateQueries({queryKey:["faceit_player_candidate_review"]});
+    },
     onError:(e:Error)=>toast.error(e.message),
   });
   const [ids1,setIds1]=useState("");
@@ -302,13 +306,19 @@ export function FaceitAwpyAdminPanel(){
           Usa FACEIT_API_KEY apenas no servidor.
         </p>
         <div className="flex gap-2">
-          <select value={kind} onChange={e=>setKind(e.target.value as "player"|"team")}
+          <select value={kind} onChange={e=>{
+              setKind(e.target.value as "player"|"team");
+              setTargetId("");setTargetName("");setImportedTarget(null);setConfirmedLink(false);
+            }}
             aria-label="Tipo de pesquisa FACEIT"
             className="rounded-md border bg-background px-2 py-2 text-xs">
             <option value="player">Jogador</option>
             <option value="team">Equipe</option>
           </select>
-          <Input value={query} onChange={e=>setQuery(e.target.value)}
+          <Input value={query} onChange={e=>{
+              setQuery(e.target.value);
+              setTargetId("");setImportedTarget(null);setConfirmedLink(false);
+            }}
             maxLength={60} placeholder="Nickname exato no FACEIT"
             onKeyDown={e=>{if(e.key==="Enter"&&!research.isPending&&query.trim().length>=2)
               research.mutate();}}/>
