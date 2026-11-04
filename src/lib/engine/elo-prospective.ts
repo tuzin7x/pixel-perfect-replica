@@ -15,6 +15,7 @@ export type EloProspectiveRow = {
 };
 
 export const ELO_PROSPECTIVE_MIN_N = 200;
+export const ELO_PROSPECTIVE_MIN_DECIDED = 160;
 export const ELO_PROSPECTIVE_MAX_BRIER = 0.24;
 export const ELO_PROSPECTIVE_MIN_WILSON_LOWER = 0.5;
 
@@ -43,13 +44,16 @@ export type EloProspectiveMetrics = {
  * All tests use a frozen, auditable model version; market odds are absent.
  */
 export function prospectiveEloValidated(x: {
-  n: unknown; brier: unknown; wilsonLower: unknown;
+  n: unknown; decided: unknown; brier: unknown; wilsonLower: unknown;
 }): boolean {
-  const n = Number(x.n), b = Number(x.brier), w = Number(x.wilsonLower);
+  const n = Number(x.n), d = Number(x.decided), b = Number(x.brier), w = Number(x.wilsonLower);
   return x.n !== null && x.n !== undefined &&
+    x.decided !== null && x.decided !== undefined &&
     x.brier !== null && x.brier !== undefined &&
     x.wilsonLower !== null && x.wilsonLower !== undefined &&
     Number.isInteger(n) && n >= ELO_PROSPECTIVE_MIN_N &&
+    Number.isInteger(d) && d <= n &&
+    d >= Math.max(ELO_PROSPECTIVE_MIN_DECIDED, Math.ceil(n * 0.8)) &&
     Number.isFinite(b) && b >= 0 && b <= ELO_PROSPECTIVE_MAX_BRIER &&
     Number.isFinite(w) && w > ELO_PROSPECTIVE_MIN_WILSON_LOWER && w <= 1;
 }
@@ -110,12 +114,14 @@ export function evaluateProspectiveElo(rows: readonly EloProspectiveRow[], asOf:
   const interval = wilson(correct, decided);
   const brierAvg = n ? brier / n : null;
   const eligible = prospectiveEloValidated({
-    n, brier: brierAvg, wilsonLower: interval?.lower ?? null,
+    n, decided, brier: brierAvg, wilsonLower: interval?.lower ?? null,
   });
   const reason = eligible
     ? "Critérios prospectivos atingidos; ainda requer evidência individual por partida."
     : n < ELO_PROSPECTIVE_MIN_N
       ? `Aguardando ${ELO_PROSPECTIVE_MIN_N - n} séries prospectivas liquidadas.`
+      : decided < Math.max(ELO_PROSPECTIVE_MIN_DECIDED, Math.ceil(n * 0.8))
+        ? "Poucas decisões efetivas: empates de 50% não validam escolhas de vencedores."
       : brierAvg === null || brierAvg > ELO_PROSPECTIVE_MAX_BRIER
         ? "Calibração prospectiva insuficiente; o Elo permanece sem recomendação validada."
         : "Intervalo de confiança da acurácia ainda inclui desempenho ao acaso.";
