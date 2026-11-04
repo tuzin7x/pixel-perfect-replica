@@ -4,6 +4,7 @@ import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
 import {freezeRecentForm} from "./frozen-recent-form";
+import {freezeStageTrajectory} from "./frozen-stage-trajectory";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
 import {verifyForecastIntegrity} from "./forecast-integrity";
