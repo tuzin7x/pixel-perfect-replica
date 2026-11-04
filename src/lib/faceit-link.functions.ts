@@ -12,21 +12,79 @@ export const findCanonicalFaceitTargets=createServerFn({method:"POST"})
   .validator((x:{kind:Kind;query:string})=>{
     if(!x||(x.kind!=="team"&&x.kind!=="player")||
       typeof x.query!=="string"||x.query.trim().length<2||x.query.length>60||
-      !/^[\p{L}\p{N} ._-]+$/u.test(x.query))
-      throw new Error("Informe um nome de equipe/jogador válido.");
+      !/^[\\p{L}\\p{N} ._-]+$/u.test(x.query))
+      throw new Error("Informe nome, nickname ou ID PandaScore válido.");
     return {kind:x.kind,query:x.query.trim()};
   }).handler(async({context,data})=>{
     await assertAdmin(context);
     const table=data.kind==="team"?"teams":"players";
     const field=data.kind==="team"?"name":"nickname";
-    const query=data.query.replace(/[%_\\]/g,"");
+    const query=data.query.replace(/[%_\\\\]/g,"");
     const db=context.supabase as any;
-    const {data:rows,error}=await db.from(table).select("id,"+field)
-      .ilike(field,"%"+query+"%").order(field,{ascending:true}).limit(30);
+    const base=db.from(table).select(data.kind==="team"?
+      "id,name":"id,nickname,real_name");
+    const expression=data.kind==="player"?
+      "nickname.ilike.%"+query+"%,real_name.ilike.%"+query+"%":null;
+    const local=expression?base.or(expression):base.ilike(field,"%"+query+"%");
+    const {data:rows,error}=await local.order(field,{ascending:true}).limit(30);
     if(error)throw new Error("Falha ao procurar identidade no histórico oficial.");
+    let pandaCandidates:Awaited<ReturnType<
+      typeof import("./pandascore-player-lookup.server").searchOfficialPandaPlayers>>=[];
+    let providerError:string|null=null;
+    if(data.kind==="player"){
+      try{
+        const {searchOfficialPandaPlayers}=await import("./pandascore-player-lookup.server");
+        pandaCandidates=await searchOfficialPandaPlayers(data.query);
+      }catch(e){
+        providerError=e instanceof Error?e.message:"Consulta PandaScore indisponível.";
+      }
+    }
     return {targets:(rows??[]).map((x:any)=>({
       id:String(x.id),name:String(x[field]),
-    }))};
+      realName:data.kind==="player"?x.real_name??null:null,
+    })),pandaCandidates,providerError};
+  });
+
+/** Import a selected official PandaScore CS player, never a guessed FACEIT alias.
+ * This creates a canonical PandaScore player, NOT a FACEIT identity link.
+ * An admin must independently verify the profile before linking.
+ */
+export const importOfficialPandaPlayer=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .validator((x:{externalId:string})=>{
+    if(!x||typeof x.externalId!=="string"||
+      !/^\\d{1,18}$/.test(x.externalId))
+      throw new Error("ID de jogador PandaScore inválido.");
+    return x;
+  }).handler(async({context,data})=>{
+    await assertAdmin(context);
+    const {getOfficialPandaPlayer}=await import("./pandascore-player-lookup.server");
+    const player=await getOfficialPandaPlayer(data.externalId);
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {data:known,error:knownError}=await db.from("external_ids")
+      .select("entity_id").eq("source_id","pandascore")
+      .eq("entity_type","player").eq("external_id",data.externalId)
+      .maybeSingle();
+    if(knownError)throw new Error("Falha ao conferir identidade PandaScore.");
+    if(known){
+      return {id:String(known.entity_id),name:player.nickname,already:true};
+    }
+    const {data:stored,error:playerError}=await db.from("players")
+      .upsert({
+        slug:"pandascore-player-"+player.externalId,
+        nickname:player.nickname,real_name:player.realName,
+        country:player.country,source_id:"pandascore",
+        source_url:player.sourceUrl,fetched_at:new Date().toISOString(),
+      },{onConflict:"slug"}).select("id").single();
+    if(playerError||!stored)
+      throw new Error("Falha ao importar jogador PandaScore.");
+    const {error:linkError}=await db.from("external_ids").upsert({
+      source_id:"pandascore",entity_type:"player",
+      entity_id:stored.id,external_id:player.externalId,
+    },{onConflict:"source_id,entity_type,external_id"});
+    if(linkError)
+      throw new Error("Falha ao vincular o ID PandaScore ao jogador importado.");
+    return {id:String(stored.id),name:player.nickname,already:false};
   });
 
 export const linkFaceitToCanonical=createServerFn({method:"POST"})
