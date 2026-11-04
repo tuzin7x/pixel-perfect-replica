@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {chooseFullRosterBatch} from "./full-roster-backfill";
+import {chooseFullRosterBatch,unambiguousProviderTeams} from "./full-roster-backfill";
 
 const teams=Array.from({length:50},(_,i)=>({
   entity_id:"team-"+String(i).padStart(3,"0"),
@@ -7,6 +7,17 @@ const teams=Array.from({length:50},(_,i)=>({
 }));
 
 describe("full licensed CS2 roster backfill selection",()=>{
+  it("refuses provider identity collisions, even for valid numeric IDs",()=>{
+    const result=unambiguousProviderTeams([
+      {entity_id:"a",external_id:"10"},
+      {entity_id:"a",external_id:"10"},
+      {entity_id:"b",external_id:"11"},
+      {entity_id:"b",external_id:"12"},
+      {entity_id:"c",external_id:"malformed?id=1"},
+    ]);
+    expect(result.teams).toEqual([{entity_id:"a",external_id:"10"}]);
+    expect(result.conflictedIds).toEqual(["b"]);
+  });
   it("prioritizes unfilled upcoming teams and rotates ordinary teams",()=>{
     const counts=new Map([["team-000",5],["team-001",6]]);
     const upcoming=new Set(["team-003","team-004","team-005","team-006","team-007"]);
