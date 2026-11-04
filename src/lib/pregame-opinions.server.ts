@@ -19,7 +19,10 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
     .not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString())
-    .order("scheduled_at",{ascending:true}).limit(200);
+    // Scan a wider bounded window: the previous 200-row limit could be
+    // saturated by already-recorded fixtures, starving later eligible games.
+    // Never extend beyond the pre-kickoff eligibility window.
+    .order("scheduled_at",{ascending:true}).limit(1000);
   if(error)throw error;
   if(!fixtures?.length)return {recorded:0,checked:0};
   const {data:existing,error:existingError}=await db.from("pregame_opinions")
