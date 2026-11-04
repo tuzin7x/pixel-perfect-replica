@@ -213,6 +213,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         // Snapshot observed prospectively settled Elo performance only for
         // NEW baseline forecasts. Never add these numbers to older picks.
         eloProspectiveCount:!useLearning&&!useEnriched?prospectiveElo?.n??null:null,
+        eloProspectiveDecided:!useLearning&&!useEnriched?prospectiveElo?.decided??null:null,
         eloProspectiveBrier:!useLearning&&!useEnriched?prospectiveElo?.brier??null:null,
         eloProspectiveWilsonLower:!useLearning&&!useEnriched
           ?prospectiveElo?.wilson95?.lower??null:null,
