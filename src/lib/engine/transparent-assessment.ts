@@ -25,6 +25,8 @@ export type TransparentAssessment={
   summary:string;botViews:PublicBotView[];
   /** Deterministic 0-3 evidence rubric (evidence-level.ts). Not a probability. */
   evidenceGrade?:EvidenceGrade;
+  /** True only if a recorded model passed a real temporal holdout. Old cached assessments omit this and must not yield a public pick. */
+  validatedModel?:boolean;
 };
 export type AssessOptions={asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean};
 const round=(p:number)=>Math.round(p*1000)/1000;
@@ -85,15 +87,16 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     lineupsVerified:opts.lineupsVerified,
   });
   // Public recommendation gate is STRICTER than an internal directional lean:
-  // require an actual registered model, >=58% independent probability and
-  // at least MEDIUM verified pre-game evidence. Odds never influence the side.
+  // require an actual registered model, a validated temporal holdout,
+  // >=58% independent probability and MEDIUM verified pre-game evidence.
+  // Odds never influence the side.
   // An exploratory/low-grade lean remains descriptive research, not a pick.
   const recommended=kind==="recorded_model"&&basis==="model"&&side!==null&&
-    evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
+    opts.modelValidated===true&&evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
   const chosenSide=recommended?side:null;
   const confidence=recommended?"moderada":side?"baixa":"indeterminada";
   if(!recommended)reasons.push(
-    "SEM PALPITE: exige previsão de modelo registrada, probabilidade >=58% e evidência média ou alta. "+
+    "SEM PALPITE: exige previsão de modelo registrada e validada em holdout temporal, probabilidade >=58% e evidência média ou alta. "+
     "Não preencher lacunas com ranking, H2H isolado ou odds.");
   const summary=recommended?
     "7x Intelligence AI: "+(chosenSide==="team1"?team1:team2)+
@@ -111,6 +114,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
       Number(insight.h2h.total>0)+Number(model)+
       Number(Boolean(insight.rank1&&insight.rank2)),
     confidence,summary,botViews:[view],
-    evidenceGrade,
+    evidenceGrade,validatedModel:kind==="recorded_model"&&opts.modelValidated===true,
   };
 }
