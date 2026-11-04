@@ -14,6 +14,7 @@ import {Badge} from "@/components/ui/badge";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
 import {EvidenceBars} from "@/components/evidence-bars";
+import {BotPickSignal} from "@/components/bot-pick-signal";
 import {cn} from "@/lib/utils";
 import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/pregame-opinions.functions";
 import type {BotPeriod} from "@/lib/bot-winrate.functions";
@@ -50,13 +51,12 @@ function Row({r}:{r:OpinionRow}){
           <span className="text-[10px] text-muted-foreground">{fmt(r.scheduledAt)}</span>
           {r.score&&<span className="font-mono text-[10px] text-foreground">{r.score}</span>}
         </div>
-        <p className="truncate text-xs text-muted-foreground"><span className="text-foreground/90">{r.team1Name} vs {r.team2Name}</span>
-          {r.tournament&&<span> · {r.tournament}</span>}</p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-2">
-          <p className={cn("break-words font-display text-sm font-bold uppercase sm:text-base",
-            r.pickedTeamName?"text-pick":"text-muted-foreground")}>{r.pickedTeamName??"Sem palpite"}</p>
-          <EvidenceBars level={r.evidenceLevel}/>
-        </div>
+        <BotPickSignal visual={r.pickedTeamName?{
+          name:r.pickedTeamName,percent:r.probability,kind:"frozen",
+          title:r.probability===null
+            ?"Opinião pré-jogo registrada com forma histórica, sem porcentagem calibrada."
+            :"Estimativa pré-jogo registrada, não é winrate ou garantia de acerto.",
+        }:null}/>
       </div>
       <div className="shrink-0 text-right">
         <MoneyLabel r={r}/>
@@ -65,6 +65,7 @@ function Row({r}:{r:OpinionRow}){
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>
     <div className="space-y-2 border-t border-border/70 p-4 text-xs leading-5 text-muted-foreground">
+      <p className="font-semibold text-foreground">{r.team1Name} vs {r.team2Name}{r.tournament?" · "+r.tournament:""}</p>
       <p>Registrado em <span className="text-foreground">{fmt(r.recordedAt)}</span>, antes do início · liquidação: {fmt(r.settledAt)}
         {" · "}placar oficial: <span className="text-foreground">{r.score??(r.outcome==="void"?"anulado":"ainda não verificado")}</span></p>
       <p className="text-foreground">{r.summary}</p>

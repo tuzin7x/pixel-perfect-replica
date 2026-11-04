@@ -57,6 +57,13 @@ export function CatalogMatchCard({
   const researchPending = researchName
     ? "Tendência: " + researchName + " · só forma, não validada"
     : "Sem palpite: dados insuficientes";
+  const botVisual = pick && chosen ? {
+    name:chosen, percent:pick.percent, kind:"validated" as const,
+    title:"Leitura independente de modelo; partida ainda sem vínculo oficial.",
+  } : researchName ? {
+    name:researchName, percent:null, kind:"experimental" as const,
+    title:"Tendência de forma sem jogo oficial vinculado nem probabilidade calibrada.",
+  } : null;
   const tier = pick
     ? pick.exploratory
       ? assessment?.kind === "preliminary"
@@ -92,6 +99,7 @@ export function CatalogMatchCard({
           when={date}
           timer={<KickoffCountdown kickoff={game.gameStartTime} unconfirmedSource />}
           pickName={speculative ? null : chosen}
+          botVisual={botVisual}
           pickTier={tier}
           pickLabel={
             tier === "none"
@@ -177,6 +185,7 @@ export function CatalogMatchCard({
               team1={{ name: game.team1 }}
               team2={{ name: game.team2 }}
               pickName={speculative ? null : chosen}
+              botVisual={botVisual}
               pickTier={tier}
               pickLabel={
                 tier === "none"

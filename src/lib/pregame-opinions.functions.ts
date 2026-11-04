@@ -1,5 +1,6 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
 import type {EvidenceLevel} from "@/lib/engine/evidence-level";
 import {summarizeByFormat,ledgerCoverage,type FormatSummary} from "@/lib/engine/ledger-summary";
 import {filterOpinions,opinionStats,statsByKind,statusMatches,winrateSeries,
@@ -16,6 +17,8 @@ export type OpinionRow={
   outcome:"pending"|"won"|"lost"|"void"|"abstained";
   matchStatus:string|null;format:string|null;score:string|null;tournament:string|null;
   referenceOdds:number|null;referenceOddsSource:string|null;referenceOddsCapturedAt:string|null;
+  /** Frozen model percentage for selected side, null for form / no model. */
+  probability:number|null;
 };
 export type ReconcileRun={jobType:string;status:string;startedAt:string;finishedAt:string|null;
   settled:number|null;issues:string[]};
@@ -167,6 +170,9 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
         matchStatus:m?.status??null,format:m?.format??null,tournament:l.tournament,
         score:m&&m.status==="finished"&&Number.isInteger(m.team1_score)?m.team1_score+" : "+m.team2_score:null,
         referenceOdds:r.reference_odds===null?null:Number(r.reference_odds),
+        probability:frozenBotPickFromOpinion(r,{
+          id:r.match_id,team1_id:r.team1_id,team2_id:r.team2_id,
+        },Date.now())?.percent??null,
         referenceOddsSource:r.reference_odds_source,referenceOddsCapturedAt:r.reference_odds_captured_at,
       }];
     })};

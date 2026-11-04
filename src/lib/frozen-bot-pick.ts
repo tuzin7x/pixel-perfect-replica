@@ -1,0 +1,71 @@
+/**
+ * Officially stored pregame opinions are append-only. A live match MUST reuse
+ * the original side, never recompute a selection from the live score/odds.
+ * Source can be a legacy exploratory opinion; do not label it validated.
+ */
+export type FrozenBotOpinion = {
+  match_id: string;
+  team1_id: string;
+  team2_id: string;
+  picked_team_id: string | null;
+  scheduled_at: string;
+  recorded_at: string;
+  kind: string;
+  basis: string | null;
+  outcome: string;
+  inputs: unknown;
+};
+
+export type FrozenBotPick = {
+  side: "team1" | "team2";
+  /** Frozen recorded-model forecast, NEVER an odds-implied chance. */
+  percent: number | null;
+  source: "model" | "form";
+  /** Snapshot is historical, not necessarily validated by the current Elo rubric. */
+  validated: false;
+  recordedAt: string;
+};
+
+export type FrozenFixture = {
+  id: string;
+  team1_id: string | null;
+  team2_id: string | null;
+};
+
+export function frozenBotPickFromOpinion(
+  o: FrozenBotOpinion | null | undefined,
+  match: FrozenFixture,
+  now: number,
+): FrozenBotPick | null {
+  if (!o || !match.team1_id || !match.team2_id ||
+    match.team1_id === match.team2_id || o.match_id !== match.id ||
+    !Number.isFinite(now) || o.outcome === "void" || o.outcome === "abstained" ||
+    !o.picked_team_id || !o.team1_id || !o.team2_id ||
+    !(o.team1_id === match.team1_id && o.team2_id === match.team2_id ||
+      o.team1_id === match.team2_id && o.team2_id === match.team1_id)) return null;
+  const recorded = Date.parse(o.recorded_at), kickoff = Date.parse(o.scheduled_at);
+  if (!Number.isFinite(recorded) || !Number.isFinite(kickoff) ||
+    recorded >= kickoff || recorded > now) return null;
+  const side = o.picked_team_id === match.team1_id ? "team1" :
+    o.picked_team_id === match.team2_id ? "team2" : null;
+  if (!side) return null;
+
+  let percent: number | null = null;
+  // Numeric probabilities exist only for independently saved model forecasts.
+  // Preliminary form or an old hypothesis must not inherit the market price.
+  if (o.kind === "recorded_model" && o.basis === "model" &&
+    o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs)) {
+    const raw = (o.inputs as Record<string, unknown>)["probability1"];
+    const p = typeof raw === "number" ? raw :
+      typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+    if (Number.isFinite(p) && p > 0 && p < 1) {
+      const chosen = o.picked_team_id === o.team1_id ? p : 1 - p;
+      percent = Math.round(chosen * 1000) / 10;
+    }
+  }
+  return {
+    side, percent, source: o.kind === "recorded_model" && o.basis === "model" ?
+      "model" : "form",
+    validated: false, recordedAt: o.recorded_at,
+  };
+}

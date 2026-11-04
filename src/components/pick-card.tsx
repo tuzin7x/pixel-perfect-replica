@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { CircleCheck, ChevronRight } from "lucide-react";
+import { BotPickSignal } from "@/components/bot-pick-signal";
+import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import type { PickTier } from "@/lib/pick-display";
 import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
@@ -78,6 +80,7 @@ export function PickCardBody({
   team2,
   center,
   pickName,
+  botVisual,
   pickTier,
   pickLabel,
   pickLevel,
@@ -98,6 +101,7 @@ export function PickCardBody({
   team2: { name: string; logo?: string | null | undefined };
   center?: ReactNode;
   pickName: string | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
@@ -125,6 +129,7 @@ export function PickCardBody({
           team2,
           center,
           pickName,
+          botVisual,
           pickTier,
           pickLabel,
           pickLevel,
@@ -170,6 +175,7 @@ export function PickCardBody({
       </div>
       <PickBlock
         pickName={pickName}
+        botVisual={botVisual}
         pickTier={pickTier}
         pickLabel={pickLabel}
         pickLevel={pickLevel}
@@ -206,6 +212,7 @@ function PickRowBody({
   team2,
   center,
   pickName,
+  botVisual,
   pickTier,
   pickLabel,
   pickLevel,
@@ -226,6 +233,7 @@ function PickRowBody({
   team2: { name: string; logo?: string | null | undefined };
   center?: ReactNode;
   pickName: string | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
@@ -239,6 +247,8 @@ function PickRowBody({
   pickedSide: 1 | 2 | null;
 }) {
   const level: EvidenceLevel = pickTier === "none" ? 0 : pickLevel;
+  const shown = botVisual ?? (pickName
+    ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
   const score = center !== undefined && center !== null && center !== "vs" ? center : null;
   const meta = (
     <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -322,50 +332,12 @@ function PickRowBody({
         )}
         {timer && <span className="text-[10px]">{timer}</span>}
       </div>
-      {/* 7x Bot pick */}
-      <div
-        data-pick={pickName ? "selected" : "none"}
-        className={
-          "col-span-2 flex min-w-0 items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 md:col-span-1 " +
-          (pickName ? "border-pick/45 bg-pick/10" : "border-border/60 bg-background/30")
-        }
-      >
-        <div className="min-w-0">
-          <p className="truncate text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-            {pickPending?.startsWith("Tendência:") ? "Leitura 7x Bot" : "7x Bot"}
-            {pickCaption ? " · " + pickCaption : ""}
-          </p>
-          <p
-            className={
-              "truncate font-display text-sm font-bold uppercase leading-tight " +
-              (pickName ? "text-pick" : "text-muted-foreground")
-            }
-          >
-            {pickName ?? pickPending ?? "Sem palpite fundamentado"}
-          </p>
-        </div>
-        {pickName && (
-          <TooltipProvider delayDuration={150}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="inline-flex shrink-0">
-                  <EvidenceBars level={level} detail={pickLabel} />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent
-                side="top"
-                className="max-w-[16rem] border border-border bg-popover text-popover-foreground"
-              >
-                <p className="font-semibold">
-                  {EVIDENCE_TEXT[level]} · {pickLabel}
-                </p>
-                <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                  Barras medem a evidência verificada antes do jogo, não a chance de vitória.
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        )}
+      {/* Compact, pregame-frozen bot signal. Explanations stay in the detail view. */}
+      <div data-pick={shown ? "selected" : "none"}
+        className={"col-span-2 flex min-w-0 items-center gap-2 rounded-md border px-2.5 py-1.5 md:col-span-1 " +
+          (shown ? "border-[#39FF88]/35 bg-[#39FF88]/[0.06]" : "border-border/60 bg-background/30")}>
+        <span className="shrink-0 text-[9px] font-bold text-muted-foreground">7x Bot</span>
+        <BotPickSignal visual={shown} compact/>
       </div>
       {metrics && (
         <div className="col-span-2 grid grid-cols-2 gap-1.5 md:col-span-1">{metrics}</div>
@@ -420,64 +392,24 @@ export function pickClasses(hasPick: boolean) {
 }
 
 export function PickBlock({
-  pickName,
-  pickTier,
-  pickLabel,
-  pickLevel,
-  pickPending,
-  pickCaption,
+  pickName, botVisual, pickTier, pickLabel,
 }: {
   pickName: string | null;
+  botVisual?: BotPickVisual | null | undefined;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
   pickPending?: string | null | undefined;
   pickCaption?: string | undefined;
 }) {
-  const c = pickClasses(Boolean(pickName));
-  const level: EvidenceLevel = pickTier === "none" ? 0 : pickLevel;
+  const shown = botVisual ?? (pickName
+    ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
   return (
-    <div
-      data-pick={pickName ? "selected" : "none"}
-      className={
-        "flex min-h-[3.75rem] flex-1 flex-col justify-center rounded-md border px-2.5 py-2 " + c.box
-      }
-    >
-      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-        {pickPending?.startsWith("Tendência:") ? "Leitura do 7x Bot" : "Palpite 7x Intelligence"}
-        {pickCaption ? " · " + pickCaption : ""}
-      </p>
-      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        {pickName && <CircleCheck className={"size-4 shrink-0 " + c.icon} aria-hidden="true" />}
-        <p
-          className={"min-w-0 break-words font-display font-bold uppercase leading-tight " + c.name}
-        >
-          {pickName ?? pickPending ?? "Sem palpite fundamentado"}
-        </p>
-        {pickName && (
-          <TooltipProvider delayDuration={150}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="ml-auto inline-flex">
-                  <EvidenceBars level={level} legend detail={pickLabel} />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent
-                side="top"
-                className="max-w-[16rem] border border-border bg-popover text-popover-foreground"
-              >
-                <p className="font-semibold">
-                  {EVIDENCE_TEXT[level]} · {pickLabel}
-                </p>
-                <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                  Barras medem a evidência verificada antes do jogo, não a chance de vitória.
-                  Detalhes na análise.
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        )}
-      </div>
+    <div data-pick={shown ? "selected" : "none"}
+      className={"flex min-h-[3.25rem] flex-1 min-w-0 flex-col justify-center gap-1 rounded-md border px-2.5 py-2 " +
+        (shown ? "border-[#39FF88]/35 bg-[#39FF88]/[0.06]" : "border-border/60 bg-muted/10")}>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
+      <BotPickSignal visual={shown}/>
     </div>
   );
 }

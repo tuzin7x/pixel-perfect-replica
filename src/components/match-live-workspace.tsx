@@ -35,6 +35,8 @@ import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
+import { botPickVisual } from "@/lib/bot-pick-presentation";
+import { BotPickSignal } from "@/components/bot-pick-signal";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
 import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
@@ -359,7 +361,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   // postponements never get a pre-game reading.
   // The pre-game reading is frozen at kickoff, so reschedules, the wait for
   // the official start and the live state keep showing it (schedule-board).
-  const canPreviewElo=pregamePickEligible(match,Date.now());
+  const canPreviewElo=pregamePickEligible(match,Date.now())||match.status==="live";
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const requestPregame=useServerFn(getPregameInsights);
@@ -568,7 +570,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             </TabsList>
             <TabsContent value="overview" className="space-y-2 pt-2">
               <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
-                <MatchSummary tz={tz} status={status} isLan={match.is_lan} format={match.format}
+                <MatchSummary tz={tz} status={status} live={match.status==="live"} isLan={match.is_lan} format={match.format}
                   tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
@@ -852,13 +854,16 @@ function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
 
 /** Concise, verifiable pre-game summary. Missing items say "não disponível"
  * individually; history is strictly before kickoff. */
-function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending }: {
-  tz: string; status: string; isLan: boolean | null; format: string | null; tournament: string | null;
+function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending }: {
+  tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
 }) {
   const pick = pickDisplay(insight?.assessment);
-  const pickName = pick.side === "team1" ? team1.name : pick.side === "team2" ? team2.name : null;
+  const botVisual=botPickVisual({
+    insight,team1:team1.name,team2:team2.name,live,
+    eligible:(!live && Boolean(insight)),
+  });
   const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
   const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
   const fmt = (items: typeof last1) => {
@@ -879,15 +884,14 @@ function MatchSummary({ tz, status, isLan, format, tournament, kickoff, team1, t
       (insight?.rankingDate ? " (" + insight.rankingDate + ")" : "")
     : "não disponível";
   return <div className="space-y-2.5">
-    <div className={"rounded-md border px-3 py-2 " + pickClasses(Boolean(pickName)).box}>
-      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Palpite 7x Intelligence (pré-jogo, sem odds{kickoff && Date.parse(kickoff) <= Date.now() ? ", congelado no início" : ""})</p>
-      <div className="mt-0.5 flex flex-wrap items-center gap-2">
-        <p className={"break-words font-display font-bold uppercase " + pickClasses(Boolean(pickName)).name}>
-          {pending ? "Analisando…" : pickName ?? "Sem palpite fundamentado"}
-        </p>
-        {pickName && <EvidenceBars level={pick.level} legend detail={pick.label} />}
+    <div className={"rounded-md border px-3 py-2 " +
+      (botVisual?"border-[#39FF88]/35 bg-[#39FF88]/[0.06]":"border-border/60 bg-muted/10")}>
+      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
+      <div className="mt-1">
+        {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
+          <BotPickSignal visual={botVisual}/>}
       </div>
-      {pickName && <EvidenceDetails pick={pick} />}
+      {pick.side && <EvidenceDetails pick={pick}/>}
     </div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />

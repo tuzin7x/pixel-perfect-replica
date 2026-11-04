@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import type { PickTier } from "@/lib/pick-display";
 import type { EvidenceLevel } from "@/lib/engine/evidence-level";
-import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
+import { BotPickSignal } from "@/components/bot-pick-signal";
+import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
 
 export type RowTeam = { name: string; logo?: string | null | undefined };
@@ -28,6 +29,7 @@ export function MatchRowView({
   live,
   highlight,
   pickName,
+  botVisual,
   pickTier,
   pickLabel,
   pickLevel,
@@ -54,6 +56,7 @@ export function MatchRowView({
   live?: boolean | undefined;
   highlight?: boolean | undefined;
   pickName: string | null;
+  botVisual?: BotPickVisual | null;
   pickTier: PickTier;
   pickLabel: string;
   pickLevel: EvidenceLevel;
@@ -69,7 +72,8 @@ export function MatchRowView({
   overlay: ReactNode;
   action?: ReactNode;
 }) {
-  const level: EvidenceLevel = pickTier === "none" ? 0 : pickLevel;
+  const shown = botVisual ?? (pickName
+    ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
   const pickTeam =
     pickName === null
       ? null
@@ -150,50 +154,15 @@ export function MatchRowView({
           </div>
         </div>
 
-        {/* 7x Bot pick */}
-        <div
-          data-pick={pickName ? "selected" : "none"}
-          className={
-            "min-w-0 rounded-lg border px-3 py-2 " +
-            (pickName ? "border-pick/45 bg-pick/[0.08]" : "border-border/60 bg-background/30")
-          }
-        >
-          <p className="truncate text-[11px] font-semibold text-foreground/90">
-            {pickPending?.startsWith("Tendência:") ? "Leitura 7x Bot" : "Palpite 7x Bot"}
-            {pickCaption ? (
-              <span className="font-normal text-muted-foreground"> · {pickCaption}</span>
-            ) : null}
-          </p>
-          <div className="mt-1 flex min-w-0 items-center gap-2">
-            {pickTeam && <TeamLogo url={pickTeam.logo} name={pickTeam.name} size="size-6" />}
-            <span
-              className={
-                "min-w-0 flex-1 truncate font-display text-sm font-bold " +
-                (pickName ? "text-pick" : "text-muted-foreground")
-              }
-            >
-              {pickName ?? pickPending ?? "Sem palpite fundamentado"}
-            </span>
-            {pickName && modelPct && (
-              <span
-                className="shrink-0 rounded-md bg-success/15 px-1.5 py-0.5 font-mono text-xs font-bold tabular-nums text-success"
-                title={modelHint}
-              >
-                {modelPct}
-              </span>
-            )}
+        {/* The pregame choice remains visible during LIVE; no score-driven changes. */}
+        <div data-pick={shown ? "selected" : "none"}
+          className={"min-w-0 rounded-lg border px-3 py-2 " +
+            (shown ? "border-[#39FF88]/35 bg-[#39FF88]/[0.06]" : "border-border/60 bg-background/30")}>
+          <p className="text-[10px] font-semibold text-muted-foreground">7x Bot</p>
+          <div className="mt-1 min-w-0">
+            <BotPickSignal visual={shown} compact/>
           </div>
-          {pickName && (
-            <p
-              className="mt-1 flex items-center gap-1.5 text-[10px] text-muted-foreground"
-              title={EVIDENCE_TEXT[level] + " · " + pickLabel}
-            >
-              <EvidenceBars level={level} detail={pickLabel} />
-              <span className="truncate">{modelPct ? "Modelo · não usa odds" : pickLabel}</span>
-            </p>
-          )}
         </div>
-
         {/* market odds */}
         <div className="min-w-0 rounded-lg border border-border/60 bg-background/30 px-3 py-2">
           <p className="text-[11px] font-semibold text-foreground/90">Odds ({oddsSource})</p>
@@ -255,6 +224,7 @@ export function ScheduleRowView({
   timer,
   highlight,
   pickName,
+  botVisual,
   pickTier,
   pickLabel,
   pickLevel,
@@ -267,7 +237,8 @@ export function ScheduleRowView({
   overlay,
   action,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
-  const level: EvidenceLevel = pickTier === "none" ? 0 : pickLevel;
+  const shown = botVisual ?? (pickName
+    ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
   return (
     <div
       className={
@@ -322,35 +293,11 @@ export function ScheduleRowView({
             <TeamLogo url={team2.logo} name={team2.name} size="size-5" />
           </div>
         </div>
-        <div
-          className={
-            "col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
-            (pickName ? "bg-pick/10" : "bg-background/30")
-          }
-          title={pickName ? EVIDENCE_TEXT[level] + " · " + pickLabel : undefined}
-        >
-          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">
-            {pickPending?.startsWith("Tendência:") ? "Leitura 7x" : "7x Bot"}
-          </span>
-          <span
-            className={
-              "min-w-0 flex-1 truncate font-display font-bold " +
-              (pickName ? "text-pick" : "text-muted-foreground")
-            }
-          >
-            {pickName ?? pickPending ?? "Sem palpite"}
-          </span>
-          {pickName &&
-            (modelPct ? (
-              <span
-                className="shrink-0 rounded bg-success/15 px-1 font-mono text-[11px] font-bold text-success"
-                title={modelHint}
-              >
-                {modelPct}
-              </span>
-            ) : (
-              <EvidenceBars level={level} detail={pickLabel} />
-            ))}
+        <div data-pick={shown ? "selected" : "none"}
+          className={"col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
+            (shown ? "bg-[#39FF88]/[0.06]" : "bg-background/30")}>
+          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
+          <BotPickSignal visual={shown} compact/>
         </div>
         <div className="hidden min-w-0 text-[11px] @2xl:block">
           {odds ? (

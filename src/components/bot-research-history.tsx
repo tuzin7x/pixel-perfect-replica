@@ -3,6 +3,7 @@ import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {ChevronRight,Telescope} from "lucide-react";
 import {Card} from "@/components/ui/card";
+import {BotPickSignal} from "@/components/bot-pick-signal";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {getResearchSignalHistory,type ResearchPeriod} from "@/lib/bot-catalog-history.functions";
@@ -57,15 +58,16 @@ export function BotResearchHistory({mode,period,kind="selections"}:{
         <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
           <Badge variant={status[row.outcome].variant} className="shrink-0">{status[row.outcome].label}</Badge>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold">{row.team1Name} <span className="text-muted-foreground">vs</span> {row.team2Name}</p>
-            <p className="text-[11px] text-muted-foreground">
-              {row.predictedTeamName?<>Opinião: <span className="font-semibold text-pick">{row.predictedTeamName}</span></>:"Sem lado escolhido"}
-              {" · "}{fmt(row.scheduledAt)}
-            </p>
+            <BotPickSignal visual={row.predictedTeamName?{
+              name:row.predictedTeamName,percent:null,kind:"experimental",
+              title:"Sinal observacional: sem jogo oficial e sem probabilidade registrada.",
+            }:null} compact/>
+            <p className="text-[10px] text-muted-foreground">{fmt(row.scheduledAt)}</p>
           </div>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
         </summary>
         <div className="space-y-1.5 border-t border-border/70 p-3 text-xs leading-5 text-muted-foreground">
+          <p className="font-semibold text-foreground">{row.team1Name} vs {row.team2Name}</p>
           <p><strong className="text-foreground">Motivo original:</strong> {row.reason}</p>
           {row.evidence.map((line,i)=><p key={i}>• {line}</p>)}
           <p>Registrado em {fmt(row.createdAt)} · resultado: {row.resolvedAt?fmt(row.resolvedAt):

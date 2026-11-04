@@ -5,6 +5,7 @@ import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
 import {competitiveContext} from "@/lib/engine/competitive-context";
+import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
 
 
 import type {SupabaseClient} from "@supabase/supabase-js";
@@ -21,18 +22,31 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
       .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
       .in("id",data.matchIds)
-      .in("status",["upcoming","live","postponed"])
-      .gte("scheduled_at",new Date(now-PREGAME_PICK_WINDOW_MS).toISOString());
+      .in("status",["upcoming","live","postponed"]);
+    // Live matches can exceed the old 8-hour display window; their stored
+    // pregame opinions remain visible until the provider closes the match.
     if(matchError)throw new Error("Falha ao identificar os próximos confrontos.");
     // The pick uses pre-kickoff evidence only, so status transitions
     // (rescheduled, awaiting the official start, stale check, live) never
     // erase it. Status only labels the card; it is not a gate on the pick.
     const fixtures=(upcoming??[]).flatMap(m=>{
-      if(!pregamePickEligible(m,now)||!m.team1_id||!m.team2_id)return [];
+      if((!pregamePickEligible(m,now)&&m.status!=="live")||
+        !m.team1_id||!m.team2_id)return [];
       const status=effectiveFixtureStatus(m,now)??(m.status==="live"?"live":"upcoming");
       return [{...m,status}];
     });
     if(!fixtures.length)return empty;
+    // Read the persisted T-24h pregame opinion. This is the original choice,
+    // not a recalculation using live results, live odds or a current ranking.
+    const frozenRows=new Map<string,any>();
+    for(let i=0;i<fixtures.length;i+=40){
+      const {data:stored,error:frozenError}=await context.supabase
+        .from("pregame_opinions")
+        .select("match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,inputs")
+        .in("match_id",fixtures.slice(i,i+40).map(m=>m.id));
+      if(frozenError)throw new Error("Falha ao consultar opiniões pré-jogo congeladas.");
+      for(const o of stored??[])frozenRows.set(o.match_id,o);
+    }
     const teamIds=[...new Set(fixtures.flatMap(m=>
       [m.team1_id,m.team2_id].filter((id):id is string=>!!id)))];
     const teams=teamIdChunks(teamIds,8);
@@ -198,6 +212,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
+      insight.frozenBotPick=frozenBotPickFromOpinion(
+        frozenRows.get(match.id)??null,
+        {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now,
+      );
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
       const ai=estimate.botViews.find(b=>b.mode==="ai");
       const side=ai?.side??null;
