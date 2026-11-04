@@ -1,6 +1,6 @@
-import {lookupFaceitPlayerCandidate} from "../providers/faceit.server";
+import {lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "../providers/faceit.server";
 import {chooseFaceitBatch} from "./ingestion-priority";
-import {assessFaceitCandidate,matchingOfficialSteam,
+import {assessFaceitCandidate,officialPandaSteamId,
   type PandaPlayerIdentity} from "./faceit-identity";
 
 type Db=any;
@@ -15,9 +15,9 @@ const pandaId=(url:string|null):string|null=>{
   return match?.[1]??null;
 };
 
-/** Each scheduled call prioritizes up to six players on key professional
- * rosters, plus six rotating PandaScore players. A matching nickname is still
- * ONLY a candidate; confirmed SteamID64 identity remains mandatory.
+/** Each scheduled call scans up to twelve PandaScore players. An official
+ * SteamID64 match can be linked without nickname equivalence; otherwise
+ * proposals remain unverified and cannot contaminate model training.
  */
 export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscoverySummary>{
   const checkedAt=new Date().toISOString();
@@ -94,49 +94,60 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   for(const p of rows){
     scanned++;
     if(linked.has(p.id)){alreadyLinked++;continue;}
-    if(reviewed.has(p.id)){note("already_reviewed_candidate");continue;}
-    if(!pandaId(p.source_url)){note("missing_verified_pandascore_id");continue;}
+    const sourceId=pandaId(p.source_url);
+    if(!sourceId){note("missing_verified_pandascore_id");continue;}
     try{
-      const faceit=await lookupFaceitPlayerCandidate(p.nickname);
-      if(!faceit){note("faceit_not_found");continue;}
-      const verdict=assessFaceitCandidate(p as PandaPlayerIdentity,faceit);
-      if(!verdict.eligible){note(verdict.reason);continue;}
-      const sourceId=pandaId(p.source_url);
-      let officialSteam:string|null=null;
-      if(sourceId&&process.env.PANDASCORE_API_KEY&&
-        process.env.PANDASCORE_BETTING_LICENSE_APPROVED==="true"&&
-        verdict.reason==="nickname_and_country_candidate"&&
-        faceit.gamePlayerId){
+      // First, try deterministic independent identifiers. FACEIT nickname
+      // may be completely different from a player's competition nickname.
+      // Pending or rejected nickname-only suggestions never override this proof.
+      if(process.env.PANDASCORE_API_KEY&&
+        process.env.PANDASCORE_BETTING_LICENSE_APPROVED==="true"){
         const response=await fetch("https://api.pandascore.co/players/"+
           encodeURIComponent(sourceId),{
           headers:{Authorization:"Bearer "+process.env.PANDASCORE_API_KEY,
             Accept:"application/json"},
           cache:"no-store",signal:AbortSignal.timeout(10_000),
         });
+        if([401,403,429].includes(response.status)){
+          quotaBlocked=true;
+          note("pandascore_http_"+response.status);
+          break;
+        }
         if(response.ok){
-          officialSteam=matchingOfficialSteam(await response.json(),
-            sourceId,p.nickname,faceit);
-          // PandaScore profiles on the current plan expose no SteamID64, so
-          // a strong link is impossible; record why instead of guessing.
-          if(!officialSteam)note("no_official_steam_id_match");
+          const officialSteam=officialPandaSteamId(
+            await response.json(),sourceId,p.nickname);
+          if(officialSteam){
+            const faceitBySteam=await lookupFaceitPlayerBySteam(officialSteam);
+            if(faceitBySteam){
+              const {data:linkedNow,error:linkError}=await db.rpc(
+                "link_faceit_by_official_steam",{
+                  p_player_id:p.id,p_panda_external_id:sourceId,
+                  p_faceit_id:faceitBySteam.id,
+                  p_panda_steam:officialSteam,
+                  p_faceit_steam:faceitBySteam.gamePlayerId,
+                  p_panda_nickname:p.nickname,
+                  p_faceit_nickname:faceitBySteam.nickname,
+                  p_panda_country:p.country,
+                  p_faceit_country:faceitBySteam.country,
+                  p_faceit_url:faceitBySteam.sourceUrl,
+                });
+              if(linkError||linkedNow!==true)
+                throw new Error("Falha ao vincular identidade Steam verificada.");
+              automaticallyVerified++;
+              note("official_steam_id_match");
+              continue;
+            }
+            note("faceit_steam_not_found");
+          }else note("no_official_steam_id_match");
         }else note("panda_profile_http_"+response.status);
       }
-      if(officialSteam&&sourceId){
-        const {data:linkedNow,error:linkError}=await db.rpc(
-          "link_faceit_by_official_steam",{
-            p_player_id:p.id,p_panda_external_id:sourceId,
-            p_faceit_id:faceit.id,
-            p_panda_steam:officialSteam,p_faceit_steam:faceit.gamePlayerId,
-            p_panda_nickname:p.nickname,p_faceit_nickname:faceit.nickname,
-            p_panda_country:p.country,p_faceit_country:faceit.country,
-            p_faceit_url:faceit.sourceUrl,
-          });
-        if(linkError||linkedNow!==true)
-          throw new Error("Falha ao vincular identidade Steam verificada.");
-        automaticallyVerified++;
-        note("official_steam_id_match");
-        continue;
-      }
+      // Unproven names remain unlinked. Skip re-querying a previously
+      // reviewed nickname, but keep attempting future official Steam proof.
+      if(reviewed.has(p.id)){note("already_reviewed_candidate");continue;}
+      const faceit=await lookupFaceitPlayerCandidate(p.nickname);
+      if(!faceit){note("faceit_not_found");continue;}
+      const verdict=assessFaceitCandidate(p as PandaPlayerIdentity,faceit);
+      if(!verdict.eligible){note(verdict.reason);continue;}
       const {error:saveError}=await db.from("faceit_player_candidates").upsert({
         player_id:p.id,faceit_player_id:faceit.id,
         pandascore_nickname:p.nickname,pandascore_url:p.source_url,
