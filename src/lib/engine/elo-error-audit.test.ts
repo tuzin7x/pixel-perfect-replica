@@ -80,6 +80,21 @@ describe("Elo error diagnostics use only integrity-checked, frozen probabilities
     expect(m.diagnostics.byRecentForm["Sem forma congelada"].n).toBe(3);
   });
 
+  it("rejects future-observed recent form even if the prediction outcome was legitimate", () => {
+    const old = forecast("a", .65, true, "BO3", 20, [5, 4, 5, 1]);
+    const snapshot = old.inputs_snapshot as Record<string, unknown>;
+    const forged = { ...old, inputs_snapshot: {
+      ...snapshot, recentForm: {
+        ...(snapshot["recentForm"] as object),
+        cutoffAt: new Date(T - 10 * H).toISOString(),
+      },
+    } };
+    const m = evaluateProspectiveElo([forged], asOf);
+    expect(m.n).toBe(1);
+    expect(m.diagnostics.byRecentForm["Sem forma congelada"].n).toBe(1);
+    expect(m.diagnostics.byRecentForm["Diferença ≥20 pp"].n).toBe(0);
+  });
+
   it("excludes both duplicated predictions from all segments, not only headline count", () => {
     const x = forecast("repeat", .75, true, "BO3", 10);
     const copy = { ...x, id: "other", team1_win_prob: .99 };
