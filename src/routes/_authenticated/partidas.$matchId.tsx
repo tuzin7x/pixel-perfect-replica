@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/status";
 import { MatchLiveWorkspace } from "@/components/match-live-workspace";
 import { AwpyMatchReport } from "@/components/awpy-match-report";
 import { ArenaPickPanel } from "@/components/arena-pick-panel";
+import { AiPickExplainer } from "@/components/ai-pick-explainer";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
@@ -59,6 +60,7 @@ function MatchPage() {
         </p>
       )}
       <MatchLiveWorkspace match={match} tz={tz} showCito={Boolean(me?.id && citoEligible)} />
+      {me?.id&&match.status!=="finished"&&<AiPickExplainer matchId={match.id}/>}
       {me?.id&&<ArenaPickPanel match={match} tz={tz}/>}
       {match.status==="finished"&&<AwpyMatchReport matchId={match.id}/>}
     </AppShell>
