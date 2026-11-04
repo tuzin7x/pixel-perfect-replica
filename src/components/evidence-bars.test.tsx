@@ -20,16 +20,25 @@ describe("EvidenceBars", () => {
   });
 });
 
-describe("PickBlock evidence marker", () => {
-  it("shows bars (not a verbose badge) next to a green pick", () => {
-    const { container } = render(<PickBlock pickName="Aurora Gaming" pickTier="exploratory" pickLabel="Exploratório" pickLevel={1} />);
-    expect(screen.getByRole("img", { name: "Baixa evidência · Exploratório" })).toBeTruthy();
-    expect(container.textContent).not.toContain("baixa evidência");
-    expect(container.querySelector("p.text-pick")?.textContent).toBe("Aurora Gaming");
+describe("PickBlock neon signal", () => {
+  it("shows only neon team and the frozen model WiFi percentage", () => {
+    render(<PickBlock pickName={null} pickTier="none" pickLabel="Modelo" pickLevel={0}
+      botVisual={{name:"Aurora Gaming",percent:63.2,kind:"frozen",title:"Modelo pré-jogo"}} />);
+    const team=screen.getByText("Aurora Gaming");
+    expect(team.className).toContain("text-[#39FF88]");
+    expect(screen.getByText("63,2%")).toBeTruthy();
+    expect(screen.getByLabelText("Estimativa registrada: 63,2 por cento")).toBeTruthy();
+    expect(screen.queryByText(/baixa evidência|pré-jogo congelado|fundamentado/i)).toBeNull();
   });
-  it("no pick: neutral text and no bars", () => {
+  it("legacy/form opinion has no invented percentage", () => {
+    render(<PickBlock pickName="FURIA" pickTier="exploratory" pickLabel="Forma" pickLevel={1} />);
+    expect(screen.getByText("FURIA")).toBeTruthy();
+    expect(screen.getByLabelText("Sem probabilidade registrada")).toBeTruthy();
+    expect(screen.queryByText(/%/)).toBeNull();
+  });
+  it("no pick: a single neutral dash, no fake team or WiFi percentage", () => {
     const { container } = render(<PickBlock pickName={null} pickTier="none" pickLabel="Sem palpite fundamentado" pickLevel={0} />);
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(container.querySelector(".text-pick")).toBeNull();
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(container.querySelector("[data-bot-signal]")).toBeNull();
   });
 });
