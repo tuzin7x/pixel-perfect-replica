@@ -6,9 +6,9 @@
 
 ## Estado real
 
-- Fonte: 1 usuário confirmado com login por e-mail e senha bcrypt, 1 identidade `email`; novo Supabase: 0 usuários/identidades.
-- Metadados de perfil, cargos, Arena e Coins estão arquivados em `legacy_archive` com acesso público negado; ainda não foram habilitados.
-- Uma tentativa de importação de Auth pelo conector foi recusada por uma proteção da plataforma. **Nada foi escrito** em `auth.users`, `auth.identities` ou `public.profiles` do destino.
+- Fonte: 1 usuário confirmado por e-mail e senha; novo Supabase: 1 conta confirmada e 1 identidade `email`, criada manualmente com senha própria. E-mails confirmados correspondem; UUIDs são diferentes.
+- Metadados de perfil, cargos, Arena e Coins continuam arquivados em `legacy_archive` com acesso público negado e já foram restaurados na conta de destino, com remapeamento do UUID.
+- A tentativa inicial de importar hashes diretamente foi bloqueada. Posteriormente o usuário criou sua conta por interface oficial do Supabase, sem fornecer senha ao assistente. A restauração transacional do perfil e da Arena passou nas verificações de integridade e RLS; os cargos admin/user já eram atribuídos pelo trigger de cadastro.
 - Nunca transportar sessões, refresh tokens, chaves JWT ou senhas em texto puro; exigir novo login após a troca.
 
 ## Opções de migração de identidade
@@ -31,8 +31,8 @@ Só ativar Google após configurar provedor, credenciais e URLs de callback no n
 
 ## Passos pendentes antes do cutover
 
-1. Finalizar importação Auth e validar login real com a conta do proprietário, RLS e permissões de admin.
-2. Restaurar os registros de `legacy_archive` vinculados à identidade e conferir Coins/XP, preservando histórico imutável.
+1. **Pendente:** validar login real com o novo Supabase no site de homologação. Cadastro, perfil, permissões e teste SQL de RLS já concluídos; autenticação end-to-end ainda não comprovada.
+2. **Concluído:** registros de `legacy_archive` vinculados à identidade restaurados com remapeamento e verificação de imutabilidade. Saldo Coins=5, igual à origem; verificar XP visualmente após o login real.
 3. Configurar `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` no build e `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` no backend server (nomes verificados no código).
 4. Reconfigurar APIs privadas, licenças, WebSocket de odds e testar conectividade.
 5. Fazer delta final de resultados e histórico por IDs/timestamps depois de pausar atualizações antigas; validar igualdade dos dados.
@@ -42,3 +42,12 @@ Só ativar Google após configurar provedor, credenciais e URLs de callback no n
 **Aviso:** A primeira sincronização de dados competitivos terminou com 10.172 linhas de domínio. Uma tentativa posterior de refresh de 518 objetos mutáveis foi parcialmente aplicada: 190 equipes e 50 torneios atualizados; o restante foi bloqueado pelo conector. A origem segue ativa, logo estes números requerem nova conferência perto do cutover.
 
 Não publicar nem trocar os valores de ambiente até os itens acima serem confirmados.
+
+## Evidência da etapa de conta e Arena
+
+- 1 usuário confirmado no destino, correspondência de e-mail com a conta original verificada sem divulgar credenciais; 1 identidade de e-mail.
+- `public.profiles`: 1. `public.user_roles`: `admin` e `user`. `public.arena_profiles`, `arena_picks`, `arena_coin_claims`: 1 cada.
+- Campos de perfil, apelido, palpite, horário e claim conferidos contra o arquivo original, com igualdade integral dos campos exceto `user_id`/`id` de conta.
+- Teste com role `authenticated` no PostgreSQL confirmou acesso da conta correta e isolamento de um UUID aleatório, sem ampliar grants ou desabilitar RLS.
+- `session_replication_role` retornou a `origin` após a importação do histórico. Nenhum cron ou API do novo projeto foi ativado.
+- **Não declarar migração concluída** até real sign-in, configuração backend e providers, nova sincronização delta e cutover controlado.
