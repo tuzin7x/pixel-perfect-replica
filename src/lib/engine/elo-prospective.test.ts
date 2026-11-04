@@ -31,7 +31,7 @@ describe("prospective Elo validation", () => {
   it("excludes forecasts recorded late, settled too early, with invalid results or missing frozen identities", () => {
     const valid = row(1);
     const bad: EloProspectiveRow[] = [
-      { ...row(2), created_at: row(2).inputs_snapshot && (row(2).inputs_snapshot as any).fixtureScheduledAt },
+      { ...row(2), created_at: (row(2).inputs_snapshot as { fixtureScheduledAt: string }).fixtureScheduledAt },
       { ...row(3), resolved_at: row(3).created_at },
       { ...row(4), actual_winner_team_id: "unknown" },
       { ...row(5), inputs_snapshot: null },
@@ -87,8 +87,12 @@ describe("prospective Elo validation", () => {
     const baseline = Array.from({ length: 190 }, (_, i) => row(i, .7, i % 5 !== 0));
     const now = start + 195 * H;
     const extra = Array.from({ length: 20 }, (_, i) => row(i + 196, .9, true));
-    expect(evaluateProspectiveElo(baseline, now)).toEqual(evaluateProspectiveElo([...baseline, ...extra], now)
-      // Future rows are counted as pending, not used for calibration.
-      && { ...evaluateProspectiveElo(baseline, now), recorded: 210, pending: 20 });
+    const original = evaluateProspectiveElo(baseline, now);
+    const withFuture = evaluateProspectiveElo([...baseline, ...extra], now);
+    expect(withFuture.n).toBe(original.n);
+    expect(withFuture.brier).toBe(original.brier);
+    expect(withFuture.eligible).toBe(original.eligible);
+    expect(withFuture.recorded).toBe(210);
+    expect(withFuture.pending).toBe(20);
   });
 });
