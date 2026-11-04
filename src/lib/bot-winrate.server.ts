@@ -74,12 +74,28 @@ export async function findMaturedPicks(db:Db):Promise<number> {
 
 async function addFuturePicks(db:Db):Promise<number>{
   const now=Date.now();
-  const {data:forecasts,error:predictionError}=await db.from("predictions")
-    .select("id,match_id,model_version_id,created_at,team1_win_prob,data_quality,inputs_snapshot")
-    .eq("is_pre_match",true)
-    .order("created_at",{ascending:false}).limit(300);
-  if(predictionError)throw predictionError;
-  if(!forecasts?.length)return 0;
+  // Do not limit the candidate universe to the 300 newest forecasts:
+  // archived fixtures can otherwise crowd out still-upcoming matches.
+  // Query upcoming fixtures first, then load only their pre-match forecasts.
+  const {data:upcoming,error:upcomingError}=await db.from("matches")
+    .select("id").eq("status","upcoming")
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(2000);
+  if(upcomingError)throw upcomingError;
+  if(!upcoming?.length)return 0;
+  const forecasts:any[]=[];
+  for(let i=0;i<upcoming.length;i+=80){
+    const matchIds=upcoming.slice(i,i+80).map((m:{id:string})=>m.id);
+    const {data,error}=await db.from("predictions")
+      .select("id,match_id,model_version_id,created_at,team1_win_prob,data_quality,inputs_snapshot")
+      .eq("is_pre_match",true).in("match_id",matchIds)
+      .order("created_at",{ascending:false}).limit(1000);
+    if(error)throw error;
+    if((data??[]).length===1000)
+      throw new Error("Limite de previsões por lote atingido; não é seguro omitir registros.");
+    forecasts.push(...(data??[]));
+  }
+  if(!forecasts.length)return 0;
   // Old predictions are immutable, but can no longer supply new picks when
   // their model was demoted after an out-of-sample regression.
   const versions=[...new Set<string>(forecasts.map((p:{model_version_id:string})=>p.model_version_id))];
