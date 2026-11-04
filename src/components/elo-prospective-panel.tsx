@@ -115,8 +115,8 @@ export function EloProspectivePanel() {
               Análise descritiva dos mesmos jogos válidos da avaliação prospectiva.
               Não decide o vencedor nem ajusta probabilidades ou limites de aprovação.
               Faixas com menos de 30 jogos são exploratórias, sem conclusão estatística.
-              Formatos antigos usam a classificação oficial atual; o formato das próximas
-              previsões será congelado no registro.
+              Formatos e fases antigos usam a classificação oficial atual apenas
+              para descrição; nas novas previsões ambos serão congelados no registro.
             </p>
             <div className="grid gap-4 lg:grid-cols-2">
               <ErrorBreakdown title="Formato da série"
