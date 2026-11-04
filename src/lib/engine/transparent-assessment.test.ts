@@ -62,16 +62,26 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     expect(r.evidenceGrade?.level).toBe(1);
     expect(r.summary).toContain("sem palpite recomendado");
   });
-  it("allows robust pregame-model selection with medium verified evidence",()=>{
-    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.72;
+  it("abstains from a strong unvalidated Elo prediction even with medium evidence",()=>{
+    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.8;
     const r=assessPregame(x,"A","B",{asOf});
     expect(r.evidenceGrade?.level).toBe(2);
+    expect(r.validatedModel).toBe(false);
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.summary).toContain("sem palpite recomendado");
+    expect(r.botViews[0]?.evidence.join(" ")).toContain("holdout temporal");
+  });
+  it("allows robust pregame-model selection with medium verified evidence",()=>{
+    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.72;
+    const r=assessPregame(x,"A","B",{asOf,modelValidated:true});
+    expect(r.evidenceGrade?.level).toBe(2);
+    expect(r.validatedModel).toBe(true);
     expect(r.botViews[0]).toMatchObject({side:"team1",basis:"model"});
     expect(r.probability1).toBe(.72);
   });
   it("can choose a legitimate underdog on fundamentals, never from an odd",()=>{
     const x=verifiedRanking(insight(12,6,12,9),8,17);x.probability1=.32;
-    const r=assessPregame(x,"A","B",{asOf});
+    const r=assessPregame(x,"A","B",{asOf,modelValidated:true});
     expect(r.botViews[0]?.side).toBe("team2");
     expect(r.evidenceGrade?.level).toBe(2);
   });
