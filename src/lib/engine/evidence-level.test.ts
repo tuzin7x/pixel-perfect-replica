@@ -57,6 +57,8 @@ describe("evidence rubric (0–3 bars)", () => {
     expect(modelPassedHoldout(39, 0.2)).toBe(false);
     expect(modelPassedHoldout(100, 0.26)).toBe(false);
     expect(modelPassedHoldout(null, null)).toBe(false);
+    expect(modelPassedHoldout(40, -0.01)).toBe(false);
+    expect(modelPassedHoldout(40.5, 0.2)).toBe(false);
   });
   it("is deterministic", () => {
     expect(gradeEvidence(base())).toEqual(gradeEvidence(base()));
