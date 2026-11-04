@@ -7,7 +7,20 @@ export const SUPABASE_MIGRATION_TARGET = "pokureiuqwtemdynrqsw";
 type Env = Record<string, string | undefined>;
 
 export function validateSupabaseCutoverEnv(env: Env): void {
-  if (env["VITE_AUTH_BACKEND"] !== "external-supabase") return;
+  const mentionsNewProject = [
+    "VITE_SUPABASE_URL",
+    "SUPABASE_URL",
+    "VITE_SUPABASE_PROJECT_ID",
+    "SUPABASE_PROJECT_ID",
+  ].some((name) => env[name]?.includes(SUPABASE_MIGRATION_TARGET));
+
+  // A key-only or URL-only switch is unsafe even if the migration flag was forgotten.
+  if (env["VITE_AUTH_BACKEND"] !== "external-supabase") {
+    if (mentionsNewProject) {
+      throw new Error("Supabase externo: configure VITE_AUTH_BACKEND=external-supabase antes de trocar qualquer projeto.");
+    }
+    return;
+  }
 
   const required = [
     "VITE_SUPABASE_URL",
