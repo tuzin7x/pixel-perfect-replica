@@ -8,6 +8,7 @@ import {freezeRecentForm} from "./frozen-recent-form";
 import {freezeStageTrajectory} from "./frozen-stage-trajectory";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
+import {shouldRecordForecastVersion} from "./forecast-publication-gates";
 import {verifyForecastIntegrity} from "./forecast-integrity";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
@@ -57,6 +58,11 @@ export interface PredictionJobResult {
   enrichedEloBrier:number|null;
   enrichedFaceitSamples:number;
   enrichedAwpySamples:number;
+  oddsMakerBo3Eligible:boolean;
+  oddsMakerBo3TestCount:number;
+  oddsMakerBo3Brier:number|null;
+  oddsMakerBo3WilsonLower:number|null;
+  oddsMakerBo3Reason:string;
   learnedModelEvaluated:boolean;
   learnedModelEligible:boolean;
   learnedTrainSize:number;
@@ -108,6 +114,11 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     enrichedEloBrier:enrichedReport?.eloBrier??null,
     enrichedFaceitSamples:enrichedReport?.faceitSamples??0,
     enrichedAwpySamples:enrichedReport?.awpySamples??0,
+    oddsMakerBo3Eligible:bo3Audit.eligible,
+    oddsMakerBo3TestCount:bo3Audit.testCount,
+    oddsMakerBo3Brier:bo3Audit.testBrier,
+    oddsMakerBo3WilsonLower:bo3Audit.wilsonLower,
+    oddsMakerBo3Reason:bo3Audit.reason,
     learnedModelEvaluated:learned!==null,
     learnedModelEligible:learned?.eligible??false,
     learnedTrainSize:learned?.trainingCount??0,
@@ -191,18 +202,31 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     const selected=qualifying;
     const ids=selected.map(p=>p.matchId);
     if(ids.length){
-    const predicted=new Set<string>();
+    const existingByMatch=new Map<string,Set<string>>();
+    const frozenOpinions=new Set<string>();
     // Avoid oversize PostgREST URLs if hundreds of future fixtures are loaded.
     for(let i=0;i<ids.length;i+=80){
       const {data:already,error}=await db.from("predictions")
-        .select("match_id").in("match_id",ids.slice(i,i+80));
+        .select("match_id,model_version_id").in("match_id",ids.slice(i,i+80));
       if(error)throw new Error("Não foi possível verificar previsões já registradas.");
-      for(const p of already??[])predicted.add(p.match_id);
+      for(const p of already??[]){
+        const versions=existingByMatch.get(p.match_id)??new Set<string>();
+        versions.add(p.model_version_id);
+        existingByMatch.set(p.match_id,versions);
+      }
+      const {data:opinions,error:opinionError}=await db.from("pregame_opinions")
+        .select("match_id").in("match_id",ids.slice(i,i+80));
+      if(opinionError)throw new Error("Falha ao conferir opiniões imutáveis.");
+      for(const opinion of opinions??[])frozenOpinions.add(opinion.match_id);
     }
     const fixtureById=new Map(fixtures.map(m=>[m.id,m]));
-    const remaining=selectUpcoming(selected,fixtures,predicted,Date.now(),
-      MAX_NEW_PREDICTIONS);
+    // A new, separately validated BO3 version may supersede a still-future
+    // Elo v1 snapshot. The old row stays immutable and is never backdated.
+    // Do not create duplicate forecasts for the same model/match.
+    const remaining=selectUpcoming(selected,fixtures,new Set<string>(),
+      Date.now(),500);
     for(const p of remaining){
+      if(out.predictionsInserted>=MAX_NEW_PREDICTIONS)break;
       const m=fixtureById.get(p.matchId)!;
       const calendar=competitiveContext(fixtures,{
         id:m.id,team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
@@ -233,6 +257,17 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const predictionVersion=useEnriched?ENRICHED_MODEL_VERSION:
         useLearning?LEARNED_VERSION:
         useOddsmakerBo3?ODDSMAKER_BO3_VERSION:MODEL_ID;
+      const older=existingByMatch.get(p.matchId);
+      if(!shouldRecordForecastVersion(
+        older,predictionVersion,frozenOpinions.has(p.matchId)))continue;
+      if(!m.scheduledAt||Date.parse(m.scheduledAt)<=Date.now()+60_000)
+        continue;
+      // Reduce the race with a concurrent T-24h opinion recorder. Never
+      // supersede an immutable official opinion by a later model forecast.
+      const {data:latestOpinion,error:latestOpinionError}=await db
+        .from("pregame_opinions").select("id").eq("match_id",p.matchId).limit(1);
+      if(latestOpinionError)throw new Error("Falha na verificação final de opinião.");
+      if(latestOpinion?.length)continue;
       const quality={
         modelKind:useEnriched?"trained_faceit_awpy":
           useLearning?"trained_logistic":
