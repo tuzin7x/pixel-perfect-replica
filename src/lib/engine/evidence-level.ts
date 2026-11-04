@@ -63,7 +63,8 @@ const LABELS: Record<EvidenceLevel, EvidenceGrade["label"]> = {
 export function modelPassedHoldout(holdoutCount: unknown, holdoutBrier: unknown): boolean {
   const n = Number(holdoutCount), b = Number(holdoutBrier);
   return holdoutCount !== null && holdoutBrier !== null &&
-    Number.isFinite(n) && Number.isFinite(b) && n >= VALIDATION_MIN_HOLDOUT && b <= VALIDATION_MAX_BRIER;
+    Number.isInteger(n) && Number.isFinite(b) && n >= VALIDATION_MIN_HOLDOUT &&
+    b >= 0 && b <= VALIDATION_MAX_BRIER;
 }
 
 export function rankingFresh(rankingDate: string | null, asOf: number): boolean {
