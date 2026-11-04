@@ -13,13 +13,13 @@ export const Route=createFileRoute("/api/cron/roster-backfill")({
     const since=new Date(Date.now()-3*60_000).toISOString();
     const {data:running,error:readError}=await db.from("data_sync_logs")
       .select("id").eq("source_id","pandascore")
-      .eq("job_type","roster_backfill")
+      .eq("job_type","roster_backfill_job")
       .eq("status","running").gte("started_at",since).limit(1);
     if(readError)return Response.json({error:"Falha ao consultar trabalhos ativos."},{status:500});
     if(running?.length)
       return Response.json({status:"skipped",reason:"already_running"},{status:202});
     const {data:job,error:startError}=await db.from("data_sync_logs").insert({
-      source_id:"pandascore",job_type:"roster_backfill",
+      source_id:"pandascore",job_type:"roster_backfill_job",
       started_at:new Date().toISOString(),status:"running",
     }).select("id").single();
     if(startError||!job)
