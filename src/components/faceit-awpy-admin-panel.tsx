@@ -15,6 +15,7 @@ import {findCanonicalFaceitTargets,importOfficialPandaPlayer,linkFaceitToCanonic
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
+import {approveReviewedFaceitBatch} from "@/lib/faceit-bulk-review";
 
 type FaceitLinkCandidate={
   id:string;playerId:string;faceitId:string;
@@ -30,20 +31,36 @@ export function FaceitAwpyAdminPanel(){
     queryFn:()=>readReviewQueue(),staleTime:90_000,refetchInterval:4*60_000,
     refetchIntervalInBackground:false,retry:0,
   });
-  const [reviewSelected,setReviewSelected]=useState<string|null>(null);
+  const [reviewSelectedIds,setReviewSelectedIds]=useState<string[]>([]);
   const [reviewConfirmed,setReviewConfirmed]=useState(false);
+  const [reviewErrors,setReviewErrors]=useState<string[]>([]);
+  const candidates:FaceitLinkCandidate[]=reviewQueue.data?.candidates??[];
+  const selectedIds=new Set(reviewSelectedIds);
+  const selectedCount=candidates.filter(c=>selectedIds.has(c.id)).length;
+  const allSelected=candidates.length>0&&selectedCount===candidates.length;
+  const toggleReview=(id:string,checked:boolean)=>{
+    setReviewSelectedIds(previous=>checked
+      ?[...new Set([...previous,id])]
+      :previous.filter(x=>x!==id));
+    setReviewConfirmed(false);
+    setReviewErrors([]);
+  };
   const approveReview=useServerFn(linkFaceitToCanonical);
-  const approveCandidate=useMutation({
-    mutationFn:async()=>{
-      const c=reviewQueue.data?.candidates.find((x:FaceitLinkCandidate)=>x.id===reviewSelected);
-      if(!c||!reviewConfirmed)throw new Error("Confira ambos os perfis antes de aprovar.");
-      return approveReview({data:{
-        kind:"player",entityId:c.playerId,faceitId:c.faceitId,
-      }});
-    },
-    onSuccess:()=>{
-      toast.success("Identidade FACEIT vinculada. Coleta automática liberada.");
-      setReviewSelected(null);setReviewConfirmed(false);
+  const approveCandidates=useMutation({
+    mutationFn:()=>approveReviewedFaceitBatch(
+      candidates,selectedIds,reviewConfirmed,
+      c=>approveReview({data:{kind:"player",entityId:c.playerId,faceitId:c.faceitId}}),
+    ),
+    onSuccess:result=>{
+      const succeeded=result.approvedIds.length;
+      const failed=result.failures.length;
+      const names=new Map(candidates.map(c=>[c.id,c.playerName]));
+      setReviewErrors(result.failures.map(f=>
+        (names.get(f.id)??"Jogador")+": "+f.reason));
+      setReviewSelectedIds(result.failures.map(f=>f.id));
+      setReviewConfirmed(false);
+      if(succeeded)toast.success(succeeded+" vínculo(s) confirmado(s) e auditado(s).");
+      if(failed)toast.error(failed+" candidato(s) não puderam ser vinculados.");
       void client.invalidateQueries({queryKey:["faceit_player_candidate_review"]});
       void client.invalidateQueries({queryKey:["ai_enrichment_status_v2"]});
     },
@@ -52,9 +69,11 @@ export function FaceitAwpyAdminPanel(){
   const rejectReview=useServerFn(rejectFaceitCandidate);
   const rejectCandidate=useMutation({
     mutationFn:(candidateId:string)=>rejectReview({data:{candidateId}}),
-    onSuccess:()=>{
+    onSuccess:(_,candidateId)=>{
       toast.success("Correspondência descartada. Não será usada pelo modelo.");
-      setReviewSelected(null);setReviewConfirmed(false);
+      setReviewSelectedIds(current=>current.filter(id=>id!==candidateId));
+      setReviewConfirmed(false);
+      setReviewErrors([]);
       void client.invalidateQueries({queryKey:["faceit_player_candidate_review"]});
     },
     onError:(e:Error)=>toast.error(e.message),
@@ -257,6 +276,52 @@ export function FaceitAwpyAdminPanel(){
         <p className="text-xs text-muted-foreground">
           Nenhuma identidade aguardando revisão. O agente continuará pesquisando novos jogadores.
         </p>}
+      {candidates.length>0&&<div className="space-y-3 border-t pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium tabular-nums">
+            {selectedCount} de {candidates.length} selecionados
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline"
+              disabled={approveCandidates.isPending||allSelected}
+              onClick={()=>{
+                setReviewSelectedIds(candidates.map(c=>c.id));
+                setReviewConfirmed(false);setReviewErrors([]);
+              }}>Selecionar tudo</Button>
+            <Button size="sm" variant="outline"
+              disabled={approveCandidates.isPending||selectedCount===0}
+              onClick={()=>{
+                setReviewSelectedIds([]);
+                setReviewConfirmed(false);setReviewErrors([]);
+              }}>Limpar seleção</Button>
+          </div>
+        </div>
+        <label className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/5 p-2.5 text-xs leading-5">
+          <input type="checkbox" checked={reviewConfirmed}
+            disabled={selectedCount===0||approveCandidates.isPending}
+            onChange={e=>setReviewConfirmed(e.target.checked)}
+            className="mt-0.5"/>
+          Confirmo que conferi em fontes independentes a identidade de
+          TODOS os jogadores selecionados. Não estou aprovando só
+          porque o nickname ou o país coincidem.
+        </label>
+        <Button size="sm" disabled={!reviewConfirmed||selectedCount===0||
+          approveCandidates.isPending||rejectCandidate.isPending}
+          onClick={()=>approveCandidates.mutate()}>
+          {approveCandidates.isPending?"Confirmando vínculos…":
+            "Confirmar selecionados ("+selectedCount+")"}
+        </Button>
+        <p className="text-[11px] leading-4 text-muted-foreground">
+          Cada vínculo será conferido novamente pela API FACEIT e
+          auditado no servidor. Vínculos conflitantes serão recusados.
+          Selecionar tudo não comprova identidade.
+        </p>
+        {reviewErrors.length>0&&<div role="alert"
+          className="space-y-1 rounded-md border border-warning/30 p-2 text-xs">
+          <strong>Não confirmados ({reviewErrors.length}):</strong>
+          {reviewErrors.map((item,i)=><p key={i}>{item}</p>)}
+        </div>}
+      </div>}
       {reviewQueue.data&&<div className="max-h-[480px] space-y-2 overflow-y-auto">
         {reviewQueue.data.candidates.map((c:FaceitLinkCandidate)=><div key={c.id}
           className="space-y-2 rounded-md border p-3 text-xs">
@@ -277,21 +342,17 @@ export function FaceitAwpyAdminPanel(){
             <a className="text-primary underline" href={c.faceitUrl}
               target="_blank" rel="noopener noreferrer">Perfil FACEIT</a>
           </div>
-          <label className="flex items-start gap-2">
-            <input type="checkbox" checked={reviewSelected===c.id&&reviewConfirmed}
-              onChange={e=>{setReviewSelected(e.target.checked?c.id:null);
-                setReviewConfirmed(e.target.checked);}}/>
-            Verifiquei em fontes independentes que ambos os perfis são da
-            mesma pessoa. Não estou aprovando apenas pelo nickname.
-          </label>
-          <div className="flex gap-2">
-            <Button size="sm" disabled={reviewSelected!==c.id||!reviewConfirmed||
-              approveCandidate.isPending}
-              onClick={()=>approveCandidate.mutate()}>
-              {approveCandidate.isPending&&reviewSelected===c.id?"Vinculando…":
-                "Confirmar vínculo"}
-            </Button>
-            <Button size="sm" variant="outline" disabled={rejectCandidate.isPending}
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox"
+                aria-label={"Selecionar "+c.playerName+" para confirmação"}
+                checked={selectedIds.has(c.id)}
+                disabled={approveCandidates.isPending||rejectCandidate.isPending}
+                onChange={e=>toggleReview(c.id,e.target.checked)}/>
+              Selecionar
+            </label>
+            <Button size="sm" variant="outline"
+              disabled={approveCandidates.isPending||rejectCandidate.isPending}
               onClick={()=>rejectCandidate.mutate(c.id)}>Descartar</Button>
           </div>
         </div>)}
