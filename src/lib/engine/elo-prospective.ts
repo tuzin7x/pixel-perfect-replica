@@ -12,6 +12,8 @@ export type EloProspectiveRow = {
   team1_win_prob: number | string | null;
   actual_winner_team_id: string | null;
   inputs_snapshot: unknown;
+  /** Official format fallback for historical predictions predating frozen format. */
+  match?: { format: string | null } | null;
 };
 
 export const ELO_PROSPECTIVE_MIN_N = 200;
@@ -35,6 +37,22 @@ export type EloProspectiveMetrics = {
   reason: string;
   firstRecordedAt: string | null;
   lastSettledAt: string | null;
+  diagnostics: EloErrorDiagnostics;
+};
+
+export const ELO_ERROR_FORMATS = ["BO1","BO3","BO5","Sem formato"] as const;
+export const ELO_ERROR_CONFIDENCE = ["50–54%","55–59%","60–64%","65%+"] as const;
+export const ELO_ERROR_RATING_GAPS = ["0–49 Elo","50–99 Elo","100+ Elo","Sem rating"] as const;
+export const ELO_ERROR_RECENT_FORM = ["Diferença <20 pp","Diferença ≥20 pp","Sem forma congelada"] as const;
+export type EloSegmentStats = {
+  n: number; decided: number; correct: number; accuracy: number | null;
+  brier: number | null; wilson95: { lower: number; upper: number } | null;
+};
+export type EloErrorDiagnostics = {
+  byFormat: Record<typeof ELO_ERROR_FORMATS[number], EloSegmentStats>;
+  byConfidence: Record<typeof ELO_ERROR_CONFIDENCE[number], EloSegmentStats>;
+  byRatingGap: Record<typeof ELO_ERROR_RATING_GAPS[number], EloSegmentStats>;
+  byRecentForm: Record<typeof ELO_ERROR_RECENT_FORM[number], EloSegmentStats>;
 };
 
 /** A probability alone does not prove a predictive edge.
@@ -58,7 +76,69 @@ export function prospectiveEloValidated(x: {
     Number.isFinite(w) && w > ELO_PROSPECTIVE_MIN_WILSON_LOWER && w <= 1;
 }
 
-type Valid = { id: string; matchId: string; p: number; result: 0 | 1; created: string; settled: string };
+type Valid = {
+  id: string; matchId: string; p: number; result: 0 | 1; created: string; settled: string;
+  format: typeof ELO_ERROR_FORMATS[number];
+  ratingGap: number | null;
+  recentFormDiff: number | null;
+};
+
+function numeric(value: unknown): number | null {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function frozenRecentDiff(snapshot: Record<string, unknown>): number | null {
+  const f = snapshot["recentForm"];
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  const o = f as Record<string, unknown>;
+  if (o["embargoHours"] !== 24 || o["maxSeries"] !== 5 ||
+    !o["team1"] || !o["team2"]) return null;
+  const a = o["team1"] as Record<string, unknown>, b = o["team2"] as Record<string, unknown>;
+  const pa = numeric(a["played"]), pb = numeric(b["played"]);
+  const wa = numeric(a["wins"]), wb = numeric(b["wins"]);
+  if (pa === null || pb === null || wa === null || wb === null ||
+    !Number.isInteger(pa) || !Number.isInteger(pb) || !Number.isInteger(wa) || !Number.isInteger(wb) ||
+    pa < 3 || pb < 3 || pa > 5 || pb > 5 ||
+    wa < 0 || wa > pa || wb < 0 || wb > pb ||
+    typeof o["cutoffAt"] !== "string" || !Number.isFinite(Date.parse(o["cutoffAt"]))) return null;
+  return Math.abs(wa / pa - wb / pb);
+}
+
+function summarizeSegment(items: readonly Valid[]): EloSegmentStats {
+  let brier = 0, decided = 0, correct = 0;
+  for (const item of items) {
+    brier += (item.p - item.result) ** 2;
+    if (item.p !== 0.5) {
+      decided++;
+      if ((item.p > 0.5) === (item.result === 1)) correct++;
+    }
+  }
+  return { n: items.length, decided, correct, accuracy: decided ? correct / decided : null,
+    brier: items.length ? brier / items.length : null, wilson95: wilson(correct, decided) };
+}
+
+function buildErrorDiagnostics(unique: readonly Valid[]): EloErrorDiagnostics {
+  const make = <K extends string>(labels: readonly K[], segment: (v: Valid) => K): Record<K, EloSegmentStats> =>
+    Object.fromEntries(labels.map(k => [k, summarizeSegment(unique.filter(v => segment(v) === k))])) as Record<K, EloSegmentStats>;
+  return {
+    byFormat: make(ELO_ERROR_FORMATS, v => v.format),
+    byConfidence: make(ELO_ERROR_CONFIDENCE, v => {
+      const confidence = Math.max(v.p, 1 - v.p);
+      return confidence < .55 ? "50–54%" : confidence < .60 ? "55–59%" :
+        confidence < .65 ? "60–64%" : "65%+";
+    }),
+    byRatingGap: make(ELO_ERROR_RATING_GAPS, v => {
+      if (v.ratingGap === null) return "Sem rating";
+      return v.ratingGap < 50 ? "0–49 Elo" : v.ratingGap < 100 ? "50–99 Elo" : "100+ Elo";
+    }),
+    byRecentForm: make(ELO_ERROR_RECENT_FORM, v =>
+      v.recentFormDiff === null ? "Sem forma congelada" :
+      v.recentFormDiff < .2 ? "Diferença <20 pp" : "Diferença ≥20 pp",
+    ),
+  };
+}
 
 function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
   const snap = row.inputs_snapshot;
@@ -76,8 +156,17 @@ function scoreable(row: EloProspectiveRow, asOf: number): Valid | null {
     !Number.isFinite(kickoff) || !Number.isFinite(created) || !Number.isFinite(settled) ||
     !(created < kickoff && kickoff < settled && settled <= asOf) ||
     !(p > 0 && p < 1) || !Number.isFinite(p)) return null;
+  // Historical series often lack matchFormat, because this context only
+  // started being frozen in newer predictions. The official match format is
+  // a descriptive fallback, NEVER an input to model validation or scoring.
+  const rawFormat = s["matchFormat"] ?? row.match?.format;
+  const fmt = typeof rawFormat === "string" ? rawFormat.toUpperCase() : "";
+  const format: Valid["format"] = fmt === "BO1" || fmt === "BO3" || fmt === "BO5" ? fmt : "Sem formato";
+  const r1 = numeric(s["team1Rating"]), r2 = numeric(s["team2Rating"]);
+  const ratingGap = r1 === null || r2 === null || r1 < 0 || r2 < 0 ? null : Math.abs(r1 - r2);
   return { id: row.id, matchId: row.match_id, p, result: row.actual_winner_team_id === a ? 1 : 0,
-    created: row.created_at, settled: row.resolved_at! };
+    created: row.created_at, settled: row.resolved_at!, format, ratingGap,
+    recentFormDiff: frozenRecentDiff(s) };
 }
 
 /** Read-only prospective scoring. No filtering by winner/favorite or model's pick side.
@@ -132,5 +221,6 @@ export function evaluateProspectiveElo(rows: readonly EloProspectiveRow[], asOf:
     accuracy: decided ? correct / decided : null, brier: brierAvg,
     logLoss: n ? loss / n : null, wilson95: interval, eligible, reason,
     firstRecordedAt: unique[0]?.created ?? null, lastSettledAt,
+    diagnostics: buildErrorDiagnostics(unique),
   };
 }
