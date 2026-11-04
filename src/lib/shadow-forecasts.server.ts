@@ -5,12 +5,14 @@
  * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
  * Never changes picks, odds, stakes or the production model.
  */
-import {buildShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER} from "./engine/shadow-forecast";
+import {buildShadowForecasts,buildV6ShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
+/** V6 also reads the event tier (pre-game listing data) through the FK embed. */
+const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
 
 /** Keep the MOST RECENT pre-cutoff series if history exceeds the read cap.
  * A previous ascending query took the oldest 20k games and silently ignored
@@ -21,7 +23,7 @@ const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,
  * at identical kickoff timestamps. The limits also bound worker memory.
  */
 export async function finishedHistory(
-  db:Db,before:string,maxRows=20_000,pageSize=1000,
+  db:Db,before:string,maxRows=20_000,pageSize=1000,cols=HISTORY_COLS,
 ):Promise<any[]>{
   if(!Number.isFinite(Date.parse(before))||!Number.isInteger(maxRows)||maxRows<1||
     !Number.isInteger(pageSize)||pageSize<1||pageSize>1000)
@@ -29,7 +31,7 @@ export async function finishedHistory(
   const out:any[]=[];
   for(let from=0;from<maxRows;from+=pageSize){
     const take=Math.min(pageSize,maxRows-from);
-    const {data,error}=await db.from("matches").select(HISTORY_COLS)
+    const {data,error}=await db.from("matches").select(cols)
       .eq("status","finished").lt("scheduled_at",before)
       .order("scheduled_at",{ascending:false}).order("id",{ascending:false})
       .range(from,from+take-1);
@@ -58,6 +60,10 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
   // The engine repeats the same check, independently of this DB filter.
   const history=await finishedHistory(db,new Date(now-V4_EMBARGO_MS).toISOString());
   const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
+  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
+}
+
+async function insertDrafts(db:Db,drafts:ShadowForecastDraft[]):Promise<number>{
   const rows=await Promise.all(drafts.map(async({hashInput,...d})=>({...d,feature_hash:await sha256Hex(hashInput)})));
   let recorded=0;
   for(let i=0;i<rows.length;i+=100){
@@ -66,7 +72,30 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
     if(insErr)throw insErr;
     recorded+=(data??[]).length;
   }
-  return {recorded,eligible:fixtures.length};
+  return recorded;
+}
+
+/** V6 challenger: kickoff in (now+1min, now+6h], one row per fixture, same
+ * append-only table and trigger. History = results already finished in the DB
+ * before the stored cutoff (the engine also drops series still within their
+ * conservative duration). Never touches the Elo/V5 rows. */
+export async function recordShadowV6Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+SHADOW_V6_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  if(!fixtures?.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
+    .eq("model_version",SHADOW_V6).in("match_id",fixtures.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id));
+  const todo=fixtures.filter((m:any)=>!have.has(m.id));
+  if(!todo.length)return {recorded:0,eligible:fixtures.length};
+  const history=await finishedHistory(db,new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString(),20_000,1000,V6_COLS);
+  const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id));
+  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 
 /** Idempotent: pending rows whose kickoff passed; outcome filled once. */
