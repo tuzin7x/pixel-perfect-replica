@@ -26,7 +26,7 @@ export function BotPickSignal({
         (compact ? "text-xs" : "text-sm")
       }>{visual.name}</span>
       {valid ? (
-        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold tabular-nums " + (official ? "text-[#74FFB0]" : "text-amber-400") }
+        <span className={"inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold tabular-nums " + (official ? "text-[#74FFB0]" : "text-amber-400")}
           aria-label={"Estimativa registrada: " + visual.percent!.toLocaleString("pt-BR") + " por cento"}>
           <Wifi className="size-3.5 shrink-0" aria-hidden="true"/>
           {visual.percent!.toLocaleString("pt-BR",{maximumFractionDigits:1})}%
@@ -38,7 +38,7 @@ export function BotPickSignal({
           <span>—</span>
         </span>
       )}
-      <span className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wide " + (official ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400")} aria-label={status}>{compact ? (official ? "OFICIAL" : "EXPERIMENTAL") : status}</span>
+      <span className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wide " + (official ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400")} aria-label={status}>{compact ? (official ? "OFICIAL" : visual.kind === "frozen" ? "PRÉ-JOGO" : "EXPERIMENTAL") : status}</span>
       <span className="sr-only">{visual.title}</span>
     </span>
   );
