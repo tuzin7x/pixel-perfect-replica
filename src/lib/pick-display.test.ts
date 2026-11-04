@@ -73,6 +73,12 @@ describe("public bot recommendation gate",()=>{
     expect(d).toMatchObject({side:null,tier:"none",researchSide:"team2",
       researchLabel:"Tendência de forma · sem %"});
   });
+  it("shows a 55% model lean as experimental but never as a certified bet",()=>{
+    const a=assessment("recorded_model",null,1,.55,"hypothesis");
+    const d=pickDisplay({...a,validatedModel:false,researchSide:"team1",researchBasis:"recorded_elo"});
+    expect(d.researchSide).toBe("team1");
+    expect(d.side).toBeNull();
+  });
   it("returns a clear abstention for missing or neutral assessments",()=>{
     expect(pickDisplay(undefined)).toMatchObject({side:null,level:0,tier:"none"});
     expect(pickDisplay(assessment("neutral",null,0)).label).toContain("evidência insuficiente");
