@@ -4,6 +4,8 @@ import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from 
 import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
+import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "@/lib/engine/odds-maker-bo3";
+import {verifiedRosterPairAt,type RosterObservation} from "@/lib/engine/verified-roster-evidence";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
 
@@ -145,6 +147,21 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     // aggregate row count feeds the coverage matrix, read with server access
     // so the Painel and the recorded opinion see the same evidence.
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const rosterSnapshots:RosterObservation[]=[];
+    // Timestamped source observations are server-side and cannot be substituted
+    // by an undated, mutable roster count. Fetch in bounded team chunks.
+    for(let i=0;i<teamIds.length;i+=70){
+      const {data:observations,error:observationError}=await supabaseAdmin
+        .from("pandascore_roster_observations")
+        .select("team_id,player_ids,observed_at")
+        .in("team_id",teamIds.slice(i,i+70))
+        .lte("observed_at",new Date(now).toISOString())
+        .order("observed_at",{ascending:false}).limit(1000);
+      if(observationError)throw new Error("Falha ao conferir observações oficiais dos elencos.");
+      // If source history is truncated, fail closed on roster evidence.
+      if((observations??[]).length>=1000)continue;
+      rosterSnapshots.push(...(observations??[]));
+    }
     const [{count:mapRows},{count:playerRows},{count:lanRows}]=await Promise.all([
       context.supabase.from("match_maps").select("id",{count:"exact",head:true}).not("winner_team_id","is",null),
       supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true}),
@@ -158,9 +175,15 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       // results within 24 hours of the fixture to prevent result leakage.
       // A market quote may update in-play, but this baseline never does.
       // Frozen at kickoff: after the planned start nothing newer is used.
-      const baselineAt=Math.min(now,kickoff-1);
-      const historyAsOf=historyBeforeKickoff(history,kickoff,now);
       const recorded=byMatch.get(match.id);
+      const frozenAt=recorded?.created_at?Date.parse(recorded.created_at):NaN;
+      // A saved model must not be corroborated by games/rosters discovered
+      // after that model was frozen. This also protects live analysis.
+      const baselineAt=Math.min(now,kickoff-1,
+        Number.isFinite(frozenAt)&&frozenAt<kickoff?frozenAt:Infinity);
+      const historyAsOf=historyBeforeKickoff(history,kickoff,
+        Number.isFinite(frozenAt)&&frozenAt<kickoff
+          ?baselineAt-24*3600_000:baselineAt);
       const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
         Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&
         Date.parse(recorded.created_at)<=now
@@ -195,11 +218,22 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;
       const enriched=recorded?.model_version_id==="cs2-enriched-evidence-v2";
+      const oddsMaker=recorded?.model_version_id===ODDSMAKER_BO3_VERSION;
+      const rosterVerified=verifiedRosterPairAt(
+        rosterSnapshots,match.team1_id!,match.team2_id!,baselineAt);
       const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
-        asOf:kickoff,
-        // High evidence needs a real temporal holdout; odds never enter here.
+        // All qualification evidence must predate the original saved forecast.
+        asOf:baselineAt,rostersVerified:rosterVerified,
         modelValidated:Boolean(prediction)&&(
-          recorded?.model_version_id==="elo-series-v1"
+          oddsMaker
+            ?validateBo3Evidence({
+              method:quality["oddsMakerMethod"],
+              format:quality["oddsMakerFormat"],
+              testCount:quality["oddsMakerTestCount"],
+              correct:quality["oddsMakerCorrect"],
+              testBrier:quality["oddsMakerTestBrier"],
+            },match.format)
+            :recorded?.model_version_id==="elo-series-v1"
             ?prospectiveEloValidated({
               n:quality["eloProspectiveCount"],decided:quality["eloProspectiveDecided"],
               brier:quality["eloProspectiveBrier"],
