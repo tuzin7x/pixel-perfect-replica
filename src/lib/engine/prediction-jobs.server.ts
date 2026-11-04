@@ -2,6 +2,7 @@ import { buildEloReport, ELO_VERSION, type EloFixture } from "./elo";
 import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
+import {certifyBo3Elo,ODDSMAKER_BO3_VERSION} from "./odds-maker-bo3";
 import {competitiveContext} from "./competitive-context";
 import {freezeRecentForm} from "./frozen-recent-form";
 import {freezeStageTrajectory} from "./frozen-stage-trajectory";
@@ -83,6 +84,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   const report=buildEloReport(fixtures);
   const learned=trainLearningModel(fixtures);
   const challenger=compareChronologicalElo(fixtures);
+  const bo3Audit=certifyBo3Elo(challenger);
   let enriched:import("./enrichment-jobs.server").EnrichmentOutcome|null=null;
   let enrichmentIssue:string|null=null;
   try{
@@ -128,6 +130,19 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
     status:"active",
   },{onConflict:"id"});
   if(modelError)throw new Error("Não foi possível registrar a versão do modelo.");
+  // This is a separate, predeclared format-specific version. It is NOT the
+  // uncertified prospective Elo v1. Only newly frozen BO3 forecasts may use
+  // its historical chronological holdout; BO1/BO5 remain outside this gate.
+  const {error:oddsError}=await db.from("model_versions").upsert({
+    id:ODDSMAKER_BO3_VERSION,
+    name:"7x Oddsmaker Elo BO3 · holdout cronológico",
+    description:"Elo fixo K=24, embargo de 24h e validação BO3 na partição cronológica final. Evidência retrospectiva, não comprovação prospectiva ou lucro.",
+    status:bo3Audit.eligible?"active":"draft",
+    params:{...bo3Audit,trainedThrough:report.trainingCutoff,
+      oddsUsed:false,liveDataUsed:false,embargoHours:24,
+      baselineVersion:MODEL_ID,chronologicalSplit:"60/20/20"},
+  },{onConflict:"id"});
+  if(oddsError)throw new Error("Falha ao persistir certificação do Oddsmaker BO3.");
   if(learned) {
     const {error:learningError}=await db.from("model_versions").upsert({
       id:LEARNED_VERSION,
@@ -209,13 +224,28 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         Number.isFinite(enrichedEstimate)&&enrichedEstimate>0&&enrichedEstimate<1;
       const useLearning=!useEnriched&&Boolean(learnedEstimate &&
         learnedEstimate.team1Games>=5 && learnedEstimate.team2Games>=5);
+      const useOddsmakerBo3=!useEnriched&&!useLearning&&
+        bo3Audit.eligible&&m.format?.toUpperCase()==="BO3";
+      // The BO3 model is the SAME calibrated-by-historical-testing Elo
+      // probability, not an unvalidated probability boost to force picks.
       const probability1=useEnriched?enrichedEstimate!:
         useLearning?learnedEstimate!.probability1:p.probability1;
       const predictionVersion=useEnriched?ENRICHED_MODEL_VERSION:
-        useLearning?LEARNED_VERSION:MODEL_ID;
+        useLearning?LEARNED_VERSION:
+        useOddsmakerBo3?ODDSMAKER_BO3_VERSION:MODEL_ID;
       const quality={
         modelKind:useEnriched?"trained_faceit_awpy":
-          useLearning?"trained_logistic":"elo_baseline",
+          useLearning?"trained_logistic":
+          useOddsmakerBo3?"elo_bo3_chronological":"elo_baseline",
+        // Frozen BEFORE kickoff. Never certify old forecasts with a later
+        // backtest result or use their outcomes to modify this snapshot.
+        oddsMakerMethod:useOddsmakerBo3?bo3Audit.method:null,
+        oddsMakerFormat:useOddsmakerBo3?"BO3":null,
+        oddsMakerTestCount:useOddsmakerBo3?bo3Audit.testCount:null,
+        oddsMakerCorrect:useOddsmakerBo3?bo3Audit.correct:null,
+        oddsMakerTestBrier:useOddsmakerBo3?bo3Audit.testBrier:null,
+        oddsMakerWilsonLower:useOddsmakerBo3?bo3Audit.wilsonLower:null,
+        oddsMakerCheckedAt:useOddsmakerBo3?new Date(nowMs).toISOString():null,
         enrichmentUsed:useEnriched,
         enrichmentHoldoutSize:useEnriched?enrichedReport!.holdoutCount:null,
         enrichmentBrier:useEnriched?enrichedReport!.modelBrier:null,
@@ -267,6 +297,8 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         },
         explanation:useEnriched
           ? "CS2 Intelligence AI V2: Elo + estatísticas FACEIT/Awpy previamente observadas, aprovadas em teste cronológico independente. Sem uso de odds nem dados futuros."
+          :useOddsmakerBo3
+          ? "7x Oddsmaker BO3: probabilidade Elo K=24 independente das odds, aferida na última partição cronológica BO3 com embargo de 24h. Validação retrospectiva, não garantia de vitória."
           :useLearning
           ? "Regressão logística treinada com Elo e forma histórica. Validação cronológica fora da amostra; não incorpora odds ou mapas sem dados."
           : "ESSE É MEU PALPITE estatístico: o lado de maior probabilidade segundo Elo sobre séries reais. O calendário é evidência contextual, não ajuste de chance sem validação. Odds não definem o favorito do modelo.",
