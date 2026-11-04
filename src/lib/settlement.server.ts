@@ -57,14 +57,16 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
       const decision=predictionResolution(row,m);
       if(!decision.ok){skipped[decision.reason]=(skipped[decision.reason]??0)+1;continue;}
       const p=Number(row.team1_win_prob);
-      const {error:updateError}=await db.from("predictions").update({
+      // Another settlement worker can resolve the same forecast between
+      // the pending read and this conditional write. Count only the winner.
+      const {data:updated,error:updateError}=await db.from("predictions").update({
         actual_winner_team_id:decision.winnerTeamId,
         resolved_at:new Date().toISOString(),
         brier:brierScore([{p,outcome:decision.outcome}]),
         log_loss:logLoss([{p,outcome:decision.outcome}]),
-      }).eq("id",row.id).is("resolved_at",null);
+      }).eq("id",row.id).is("resolved_at",null).select("id");
       if(updateError)throw new Error("Não foi possível avaliar uma previsão concluída.");
-      resolved++;
+      resolved+=(updated??[]).length;
     }
   }
   return {resolved,skipped};
