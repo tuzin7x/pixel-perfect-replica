@@ -16,6 +16,7 @@ import {getBotWinrateDashboard,type BotPeriod,type BotHistoryRow,
 import type {BotMode} from "@/lib/engine/bot-winrate";
 import {FormatBreakdown} from "@/components/format-breakdown";
 import {BotResearchHistory} from "@/components/bot-research-history";
+import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
 import {getPregameOpinionHistory} from "@/lib/pregame-opinions.functions";
 import {PostgameReportPanel} from "@/components/postgame-report-panel";
@@ -84,11 +85,14 @@ function PickRow({pick}:{pick:BotHistoryRow}){
           {pick.format&&<span className="text-[10px] font-semibold text-muted-foreground">{pick.format}</span>}
           <span className="text-[10px] text-muted-foreground">{fmtDate(pick.matchScheduledAt??pick.createdAt)}</span>
         </div>
-        <p className="truncate text-xs text-muted-foreground">{pick.matchName}</p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-2">
-          <p className="break-words font-display text-sm font-bold uppercase text-pick sm:text-base">{pick.predictedTeamName}</p>
-          <EvidenceBars level={pick.evidenceLevel}/>
-        </div>
+        <BotPickSignal visual={pick.predictedTeamName ? {
+          name:pick.predictedTeamName,
+          percent:pick.probability!==null && Number.isFinite(pick.probability) &&
+            pick.probability>0 && pick.probability<1
+            ?Math.round(pick.probability*1000)/10:null,
+          kind:"frozen",
+          title:"Modelo registrado antes da partida, não uma probabilidade de acerto comprovada.",
+        } : null}/>
       </div>
       <div className="shrink-0 text-right">
         <p className={cn("font-mono text-base font-bold tabular-nums",
@@ -100,6 +104,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>
     <div className="space-y-3 border-t border-border/70 p-4 text-xs leading-5">
+      <p className="font-semibold">{pick.matchName}</p>
       <div className="grid gap-x-4 gap-y-1 text-muted-foreground sm:grid-cols-2">
         <p>Registrado: <span className="text-foreground">{fmtDate(pick.createdAt)}</span> (antes do início)</p>
         <p>Resultado: <span className="text-foreground">{pick.score??(pick.outcome==="void"?"anulado (cancelado/alterado)":"aguardando fonte oficial")}</span></p>
