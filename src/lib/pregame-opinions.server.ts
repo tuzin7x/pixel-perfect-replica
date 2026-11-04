@@ -13,22 +13,34 @@ export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
-  const {data:fixtures,error}=await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-    .in("status",["upcoming","postponed"])
-    .not("team1_id","is",null).not("team2_id","is",null)
-    .gt("scheduled_at",new Date(now+60_000).toISOString())
-    .lte("scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString())
-    // Scan a wider bounded window: the previous 200-row limit could be
-    // saturated by already-recorded fixtures, starving later eligible games.
-    // Never extend beyond the pre-kickoff eligibility window.
-    .order("scheduled_at",{ascending:true}).limit(1000);
-  if(error)throw error;
-  if(!fixtures?.length)return {recorded:0,checked:0};
-  const {data:existing,error:existingError}=await db.from("pregame_opinions")
-    .select("match_id").in("match_id",fixtures.map((m:any)=>m.id));
-  if(existingError)throw existingError;
-  const seen=new Set((existing??[]).map((x:any)=>x.match_id));
+  // Page the entire eligible window rather than silently starving fixtures
+  // beyond an arbitrary first-page limit. All pages are ordered by
+  // (scheduled_at, id) for deterministic traversal. Never record post-kickoff.
+  const fixtures:any[]=[];
+  const pageSize=300;
+  for(let offset=0;;offset+=pageSize){
+    const {data:page,error}=await db.from("matches")
+      .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .in("status",["upcoming","postponed"])
+      .not("team1_id","is",null).not("team2_id","is",null)
+      .gt("scheduled_at",new Date(now+60_000).toISOString())
+      .lte("scheduled_at",new Date(now+OPINION_RECORD_WINDOW_MS).toISOString())
+      .order("scheduled_at",{ascending:true}).order("id",{ascending:true})
+      .range(offset,offset+pageSize-1);
+    if(error)throw error;
+    fixtures.push(...(page??[]));
+    if(!page||page.length<pageSize)break;
+  }
+  if(!fixtures.length)return {recorded:0,checked:0};
+  // Keep PostgREST IN lists bounded and avoid silent truncation of existing
+  // picks (which would otherwise cause duplicate attempts).
+  const seen=new Set<string>();
+  for(let i=0;i<fixtures.length;i+=200){
+    const {data:existing,error:existingError}=await db.from("pregame_opinions")
+      .select("match_id").in("match_id",fixtures.slice(i,i+200).map((m:any)=>m.id));
+    if(existingError)throw existingError;
+    for(const row of existing??[])seen.add(row.match_id);
+  }
   const todo=fixtures.filter((m:any)=>!seen.has(m.id)&&m.team1_id!==m.team2_id);
   if(!todo.length)return {recorded:0,checked:fixtures.length};
 
