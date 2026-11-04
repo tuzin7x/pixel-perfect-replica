@@ -7,6 +7,8 @@ import {verifiedPolymarketMarket} from "./polymarket/pick-eligibility";
 import {missingBotLedgerSchema} from "./bot-ledger-errors";
 import {verifyForecastIntegrity} from "./engine/forecast-integrity";
 import {prospectiveEloValidated} from "./engine/elo-prospective";
+import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "./engine/odds-maker-bo3";
+import {pickDisplay} from "./pick-display";
 import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
@@ -127,6 +129,25 @@ async function addFuturePicks(db:Db):Promise<number>{
   const uniqueForecasts=new Map<string,any>();
   for(const f of valid)if(!uniqueForecasts.has(f.match_id))
     uniqueForecasts.set(f.match_id,f);
+  // A bot WinRate entry must match the EXACT same official qualification
+  // shown on the dashboard. Never log an exploratory/low-grade Elo lean as a
+  // "qualified" bot pick merely because it passed a weaker holdout gate.
+  const {computePregameInsights}=await import("./pregame-insights.server");
+  const official=await computePregameInsights(db,{
+    matchIds:[...uniqueForecasts.keys()],includeNews:false,
+  },now);
+  for(const [matchId,f] of uniqueForecasts){
+    const assessment=official.insights[matchId]?.assessment;
+    const side=pickDisplay(assessment).side;
+    const match=active.get(matchId);
+    const p=num(f.team1_win_prob,NaN);
+    if(!assessment||!official.insights[matchId]?.recordedPregameModel||
+       !match||!Number.isFinite(p)||
+       (side!=="team1"&&side!=="team2")||
+       (side==="team1"&&p<=.5)||(side==="team2"&&p>=.5))
+      uniqueForecasts.delete(matchId);
+  }
+  if(!uniqueForecasts.size)return 0;
   const {data:existing,error:existingError}=await db.from("bot_picks")
     .select("match_id,mode").in("match_id",[...uniqueForecasts.keys()]);
   if(existingError)throw existingError;
@@ -180,6 +201,12 @@ async function addFuturePicks(db:Db):Promise<number>{
     const team2Name=idName(match.team2);
     if(!team1Name||!team2Name||!match.team1_id||!match.team2_id||
       !Number.isFinite(p))continue;
+    const oddsMaker=f.model_version_id===ODDSMAKER_BO3_VERSION&&
+      validateBo3Evidence({
+        method:quality.oddsMakerMethod,format:quality.oddsMakerFormat,
+        testCount:quality.oddsMakerTestCount,correct:quality.oddsMakerCorrect,
+        testBrier:quality.oddsMakerTestBrier,
+      },match.format);
     const position1=positions.get(rankingKey(team1Name));
     const position2=positions.get(rankingKey(team2Name));
     const input:StrategyInput={
@@ -190,7 +217,8 @@ async function addFuturePicks(db:Db):Promise<number>{
       trainingGames:num(quality.trainingGames),
       backtestSamples:num(quality.historicalBacktestSample),
       team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
-      holdoutCount:f.model_version_id==="elo-series-v1"?
+      holdoutCount:oddsMaker?num(quality.oddsMakerTestCount):
+        f.model_version_id==="elo-series-v1"?
         (prospectiveEloValidated({
           n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
           brier:quality.eloProspectiveBrier,
@@ -199,7 +227,8 @@ async function addFuturePicks(db:Db):Promise<number>{
         f.model_version_id==="cs2-enriched-evidence-v2"?
           num(quality.enrichmentHoldoutSize):
           quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
-      holdoutBrier:f.model_version_id==="elo-series-v1"?
+      holdoutBrier:oddsMaker?num(quality.oddsMakerTestBrier,NaN):
+        f.model_version_id==="elo-series-v1"?
         (prospectiveEloValidated({
           n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
           brier:quality.eloProspectiveBrier,
