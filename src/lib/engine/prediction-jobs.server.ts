@@ -154,7 +154,10 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   let prospectiveElo:import("./elo-prospective").EloProspectiveMetrics|null=null;
   try {
     const {loadProspectiveElo}=await import("../elo-prospective.server");
-    prospectiveElo=(await loadProspectiveElo(db,nowMs)).metrics;
+    const audit=await loadProspectiveElo(db,nowMs);
+    // A truncated archive is not a valid audit: do not freeze a seemingly
+    // passing partial score that a later reader could mistake for approval.
+    prospectiveElo=audit.truncated?null:audit.metrics;
   }catch{
     prospectiveElo=null;
   }
