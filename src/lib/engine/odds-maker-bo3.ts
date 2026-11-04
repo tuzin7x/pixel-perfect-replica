@@ -26,7 +26,7 @@ export function oddsMakerWilsonLower(correct:number,n:number):number|null{
   if(!Number.isInteger(n)||n<=0||!Number.isInteger(correct)||
     correct<0||correct>n)return null;
   const p=correct/n,z=1.959963984540054,z2=z*z;
-  return (p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n)))/
+  return (p+z2/(2*n)-z*Math.sqrt(p*(1-p)/n+z2/(4*n*n)))/
     (1+z2/n);
 }
 
