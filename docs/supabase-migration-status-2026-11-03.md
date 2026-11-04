@@ -71,3 +71,12 @@ Nenhum dado foi alterado ou apagado no banco de origem. A conta de Auth foi **cr
 - Teste SQL em transação com `ROLE authenticated` e claims do UUID confirmado: admin=true, visibilidade de Arena/palpites/claims 1/1/1. Um UUID estranho não consegue ver esses registros e não ganha admin. Isto não substitui smoke test com sessão real.
 - Saldo de Coins calculado: **5**, igual ao banco original. Não foi emitido bônus extra nem alterado qualquer palpite.
 - O checklist de preparação de Google OAuth foi compilado e passou em CI na PR #38, ainda em draft, sem deploy.
+
+
+## Hospedagem e homologação: atualização operacional
+
+A documentação oficial do Lovable em https://docs.lovable.dev/integrations/supabase explica que **não há migração automática** de projeto com backend integrado para Supabase externo. O botão de conectar um projeto existente a Supabase aparece apenas nos projetos **ainda sem backend**. O 7x Intelligence original já usa Lovable Cloud. Portanto a etapa de hosting deve usar uma **nova instância com Supabase externo escolhido na criação**, ou outro host compatível com TanStack Start / SSR. O banco de destino não hospeda o frontend por si só.
+
+A branch de preparação do Google OAuth e das verificações de configuração é `migration/external-supabase-auth-guard-20261103`, na [PR #38](https://github.com/tuzin7x/pixel-perfect-replica/pull/38), mantida em draft. As checagens de CI incluem compilação com o modo `VITE_AUTH_BACKEND=external-supabase` e chave pública **fictícia**, sem deploy e sem segredos. O build recusa conexões inconsistentes entre frontend e servidor.
+
+**Ação de homologação ainda pendente:** o operador deve criar uma instância externa de teste, usando o **mesmo código** do repositório, configurar suas chaves em variáveis privadas do host e validar login real, Arena e rotinas. Até isso ocorrer, o site público do Lovable Cloud deve permanecer o único backend ativo. Não ligar os crons do novo Supabase.
