@@ -127,6 +127,10 @@ export function EloProspectivePanel() {
                 values={Object.entries(m.diagnostics.byRatingGap)}/>
               <ErrorBreakdown title="Diferença de vitórias nas últimas cinco séries"
                 values={Object.entries(m.diagnostics.byRecentForm)}/>
+              <ErrorBreakdown title="Fase do campeonato"
+                values={Object.entries(m.diagnostics.byStage)}/>
+              <ErrorBreakdown title="Trajetória anterior na mesma competição"
+                values={Object.entries(m.diagnostics.byStageTrajectory)}/>
             </div>
             <p className="text-[11px] text-muted-foreground">
               Forma recente é apenas contexto congelado, com embargo de 24 h.
