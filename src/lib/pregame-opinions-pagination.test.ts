@@ -46,7 +46,9 @@ describe("pregame fixture traversal",()=>{
     }};
     const result=await recordPregameOpinions(db,now);
     expect(result).toEqual({recorded:0,checked:655});
-    expect(reads.filter(r=>r.table==="matches").length).toBe(7);
+    // Seven non-empty capped pages plus one empty terminal read establish exhaustion.
+    expect(reads.filter(r=>r.table==="matches"&&r.count>0).length).toBe(7);
+    expect(reads.filter(r=>r.table==="matches"&&r.count===0).length).toBe(1);
     expect(reads.filter(r=>r.table==="pregame_opinions").length).toBe(4);
   });
 });
