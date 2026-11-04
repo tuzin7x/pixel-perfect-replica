@@ -1,4 +1,5 @@
 import {teamMatchKey} from "../providers/normalize";
+import {chooseRosterBatch} from "./ingestion-priority";
 
 type Db=any;
 type RosterOutcome={
@@ -102,16 +103,10 @@ export async function seedPandascoreRosterIdentities(db:Db):Promise<RosterOutcom
   }
   // Prioritize verified PandaScore team IDs that have fewer than five linked
   // players. The remaining slots still rotate across ALL other teams.
-  const priority=candidates.filter((c:any)=>featuredIds.has(c.entity_id)&&
-    (activeCounts.get(c.entity_id)?.size??0)<5).slice(0,4);
-  const priorityIds=new Set(priority.map((c:any)=>c.entity_id));
-  const rest=candidates.filter((c:any)=>!priorityIds.has(c.entity_id));
-  const index=rest.length&&(typeof prev==="number"&&Number.isInteger(prev)&&prev>=0)
-    ?prev%rest.length:0;
-  const remaining=Math.min(12,candidates.length)-priority.length;
-  const rotating=Array.from({length:Math.min(remaining,rest.length)},(_,i)=>
-    rest[(index+i)%rest.length]!);
-  const slice=[...priority,...rotating];
+  const featuredMissing=new Set([...featuredIds].filter(teamId=>
+    (activeCounts.get(teamId)?.size??0)<5));
+  const {priority,rest,index,rotating,selected:slice}=chooseRosterBatch(
+    candidates,featuredMissing,typeof prev==="number"?prev:0);
   let attemptedTeams=0,teamsWithPlayers=0,playersAdded=0;
   let rosterObservations=0,rosterSnapshots=0,failures=0;
   const failureReasons:Record<string,number>={};
