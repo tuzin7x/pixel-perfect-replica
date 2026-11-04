@@ -55,6 +55,7 @@ const assessment:TransparentAssessment={
   botViews:[{mode:"ai",side:"team1",label:"CS2 AI",
     evidence:[],basis:"model"}],
   evidenceGrade:{level:2,label:"Média evidência",reasons:[]},
+  validatedModel:true,
 };
 describe("calibrated bot opinions separated from exploratory form",()=>{
   it("counts only a recorded pregame model prediction",()=>{
@@ -63,6 +64,11 @@ describe("calibrated bot opinions separated from exploratory form",()=>{
       .toBe(false);
     expect(verifiedCatalogAiSignal({...assessment,probability1:.53}))
       .toBe(false);
+  });
+  it("rejects legacy cached records without holdout validation",()=>{
+    expect(verifiedCatalogAiSignal({...assessment,validatedModel:false})).toBe(false);
+    const {validatedModel: _omitted, ...cached}=assessment;
+    expect(verifiedCatalogAiSignal(cached)).toBe(false);
   });
   it("rejects low evidence, missing grade and mismatched selected side",()=>{
     expect(verifiedCatalogAiSignal({...assessment,

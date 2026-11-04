@@ -47,6 +47,14 @@ describe("live and pregame market disagreement",()=>{
       "series1","upcoming",historical,now)).toBeNull();
     expect(marketOpinion(odds,"series1","live",historical,now)).toBeNull();
   });
+  it("does not call an old, unvalidated Elo divergence a bot-market conflict",()=>{
+    const legacy={...historical,probability1:.72,probability2:.28,
+      botViews:[{mode:"ai" as const,label:"7x Intelligence AI",side:"team1" as const,evidence:["Elo"]}]};
+    const r=marketOpinion(odds,"series1","upcoming",legacy,now)!;
+    expect(r.bots[0]?.pick).toBeNull();
+    expect(r.relationship).toBe("unknown");
+    expect(r.historical1).toBe(.72);
+  });
   it("does not fabricate a live winner if there is no independent evidence",()=>{
     const r=marketOpinion(odds,"series1","upcoming",undefined,now)!;
     expect(r.historical1).toBeNull();
@@ -54,7 +62,8 @@ describe("live and pregame market disagreement",()=>{
   });
   it("flags real model-market conflict rather than following favorite odds",()=>{
     const model={...historical,probability1:.72,probability2:.28,
-      botViews:[{mode:"ai" as const,label:"7x Intelligence AI",side:"team1" as const,evidence:["pré-jogo"]}]};
+      validatedModel:true,evidenceGrade:{level:2 as const,label:"Média evidência" as const,reasons:[]},
+      botViews:[{mode:"ai" as const,label:"7x Intelligence AI",side:"team1" as const,basis:"model" as const,evidence:["pré-jogo"]}]};
     const r=marketOpinion(odds,"series1","upcoming",model,now)!;
     expect(r.relationship).toBe("conflict");
     expect(r.bots).toHaveLength(1);

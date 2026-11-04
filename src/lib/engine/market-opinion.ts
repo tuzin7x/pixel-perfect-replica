@@ -1,5 +1,6 @@
 import type {QuoteResult} from "@/lib/polymarket/market-data";
 import type {TransparentAssessment} from "@/lib/engine/transparent-assessment";
+import {pickDisplay} from "@/lib/pick-display";
 
 /**
  * Market quotes are independent context, not a hidden replacement for a
@@ -38,18 +39,19 @@ export function marketOpinion(
   const historical1=assessment?.kind==="recorded_model"?assessment.probability1:null;
   const gapPercentagePoints=historical1===null?null:
     Math.round(Math.abs(implied1-historical1)*1000)/10;
-  const independentSide=historical1!==null&&Math.abs(historical1-.5)>=.08
-    ?historical1>.5?"team1":"team2":null;
-  const independentConfidence=assessment?.kind==="recorded_model"&&
-    historical1!==null&&Math.max(historical1,1-historical1)>=.68;
+  // Unvalidated Elo can be compared numerically, but must not be treated
+  // as a confirmed model-vs-market disagreement or a public bot pick.
+  const independentSide=pickDisplay(assessment).side;
   const aligned=marketFavorite!==null&&independentSide===marketFavorite;
   const relationship=marketFavorite===null||independentSide===null?"unknown":
     aligned?"aligned":"conflict";
   // The market never decides the bot's choice.
   const independent=assessment?.botViews.find(v=>v.mode==="ai");
   const bots:MarketOpinion["bots"]=[{
-    mode:"ai",pick:independent?.side??null,
-    reason:independent?.evidence.join(" ")??"Aguardando modelo independente.",
+    mode:"ai",pick:independentSide,
+    reason:independentSide
+      ?(independent?.evidence.join(" ")??"Modelo pré-jogo com validação temporal.")
+      :"Sem palpite validado; odds do mercado não substituem evidência independente.",
   }];
   const marketNote=status==="live"?"Preço do mercado DURANTE a série, não previsão estatística baseada no placar. "
     :"Preço atual do mercado pré-jogo. ";

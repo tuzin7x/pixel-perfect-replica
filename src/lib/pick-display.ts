@@ -17,8 +17,9 @@ export interface PickDisplay {
  * research lean. Fail closed for old/cached assessments too, because they may
  * contain the old always-pick fallback. Odds are intentionally absent.
  *
- * Only a registered model with >=58% for its selected side and at least 2/3
- * verified evidence bars may be highlighted. Everything else is abstention.
+ * Only a recorded, temporal-holdout-validated model with >=58% for its
+ * selected side and at least 2/3 verified evidence bars may be highlighted.
+ * Everything else is abstention.
  */
 export function pickDisplay(assessment: TransparentAssessment | null | undefined): PickDisplay {
   const none: PickDisplay = {
@@ -29,6 +30,7 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
   const grade = assessment?.evidenceGrade;
   const side = ai?.side;
   if (!assessment || assessment.kind !== "recorded_model" ||
+      assessment.validatedModel !== true ||
       !grade || grade.level < 2 || ai?.basis !== "model" ||
       (side !== "team1" && side !== "team2")) return none;
   const chance = side === "team1" ? assessment.probability1 : assessment.probability2;

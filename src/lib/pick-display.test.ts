@@ -16,7 +16,7 @@ const assessment=(kind:TransparentAssessment["kind"],side:"team1"|"team2"|null,
   probability1:p,probability2:1-p,kind,evidenceCount:2,
   confidence:"baixa",summary:"",
   botViews:[{mode:"ai",side,label:"7x Intelligence AI",evidence:[],basis}],
-  evidenceGrade:grade(level),
+  evidenceGrade:grade(level),validatedModel:true,
 });
 describe("public bot recommendation gate",()=>{
   it("only highlights a robust registered model with >=2 evidence bars",()=>{
@@ -33,6 +33,12 @@ describe("public bot recommendation gate",()=>{
     });
     expect(pickDisplay(assessment("preliminary","team1",1,.5,"form")).side).toBeNull();
     expect(pickDisplay(assessment("exploratory_form","team1",2,.56,"form")).side).toBeNull();
+  });
+  it("fails closed for old cached assessments without temporal validation",()=>{
+    const a=assessment("recorded_model","team1",3,.8);
+    expect(pickDisplay({...a,validatedModel:false}).side).toBeNull();
+    const {validatedModel: _missing, ...cached}=a;
+    expect(pickDisplay(cached).side).toBeNull();
   });
   it("rejects an old cached pick without a grade and an unaudited hypothesis",()=>{
     const a=assessment("recorded_model","team1",2,.8);

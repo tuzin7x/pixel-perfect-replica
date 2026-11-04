@@ -2,6 +2,7 @@ import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import {researchGammaGames} from "./polymarket/catalog-research.server";
 import {ACTIVE_BOT_MODES} from "./engine/bot-winrate";
 import type {TransparentAssessment} from "./engine/transparent-assessment";
+import {pickDisplay} from "./pick-display";
 import {isCompleteSeriesScore} from "./engine/series";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
@@ -14,12 +15,9 @@ export type CatalogLedgerSync={added:number;settled:number;abstained:number;elig
 export function verifiedCatalogAiSignal(
   assessment:TransparentAssessment|null|undefined,
 ):boolean{
-  if(!assessment||assessment.kind!=="recorded_model"||
-    !assessment.evidenceGrade||assessment.evidenceGrade.level<2)return false;
-  const p=assessment.probability1;
-  if(!Number.isFinite(p)||p<=0||p>=1||Math.max(p,1-p)<.58)return false;
-  return assessment.botViews.some(v=>v.mode==="ai"&&v.basis==="model"&&
-    (v.side==="team1"&&p>=.58||v.side==="team2"&&p<=.42));
+  // One evidence gate for Painel, catalog, and recorded AI opinions.
+  // Older cached scores without a verified temporal holdout must abstain.
+  return pickDisplay(assessment).side!==null;
 }
 
 /** Never submit a catalog decision after the market's scheduled kickoff. */
