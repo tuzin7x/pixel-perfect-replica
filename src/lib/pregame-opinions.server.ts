@@ -177,17 +177,36 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
 /** "Nova análise": versioned snapshot for every not-yet-started fixture in the
  * pick window, once per analysis version. Bounded per run; never post-kickoff. */
 export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Promise<number>{
-  const {data:fixtures,error}=await db.from("matches").select("id,scheduled_at,team1_id,team2_id")
-    .in("status",["upcoming","postponed"]).not("team1_id","is",null).not("team2_id","is",null)
-    .gt("scheduled_at",new Date(now+60_000).toISOString())
-    .lte("scheduled_at",new Date(now+7*24*3600_000).toISOString())
-    .order("scheduled_at",{ascending:true}).limit(300);
-  if(error)throw error;
-  if(!fixtures?.length)return 0;
-  const {data:done}=await db.from("pregame_analyses").select("match_id")
-    .eq("analysis_version",OPINION_ANALYSIS_VERSION).in("match_id",fixtures.map((m:any)=>m.id));
-  const seen=new Set((done??[]).map((x:any)=>x.match_id));
-  const todo=fixtures.filter((m:any)=>!seen.has(m.id)).slice(0,budget);
+  if(!Number.isInteger(budget)||budget<=0)return 0;
+  const todo:any[]=[];
+  const start=new Date(now+60_000).toISOString();
+  const end=new Date(now+7*24*3600_000).toISOString();
+  // A fixed LIMIT 300 starved newer fixtures once the first 300 had
+  // already been analyzed. Walk the complete 7-day window by (time, id),
+  // skipping saved snapshots before applying the per-run write budget.
+  // Keyset pagination also survives PostgREST server-side row caps.
+  for await(const page of pendingLedgerPages<any>(()=>db.from("matches")
+    .select("id,scheduled_at,team1_id,team2_id")
+    .in("status",["upcoming","postponed"])
+    .not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",start),"scheduled_at",end,300)){
+    for(let i=0;i<page.length;i+=200){
+      const slice=page.slice(i,i+200);
+      const {data:done,error}=await db.from("pregame_analyses")
+        .select("match_id")
+        .eq("analysis_version",OPINION_ANALYSIS_VERSION)
+        .in("match_id",slice.map((m:any)=>m.id));
+      if(error)throw error;
+      const seen=new Set((done??[]).map((x:any)=>x.match_id));
+      for(const m of slice){
+        if(!seen.has(m.id)&&m.team1_id!==m.team2_id)todo.push(m);
+        if(todo.length>=budget)break;
+      }
+      if(todo.length>=budget)break;
+    }
+    if(todo.length>=budget)break;
+  }
+  if(!todo.length)return 0;
   const {computePregameInsights}=await import("./pregame-insights.server");
   let saved=0;
   for(let i=0;i<todo.length;i+=30){
