@@ -32,7 +32,10 @@ export type TransparentAssessment={
   researchSide?:"team1"|"team2"|null;
   researchBasis?:"recorded_elo"|"verified_form"|null;
 };
-export type AssessOptions={asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean};
+export type AssessOptions={
+  asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean;
+  rostersVerified?:boolean;
+};
 const round=(p:number)=>Math.round(p*1000)/1000;
 const smooth=(wins:number,n:number)=>(wins+4)/(n+8);
 /** Cold-start thresholds (explicit, tested). */
@@ -89,6 +92,7 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
     asOf:opts.asOf??Date.now(),modelValidated:opts.modelValidated,
     lineupsVerified:opts.lineupsVerified,
+    rostersVerified:opts.rostersVerified,
   });
   // Public recommendation gate is STRICTER than an internal directional lean:
   // require an actual registered model, a validated temporal holdout,
