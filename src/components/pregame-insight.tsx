@@ -44,6 +44,22 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
       </div>
       <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
       {insight.assessment&&<>
+        {insight.assessment.researchSide && !insight.pickTeamId && (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-500">
+              Tendência do 7x Bot · experimental
+            </p>
+            <p className="mt-1 text-sm font-bold">
+              {insight.assessment.researchSide === "team1" ? team1Name : team2Name}
+            </p>
+            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+              {insight.assessment.researchBasis === "recorded_elo"
+                ? "Direção de um Elo registrado antes do jogo. Modelo ainda não validado prospectivamente."
+                : "Direção exploratória baseada na forma oficial das equipes, sem percentual calibrado."}
+              {" "}Não é palpite validado, recomendação de aposta ou sinal para aumentar stake.
+            </p>
+          </div>
+        )}
         <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="min-w-0 truncate font-semibold">{team1Name}</span>
@@ -62,7 +78,9 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             </div>}
           <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
             {insight.assessment.kind==="recorded_model"
-              ?"Estimativa de modelo registrada antes do jogo."
+              ?insight.assessment.validatedModel
+                ?"Estimativa de modelo registrada e validada com evidência temporal."
+                :"Estimativa Elo registrada antes do jogo, ainda não validada prospectivamente."
               :insight.assessment.kind==="exploratory_form"
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
               :insight.assessment.kind==="preliminary"

@@ -159,7 +159,7 @@ export function MatchRowView({
           }
         >
           <p className="truncate text-[11px] font-semibold text-foreground/90">
-            Palpite 7x Bot
+            {pickPending?.startsWith("Tendência:") ? "Leitura 7x Bot" : "Palpite 7x Bot"}
             {pickCaption ? (
               <span className="font-normal text-muted-foreground"> · {pickCaption}</span>
             ) : null}
@@ -329,7 +329,9 @@ export function ScheduleRowView({
           }
           title={pickName ? EVIDENCE_TEXT[level] + " · " + pickLabel : undefined}
         >
-          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
+          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">
+            {pickPending?.startsWith("Tendência:") ? "Leitura 7x" : "7x Bot"}
+          </span>
           <span
             className={
               "min-w-0 flex-1 truncate font-display font-bold " +

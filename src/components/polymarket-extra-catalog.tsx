@@ -46,6 +46,17 @@ export function CatalogMatchCard({
     ? "Início previsto já passou"
     : formatDateTime(game.gameStartTime, tz);
   const display = pickDisplay(assessment);
+  // Gamma-only fixtures are not linked to an official CS2 match, therefore
+  // they never receive a certified pick. Verified form can still be described
+  // as a neutral pregame research direction with no model percentage.
+  const researchSide = !pick && !game.startedBySchedule &&
+    report?.status === "analyzed" && assessment?.researchBasis === "verified_form"
+      ? display.researchSide : null;
+  const researchName = researchSide === "team1" ? game.team1 :
+    researchSide === "team2" ? game.team2 : null;
+  const researchPending = researchName
+    ? "Tendência: " + researchName + " · só forma, não validada"
+    : "Sem palpite: dados insuficientes";
   const tier = pick
     ? pick.exploratory
       ? assessment?.kind === "preliminary"
@@ -98,10 +109,11 @@ export function CatalogMatchCard({
               : loading && !report
                 ? "Analisando histórico…"
                 : !pick
-                  ? "Sem palpite: dados insuficientes"
+                  ? researchPending
                   : null
           }
-          pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
+          pickCaption={researchName ? "leitura experimental" :
+            Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
           modelPct={
             rowModel.kind === "percent"
               ? rowModel.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
@@ -182,10 +194,11 @@ export function CatalogMatchCard({
                   : loading && !report
                     ? "Analisando histórico…"
                     : !pick
-                      ? "Sem palpite: dados insuficientes"
+                      ? researchPending
                       : null
               }
-              pickCaption={Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
+              pickCaption={researchName ? "leitura experimental" :
+            Date.parse(game.gameStartTime) <= Date.now() ? "pré-jogo" : undefined}
               metrics={(() => {
                 const m = modelCell(assessment, speculative || !pick ? null : pick.team);
                 return (
@@ -292,6 +305,15 @@ export function CatalogMatchCard({
                   {game.team2} {(assessment.probability2 * 100).toFixed(1)}%
                 </p>
               )}
+              {researchName && (
+                <p className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs">
+                  <strong>Leitura experimental: {researchName}</strong>
+                  <span className="mt-1 block text-muted-foreground">
+                    Somente forma histórica; confronto ainda sem vínculo oficial.
+                    Sem probabilidade calibrada e sem recomendação de aposta.
+                  </span>
+                </p>
+              )}
               <div className="space-y-2">
                 <p className="text-xs font-bold">Opinião do 7x Intelligence AI</p>
                 {assessment?.botViews
@@ -314,7 +336,9 @@ export function CatalogMatchCard({
                       </div>
                       {bot.basis === "hypothesis" && (
                         <p className="text-[10px] font-semibold text-warning">
-                          SEM HISTÓRICO · opinião ilustrativa, 0u de stake
+                          {researchName
+                            ? "Tendência de forma não validada, sem aposta oficial ou stake."
+                            : "Sem seleção verificável; 0 unidades de stake."}
                         </p>
                       )}
                       {bot.evidence.map((e, i) => (

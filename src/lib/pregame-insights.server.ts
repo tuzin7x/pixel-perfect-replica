@@ -65,13 +65,28 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
 
     // Numeric models must have been recorded before the fixture. This read
     // does not run training or produce invented percentages.
-    const {data:models,error:predictionError}=await context.supabase
-      .from("predictions")
-      .select("match_id,created_at,model_version_id,team1_win_prob,is_pre_match,data_quality")
-      .in("match_id",fixtures.map(m=>m.id))
-      .eq("is_pre_match",true)
-      .order("created_at",{ascending:false}).limit(100);
-    if(predictionError)throw new Error("Falha ao consultar os palpites registrados.");
+    // A global 100-row LIMIT silently discarded older (but still upcoming)
+    // fixtures when the number of recorded forecasts grew. Page by fixture
+    // chunks instead. Never mix a missing prediction with a fabricated one.
+    const models:Array<Pick<Database["public"]["Tables"]["predictions"]["Row"],
+      "match_id"|"created_at"|"model_version_id"|"team1_win_prob"|"is_pre_match"|"data_quality">>=[];
+    const ids=fixtures.map(m=>m.id);
+    const modelFields="match_id,created_at,model_version_id,team1_win_prob,is_pre_match,data_quality";
+    for(let i=0;i<ids.length;i+=40){
+      for(let from=0;from<5000;from+=500){
+        const {data,error}=await context.supabase.from("predictions")
+          .select(modelFields)
+          .in("match_id",ids.slice(i,i+40))
+          .eq("is_pre_match",true)
+          .order("created_at",{ascending:false})
+          .order("match_id",{ascending:true})
+          .range(from,from+499);
+        if(error)throw new Error("Falha ao consultar os palpites registrados.");
+        models.push(...(data??[]));
+        if(!data||data.length<500)break;
+        if(from===4500)throw new Error("Histórico de modelos maior que o limite auditável.");
+      }
+    }
     const {data:versions,error:versionsError}=await context.supabase
       .from("model_versions").select("id,status").eq("status","active");
     if(versionsError)throw new Error("Não foi possível conferir aprovação dos modelos.");
@@ -189,7 +204,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       insight.pickTeamId=side==="team1"?match.team1_id:side==="team2"?match.team2_id:null;
       insight.pickTeamName=side==="team1"?match.team1?.name??null:
         side==="team2"?match.team2?.name??null:null;
+      const tentativeTeam=estimate.researchSide==="team1"?match.team1?.name:
+        estimate.researchSide==="team2"?match.team2?.name:null;
       insight.title=insight.pickTeamName?"Palpite fundamentado: "+insight.pickTeamName:
+        tentativeTeam?"Tendência experimental: "+tentativeTeam:
         "Sem palpite: evidência insuficiente";
       insight.reason=estimate.summary;
       // Remove a ranking-only claim from the case for choosing a winner.
@@ -212,9 +230,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.evidence.push(...calendar.evidence);
         insight.risks.push(...calendar.uncertainties);
       }
-      insight.confidenceLabel=!side?"Abstenção · evidência insuficiente":
-        estimate.kind==="recorded_model"?"Modelo registrado":
-        "Exploratório · não calibrado";
+      insight.confidenceLabel=!side
+        ? tentativeTeam?"Leitura experimental · sem validação":"Abstenção · evidência insuficiente"
+        : estimate.kind==="recorded_model"?"Modelo validado":
+          "Exploratório · não calibrado";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";
         insight.probability1=null;

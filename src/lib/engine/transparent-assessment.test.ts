@@ -71,6 +71,33 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     expect(r.summary).toContain("sem palpite recomendado");
     expect(r.botViews[0]?.evidence.join(" ")).toContain("holdout temporal");
   });
+  it("shows an independent Elo trend without ever upgrading an unvalidated model to a betting pick",()=>{
+    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.633;
+    const r=assessPregame(x,"A","B",{asOf,modelValidated:false});
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.researchSide).toBe("team1");
+    expect(r.researchBasis).toBe("recorded_elo");
+    expect(r.validatedModel).toBe(false);
+  });
+  it("exposes a verified form trend when Elo was not recorded, but without pretending to have a model",()=>{
+    const r=assessPregame(insight(10,9,10,1),"A","B",{asOf});
+    expect(r.kind).toBe("exploratory_form");
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.researchSide).toBe("team1");
+    expect(r.researchBasis).toBe("verified_form");
+  });
+  it("does not invent a trend for weak, even or tiny-sample matches",()=>{
+    const even=insight(10,5,10,5);even.probability1=.53;
+    expect(assessPregame(even,"A","B",{asOf}).researchSide).toBeNull();
+    expect(assessPregame(insight(2,2,2,0),"A","B",{asOf}).researchSide).toBeNull();
+    expect(assessPregame(insight(),"A","B",{asOf}).researchSide).toBeNull();
+  });
+  it("keeps an official validated pick distinct from the experimental lane",()=>{
+    const x=verifiedRanking(insight(10,8,10,2));x.probability1=.7;
+    const r=assessPregame(x,"A","B",{asOf,modelValidated:true});
+    expect(r.botViews[0]?.side).toBe("team1");
+    expect(r.researchSide).toBeNull();
+  });
   it("allows robust pregame-model selection with medium verified evidence",()=>{
     const x=verifiedRanking(insight(12,9,12,3));x.probability1=.72;
     const r=assessPregame(x,"A","B",{asOf,modelValidated:true});

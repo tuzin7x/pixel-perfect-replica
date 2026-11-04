@@ -51,6 +51,28 @@ describe("public bot recommendation gate",()=>{
     expect(pickDisplay(assessment("recorded_model","team2",3,.8)).side).toBeNull();
     expect(pickDisplay(assessment("recorded_model","team2",2,.41)).side).toBe("team2");
   });
+  it("provides a neutral experimental research lane without changing certified pick fields",()=>{
+    const a=assessment("recorded_model",null,1,.63,"hypothesis");
+    const d=pickDisplay({...a,validatedModel:false,researchSide:"team1",researchBasis:"recorded_elo"});
+    expect(d).toMatchObject({
+      side:null,tier:"none",level:0,researchSide:"team1",
+      researchLabel:"Tendência Elo · não validada",
+    });
+    expect(pickDisplay({...a,validatedModel:false,researchSide:"team2",
+      researchBasis:"recorded_elo"}).researchSide).toBe("team2");
+    expect(pickDisplay({...a,validatedModel:false,researchSide:"team1",
+      researchBasis:"recorded_elo",probability1:.53}).researchSide).toBeNull();
+    expect(pickDisplay({...a,validatedModel:false,researchSide:"team1",
+      researchBasis:"verified_form"}).researchSide).toBeNull();
+    expect(pickDisplay({...a,validatedModel:false,researchSide:"team1",
+      researchBasis:"recorded_elo",evidenceGrade:grade(0)}).researchSide).toBeNull();
+  });
+  it("can show exploratory verified form without inventing a calibrated percentage or official pick",()=>{
+    const a=assessment("exploratory_form",null,1,.56,"hypothesis");
+    const d=pickDisplay({...a,validatedModel:false,researchSide:"team2",researchBasis:"verified_form"});
+    expect(d).toMatchObject({side:null,tier:"none",researchSide:"team2",
+      researchLabel:"Tendência de forma · sem %"});
+  });
   it("returns a clear abstention for missing or neutral assessments",()=>{
     expect(pickDisplay(undefined)).toMatchObject({side:null,level:0,tier:"none"});
     expect(pickDisplay(assessment("neutral",null,0)).label).toContain("evidência insuficiente");

@@ -11,6 +11,9 @@ export interface PickDisplay {
   /** 0-3 evidence bars from the deterministic rubric. */
   level: EvidenceLevel;
   evidence: EvidenceGrade | null;
+  /** Never a certified/settled bet. UI may show a neutral "Tendência" line. */
+  researchSide: "team1" | "team2" | null;
+  researchLabel: string | null;
 }
 
 /** A visible green "Palpite 7x Bot" is a recommendation, not every
@@ -22,9 +25,27 @@ export interface PickDisplay {
  * Everything else is abstention.
  */
 export function pickDisplay(assessment: TransparentAssessment | null | undefined): PickDisplay {
+  const candidate = assessment?.researchSide;
+  const researchSide =
+    (candidate === "team1" || candidate === "team2") &&
+    assessment?.evidenceGrade && assessment.evidenceGrade.level >= 1 &&
+    (assessment.kind === "recorded_model" &&
+      assessment.researchBasis === "recorded_elo" &&
+      Number.isFinite(assessment.probability1) &&
+      Math.max(assessment.probability1, 1 - assessment.probability1) >= .58 ||
+      assessment.kind === "exploratory_form" &&
+      assessment.researchBasis === "verified_form")
+      ? candidate : null;
   const none: PickDisplay = {
-    side: null, tier: "none", label: "Sem palpite: evidência insuficiente",
+    side: null, tier: "none",
+    label: researchSide ? "Sem palpite validado" : "Sem palpite: evidência insuficiente",
     level: 0, evidence: assessment?.evidenceGrade ?? null,
+    researchSide,
+    researchLabel: researchSide
+      ? assessment?.researchBasis === "recorded_elo"
+        ? "Tendência Elo · não validada"
+        : "Tendência de forma · sem %"
+      : null,
   };
   const ai = assessment?.botViews.find((b) => b.mode === "ai");
   const grade = assessment?.evidenceGrade;
@@ -35,5 +56,6 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
       (side !== "team1" && side !== "team2")) return none;
   const chance = side === "team1" ? assessment.probability1 : assessment.probability2;
   if (!Number.isFinite(chance) || chance < 0.58 || chance >= 1) return none;
-  return { side, tier: "model", label: "Modelo", level: grade.level, evidence: grade };
+  return { side, tier: "model", label: "Modelo", level: grade.level,
+    evidence: grade, researchSide: null, researchLabel: null };
 }

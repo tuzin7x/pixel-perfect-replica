@@ -52,7 +52,11 @@ export function MatchCard({
   const eligible = pregamePickEligible(match, now);
   const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
-  const model = modelCell(insight?.assessment, eligible ? pick.side : null);
+  const readingSide = pick.side ?? pick.researchSide;
+  const readingName = readingSide === "team1" ? t1 : readingSide === "team2" ? t2 : null;
+  const experimental = eligible && !pick.side && Boolean(pick.researchSide);
+  // This is a model *estimate*, never a certified pick or a stake.
+  const model = modelCell(insight?.assessment, eligible ? readingSide : null);
   const market = marketCell(quote, match.id, now);
   const pickPending = !eligible
     ? "Partida fora da janela de palpite"
@@ -61,7 +65,9 @@ export function MatchCard({
         ? "Analisando histórico…"
         : "Análise indisponível"
       : !pick.side
-        ? "Sem palpite: evidência insuficiente"
+        ? experimental && readingName
+          ? "Tendência: " + readingName + " · não validada"
+          : "Sem palpite: evidência insuficiente"
         : null;
   const ariaLabel =
     "Ver análise de " +
@@ -139,14 +145,17 @@ export function MatchCard({
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
-        pickCaption={isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
+        pickCaption={experimental ? "leitura experimental" :
+          isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
         pickPending={pickPending}
         modelPct={
           model.kind === "percent"
             ? model.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"
             : null
         }
-        modelHint="Probabilidade registrada pelo modelo para o time do palpite. Não usa odds."
+        modelHint={experimental
+          ? "Estimativa Elo registrada antes do jogo. Não validada para apostas; não usa odds."
+          : "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds."}
         odds={
           market.kind === "odds"
             ? [
@@ -292,22 +301,13 @@ export function MatchCard({
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
-        pickCaption={isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
-        pickPending={
-          !eligible
-            ? "Partida fora da janela de palpite"
-            : !insight
-              ? insightLoading
-                ? "Analisando histórico…"
-                : "Análise indisponível"
-              : !pick.side
-                ? "Sem palpite: evidência insuficiente"
-                : null
-        }
+        pickCaption={experimental ? "leitura experimental" :
+          isLive ? "pré-jogo congelado" : started ? "pré-jogo" : undefined}
+        pickPending={pickPending}
         metrics={
           <>
             <MetricCell
-              label="Modelo · prob."
+              label={experimental ? "Elo · experimental" : "Modelo · prob."}
               tone={model.kind === "percent" ? "default" : "muted"}
               value={
                 model.kind === "percent"
@@ -316,7 +316,9 @@ export function MatchCard({
               }
               hint={
                 model.kind === "percent"
-                  ? "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds."
+                  ? experimental
+                    ? "Estimativa Elo registrada antes do jogo, sem validação estatística. Não usa odds."
+                    : "Probabilidade registrada pelo modelo para o time do palpite. Não usa odds."
                   : model.hint
               }
             />
