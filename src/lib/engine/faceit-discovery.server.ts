@@ -1,4 +1,5 @@
 import {lookupFaceitPlayerCandidate} from "../providers/faceit.server";
+import {chooseFaceitBatch} from "./ingestion-priority";
 import {assessFaceitCandidate,matchingOfficialSteam,
   type PandaPlayerIdentity} from "./faceit-identity";
 
@@ -14,8 +15,9 @@ const pandaId=(url:string|null):string|null=>{
   return match?.[1]??null;
 };
 
-/** Each 4-hour agent call handles <=6 players and <=6 supplemental source reads.
- * Uncorroborated names remain PENDING candidates and NEVER enter external_ids.
+/** Each scheduled call prioritizes up to six players on key professional
+ * rosters, plus six rotating PandaScore players. A matching nickname is still
+ * ONLY a candidate; confirmed SteamID64 identity remains mandatory.
  */
 export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscoverySummary>{
   const checkedAt=new Date().toISOString();
@@ -45,15 +47,46 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
     .eq("source_id","pandascore").order("created_at",{ascending:true})
     .order("id",{ascending:true}).range(offset,offset+5);
   if(pError)throw new Error("Falha ao consultar jogadores PandaScore.");
-  const rows=(players??[]) as Row[];
+  const regularRows=(players??[]) as Row[];
+  // Roster membership is sourced from PandaScore, not inferred by nickname.
+  // The names below only prioritize ingestion, not identity verification.
+  const {data:teams,error:tError}=await db.from("teams")
+    .select("id").in("name",["FURIA","Spirit","Vitality","Natus Vincere"]);
+  if(tError)throw new Error("Falha ao consultar equipes prioritárias FACEIT.");
+  const teamIds=(teams??[]).map((t:any)=>t.id);
+  let priorityPool:Row[]=[];
+  if(teamIds.length){
+    const {data:rosters,error:rError}=await db.from("rosters")
+      .select("player_id").in("team_id",teamIds)
+      .eq("source_id","pandascore").is("left_at",null).limit(200);
+    if(rError)throw new Error("Falha ao consultar elencos prioritários FACEIT.");
+    const playerIds=[...new Set((rosters??[]).map((x:any)=>x.player_id))];
+    if(playerIds.length){
+      const {data:priorities,error:priorityError}=await db.from("players")
+        .select("id,nickname,country,source_url")
+        .eq("source_id","pandascore").in("id",playerIds)
+        .order("id",{ascending:true}).limit(200);
+      if(priorityError)throw new Error("Falha ao consultar titulares PandaScore.");
+      priorityPool=(priorities??[]) as Row[];
+    }
+  }
+  const prior=last&&typeof last==="object"&&Number.isInteger(last.nextPriorityOffset)?
+    last.nextPriorityOffset:0;
+  const {selected:rows,priority:priorityRows,offset:priorityOffset}=
+    chooseFaceitBatch(priorityPool,regularRows,prior);
   const ids=rows.map(p=>p.id);
-  const {data:existing,error:eError}=ids.length?
-    await db.from("external_ids").select("entity_id")
+  const [existing,candidateRecords]=await Promise.all([
+    ids.length?db.from("external_ids").select("entity_id")
       .eq("source_id","faceit").eq("entity_type","player")
-      .in("entity_id",ids):
-    {data:[],error:null};
-  if(eError)throw new Error("Falha ao verificar vínculos já aprovados.");
-  const linked=new Set((existing??[]).map((e:any)=>e.entity_id));
+      .in("entity_id",ids):Promise.resolve({data:[],error:null}),
+    ids.length?db.from("faceit_player_candidates").select("player_id")
+      .in("player_id",ids).in("status",["pending","rejected"]):
+      Promise.resolve({data:[],error:null}),
+  ]);
+  if(existing.error||candidateRecords.error)
+    throw new Error("Falha ao verificar vínculos e candidatos existentes.");
+  const linked=new Set((existing.data??[]).map((e:any)=>e.entity_id));
+  const reviewed=new Set((candidateRecords.data??[]).map((e:any)=>e.player_id));
   let scanned=0,candidatesFound=0,automaticallyVerified=0;
   let alreadyLinked=0,failures=0,quotaBlocked=false;
   const reasons:Record<string,number>={};
@@ -61,6 +94,7 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   for(const p of rows){
     scanned++;
     if(linked.has(p.id)){alreadyLinked++;continue;}
+    if(reviewed.has(p.id)){note("already_reviewed_candidate");continue;}
     if(!pandaId(p.source_url)){note("missing_verified_pandascore_id");continue;}
     try{
       const faceit=await lookupFaceitPlayerCandidate(p.nickname);
@@ -125,14 +159,18 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
     }
   }
   const nextOffset=(offset+(quotaBlocked?
-    Math.max(0,scanned-1):rows.length))%count;
+    Math.max(0,scanned-1-priorityRows.length):regularRows.length))%count;
+  const nextPriorityOffset=priorityPool.length?
+    (priorityOffset+(quotaBlocked?Math.max(0,scanned-1):
+      priorityRows.length))%priorityPool.length:0;
   const {error:logError}=await db.from("data_sync_logs").insert({
     source_id:"faceit",job_type:"candidate_discovery",
     started_at:checkedAt,finished_at:new Date().toISOString(),
     status:failures?"partial":"success",
     items_fetched:scanned,items_upserted:automaticallyVerified,
     error_message:failures?"Descoberta FACEIT parcial; confira as categorias.":null,
-    details:{nextOffset,candidatesFound,automaticallyVerified,alreadyLinked,
+    details:{nextOffset,nextPriorityOffset,priorityPoolSize:priorityPool.length,
+      candidatesFound,automaticallyVerified,alreadyLinked,
       totalPandaPlayers:count,quotaBlocked,reasons},
   });
   if(logError)throw new Error("Falha ao registrar auditoria de candidatos FACEIT.");

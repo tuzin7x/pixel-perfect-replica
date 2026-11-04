@@ -18,7 +18,9 @@ import {verifyForecastIntegrity} from "./forecast-integrity";
  */
 const MAX_TRAINING_ROWS = 5000;
 const MODEL_ID = ELO_VERSION;
-const MAX_NEW_PREDICTIONS = 24;
+// A single full sync must cover busy tournament slates; existing forecasts are
+// deduplicated before this cap and the database remains append-only.
+const MAX_NEW_PREDICTIONS = 100;
 
 type Db = any;
 const safeNumber = (n:unknown) => typeof n==="number" && Number.isFinite(n) ? n : null;
