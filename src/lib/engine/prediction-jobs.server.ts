@@ -195,6 +195,10 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const recentForm=freezeRecentForm(
         fixtures,p.team1.id,p.team2.id,nowMs,m.scheduledAt!,
       );
+      const stageTrajectory=freezeStageTrajectory(fixtures,{
+        id:m.id,tournamentId:m.tournamentId,stage:m.stage,
+        team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
+      },nowMs);
       const learnedEstimate=learned?.eligible
         ?learned.predict(p.team1.id,p.team2.id):null;
       const enrichedEstimate=enrichedReport?.eligible&&m.scheduledAt
