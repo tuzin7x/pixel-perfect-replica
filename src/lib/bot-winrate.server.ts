@@ -185,7 +185,8 @@ async function addFuturePicks(db:Db):Promise<number>{
           quality.learningHoldoutSize===null?null:num(quality.learningHoldoutSize),
       holdoutBrier:f.model_version_id==="elo-series-v1"?
         (prospectiveEloValidated({
-          n:quality.eloProspectiveCount,brier:quality.eloProspectiveBrier,
+          n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
+          brier:quality.eloProspectiveBrier,
           wilsonLower:quality.eloProspectiveWilsonLower,
         })?num(quality.eloProspectiveBrier,NaN):null):
         f.model_version_id==="cs2-enriched-evidence-v2"?
