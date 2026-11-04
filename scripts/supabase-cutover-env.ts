@@ -24,7 +24,7 @@ export function validateSupabaseCutoverEnv(env: Env): void {
 
   const expectedUrl = `https://${SUPABASE_MIGRATION_TARGET}.supabase.co`;
   for (const name of ["VITE_SUPABASE_URL", "SUPABASE_URL"] as const) {
-    const value = env[name]!.trim().replace(/\\/+$/, "");
+    const value = env[name]!.trim().replace(/[/]+$/, "");
     if (value !== expectedUrl) {
       throw new Error(`Supabase externo: ${name} não aponta para o projeto de homologação aprovado.`);
     }
