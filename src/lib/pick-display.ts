@@ -32,7 +32,7 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
     (assessment.kind === "recorded_model" &&
       assessment.researchBasis === "recorded_elo" &&
       Number.isFinite(assessment.probability1) &&
-      Math.max(assessment.probability1, 1 - assessment.probability1) >= .58 ||
+      Math.max(assessment.probability1, 1 - assessment.probability1) >= .55 ||
       assessment.kind === "exploratory_form" &&
       assessment.researchBasis === "verified_form")
       ? candidate : null;

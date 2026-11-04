@@ -92,6 +92,12 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     expect(assessPregame(insight(2,2,2,0),"A","B",{asOf}).researchSide).toBeNull();
     expect(assessPregame(insight(),"A","B",{asOf}).researchSide).toBeNull();
   });
+  it("shows a 55% recorded model direction as research, never an official pick",()=>{
+    const x=verifiedRanking(insight(10,7,10,3));x.probability1=.55;
+    const r=assessPregame(x,"A","B",{asOf,modelValidated:false});
+    expect(r.researchSide).toBe("team1");
+    expect(r.botViews[0]?.side).toBeNull();
+  });
   it("keeps an official validated pick distinct from the experimental lane",()=>{
     const x=verifiedRanking(insight(10,8,10,2));x.probability1=.7;
     const r=assessPregame(x,"A","B",{asOf,modelValidated:true});
