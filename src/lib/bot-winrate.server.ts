@@ -176,7 +176,8 @@ async function addFuturePicks(db:Db):Promise<number>{
       team1Games:num(quality.team1Games),team2Games:num(quality.team2Games),
       holdoutCount:f.model_version_id==="elo-series-v1"?
         (prospectiveEloValidated({
-          n:quality.eloProspectiveCount,brier:quality.eloProspectiveBrier,
+          n:quality.eloProspectiveCount,decided:quality.eloProspectiveDecided,
+          brier:quality.eloProspectiveBrier,
           wilsonLower:quality.eloProspectiveWilsonLower,
         })?num(quality.eloProspectiveCount):null):
         f.model_version_id==="cs2-enriched-evidence-v2"?
