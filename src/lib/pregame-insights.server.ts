@@ -85,9 +85,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     // fixtures when the number of recorded forecasts grew. Page by fixture
     // chunks instead. Never mix a missing prediction with a fabricated one.
     const models:Array<Pick<Database["public"]["Tables"]["predictions"]["Row"],
-      "match_id"|"created_at"|"model_version_id"|"team1_win_prob"|"is_pre_match"|"data_quality">>=[];
+      "match_id"|"created_at"|"model_version_id"|"team1_win_prob"|"is_pre_match"|"data_quality"|"inputs_snapshot">>=[];
     const ids=fixtures.map(m=>m.id);
-    const modelFields="match_id,created_at,model_version_id,team1_win_prob,is_pre_match,data_quality";
+    const modelFields="match_id,created_at,model_version_id,team1_win_prob,is_pre_match,data_quality,inputs_snapshot";
     for(let i=0;i<ids.length;i+=40){
       for(let from=0;from<5000;from+=500){
         const {data,error}=await context.supabase.from("predictions")
@@ -184,9 +184,20 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const historyAsOf=historyBeforeKickoff(history,kickoff,
         Number.isFinite(frozenAt)&&frozenAt<kickoff
           ?baselineAt-24*3600_000:baselineAt);
-      const prediction=recorded&&Number.isFinite(Number(recorded.team1_win_prob)) &&
-        Date.parse(recorded.created_at)<Date.parse(match.scheduled_at!) &&
-        Date.parse(recorded.created_at)<=now
+      const savedInput=(recorded?.inputs_snapshot&&
+        typeof recorded.inputs_snapshot==="object"&&
+        !Array.isArray(recorded.inputs_snapshot)
+        ?recorded.inputs_snapshot:{}) as Record<string,unknown>;
+      const originalKick=typeof savedInput["fixtureScheduledAt"]==="string"?
+        Date.parse(savedInput["fixtureScheduledAt"]):NaN;
+      const pregameIntegrity=Boolean(recorded?.is_pre_match&&
+        Number.isFinite(originalKick)&&Number.isFinite(frozenAt)&&
+        frozenAt<originalKick&&frozenAt<kickoff&&frozenAt<=now&&
+        savedInput["team1Id"]===match.team1_id&&
+        savedInput["team2Id"]===match.team2_id);
+      const prediction=pregameIntegrity&&recorded&&
+        Number.isFinite(Number(recorded.team1_win_prob))&&
+        Number(recorded.team1_win_prob)>0&&Number(recorded.team1_win_prob)<1
         ?{team1Probability:Number(recorded.team1_win_prob),sufficientData:true,
           modelName:recorded.model_version_id,recordedAt:recorded.created_at}
         :null;
@@ -246,6 +257,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
+      insight.recordedPregameModel=Boolean(prediction&&pregameIntegrity);
       insight.frozenBotPick=frozenBotPickFromOpinion(
         frozenRows.get(match.id)??null,
         {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now,
