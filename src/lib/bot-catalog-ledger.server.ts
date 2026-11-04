@@ -71,13 +71,14 @@ export async function settleCatalogSignals(db:Db):Promise<number>{
     for(const pick of pending){
       const matched=selectVerifiedCatalogResult(pick,finished);
       if(!matched)continue;
-      const {error:updateError}=await db.from("bot_catalog_signals").update({
+      const {data:updated,error:updateError}=await db.from("bot_catalog_signals").update({
         outcome:matched.winnerId===pick.picked_team_id?"won":"lost",
         winner_team_id:matched.winnerId,matched_result_id:matched.matchId,
         settled_at:new Date().toISOString(),
-      }).eq("id",pick.id).eq("outcome","pending");
+      }).eq("id",pick.id).eq("outcome","pending").select("id");
       if(updateError)throw updateError;
-      settled++;
+      // A second scheduled run may have already closed this market signal.
+      settled+=(updated??[]).length;
     }
   }
   return settled;
