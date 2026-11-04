@@ -51,3 +51,19 @@ Não publicar nem trocar os valores de ambiente até os itens acima serem confir
 - Teste com role `authenticated` no PostgreSQL confirmou acesso da conta correta e isolamento de um UUID aleatório, sem ampliar grants ou desabilitar RLS.
 - `session_replication_role` retornou a `origin` após a importação do histórico. Nenhum cron ou API do novo projeto foi ativado.
 - **Não declarar migração concluída** até real sign-in, configuração backend e providers, nova sincronização delta e cutover controlado.
+
+## Hospedagem de homologação: limitação confirmada do Lovable (2026-11-03)
+
+A documentação oficial do Lovable em https://docs.lovable.dev/integrations/supabase informa que:
+- A conexão de um projeto existente em **Settings → General → External Supabase** aparece em projetos **sem backend configurado**.
+- A passagem do **backend integrado** do Lovable para um Supabase próprio **não é automática**.
+- A integração Supabase externa pode ser selecionada no momento de criar um projeto novo, após associar a organização Supabase ao workspace Lovable.
+
+O projeto original 7x Intelligence **já tem Lovable Cloud habilitado**. Portanto, não pressupor que seja possível conectar esse projeto existente diretamente ao Supabase externo pelo botão Settings/General. O caminho seguro é:
+1. Criar uma nova instância de homologação **com Supabase externo escolhido na criação**, sem publicar e sem desativar a original, ou configurar outro host SSR para o mesmo repositório.
+2. Garantir que a nova instância execute **o mesmo código** do GitHub, antes de configurar variáveis, evitando recriar manualmente funcionalidades. Confirmar a capacidade da plataforma de importar/sincronizar o repositório existente antes de seguir.
+3. Configurar URL, chave publicável e segredo do servidor **somente no ambiente dessa instância**. Definir `VITE_AUTH_BACKEND=external-supabase`, mantendo Google OAuth oculto até configurar o provedor. Nunca commitar valores secretos.
+4. O build aborta se as variáveis `VITE_SUPABASE_URL`, `SUPABASE_URL`, `VITE_SUPABASE_PROJECT_ID`, `SUPABASE_PROJECT_ID`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` não forem coerentes com o projeto `pokureiuqwtemdynrqsw`. O CI de homologação testa a compilação com uma chave **fictícia**, portanto **não comprova login real**.
+5. Testar login real, RLS, Arena, admin, consultas e rotinas numa URL de homologação. Não iniciar crons no novo Supabase antes de desabilitar os originais e realizar delta final.
+
+**Não confundir:** o sucesso dos builds GitHub significa compatibilidade do código, não que uma instância hospedada no Supabase já esteja no ar. O repositório e o banco não fazem deploy por conta própria.
