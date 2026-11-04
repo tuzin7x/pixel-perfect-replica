@@ -77,7 +77,7 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
   ].filter((v:unknown):v is string=>typeof v==="string"&&v.length>0))];
   if(!ids.length&&!full)return {attemptedTeams:0,teamsWithPlayers:0,
     playersAdded:0,rosterObservations:0,failures:0,failureReasons:{},reason:"Sem equipes identificadas para importação."};
-  const [teams,links,last,activeRosters]=await Promise.all([
+  const [teams,links,last,activeRosters,completedSnapshots]=await Promise.all([
     full?db.from("teams").select("id,name").limit(2000):
       db.from("teams").select("id,name").in("id",ids),
     full?db.from("external_ids").select("entity_id,external_id")
@@ -87,16 +87,19 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
     db.from("data_sync_logs").select("details")
       .eq("source_id","pandascore").eq("job_type",full?"roster_backfill":"roster_discovery")
       .order("started_at",{ascending:false}).limit(1).maybeSingle(),
-    full?db.from("rosters").select("team_id,player_id")
-      .eq("source_id","pandascore").is("left_at",null).limit(5000):
+    full?Promise.resolve({data:[],error:null}):
       db.from("rosters").select("team_id,player_id")
         .in("team_id",(featured??[]).map((t:any)=>t.id))
         .eq("source_id","pandascore").is("left_at",null).limit(300),
+    full?db.from("pandascore_roster_observations")
+      .select("team_id,player_ids,observed_at")
+      .order("observed_at",{ascending:false}).limit(5000):
+      Promise.resolve({data:[],error:null}),
   ]);
-  if(teams.error||links.error||last.error||activeRosters.error)
-    throw new Error("Falha ao carregar vínculos PandaScore dos times.");
+  if(teams.error||links.error||last.error||activeRosters.error||completedSnapshots.error)
+    throw new Error("Falha ao carregar vínculos e snapshots PandaScore dos times.");
   if(full&&((teams.data??[]).length>=2000||(links.data??[]).length>=2000||
-    (activeRosters.data??[]).length>=5000))
+    (completedSnapshots.data??[]).length>=5000))
     throw new Error("Catálogo maior que o limite de leitura; paginação necessária antes de importar.");
   const byName=new Map<string,string>((teams.data??[]).map((x:any)=>[x.id,x.name]));
   type TeamLink={entity_id:string;external_id:string};
@@ -120,8 +123,19 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
   // players. The remaining slots still rotate across ALL other teams.
   const featuredMissing=new Set<string>([...featuredIds].filter(teamId=>
     (activeCounts.get(teamId)?.size??0)<5));
+  // A team is complete ONLY after an immutable five-player roster snapshot
+  // was successfully persisted. Active player rows alone are not enough:
+  // a failed snapshot insert must be retried on the next backfill.
+  const completeSnapshotCounts=new Map<string,number>();
+  const freshnessCutoff=Date.now()-14*86400_000;
+  for(const r of completedSnapshots.data??[]){
+    const ids=Array.isArray(r.player_ids)?r.player_ids:[];
+    if(ids.length>=5&&ids.length<=10&&
+      Date.parse(r.observed_at)>=freshnessCutoff)
+      completeSnapshotCounts.set(r.team_id,ids.length);
+  }
   const fullSelection=full?chooseFullRosterBatch(
-    candidates,new Map([...activeCounts].map(([teamId,players])=>[teamId,players.size])),
+    candidates,completeSnapshotCounts,
     new Set(ids),
     typeof (d as any).lastUrgentId==="string"?(d as any).lastUrgentId:"",
     typeof (d as any).lastGeneralId==="string"?(d as any).lastGeneralId:"",
