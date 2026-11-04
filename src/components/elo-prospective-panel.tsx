@@ -136,6 +136,9 @@ export function EloProspectivePanel() {
               Forma recente é apenas contexto congelado, com embargo de 24 h.
               Para comparar taxas, ambas as equipes precisam de três séries válidas;
               jogos antigos sem esse snapshot aparecem como “Sem forma congelada”.
+              A trajetória entre grupos e playoffs requer pelo menos 3 jogos de cada fase
+              para uma equipe, registrados antes da previsão. Uma melhora histórica
+              não comprova vantagem contra adversários de força diferente.
               Sem odds de mercado e sem retroagir previsões.
             </p>
           </div>
