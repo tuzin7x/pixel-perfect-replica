@@ -12,11 +12,12 @@ const mk = (n: number) => ({
 });
 function mock(rows: ReturnType<typeof mk>[], failure = false) {
   const calls: Array<{table: string; range: [number, number]}> = [];
+  const columns: string[] = [];
   return {
-    calls,
+    calls, columns,
     from(table: string) {
       const query = {
-        select(_cols: string) { return query; },
+        select(_cols: string) { columns.push(_cols); return query; },
         eq(_key: string, _value: unknown) { return query; },
         order(_field: string, _opts: unknown) { return query; },
         async range(start: number, end: number) {
@@ -35,6 +36,7 @@ describe("read-only Elo prospective ledger", () => {
     const result = await loadProspectiveElo(state, base + 2 * 3_600_000);
     expect(result.metrics.n).toBe(501);
     expect(result.truncated).toBe(false);
+    expect(state.columns[0]).toContain("match:matches(format)");
     expect(state.calls).toEqual([
       { table: "predictions", range: [0, 499] },
       { table: "predictions", range: [500, 999] },
