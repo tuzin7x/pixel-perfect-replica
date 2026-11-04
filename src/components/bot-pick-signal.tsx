@@ -31,9 +31,9 @@ export function BotPickSignal({
         </span>
       ) : (
         <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground"
-          title="Sem probabilidade registrada pelo modelo" aria-label="Sem probabilidade registrada">
+          title="Palpite registrado sem probabilidade numérica validada" aria-label="Probabilidade indisponível">
           <WifiOff className="size-3" aria-hidden="true"/>
-          <span>—</span>
+          <span>Sem %</span>
         </span>
       )}
       <span className="sr-only">{visual.title}</span>
