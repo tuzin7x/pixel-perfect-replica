@@ -1,4 +1,5 @@
 import {lookupFaceitPlayerCandidate} from "../providers/faceit.server";
+import {chooseFaceitBatch} from "./ingestion-priority";
 import {assessFaceitCandidate,matchingOfficialSteam,
   type PandaPlayerIdentity} from "./faceit-identity";
 
@@ -71,14 +72,8 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   }
   const prior=last&&typeof last==="object"&&Number.isInteger(last.nextPriorityOffset)?
     last.nextPriorityOffset:0;
-  const priorityOffset=priorityPool.length?Math.max(0,prior)%priorityPool.length:0;
-  const priorityRows=Array.from({length:Math.min(6,priorityPool.length)},(_,i)=>
-    priorityPool[(priorityOffset+i)%priorityPool.length]!);
-  const seen=new Set<string>();
-  const rows=[...priorityRows,...regularRows].filter(p=>{
-    if(seen.has(p.id))return false;
-    seen.add(p.id);return true;
-  });
+  const {selected:rows,priority:priorityRows,offset:priorityOffset}=
+    chooseFaceitBatch(priorityPool,regularRows,prior);
   const ids=rows.map(p=>p.id);
   const [existing,candidateRecords]=await Promise.all([
     ids.length?db.from("external_ids").select("entity_id")
