@@ -37,7 +37,8 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
       assessment.researchBasis === "verified_form")
       ? candidate : null;
   const none: PickDisplay = {
-    side: null, tier: "none", label: "Sem palpite validado",
+    side: null, tier: "none",
+    label: researchSide ? "Sem palpite validado" : "Sem palpite: evidência insuficiente",
     level: 0, evidence: assessment?.evidenceGrade ?? null,
     researchSide,
     researchLabel: researchSide
