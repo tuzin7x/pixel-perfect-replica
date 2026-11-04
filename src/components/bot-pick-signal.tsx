@@ -14,7 +14,7 @@ export function BotPickSignal({
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground" title="Nenhuma equipe selecionada antes do jogo">{fallback}</span>;
   const official = visual.kind === "validated";
-  const status = official ? "PALPITE OFICIAL" : visual.kind === "frozen" ? "REGISTRO PRÉ-JOGO" : "TENDÊNCIA EXPERIMENTAL";
+  const status = official ? "Palpite Qualificado por 7x" : visual.kind === "frozen" ? "REGISTRO PRÉ-JOGO" : "TENDÊNCIA EXPERIMENTAL";
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&
     visual.percent > 0 && visual.percent < 100;
   return (
@@ -38,7 +38,7 @@ export function BotPickSignal({
           <span>—</span>
         </span>
       )}
-      <span className={"shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold tracking-wide " + (official ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400")} aria-label={status}>{compact ? (official ? "OFICIAL" : visual.kind === "frozen" ? "PRÉ-JOGO" : "EXPERIMENTAL") : status}</span>
+      {official ? <span className="block text-[9px] font-medium text-emerald-400/80" aria-label={status}>{status}</span> : <span className="shrink-0 text-[9px] text-amber-400" aria-label={status}>{status}</span>}
       <span className="sr-only">{visual.title}</span>
     </span>
   );
