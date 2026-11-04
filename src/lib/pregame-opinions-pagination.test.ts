@@ -37,7 +37,7 @@ describe("pregame fixture traversal",()=>{
           const data=source.filter(r=>filters.every(f=>f(r))).sort((a:any,b:any)=>{
             for(const key of orders)if(a[key]!==b[key])return a[key]<b[key]?-1:1;
             return 0;
-          }).slice(0,Math.min(limit,100));
+          }).slice(0,Math.min(limit,table==="matches"?100:200));
           reads.push({table,count:data.length});
           return Promise.resolve(resolve({data,error:null}));
         },
