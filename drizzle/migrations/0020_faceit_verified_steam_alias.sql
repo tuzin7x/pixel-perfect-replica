@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.link_faceit_by_official_steam(
 ) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 BEGIN
- IF current_setting('request.jwt.claim.role',true) IS DISTINCT FROM 'service_role' THEN
+ IF auth.role() IS DISTINCT FROM 'service_role' THEN
    RAISE EXCEPTION 'Somente o backend pode validar identificadores externos.';
  END IF;
  IF p_panda_steam IS NULL OR p_faceit_steam IS NULL OR
