@@ -7,7 +7,7 @@ const players=[
 ];
 describe("FACEIT bulk review",()=>{
  it("does not approve unverified or empty selections",async()=>{
-  const approve=vi.fn(async()=>({linked:true}));
+  const approve=vi.fn(async(_candidate:typeof players[number])=>({linked:true}));
   await expect(approveReviewedFaceitBatch(players,
    new Set(["c1","c2"]),false,approve)).rejects.toThrow("Confirme");
   await expect(approveReviewedFaceitBatch(players,
@@ -15,7 +15,7 @@ describe("FACEIT bulk review",()=>{
   expect(approve).not.toHaveBeenCalled();
  });
  it("submits only explicitly selected pairs",async()=>{
-  const approve=vi.fn(async()=>({linked:true}));
+  const approve=vi.fn(async(_candidate:typeof players[number])=>({linked:true}));
   const r=await approveReviewedFaceitBatch(players,new Set(["c1","c3"]),true,approve);
   expect(r).toEqual({approvedIds:["c1","c3"],failures:[]});
   expect(approve.mock.calls.length).toBe(2);
