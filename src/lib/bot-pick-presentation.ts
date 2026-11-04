@@ -22,7 +22,10 @@ export function botPickVisual(args: {
 }): BotPickVisual | null {
   const { insight, team1, team2, live, eligible } = args;
   const frozen = insight?.frozenBotPick;
-  if (frozen) return {
+  // Legacy frozen opinions are audit records, not proof of validated evidence.
+  // Do not promote them into a visible recommendation.
+  if (frozen) return null;
+  /* if (frozen) return {
     name: frozen.side === "team1" ? team1 : team2,
     percent: frozen.percent,
     kind: "frozen",
@@ -30,10 +33,11 @@ export function botPickVisual(args: {
       ? "Opinião do bot gravada antes do jogo. Percentual do modelo registrado, ainda não validado."
       : "Opinião de forma registrada antes do jogo. Sem probabilidade calibrada.",
   };
+  */
   // No stored opinion? Never manufacture a live pick retrospectively.
   if (live || !eligible || !insight) return null;
   const display = pickDisplay(insight.assessment);
-  const side = display.side ?? display.researchSide;
+  const side = display.side;
   if (!side) return null;
   const m = modelCell(insight.assessment, side);
   const percent = m.kind === "percent" ? m.value : null;
