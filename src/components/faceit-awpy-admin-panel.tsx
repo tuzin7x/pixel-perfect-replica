@@ -11,7 +11,7 @@ import {SectionTitle} from "@/components/status";
 import {getFaceitResearch} from "@/lib/faceit.functions";
 import {importAwpyDemoReport} from "@/lib/awpy.functions";
 import {validateAwpyDemoReport,type AwpyDemoReport} from "@/lib/awpy-report";
-import {findCanonicalFaceitTargets,linkFaceitToCanonical,getFaceitReviewQueue,rejectFaceitCandidate} from "@/lib/faceit-link.functions";
+import {findCanonicalFaceitTargets,importOfficialPandaPlayer,linkFaceitToCanonical,getFaceitReviewQueue,rejectFaceitCandidate} from "@/lib/faceit-link.functions";
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
@@ -91,10 +91,24 @@ export function FaceitAwpyAdminPanel(){
   const r=research.data?.result;
   const [targetName,setTargetName]=useState("");
   const [targetId,setTargetId]=useState("");
+  const [importedTarget,setImportedTarget]=useState<{id:string;name:string}|null>(null);
   const [confirmedLink,setConfirmedLink]=useState(false);
   const targetSearchFn=useServerFn(findCanonicalFaceitTargets);
   const targets=useMutation({
     mutationFn:()=>targetSearchFn({data:{kind,query:targetName.trim()||r?.name||""}}),
+    onError:(err:Error)=>toast.error(err.message),
+  });
+  const importPlayerFn=useServerFn(importOfficialPandaPlayer);
+  const importPlayer=useMutation({
+    mutationFn:(externalId:string)=>importPlayerFn({data:{externalId}}),
+    onSuccess:(result)=>{
+      setImportedTarget({id:result.id,name:result.name});
+      setTargetId(result.id);
+      setConfirmedLink(false);
+      toast.success(result.already?"Jogador PandaScore já cadastrado.":
+        "Jogador importado pelo ID oficial. Confira a identidade antes de vincular.");
+      void client.invalidateQueries({queryKey:["ai_enrichment_status_v2"]});
+    },
     onError:(err:Error)=>toast.error(err.message),
   });
   const linkFn=useServerFn(linkFaceitToCanonical);
@@ -335,19 +349,60 @@ export function FaceitAwpyAdminPanel(){
             <p className="text-muted-foreground">Confira manualmente os dois perfis.
               Nicknames iguais não comprovam que sejam a mesma pessoa ou equipe.</p>
             <div className="flex gap-2">
-              <Input value={targetName} onChange={e=>setTargetName(e.target.value)}
-                maxLength={60} placeholder="Buscar nome no PandaScore"/>
-              <Button size="sm" variant="outline" disabled={targets.isPending}
-                onClick={()=>targets.mutate()}>Localizar</Button>
+              <Input value={targetName}
+                onChange={e=>{setTargetName(e.target.value);setTargetId("");
+                  setImportedTarget(null);setConfirmedLink(false);}}
+                maxLength={60} placeholder="Nick profissional ou nome real (ex.: donk)"/>
+              <Button size="sm" variant="outline"
+                disabled={targets.isPending||!(targetName.trim()||r?.name)}
+                onClick={()=>targets.mutate()}>{targets.isPending?"Buscando…":"Localizar"}</Button>
             </div>
+            <p className="text-muted-foreground">
+              O nickname FACEIT pode ser diferente do nickname competitivo.
+              Pesquise pelo nome usado nos campeonatos ou pelo nome real.
+              A busca consulta o banco e a API oficial PandaScore, sem vincular por apelido.
+            </p>
             {targets.data&&<select className="w-full rounded-md border bg-background p-2"
               value={targetId} aria-label="Identidade canônica"
               onChange={e=>{setTargetId(e.target.value);setConfirmedLink(false);}}>
               <option value="">Escolha a identidade correta</option>
-              {targets.data.targets.map((t:{id:string;name:string})=><option key={t.id} value={t.id}>
-                {t.name} ({t.id.slice(0,8)})
-              </option>)}
+              {targets.data.targets.map((t:{id:string;name:string;realName:string|null})=>
+                <option key={t.id} value={t.id}>
+                  {t.name}{t.realName?" · "+t.realName:""} ({t.id.slice(0,8)})
+                </option>)}
+              {importedTarget&&!targets.data.targets.some((t:{id:string})=>t.id===importedTarget.id)&&
+                <option value={importedTarget.id}>{importedTarget.name} · importado do PandaScore</option>}
             </select>}
+            {targets.data?.providerError&&kind==="player"&&
+              <p role="alert" className="text-xs text-warning">
+                Busca externa: {targets.data.providerError}
+              </p>}
+            {targets.data?.pandaCandidates?.length>0&&kind==="player"&&
+              <div className="space-y-2 rounded-md border p-2">
+                <strong>Jogadores encontrados diretamente na PandaScore</strong>
+                <p className="text-muted-foreground">
+                  Se o jogador ainda não aparece no histórico local, importe pelo ID
+                  oficial. Importar NÃO comprova que esse perfil seja o usuário FACEIT.
+                </p>
+                {targets.data.pandaCandidates.map((p:{
+                  externalId:string;nickname:string;realName:string|null;
+                  teamName:string|null;country:string|null;
+                })=><div key={p.externalId}
+                  className="flex flex-wrap items-center justify-between gap-2 border-t py-2">
+                  <div>
+                    <strong>{p.nickname}</strong>
+                    <p className="text-muted-foreground">
+                      {p.realName??"Nome real indisponível"} ·
+                      {p.teamName?" "+p.teamName+" ·":""} {p.country??"sem país"} ·
+                      ID {p.externalId}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="outline" disabled={importPlayer.isPending}
+                    onClick={()=>importPlayer.mutate(p.externalId)}>
+                    {importPlayer.isPending?"Importando…":"Importar registro"}
+                  </Button>
+                </div>)}
+              </div>}
             <label className="flex items-start gap-2 text-xs">
               <input type="checkbox" checked={confirmedLink}
                 onChange={e=>setConfirmedLink(e.target.checked)}/>
