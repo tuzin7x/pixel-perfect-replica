@@ -56,13 +56,16 @@ export async function findMaturedPicks(db:Db):Promise<number> {
         num(pick.stake_units),decision.action==="void");
       if(decided.status==="pending")continue;
       // A prediction is never rewritten. Only the outcome is updated, once.
-      const {error:updateError}=await db.from("bot_picks").update({
+      // Parallel cron runs can both read the same pending row. Only the
+      // winner of the conditional UPDATE actually settled it. Returning the
+      // affected IDs avoids inflating job counters on a lost race.
+      const {data:updated,error:updateError}=await db.from("bot_picks").update({
         outcome:decided.status,actual_winner_team_id:
           decided.status==="void"?null:winner,
         settled_at:new Date().toISOString(),profit_units:decided.profitUnits,
-      }).eq("id",pick.id).eq("outcome","pending");
+      }).eq("id",pick.id).eq("outcome","pending").select("id");
       if(updateError)throw updateError;
-      settled++;
+      settled+=(updated??[]).length;
     }
   }
   return settled;
