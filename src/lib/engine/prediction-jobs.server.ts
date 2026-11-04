@@ -8,6 +8,7 @@ import {freezeRecentForm} from "./frozen-recent-form";
 import {freezeStageTrajectory} from "./frozen-stage-trajectory";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
+import {shouldRecordForecastVersion} from "./forecast-publication-gates";
 import {verifyForecastIntegrity} from "./forecast-integrity";
 
 /** Model automation: derive predictions ONLY from outcomes recorded before a fixture.
@@ -252,10 +253,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         useLearning?LEARNED_VERSION:
         useOddsmakerBo3?ODDSMAKER_BO3_VERSION:MODEL_ID;
       const older=existingByMatch.get(p.matchId);
-      if(older?.has(predictionVersion))continue;
-      // Only a separately certified version can supersede an older Elo
-      // snapshot before kickoff; no rewrite or live/post-start upgrades.
-      if(older?.size && predictionVersion!==ODDSMAKER_BO3_VERSION)continue;
+      if(!shouldRecordForecastVersion(older,predictionVersion))continue;
       if(!m.scheduledAt||Date.parse(m.scheduledAt)<=Date.now()+60_000)
         continue;
       const quality={
