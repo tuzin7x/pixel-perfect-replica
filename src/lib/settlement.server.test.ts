@@ -77,6 +77,14 @@ describe("official settlement uses immutable fixture identity",()=>{
       expect(state.updates).toEqual([]);
     }
   });
+  it("pregame opinion settlement does not overcount an already-claimed row",async()=>{
+    const state=database({
+      pregame_opinions:[opinion],matches:[match],
+    },{}, {pregame_opinions:[]});
+    expect(await settlePregameOpinions(state.db)).toBe(0);
+    expect(state.updates).toHaveLength(1);
+    expect(state.selections).toContainEqual({table:"pregame_opinions",columns:"id"});
+  });
   it("bot settlement counts only rows actually updated when a parallel cron wins first",async()=>{
     // The stale reader sees a pending pick, but its conditional UPDATE returns
     // zero rows because another cron has already moved outcome from pending.
