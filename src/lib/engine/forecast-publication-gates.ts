@@ -7,8 +7,11 @@ import {ODDSMAKER_BO3_VERSION} from "./odds-maker-bo3";
  */
 export function shouldRecordForecastVersion(
   existing:ReadonlySet<string>|undefined,version:string,
+  frozenOpinionExists=false,
 ):boolean{
-  if(!version||existing?.has(version))return false;
+  // An immutable opinion is the public WinRate source of truth. Never create
+  // a newer probability that could disagree with an earlier abstention/pick.
+  if(frozenOpinionExists||!version||existing?.has(version))return false;
   if(!existing?.size)return true;
   return version===ODDSMAKER_BO3_VERSION;
 }
