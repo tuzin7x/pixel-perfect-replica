@@ -12,14 +12,14 @@ export const findCanonicalFaceitTargets=createServerFn({method:"POST"})
   .validator((x:{kind:Kind;query:string})=>{
     if(!x||(x.kind!=="team"&&x.kind!=="player")||
       typeof x.query!=="string"||x.query.trim().length<2||x.query.length>60||
-      !/^[\\p{L}\\p{N} ._-]+$/u.test(x.query))
+      !/^[\p{L}\p{N} ._-]+$/u.test(x.query))
       throw new Error("Informe nome, nickname ou ID PandaScore válido.");
     return {kind:x.kind,query:x.query.trim()};
   }).handler(async({context,data})=>{
     await assertAdmin(context);
     const table=data.kind==="team"?"teams":"players";
     const field=data.kind==="team"?"name":"nickname";
-    const query=data.query.replace(/[%_\\\\]/g,"");
+    const query=data.query.replace(/[%_\\]/g,"");
     const db=context.supabase as any;
     const base=db.from(table).select(data.kind==="team"?
       "id,name":"id,nickname,real_name");
@@ -53,7 +53,7 @@ export const importOfficialPandaPlayer=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((x:{externalId:string})=>{
     if(!x||typeof x.externalId!=="string"||
-      !/^\\d{1,18}$/.test(x.externalId))
+      !/^\d{1,18}$/.test(x.externalId))
       throw new Error("ID de jogador PandaScore inválido.");
     return x;
   }).handler(async({context,data})=>{
