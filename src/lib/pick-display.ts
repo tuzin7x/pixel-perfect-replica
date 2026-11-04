@@ -56,6 +56,6 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
       (side !== "team1" && side !== "team2")) return none;
   const chance = side === "team1" ? assessment.probability1 : assessment.probability2;
   if (!Number.isFinite(chance) || chance < 0.58 || chance >= 1) return none;
-  return { side, tier: "model", label: "Modelo validado", level: grade.level,
+  return { side, tier: "model", label: "Modelo", level: grade.level,
     evidence: grade, researchSide: null, researchLabel: null };
 }
