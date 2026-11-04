@@ -19,7 +19,11 @@ const pandaId=(url:string|null):string|null=>{
  * SteamID64 match can be linked without nickname equivalence; otherwise
  * proposals remain unverified and cannot contaminate model training.
  */
-export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscoverySummary>{
+export async function discoverFaceitPlayerCandidates(db:Db,opts:{
+  regularLimit?:number;priorityLimit?:number;
+}={}):Promise<FaceitDiscoverySummary>{
+  const regularLimit=Math.max(1,Math.min(6,Math.trunc(opts.regularLimit??6)));
+  const priorityLimit=Math.max(0,Math.min(6,Math.trunc(opts.priorityLimit??6)));
   const checkedAt=new Date().toISOString();
   const empty=(reason:string):FaceitDiscoverySummary=>({
     scanned:0,candidatesFound:0,automaticallyVerified:0,
@@ -45,7 +49,7 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   const {data:players,error:pError}=await db.from("players")
     .select("id,nickname,country,source_url")
     .eq("source_id","pandascore").order("created_at",{ascending:true})
-    .order("id",{ascending:true}).range(offset,offset+5);
+    .order("id",{ascending:true}).range(offset,offset+regularLimit-1);
   if(pError)throw new Error("Falha ao consultar jogadores PandaScore.");
   const regularRows=(players??[]) as Row[];
   // Roster membership is sourced from PandaScore, not inferred by nickname.
@@ -73,7 +77,7 @@ export async function discoverFaceitPlayerCandidates(db:Db):Promise<FaceitDiscov
   const prior=last&&typeof last==="object"&&Number.isInteger(last.nextPriorityOffset)?
     last.nextPriorityOffset:0;
   const {selected:rows,priority:priorityRows,offset:priorityOffset}=
-    chooseFaceitBatch(priorityPool,regularRows,prior);
+    chooseFaceitBatch(priorityPool,regularRows,prior,priorityLimit);
   const ids=rows.map(p=>p.id);
   const [existing,candidateRecords]=await Promise.all([
     ids.length?db.from("external_ids").select("entity_id")
