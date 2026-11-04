@@ -31,6 +31,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Python Awpy extractor syntax
         run: python -m py_compile scripts/awpy_extract.py
+      - name: Python challenger contract tests
+        run: python -m unittest discover -s scripts/python_challenger -p 'test_*.py'
       - name: Build and generate route types
         run: bun run build
       - name: TypeScript
