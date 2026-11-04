@@ -5,6 +5,23 @@
  */
 export type TeamLink={entity_id:string;external_id:string};
 
+/** A local team mapped to two different upstream IDs is not a verified
+ * identity. Exclude it rather than attributing the wrong professional roster.
+ */
+export function unambiguousProviderTeams<T extends TeamLink>(rows:readonly T[]):
+  {teams:T[];conflictedIds:string[]}{
+  const byTeam=new Map<string,T>();
+  const conflicts=new Set<string>();
+  for(const row of rows){
+    if(!/^\d{1,18}$/.test(row.external_id))continue;
+    const prior=byTeam.get(row.entity_id);
+    if(prior&&prior.external_id!==row.external_id)conflicts.add(row.entity_id);
+    else if(!prior)byTeam.set(row.entity_id,row);
+  }
+  return {teams:[...byTeam.values()].filter(r=>!conflicts.has(r.entity_id)),
+    conflictedIds:[...conflicts].sort()};
+}
+
 function takeAfter<T extends {entity_id:string}>(
   sorted:readonly T[],after:string,limit:number,
 ):T[] {
