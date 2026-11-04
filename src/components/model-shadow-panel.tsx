@@ -19,7 +19,8 @@ export function ModelShadowPanel(){
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">
       Teste retrospectivo, em ordem cronológica, com {testN} séries encerradas desde {new Date(summary.testFrom).toLocaleDateString("pt-BR")}.
-      O campeão (Elo atual) continua gerando todos os palpites. O V5 só é comparado e não usa odds. Menor log loss = melhor.
+      O Elo atual continua registrando previsões, mas só publica recomendações com validação temporal e evidência suficiente por partida.
+      O V5 permanece apenas em avaliação, sem odds. Menor log loss = melhor.
     </p>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[460px] text-left text-xs">
