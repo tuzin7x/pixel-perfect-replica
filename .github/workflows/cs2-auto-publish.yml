@@ -48,7 +48,7 @@ jobs:
           test -n "$LOVABLE_API_KEY" || { echo "::error::Missing Lovable API key"; exit 1; }
           # Official management API only; does not send AI build prompts.
           curl --fail-with-body --silent --show-error --retry 2 --max-time 90 \
-            -X POST "https://api.lovable.dev/v1/projects/$PROJECT_ID/deployments" \
+            -X POST "https://api.lovable.dev/v1/projects/$PROJECT_ID/publish" \
             -H "Lovable-API-Key: $LOVABLE_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{}' | tee /tmp/cs2-deployment.json
@@ -56,6 +56,6 @@ jobs:
           import json
           data=json.load(open('/tmp/cs2-deployment.json'))
           print("Deployment accepted:", data.get("deployment_id"), data.get("status"))
-          if not data.get("deployment_id"):
+          if not (data.get("deployment_id") or data.get("id")):
               raise SystemExit("No deployment ID; cannot verify publication")
           PY
