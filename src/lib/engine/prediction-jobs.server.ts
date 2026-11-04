@@ -3,6 +3,7 @@ import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
 import {compareChronologicalElo,type ChallengerReport} from "./elo-challenger";
 import {competitiveContext} from "./competitive-context";
+import {freezeRecentForm} from "./frozen-recent-form";
 import {ENRICHED_MODEL_VERSION} from "./enriched-learning";
 import {selectUpcoming} from "./prediction-publication";
 import {verifyForecastIntegrity} from "./forecast-integrity";
@@ -187,6 +188,11 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
       const calendar=competitiveContext(fixtures,{
         id:m.id,team1Id:p.team1.id,team2Id:p.team2.id,scheduledAt:m.scheduledAt!,
       });
+      // Descriptive as-of evidence only: these recent results do not alter
+      // the existing Elo or choose a side. Freeze before official kickoff.
+      const recentForm=freezeRecentForm(
+        fixtures,p.team1.id,p.team2.id,nowMs,m.scheduledAt!,
+      );
       const learnedEstimate=learned?.eligible
         ?learned.predict(p.team1.id,p.team2.id):null;
       const enrichedEstimate=enrichedReport?.eligible&&m.scheduledAt
@@ -235,6 +241,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
         data_quality:quality,
         inputs_snapshot:{
           source:"internal_finished_matches",version:predictionVersion,fixtureScheduledAt:m.scheduledAt,
+          matchFormat:m.format??null,recentForm,
           learnedCoefficients:useLearning?learned!.coefficients:null,
           enrichedCoefficients:useEnriched?enrichedReport!.coefficients:null,
           enrichedTrainedThrough:useEnriched?enrichedReport!.trainedThrough:null,

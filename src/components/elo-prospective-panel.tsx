@@ -4,12 +4,40 @@ import { Activity, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getEloProspectiveScoreboard } from "@/lib/elo-prospective.functions";
-import { ELO_PROSPECTIVE_MIN_N } from "@/lib/engine/elo-prospective";
+import { ELO_PROSPECTIVE_MIN_N, type EloSegmentStats } from "@/lib/engine/elo-prospective";
 
 const pct = (v: number | null) => v === null ? "—" :
   (v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
 const score = (v: number | null) => v === null ? "—" :
   v.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+
+function ErrorBreakdown({ title, values }: {
+  title: string; values: [string, EloSegmentStats][];
+}) {
+  return <div className="min-w-0 space-y-1.5">
+    <h4 className="text-xs font-semibold">{title}</h4>
+    <div className="overflow-x-auto rounded-lg border border-border/60">
+      <table className="w-full min-w-[290px] text-[11px]">
+        <thead className="text-muted-foreground">
+          <tr className="border-b border-border/60">
+            <th className="px-2 py-1.5 text-left font-medium">Faixa</th>
+            <th className="px-2 text-right font-medium">Jogos</th>
+            <th className="px-2 text-right font-medium">Acerto</th>
+            <th className="px-2 text-right font-medium">Brier</th>
+          </tr>
+        </thead>
+        <tbody>
+          {values.map(([name, v]) => <tr key={name} className="border-b border-border/40 last:border-b-0">
+            <td className="px-2 py-1.5">{name}</td>
+            <td className="px-2 text-right font-mono tabular-nums">{v.n || "—"}</td>
+            <td className="px-2 text-right font-mono tabular-nums">{pct(v.accuracy)}</td>
+            <td className="px-2 text-right font-mono tabular-nums">{score(v.brier)}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </div>;
+}
 
 /** Admin-only. Officially settled Elo forecasts, never retrospectively manufactured. */
 export function EloProspectivePanel() {
@@ -78,6 +106,36 @@ export function EloProspectivePanel() {
           Aprovação exige 200 previsões oficiais, pelo menos 160 decisões efetivas (mínimo de 80% da amostra), Brier até 0,2400 e limite inferior de Wilson acima de 50%.
           Mesmo se passar, cada partida ainda precisa de evidência própria; isso não promete 62% de acerto.
         </p>
+        <details className="rounded-lg border border-border/70 bg-card/40">
+          <summary className="cursor-pointer p-3 text-xs font-semibold">
+            Investigar erros: formato, probabilidade, Elo e forma recente
+          </summary>
+          <div className="space-y-3 border-t border-border/60 p-3">
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              Análise descritiva dos mesmos jogos válidos da avaliação prospectiva.
+              Não decide o vencedor nem ajusta probabilidades ou limites de aprovação.
+              Faixas com menos de 30 jogos são exploratórias, sem conclusão estatística.
+              Formatos antigos usam a classificação oficial atual; o formato das próximas
+              previsões será congelado no registro.
+            </p>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ErrorBreakdown title="Formato da série"
+                values={Object.entries(m.diagnostics.byFormat)}/>
+              <ErrorBreakdown title="Probabilidade do lado favorito segundo Elo"
+                values={Object.entries(m.diagnostics.byConfidence)}/>
+              <ErrorBreakdown title="Diferença de rating Elo antes do jogo"
+                values={Object.entries(m.diagnostics.byRatingGap)}/>
+              <ErrorBreakdown title="Diferença de vitórias nas últimas cinco séries"
+                values={Object.entries(m.diagnostics.byRecentForm)}/>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Forma recente é apenas contexto congelado, com embargo de 24 h.
+              Para comparar taxas, ambas as equipes precisam de três séries válidas;
+              jogos antigos sem esse snapshot aparecem como “Sem forma congelada”.
+              Sem odds de mercado e sem retroagir previsões.
+            </p>
+          </div>
+        </details>
       </>;
     })()}
   </Card>;
