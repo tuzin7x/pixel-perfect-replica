@@ -47,6 +47,10 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
     // The backfill job resolves these generic stage labels using the real ID.
     const eventName = identity.title ?? str(tournament?.name);
     const eventStage = identity.stage;
+    // PandaScore tier letter (s/a/b/c/d) of the tournament, falling back to the
+    // serie. Anything else (e.g. "unranked", missing) is stored as unknown.
+    const rawTier = (str(tournament?.tier) ?? str(serie?.tier))?.toLowerCase() ?? null;
+    const tier = rawTier && /^[sabcd]$/.test(rawTier) ? rawTier : null;
     const score = (team: NormalizedTeam | null): number | null => {
       if (!team || !Array.isArray(m.results)) return null;
       const result = m.results.find((r) => ident(obj(r)?.team_id) === team.externalId);
@@ -77,7 +81,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
       fetchedAt,
       externalId,
       tournament: tournamentId && eventName
-        ? { externalId: tournamentId, name: eventName, tier: null } : null,
+        ? { externalId: tournamentId, name: eventName, tier } : null,
       stage: eventStage,
       team1, team2,
       // PandaScore supplies the actual kickoff in begin_at for running AND

@@ -142,7 +142,8 @@ async function persistTournament(db: any, match: NormalizedMatch) {
   const { data, error } = await db.from("tournaments").upsert({
     slug: "pandascore-" + match.tournament.externalId,
     name: match.tournament.name,
-    tier: match.tournament.tier,
+    // Omit an unknown tier so the upsert never erases a known one.
+    ...(match.tournament.tier ? { tier: match.tournament.tier } : {}),
     source_id: SOURCE,
     source_url: "https://api.pandascore.co/tournaments/" + encodeURIComponent(match.tournament.externalId),
     fetched_at: match.fetchedAt,
@@ -356,18 +357,23 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   }));
   // Re-imported PandaScore fixtures sometimes lack serie/league details.
   // Never downgrade a previously resolved event title back to "Group A".
+  // Same for the tier: a payload without tier must not erase a known one.
   const previouslyResolved = new Map<string, string>();
+  const previousTier = new Map<string, string>();
   for (const chunk of batches(tournamentRows.map(t => t.slug))) {
     const { data, error } = await supabaseAdmin.from("tournaments")
-      .select("slug,name").in("slug",chunk);
+      .select("slug,name,tier").in("slug",chunk);
     if (error) throw new Error("Falha ao proteger nomes de campeonatos já identificados.");
-    for (const t of data ?? [])
+    for (const t of data ?? []) {
       if (t.name && !looksLikeCompetitionStage(t.name))
         previouslyResolved.set(t.slug,t.name);
+      if (t.tier) previousTier.set(t.slug,t.tier);
+    }
   }
   for (const row of tournamentRows) {
     if (looksLikeCompetitionStage(row.name) && previouslyResolved.has(row.slug))
       row.name=previouslyResolved.get(row.slug)!;
+    if (!row.tier && previousTier.has(row.slug)) row.tier=previousTier.get(row.slug)!;
   }
   for (const chunk of batches(tournamentRows)) {
     const { data, error } = await supabaseAdmin.from("tournaments")
