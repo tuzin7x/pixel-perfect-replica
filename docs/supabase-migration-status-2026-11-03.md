@@ -3,7 +3,7 @@
 **Referência temporal:** 2026-11-03 BRT / 2026-11-04 UTC.
 **Origem:** Lovable project `92cb60c8-1618-48f6-bd01-8230b0446f24`.
 **Destino:** Supabase `pokureiuqwtemdynrqsw`, `sa-east-1`.
-**Estado:** estrutura reproduzida, instantâneo de dados de domínio importado, conta/autenticação e cutover ainda NÃO realizados.
+**Estado:** estrutura e snapshot de dados de domínio importados; nova conta de Auth confirmada, perfil/admin/Arena/Coins migrados com mapeamento de UUID verificado. Login pelo site, credenciais, delta final e cutover ainda NÃO realizados.
 
 ## Estrutura verificada
 
@@ -47,13 +47,13 @@ Schema `legacy_archive`, RLS habilitada e USAGE negado a `anon`:
 
 - `data_sync_logs`: 868 registros históricos até o cutoff **2026-11-04 00:33:52.105753+00**. Não misturar logs de crons do Lovable com telemetria de futuros crons Supabase.
 - `data_sources`: 5 configurações históricas originais.
-- `profiles`: 1; `user_roles`: 2; `arena_profiles`: 1; `arena_picks`: 1; `arena_coin_claims`: 1. **Total de registros vinculados a identidade: 6**, mantidos em staging privado, não publicados.
+- `profiles`: 1; `user_roles`: 2; `arena_profiles`: 1; `arena_picks`: 1; `arena_coin_claims`: 1. **Total de registros vinculados a identidade: 6**, preservados em staging privado também após sua restauração na conta nova, para conferência e rollback.
 
-Nenhum dado foi alterado ou apagado no banco de origem. Não foram migrados hashes de senha, tokens, contas `auth.users` ou segredos de integração.
+Nenhum dado foi alterado ou apagado no banco de origem. A conta de Auth foi **criada manualmente no destino**, com senha definida diretamente pelo usuário. Não foram migrados hashes de senha, sessões, tokens, ou segredos de integração.
 
 ## Bloqueadores deliberados para publicar ou trocar de banco
 
-1. **Auth:** nova instância ainda tem 0 usuários versus 1 conta na origem. Definir procedimento Supabase Auth com preservação de identidade ou mapeamento de UUID e atualização transacional das dependências; validar login, cargo de admin, Arena e RLS sem copiar credenciais em chat.
+1. **Auth:** a nova instância tem 1 usuário confirmado com e-mail igual ao original, mas UUID diferente. O perfil foi migrado, os cargos `admin` e `user` estavam presentes pelo trigger de cadastro, e os registros de Arena/Coins foram restaurados via transação com remapeamento de UUID. Confirmação de RLS autenticado positiva. **Ainda falta testar o login e sessão reais no site apontado ao destino**.
 2. **Provider credentials:** reconfigurar PandaScore, FACEIT, Firecrawl etc., respeitando licenças, rate limits e sem publicar secret/service_role.
 3. **Agendadores:** antigo banco tem 3 jobs (`cs2-sync-live`, `cs2-sync-full`, `cs2-settle-ledgers`); destino tem **0 jobs**. Não ativar sem ter migrado Auth, reconfigurado APIs, validado endpoint e prevenido duplicação.
 4. **Última sincronização:** congelar/suspender fonte por janela curta e executar delta por PK + timestamps antes de trocar; reconferir contagem, hashes estáveis, foreign keys, histórico de apostas e resultados. Não considerar a cópia atual como espelho em tempo real.
@@ -61,3 +61,13 @@ Nenhum dado foi alterado ou apagado no banco de origem. Não foram migrados hash
 6. **Testes e publicação:** CI do commit alvo, teste como usuário não-admin em desktop/mobile, observação de emissão/settlement prospectivo, realtime e rollback. `is_published=true` do Lovable não comprova que novo backend esteja ativo.
 
 **Regra operacional:** manter Lovable Cloud como origem ativa até autenticação, sincronização delta, endpoints, cron e smoke tests serem aprovados. Nunca ativar dois agendadores concorrentes.
+
+## Atualização pós-cadastro do usuário (2026-11-03 BRT)
+
+- Destino: 1 `auth.users` verificado, com uma identidade `email`; e-mail comparado à origem sem expor senhas ou hashes.
+- `public.profiles`: 1 perfil migrado; `public.user_roles`: cargos `admin` e `user` presentes no novo UUID.
+- `public.arena_profiles`: 1, `public.arena_picks`: 1, `public.arena_coin_claims`: 1. Os três registros e perfil preservam todos os campos originais exceto o UUID do proprietário.
+- Auditoria verificou 0 palpites retroativos, 0 referências de partidas ausentes, 0 escolhas de equipe inválidas e 0 claims inválidos. `session_replication_role=origin` confirmado após importação transacional.
+- Teste SQL em transação com `ROLE authenticated` e claims do UUID confirmado: admin=true, visibilidade de Arena/palpites/claims 1/1/1. Um UUID estranho não consegue ver esses registros e não ganha admin. Isto não substitui smoke test com sessão real.
+- Saldo de Coins calculado: **5**, igual ao banco original. Não foi emitido bônus extra nem alterado qualquer palpite.
+- O checklist de preparação de Google OAuth foi compilado e passou em CI na PR #38, ainda em draft, sem deploy.
