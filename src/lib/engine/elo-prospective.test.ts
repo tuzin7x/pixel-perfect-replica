@@ -65,15 +65,17 @@ describe("prospective Elo validation", () => {
     const approved = Array.from({ length: ELO_PROSPECTIVE_MIN_N }, (_, i) => row(i, .8, i % 10 !== 0));
     const evaluated = evaluateProspectiveElo(approved, clock);
     expect(evaluated.n).toBe(200);
+    expect(evaluated.decided).toBe(200);
     expect(evaluated.accuracy).toBe(.9);
     expect(evaluated.brier).toBeCloseTo(.1);
     expect(evaluated.wilson95!.lower).toBeGreaterThan(.5);
     expect(evaluated.eligible).toBe(true);
-    expect(prospectiveEloValidated({ n: 40, brier: .1, wilsonLower: .7 })).toBe(false);
-    expect(prospectiveEloValidated({ n: 200, brier: .245, wilsonLower: .7 })).toBe(false);
-    expect(prospectiveEloValidated({ n: 200, brier: .20, wilsonLower: .5 })).toBe(false);
-    expect(prospectiveEloValidated({ n: 200, brier: -.1, wilsonLower: .7 })).toBe(false);
-    expect(prospectiveEloValidated({ n: 200, brier: .2, wilsonLower: null })).toBe(false);
+    expect(prospectiveEloValidated({ n: 40, decided: 40, brier: .1, wilsonLower: .7 })).toBe(false);
+    expect(prospectiveEloValidated({ n: 200, decided: 200, brier: .245, wilsonLower: .7 })).toBe(false);
+    expect(prospectiveEloValidated({ n: 200, decided: 200, brier: .20, wilsonLower: .5 })).toBe(false);
+    expect(prospectiveEloValidated({ n: 200, decided: 200, brier: -.1, wilsonLower: .7 })).toBe(false);
+    expect(prospectiveEloValidated({ n: 200, decided: 200, brier: .2, wilsonLower: null })).toBe(false);
+    expect(prospectiveEloValidated({ n: 200, decided: 10, brier: .2, wilsonLower: .7 })).toBe(false);
   });
 
   it("stays in abstention if enough matches have poor calibration", () => {
