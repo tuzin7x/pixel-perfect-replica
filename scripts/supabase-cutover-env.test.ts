@@ -16,6 +16,15 @@ describe("external Supabase migration environment guard", () => {
     expect(() => validateSupabaseCutoverEnv({})).not.toThrow();
     expect(() => validateSupabaseCutoverEnv({ VITE_AUTH_BACKEND: "lovable-cloud" })).not.toThrow();
   });
+  it("rejects an accidental migration without the external auth flag", () => {
+    expect(() => validateSupabaseCutoverEnv({
+      VITE_SUPABASE_URL: good().VITE_SUPABASE_URL,
+      VITE_AUTH_BACKEND: "lovable-cloud",
+    })).toThrow("VITE_AUTH_BACKEND");
+    expect(() => validateSupabaseCutoverEnv({
+      SUPABASE_PROJECT_ID: SUPABASE_MIGRATION_TARGET,
+    })).toThrow("VITE_AUTH_BACKEND");
+  });
   it("accepts a consistently configured external project", () => {
     expect(() => validateSupabaseCutoverEnv(good())).not.toThrow();
     expect(() => validateSupabaseCutoverEnv({
