@@ -11,6 +11,7 @@ import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
 import { AdaptiveRow } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
+import { botPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
 import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
 import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
@@ -50,6 +51,9 @@ export function MatchCard({
   const pickName = pick.side === "team1" ? t1 : pick.side === "team2" ? t2 : null;
   // Status labels the card; it never erases a pre-game pick (frozen at kickoff).
   const eligible = pregamePickEligible(match, now);
+  // A live match displays the immutable registered opinion, even when the
+  // current selective model abstains. Never recompute a new live winner.
+  const botVisual = botPickVisual({insight,team1:t1,team2:t2,live:isLive,eligible});
   const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
   const readingSide = pick.side ?? pick.researchSide;
@@ -58,8 +62,8 @@ export function MatchCard({
   // This is a model *estimate*, never a certified pick or a stake.
   const model = modelCell(insight?.assessment, eligible ? readingSide : null);
   const market = marketCell(quote, match.id, now);
-  const pickPending = !eligible
-    ? "Partida fora da janela de palpite"
+  const pickPending = botVisual ? null : !eligible
+    ? "—"
     : !insight
       ? insightLoading
         ? "Analisando histórico…"
@@ -67,14 +71,14 @@ export function MatchCard({
       : !pick.side
         ? experimental && readingName
           ? "Tendência: " + readingName + " · não validada"
-          : "Sem palpite: evidência insuficiente"
+          : "—"
         : null;
   const ariaLabel =
     "Ver análise de " +
     t1 +
     " contra " +
     t2 +
-    (eligible && pickName ? ". Palpite: " + pickName : "");
+    (botVisual ? ". Leitura pré-jogo: " + botVisual.name : "");
 
   if (layout !== "card") {
     const compact = layout === "schedule";
@@ -142,6 +146,7 @@ export function MatchCard({
           ) : null
         }
         pickName={eligible ? pickName : null}
+        botVisual={botVisual}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
@@ -252,7 +257,7 @@ export function MatchCard({
         t1 +
         " contra " +
         t2 +
-        (eligible && pickName ? ". Palpite: " + pickName : "")
+        (botVisual ? ". Leitura pré-jogo: " + botVisual.name : "")
       }
       className={
         "group block h-full rounded-lg " +
@@ -298,6 +303,7 @@ export function MatchCard({
         team2={{ name: t2, logo: match.team2?.logo_url }}
         center={isLive ? matchSeriesScore(match, now) : "vs"}
         pickName={eligible ? pickName : null}
+        botVisual={botVisual}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
