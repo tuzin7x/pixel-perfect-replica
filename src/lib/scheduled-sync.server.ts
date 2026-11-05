@@ -112,7 +112,16 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
       ? await (async () => {
           const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
           const live = await refreshPandascoreLiveMatches();
-          return {fetched:live.checked,imported:live.updated,...live};
+          // Finished maps of ongoing tournaments reach the 90-day stats quickly
+          // (re-read every ~45 min, at most 2 Liquipedia requests per live run).
+          let liquipediaMaps: unknown = null;
+          if (deadline && deadline - Date.now() > 8_000) {
+            try {
+              const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 2_000, maxRequests: 2, ongoingOnly: true });
+            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return {fetched:live.checked,imported:live.updated,...live,liquipediaMaps};
         })()
       : mode === "rosters"
       ? await (async () => {

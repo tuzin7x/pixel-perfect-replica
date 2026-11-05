@@ -29,3 +29,19 @@ export const probePandascoreMapData = createServerFn({ method: "POST" })
       gameDetailHasRounds: Array.isArray(detail.body?.rounds), gameDetailHasPlayers: Array.isArray(detail.body?.players),
     };
   });
+
+/** Admin-only, read-only: where do Liquipedia team-template short names
+ * (e.g. "fnc") resolve? One API request through the shared gate. */
+export const probeLiquipediaTeamTemplates = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("Acesso restrito a administradores.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { LiquipediaProvider } = await import("@/lib/providers/liquipedia.server");
+    const lp = new LiquipediaProvider(supabaseAdmin, { deadline: Date.now() + 15_000, maxRequests: 2 });
+    const titles = ["Template:Team/fnc", "Template:TeamTemplate/fnc", "Template:Team/nv", "Template:TeamShort/fnc", "Template:Team fnc"];
+    const q = await lp.query({ titles: titles.join("|"), redirects: "1", prop: "revisions", rvprop: "content", rvslots: "main" });
+    return { redirects: q.query?.redirects ?? null, pages: (q.query?.pages ?? []).map((p: any) => ({ title: p.title, missing: "missing" in p,
+      content: typeof p.revisions?.[0]?.slots?.main?.content === "string" ? p.revisions[0].slots.main.content.slice(0, 400) : null })) };
+  });
