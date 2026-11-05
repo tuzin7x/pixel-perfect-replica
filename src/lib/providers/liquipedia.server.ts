@@ -78,9 +78,14 @@ export class LiquipediaProvider implements CS2DataProvider {
       const query = new URLSearchParams({ action: "query", format: "json", formatversion: "2", maxlag: "5", ...params });
       const response = await fetch(`${API}?${query}`, {
         headers: { "User-Agent": this.opts.userAgent ?? LIQUIPEDIA_USER_AGENT, "Accept-Encoding": "gzip", Accept: "application/json" },
-        cache: "no-store", redirect: "error",
+        cache: "no-store", redirect: "manual",
         signal: AbortSignal.timeout(Math.max(1, Math.min(10_000, this.opts.deadline - Date.now()))),
       });
+      // Edge runtimes reject redirect:"error"; a manual redirect is refused here instead.
+      if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+        await response.body?.cancel();
+        throw new Error("API Liquipedia respondeu com redirecionamento; nenhum dado importado.");
+      }
       const retryAfter = response.headers.get("Retry-After");
       if (retryAfter !== null) backoff = liquipediaRetryAfter(retryAfter, Date.now());
       if (response.status === 429 || response.status === 503)

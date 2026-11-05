@@ -24,7 +24,7 @@ describe("official Liquipedia server provider", () => {
     for (const [url, opts] of fetchMock.mock.calls) {
       expect(new URL(url).origin + new URL(url).pathname).toBe("https://liquipedia.net/counterstrike/api.php");
       expect(new URL(url).searchParams.get("action")).toBe("query");
-      expect(opts).toMatchObject({ redirect: "error", headers: { "User-Agent": LIQUIPEDIA_USER_AGENT, "Accept-Encoding": "gzip" } });
+      expect(opts).toMatchObject({ redirect: "manual", headers: { "User-Agent": LIQUIPEDIA_USER_AGENT, "Accept-Encoding": "gzip" } });
     }
     expect(db.rpc.mock.calls.map(c => c[0])).toEqual(["acquire_liquipedia_request", "release_liquipedia_request", "acquire_liquipedia_request", "release_liquipedia_request"]);
     expect(db.rpc.mock.calls[0]![1].p_token).not.toBe(db.rpc.mock.calls[2]![1].p_token);
@@ -36,6 +36,15 @@ describe("official Liquipedia server provider", () => {
         .fetchRosterHistory({ teamExternalId: "100" })).rejects.toThrow();
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("refuses a redirect (manual mode, edge-safe) without importing data", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: "https://example.com/" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const db = gate();
+    await expect(new LiquipediaProvider(db, { deadline: Date.now() + 20_000 }).fetchRosterHistory({ teamExternalId: "100" }))
+      .rejects.toThrow("redirecionamento");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(db.rpc.mock.calls.map(c => c[0])).toEqual(["acquire_liquipedia_request", "release_liquipedia_request"]);
   });
   it("honors a 429 cooldown and never retries within the run", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("limited", { status: 429, headers: { "Retry-After": "120" } })); vi.stubGlobal("fetch", fetchMock);
