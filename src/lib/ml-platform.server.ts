@@ -9,7 +9,7 @@
  * - evaluate: champion/challenger decisions taken by the prospective rule.
  */
 import { sha256Hex, SHADOW_CHAMPION } from "@/lib/engine/shadow-forecast";
-import { teamKey } from "@/lib/team-key";
+import { teamKey, liquipediaTeamKey } from "@/lib/team-key";
 
 type Db = any;
 const VERSION_RE = /^[a-z0-9][a-z0-9._/-]{2,80}$/;
@@ -59,7 +59,7 @@ export async function mlDataset(db: Db, now = Date.now()) {
   const mapRows = await pageAll(() => db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
     .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }), 40_000).catch(() => []);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
-    key1: teamKey(r.team1_name), key2: teamKey(r.team2_name) }));
+    key1: liquipediaTeamKey(r.team1_name), key2: liquipediaTeamKey(r.team2_name) }));
   const versions = await mlActiveVersions(db);
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")

@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { teamMapStats, compareMapPools, vetoTendencies, MAP_STATS_DAYS, type MapResultRow, type VetoRow } from "@/lib/engine/map-stats";
-import { teamKey } from "@/lib/team-key";
+import { teamKey, liquipediaTeamKey } from "@/lib/team-key";
 
 /** Signed-in read: each team's map win rates over the 90 days before kickoff
  * (Liquipedia map results, matched by normalised team name). Display only. */
@@ -41,10 +41,10 @@ export const getMatchMapStats = createServerFn({ method: "GET" })
       vetoes.push(...(page ?? []));
       if (!page || page.length < 1000) break;
     }
-    const a = teamMapStats(rows, teamKey(n1), teamKey, asOf, MAP_STATS_DAYS, n1);
-    const b = teamMapStats(rows, teamKey(n2), teamKey, asOf, MAP_STATS_DAYS, n2);
+    const a = teamMapStats(rows, teamKey(n1), liquipediaTeamKey, asOf, MAP_STATS_DAYS, n1);
+    const b = teamMapStats(rows, teamKey(n2), liquipediaTeamKey, asOf, MAP_STATS_DAYS, n2);
     return { available: true as const, asOf: new Date(asOf).toISOString(), totalRows: rows.length, team1: a, team2: b, compare: compareMapPools(a, b),
-      veto1: vetoTendencies(vetoes, teamKey(n1), teamKey, asOf), veto2: vetoTendencies(vetoes, teamKey(n2), teamKey, asOf) };
+      veto1: vetoTendencies(vetoes, teamKey(n1), liquipediaTeamKey, asOf), veto2: vetoTendencies(vetoes, teamKey(n2), liquipediaTeamKey, asOf) };
   });
 
 /** Admin: run one bounded collection now (same gate and limits as the schedule). */
