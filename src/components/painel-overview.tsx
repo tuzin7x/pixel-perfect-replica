@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy, Zap } from "lucide-react";
+import { BrainCircuit, CheckCircle2, Flame, XCircle, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy, Zap } from "lucide-react";
 import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { teamsQuery } from "@/lib/queries";
 import { teamKey } from "@/lib/team-key";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
+import { getMlLedger } from "@/lib/ml-ledger.functions";
+import { formatDateTime } from "@/lib/format";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -20,6 +22,7 @@ function useBotLedger() {
     queryKey: ["pregame_opinions_v2", "all", "all", 0, "all", "all", "", null, null],
     queryFn: () => fetch({ data: { period: "all", status: "all", page: 0 } }),
     staleTime: 60_000,
+    refetchInterval: 120_000,
     retry: 0,
   });
 }
@@ -46,7 +49,9 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
 }
 
 /** Greeting + 4 KPI cards. Every number is the real ledger (never a placeholder). */
-export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number; upcomingCount: number }) {
+export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null };
+
+export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { liveCount: number; upcomingCount: number; highlights?: PickHighlight[] }) {
   const nick = useProfileCard().data?.nickname;
   const q = useBotLedger();
   const st = q.data?.ready ? q.data.stats : null;
@@ -82,7 +87,67 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
           </>
         )}
       </div>
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <HighlightsCard items={highlights} />
+        <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} />
+      </div>
     </section>
+  );
+}
+
+const KIND_STYLE: Record<string, string> = {
+  consensus: "text-cyan-300 bg-cyan-500/12 ring-cyan-400/40", validated: "text-success bg-success/12 ring-success/40",
+  moderate: "text-amber-300 bg-amber-500/12 ring-amber-400/40", ml: "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/40",
+};
+const KIND_LABEL: Record<string, string> = { consensus: "Alta confiança", validated: "Qualificado", moderate: "Moderado", ml: "ML" };
+
+/** Strongest pre-game picks of the next hours (one per fixture). */
+function HighlightsCard({ items }: { items: PickHighlight[] }) {
+  return (
+    <div className="relative overflow-hidden rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-primary/20 blur-3xl" />
+      <div className="flex items-center gap-2"><Flame className="size-5 text-fuchsia-300" aria-hidden="true" /><h2 className="text-[15px] font-bold">Palpites em destaque</h2>
+        <span className="ml-auto text-[11px] text-muted-foreground">mais fortes das próximas horas</span></div>
+      {items.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum palpite forte nas próximas horas.</p> : (
+        <ul className="mt-2 divide-y divide-border/50">
+          {items.map((h) => (
+            <li key={h.matchId}>
+              <Link to="/partidas/$matchId" params={{ matchId: h.matchId }} className="grid grid-cols-[3.2rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm hover:bg-white/[0.02]">
+                <span className="text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
+                <span className="min-w-0"><b className="truncate">{h.pick}</b> <span className="text-xs text-muted-foreground">vs {h.opponent}</span>
+                  {h.tournament && <span className="block truncate text-[10px] text-muted-foreground">{h.tournament}</span>}</span>
+                <span className="flex items-center gap-2">
+                  <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold ring-1", KIND_STYLE[h.kind] ?? "bg-muted")}>{KIND_LABEL[h.kind] ?? h.kind}</span>
+                  {h.percent !== null && <span className="font-mono text-xs font-bold tabular-nums">{h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Last settled bot picks (official results). */
+function RecentResultsCard({ rows }: { rows: { id: string; matchId: string; pickedTeamName: string | null; team1Name: string; team2Name: string; outcome: string; settledAt: string | null; score: string | null }[] }) {
+  const done = rows.filter((r) => r.outcome === "won" || r.outcome === "lost").sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? "")).slice(0, 6);
+  return (
+    <div className="rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
+      <div className="flex items-center gap-2"><CheckCircle2 className="size-5 text-success" aria-hidden="true" /><h2 className="text-[15px] font-bold">Últimos resultados do bot</h2>
+        <Link to="/bot-winrate" className="ml-auto text-xs text-primary hover:underline">ver tudo</Link></div>
+      {done.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum palpite liquidado ainda.</p> : (
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {done.map((r) => (
+            <li key={r.id} className="flex items-center gap-2">
+              {r.outcome === "won" ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="acertou" /> : <XCircle className="size-4 shrink-0 text-destructive" aria-label="errou" />}
+              <span className="min-w-0 flex-1 truncate"><b>{r.pickedTeamName}</b> <span className="text-xs text-muted-foreground">{r.team1Name} {r.score ?? "x"} {r.team2Name}</span></span>
+              <span className="shrink-0 text-[10px] text-muted-foreground">{r.settledAt ? formatDateTime(r.settledAt).split(",")[0] : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -130,25 +195,30 @@ export function BotWinRateRing({ className }: { className?: string }) {
   );
 }
 
-/** Active model card: what produces the visible picks today. */
+/** Active model card: what produces the visible picks today (live data). */
 export function ActiveModelCard({ className }: { className?: string }) {
+  const fetchMl = useServerFn(getMlLedger);
+  const ml = useQuery({ queryKey: ["ml_ledger_v1"], queryFn: () => fetchMl(), staleTime: 60_000, refetchInterval: 300_000 });
+  const d = ml.data?.available ? ml.data : null;
+  const fam = d?.families.find((f: any) => f.family === d?.display?.family);
   return (
     <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
       <div className="flex items-center gap-2">
         <Layers className="size-5 text-primary-glow" aria-hidden="true" />
-        <h2 className="text-[15px] font-bold">Modelo ativo</h2>
-        <Link to="/historico" aria-label="Detalhes do modelo" className="ml-auto text-muted-foreground hover:text-foreground">
-          <ChevronRight className="size-5" />
-        </Link>
+        <h2 className="text-[15px] font-bold">Modelos ativos</h2>
+        <Link to="/bot-winrate" aria-label="Ver desempenho" className="ml-auto text-muted-foreground hover:text-foreground"><ChevronRight className="size-5" /></Link>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <span className="text-lg font-bold">Elo BO3 v1</span>
-        <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success">Ativo</span>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">Elo por série · holdout cronológico · sem odds</p>
-      <p className="text-sm text-muted-foreground">Em teste (sombra): V5 · V6</p>
-      <div className="mt-3 rounded-lg bg-primary/15 px-3 py-2 text-sm text-primary-glow ring-1 ring-primary/30">
-        <b>Validação:</b> retrospectiva BO3 · prospectiva em andamento
+      <div className="mt-3 space-y-2.5 text-sm">
+        <div><p className="font-semibold">Elo K=24 <span className="ml-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success">Palpite principal</span></p>
+          <p className="text-xs text-muted-foreground">+ Elo V6 por tier para Alta confiança e Elite (2 modelos concordando)</p></div>
+        <div><p className="flex items-center gap-1.5 font-semibold"><BrainCircuit className="size-4 text-fuchsia-300" aria-hidden="true" />
+          {d?.display ? (d.display.family.startsWith("lgbm") ? "LightGBM" : "Logística") + (d.display.family.endsWith("v2") ? " + mapas/elenco" : "") : "ML"}
+          <span className="ml-1 rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
+          <p className="text-xs text-muted-foreground">
+            {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1)}% · ` : ""}
+            {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : "Real: aguardando jogos"}
+            {d ? ` · ${d.pending} previsões pendentes` : ""}</p></div>
+        <p className="text-xs text-muted-foreground">Em teste nos jogos reais: V5 · V7 · {d?.activeVersions ?? 0} versões de ML. Troca automática quando um modelo provar vantagem.</p>
       </div>
     </section>
   );

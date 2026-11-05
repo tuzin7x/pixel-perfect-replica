@@ -12,7 +12,7 @@ import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
 import { AdaptiveRow } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
-import { botPickVisual } from "@/lib/bot-pick-presentation";
+import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell, pickOddsView } from "@/lib/board-view";
 import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
 import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
@@ -54,7 +54,9 @@ export function MatchCard({
   const eligible = pregamePickEligible(match, now);
   // A live match displays the immutable registered opinion, even when the
   // current selective model abstains. Never recompute a new live winner.
-  const botVisual = botPickVisual({insight,team1:t1,team2:t2,live:isLive,eligible});
+  const botOwn = botPickVisual({insight,team1:t1,team2:t2,live:isLive,eligible});
+  // ONE pick per fixture: the bot's own pick, else the ML pick (>= 60%) in the same cell.
+  const botVisual = unifiedPickVisual(botOwn, eligible ? mlPickView(insight?.mlForecast, t1, t2) : null);
   const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
   const readingSide = pick.side ?? pick.researchSide;
@@ -63,7 +65,7 @@ export function MatchCard({
   // This is a model *estimate*, never a certified pick or a stake.
   const model = modelCell(insight?.assessment, eligible ? readingSide : null);
   // Shown under "Skippar" only: the abstention stays the official answer.
-  const lean = experimental && readingName && !started
+  const lean = experimental && readingName && !started && !botVisual
     ? { name: readingName, percent: model.kind === "percent" ? model.value : null } : null;
   const market = marketCell(quote, match.id, now);
   const pickPending = botVisual ? null : !eligible
@@ -154,7 +156,6 @@ export function MatchCard({
         botVisual={botVisual}
         lean={lean}
         valueBadge={valueBadge}
-        mlPick={eligible ? mlPickView(insight?.mlForecast, t1, t2) : null}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}

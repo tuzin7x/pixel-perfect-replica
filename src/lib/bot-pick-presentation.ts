@@ -9,7 +9,7 @@ export type BotPickVisual = {
   /** Unrounded fraction from the recorded model, separate from display %. */
   recordedProbability?: number | null;
   /** Display context only; never stored as betting advice or stake. */
-  kind: "frozen" | "validated" | "consensus" | "moderate" | "experimental";
+  kind: "frozen" | "validated" | "consensus" | "moderate" | "ml" | "experimental";
   title: string;
   /** Elite consensus sub-band (both models >= 70%). */
   elite?: boolean;
@@ -52,4 +52,13 @@ export function botPickVisual(args: {
       ? "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado."
       : "Palpite do modelo validado com evidência média ou alta.",
   };
+}
+
+/** One pick per fixture: the bot's own pick wins; when the bot abstains, the
+ * ML forecast (>= 60%, recorded before kickoff) fills the same cell. */
+export function unifiedPickVisual(bot: BotPickVisual | null, ml: import("./engine/ml-pick").MlPickView | null): BotPickVisual | null {
+  if (bot) return bot;
+  if (!ml || !ml.name) return null;
+  return { name: ml.name, percent: ml.percent, recordedProbability: ml.percent / 100, kind: "ml",
+    title: `Palpite do modelo de Machine Learning (${ml.version}), gravado antes do jogo. WinRate próprio em Bot WinRate.` };
 }
