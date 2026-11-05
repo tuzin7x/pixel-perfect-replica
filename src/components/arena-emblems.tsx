@@ -41,10 +41,10 @@ const AVATAR_ICON: Record<AvatarId, LucideIcon> = {
 };
 
 /** Preset avatar inside a rank frame: single ring → double ring (Mestre+) → glow (Lendário+). */
-export function FramedAvatar({ avatarId, rank, size = 88 }: { avatarId: AvatarId; rank: RankDef; size?: number }) {
+export function FramedAvatar({ avatarId, rank, size = 88 }: { avatarId: AvatarId; rank: RankDef | null; size?: number }) {
   const Icon = AVATAR_ICON[avatarId] ?? Crosshair;
-  const c = color(rank);
-  const t = rank.tier;
+  const c = rank ? color(rank) : "var(--muted-foreground)";
+  const t = rank?.tier ?? 0;
   return (
     <span aria-hidden="true" className="relative inline-flex shrink-0 items-center justify-center rounded-full"
       style={{
