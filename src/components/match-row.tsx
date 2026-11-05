@@ -306,15 +306,18 @@ export function ScheduleRowView({
           </div>
         </div>
         <div data-pick={shown ? "selected" : "none"}
-          className={"col-span-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
+          className={"col-span-2 flex min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
             (shown ? "bg-[#39FF88]/[0.06]" : "bg-background/30")}>
-          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
-          <BotPickSignal visual={shown} compact/>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
+            <BotPickSignal visual={shown} compact/>
+          </span>
           {!shown && lean && (
-            <span className="min-w-0 truncate text-[10px] text-amber-400/90"
+            <span className="flex min-w-0 items-baseline gap-1 text-[10px] text-amber-400/90"
               title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
-              · tendência <b className="font-semibold">{lean.name}</b>
-              {lean.percent !== null && <span className="font-mono"> {lean.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
+              <span className="shrink-0">tendência</span>
+              <b className="min-w-0 truncate font-semibold">{lean.name}</b>
+              {lean.percent !== null && <span className="shrink-0 font-mono">{lean.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
             </span>
           )}
         </div>
