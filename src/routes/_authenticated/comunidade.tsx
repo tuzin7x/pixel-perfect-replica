@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
-import { displayLevel } from "@/lib/staff";
+import { OWNER_LEVEL_LABEL } from "@/lib/staff";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { EyeOff, Eye, MessagesSquare, Send, Trash2, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { RankEmblem } from "@/components/arena-emblems";
+import { OwnerRankEmblem, RankEmblem } from "@/components/arena-emblems";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -147,10 +147,10 @@ function CommunityPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{l.nickname}<StaffBadge owner={l.isOwner} title={l.title} /></span>
                     <span className="block text-[11px] text-muted-foreground">
-                      Nível {displayLevel(l.level, !!l.isOwner)} · {l.wins}V {l.losses}D · {pct(l.winRate)}
+                      Nível {l.isOwner ? OWNER_LEVEL_LABEL : l.level} · {l.wins}V {l.losses}D · {pct(l.winRate)}
                     </span>
                   </span>
-                  {rank && <RankEmblem rank={rank} size={26} />}
+                  {l.isOwner ? <OwnerRankEmblem size={28} /> : rank && <RankEmblem rank={rank} size={26} />}
                 </li>
               );
             })}

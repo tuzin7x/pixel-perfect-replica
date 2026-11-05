@@ -2,8 +2,9 @@
  * Staff cosmetics (pure). The owner badge ("OWNER") comes only from the admin
  * role (`user_roles`); member cargos come from `member_titles` (migration 0031)
  * and are cosmetic: they never grant admin. Owner-requested (2026-11-05): the
- * owner's Arena XP is set to the max (level 100, Global Elite), which also
- * places them on top of the XP ranking. Wins, losses and WinRate stay real.
+ * owner sits outside the XP ladder — level ∞, exclusive OWNER rank, XP frozen
+ * at a fixed top value (their picks give no XP) so they lead the XP ranking.
+ * Wins, losses, Coins and WinRate stay real.
  */
 import { LEVEL_RANKS, xpForLevel, type ArenaRank } from "@/lib/arena/progression";
 export const OWNER_DISPLAY_LEVEL = 100;
@@ -16,9 +17,11 @@ export const displayLevel = (level: number, isOwner: boolean) => (isOwner ? OWNE
 export const OWNER_MAX_XP = xpForLevel(OWNER_DISPLAY_LEVEL);
 const TOP_RANK: ArenaRank = LEVEL_RANKS[LEVEL_RANKS.length - 1]!;
 
-/** Owner progression: max XP/level/rank (never lowers a real higher XP). Other fields untouched. */
+/** Owner progression: fixed top XP/level/rank regardless of picks. Other fields untouched. */
 export function ownerMax<T extends { xp: number; level: number; rank: ArenaRank }>(p: T, isOwner: boolean): T {
   if (!isOwner) return p;
-  return { ...p, xp: Math.max(p.xp, OWNER_MAX_XP), level: OWNER_DISPLAY_LEVEL, rank: TOP_RANK,
+  return { ...p, xp: OWNER_MAX_XP, level: OWNER_DISPLAY_LEVEL, rank: TOP_RANK,
     ...("into" in p ? { into: 0, need: 0, progress: 1, nextRank: null } : {}) };
 }
+export const OWNER_LEVEL_LABEL = "∞";
+export const OWNER_RANK_NAME = "OWNER";

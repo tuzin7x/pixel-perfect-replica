@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Crown, ShieldCheck } from "lucide-react";
+import { Bot, Crown } from "lucide-react";
 import { TITLE_LABEL, TITLE_NAME, isMemberTitle } from "@/lib/staff";
 import { cn } from "@/lib/utils";
 
-/** "OWNER" (owner), "ADMIN" (7x Bot) or a cosmetic cargo badge next to a nickname. */
+/** "OWNER" (owner), "BOT" (7x Bot) or a cosmetic cargo badge next to a nickname. */
 export function StaffBadge({ owner, bot, title, className }: { owner?: boolean | undefined; bot?: boolean | undefined; title?: string | null | undefined; className?: string | undefined }) {
   if (owner) return (
     <span title="Dono do 7x Intelligence"
@@ -14,7 +14,7 @@ export function StaffBadge({ owner, bot, title, className }: { owner?: boolean |
   if (bot) return (
     <span title="Bot oficial da plataforma"
       className={cn("ml-1.5 inline-flex items-center gap-0.5 rounded bg-fuchsia-500/20 px-1.5 py-0.5 align-middle text-[9px] font-black uppercase tracking-wider text-fuchsia-200 ring-1 ring-fuchsia-400/50", className)}>
-      <ShieldCheck className="size-2.5" aria-hidden="true" /> ADMIN
+      <Bot className="size-2.5" aria-hidden="true" /> BOT
     </span>
   );
   if (!isMemberTitle(title)) return null;

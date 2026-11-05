@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { Monogram } from "@/components/app-shell";
 
 const fmtPct = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
@@ -285,7 +286,7 @@ function HeroStats({ st, bo3, hc, el, series, liveCount, upcomingCount }: {
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.6) 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
           <div className="relative flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-fuchsia-300"><Crosshair className="size-3.5" aria-hidden="true" /> WinRate real do 7x Bot</p>
+              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-fuchsia-300"><Monogram className="size-5 drop-shadow-[0_0_6px_#8b5cf6]" /> WinRate real do 7x Bot</p>
               <p className="mt-1 bg-gradient-to-r from-white via-fuchsia-200 to-cyan-200 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(232,121,249,0.35)] md:text-7xl">{fmtPct(wr)}</p>
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Camera, Clock3, LogOut, Settings, ShieldCheck, Ticket, Trash2 } from "lucide-react";
-import { FramedAvatar, RankEmblem } from "@/components/arena-emblems";
+import { FramedAvatar, OwnerRankEmblem, RankEmblem } from "@/components/arena-emblems";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RANKS, type AvatarId, type RankDef } from "@/lib/arena/rules";
 import { computeArenaStats, pct } from "@/lib/arena/stats";
@@ -11,7 +11,7 @@ import { avatarUrl, useProfileCard, useUploadAvatar } from "@/lib/use-social";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
-import { OWNER_DISPLAY_LEVEL } from "@/lib/staff";
+import { OWNER_LEVEL_LABEL, OWNER_RANK_NAME } from "@/lib/staff";
 
 const rankDef = (id: string | undefined): RankDef | null => RANKS.find((r) => r.id === id) ?? null;
 
@@ -52,11 +52,11 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   const nick = card?.nickname ?? (email ? email.split("@")[0]! : "Jogador");
   const stats = computeArenaStats(picks);
   const recent = picks.slice(0, 4);
-  // The owner (admin role) is shown as OWNER with max XP (server-side `ownerMax`).
+  // The owner (admin role) sits outside the XP ladder: level ∞ and the exclusive OWNER rank.
   const owner = isAdmin;
-  const level = owner ? OWNER_DISPLAY_LEVEL : st?.level ?? 1;
-  const rankLabel = owner ? "MAX" : rank ? rank.name : "Sem rank";
-  const rankColor = owner ? "#f59e0b" : rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
+  const level = owner ? OWNER_LEVEL_LABEL : String(st?.level ?? 1);
+  const rankLabel = owner ? OWNER_RANK_NAME : rank ? rank.name : "Sem rank";
+  const rankColor = owner ? "#ff3b3b" : rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
 
   return (
     <Popover>
@@ -69,7 +69,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
             <UserAvatar size={38} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />
           </OwnerFrame>
           <span className={cn("absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-0.5 text-[8px] font-extrabold text-primary-foreground shadow-[0_0_8px_var(--primary)]",
-            owner ? "owner-badge text-white" : "bg-primary")}>
+            owner ? "owner-level text-[11px] text-white" : "bg-primary")}>
             {level}
           </span>
         </span>
@@ -77,7 +77,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
           <span className="flex max-w-[11rem] items-center text-sm font-bold"><span className="truncate">{nick}</span>{owner && <StaffBadge owner />}</span>
           <span className="text-xs" style={{ color: rankColor }}>Nível {level} · {rankLabel}</span>
         </span>
-        {rank && <span className="hidden md:block"><RankEmblem rank={rank} size={32} /></span>}
+        {owner ? <span className="hidden md:block"><OwnerRankEmblem size={34} /></span> : rank && <span className="hidden md:block"><RankEmblem rank={rank} size={32} /></span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[360px] overflow-hidden border-primary/30 p-0 shadow-[0_0_40px_-10px_var(--primary)]">
         <div className="flex items-center gap-4 bg-gradient-to-br from-primary/25 via-surface to-surface p-5">
@@ -113,14 +113,19 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
             <p className="text-xs font-semibold" style={{ color: rankColor }}>Nível {level} · {rankLabel}</p>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso de XP"
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={owner ? 100 : Math.round((st?.progress ?? 0) * 100)}>
-              <div className={cn("h-full rounded-full shadow-[0_0_8px_var(--primary)]", owner ? "owner-badge" : "bg-gradient-to-r from-primary to-primary-glow")}
+              <div className={cn("h-full rounded-full", owner ? "owner-level shadow-[0_0_10px_#ff0000]" : "bg-gradient-to-r from-primary to-primary-glow shadow-[0_0_8px_var(--primary)]")}
                 style={{ width: owner ? "100%" : `${Math.round((st?.progress ?? 0) * 100)}%` }} />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {owner ? `Nível máximo · ${(st?.xp ?? 0).toLocaleString("pt-BR")} XP · Global Elite` : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
+              {owner ? "Nível infinito · rank exclusivo do dono" : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
             </p>
           </div>
-          {rank && (
+          {owner ? (
+            <span className="flex shrink-0 flex-col items-center gap-0.5">
+              <OwnerRankEmblem size={62} />
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 drop-shadow-[0_0_6px_#ff0000]">{OWNER_RANK_NAME}</span>
+            </span>
+          ) : rank && (
             <span className="flex shrink-0 flex-col items-center gap-0.5">
               <RankEmblem rank={rank} size={58} />
               <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: `var(--rank-${rank.id})` }}>{rank.name}</span>

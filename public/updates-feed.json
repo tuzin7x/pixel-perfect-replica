@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "v1.11.0",
+      "releasedAt": "2026-11-05T23:40:00Z",
+      "title": "Patentes novas e rank exclusivo OWNER",
+      "summary": "As 10 patentes da Arena foram redesenhadas, a Global Elite ficou holográfica e animada, e o dono ganhou um rank exclusivo com nível infinito.",
+      "items": [
+        {
+          "kind": "improvement",
+          "title": "Patentes redesenhadas",
+          "summary": "Cada patente fica mais elaborada que a anterior; a Global Elite é holográfica e animada."
+        },
+        {
+          "kind": "feature",
+          "title": "Rank OWNER",
+          "summary": "Rank exclusivo do dono, preto e vermelho, com intro animada e nível infinito."
+        },
+        {
+          "kind": "improvement",
+          "title": "7x no ranking",
+          "summary": "O bot aparece como 7x, com a logo do site e o selo BOT."
+        }
+      ]
+    },
+    {
       "version": "v1.10.0",
       "releasedAt": "2026-11-05T22:50:00Z",
       "title": "Membros, cargos e apostas livres na Arena",

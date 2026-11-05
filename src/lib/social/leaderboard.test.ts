@@ -17,4 +17,11 @@ describe("leaderboard", () => {
     const many = leaderboardEntry({ id: "m", nickname: "many", avatarId: "mira" }, Array.from({ length: 6 }, (_, i) => p(i < 4 ? "won" : "lost", 2, "2026-11-0" + (i + 1))));
     expect(sortLeaderboard([few, many], "winrate").map(e => e.id)).toEqual(["m", "f"]);
   });
+  it("patente sort puts the owner first, then higher tiers", () => {
+    const pick = (o: string) => ({ outcome: o, odds: 2, at: "2026-11-01T00:00:00Z" });
+    const low = leaderboardEntry({ id: "l", nickname: "l", avatarId: "mira" }, [pick("won")]);
+    const high = leaderboardEntry({ id: "h", nickname: "h", avatarId: "mira" }, Array.from({ length: 40 }, () => pick("won")));
+    const own = { ...leaderboardEntry({ id: "o", nickname: "o", avatarId: "mira" }, [pick("lost")]), isOwner: true };
+    expect(sortLeaderboard([low, own, high], "rank").map(e => e.id)).toEqual(["o", "h", "l"]);
+  });
 });
