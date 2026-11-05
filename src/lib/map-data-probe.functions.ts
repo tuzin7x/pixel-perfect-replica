@@ -40,7 +40,7 @@ export const probeLiquipediaTeamTemplates = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { LiquipediaProvider } = await import("@/lib/providers/liquipedia.server");
     const lp = new LiquipediaProvider(supabaseAdmin, { deadline: Date.now() + 15_000, maxRequests: 2 });
-    const titles = ["Template:Team/fnc", "Template:TeamTemplate/fnc", "Template:Team/nv", "Template:TeamShort/fnc", "Template:Team fnc"];
+    const titles = ["ef", "gl", "bbl"].flatMap(n => ["Template:TeamBracket/" + n, "Template:TeamIcon/" + n, "Template:TeamPart/" + n, "Template:Team2/" + n, "Template:TeamShort/" + n]);
     const q = await lp.query({ titles: titles.join("|"), redirects: "1", prop: "revisions", rvprop: "content", rvslots: "main" });
     return { redirects: q.query?.redirects ?? null, pages: (q.query?.pages ?? []).map((p: any) => ({ title: p.title, missing: "missing" in p,
       content: typeof p.revisions?.[0]?.slots?.main?.content === "string" ? p.revisions[0].slots.main.content.slice(0, 400) : null })) };
