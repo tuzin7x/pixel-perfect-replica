@@ -48,6 +48,10 @@ describe("Liquipedia match parser", () => {
     expect(x[0]!.maps.map(m => [m.name, m.score1, m.score2])).toEqual([["Nuke", 16, 14], ["Ancient", 13, 7]]);
     expect(x[0]!.playedAt).toBe("2026-10-01T16:00:00.000Z");
   });
+  it("reads the map veto per team (decider excluded)", () => {
+    expect(ms[0]!.vetoes).toEqual([{ team: 1, action: "ban", map: "Ancient", round: 1 }, { team: 2, action: "ban", map: "Train", round: 1 }]);
+    expect(ms[1]!.vetoes).toEqual([]);
+  });
   it("parses dates conservatively", () => {
     expect(parseLpDate("March 3, 2026 - 20:00 {{Abbr/EEST}}")).toBe("2026-03-03T17:00:00.000Z");
     expect(parseLpDate("soon")).toBeNull();

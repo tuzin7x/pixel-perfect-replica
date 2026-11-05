@@ -39,3 +39,20 @@ export function compareMapPools(a: TeamMapSummary, b: TeamMapSummary) {
     return { map, team1: x, team2: y, enough, edge: enough ? x!.winrate - y!.winrate : null };
   }).sort((p, q) => ((q.team1?.played ?? 0) + (q.team2?.played ?? 0)) - ((p.team1?.played ?? 0) + (p.team2?.played ?? 0)));
 }
+
+export type VetoRow = { played_at: string | null; team_name: string; action: "pick" | "ban"; map_name: string; match_key: string };
+export type VetoTendency = { series: number; picks: { map: string; n: number }[]; bans: { map: string; n: number }[] };
+/** Most picked / banned maps of a team in the window before asOf (counts per series). */
+export function vetoTendencies(rows: readonly VetoRow[], key: string, keyOf: (n: string) => string, asOf: number, days = MAP_STATS_DAYS): VetoTendency {
+  const from = asOf - days * 86400_000;
+  const picks = new Map<string, number>(), bans = new Map<string, number>(), series = new Set<string>();
+  for (const r of rows) {
+    const at = r.played_at ? Date.parse(r.played_at) : NaN;
+    if (!Number.isFinite(at) || at < from || at >= asOf || keyOf(r.team_name) !== key) continue;
+    series.add(r.match_key);
+    const m = r.action === "pick" ? picks : bans;
+    m.set(r.map_name, (m.get(r.map_name) ?? 0) + 1);
+  }
+  const top = (m: Map<string, number>) => [...m].map(([map, n]) => ({ map, n })).sort((a, b) => b.n - a.n || a.map.localeCompare(b.map)).slice(0, 3);
+  return { series: series.size, picks: top(picks), bans: top(bans) };
+}

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { teamMapStats, compareMapPools, MAP_STATS_DAYS, type MapResultRow } from "@/lib/engine/map-stats";
+import { teamMapStats, compareMapPools, vetoTendencies, MAP_STATS_DAYS, type MapResultRow, type VetoRow } from "@/lib/engine/map-stats";
 import { teamKey } from "@/lib/team-key";
 
 /** Signed-in read: each team's map win rates over the 90 days before kickoff
@@ -32,9 +32,19 @@ export const getMatchMapStats = createServerFn({ method: "GET" })
       rows.push(...(page ?? []));
       if (!page || page.length < 1000) break;
     }
+    const vetoes: VetoRow[] = [];
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data: page, error: e } = await db.from("liquipedia_map_vetoes").select("played_at,team_name,action,map_name,match_key")
+        .gte("played_at", new Date(asOf - MAP_STATS_DAYS * 86400_000).toISOString()).lt("played_at", new Date(asOf).toISOString())
+        .order("played_at", { ascending: false }).range(from, from + 999);
+      if (e) break; // vetoes are optional context
+      vetoes.push(...(page ?? []));
+      if (!page || page.length < 1000) break;
+    }
     const a = teamMapStats(rows, teamKey(n1), teamKey, asOf, MAP_STATS_DAYS, n1);
     const b = teamMapStats(rows, teamKey(n2), teamKey, asOf, MAP_STATS_DAYS, n2);
-    return { available: true as const, asOf: new Date(asOf).toISOString(), totalRows: rows.length, team1: a, team2: b, compare: compareMapPools(a, b) };
+    return { available: true as const, asOf: new Date(asOf).toISOString(), totalRows: rows.length, team1: a, team2: b, compare: compareMapPools(a, b),
+      veto1: vetoTendencies(vetoes, teamKey(n1), teamKey, asOf), veto2: vetoTendencies(vetoes, teamKey(n2), teamKey, asOf) };
   });
 
 /** Admin: run one bounded collection now (same gate and limits as the schedule). */

@@ -105,6 +105,26 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       .upsert(rows,{onConflict:"match_id",ignoreDuplicates:true}).select("id");
     if(insertError)throw insertError;
     recorded+=(inserted??[]).length;
+    if((inserted??[]).length){
+      // Bell notification for newly recorded Alta confiança / Elite picks.
+      const {consensusElite}=await import("@/lib/engine/consensus");
+      const strong=rows.filter((r:any)=>r.basis==="consensus"&&r.picked_team_id);
+      if(strong.length){
+        const {data:recent}=await db.from("pregame_opinions").select("match_id").in("id",(inserted??[]).map((x:any)=>x.id));
+        const fresh=new Set((recent??[]).map((x:any)=>x.match_id));
+        const ids=[...new Set(strong.flatMap((r:any)=>[r.team1_id,r.team2_id]))];
+        const {data:tn}=await db.from("teams").select("id,name").in("id",ids);
+        const nm=new Map((tn??[]).map((t:any)=>[t.id,t.name]));
+        const {notifyStrongPicks}=await import("@/lib/strong-pick-notifications.server");
+        await notifyStrongPicks(db,strong.filter((r:any)=>fresh.has(r.match_id)).map((r:any)=>{
+          const p1=Number(r.inputs?.probability1),c1=Number(r.inputs?.consensusP1);
+          const side=r.picked_team_id===r.team1_id;
+          return {kind:consensusElite(p1,c1)?"elite" as const:"consensus" as const,matchId:r.match_id,
+            team:String(nm.get(r.picked_team_id)??"Equipe"),opponent:String(nm.get(side?r.team2_id:r.team1_id)??"Equipe"),
+            percent:Number.isFinite(p1)?Math.round((side?p1:1-p1)*1000)/10:null};
+        }));
+      }
+    }
   }
   return {recorded,checked:fixtures.length};
 }

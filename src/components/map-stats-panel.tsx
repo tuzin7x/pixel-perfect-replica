@@ -53,6 +53,17 @@ export function MapStatsPanel({ matchId, team1, team2 }: { matchId: string; team
               ))}
             </tbody>
           </table>
+          {(d.veto1.series > 0 || d.veto2.series > 0) && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {([[team1, d.veto1], [team2, d.veto2]] as const).map(([name, v]) => (
+                <div key={name} className="rounded-lg border border-border/60 p-2.5 text-xs">
+                  <p className="font-semibold">{name} <span className="font-normal text-muted-foreground">· vetos em {v.series} séries</span></p>
+                  <p className="mt-1"><span className="text-success">Escolhe:</span> {v.picks.length ? v.picks.map(x => `${x.map} (${x.n})`).join(", ") : "—"}</p>
+                  <p><span className="text-destructive">Bane:</span> {v.bans.length ? v.bans.map(x => `${x.map} (${x.n})`).join(", ") : "—"}</p>
+                </div>
+              ))}
+            </div>
+          )}
           <p className="mt-2 text-[11px] text-muted-foreground">
             {d.team1.mapsPlayed} mapas de {team1} e {d.team2.mapsPlayed} de {team2} nos 90 dias antes do jogo. "Vantagem" exige 3+ mapas de cada lado.
             Ainda não entra no cálculo do palpite (aguarda backtest). Fonte: <a className="underline" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.

@@ -15,7 +15,7 @@ import math
 
 import numpy as np
 
-from .features import FEATURE_NAMES
+from .features import FEATURE_NAMES, FEATURES_V1
 
 EPS = 1e-6
 
@@ -84,10 +84,11 @@ def symmetrize(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     col = {n: i for i, n in enumerate(FEATURE_NAMES)}
     for n in ("elo_p", "tier_elo_p"):
         S[:, col[n]] = 1 - X[:, col[n]]
-    for n in ("elo_diff", "h2h_diff"):
+    for n in ("elo_diff", "h2h_diff", "map_pool_edge"):
         S[:, col[n]] = -X[:, col[n]]
     for a, b in (("log_n_a", "log_n_b"), ("recent90_a", "recent90_b"), ("form10_a", "form10_b"),
-                 ("rest_days_a", "rest_days_b"), ("vrs_log_rank_a", "vrs_log_rank_b")):
+                 ("rest_days_a", "rest_days_b"), ("vrs_log_rank_a", "vrs_log_rank_b"),
+                 ("map_wr_a", "map_wr_b"), ("log_maps_a", "log_maps_b"), ("roster_changes_a", "roster_changes_b")):
         S[:, col[a]], S[:, col[b]] = X[:, col[b]], X[:, col[a]]
     return np.vstack([X, S]), np.concatenate([y, 1 - y])
 
@@ -114,8 +115,13 @@ class Calibrator:
         return 1 / (1 + np.exp(-(self.a * z + self.b)))
 
 
+V1_IDX = [FEATURE_NAMES.index(n) for n in FEATURES_V1]
+
+
 class Model:
     family = "base"
+    #: column subset of FEATURE_NAMES this family uses (None = all)
+    columns: list[int] | None = None
 
     def __init__(self, params: dict | None = None):
         self.params = params or {}
@@ -126,8 +132,11 @@ class Model:
     def raw(self, X: np.ndarray) -> np.ndarray:
         raise NotImplementedError
 
+    def cols(self, X: np.ndarray) -> np.ndarray:
+        return X if self.columns is None else X[:, self.columns]
+
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """Orientation-averaged probability."""
+        """Orientation-averaged probability (X always has every FEATURE_NAMES column)."""
         return 0.5 * (self.raw(X) + (1 - self.raw(_swapped(X))))
 
     def config_hash(self) -> str:
@@ -143,35 +152,49 @@ class EloModel(Model):
 
 class LogRegModel(Model):
     family = "logreg"
+    columns = V1_IDX
 
     def fit(self, X, y):
         from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
         Xs, ys = symmetrize(X, y)
-        self.m = make_pipeline(StandardScaler(), LogisticRegression(C=self.params.get("C", 0.3), max_iter=2000)).fit(Xs, ys)
+        self.m = make_pipeline(StandardScaler(), LogisticRegression(C=self.params.get("C", 0.3), max_iter=2000)).fit(self.cols(Xs), ys)
         return self
 
     def raw(self, X):
-        return self.m.predict_proba(X)[:, 1]
+        return self.m.predict_proba(self.cols(X))[:, 1]
 
 
 class LgbmModel(Model):
     family = "lgbm"
+    columns = V1_IDX
 
     def fit(self, X, y):
         import lightgbm as lgb
         Xs, ys = symmetrize(X, y)
         p = {"objective": "binary", "verbose": -1, "seed": 7, "deterministic": True, "num_threads": 2, **self.params}
         rounds = int(p.pop("num_boost_round", 300))
-        self.m = lgb.train(p, lgb.Dataset(Xs, ys), num_boost_round=rounds)
+        self.m = lgb.train(p, lgb.Dataset(self.cols(Xs), ys), num_boost_round=rounds)
         return self
 
     def raw(self, X):
-        return self.m.predict(X)
+        return self.m.predict(self.cols(X))
 
 
-FAMILIES = {"elo": EloModel, "logreg": LogRegModel, "lgbm": LgbmModel}
+class LogRegV2Model(LogRegModel):
+    """Logistic regression with map (90d, Liquipedia) and VRS roster-change features."""
+    family = "logreg_v2"
+    columns = None
+
+
+class LgbmV2Model(LgbmModel):
+    """LightGBM with map (90d, Liquipedia) and VRS roster-change features."""
+    family = "lgbm_v2"
+    columns = None
+
+
+FAMILIES = {"elo": EloModel, "logreg": LogRegModel, "lgbm": LgbmModel, "logreg_v2": LogRegV2Model, "lgbm_v2": LgbmV2Model}
 
 
 def make(family: str, params: dict | None = None) -> Model:

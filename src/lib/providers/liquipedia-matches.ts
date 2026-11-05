@@ -4,15 +4,18 @@
  * Read via the official MediaWiki API (revisions content), never HTML.
  * Source: Liquipedia contributors, CC BY-SA 3.0.
  */
-export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v2";
+export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v3";
 
 export type LpMap = { index: number; name: string; score1: number; score2: number };
+export type LpVeto = { team: 1 | 2; action: "pick" | "ban"; map: string; round: number };
 export type LpMatch = {
   /** Stable within a page: date + both opponents + order of appearance. */
   key: string;
   team1: string; team2: string;
   playedAt: string | null; bestOf: number | null;
   maps: LpMap[];
+  /** Map veto from {{MapVeto}} (decider excluded); empty when not recorded. */
+  vetoes: LpVeto[];
 };
 
 /** Index of the matching "}}" for a "{{" at `start`, or -1. */
@@ -114,7 +117,27 @@ function parseMap(v: string, index: number): LpMap | null {
   const s1 = int(p.get("score1")) ?? half(1), s2 = int(p.get("score2")) ?? half(2);
   if (!name || /^(tbd|tba|default|unknown|)$/i.test(name) || s1 === null || s2 === null || s1 === s2) return null;
   if (p.has("finished") && !/^(true|1|yes)$/i.test(p.get("finished")!)) return null;
-  return { index, name: name.replace(/^de_/i, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), score1: s1, score2: s2 };
+  return { index, name: mapName(name), score1: s1, score2: s2 };
+}
+
+const mapName = (n: string) => n.replace(/^de_/i, "").replace(/_/g, " ").trim().replace(/\b\w/g, c => c.toUpperCase());
+
+/** {{MapVeto|firstpick=1|types=ban,ban,pick,pick,ban,ban,decider|t1map1=..|t2map1=..}} -> per-team actions. */
+export function parseMapVeto(v: string | undefined): LpVeto[] {
+  if (!v) return [];
+  const body = inner(stripComments(v), /^MapVeto$/i);
+  if (body === null) return [];
+  const p = templateParams(body).named;
+  const types = (p.get("types") ?? "").split(",").map(x => x.trim().toLowerCase());
+  const out: LpVeto[] = [];
+  types.forEach((t, i) => {
+    if (t !== "pick" && t !== "ban") return;
+    for (const team of [1, 2] as const) {
+      const m = (p.get(`t${team}map${i + 1}`) ?? "").trim();
+      if (m && !/^(tbd|tba|)$/i.test(m)) out.push({ team, action: t, map: mapName(m), round: i + 1 });
+    }
+  });
+  return out;
 }
 
 /** Every Match template with two named opponents and at least one finished map. */
@@ -132,11 +155,12 @@ export function parseLiquipediaMatches(wikitext: string): LpMatch[] {
     const maps: LpMap[] = [];
     for (let i = 1; i <= 7; i++) { const v = p.get("map" + i); if (v) { const x = parseMap(v, i); if (x) maps.push(x); } }
     if (!maps.length) continue;
+    const vetoes = parseMapVeto(p.get("mapveto"));
     const playedAt = parseLpDate(p.get("date"));
     const bo = int(p.get("bestof"));
     const base = `${playedAt?.slice(0, 16) ?? "nodate"}|${team1}|${team2}`;
     const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
-    out.push({ key: `${base}|${n}`, team1, team2, playedAt, bestOf: bo && [1, 3, 5].includes(bo) ? bo : null, maps });
+    out.push({ key: `${base}|${n}`, team1, team2, playedAt, bestOf: bo && [1, 3, 5].includes(bo) ? bo : null, maps, vetoes });
   }
   return out;
 }

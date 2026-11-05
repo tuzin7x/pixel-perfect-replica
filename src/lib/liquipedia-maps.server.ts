@@ -94,6 +94,13 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
           const { error } = await db.from("liquipedia_map_results").upsert(rows.slice(k, k + 200), { onConflict: "page_title,match_key,map_index" });
           if (error) throw new Error("Falha ao gravar resultados de mapas.");
         }
+        const vetoRows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.vetoes.map(v => ({
+          page_title: page.title, match_key: m.key, played_at: m.playedAt, team_name: canon(v.team === 1 ? m.team1 : m.team2),
+          opponent_name: canon(v.team === 1 ? m.team2 : m.team1), action: v.action, map_name: v.map, round: v.round, fetched_at: fetchedAt })));
+        for (let k = 0; k < vetoRows.length; k += 200) {
+          const { error } = await db.from("liquipedia_map_vetoes").upsert(vetoRows.slice(k, k + 200), { onConflict: "page_title,match_key,team_name,round,action" });
+          if (error && !["42P01", "PGRST205"].includes(error.code ?? "")) throw new Error("Falha ao gravar vetos de mapas.");
+        }
         // Subpages of this tournament (e.g. "/Group_Stage", "/Playoffs") join the queue.
         const subs = (page.links ?? []).map((l: any) => l.title).filter((t: unknown) => validTitle(t) && (t as string).startsWith(page.title + "/"))
           .slice(0, 20).map((t: string) => ({ title: t, tier: meta.tier, parent_title: page.title }));
@@ -127,6 +134,8 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         for (const r of rows) if (r.canonical_name !== r.short_name) {
           await db.from("liquipedia_map_results").update({ team1_name: r.canonical_name }).eq("team1_name", r.short_name);
           await db.from("liquipedia_map_results").update({ team2_name: r.canonical_name }).eq("team2_name", r.short_name);
+          await db.from("liquipedia_map_vetoes").update({ team_name: r.canonical_name }).eq("team_name", r.short_name);
+          await db.from("liquipedia_map_vetoes").update({ opponent_name: r.canonical_name }).eq("opponent_name", r.short_name);
         }
         res.aliasesResolved = found.size;
       }

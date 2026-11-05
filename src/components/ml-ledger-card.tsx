@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { BrainCircuit } from "lucide-react";
+import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getMlLedger } from "@/lib/ml-ledger.functions";
 
 const pct = (v: number | null) => (v === null ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%");
@@ -27,6 +28,18 @@ export function MlLedgerCard() {
               <p className="text-sm font-semibold">{f.label}</p>
               <p className="mt-1 font-display text-2xl font-extrabold tabular-nums">{pct(f.winrate)}</p>
               <p className="text-xs text-muted-foreground">{f.won}V · {f.lost}D em {f.picks} palpites ({f.forecasts} previsões liquidadas)</p>
+              {f.evolution.length >= 2 && (
+                <div className="mt-2 h-28" aria-label={"Evolução do acerto real " + f.label}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={f.evolution} margin={{ top: 4, right: 6, bottom: 0, left: -18 }}>
+                      <XAxis dataKey="day" tick={{ fontSize: 9 }} tickFormatter={(d: string) => d.slice(5)} />
+                      <YAxis domain={[0.3, 1]} tick={{ fontSize: 9 }} tickFormatter={(v: number) => Math.round(v * 100) + "%"} />
+                      <Tooltip formatter={(v: number) => (v * 100).toFixed(1) + "%"} labelFormatter={(d: string) => "Até " + d} />
+                      <Line type="monotone" dataKey="winrate" stroke="#e879f9" strokeWidth={2} dot={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
               <ul className="mt-2 space-y-0.5 text-[11px] text-muted-foreground">
                 {f.bands.map((b) => <li key={b.label}>{b.label}: {b.n ? `${b.won}/${b.n} · ${pct(b.winrate)}` : "—"}</li>)}
               </ul>

@@ -361,10 +361,12 @@ async function mlForecastsFor(matchIds:string[]){
   if(!matchIds.length)return out;
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const db:any=supabaseAdmin;
-  const {data:vs}=await db.from("ml_model_versions").select("version,family,status,created_at")
+  const {data:vs}=await db.from("ml_model_versions").select("version,family,status,created_at,metrics")
     .in("status",["champion","challenger"]).order("created_at",{ascending:false});
-  const pick=(vs??[]).find((v:any)=>v.status==="champion")??(vs??[]).find((v:any)=>v.family==="lgbm")??(vs??[])[0];
-  if(!pick)return out;
+  const {mlDisplayVersion}=await import("@/lib/ml-platform.server");
+  const shown=mlDisplayVersion(vs??[]);
+  if(!shown)return out;
+  const pick={version:shown};
   for(let i=0;i<matchIds.length;i+=100){
     const {data}=await db.from("shadow_forecasts").select("match_id,team1_prob,created_at")
       .eq("model_version",pick.version).in("match_id",matchIds.slice(i,i+100));
