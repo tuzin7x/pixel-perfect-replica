@@ -173,7 +173,7 @@ describe("shadowScoreboard", () => {
     const wrongVersion = [sr("version", "champion", 0.6, true), sr("version", "challenger", 0.7, true, { model_version: "unrelated" })];
     const b = shadowScoreboard([...valid, ...conflicting, ...changedTeams, ...changedKickoff, ...wrongVersion]);
     expect(b.segments.ALL.pairs).toBe(1);
-    expect(b.unpaired).toBe(8);
+    expect(b.unpaired).toBe(7); // unrelated version is excluded from this board entirely
     expect(b.segments.ALL.champion.correct).toBe(1);
     expect(b.segments.ALL.challenger.correct).toBe(1);
   });
@@ -193,18 +193,19 @@ describe("server ledger (fake db)", () => {
     const writes: { table: string; op: string; value: any }[] = [];
     const filters: { table: string; field: string; value: string }[] = [];
     const db = { from: vi.fn((table: string) => {
-      let op = "select", value: any, advanced = false;
+      let op = "select", value: any, advanced = false, bounds: [number,number] | null = null;
       const q: any = {
         select: () => q, eq: () => q,
         lt: (field: string, value: string) => { filters.push({ table, field, value }); return q; },
-        lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
+        lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q,
+        range: (a:number,b:number) => { bounds=[a,b]; return q; },
         or: () => { advanced = true; return q; },
         update: (v: any) => { op = "update"; value = v; return q; },
         upsert: (v: any) => { op = "upsert"; value = v; return q; },
         then: (res: (v: unknown) => unknown) => {
           if (op !== "select") writes.push({ table, op, value });
           const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : advanced ? [] : tables[table] ?? [];
-          return Promise.resolve(res({ data, error: null }));
+          return Promise.resolve(res({ data:bounds?data.slice(bounds[0],bounds[1]+1):data, error: null }));
         },
       };
       return q;
@@ -287,15 +288,16 @@ describe("V6 server recorder (fake db)", () => {
       shadow_forecasts: [],
     };
     const db = { from: (table: string) => {
-      let op = "select", value: any;
+      let op = "select", value: any, bounds: [number,number] | null = null;
       const q: any = {
         select: (c?: string) => { if (c) selects.push(table + ":" + c); return q; },
-        eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
+        eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q,
+        range: (a:number,b:number) => { bounds=[a,b]; return q; },
         upsert: (v: any) => { op = "upsert"; value = v; return q; },
         then: (res: (v: unknown) => unknown) => {
           if (op === "upsert") writes.push(...value);
           const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : tables[table] ?? [];
-          return Promise.resolve(res({ data, error: null }));
+          return Promise.resolve(res({ data:bounds?data.slice(bounds[0],bounds[1]+1):data, error: null }));
         },
       };
       return q;

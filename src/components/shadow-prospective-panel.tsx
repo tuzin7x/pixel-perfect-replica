@@ -50,7 +50,7 @@ function BoardTable({board,label}:{board:Board;label:string}){
 }
 
 type Market=NonNullable<Extract<Awaited<ReturnType<typeof getShadowScoreboard>>,{access:"admin"}>["market"]>;
-const NAME=(v:string)=>v.startsWith("elo-series")?"Elo (produção)":v.startsWith("v6")?"V6":v.startsWith("v5")?"V5":v;
+const NAME=(v:string)=>v.startsWith("elo-series")?"Elo (produção)":v.startsWith("v7")?"V7":v.startsWith("v6")?"V6":v.startsWith("v5")?"V5":v;
 const signed=(v:number|null)=>v===null?"—":(v>0?"+":"")+(v*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
 
 function MarketTable({market}:{market:Market}){
@@ -94,13 +94,17 @@ export function ShadowProspectivePanel(){
   const boards=r?.access==="admin"?(r.boards??[{label:"V5",version:r.challenger,board:r.board}]):[];
   return <Card className="space-y-3 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-bold"><Radar className="size-4 text-primary"/> Placar prospectivo · Elo vs V5 e V6</h2>
+      <h2 className="flex items-center gap-2 text-sm font-bold"><Radar className="size-4 text-primary"/> Placar prospectivo · Elo vs V5, V6 e V7</h2>
       <Badge variant="outline">Prospectivo · registrado antes do jogo</Badge>
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">
-      Cada jogo elegível recebe uma previsão de cada modelo antes do início (Elo e V5 a partir de 24 h; V6 a partir de 6 h, para usar resultados
+      Cada jogo elegível recebe uma previsão de cada modelo antes do início (Elo, V5 e V7 a partir de 24 h; V6 a partir de 6 h, para usar resultados
       do mesmo evento), gravada com a hora do servidor e nunca editada. Só conta quando o Elo e o desafiante foram gravados e o resultado oficial
       foi confirmado. Sem odds nem stakes: aqui só se mede acerto e calibração.
+    </p>
+    <p className="text-[11px] leading-5 text-muted-foreground">
+      O V7 avalia trocas de pelo menos dois jogadores entre edições Valve. Na falta de comparação Valve utilizável, usa elencos declarados
+      pela PandaScore que já haviam sido observados nas datas das edições. Não são escalações confirmadas. O V7 permanece em pesquisa.
     </p>
     {q.isPending&&<div className="h-24 animate-pulse rounded-lg border border-border/60 bg-card/50"/>}
     {q.isError&&<p className="text-xs text-destructive">Não foi possível carregar o placar prospectivo.</p>}

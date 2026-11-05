@@ -5,14 +5,20 @@
  * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
  * Never changes picks, odds, stakes or the production model.
  */
-import {buildShadowForecasts,buildV6ShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
+import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
+import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
 /** V6 also reads the event tier (pre-game listing data) through the FK embed. */
 const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
+/** V7 yields between DB pages when its independent research budget expires. */
+const V7_READ_BUDGET_MS=20_000;
+const checkReadBudget=(deadline:number)=>{
+  if(Date.now()>=deadline)throw new Error("Leitura prospectiva adiada por limite de tempo.");
+};
 
 /** Keep the MOST RECENT pre-cutoff series if history exceeds the read cap.
  * A previous ascending query took the oldest 20k games and silently ignored
@@ -23,21 +29,25 @@ const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
  * at identical kickoff timestamps. The limits also bound worker memory.
  */
 export async function finishedHistory(
-  db:Db,before:string,maxRows=20_000,pageSize=1000,cols=HISTORY_COLS,
+  db:Db,before:string,maxRows=20_000,pageSize=1000,cols=HISTORY_COLS,deadline=Infinity,
 ):Promise<any[]>{
   if(!Number.isFinite(Date.parse(before))||!Number.isInteger(maxRows)||maxRows<1||
     !Number.isInteger(pageSize)||pageSize<1||pageSize>1000)
     throw new Error("Configuração inválida do histórico prospectivo.");
   const out:any[]=[];
-  for(let from=0;from<maxRows;from+=pageSize){
+  for(let from=0;from<maxRows;){
+    checkReadBudget(deadline);
     const take=Math.min(pageSize,maxRows-from);
     const {data,error}=await db.from("matches").select(cols)
       .eq("status","finished").lt("scheduled_at",before)
       .order("scheduled_at",{ascending:false}).order("id",{ascending:false})
       .range(from,from+take-1);
     if(error)throw error;
+    checkReadBudget(deadline);
     out.push(...(data??[]));
-    if(!data||data.length<take)break;
+    if(!data?.length)break;
+    // Supabase may enforce a row cap below the requested page size.
+    from+=data.length;
   }
   return out.reverse();
 }
@@ -95,6 +105,83 @@ export async function recordShadowV6Forecasts(db:Db,now=Date.now()):Promise<{rec
   if(!todo.length)return {recorded:0,eligible:fixtures.length};
   const history=await finishedHistory(db,new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString(),20_000,1000,V6_COLS);
   const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id));
+  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
+}
+
+/** Service-side, bounded and paged evidence snapshot. Never requests provider
+ * APIs or mutable player/roster tables. A cap/error fails this challenger rather
+ * than silently treating truncated roster history as complete. */
+export async function loadV7Evidence(db:Db,teamIds:readonly string[],cutoff:number,deadline=Infinity):Promise<V7Evidence>{
+  if(!Number.isFinite(cutoff))throw new Error("Corte temporal V7 inválido.");
+  const at=new Date(cutoff).toISOString();
+  const archive:any[]=[],teams:any[]=[],observations:any[]=[];
+  for(let from=0;;){
+    checkReadBudget(deadline);
+    const {data,error}=await db.from("valve_ranking_entries")
+      .select("published_on,position,team_key,roster")
+      .lte("published_on",at.slice(0,10)).lte("fetched_at",at)
+      .order("published_on",{ascending:true}).order("position",{ascending:true}).range(from,from+999);
+    if(error)throw error;
+    checkReadBudget(deadline);
+    if(!data?.length)break;
+    archive.push(...data);
+    from+=data.length;
+    if(archive.length>=50_000)throw new Error("Arquivo Valve V7 excede o limite de leitura.");
+  }
+  const ids=[...new Set(teamIds)].sort();
+  for(let i=0;i<ids.length;i+=200){
+    const batch=ids.slice(i,i+200);
+    for(let from=0;from<batch.length;){
+      checkReadBudget(deadline);
+      const {data:ts,error:te}=await db.from("teams").select("id,name").in("id",batch)
+        .order("id",{ascending:true}).range(from,from+199);
+      if(te)throw te;
+      checkReadBudget(deadline);
+      if(!ts?.length)break;
+      teams.push(...ts);from+=ts.length;
+    }
+    for(let from=0;;){
+      checkReadBudget(deadline);
+      const {data,error}=await db.from("pandascore_roster_observations")
+        .select("team_id,observed_at,player_ids,source_url")
+        .in("team_id",batch).lte("observed_at",at)
+        .order("observed_at",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
+      if(error)throw error;
+      checkReadBudget(deadline);
+      if(!data?.length)break;
+      observations.push(...data.map((r:any)=>({teamId:r.team_id,observedAt:r.observed_at,
+        playerIds:r.player_ids,sourceUrl:r.source_url})));
+      from+=data.length;
+      if(observations.length>=50_000)throw new Error("Observações PandaScore V7 excedem o limite de leitura.");
+    }
+  }
+  return {archive,teams,observations};
+}
+
+/** Third challenger, immutable append-only snapshots; never writes production
+ * picks, parameters or historical roster observations. T-24h, series Elo k24. */
+export async function recordShadowV7Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const deadline=Date.now()+V7_READ_BUDGET_MS;
+  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  if(!fixtures?.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
+    .eq("model_version",SHADOW_V7).in("match_id",fixtures.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id));
+  const todo=fixtures.filter((m:any)=>!have.has(m.id));
+  if(!todo.length)return {recorded:0,eligible:fixtures.length};
+  const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
+  const history=await finishedHistory(db,new Date(cutoff-V4_EMBARGO_MS).toISOString(),20_000,1000,HISTORY_COLS,deadline);
+  const ids=[...new Set<string>([...history,...todo].flatMap((m:any)=>[m.team1_id,m.team2_id]).filter(Boolean))];
+  const events=v7RosterEvents(await loadV7Evidence(db,ids,cutoff,deadline)).filter(e=>e.at<=cutoff);
+  checkReadBudget(deadline);
+  const evidenceHash=await sha256Hex(JSON.stringify(events));
+  const drafts=buildV7ShadowForecasts(history,todo,now,events,evidenceHash).filter(d=>!have.has(d.match_id));
   return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 
