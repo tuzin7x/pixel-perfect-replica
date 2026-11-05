@@ -48,6 +48,86 @@ export function parsePandaRoster(raw:unknown,expectedTeamName:string):PandaRoste
         nationality.toUpperCase():null}];
   });
 }
+
+export type TeamRosterResult={hadPlayers:boolean;playersAdded:number;rosterObservations:number;
+  snapshot:boolean;failure:string|null;note:string|null;blocked:boolean};
+
+/** Fetches ONE PandaScore team (/teams/{id}), links its players and, for a
+ * 5–10 player response, stores one immutable timestamped roster snapshot.
+ * Shared by the rotating discovery, the full backfill and the kickoff job. */
+export async function ingestPandaTeamRoster(db:Db,token:string,
+  team:{entity_id:string;external_id:string},teamName:string,timestamp:string):Promise<TeamRosterResult>{
+  const out:TeamRosterResult={hadPlayers:false,playersAdded:0,rosterObservations:0,snapshot:false,failure:null,note:null,blocked:false};
+  try{
+    const response=await fetch(pandaTeamUrl(team.external_id),{
+      headers:{Authorization:"Bearer "+token,Accept:"application/json"},
+      cache:"no-store",signal:AbortSignal.timeout(11_000),
+    });
+    if(response.status===401||response.status===403||response.status===429){
+      return {...out,failure:"pandascore_http_"+response.status,blocked:true};
+    }
+    if(!response.ok)return {...out,failure:"pandascore_http_"+response.status};
+    const parsed=parsePandaRoster(await response.json(),teamName);
+    if(!parsed.length)return {...out,note:"no_matching_team_or_players"};
+    out.hadPlayers=true;
+    const observedPlayerIds=new Set<string>();
+    for(const player of parsed){
+      const slug="pandascore-player-"+player.externalId;
+      const sourceUrl="https://api.pandascore.co/players/"+encodeURIComponent(player.externalId);
+      const {data:known,error:knownError}=await db.from("external_ids")
+        .select("entity_id").eq("source_id","pandascore")
+        .eq("entity_type","player").eq("external_id",player.externalId).maybeSingle();
+      if(knownError)throw new Error("Falha ao conferir ID de jogador PandaScore.");
+      let localId=known?.entity_id;
+      if(!localId){
+        const {data:stored,error:insertError}=await db.from("players").upsert({
+          slug,nickname:player.nickname,real_name:player.realName,
+          country:player.country,source_id:"pandascore",
+          source_url:sourceUrl,fetched_at:timestamp,
+        },{onConflict:"slug"}).select("id").single();
+        if(insertError||!stored?.id)throw new Error("Falha ao importar jogador PandaScore.");
+        localId=stored.id;
+        const {error:linkError}=await db.from("external_ids").upsert({
+          source_id:"pandascore",entity_type:"player",
+          external_id:player.externalId,entity_id:localId,
+        },{onConflict:"source_id,entity_type,external_id"});
+        if(linkError)throw new Error("Falha ao registrar identidade PandaScore.");
+        out.playersAdded++;
+      }
+      observedPlayerIds.add(localId);
+      const {data:existing,error:rosterError}=await db.from("rosters")
+        .select("id").eq("team_id",team.entity_id).eq("player_id",localId)
+        .eq("source_id","pandascore").is("left_at",null).limit(1);
+      if(rosterError)throw new Error("Falha ao verificar elenco existente.");
+      if(!existing?.length){
+        const {error:writeError}=await db.from("rosters").insert({
+          team_id:team.entity_id,player_id:localId,confirmed:false,
+          source_id:"pandascore",source_url:pandaTeamUrl(team.external_id),
+          fetched_at:timestamp,
+        });
+        if(writeError)throw new Error("Falha ao registrar observação de elenco.");
+        out.rosterObservations++;
+      }
+    }
+    // Current PandaScore team roster, not confirmed match starters.
+    // A 4-person or partial response does not qualify as a five-player roster.
+    if(observedPlayerIds.size>=5&&observedPlayerIds.size<=10){
+      const {error:snapshotError}=await db.from("pandascore_roster_observations")
+        .insert({team_id:team.entity_id,pandascore_team_id:team.external_id,
+          observed_at:timestamp,player_ids:[...observedPlayerIds],
+          source_url:pandaTeamUrl(team.external_id)});
+      if(snapshotError)throw new Error("Falha ao salvar snapshot de elenco verificável.");
+      out.snapshot=true;
+    }
+    return out;
+  }catch(error){
+    const message=error instanceof Error?error.message:"";
+    return {...out,failure:message.startsWith("Falha ao")?"local_database_error":
+      error instanceof Error&&/timeout|abort/i.test(error.name+" "+message)?
+      "provider_timeout":"provider_or_parser_error"};
+  }
+}
+
 /** Bounded ingestion of PandaScore's current declared rosters.
  * Records are NOT treated as confirmed match lineups, nor assumed to have
  * existed before their observation time. This prepares verified player IDs
@@ -158,84 +238,12 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
   const timestamp=new Date().toISOString();
   for(const team of slice){
     attemptedTeams++;
-    try{
-      const response=await fetch(pandaTeamUrl(team.external_id),{
-        headers:{Authorization:"Bearer "+token,Accept:"application/json"},
-        cache:"no-store",signal:AbortSignal.timeout(11_000),
-      });
-      if(response.status===401||response.status===403||response.status===429){
-        failures++;
-        note("pandascore_http_"+response.status);
-        quotaBlocked=true;
-        break; // Never burn additional provider calls on denied access/rate limit.
-      }
-      if(!response.ok){
-        failures++;
-        note("pandascore_http_"+response.status);
-        continue;
-      }
-      const parsed=parsePandaRoster(await response.json(),byName.get(team.entity_id)!);
-      if(!parsed.length){note("no_matching_team_or_players");continue;}
-      teamsWithPlayers++;
-      const observedPlayerIds=new Set<string>();
-      for(const player of parsed){
-        const slug="pandascore-player-"+player.externalId;
-        const sourceUrl="https://api.pandascore.co/players/"+
-          encodeURIComponent(player.externalId);
-        const {data:known,error:knownError}=await db.from("external_ids")
-          .select("entity_id").eq("source_id","pandascore")
-          .eq("entity_type","player").eq("external_id",player.externalId).maybeSingle();
-        if(knownError)throw new Error("Falha ao conferir ID de jogador PandaScore.");
-        let localId=known?.entity_id;
-        if(!localId){
-          const {data:stored,error:insertError}=await db.from("players").upsert({
-            slug,nickname:player.nickname,real_name:player.realName,
-            country:player.country,source_id:"pandascore",
-            source_url:sourceUrl,fetched_at:timestamp,
-          },{onConflict:"slug"}).select("id").single();
-          if(insertError||!stored?.id)throw new Error("Falha ao importar jogador PandaScore.");
-          localId=stored.id;
-          const {error:linkError}=await db.from("external_ids").upsert({
-            source_id:"pandascore",entity_type:"player",
-            external_id:player.externalId,entity_id:localId,
-          },{onConflict:"source_id,entity_type,external_id"});
-          if(linkError)throw new Error("Falha ao registrar identidade PandaScore.");
-          playersAdded++;
-        }
-        observedPlayerIds.add(localId);
-        const {data:existing,error:rosterError}=await db.from("rosters")
-          .select("id").eq("team_id",team.entity_id).eq("player_id",localId)
-          .eq("source_id","pandascore").is("left_at",null).limit(1);
-        if(rosterError)throw new Error("Falha ao verificar elenco existente.");
-        if(!existing?.length){
-          const {error:writeError}=await db.from("rosters").insert({
-            team_id:team.entity_id,player_id:localId,confirmed:false,
-            source_id:"pandascore",source_url:
-              pandaTeamUrl(team.external_id),
-            fetched_at:timestamp,
-          });
-          if(writeError)throw new Error("Falha ao registrar observação de elenco.");
-          rosterObservations++;
-        }
-      }
-      // Current PandaScore team roster, not confirmed match starters.
-      // Persist one immutable timestamped publication per verified team.
-      // A 4-person or partial response does not qualify as a five-player roster.
-      if(observedPlayerIds.size>=5&&observedPlayerIds.size<=10){
-        const {error:snapshotError}=await db.from("pandascore_roster_observations")
-          .insert({team_id:team.entity_id,pandascore_team_id:team.external_id,
-            observed_at:timestamp,player_ids:[...observedPlayerIds],
-            source_url:pandaTeamUrl(team.external_id)});
-        if(snapshotError)throw new Error("Falha ao salvar snapshot de elenco verificável.");
-        rosterSnapshots++;
-      }
-    }catch(error){
-      failures++;
-      const message=error instanceof Error?error.message:"";
-      note(message.startsWith("Falha ao")?"local_database_error":
-        error instanceof Error&&/timeout|abort/i.test(error.name+" "+message)?
-        "provider_timeout":"provider_or_parser_error");
-    }
+    const r=await ingestPandaTeamRoster(db,token,team,byName.get(team.entity_id)!,timestamp);
+    playersAdded+=r.playersAdded;rosterObservations+=r.rosterObservations;rosterSnapshots+=r.snapshot?1:0;
+    if(r.hadPlayers)teamsWithPlayers++;
+    if(r.failure){failures++;note(r.failure);}
+    else if(r.note)note(r.note);
+    if(r.blocked){quotaBlocked=true;break;} // Never burn additional provider calls on denied access/rate limit.
   }
   const {error:logError}=await db.from("data_sync_logs").insert({
     source_id:"pandascore",job_type:full?"roster_backfill":"roster_discovery",

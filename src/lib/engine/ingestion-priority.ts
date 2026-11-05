@@ -32,3 +32,24 @@ export function chooseFaceitBatch<T extends {id:string}>(
   });
   return {selected,priority,offset};
 }
+
+/** Teams to refresh before their next game: ordered by the soonest kickoff,
+ * skipping teams with a fresh roster snapshot or without a provider link.
+ * Request order only; it never changes evidence rules or probabilities. */
+export function chooseKickoffTeams(
+  matches:readonly {team1_id:string|null;team2_id:string|null;scheduled_at:string|null}[],
+  fresh:ReadonlySet<string>, linked:ReadonlySet<string>, max=8,
+):string[]{
+  const out:string[]=[];const seen=new Set<string>();
+  const sorted=[...matches].sort((a,b)=>Date.parse(a.scheduled_at??"")-Date.parse(b.scheduled_at??""));
+  for(const m of sorted){
+    for(const t of [m.team1_id,m.team2_id]){
+      if(!t||seen.has(t))continue;
+      seen.add(t);
+      if(fresh.has(t)||!linked.has(t))continue;
+      out.push(t);
+      if(out.length>=max)return out;
+    }
+  }
+  return out;
+}

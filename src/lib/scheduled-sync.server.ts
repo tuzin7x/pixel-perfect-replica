@@ -3,27 +3,30 @@
  * the managed Lovable schedule). Callers MUST authenticate before calling.
  * Overlapping runs are skipped via the "running" log guard.
  */
-export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026"|"history_cs2";
+export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026"|"history_cs2"|"rosters";
 /** Job types that share the PandaScore feed overlap guard. Settlement has
  * its own lease (scheduled-settlement.server.ts) and never blocks a sync. */
-export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026","scheduled_history_cs2"];
+export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026","scheduled_history_cs2","scheduled_rosters"];
 /** Managed "full" calls alternate with the CS2-era archive (see engine/sync-rotation). Fails safe to "full". */
-export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"history_cs2">{
+export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"history_cs2"|"rosters">{
   try{
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db:any=supabaseAdmin;
-    const [full,hist]=await Promise.all([
+    const [full,hist,ros]=await Promise.all([
       db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_full")
         .eq("status","success").order("started_at",{ascending:false}).limit(1).maybeSingle(),
       db.from("data_sync_logs").select("started_at,status,details").eq("source_id","pandascore").eq("job_type","scheduled_history_cs2")
         .order("started_at",{ascending:false}).limit(1).maybeSingle(),
+      db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_rosters")
+        .order("started_at",{ascending:false}).limit(1).maybeSingle(),
     ]);
-    if(full.error||hist.error)return "full";
+    if(full.error||hist.error||ros.error)return "full";
     const {managedFullRotation}=await import("@/lib/engine/sync-rotation");
     const d=hist.data?.details;
     const exhausted=hist.data?.status==="success"&&d&&typeof d==="object"&&(d as any).historyExhausted===true;
     return managedFullRotation({now,lastFullOkAt:full.data?.started_at??null,
-      lastHistoryAt:hist.data?.started_at??null,historyExhausted:!!exhausted});
+      lastHistoryAt:hist.data?.started_at??null,historyExhausted:!!exhausted,
+      lastRostersAt:ros.data?.started_at??null});
   }catch{return "full";}
 }
 
@@ -55,6 +58,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
   const jobType = mode === "live" ? "scheduled_live" :
     mode === "history_2026" ? "scheduled_history_2026" :
     mode === "history_cs2" ? "scheduled_history_cs2" :
+    mode === "rosters" ? "scheduled_rosters" :
     mode === "history_daily" ? "scheduled_history" : "scheduled_full";
   // Bounded exponential backoff after repeated failures (e.g. worker
   // timeouts): skipped calls write no log row, so failures never spam.
@@ -110,6 +114,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           const live = await refreshPandascoreLiveMatches();
           return {fetched:live.checked,imported:live.updated,...live};
         })()
+      : mode === "rosters"
+      ? await (async () => {
+          // Roster snapshots for the teams that play in the next 48h (evidence channel).
+          const { refreshKickoffRosters } = await import("@/lib/engine/kickoff-rosters.server");
+          const r = await refreshKickoffRosters(supabaseAdmin, { deadline: deadline ? deadline - 7_000 : undefined });
+          return { fetched: r.attempted, imported: r.snapshots, ...r };
+        })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
           return syncPandascoreSchedule(mode === "history_2026" ? "history_2026" :
@@ -147,8 +158,9 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     let independentLedgerIssue:string|null=null;
     // New bot picks and Polymarket-only signals are created by the full
     // sync (every 15 min); the live run stays short (feed + settlement).
-    if(mode!=="live"&&!modelStatus?.botLedgerReady&&outOfTime())deferred.push("histórico do bot");
-    else if(mode!=="live"&&!modelStatus?.botLedgerReady){
+    const light=mode==="live"||mode==="rosters";
+    if(!light&&!modelStatus?.botLedgerReady&&outOfTime())deferred.push("histórico do bot");
+    else if(!light&&!modelStatus?.botLedgerReady){
       await mark("histórico do bot");
       try{
         const {refreshBotWinrate}=await import("@/lib/bot-winrate.server");

@@ -43,6 +43,7 @@ export function MatchRowView({
   oddsSource = "Polymarket",
   overlay,
   action,
+  lean,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -71,6 +72,8 @@ export function MatchRowView({
   oddsSource?: string;
   overlay: ReactNode;
   action?: ReactNode;
+  /** Model lean shown UNDER "Skippar" when the bot abstains (never a pick, never green). */
+  lean?: { name: string; percent: number | null } | null | undefined;
 }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -162,6 +165,14 @@ export function MatchRowView({
           <div className="mt-1 min-w-0">
             <BotPickSignal visual={shown} compact/>
           </div>
+          {!shown && lean && (
+            <p className="mt-1 truncate text-[10px] text-amber-400/90"
+              title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
+              tendência: <b className="font-semibold">{lean.name}</b>
+              {lean.percent !== null && <span className="font-mono"> {lean.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
+              <span className="text-muted-foreground"> · evidência baixa</span>
+            </p>
+          )}
         </div>
         {/* market odds */}
         <div className="min-w-0 rounded-lg border border-border/60 bg-background/30 px-3 py-2">
@@ -236,6 +247,7 @@ export function ScheduleRowView({
   oddsNote,
   overlay,
   action,
+  lean,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -298,6 +310,13 @@ export function ScheduleRowView({
             (shown ? "bg-[#39FF88]/[0.06]" : "bg-background/30")}>
           <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
           <BotPickSignal visual={shown} compact/>
+          {!shown && lean && (
+            <span className="min-w-0 truncate text-[10px] text-amber-400/90"
+              title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
+              · tendência <b className="font-semibold">{lean.name}</b>
+              {lean.percent !== null && <span className="font-mono"> {lean.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
+            </span>
+          )}
         </div>
         <div className="hidden min-w-0 text-[11px] @2xl:block">
           {odds ? (
