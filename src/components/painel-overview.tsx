@@ -28,14 +28,14 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
     : tone === "pink" ? "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/35 shadow-[0_0_16px_-4px_#e879f9]"
     : "text-primary-glow bg-primary/15 ring-primary/40 shadow-[0_0_16px_-4px_var(--primary)]";
   return (
-    <div className="flex items-start gap-4 rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
-      <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl ring-1", c)}>
-        <Icon className="size-6 drop-shadow-[0_0_4px_currentColor]" aria-hidden="true" />
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-card/85 p-3.5 backdrop-blur" title={`${label}: ${value} · ${sub}`}>
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl ring-1", c)}>
+        <Icon className="size-5 drop-shadow-[0_0_4px_currentColor]" aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] text-muted-foreground">{label}</span>
-        <span className="block font-display text-2xl font-extrabold tabular-nums tracking-tight">{value}</span>
-        <span className={cn("block truncate text-xs", subTone ?? "text-muted-foreground")}>{sub}</span>
+        <span className="block truncate text-xs text-muted-foreground">{label}</span>
+        <span className="block whitespace-nowrap font-display text-xl font-extrabold tabular-nums tracking-tight">{value}</span>
+        <span className={cn("block truncate text-[11px]", subTone ?? "text-muted-foreground")}>{sub}</span>
       </span>
     </div>
   );
@@ -62,13 +62,13 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
           <>
             <Kpi icon={Crosshair} tone="violet" label="WinRate do Bot" value={fmtPct(st?.winrate)}
               sub={st ? `${st.resolved} resolvidos` : "Indisponível agora"} />
-            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V · ${st.lost}D` : "—"}
+            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V·${st.lost}D` : "—"}
               sub={bo3 && bo3.won + bo3.lost > 0 ? `BO3 ${fmtPct(bo3.won / (bo3.won + bo3.lost))}` : "Por formato no Bot WinRate"}
               subTone="text-success" />
-            <Kpi icon={BarChart3} tone="violet" label="Palpites registrados" value={st ? String(st.picks) : "—"}
-              sub={st ? `${st.abstained} abstenções · ${st.voids} anulados` : "—"} />
-            <Kpi icon={CalendarDays} tone="pink" label="Próximas partidas" value={String(upcomingCount)}
-              sub={liveCount ? `${liveCount} ao vivo agora` : "Nenhuma ao vivo agora"} />
+            <Kpi icon={BarChart3} tone="violet" label="Palpites" value={st ? String(st.picks) : "—"}
+              sub={st ? `${st.abstained} abstenções` : "—"} />
+            <Kpi icon={CalendarDays} tone="pink" label="Próximas" value={String(upcomingCount)}
+              sub={liveCount ? `${liveCount} ao vivo agora` : "nenhuma ao vivo"} />
           </>
         )}
       </div>
