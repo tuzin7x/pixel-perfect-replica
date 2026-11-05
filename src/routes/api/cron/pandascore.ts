@@ -15,8 +15,9 @@ export const Route = createFileRoute("/api/cron/pandascore")({
         }
 
         const requested=new URL(request.url).searchParams.get("mode");
-        const mode: "live"|"full"|"history_daily"|"history_2026"|"history_cs2" =
+        const mode: "live"|"full"|"history_daily"|"history_2026"|"history_cs2"|"rosters" =
           requested==="live"?"live":
+          requested==="rosters"?"rosters":
           requested==="history_2026"?"history_2026":
           requested==="history_cs2"?"history_cs2":
           requested==="history_daily"?"history_daily":"full";

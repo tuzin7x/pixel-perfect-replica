@@ -24,6 +24,7 @@ on:
           - history_daily
           - history_2026
           - history_cs2
+          - rosters
       repeat:
         description: "Manual only: how many consecutive batches (1-20), e.g. to speed up the history archive"
         type: number
@@ -74,8 +75,9 @@ jobs:
           fi
 
           REPEAT=1
-          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${REQUESTED_REPEAT:-1}" =~ ^[0-9]+$ ]]; then
-            REPEAT=$(( REQUESTED_REPEAT < 1 ? 1 : (REQUESTED_REPEAT > 20 ? 20 : REQUESTED_REPEAT) ))
+          R="${REQUESTED_REPEAT:-1}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${R}" =~ ^[0-9]+$ ]]; then
+            REPEAT=$(( R < 1 ? 1 : (R > 20 ? 20 : R) ))
           fi
           for ROUND in $(seq 1 "${REPEAT}"); do
             # GitHub issues a short-lived JWT bound to this specific workflow.

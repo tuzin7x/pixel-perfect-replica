@@ -51,3 +51,16 @@ describe("PandaScore scheduled workflow response validation",()=>{
     expect(result.stdout+result.stderr).not.toContain("test-request-token-do-not-print");
   });
 });
+
+describe("manual repeat",()=>{
+  it("runs N consecutive calls on workflow_dispatch and caps at 20",()=>{
+    const result=spawnSync("bash",["-c",script.replaceAll("sleep 3","true")],{encoding:"utf8",env:{
+      PATH:bin+path.delimiter+process.env.PATH,
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN:"t",ACTIONS_ID_TOKEN_REQUEST_URL:"https://oidc.invalid/request?x=1",
+      CS2_SYNC_BASE_URL:"https://app.invalid",SCHEDULE:"",REQUESTED_MODE:"history_cs2",REQUESTED_REPEAT:"3",
+      GITHUB_EVENT_NAME:"workflow_dispatch",CS2_TEST_RESPONSE:'{"status":"success"}',
+    }});
+    expect(result.status).toBe(0);
+    expect(result.stdout.match(/Sync request finished \(history_cs2\)/g)?.length).toBe(3);
+  });
+});

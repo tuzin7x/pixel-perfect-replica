@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { backtestQuery, predictionsQuery, eloReportQuery } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
+import { PickPolicyCard } from "@/components/pick-policy-card";
 
 export const Route = createFileRoute("/_authenticated/historico")({
   head: () => ({
@@ -41,6 +42,8 @@ function History() {
         title="Histórico e backtest"
         description="Cada previsão é registrada antes da partida e não pode ser alterada. Treino e teste são separados cronologicamente."
       />
+
+      <PickPolicyCard />
 
       <Card className="mb-7 space-y-2 p-4">
         <p className="text-sm font-semibold">Partidas anteriores de 2026 · todas as equipes</p>
