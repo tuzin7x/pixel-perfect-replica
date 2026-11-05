@@ -1,36 +1,151 @@
 import { Bomb, Crosshair, Crown, Eye, Flame, Gem, Rocket, Shield, Skull, Star, Target, Zap, type LucideIcon } from "lucide-react";
+import { useId } from "react";
 import type { AvatarId, RankDef } from "@/lib/arena/rules";
+import { cn } from "@/lib/utils";
 
 /**
- * Original Prediction Arena visuals (v1): a faceted hex badge whose ornaments
- * grow with the tier — chevrons (1–3), then a star crest, wings and a crown.
- * Colors come only from the --rank-* tokens.
+ * Prediction Arena rank emblems (v2). Each tier adds detail on top of the last:
+ * Bronze/Prata/Ouro = metal shields with chevrons (Ouro gets laurels);
+ * Platina/Diamante/Esmeralda = faceted gems with side blades and an aura;
+ * Mestre/Grão-Mestre/Lendário = star crests with growing wings, ring and rays;
+ * Global Elite = crowned, winged crest with rotating rays, pulsing aura,
+ * twinkling sparks and a light sweep (animations off with reduced motion).
+ * Original artwork; colors from a per-rank metal palette.
  */
 const color = (r: RankDef) => `var(--rank-${r.id})`;
 
+type Metal = { hi: string; mid: string; lo: string; glow: string };
+const METAL: Record<string, Metal> = {
+  bronze: { hi: "#f4c08b", mid: "#b26a33", lo: "#5a2e12", glow: "#d9894a" },
+  prata: { hi: "#ffffff", mid: "#aab4c3", lo: "#4b5566", glow: "#cfd8e6" },
+  ouro: { hi: "#fff3b0", mid: "#f2b81f", lo: "#7a4b00", glow: "#ffd34d" },
+  platina: { hi: "#f2fffd", mid: "#8fd3d0", lo: "#2c5f66", glow: "#a8f0ea" },
+  diamante: { hi: "#e6f6ff", mid: "#38b6ff", lo: "#0b3d91", glow: "#5cc8ff" },
+  esmeralda: { hi: "#d8ffe9", mid: "#1fd17a", lo: "#06502b", glow: "#3cf59a" },
+  mestre: { hi: "#f1dcff", mid: "#a855f7", lo: "#3b0a78", glow: "#c084fc" },
+  "grao-mestre": { hi: "#ffd6d6", mid: "#ef3b3b", lo: "#5f0711", glow: "#ff5b5b" },
+  lendario: { hi: "#fff0c2", mid: "#ff9416", lo: "#7a2600", glow: "#ffb547" },
+  "global-elite": { hi: "#fffbe6", mid: "#ffd84a", lo: "#8a5a00", glow: "#ffe27a" },
+};
+
+const SHIELD = "M50 14 L76 22 Q78 50 70 64 Q62 78 50 86 Q38 78 30 64 Q22 50 24 22 Z";
+const HEX = "M50 12 L78 28 L78 64 L50 86 L22 64 L22 28 Z";
+const STAR = (cx: number, cy: number, R: number, r: number) =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = (Math.PI / 5) * i - Math.PI / 2, rad = i % 2 ? r : R;
+    return `${i ? "L" : "M"}${(cx + rad * Math.cos(a)).toFixed(2)} ${(cy + rad * Math.sin(a)).toFixed(2)}`;
+  }).join(" ") + " Z";
+
+function Chevrons({ n, y0, fill }: { n: number; y0: number; fill: string }) {
+  return <>{Array.from({ length: n }, (_, i) => {
+    const y = y0 - i * 10;
+    return <path key={i} d={`M34 ${y} L50 ${y - 9} L66 ${y} L66 ${y + 6} L50 ${y - 3} L34 ${y + 6} Z`} fill={fill} stroke="#0008" strokeWidth="0.8" />;
+  })}</>;
+}
+
+function Wings({ layers, fill, stroke }: { layers: number; fill: string; stroke: string }) {
+  return <>{Array.from({ length: layers }, (_, i) => {
+    const dx = i * 6, dy = i * 9;
+    const left = `M30 ${44 + dy} Q${14 - dx} ${38 + dy} ${4 - dx} ${24 + dy} Q${12 - dx} ${46 + dy} ${30} ${56 + dy} Z`;
+    return <g key={i} opacity={1 - i * 0.22}>
+      <path d={left} fill={fill} stroke={stroke} strokeWidth="0.8" />
+      <path d={left} transform="translate(100 0) scale(-1 1)" fill={fill} stroke={stroke} strokeWidth="0.8" />
+    </g>;
+  })}</>;
+}
+
+function Laurels({ fill }: { fill: string }) {
+  const leaf = (x: number, y: number, rot: number, k: number) =>
+    <ellipse key={k} cx={x} cy={y} rx="2.6" ry="5.2" transform={`rotate(${rot} ${x} ${y})`} fill={fill} stroke="#0007" strokeWidth="0.5" />;
+  const pts = [[30, 80, -50], [25, 72, -35], [22, 63, -18], [21, 54, -5]];
+  return <g>{pts.map(([x, y, r], i) => leaf(x!, y!, r!, i))}{pts.map(([x, y, r], i) => leaf(100 - x!, y!, -r!, 10 + i))}</g>;
+}
+
 export function RankEmblem({ rank, size = 64, title }: { rank: RankDef; size?: number; title?: string }) {
-  const c = color(rank);
+  const raw = useId();
+  const id = "rk" + rank.id.replace(/[^a-z]/g, "") + raw.replace(/[^a-zA-Z0-9]/g, "");
+  const m = METAL[rank.id] ?? METAL.bronze!;
   const t = rank.tier;
-  const chevrons = t <= 6 ? ((t - 1) % 3) + 1 : 0;
-  const gid = "rk-" + rank.id;
+  const body = `url(#${id}b)`, rim = `url(#${id}r)`, gem = `url(#${id}g)`;
+  const shape = t <= 3 ? SHIELD : HEX;
+  const elite = t >= 10;
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={title ?? "Patente " + rank.name} className="shrink-0">
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={title ?? "Patente " + rank.name}
+      className={cn("shrink-0 overflow-visible", elite && "rank-elite")}>
       <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={c} stopOpacity="0.95" />
-          <stop offset="100%" stopColor={c} stopOpacity="0.45" />
+        <linearGradient id={id + "b"} x1="0" y1="0" x2="0.4" y2="1">
+          <stop offset="0" stopColor={m.hi} /><stop offset="0.45" stopColor={m.mid} /><stop offset="1" stopColor={m.lo} />
         </linearGradient>
+        <linearGradient id={id + "r"} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={m.hi} /><stop offset="0.5" stopColor={m.lo} /><stop offset="1" stopColor={m.hi} />
+        </linearGradient>
+        <radialGradient id={id + "g"} cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#fff" /><stop offset="0.25" stopColor={m.hi} /><stop offset="0.7" stopColor={m.mid} /><stop offset="1" stopColor={m.lo} />
+        </radialGradient>
+        <radialGradient id={id + "a"} cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor={m.glow} stopOpacity="0.75" /><stop offset="1" stopColor={m.glow} stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={id + "s"} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="0.5" stopColor="#fff" stopOpacity="0.85" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={id + "c"}><path d={shape} /></clipPath>
       </defs>
-      {t >= 8 && <path d="M8 30 L2 22 L10 24 Z M56 30 L62 22 L54 24 Z" fill={c} opacity="0.85" />}
-      {t >= 9 && <path d="M6 40 L0 34 L9 35 Z M58 40 L64 34 L55 35 Z" fill={c} opacity="0.6" />}
-      <path d="M32 4 L54 16 L54 42 L32 58 L10 42 L10 16 Z" fill="var(--background)" stroke={c} strokeWidth="2.5" />
-      <path d="M32 10 L49 19.5 L49 39.5 L32 52 L15 39.5 L15 19.5 Z" fill={`url(#${gid})`} opacity={t >= 4 ? 0.5 : 0.32} />
-      {t >= 4 && <path d="M32 10 L32 52 M15 19.5 L49 39.5 M49 19.5 L15 39.5" stroke="var(--background)" strokeOpacity="0.35" strokeWidth="1" />}
-      {Array.from({ length: chevrons }, (_, i) => (
-        <path key={i} d={`M21 ${38 - i * 7} L32 ${31 - i * 7} L43 ${38 - i * 7}`} fill="none" stroke="var(--foreground)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" opacity="0.92" />
+
+      {/* Aura: from Esmeralda up, stronger each tier; pulses on Global Elite. */}
+      {t >= 6 && <circle cx="50" cy="50" r={t >= 10 ? 50 : 36 + t} fill={`url(#${id}a)`} className={elite ? "rank-pulse" : undefined} opacity={t >= 9 ? 1 : 0.7} />}
+      {/* Rays: Lendário static, Global Elite rotating. */}
+      {t >= 9 && (
+        <g className={elite ? "rank-spin" : undefined} opacity={elite ? 0.9 : 0.55}>
+          {Array.from({ length: elite ? 16 : 12 }, (_, i) => (
+            <path key={i} d="M50 50 L48 2 L52 2 Z" fill={m.glow} transform={`rotate(${(360 / (elite ? 16 : 12)) * i} 50 50)`} opacity={i % 2 ? 0.5 : 1} />
+          ))}
+        </g>
+      )}
+      {t >= 8 && <circle cx="50" cy="49" r="40" fill="none" stroke={rim} strokeWidth="1.6" strokeDasharray={t >= 10 ? "0" : "3 3"} opacity="0.85" />}
+      {/* Side blades (gems) or wings (crests). */}
+      {t >= 5 && t <= 6 && <g fill={body} stroke={m.lo} strokeWidth="0.8">
+        <path d="M22 40 L6 46 L22 52 Z" /><path d="M78 40 L94 46 L78 52 Z" />
+        {t === 6 && <><path d="M24 56 L10 66 L26 62 Z" /><path d="M76 56 L90 66 L74 62 Z" /></>}
+      </g>}
+      {t >= 7 && <Wings layers={t - 6} fill={body} stroke={m.lo} />}
+      {(t === 3 || t >= 9) && <Laurels fill={t >= 9 ? m.hi : m.mid} />}
+
+      {/* Body */}
+      <path d={shape} fill={body} stroke={rim} strokeWidth={t >= 4 ? 3 : 2.5} strokeLinejoin="round" />
+      <path d={shape} fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="1" transform="translate(50 50) scale(0.86) translate(-50 -50)" />
+      {/* Bevel highlight (Prata+) */}
+      {t >= 2 && <g clipPath={`url(#${id}c)`}><path d="M0 0 L100 0 L100 30 Q50 50 0 44 Z" fill="#fff" opacity={0.1 + t * 0.012} /></g>}
+      {/* Gem facets (Platina+) */}
+      {t >= 4 && <g clipPath={`url(#${id}c)`} stroke="#fff" strokeOpacity="0.28" strokeWidth="0.8" fill="none">
+        <path d="M50 12 L50 86 M22 28 L78 64 M78 28 L22 64" />
+      </g>}
+
+      {/* Center insignia */}
+      {t <= 3 && <Chevrons n={t} y0={62} fill={t === 1 ? m.hi : "#fff"} />}
+      {t >= 4 && t <= 6 && <>
+        <path d={t === 5 ? "M50 28 L64 44 L50 70 L36 44 Z" : t === 6 ? "M42 28 L58 28 L66 40 L66 58 L58 70 L42 70 L34 58 L34 40 Z" : "M50 32 L62 48 L50 64 L38 48 Z"}
+          fill={gem} stroke="#fff" strokeOpacity="0.8" strokeWidth="1.2" />
+        <path d={t === 5 ? "M36 44 L64 44 M50 28 L44 44 L50 70 L56 44 Z" : t === 6 ? "M34 40 L66 40 M34 58 L66 58 M42 28 L42 70 M58 28 L58 70" : "M38 48 L62 48 M50 32 L50 64"}
+          fill="none" stroke="#fff" strokeOpacity="0.45" strokeWidth="0.8" />
+        {t === 6 && <Chevrons n={1} y0={54} fill="#ffffffd0" />}
+      </>}
+      {t >= 7 && <>
+        <path d={STAR(50, 50, t >= 9 ? 19 : 17, t >= 9 ? 8 : 7.2)} fill={gem} stroke="#fff" strokeWidth="1.3" strokeLinejoin="round" />
+        <circle cx="50" cy="50" r="3.2" fill="#fff" opacity="0.9" />
+      </>}
+
+      {/* Crown (Global Elite) */}
+      {elite && <g>
+        <path d="M33 16 L37 3 L44 11 L50 0 L56 11 L63 3 L67 16 Z" fill={body} stroke={m.lo} strokeWidth="1" strokeLinejoin="round" />
+        <rect x="33" y="14" width="34" height="5" rx="1.5" fill={rim} />
+        {[37, 50, 63].map((x) => <circle key={x} cx={x} cy={x === 50 ? 2 : 5} r="2" fill="#fff" />)}
+      </g>}
+      {/* Light sweep + sparks (Global Elite) */}
+      {elite && <g clipPath={`url(#${id}c)`}><rect className="rank-sweep" x="-40" y="0" width="30" height="100" fill={`url(#${id}s)`} transform="skewX(-20)" /></g>}
+      {elite && [[16, 20, 0], [86, 26, 0.6], [12, 70, 1.2], [88, 74, 1.8], [50, 96, 0.9]].map(([x, y, d], i) => (
+        <path key={i} className="rank-twinkle" style={{ animationDelay: `${d}s` }}
+          d={`M${x} ${y! - 4} L${x! + 1} ${y! - 1} L${x! + 4} ${y} L${x! + 1} ${y! + 1} L${x} ${y! + 4} L${x! - 1} ${y! + 1} L${x! - 4} ${y} L${x! - 1} ${y! - 1} Z`} fill="#fff" />
       ))}
-      {t >= 7 && <path d="M32 18 L35.5 26 L44 26.5 L37.5 32 L39.8 40.5 L32 35.8 L24.2 40.5 L26.5 32 L20 26.5 L28.5 26 Z" fill="var(--foreground)" opacity="0.92" />}
-      {t >= 10 && <path d="M22 6 L26 1 L32 5 L38 1 L42 6 L40 9 L24 9 Z" fill={c} stroke="var(--background)" strokeWidth="0.8" />}
     </svg>
   );
 }
