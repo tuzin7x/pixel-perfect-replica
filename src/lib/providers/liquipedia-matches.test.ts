@@ -38,6 +38,16 @@ describe("Liquipedia match parser", () => {
     expect(p.get("opponent1")).toBe("{{TeamOpponent|a|score=1}}");
     expect(p.get("x")).toBe("[[A|B]]");
   });
+  it("sums half and overtime scores when score1/score2 are absent", () => {
+    const x = parseLiquipediaMatches(`{{Match|opponent1={{TeamOpponent|vitality}}|opponent2={{TeamOpponent|spirit}}|date=October 1, 2026 - 18:00 {{Abbr/CEST}}
+      |map1={{Map|map=Nuke|finished=true|t1firstside=ct|t1t=5|t1ct=7|t2t=5|t2ct=7|o1t1firstside=ct|o1t1t=2|o1t1ct=2|o1t2t=1|o1t2ct=1}}
+      |map2={{Map|map=Ancient|finished=true|t1firstside=t|t1t=8|t1ct=5|t2t=4|t2ct=3}}
+      |map3={{Map|map=|finished=|t1firstside=|t1t=|t1ct=|t2t=|t2ct=}}}}
+      {{Match|opponent1={{TeamOpponent|}}|opponent2={{TeamOpponent|}}|map1={{Map|map=|finished=|t1t=|t1ct=|t2t=|t2ct=}}}}`);
+    expect(x).toHaveLength(1);
+    expect(x[0]!.maps.map(m => [m.name, m.score1, m.score2])).toEqual([["Nuke", 16, 14], ["Ancient", 13, 7]]);
+    expect(x[0]!.playedAt).toBe("2026-10-01T16:00:00.000Z");
+  });
   it("parses dates conservatively", () => {
     expect(parseLpDate("March 3, 2026 - 20:00 {{Abbr/EEST}}")).toBe("2026-03-03T17:00:00.000Z");
     expect(parseLpDate("soon")).toBeNull();

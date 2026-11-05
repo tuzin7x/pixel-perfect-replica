@@ -13,7 +13,8 @@ const DAY = 86400_000;
 const TIER_CATEGORIES = [["S", "S-Tier Tournaments"], ["A", "A-Tier Tournaments"], ["B", "B-Tier Tournaments"]] as const;
 const DISCOVERY_EVERY_MS = 6 * 3600_000;
 const REFETCH_AFTER_MS = 20 * 3600_000;
-const KEEP_DAYS = 120;
+const KEEP_DAYS = 200;
+const EMPTY_REFETCH_MS = 72 * 3600_000;
 const CONTENT_BATCH = 4;
 
 export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number;
@@ -33,7 +34,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     if (Date.now() - lastAt > DISCOVERY_EVERY_MS || !dueCount) {
       for (const [tier, cat] of TIER_CATEGORIES) {
         if (lp.requests >= (opts.maxRequests ?? 4) - 1) break;
-        const q = await lp.query({ list: "categorymembers", cmtitle: "Category:" + cat, cmnamespace: "0", cmsort: "timestamp", cmdir: "desc", cmlimit: "30", cmprop: "title|timestamp" });
+        const q = await lp.query({ list: "categorymembers", cmtitle: "Category:" + cat, cmnamespace: "0", cmsort: "timestamp", cmdir: "desc", cmlimit: "100", cmprop: "title|timestamp" });
         const rows = (q.query?.categorymembers ?? []).filter((m: any) => validTitle(m.title) && Date.parse(m.timestamp) > Date.now() - KEEP_DAYS * DAY)
           .map((m: any) => ({ title: m.title, tier, parent_title: null }));
         if (rows.length) {
@@ -45,13 +46,16 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     }
     // 2) Fetch due pages' content (batched), store maps, enqueue subpages from links.
     const now = Date.now();
-    const { data: due, error: dueErr } = await db.from("liquipedia_map_pages").select("title,tier,last_fetched_at")
+    const { data: due, error: dueErr } = await db.from("liquipedia_map_pages").select("title,tier,last_fetched_at,matches_found")
       .or(`last_fetched_at.is.null,last_fetched_at.lt.${new Date(now - REFETCH_AFTER_MS).toISOString()}`)
       .gt("discovered_at", new Date(now - KEEP_DAYS * DAY).toISOString())
-      .order("last_fetched_at", { ascending: true, nullsFirst: true }).limit(CONTENT_BATCH * 3);
+      .order("last_fetched_at", { ascending: true, nullsFirst: true }).limit(60);
     if (dueErr) throw new Error("Falha ao ler a fila de páginas.");
-    for (let i = 0; i < (due ?? []).length && lp.requests < (opts.maxRequests ?? 4); i += CONTENT_BATCH) {
-      const batch = due!.slice(i, i + CONTENT_BATCH);
+    // Pages that had no finished series (future brackets) are re-read every 72h only.
+    const ready = (due ?? []).filter((d: any) => !d.last_fetched_at || d.matches_found > 0 ||
+      Date.parse(d.last_fetched_at) < now - EMPTY_REFETCH_MS);
+    for (let i = 0; i < ready.length && lp.requests < (opts.maxRequests ?? 4); i += CONTENT_BATCH) {
+      const batch = ready.slice(i, i + CONTENT_BATCH);
       const q = await lp.query({ titles: batch.map((b: any) => b.title).join("|"), prop: "revisions|links", rvprop: "ids|content", rvslots: "main",
         plnamespace: "0", pllimit: "max" });
       for (const page of q.query?.pages ?? []) {
