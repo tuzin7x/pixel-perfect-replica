@@ -1,3 +1,6 @@
+import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
+import { mlPickView } from "@/lib/engine/ml-pick";
+import { pregamePickEligible as pickEligibleForHighlight } from "@/lib/schedule-board";
 import { pickDisplay } from "@/lib/pick-display";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Timer } from "lucide-react";
@@ -421,6 +424,18 @@ function Dashboard() {
   };
   // Three views: live (big HUD cards), upcoming (day-grouped schedule), closed.
   const scheduleAll = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
+  // One pick per fixture (bot first, else ML), strongest of the next 24h, for the overview.
+  const highlights = scheduleAll.flatMap((i) => {
+    if (i.kind !== "fixture") return [];
+    const m = i.match, ins = insightByMatchId.get(m.id);
+    const kick = m.scheduled_at ? Date.parse(m.scheduled_at) : NaN;
+    if (!ins || !Number.isFinite(kick) || kick > now + 24 * 3600_000 || !pickEligibleForHighlight(m, now)) return [];
+    const t1 = m.team1?.name ?? "?", t2 = m.team2?.name ?? "?";
+    const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2));
+    if (!v || v.percent === null) return [];
+    return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
+      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null }];
+  }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
   const oddsWindowOk = (m: MatchRow) =>
     Boolean(pickOddsView(insightByMatchId.get(m.id)?.assessment, marketCell(oddsByMatch[m.id], m.id, now))?.inWindow);
   const highOk = (m: MatchRow) => pickDisplay(insightByMatchId.get(m.id)?.assessment).tier === "consensus";
@@ -444,7 +459,7 @@ function Dashboard() {
   return (
     <AppShell wide>
       <div className="mb-1 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} />
+        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">
           <BotWinRateRing />
           <ActiveModelCard />
