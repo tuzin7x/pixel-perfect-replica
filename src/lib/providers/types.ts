@@ -52,6 +52,20 @@ export interface CS2DataProvider {
   implemented: boolean;
   fetchUpcomingMatches?(opts: { from: string; to: string }): Promise<NormalizedMatch[]>;
   fetchResults?(opts: { from: string; to: string }): Promise<NormalizedMatch[]>;
+  /** Research history only; effective dates never imply historical availability. */
+  fetchRosterHistory?(opts: { teamExternalId: string }): Promise<NormalizedRosterHistory>;
+}
+
+export type RosterHistoryDate = { date: string | null; precision: "day" | "month" | "year" | "unknown" | "ambiguous"; raw: string | null };
+export type RosterHistoryEntry = {
+  entryIndex: number; playerExternalId: string | null; playerTitle: string;
+  role: string; rosterStatus: string;
+  joined: RosterHistoryDate; left: RosterHistoryDate; inactive: RosterHistoryDate; dateIssues: string[];
+};
+export interface NormalizedRosterHistory extends Provenance {
+  teamExternalId: string; pageTitle: string; revisionId: string; revisionAt: string;
+  contentHash: string; parserVersion: string; parseStatus: "ok" | "empty" | "unsupported";
+  entries: RosterHistoryEntry[];
 }
 
 export class ProviderNotImplementedError extends Error {

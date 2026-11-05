@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery, eloReportQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
+import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
@@ -139,6 +140,7 @@ function Admin() {
       <CoverageAdminPanel />
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />
+      <LiquipediaRosterResearchPanel />
 
       <section className="mb-10">
         <SectionTitle eyebrow="Provedores" title="Integrações" />

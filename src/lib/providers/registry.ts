@@ -13,6 +13,9 @@ export const PROVIDERS: Record<string, CS2DataProvider> = {
     capabilities:["teams","player_stats","team_stats"],
     implemented:true,
   },
+  liquipedia: {
+    id: "liquipedia", capabilities: ["rosters"], implemented: true,
+  },
   grid: {
     id: "grid",
     capabilities: ["upcoming_matches", "results", "team_stats", "player_stats", "live"],
@@ -36,5 +39,6 @@ export const PROVIDER_ENV: Record<string, string[]> = {
   grid: ["GRID_API_KEY"],
   faceit: ["FACEIT_API_KEY"],
   hltv: [],
+  liquipedia: [], // Public API. Optional LIQUIPEDIA_USER_AGENT overrides the contact-bearing default.
   firecrawl: ["FIRECRAWL_API_KEY"],
 };
