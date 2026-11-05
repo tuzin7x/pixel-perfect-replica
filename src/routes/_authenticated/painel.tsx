@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { mergePickMemory } from "@/lib/pick-memory";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { EmptyState, NoticeBar, SourceStatusBadge } from "@/components/status";
+import { EmptyState, NoticeBar } from "@/components/status";
 import { MatchCard } from "@/components/match-card";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,8 +21,6 @@ import {
   currentUserQuery,
   dataSourcesQuery,
   matchesQuery,
-  predictionsQuery,
-  backtestQuery,
   recentlyClosedMatchesQuery,
   type ClosedMatchRow,
   type MatchRow,
@@ -64,7 +62,7 @@ import {
 } from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, RewardsRail } from "@/components/painel-rail";
-import { ActiveModelCard, BotWinRateRing, PainelOverview } from "@/components/painel-overview";
+import { ActiveModelCard, BotWinRateRing, PainelOverview, ValveTopCard } from "@/components/painel-overview";
 import {
   matchesBoardSearch,
   sectionShown,
@@ -85,8 +83,6 @@ export const Route = createFileRoute("/_authenticated/painel")({
     Promise.all([
       context.queryClient.ensureQueryData(matchesQuery),
       context.queryClient.ensureQueryData(dataSourcesQuery),
-      context.queryClient.ensureQueryData(predictionsQuery),
-      context.queryClient.ensureQueryData(backtestQuery),
     ]),
   component: Dashboard,
   pendingComponent: DashboardPending,
@@ -136,8 +132,6 @@ type BoardItem = { key: string; at: number; market: boolean } & (
 function Dashboard() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { data: sources } = useSuspenseQuery(dataSourcesQuery);
-  const { data: predictions } = useSuspenseQuery(predictionsQuery);
-  const { data: backtests } = useSuspenseQuery(backtestQuery);
   const { data: me } = useQuery(currentUserQuery);
   const { data: recentlyClosed } = useQuery(recentlyClosedMatchesQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
@@ -436,6 +430,7 @@ function Dashboard() {
         <div className="hidden space-y-4 xl:block">
           <BotWinRateRing />
           <ActiveModelCard />
+          <ValveTopCard />
         </div>
       </div>
 
@@ -718,47 +713,6 @@ function Dashboard() {
         >
           <RewardsRail />
           <ArenaRail />
-          <details className="group rounded-lg border border-border/70 bg-card">
-            <summary className="cursor-pointer list-none px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider">
-              Fontes de dados · {connected.length}/{sources.length} conectadas
-            </summary>
-            <div className="divide-y border-t border-border/60">
-              {sources.map((s) => (
-                <div key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium">{s.name}</p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {s.id === "firecrawl" ? "Último webhook: " : "Atualizado: "}
-                      {s.last_sync_at ? formatDateTime(s.last_sync_at, tz) : "nunca"}
-                    </p>
-                  </div>
-                  {s.id === "firecrawl" && s.status === "connected" ? (
-                    <Badge variant="success">Webhook</Badge>
-                  ) : (
-                    <SourceStatusBadge status={s.status} />
-                  )}
-                </div>
-              ))}
-            </div>
-          </details>
-          <Card className="space-y-1.5 p-4 text-xs">
-            <p className="font-display font-bold uppercase tracking-wider">Modelo e rankings</p>
-            <p className="text-muted-foreground">
-              {predictions.length
-                ? `Última previsão registrada ${formatDateTime(predictions[0]!.created_at, tz)} · ${predictions[0]!.model_version_id}`
-                : "Nenhuma previsão registrada ainda."}
-            </p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
-              <Link to="/ranking" className="font-semibold text-primary hover:underline">
-                Rankings mundiais
-              </Link>
-              {backtests.length > 0 && (
-                <Link to="/historico" className="font-semibold text-primary hover:underline">
-                  Histórico e backtest
-                </Link>
-              )}
-            </div>
-          </Card>
         </aside>
       </div>
     </AppShell>

@@ -49,7 +49,7 @@ async function jsonFetch(url:string):Promise<unknown> {
 type GitFile = {name?:string;type?:string};
 const year=String(new Date().getUTCFullYear());
 const isYear=(x:GitFile)=>x.type==="dir"&&/^\d{4}$/.test(x.name??"");
-async function newestFile():Promise<{filename:string;year:string}> {
+async function newestFromGitHub():Promise<{filename:string;year:string}> {
   const list=await jsonFetch(DIR) as GitFile[];
   if(!Array.isArray(list))throw new Error("Diretório oficial de rankings indisponível.");
   const years=list.filter(isYear).map(x=>x.name!).sort((a,b)=>b.localeCompare(a));
@@ -66,17 +66,49 @@ async function newestFile():Promise<{filename:string;year:string}> {
   throw new Error("Nenhum ranking global oficial da Valve foi encontrado.");
 }
 
+/** Newest "invitation/<year>/standings_global_<y>_<m>_<d>.md" among repository paths. */
+export function newestStandingsPath(paths:readonly string[],maxYear=Number(year)):{filename:string;year:string}|null{
+  let best:{filename:string;year:string}|null=null;
+  for(const raw of paths){
+    const m=/^\/?invitation\/(\d{4})\/(standings_global_(\d{4})_\d{2}_\d{2}\.md)$/.exec(raw);
+    if(!m||m[1]!==m[3]||Number(m[1])>maxYear)continue;
+    if(!best||m[2]!.localeCompare(best.filename)>0)best={filename:m[2]!,year:m[1]!};
+  }
+  return best;
+}
+
+/** jsDelivr mirrors the same official repository without GitHub's shared
+ * unauthenticated API quota (which server IPs exhaust quickly). */
+const JSD_LIST="https://data.jsdelivr.com/v1/packages/gh/ValveSoftware/counter-strike_regional_standings@main?structure=flat";
+const JSD_ROOT="https://cdn.jsdelivr.net/gh/ValveSoftware/counter-strike_regional_standings@main/";
+async function newestFromJsDelivr():Promise<{filename:string;year:string}> {
+  const data=await jsonFetch(JSD_LIST) as {files?:{name?:string}[]};
+  const found=newestStandingsPath((data?.files??[]).map(f=>f.name??""));
+  if(!found)throw new Error("Nenhum ranking global oficial da Valve foi encontrado.");
+  return found;
+}
+
+async function newestFile():Promise<{filename:string;year:string}> {
+  try { return await newestFromGitHub(); }
+  catch { return await newestFromJsDelivr(); }
+}
+
+async function fetchText(url:string):Promise<string|null>{
+  try {
+    const r=await fetch(url,{headers:{"Accept":"text/plain","User-Agent":"CS2-Intelligence"},signal:AbortSignal.timeout(20000)});
+    return r.ok?await r.text():null;
+  } catch { return null; }
+}
+
 export async function latestValveRanking():Promise<ValveRanking> {
   if(memo&&Date.now()-memo.at<CACHE_MS)return memo.value;
   try {
     const latest=await newestFile();
-    const url=ROOT+"invitation/"+latest.year+"/"+latest.filename;
-    const response=await fetch(url,{
-      headers:{"Accept":"text/plain","User-Agent":"CS2-Intelligence"},
-      signal:AbortSignal.timeout(20000),
-    });
-    if(!response.ok)throw new Error("Falha ao baixar o ranking oficial da Valve.");
-    const markdown=await response.text();
+    const path="invitation/"+latest.year+"/"+latest.filename;
+    const url=ROOT+path;
+    // Same official file: GitHub raw first, the jsDelivr mirror as fallback.
+    const markdown=(await fetchText(url))??(await fetchText(JSD_ROOT+path));
+    if(markdown===null)throw new Error("Falha ao baixar o ranking oficial da Valve.");
     if(markdown.length>300000)throw new Error("Ranking oficial excedeu o tamanho esperado.");
     const teams=parseValveRankingDocument(markdown);
     if(teams.length<20)throw new Error("Ranking oficial tem dados incompletos.");

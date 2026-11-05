@@ -20,3 +20,14 @@ describe("official Valve standings parser",()=>{
     expect(parseValveRankingDocument("| ?? | ? | Fake | | |")).toEqual([]);
   });
 });
+
+import { newestStandingsPath } from "./valve-ranking.server";
+describe("newestStandingsPath (jsDelivr fallback listing)", () => {
+  it("picks the newest global standings file, ignoring other files and future years", () => {
+    const paths = ["/README.md", "/invitation/2025/standings_global_2025_12_01.md", "/invitation/2026/standings_global_2026_10_06.md",
+      "/invitation/2026/standings_global_2026_09_01.md", "/invitation/2026/standings_europe_2026_10_06.md", "/invitation/2027/standings_global_2027_01_05.md",
+      "/invitation/2026/standings_global_2025_01_01.md"];
+    expect(newestStandingsPath(paths, 2026)).toEqual({ filename: "standings_global_2026_10_06.md", year: "2026" });
+    expect(newestStandingsPath(["/README.md"], 2026)).toBeNull();
+  });
+});

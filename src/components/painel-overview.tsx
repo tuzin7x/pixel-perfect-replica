@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy } from "lucide-react";
+import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -140,6 +141,46 @@ export function ActiveModelCard({ className }: { className?: string }) {
       <div className="mt-3 rounded-lg bg-primary/15 px-3 py-2 text-sm text-primary-glow ring-1 ring-primary/30">
         <b>Validação:</b> retrospectiva BO3 · prospectiva em andamento
       </div>
+    </section>
+  );
+}
+
+/** Top 5 of the official Valve Regional Standings (VRS Global), with a link to the full page. */
+export function ValveTopCard({ className }: { className?: string }) {
+  const fetchRanking = useServerFn(getValveRanking);
+  const q = useQuery({ queryKey: ["valve_ranking_v1"], queryFn: () => fetchRanking(), staleTime: 6 * 60 * 60_000, retry: 1 });
+  const teams = q.data?.teams.slice(0, 5) ?? [];
+  const tag = (name: string) => name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "?";
+  return (
+    <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
+      <div className="flex items-center gap-2">
+        <Trophy className="size-5 text-primary-glow" aria-hidden="true" />
+        <h2 className="text-[15px] font-bold">Rankings Valve (VRS)</h2>
+        <Link to="/ranking" aria-label="Abrir rankings" className="ml-auto text-muted-foreground hover:text-foreground">
+          <ChevronRight className="size-5" />
+        </Link>
+      </div>
+      {q.isPending ? (
+        <Skeleton className="mt-3 h-40" />
+      ) : teams.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">Ranking indisponível no momento.</p>
+      ) : (
+        <ol className="mt-2 divide-y divide-border/50">
+          {teams.map((t) => (
+            <li key={t.position} className="grid grid-cols-[2rem_1.75rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
+              <span className={cn("font-semibold tabular-nums", t.position <= 3 && "text-warning")}>#{t.position}</span>
+              <span className="flex size-6 items-center justify-center rounded-md bg-primary/15 text-[8px] font-extrabold text-primary-glow ring-1 ring-primary/30">
+                {tag(t.name)}
+              </span>
+              <span className="truncate font-medium">{t.name}</span>
+              <span className="tabular-nums text-muted-foreground">{t.points.toLocaleString("pt-BR")}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Link to="/ranking" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+        Ver ranking completo <ChevronRight className="size-4" aria-hidden="true" />
+      </Link>
     </section>
   );
 }
