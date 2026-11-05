@@ -1,5 +1,5 @@
 import { Bomb, Crosshair, Crown, Eye, Flame, Gem, Rocket, Shield, Skull, Star, Target, Zap, type LucideIcon } from "lucide-react";
-import { useId } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
 import type React from "react";
 import type { AvatarId, RankDef } from "@/lib/arena/rules";
 import { cn } from "@/lib/utils";
@@ -197,7 +197,25 @@ export function AvatarGlyph({ avatarId, className }: { avatarId: AvatarId; class
  */
 const CREST = "M50 6 L60 18 L80 12 L74 34 L88 50 L74 64 L78 86 L58 80 L50 96 L42 80 L22 86 L26 64 L12 50 L26 34 L20 12 L40 18 Z";
 
+/** OWNER rank: real WebGL 3D model at larger sizes (client-only, lazy); layered CSS 3D for small ones or as fallback. */
+const OwnerRank3D = lazy(() => import("@/components/owner-rank-3d"));
 export function OwnerRankEmblem({ size = 64, title }: { size?: number; title?: string }) {
+  const [webgl, setWebgl] = useState(false);
+  const fail = useCallback(() => setWebgl(false), []);
+  useEffect(() => {
+    if (size < 56) return;
+    try { const c = document.createElement("canvas"); if (c.getContext("webgl2") || c.getContext("webgl")) setWebgl(true); } catch { /* CSS fallback */ }
+  }, [size]);
+  const css = <OwnerRankEmblemCss size={size} title={title} />;
+  if (!webgl) return css;
+  return (
+    <span role="img" aria-label={title ?? "Patente exclusiva OWNER"} className="inline-block shrink-0" style={{ width: size, height: size }}>
+      <Suspense fallback={css}><OwnerRank3D size={size} onFail={fail} /></Suspense>
+    </span>
+  );
+}
+
+function OwnerRankEmblemCss({ size = 64, title }: { size?: number; title?: string | undefined }) {
   const id = "own" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const u = size / 100;
   const layer = (z: number): React.CSSProperties => ({ position: "absolute", inset: 0, transform: `translateZ(${(z * u).toFixed(2)}px)` });
