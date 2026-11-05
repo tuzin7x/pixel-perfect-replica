@@ -15,7 +15,9 @@ on:
       - "package.json"
       - "bun.lock"
       - "tsconfig.json"
-      - ".github/workflows/ci.yml"
+      - "vitest.config.ts"
+      - "vite.config.*"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
