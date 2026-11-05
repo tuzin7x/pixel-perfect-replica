@@ -14,7 +14,11 @@ A consulta `siteinfo` confirmou `rightsinfo.text = CC-BY-SA`. Duas páginas de e
 
 ## Coleta e identidades
 
-Aplicar `drizzle/migrations/0024_liquipedia_roster_research.sql` antes de usar a integração. Ela adiciona a fonte inicialmente pendente e desabilitada para automações, tabelas de pesquisa, controle compartilhado e RPCs de serviço. Nenhuma migração foi executada no banco de produção nesta tarefa.
+O Lovable informou que aplicou a migração e verificou as quatro tabelas, suas restrições de acesso e as seis RPCs. O commit `48c5491` registrou a cópia aplicada como `drizzle/migrations/0020_liquipedia_roster_research.sql` no journal e atualizou os tipos do banco. Seu conteúdo é igual ao arquivo revisado originalmente como 0024, removendo somente `BEGIN/COMMIT` externos porque a ferramenta gerencia a transação.
+
+**Não reaplicar a migração.** A única versão executável é a 0020 registrada no journal. O original foi preservado, byte por byte, em `docs/research/archive/0024_liquipedia_roster_research.sql.txt`, fora da pasta de migrações, apenas para referência. Não mudar hashes, journal ou histórico do banco para simular uma nova aplicação.
+
+A fonte foi criada pendente e desabilitada para automações. Segundo o relatório do Lovable, ainda não havia vínculos revisados de equipes nem pesquisa real. Nesta sessão Codex, o backend administrativo permanece inacessível: os metadados do repositório e o relato do operador não substituem uma verificação autenticada dos registros atuais. O [roteiro de conclusão](liquipedia-completion-handoff.md) e a consulta somente leitura `scripts/research/liquipedia-pending-teams.sql` permitem retomar no backend autorizado atual.
 
 Na Administração, selecionar uma equipe com jogo nas próximas 48 h e registrar o ID numérico da sua página Counter-Strike após conferir a identidade exata. O ID aparece em Informações da página na Liquipedia. O servidor verifica a página pela API e grava vínculo e comprovante de revisão atomicamente. Vínculos conflitantes não são substituídos; nomes parecidos nunca comprovam a identidade de uma equipe, academia ou reserva.
 
