@@ -127,7 +127,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 5_000 : undefined });
             } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive };
+          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run.
+          let liquipediaMaps: unknown = null;
+          if (deadline && !outOfTime()) {
+            try {
+              const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 3 });
+            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps };
         })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");

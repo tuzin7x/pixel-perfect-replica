@@ -1,0 +1,94 @@
+/**
+ * Liquipedia map-result collector (official MediaWiki API only, shared DB gate,
+ * gzip + contact User-Agent via LiquipediaProvider, >= 2s between responses,
+ * Retry-After honoured). Discovers recent S/A/B-tier tournament pages, their
+ * subpages, and stores finished maps per series. Never HTML, never action=parse.
+ * Source attribution: Liquipedia contributors, CC BY-SA 3.0.
+ */
+import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
+import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+
+type Db = any;
+const DAY = 86400_000;
+const TIER_CATEGORIES = [["S", "S-Tier Tournaments"], ["A", "A-Tier Tournaments"], ["B", "B-Tier Tournaments"]] as const;
+const DISCOVERY_EVERY_MS = 6 * 3600_000;
+const REFETCH_AFTER_MS = 20 * 3600_000;
+const KEEP_DAYS = 120;
+const CONTENT_BATCH = 4;
+
+export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number;
+  status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string };
+
+const validTitle = (t: unknown): t is string => typeof t === "string" && t.length > 0 && t.length <= 200 && !/[#<>{}\[\]|\r\n]/.test(t);
+
+export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; maxRequests?: number }): Promise<MapCollectionResult> {
+  const res: MapCollectionResult = { requests: 0, discovered: 0, pagesFetched: 0, matches: 0, maps: 0, status: "success", message: "" };
+  if (opts.deadline - Date.now() < 4_000) return { ...res, status: "skipped", message: "Sem tempo para a coleta de mapas." };
+  const lp = new LiquipediaProvider(db, { deadline: opts.deadline, maxRequests: opts.maxRequests ?? 4 });
+  try {
+    // 1) Discovery of recent tier pages (cheap, every 6h).
+    const { data: last } = await db.from("liquipedia_map_pages").select("discovered_at").order("discovered_at", { ascending: false }).limit(1);
+    const lastAt = last?.[0]?.discovered_at ? Date.parse(last[0].discovered_at) : 0;
+    const { count: dueCount } = await db.from("liquipedia_map_pages").select("title", { count: "exact", head: true }).is("last_fetched_at", null);
+    if (Date.now() - lastAt > DISCOVERY_EVERY_MS || !dueCount) {
+      for (const [tier, cat] of TIER_CATEGORIES) {
+        if (lp.requests >= (opts.maxRequests ?? 4) - 1) break;
+        const q = await lp.query({ list: "categorymembers", cmtitle: "Category:" + cat, cmnamespace: "0", cmsort: "timestamp", cmdir: "desc", cmlimit: "30", cmprop: "title|timestamp" });
+        const rows = (q.query?.categorymembers ?? []).filter((m: any) => validTitle(m.title) && Date.parse(m.timestamp) > Date.now() - KEEP_DAYS * DAY)
+          .map((m: any) => ({ title: m.title, tier, parent_title: null }));
+        if (rows.length) {
+          const { error } = await db.from("liquipedia_map_pages").upsert(rows, { onConflict: "title", ignoreDuplicates: true });
+          if (error) throw new Error("Falha ao registrar páginas de campeonatos.");
+          res.discovered += rows.length;
+        }
+      }
+    }
+    // 2) Fetch due pages' content (batched), store maps, enqueue subpages from links.
+    const now = Date.now();
+    const { data: due, error: dueErr } = await db.from("liquipedia_map_pages").select("title,tier,last_fetched_at")
+      .or(`last_fetched_at.is.null,last_fetched_at.lt.${new Date(now - REFETCH_AFTER_MS).toISOString()}`)
+      .gt("discovered_at", new Date(now - KEEP_DAYS * DAY).toISOString())
+      .order("last_fetched_at", { ascending: true, nullsFirst: true }).limit(CONTENT_BATCH * 3);
+    if (dueErr) throw new Error("Falha ao ler a fila de páginas.");
+    for (let i = 0; i < (due ?? []).length && lp.requests < (opts.maxRequests ?? 4); i += CONTENT_BATCH) {
+      const batch = due!.slice(i, i + CONTENT_BATCH);
+      const q = await lp.query({ titles: batch.map((b: any) => b.title).join("|"), prop: "revisions|links", rvprop: "ids|content", rvslots: "main",
+        plnamespace: "0", pllimit: "max" });
+      for (const page of q.query?.pages ?? []) {
+        const meta = batch.find((b: any) => b.title === page.title);
+        if (!meta) continue;
+        const rev = page.revisions?.[0]; const content = rev?.slots?.main?.content;
+        const fetchedAt = new Date().toISOString();
+        if ("missing" in page || typeof content !== "string") {
+          await db.from("liquipedia_map_pages").update({ last_fetched_at: fetchedAt, last_status: "missing" }).eq("title", page.title);
+          continue;
+        }
+        const matches = parseLiquipediaMatches(content);
+        if (!matches.length && /\{\{\s*Match\s*\|/.test(content) && !res.sample) {
+          const at = content.search(/\{\{\s*Match\s*\|/); res.sample = content.slice(at, at + 900);
+        }
+        const sourceUrl = `https://liquipedia.net/counterstrike/index.php?curid=${page.pageid}&oldid=${rev.revid}`;
+        const rows = matches.flatMap(m => m.maps.map(x => ({ page_title: page.title, match_key: m.key, played_at: m.playedAt,
+          team1_name: m.team1, team2_name: m.team2, best_of: m.bestOf, map_index: x.index, map_name: x.name, score1: x.score1, score2: x.score2,
+          revision_id: String(rev.revid), source_url: sourceUrl, parser_version: LIQUIPEDIA_MAPS_PARSER_VERSION, fetched_at: fetchedAt })));
+        for (let k = 0; k < rows.length; k += 200) {
+          const { error } = await db.from("liquipedia_map_results").upsert(rows.slice(k, k + 200), { onConflict: "page_title,match_key,map_index" });
+          if (error) throw new Error("Falha ao gravar resultados de mapas.");
+        }
+        // Subpages of this tournament (e.g. "/Group_Stage", "/Playoffs") join the queue.
+        const subs = (page.links ?? []).map((l: any) => l.title).filter((t: unknown) => validTitle(t) && (t as string).startsWith(page.title + "/"))
+          .slice(0, 20).map((t: string) => ({ title: t, tier: meta.tier, parent_title: page.title }));
+        if (subs.length) await db.from("liquipedia_map_pages").upsert(subs, { onConflict: "title", ignoreDuplicates: true });
+        await db.from("liquipedia_map_pages").update({ last_fetched_at: fetchedAt, page_id: String(page.pageid), revision_id: String(rev.revid),
+          matches_found: matches.length, last_status: "ok" }).eq("title", page.title);
+        res.pagesFetched++; res.matches += matches.length; res.maps += rows.length;
+      }
+    }
+    res.message = `Mapas Liquipedia: ${res.pagesFetched} páginas lidas, ${res.matches} séries, ${res.maps} mapas.`;
+  } catch (e) {
+    res.status = res.pagesFetched || res.discovered ? "partial" : "error";
+    res.message = e instanceof Error ? e.message : "Falha na coleta de mapas.";
+  }
+  res.requests = lp.requests;
+  return res;
+}
