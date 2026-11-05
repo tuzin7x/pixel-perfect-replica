@@ -82,7 +82,12 @@ export async function refreshFaceitEvidence(db:Db,now=Date.now()):Promise<Faceit
       }:{
         player_id:link.entity_id,faceit_player_id:link.external_id,
         observed_at:at,elo:result.elo,skill_level:result.skillLevel,
-        source_url:result.sourceUrl,metrics:{lifetime:result.statistics},
+        source_url:result.sourceUrl,metrics:{lifetime:result.statistics,
+          // Recent individual form (last 20 FACEIT matches); optional.
+          recent20:await (async()=>{try{
+            const {fetchFaceitRecentForm}=await import("@/lib/providers/faceit.server");
+            return await fetchFaceitRecentForm(link.external_id);
+          }catch{return null;}})()},
       };
       const table=link.entity_type==="team"?
         "faceit_team_snapshots":"faceit_player_snapshots";
