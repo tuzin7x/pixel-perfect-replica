@@ -49,7 +49,7 @@ async function jsonFetch(url:string):Promise<unknown> {
 type GitFile = {name?:string;type?:string};
 const year=String(new Date().getUTCFullYear());
 const isYear=(x:GitFile)=>x.type==="dir"&&/^\d{4}$/.test(x.name??"");
-async function newestFile():Promise<{filename:string;year:string}> {
+async function newestFromGitHub():Promise<{filename:string;year:string}> {
   const list=await jsonFetch(DIR) as GitFile[];
   if(!Array.isArray(list))throw new Error("Diretório oficial de rankings indisponível.");
   const years=list.filter(isYear).map(x=>x.name!).sort((a,b)=>b.localeCompare(a));
@@ -66,17 +66,48 @@ async function newestFile():Promise<{filename:string;year:string}> {
   throw new Error("Nenhum ranking global oficial da Valve foi encontrado.");
 }
 
+/**
+ * Valve publishes one global standings file per month, dated on a Monday
+ * (2026: 01_05, 02_02, 03_02 … 11_02). Candidate file names for every Monday
+ * of the last ~10 weeks, newest first, so the newest published file is found
+ * with plain raw.githubusercontent.com downloads (no GitHub API quota).
+ */
+export function recentStandingsCandidates(now:number,weeks=10):{filename:string;year:string}[]{
+  const out:{filename:string;year:string}[]=[];
+  const d=new Date(now);
+  d.setUTCHours(0,0,0,0);
+  d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)); // back to this week's Monday
+  for(let i=0;i<weeks;i++){
+    const y=d.getUTCFullYear(),m=String(d.getUTCMonth()+1).padStart(2,"0"),day=String(d.getUTCDate()).padStart(2,"0");
+    out.push({filename:`standings_global_${y}_${m}_${day}.md`,year:String(y)});
+    d.setUTCDate(d.getUTCDate()-7);
+  }
+  return out;
+}
+
+async function fetchText(url:string):Promise<string|null>{
+  try {
+    const r=await fetch(url,{headers:{"Accept":"text/plain","User-Agent":"CS2-Intelligence"},signal:AbortSignal.timeout(20000)});
+    return r.ok?await r.text():null;
+  } catch { return null; }
+}
+
 export async function latestValveRanking():Promise<ValveRanking> {
   if(memo&&Date.now()-memo.at<CACHE_MS)return memo.value;
   try {
-    const latest=await newestFile();
+    // 1) Direct raw downloads of the recent Mondays (no API quota involved).
+    let latest:{filename:string;year:string}|null=null,markdown:string|null=null;
+    for(const c of recentStandingsCandidates(Date.now())){
+      const text=await fetchText(ROOT+"invitation/"+c.year+"/"+c.filename);
+      if(text!==null&&parseValveRankingDocument(text).length>=20){latest=c;markdown=text;break;}
+    }
+    // 2) Last resort: the GitHub contents API listing (shared, rate-limited quota).
+    if(!latest){
+      latest=await newestFromGitHub();
+      markdown=await fetchText(ROOT+"invitation/"+latest.year+"/"+latest.filename);
+    }
+    if(markdown===null)throw new Error("Falha ao baixar o ranking oficial da Valve.");
     const url=ROOT+"invitation/"+latest.year+"/"+latest.filename;
-    const response=await fetch(url,{
-      headers:{"Accept":"text/plain","User-Agent":"CS2-Intelligence"},
-      signal:AbortSignal.timeout(20000),
-    });
-    if(!response.ok)throw new Error("Falha ao baixar o ranking oficial da Valve.");
-    const markdown=await response.text();
     if(markdown.length>300000)throw new Error("Ranking oficial excedeu o tamanho esperado.");
     const teams=parseValveRankingDocument(markdown);
     if(teams.length<20)throw new Error("Ranking oficial tem dados incompletos.");

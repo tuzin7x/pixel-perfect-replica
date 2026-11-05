@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy } from "lucide-react";
+import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,14 +29,14 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
     : tone === "pink" ? "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/35 shadow-[0_0_16px_-4px_#e879f9]"
     : "text-primary-glow bg-primary/15 ring-primary/40 shadow-[0_0_16px_-4px_var(--primary)]";
   return (
-    <div className="flex items-start gap-4 rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
-      <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl ring-1", c)}>
-        <Icon className="size-6 drop-shadow-[0_0_4px_currentColor]" aria-hidden="true" />
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-card/85 p-3.5 backdrop-blur" title={`${label}: ${value} · ${sub}`}>
+      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl ring-1", c)}>
+        <Icon className="size-5 drop-shadow-[0_0_4px_currentColor]" aria-hidden="true" />
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] text-muted-foreground">{label}</span>
-        <span className="block font-display text-2xl font-extrabold tabular-nums tracking-tight">{value}</span>
-        <span className={cn("block truncate text-xs", subTone ?? "text-muted-foreground")}>{sub}</span>
+        <span className="block truncate text-xs text-muted-foreground">{label}</span>
+        <span className="block whitespace-nowrap font-display text-xl font-extrabold tabular-nums tracking-tight">{value}</span>
+        <span className={cn("block truncate text-[11px]", subTone ?? "text-muted-foreground")}>{sub}</span>
       </span>
     </div>
   );
@@ -62,13 +63,13 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
           <>
             <Kpi icon={Crosshair} tone="violet" label="WinRate do Bot" value={fmtPct(st?.winrate)}
               sub={st ? `${st.resolved} resolvidos` : "Indisponível agora"} />
-            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V · ${st.lost}D` : "—"}
+            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V·${st.lost}D` : "—"}
               sub={bo3 && bo3.won + bo3.lost > 0 ? `BO3 ${fmtPct(bo3.won / (bo3.won + bo3.lost))}` : "Por formato no Bot WinRate"}
               subTone="text-success" />
-            <Kpi icon={BarChart3} tone="violet" label="Palpites registrados" value={st ? String(st.picks) : "—"}
-              sub={st ? `${st.abstained} abstenções · ${st.voids} anulados` : "—"} />
-            <Kpi icon={CalendarDays} tone="pink" label="Próximas partidas" value={String(upcomingCount)}
-              sub={liveCount ? `${liveCount} ao vivo agora` : "Nenhuma ao vivo agora"} />
+            <Kpi icon={BarChart3} tone="violet" label="Palpites" value={st ? String(st.picks) : "—"}
+              sub={st ? `${st.abstained} abstenções` : "—"} />
+            <Kpi icon={CalendarDays} tone="pink" label="Próximas" value={String(upcomingCount)}
+              sub={liveCount ? `${liveCount} ao vivo agora` : "nenhuma ao vivo"} />
           </>
         )}
       </div>
@@ -140,6 +141,46 @@ export function ActiveModelCard({ className }: { className?: string }) {
       <div className="mt-3 rounded-lg bg-primary/15 px-3 py-2 text-sm text-primary-glow ring-1 ring-primary/30">
         <b>Validação:</b> retrospectiva BO3 · prospectiva em andamento
       </div>
+    </section>
+  );
+}
+
+/** Top 5 of the official Valve Regional Standings (VRS Global), with a link to the full page. */
+export function ValveTopCard({ className }: { className?: string }) {
+  const fetchRanking = useServerFn(getValveRanking);
+  const q = useQuery({ queryKey: ["valve_ranking_v1"], queryFn: () => fetchRanking(), staleTime: 6 * 60 * 60_000, retry: 1 });
+  const teams = q.data?.teams.slice(0, 5) ?? [];
+  const tag = (name: string) => name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "?";
+  return (
+    <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
+      <div className="flex items-center gap-2">
+        <Trophy className="size-5 text-primary-glow" aria-hidden="true" />
+        <h2 className="text-[15px] font-bold">Rankings Valve (VRS)</h2>
+        <Link to="/ranking" aria-label="Abrir rankings" className="ml-auto text-muted-foreground hover:text-foreground">
+          <ChevronRight className="size-5" />
+        </Link>
+      </div>
+      {q.isPending ? (
+        <Skeleton className="mt-3 h-40" />
+      ) : teams.length === 0 ? (
+        <p className="mt-3 text-sm text-muted-foreground">Ranking indisponível no momento.</p>
+      ) : (
+        <ol className="mt-2 divide-y divide-border/50">
+          {teams.map((t) => (
+            <li key={t.position} className="grid grid-cols-[2rem_1.75rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
+              <span className={cn("font-semibold tabular-nums", t.position <= 3 && "text-warning")}>#{t.position}</span>
+              <span className="flex size-6 items-center justify-center rounded-md bg-primary/15 text-[8px] font-extrabold text-primary-glow ring-1 ring-primary/30">
+                {tag(t.name)}
+              </span>
+              <span className="truncate font-medium">{t.name}</span>
+              <span className="tabular-nums text-muted-foreground">{t.points.toLocaleString("pt-BR")}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Link to="/ranking" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+        Ver ranking completo <ChevronRight className="size-4" aria-hidden="true" />
+      </Link>
     </section>
   );
 }
