@@ -45,3 +45,27 @@ export const probeLiquipediaTeamTemplates = createServerFn({ method: "POST" })
     return { redirects: q.query?.redirects ?? null, pages: (q.query?.pages ?? []).map((p: any) => ({ title: p.title, missing: "missing" in p,
       content: typeof p.revisions?.[0]?.slots?.main?.content === "string" ? p.revisions[0].slots.main.content.slice(0, 400) : null })) };
   });
+
+/** Admin-only, read-only: where does Liquipedia CS keep per-match details
+ * (veto)? Lists namespaces, a few "Match:" pages and one page's content (<=3 gated requests). */
+export const probeLiquipediaMatchPages = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("Acesso restrito a administradores.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { LiquipediaProvider } = await import("@/lib/providers/liquipedia.server");
+    const lp = new LiquipediaProvider(supabaseAdmin, { deadline: Date.now() + 20_000, maxRequests: 3 });
+    const si = await lp.query({ meta: "siteinfo", siprop: "namespaces" });
+    const nss = Object.values(si.query?.namespaces ?? {}).map((n: any) => ({ id: n.id, name: n.name ?? n["*"] }));
+    const match = nss.find((n: any) => /^match$/i.test(String(n.name)));
+    if (!match) return { namespaces: nss, match: null };
+    const ap = await lp.query({ list: "allpages", apnamespace: String(match.id), aplimit: "8", apdir: "descending" });
+    const titles = (ap.query?.allpages ?? []).map((p: any) => p.title);
+    let sample: string | null = null;
+    if (titles[0]) {
+      const c = await lp.query({ titles: titles[0], prop: "revisions", rvprop: "content", rvslots: "main" });
+      sample = c.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content?.slice(0, 2500) ?? null;
+    }
+    return { match, titles, sample };
+  });
