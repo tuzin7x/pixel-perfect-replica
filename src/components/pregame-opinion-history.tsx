@@ -148,7 +148,7 @@ function Categories({d}:{d:OpinionDashboard}){
   </section>;
 }
 
-type FormatF="all"|"BO1"|"BO3"|"BO5";type KindF="all"|"recorded_model"|"consensus"|"moderate"|"exploratory_form"|"preliminary";
+type FormatF="all"|"BO1"|"BO3"|"BO5";type KindF="all"|"recorded_model"|"consensus"|"consensus_elite"|"moderate"|"exploratory_form"|"preliminary";
 const pctS=(v:number|null)=>v===null?"—":(v*100).toFixed(1).replace(".",",")+"%";
 
 function Chips<T extends string>({label,value,onChange,options}:{label:string;value:T;onChange:(v:T)=>void;options:[T,string,number?][]}){
@@ -263,7 +263,7 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Formato" value={format} onChange={on(setFormat)} options={[["all","Todos"],["BO1","BO1"],["BO3","BO3"],["BO5","BO5"]]}/>
-        <Chips label="Base" value={kind} onChange={on(setKind)} options={[["all","Todas"],["consensus","Alta confiança"],["recorded_model","Modelo"],["moderate","Moderado"],["exploratory_form","Forma"],["preliminary","Preliminar"]]}/>
+        <Chips label="Base" value={kind} onChange={on(setKind)} options={[["all","Todas"],["consensus","Alta confiança"],["consensus_elite","Elite"],["recorded_model","Modelo"],["moderate","Moderado"],["exploratory_form","Forma"],["preliminary","Preliminar"]]}/>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Status" value={status} onChange={on(setStatus)} options={FILTERS.map(([id,label])=>[id,label,s?COUNT_OF[id](s):undefined] as [OpinionStatus,string,number?])}/>

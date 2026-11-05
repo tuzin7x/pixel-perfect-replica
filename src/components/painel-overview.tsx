@@ -52,6 +52,7 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
   const st = q.data?.ready ? q.data.stats : null;
   const bo3 = (q.data?.byFormat ?? []).find((f) => f.format === "BO3");
   const hc = (q.data?.ready ? q.data.byKind : []).find((k) => k.kind === "consensus")?.stats;
+  const el = (q.data?.ready ? q.data.byKind : []).find((k) => k.kind === "consensus_elite")?.stats;
   return (
     <section aria-label="Resumo" className="mb-5">
       <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">
@@ -72,7 +73,9 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
               subTone="text-success" />
             <Kpi icon={Zap} tone="cyan" label="Alta confiança"
               value={hc && hc.won + hc.lost > 0 ? fmtPct(hc.won / (hc.won + hc.lost)) : "—"}
-              sub={hc && hc.won + hc.lost > 0 ? `${hc.won}V·${hc.lost}D · 2 modelos` : "2 modelos concordam · backtest ~71%"}
+              sub={hc && hc.won + hc.lost > 0
+                ? `${hc.won}V·${hc.lost}D` + (el && el.won + el.lost > 0 ? ` · Elite ${fmtPct(el.won / (el.won + el.lost))}` : " · 2 modelos")
+                : "2 modelos concordam · backtest ~71%"}
               subTone="text-cyan-300" />
             <Kpi icon={CalendarDays} tone="pink" label="Próximas" value={String(upcomingCount)}
               sub={liveCount ? `${liveCount} ao vivo agora` : "nenhuma ao vivo"} />

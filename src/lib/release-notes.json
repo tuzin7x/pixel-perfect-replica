@@ -13,6 +13,7 @@
       "summary": "Novo nível de palpite em ciano quando o Elo registrado e o Elo V6 por tier escolhem o mesmo time; no backtest acertou cerca de 71%.",
       "items": [
         {"kind": "feature", "title": "Palpite de Alta confiança", "summary": "Exige Elo registrado com 60% ou mais e o modelo V6 com 65% ou mais no mesmo time, além de amostra mínima. Backtest cronológico: cerca de 71% em 1.572 séries."},
+        {"kind": "feature", "title": "Nível Elite", "summary": "Dentro da Alta confiança, quando os dois modelos dão 70% ou mais, o palpite ganha o selo ⚡⚡ Elite e WinRate próprio (backtest perto de 80%, cerca de 3 por dia)."},
         {"kind": "feature", "title": "Filtro ⚡ Alta confiança no Painel", "summary": "Mostra só os jogos em que os dois modelos concordam."},
         {"kind": "improvement", "title": "WinRate separado", "summary": "Bot WinRate e o card do Painel mostram o acerto real só dos palpites de Alta confiança."},
         {"kind": "fix", "title": "Pesquisa de elencos Liquipedia", "summary": "Corrigida a conexão com a API oficial; NAVI e FURIA já têm histórico de elenco registrado."}

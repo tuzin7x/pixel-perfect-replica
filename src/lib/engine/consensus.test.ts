@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { consensusSide, v6ConsensusProbabilities, CONSENSUS_EMBARGO_MS } from "./consensus";
+import { consensusElite, consensusSide, v6ConsensusProbabilities, CONSENSUS_EMBARGO_MS } from "./consensus";
 import { assessPregame } from "./transparent-assessment";
 import type { PregameInsight } from "./pregame";
 
@@ -55,5 +55,15 @@ describe("assessPregame Alta confiança", () => {
     expect(assessPregame(ins(0.55, 0.9), "A", "B", { asOf }).botViews[0]?.side).toBeNull();
     const thin = ins(0.7, 0.8); thin.form2 = form(3, 1);
     expect(assessPregame(thin, "A", "B", { asOf }).botViews[0]?.side).toBeNull();
+  });
+});
+
+describe("consensusElite", () => {
+  it("needs both models >= 70% on the agreed side", () => {
+    expect(consensusElite(0.72, 0.71)).toBe(true);
+    expect(consensusElite(0.25, 0.3)).toBe(true);
+    expect(consensusElite(0.69, 0.9)).toBe(false);
+    expect(consensusElite(0.8, 0.66)).toBe(false);
+    expect(consensusElite(0.8, null)).toBe(false);
   });
 });

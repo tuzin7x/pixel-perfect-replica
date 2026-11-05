@@ -19,6 +19,11 @@
         },
         {
           "kind": "feature",
+          "title": "Nível Elite",
+          "summary": "Dentro da Alta confiança, quando os dois modelos dão 70% ou mais, o palpite ganha o selo ⚡⚡ Elite e WinRate próprio (backtest perto de 80%, cerca de 3 por dia)."
+        },
+        {
+          "kind": "feature",
           "title": "Filtro ⚡ Alta confiança no Painel",
           "summary": "Mostra só os jogos em que os dois modelos concordam."
         },
