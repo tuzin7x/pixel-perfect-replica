@@ -44,6 +44,7 @@ export function MatchRowView({
   overlay,
   action,
   lean,
+  valueBadge,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -74,6 +75,8 @@ export function MatchRowView({
   action?: ReactNode;
   /** Model lean shown UNDER "Skippar" when the bot abstains (never a pick, never green). */
   lean?: { name: string; percent: number | null } | null | undefined;
+  /** Odds view of the chosen pick (display only): user's odds window and model EV. */
+  valueBadge?: { inWindow: boolean; ev: number | null } | null | undefined;
 }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -202,6 +205,17 @@ export function MatchRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
+          {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
+            <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
+              {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
+              {valueBadge.ev !== null && valueBadge.ev > 0 && (
+                <span className="rounded bg-success/15 px-1.5 py-0.5 text-success"
+                  title="Valor esperado pelo modelo: probabilidade do bot × odd − 1. Simulação; não é garantia.">
+                  Valor +{Math.round(valueBadge.ev * 100)}%
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
         {/* action */}
@@ -248,6 +262,7 @@ export function ScheduleRowView({
   overlay,
   action,
   lean,
+  valueBadge,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -338,6 +353,17 @@ export function ScheduleRowView({
             <p className="mt-0.5 text-[10px] font-semibold text-warning" title={oddsNote.long}>
               ⚠ {oddsNote.short}
               <span className="sr-only">. {oddsNote.long}</span>
+            </p>
+          )}
+          {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
+            <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
+              {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
+              {valueBadge.ev !== null && valueBadge.ev > 0 && (
+                <span className="rounded bg-success/15 px-1.5 py-0.5 text-success"
+                  title="Valor esperado pelo modelo: probabilidade do bot × odd − 1. Simulação; não é garantia.">
+                  Valor +{Math.round(valueBadge.ev * 100)}%
+                </span>
+              )}
             </p>
           )}
         </div>

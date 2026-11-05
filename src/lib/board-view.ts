@@ -1,6 +1,7 @@
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
+import { pickDisplay } from "@/lib/pick-display";
 
 /** Short card labels; the Odds CS2 page keeps the long PRICE_LABEL texts. */
 export const MARKET_SHORT_LABEL: Record<PriceState, string> = {
@@ -76,3 +77,27 @@ export function marketCell(quote: QuoteResult | null | undefined, fixtureId: str
 
 export const formatDecimalOdds = (n: number) =>
   n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The user's preferred odds window for a pick (decimal odds, inclusive). */
+export const ODDS_WINDOW = { min: 1.6, max: 2.2 } as const;
+
+/**
+ * Odds view of an ALREADY chosen pick (the side comes only from pickDisplay,
+ * never from the price). Returns the picked side's fresh tradeable odd,
+ * whether it sits in the user's window and the model's expected value
+ * (probability × odd − 1). Display only: never changes the pick or ledger.
+ */
+export function pickOddsView(
+  assessment: TransparentAssessment | null | undefined,
+  market: MarketCell,
+  window: { min: number; max: number } = ODDS_WINDOW,
+): { odd: number; inWindow: boolean; ev: number | null } | null {
+  const pick = pickDisplay(assessment);
+  if (!pick.side || (pick.tier !== "model" && pick.tier !== "moderate") || market.kind !== "odds") return null;
+  const odd = pick.side === "team1" ? market.odds1 : market.odds2;
+  if (!(odd > 1)) return null;
+  const p = assessment?.kind === "recorded_model"
+    ? (pick.side === "team1" ? assessment.probability1 : assessment.probability2) : NaN;
+  const ev = Number.isFinite(p) && p > 0 && p < 1 ? p * odd - 1 : null;
+  return { odd, inWindow: odd >= window.min && odd <= window.max, ev };
+}
