@@ -62,17 +62,22 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     expect(r.evidenceGrade?.level).toBe(1);
     expect(r.summary).toContain("sem palpite recomendado");
   });
-  it("abstains from a strong unvalidated Elo prediction even with medium evidence",()=>{
+  it("a strong unvalidated Elo becomes a MODERATE pick, never the validated one",()=>{
     const x=verifiedRanking(insight(12,9,12,3));x.probability1=.8;
     const r=assessPregame(x,"A","B",{asOf});
     expect(r.evidenceGrade?.level).toBe(2);
     expect(r.validatedModel).toBe(false);
-    expect(r.botViews[0]?.side).toBeNull();
-    expect(r.summary).toContain("sem palpite recomendado");
-    expect(r.botViews[0]?.evidence.join(" ")).toContain("holdout temporal");
+    expect(r.botViews[0]).toMatchObject({side:"team1",basis:"moderate"});
+    expect(r.summary).toContain("palpite moderado");
   });
-  it("shows an independent Elo trend without ever upgrading an unvalidated model to a betting pick",()=>{
-    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.633;
+  it("no moderate pick below 60%, with thin samples or without recent activity",()=>{
+    const low=verifiedRanking(insight(12,9,12,3));low.probability1=.59;
+    expect(assessPregame(low,"A","B",{asOf}).botViews[0]?.side).toBeNull();
+    const thin=insight(4,4,12,3);thin.probability1=.75;
+    expect(assessPregame(thin,"A","B",{asOf}).botViews[0]?.side).toBeNull();
+  });
+  it("shows an independent Elo trend (55–60%) without upgrading it to a pick",()=>{
+    const x=verifiedRanking(insight(12,9,12,3));x.probability1=.583;
     const r=assessPregame(x,"A","B",{asOf,modelValidated:false});
     expect(r.botViews[0]?.side).toBeNull();
     expect(r.researchSide).toBe("team1");

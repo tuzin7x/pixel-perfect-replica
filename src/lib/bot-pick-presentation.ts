@@ -6,7 +6,7 @@ export type BotPickVisual = {
   name: string;
   percent: number | null;
   /** Display context only; never stored as betting advice or stake. */
-  kind: "frozen" | "validated" | "experimental";
+  kind: "frozen" | "validated" | "moderate" | "experimental";
   title: string;
 };
 
@@ -33,10 +33,13 @@ export function botPickVisual(args: {
   if (!side) return null;
   const m = modelCell(insight.assessment, side);
   const percent = m.kind === "percent" ? m.value : null;
+  const moderate = display.tier === "moderate";
   return {
     name: side === "team1" ? team1 : team2,
     percent,
-    kind: "validated",
-    title: "Palpite do modelo validado com evidência média ou alta.",
+    kind: moderate ? "moderate" : "validated",
+    title: moderate
+      ? "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado."
+      : "Palpite do modelo validado com evidência média ou alta.",
   };
 }

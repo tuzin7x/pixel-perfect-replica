@@ -55,7 +55,7 @@ async function reconcileStatus(isAdmin:boolean){
 }
 
 const FORMATS=["all","BO1","BO3","BO5"] as const;
-const KINDS=["all","recorded_model","exploratory_form","preliminary"] as const;
+const KINDS=["all","recorded_model","moderate","exploratory_form","preliminary"] as const;
 type HistoryInput={period:typeof PERIODS[number];status:OpinionStatus;page:number;
   format?:typeof FORMATS[number];kind?:typeof KINDS[number];q?:string;from?:string|null;to?:string|null};
 const isoOrNull=(v:unknown)=>{
@@ -70,7 +70,7 @@ async function loadOpinionLites(db:any,since:string|null){
   const raw:any[]=[];
   for(let from=0;from<50_000;from+=1000){
     let page=db.from("pregame_opinions")
-      .select("id,outcome,kind,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
+      .select("id,outcome,kind,basis,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
       .order("id",{ascending:true}).range(from,from+999);
     if(since)page=page.gte("scheduled_at",since);
     const {data:chunk,error}=await page;
@@ -109,7 +109,8 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       throw new Error("Não foi possível ler os palpites registrados.");
     }
     const lites:(OpinionLite&{matchId:string})[]=loaded.rows.map((r:any)=>({
-      id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.kind,format:r.match?.format??null,
+      // Moderate picks are their own group (separate WinRate from the validated model).
+      id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.basis==="moderate"?"moderate":r.kind,format:r.match?.format??null,
       scheduledAt:r.scheduled_at,settledAt:r.settled_at,
       team1Name:loaded.names.get(r.team1_id)??"Equipe 1",team2Name:loaded.names.get(r.team2_id)??"Equipe 2",
       tournament:r.match?.tournament?.name??null,

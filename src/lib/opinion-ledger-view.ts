@@ -20,7 +20,7 @@ export type OpinionLite={
 };
 export type OpinionFilters={
   format:"all"|"BO1"|"BO3"|"BO5";
-  kind:"all"|"recorded_model"|"exploratory_form"|"preliminary";
+  kind:"all"|"recorded_model"|"moderate"|"exploratory_form"|"preliminary";
   q:string;
   /** Inclusive ISO instants on scheduled_at (kickoff). */
   from:string|null;to:string|null;
@@ -28,7 +28,7 @@ export type OpinionFilters={
 export const NO_FILTERS:OpinionFilters={format:"all",kind:"all",q:"",from:null,to:null};
 
 export const KIND_LABEL:Record<string,string>={
-  recorded_model:"Modelo",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
+  recorded_model:"Modelo",moderate:"Palpite moderado",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
 };
 
 /** Applies every filter except status (status chips count over this set). */
@@ -83,7 +83,7 @@ export function opinionStats(rows:readonly OpinionLite[]):OpinionStatsView{
 
 /** Per analysis kind (the bot's evidence tier), always in a fixed order. */
 export function statsByKind(rows:readonly OpinionLite[]):Array<{kind:string;label:string;stats:OpinionStatsView}>{
-  return (["recorded_model","exploratory_form","preliminary"] as const).map(kind=>({
+  return (["recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
     kind,label:KIND_LABEL[kind]!,stats:opinionStats(rows.filter(r=>r.kind===kind)),
   }));
 }

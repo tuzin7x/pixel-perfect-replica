@@ -1,7 +1,7 @@
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
 import type { EvidenceGrade, EvidenceLevel } from "@/lib/engine/evidence-level";
 
-export type PickTier = "model" | "exploratory" | "preliminary" | "none";
+export type PickTier = "model" | "moderate" | "exploratory" | "preliminary" | "none";
 
 export interface PickDisplay {
   side: "team1" | "team2" | null;
@@ -50,6 +50,13 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
   const ai = assessment?.botViews.find((b) => b.mode === "ai");
   const grade = assessment?.evidenceGrade;
   const side = ai?.side;
+  // Moderate tier: recorded model >= 60% with sample, no independent channel (amber).
+  if (assessment?.kind === "recorded_model" && ai?.basis === "moderate" && (side === "team1" || side === "team2")) {
+    const c = side === "team1" ? assessment.probability1 : assessment.probability2;
+    if (Number.isFinite(c) && c >= 0.6 && c < 1)
+      return { side, tier: "moderate", label: "Moderado", level: grade?.level ?? 1,
+        evidence: grade ?? null, researchSide: null, researchLabel: null };
+  }
   if (!assessment || assessment.kind !== "recorded_model" ||
       assessment.validatedModel !== true ||
       !grade || grade.level < 2 || ai?.basis !== "model" ||

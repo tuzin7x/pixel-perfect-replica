@@ -160,7 +160,7 @@ export function MatchRowView({
         {/* The pregame choice remains visible during LIVE; no score-driven changes. */}
         <div data-pick={shown ? "selected" : "none"}
           className={"min-w-0 rounded-lg border px-3 py-2 " +
-            (shown ? "border-[#39FF88]/35 bg-[#39FF88]/[0.06]" : "border-border/60 bg-background/30")}>
+            (shown ? (shown.kind === "moderate" ? "border-amber-400/40 bg-amber-400/[0.07]" : "border-[#39FF88]/35 bg-[#39FF88]/[0.06]") : "border-border/60 bg-background/30")}>
           <p className="text-[10px] font-semibold text-muted-foreground">7x Bot</p>
           <div className="mt-1 min-w-0">
             <BotPickSignal visual={shown} compact/>
@@ -307,7 +307,7 @@ export function ScheduleRowView({
         </div>
         <div data-pick={shown ? "selected" : "none"}
           className={"col-span-2 flex min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
-            (shown ? "bg-[#39FF88]/[0.06]" : "bg-background/30")}>
+            (shown ? (shown.kind === "moderate" ? "bg-amber-400/[0.07]" : "bg-[#39FF88]/[0.06]") : "bg-background/30")}>
           <span className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
             <BotPickSignal visual={shown} compact/>
