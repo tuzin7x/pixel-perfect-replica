@@ -19,12 +19,14 @@ export type OpinionLite={
   referenceOdds:number|null;
   /** Unrounded chosen-side model probability from the immutable opinion. */
   recordedProbability?:number|null;
+  /** Consensus row whose two recorded models both gave the side >= 70%. */
+  elite?:boolean;
   /** Never present in pregame_opinions today; kept explicit so the rule is visible. */
   stake?:number|null;
 };
 export type OpinionFilters={
   format:"all"|"BO1"|"BO3"|"BO5";
-  kind:"all"|"recorded_model"|"consensus"|"moderate"|"exploratory_form"|"preliminary";
+  kind:"all"|"recorded_model"|"consensus"|"consensus_elite"|"moderate"|"exploratory_form"|"preliminary";
   q:string;
   /** Inclusive ISO instants on scheduled_at (kickoff). */
   from:string|null;to:string|null;
@@ -32,7 +34,7 @@ export type OpinionFilters={
 export const NO_FILTERS:OpinionFilters={format:"all",kind:"all",q:"",from:null,to:null};
 
 export const KIND_LABEL:Record<string,string>={
-  recorded_model:"Modelo",consensus:"Alta confiança",moderate:"Palpite moderado",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
+  recorded_model:"Modelo",consensus:"Alta confiança",consensus_elite:"Elite (2 modelos ≥70%)",moderate:"Palpite moderado",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
 };
 
 /** Applies every filter except status (status chips count over this set). */
@@ -41,7 +43,8 @@ export function filterOpinions<T extends OpinionLite>(rows:readonly T[],f:Opinio
   const from=f.from?Date.parse(f.from):NaN;const to=f.to?Date.parse(f.to):NaN;
   return rows.filter(r=>{
     if(f.format!=="all"&&(r.format??"").toUpperCase()!==f.format)return false;
-    if(f.kind!=="all"&&r.kind!==f.kind)return false;
+    if(f.kind==="consensus_elite"){if(!r.elite)return false;}
+    else if(f.kind!=="all"&&r.kind!==f.kind)return false;
     const at=Date.parse(r.scheduledAt);
     if(Number.isFinite(from)&&!(at>=from))return false;
     if(Number.isFinite(to)&&!(at<=to))return false;
@@ -87,8 +90,8 @@ export function opinionStats(rows:readonly OpinionLite[]):OpinionStatsView{
 
 /** Per analysis kind (the bot's evidence tier), always in a fixed order. */
 export function statsByKind(rows:readonly OpinionLite[]):Array<{kind:string;label:string;stats:OpinionStatsView}>{
-  return (["consensus","recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
-    kind,label:KIND_LABEL[kind]!,stats:opinionStats(rows.filter(r=>r.kind===kind)),
+  return (["consensus","consensus_elite","recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
+    kind,label:KIND_LABEL[kind]!,stats:opinionStats(rows.filter(r=>kind==="consensus_elite"?r.elite===true:r.kind===kind)),
   }));
 }
 

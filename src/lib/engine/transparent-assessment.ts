@@ -37,6 +37,8 @@ export type TransparentAssessment={
    * Kept separate from botViews[].side and from the immutable WinRate ledger. */
   researchSide?:"team1"|"team2"|null;
   researchBasis?:"recorded_elo"|"verified_form"|null;
+  /** V6 team1 probability used by the consensus tier (display/audit only). */
+  consensusProbability1?:number|null;
 };
 export type AssessOptions={
   asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean;
@@ -197,5 +199,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     confidence,summary,botViews:[view],
     evidenceGrade,validatedModel:kind==="recorded_model"&&opts.modelValidated===true,
     researchSide,researchBasis,
+    consensusProbability1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
   };
 }

@@ -44,6 +44,18 @@ export function v6ConsensusProbabilities(history: readonly V6Raw[], targets: rea
   return out;
 }
 
+/** Elite sub-band of the consensus pick: BOTH models give the side >= 70%.
+ * Display/statistics only (same pick, same ledger row). Study bands
+ * (scripts/research/consensus-explore.ts): 78,8% (n=113) exploration,
+ * 72,6% (n=73) validation, 79,9% (n=134) test; ~3 per day. */
+export const CONSENSUS_ELITE_MIN = 0.7;
+export function consensusElite(eloP1: number | null | undefined, v6P1: number | null | undefined): boolean {
+  const side = consensusSide(eloP1, v6P1);
+  if (!side) return false;
+  const e = side === "team1" ? eloP1! : 1 - eloP1!, v = side === "team1" ? v6P1! : 1 - v6P1!;
+  return e >= CONSENSUS_ELITE_MIN && v >= CONSENSUS_ELITE_MIN;
+}
+
 /** Side both models agree on, or null. Never chooses against the recorded Elo. */
 export function consensusSide(eloP1: number | null | undefined, v6P1: number | null | undefined): "team1" | "team2" | null {
   if (typeof eloP1 !== "number" || typeof v6P1 !== "number" || !Number.isFinite(eloP1) || !Number.isFinite(v6P1) ||

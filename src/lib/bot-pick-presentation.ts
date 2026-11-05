@@ -11,6 +11,8 @@ export type BotPickVisual = {
   /** Display context only; never stored as betting advice or stake. */
   kind: "frozen" | "validated" | "consensus" | "moderate" | "experimental";
   title: string;
+  /** Elite consensus sub-band (both models >= 70%). */
+  elite?: boolean;
 };
 
 /** A render-only view. Persisted T-24h opinions always take precedence:
@@ -43,6 +45,7 @@ export function botPickVisual(args: {
     percent,
     recordedProbability:recordedSideProbability(insight.assessment?.kind,insight.assessment?.probability1,side),
     kind: consensus ? "consensus" : moderate ? "moderate" : "validated",
+    elite: consensus && display.elite === true,
     title: consensus
       ? "Alta confiança: dois modelos independentes (Elo registrado ≥60% e Elo V6 por tier ≥65%) concordam no mesmo lado, com amostra suficiente. WinRate separado."
       : moderate

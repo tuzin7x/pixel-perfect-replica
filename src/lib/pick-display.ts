@@ -1,4 +1,5 @@
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
+import { consensusElite } from "@/lib/engine/consensus";
 import type { EvidenceGrade, EvidenceLevel } from "@/lib/engine/evidence-level";
 
 export type PickTier = "model" | "consensus" | "moderate" | "exploratory" | "preliminary" | "none";
@@ -14,6 +15,8 @@ export interface PickDisplay {
   /** Never a certified/settled bet. UI may show a neutral "Tendência" line. */
   researchSide: "team1" | "team2" | null;
   researchLabel: string | null;
+  /** Consensus pick where BOTH models give the side >= 70% (display only). */
+  elite?: boolean;
 }
 
 /** A visible green "Palpite 7x Bot" is a recommendation, not every
@@ -55,7 +58,8 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
     const c = side === "team1" ? assessment.probability1 : assessment.probability2;
     if (Number.isFinite(c) && c >= 0.6 && c < 1)
       return { side, tier: "consensus", label: "Alta confiança", level: grade?.level ?? 1,
-        evidence: grade ?? null, researchSide: null, researchLabel: null };
+        evidence: grade ?? null, researchSide: null, researchLabel: null,
+        elite: consensusElite(assessment.probability1, assessment.consensusProbability1) };
   }
   // Moderate tier: recorded model >= 60% with sample, no independent channel (amber).
   if (assessment?.kind === "recorded_model" && ai?.basis === "moderate" && (side === "team1" || side === "team2")) {

@@ -1,3 +1,4 @@
+import { consensusElite } from "@/lib/engine/consensus";
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import type {EvidenceLevel} from "@/lib/engine/evidence-level";
@@ -57,7 +58,7 @@ async function reconcileStatus(isAdmin:boolean){
 }
 
 const FORMATS=["all","BO1","BO3","BO5"] as const;
-const KINDS=["all","recorded_model","consensus","moderate","exploratory_form","preliminary"] as const;
+const KINDS=["all","recorded_model","consensus","consensus_elite","moderate","exploratory_form","preliminary"] as const;
 type HistoryInput={period:typeof PERIODS[number];status:OpinionStatus;page:number;
   format?:typeof FORMATS[number];kind?:typeof KINDS[number];q?:string;from?:string|null;to?:string|null};
 const isoOrNull=(v:unknown)=>{
@@ -72,7 +73,7 @@ async function loadOpinionLites(db:any,since:string|null){
   const raw:any[]=[];
   for(let from=0;from<50_000;from+=1000){
     let page=db.from("pregame_opinions")
-      .select("id,outcome,kind,basis,recorded_probability1:inputs->probability1,picked_team_id,recorded_at,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
+      .select("id,outcome,kind,basis,recorded_probability1:inputs->probability1,recorded_consensus1:inputs->consensusP1,picked_team_id,recorded_at,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
       .order("id",{ascending:true}).range(from,from+999);
     if(since)page=page.gte("scheduled_at",since);
     const {data:chunk,error}=await page;
@@ -119,6 +120,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       tournament:r.match?.tournament?.name??null,
       referenceOdds:r.reference_odds===null||r.reference_odds===undefined?null:Number(r.reference_odds),
       recordedProbability:recordedOpinionProbability({...r,inputs:{probability1:r.recorded_probability1}},now),
+      elite:r.basis==="consensus"&&consensusElite(Number(r.recorded_probability1),Number(r.recorded_consensus1)),
     }));
     const filters:OpinionFilters={format:data.format,kind:data.kind,q:data.q,from:data.from,to:data.to};
     const scoped=filterOpinions(lites,filters);
