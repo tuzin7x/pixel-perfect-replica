@@ -1,3 +1,4 @@
+import {ML_PICK_MIN} from "@/lib/engine/ml-pick";
 /**
  * Records EVERY 7x Intelligence pre-game pick shown on the Painel, once per
  * fixture, strictly before kickoff (DB trigger stamps the server clock and
@@ -61,21 +62,27 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const a=insight?.assessment;
       if(!insight||!a)continue;
       const view=a.botViews.find(v=>v.mode==="ai");
-      const side=view?.side??null;
+      // One pick per fixture: when the bot abstains, the ML forecast recorded
+      // before kickoff (>= 60%) becomes the registered pick, basis "ml".
+      const ml=!view?.side&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
+      const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):null);
       const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       const q=quotes[m.id];
       const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
       rows.push({
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
-        kind:a.kind,basis:view?.basis??null,
+        kind:ml?"recorded_model":a.kind,basis:ml?"ml":view?.basis??null,
         evidence_level:a.evidenceGrade?.level??0,
-        summary:a.summary.slice(0,500),
-        evidence:[...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
+        summary:(ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+
+          "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
+        evidence:[...(ml?["PALPITE ML: "+ml.version+" com "+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
+          ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
-          probability1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          probability1:ml?ml.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
           consensusP1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
           coveragePct:insight.coverage?.coveragePct??null,

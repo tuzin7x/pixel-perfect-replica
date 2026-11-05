@@ -53,7 +53,7 @@ export function frozenBotPickFromOpinion(
   let percent: number | null = null;
   // Numeric probabilities exist only for independently saved model forecasts.
   // Preliminary form or an old hypothesis must not inherit the market price.
-  if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate") &&
+  if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml") &&
     o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs)) {
     const raw = (o.inputs as Record<string, unknown>)["probability1"];
     const p = typeof raw === "number" ? raw :

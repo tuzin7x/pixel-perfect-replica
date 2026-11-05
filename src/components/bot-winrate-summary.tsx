@@ -22,7 +22,7 @@ export function BotWinrateSummary({ period }: { period: string }) {
     { key: "consensus", title: "Alta confiança", hint: "2 modelos concordam · backtest ~71%", won: kind("consensus")?.won ?? 0, lost: kind("consensus")?.lost ?? 0, pending: kind("consensus")?.pending ?? 0, icon: Zap, tone: "text-cyan-300", bar: "bg-cyan-400" },
     { key: "elite", title: "Elite", hint: "os 2 modelos ≥ 70% · backtest ~80%", won: kind("consensus_elite")?.won ?? 0, lost: kind("consensus_elite")?.lost ?? 0, pending: kind("consensus_elite")?.pending ?? 0, icon: Sparkles, tone: "text-cyan-200", bar: "bg-cyan-300" },
     { key: "moderate", title: "Moderado", hint: "modelo ≥ 60% com amostra", won: kind("moderate")?.won ?? 0, lost: kind("moderate")?.lost ?? 0, pending: kind("moderate")?.pending ?? 0, icon: ShieldCheck, tone: "text-amber-300", bar: "bg-amber-400" },
-    { key: "ml", title: "Palpites ML", hint: fam ? `${fam.label} · ≥ 60%` : "Machine Learning", won: fam?.won ?? 0, lost: fam?.lost ?? 0, icon: BrainCircuit, tone: "text-fuchsia-300", bar: "bg-fuchsia-400" },
+    { key: "ml", title: "Palpites ML", hint: "quando o bot pula · registrado antes do jogo", won: kind("ml")?.won ?? 0, lost: kind("ml")?.lost ?? 0, pending: kind("ml")?.pending ?? 0, icon: BrainCircuit, tone: "text-fuchsia-300", bar: "bg-fuchsia-400" },
   ];
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
