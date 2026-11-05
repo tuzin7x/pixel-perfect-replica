@@ -14,7 +14,7 @@ export function BotPickSignal({
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground" title="Nenhuma equipe selecionada antes do jogo">{fallback}</span>;
   const official = visual.kind === "validated";
-  const status = official ? "Palpite Qualificado por 7x" : visual.kind === "frozen" ? "REGISTRO PRÉ-JOGO" : "TENDÊNCIA EXPERIMENTAL";
+  const status = official ? "Palpite Qualificado por 7x" : visual.kind === "moderate" ? "PALPITE MODERADO" : visual.kind === "frozen" ? "REGISTRO PRÉ-JOGO" : "TENDÊNCIA EXPERIMENTAL";
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&
     visual.percent > 0 && visual.percent < 100;
   return (

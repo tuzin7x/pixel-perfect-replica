@@ -1,5 +1,5 @@
 import type {PregameInsight} from "./pregame";
-import {gradeEvidence,type EvidenceGrade} from "./evidence-level";
+import {gradeEvidence,rankingFresh,RANK_CONFLICT_GAP,type EvidenceGrade} from "./evidence-level";
 
 /** One evidence-led CS2 AI opinion. It is not a language model pretending
  * to have watched games, nor a recalculation from market odds.
@@ -10,7 +10,9 @@ export type PublicBotView={
   mode:"ai"|"sniper"|"analyst"|"underdog";
   side:"team1"|"team2"|null;
   label:string;evidence:string[];
-  basis?:"model"|"form"|"ranking"|"hypothesis";
+  /** "moderate": recorded Elo >= MODERATE_MIN_P with enough sample but no
+   * independent evidence channel (historical backtest: 65,1% in 1.637 series). */
+  basis?:"model"|"moderate"|"form"|"ranking"|"hypothesis";
 };
 export type TransparentAssessment={
   probability1:number;probability2:number;
@@ -45,6 +47,13 @@ export const COLD_START_MIN_SERIES=1;
  * Beta(4,4) prior shrinks towards 50%, so 2-0 vs 0-2 (gap .2) leans, while
  * 1-0 vs 0-1 (gap .111) or 2-0 vs 1-1 (gap .1) do not. */
 export const COLD_START_MIN_GAP=.12;
+/** Moderate tier (amber): recorded Elo probability for the side and the
+ * sample gates of the evidence rubric, without the independent channel.
+ * Chosen from the walk-forward backtest of 8.102 finished series
+ * (2026-03..2026-11): >=60% + >=5 series + >=2 in 90 days hit 65,1% (n=1.637). */
+export const MODERATE_MIN_P=.60;
+export const MODERATE_MIN_SERIES=5;
+export const MODERATE_MIN_RECENT=2;
 
 export function assessPregame(insight:PregameInsight,team1:string,team2:string,opts:AssessOptions={}):TransparentAssessment{
   const {form1:f1,form2:f2}=insight;
@@ -101,7 +110,14 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   // An exploratory/low-grade lean remains descriptive research, not a pick.
   const recommended=kind==="recorded_model"&&basis==="model"&&side!==null&&
     opts.modelValidated===true&&evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
-  const chosenSide=recommended?side:null;
+  const moderate=!recommended&&kind==="recorded_model"&&side!==null&&
+    Math.max(p,1-p)>=MODERATE_MIN_P&&
+    Math.min(f1.played,f2.played)>=MODERATE_MIN_SERIES&&
+    Math.min(f1.last90Days.played,f2.last90Days.played)>=MODERATE_MIN_RECENT&&
+    // A fresh Valve ranking that strongly contradicts the side blocks it too.
+    !(insight.rank1&&insight.rank2&&rankingFresh(insight.rankingDate,opts.asOf??Date.now())&&
+      ((side==="team1"?insight.rank1.position-insight.rank2.position:insight.rank2.position-insight.rank1.position)>=RANK_CONFLICT_GAP));
+  const chosenSide=recommended||moderate?side:null;
   // An unvalidated model direction can still be useful to inspect. It must
   // remain visibly experimental: no green pick, stake, winrate or claimed
   // reliability. Historical form needs >=5 verified series per team and
@@ -112,14 +128,20 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     Math.min(f1.played,f2.played)>=3&&
     Math.min(f1.last90Days.played,f2.last90Days.played)>=2&&
     Math.abs(gap)>=.08&&evidenceGrade.level>=1;
-  const researchSide=!recommended&&(researchFromModel||researchFromForm)?side:null;
+  const researchSide=!recommended&&!moderate&&(researchFromModel||researchFromForm)?side:null;
   const researchBasis=researchSide
     ?researchFromModel?"recorded_elo" as const:"verified_form" as const:null;
   const confidence=recommended?"moderada":side?"baixa":"indeterminada";
-  if(!recommended)reasons.push(
+  if(moderate)reasons.push(
+    "PALPITE MODERADO: modelo registrado com "+Math.round(Math.max(p,1-p)*1000)/10+
+    "% e amostra suficiente, sem fonte independente (ranking/elenco). No backtest histórico esta regra acertou cerca de 65%.");
+  else if(!recommended)reasons.push(
     "SEM PALPITE: exige previsão de modelo registrada e validada em holdout temporal, probabilidade >=58% e evidência média ou alta. "+
     "Não preencher lacunas com ranking, H2H isolado ou odds.");
-  const summary=recommended?
+  const summary=moderate?
+    "7x Intelligence AI: palpite moderado em "+(side==="team1"?team1:team2)+
+    " (modelo pré-jogo, evidência baixa). Não há garantia de vitória.":
+    recommended?
     "7x Intelligence AI: "+(chosenSide==="team1"?team1:team2)+
     " é a seleção do modelo pré-jogo, com evidência verificada. Não há garantia de vitória.":
     "7x Intelligence AI: sem palpite recomendado. "+
@@ -127,7 +149,7 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
       "Nenhuma vantagem verificável suficiente foi encontrada.");
   const view:PublicBotView={
     mode:"ai",side:chosenSide,label:"7x Intelligence AI",
-    basis:recommended?"model":"hypothesis",evidence:reasons,
+    basis:recommended?"model":moderate?"moderate":"hypothesis",evidence:reasons,
   };
   return {
     probability1:p,probability2:round(1-p),kind,
