@@ -76,6 +76,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          // Second model of the "Alta confiança" consensus, frozen for audit.
+          consensusP1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
           coveragePct:insight.coverage?.coveragePct??null,
           coverageFactors:insight.coverage?.factors.map(f=>({id:f.id,status:f.status}))??[],
           // Pre-kickoff CLOB snapshot of the picked side, frozen with the

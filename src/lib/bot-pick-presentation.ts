@@ -9,7 +9,7 @@ export type BotPickVisual = {
   /** Unrounded fraction from the recorded model, separate from display %. */
   recordedProbability?: number | null;
   /** Display context only; never stored as betting advice or stake. */
-  kind: "frozen" | "validated" | "moderate" | "experimental";
+  kind: "frozen" | "validated" | "consensus" | "moderate" | "experimental";
   title: string;
 };
 
@@ -37,12 +37,15 @@ export function botPickVisual(args: {
   const m = modelCell(insight.assessment, side);
   const percent = m.kind === "percent" ? m.value : null;
   const moderate = display.tier === "moderate";
+  const consensus = display.tier === "consensus";
   return {
     name: side === "team1" ? team1 : team2,
     percent,
     recordedProbability:recordedSideProbability(insight.assessment?.kind,insight.assessment?.probability1,side),
-    kind: moderate ? "moderate" : "validated",
-    title: moderate
+    kind: consensus ? "consensus" : moderate ? "moderate" : "validated",
+    title: consensus
+      ? "Alta confiança: dois modelos independentes (Elo registrado ≥60% e Elo V6 por tier ≥65%) concordam no mesmo lado, com amostra suficiente. WinRate separado."
+      : moderate
       ? "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado."
       : "Palpite do modelo validado com evidência média ou alta.",
   };

@@ -13,7 +13,7 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
 /** V6 also reads the event tier (pre-game listing data) through the FK embed. */
-const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
+export const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
 /** V7 yields between DB pages when its independent research budget expires. */
 const V7_READ_BUDGET_MS=20_000;
 const checkReadBudget=(deadline:number)=>{

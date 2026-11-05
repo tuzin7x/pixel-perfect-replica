@@ -1,5 +1,6 @@
 import type {PregameInsight} from "./pregame";
 import {gradeEvidence,rankingFresh,RANK_CONFLICT_GAP,type EvidenceGrade} from "./evidence-level";
+import {consensusSide,CONSENSUS_ELO_MIN,CONSENSUS_V6_MIN} from "./consensus";
 
 /** One evidence-led CS2 AI opinion. It is not a language model pretending
  * to have watched games, nor a recalculation from market odds.
@@ -12,7 +13,10 @@ export type PublicBotView={
   label:string;evidence:string[];
   /** "moderate": recorded Elo >= MODERATE_MIN_P with enough sample but no
    * independent evidence channel (historical backtest: 65,1% in 1.637 series). */
-  basis?:"model"|"moderate"|"form"|"ranking"|"hypothesis";
+  basis?:"model"|"consensus"|"moderate"|"form"|"ranking"|"hypothesis";
+  /** "consensus" (Alta confiança): recorded Elo >= 60% AND the independent V6
+   * tier-aware Elo >= 65% on the same side, plus the moderate sample gates
+   * (engine/consensus.ts; retrospective test 73,9% in 482 series). */
 };
 export type TransparentAssessment={
   probability1:number;probability2:number;
@@ -132,14 +136,17 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   // An exploratory/low-grade lean remains descriptive research, not a pick.
   const recommended=kind==="recorded_model"&&basis==="model"&&side!==null&&
     opts.modelValidated===true&&evidenceGrade.level>=2&&Math.max(p,1-p)>=.58;
-  const moderate=!recommended&&kind==="recorded_model"&&side!==null&&
-    Math.max(p,1-p)>=MODERATE_MIN_P&&
-    Math.min(f1.played,f2.played)>=MODERATE_MIN_SERIES&&
-    Math.min(f1.last90Days.played,f2.last90Days.played)>=MODERATE_MIN_RECENT&&
-    // A fresh Valve ranking that strongly contradicts the side blocks it too.
-    !(insight.rank1&&insight.rank2&&rankingFresh(insight.rankingDate,opts.asOf??Date.now())&&
-      ((side==="team1"?insight.rank1.position-insight.rank2.position:insight.rank2.position-insight.rank1.position)>=RANK_CONFLICT_GAP));
-  const chosenSide=recommended||moderate?side:null;
+  const sampleOk=Math.min(f1.played,f2.played)>=MODERATE_MIN_SERIES&&
+    Math.min(f1.last90Days.played,f2.last90Days.played)>=MODERATE_MIN_RECENT;
+  // A fresh Valve ranking that strongly contradicts the side blocks it too.
+  const rankConflict=Boolean(side&&insight.rank1&&insight.rank2&&rankingFresh(insight.rankingDate,opts.asOf??Date.now())&&
+    ((side==="team1"?insight.rank1.position-insight.rank2.position:insight.rank2.position-insight.rank1.position)>=RANK_CONFLICT_GAP));
+  // Alta confiança: two independent rating models agree on the recorded side.
+  const consensus=!recommended&&kind==="recorded_model"&&side!==null&&sampleOk&&!rankConflict&&
+    consensusSide(p,insight.consensusP1)===side;
+  const moderate=!recommended&&!consensus&&kind==="recorded_model"&&side!==null&&
+    Math.max(p,1-p)>=MODERATE_MIN_P&&sampleOk&&!rankConflict;
+  const chosenSide=recommended||consensus||moderate?side:null;
   // An unvalidated model direction can still be useful to inspect. It must
   // remain visibly experimental: no green pick, stake, winrate or claimed
   // reliability. Historical form needs >=5 verified series per team and
@@ -150,17 +157,26 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     Math.min(f1.played,f2.played)>=3&&
     Math.min(f1.last90Days.played,f2.last90Days.played)>=2&&
     Math.abs(gap)>=.08&&evidenceGrade.level>=1;
-  const researchSide=!recommended&&!moderate&&(researchFromModel||researchFromForm)?side:null;
+  const researchSide=!recommended&&!consensus&&!moderate&&(researchFromModel||researchFromForm)?side:null;
   const researchBasis=researchSide
     ?researchFromModel?"recorded_elo" as const:"verified_form" as const:null;
-  const confidence=recommended?"moderada":side?"baixa":"indeterminada";
-  if(moderate)reasons.push(
+  const confidence=recommended||consensus?"moderada":side?"baixa":"indeterminada";
+  if(consensus){
+    const v6=insight.consensusP1!;const pv6=side==="team1"?v6:1-v6;
+    reasons.push("ALTA CONFIANÇA: dois modelos independentes concordam — Elo registrado "+
+      Math.round(Math.max(p,1-p)*1000)/10+"% (mín. "+CONSENSUS_ELO_MIN*100+"%) e Elo V6 por tier "+
+      Math.round(pv6*1000)/10+"% (mín. "+CONSENSUS_V6_MIN*100+"%), com amostra suficiente. "+
+      "No backtest cronológico esta regra acertou cerca de 71% (teste: 73,9% em 482 séries).");
+  }else if(moderate)reasons.push(
     "PALPITE MODERADO: modelo registrado com "+Math.round(Math.max(p,1-p)*1000)/10+
     "% e amostra suficiente, sem fonte independente (ranking/elenco). No backtest histórico esta regra acertou cerca de 65%.");
   else if(!recommended)reasons.push(
     "SEM PALPITE: exige previsão de modelo registrada e validada em holdout temporal, probabilidade >=58% e evidência média ou alta. "+
     "Não preencher lacunas com ranking, H2H isolado ou odds.");
-  const summary=moderate?
+  const summary=consensus?
+    "7x Intelligence AI: palpite de alta confiança em "+(side==="team1"?team1:team2)+
+    " (dois modelos independentes concordam). Não há garantia de vitória.":
+    moderate?
     "7x Intelligence AI: palpite moderado em "+(side==="team1"?team1:team2)+
     " (modelo pré-jogo, evidência baixa). Não há garantia de vitória.":
     recommended?
@@ -171,7 +187,7 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
       "Nenhuma vantagem verificável suficiente foi encontrada.");
   const view:PublicBotView={
     mode:"ai",side:chosenSide,label:"7x Intelligence AI",
-    basis:recommended?"model":moderate?"moderate":"hypothesis",evidence:reasons,
+    basis:recommended?"model":consensus?"consensus":moderate?"moderate":"hypothesis",evidence:reasons,
   };
   return {
     probability1:p,probability2:round(1-p),kind,

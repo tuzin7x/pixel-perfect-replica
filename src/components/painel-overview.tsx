@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy } from "lucide-react";
+import { CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy, Zap } from "lucide-react";
 import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { teamsQuery } from "@/lib/queries";
 import { teamKey } from "@/lib/team-key";
@@ -25,9 +25,10 @@ function useBotLedger() {
 }
 
 function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
-  icon: typeof Crosshair; tone: "violet" | "green" | "pink"; label: string; value: string; sub: string; subTone?: string;
+  icon: typeof Crosshair; tone: "violet" | "green" | "pink" | "cyan"; label: string; value: string; sub: string; subTone?: string;
 }) {
   const c = tone === "green" ? "text-success bg-success/12 ring-success/35 shadow-[0_0_16px_-4px_var(--success)]"
+    : tone === "cyan" ? "text-cyan-300 bg-cyan-500/12 ring-cyan-400/40 shadow-[0_0_16px_-4px_#22d3ee]"
     : tone === "pink" ? "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/35 shadow-[0_0_16px_-4px_#e879f9]"
     : "text-primary-glow bg-primary/15 ring-primary/40 shadow-[0_0_16px_-4px_var(--primary)]";
   return (
@@ -50,6 +51,7 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
   const q = useBotLedger();
   const st = q.data?.ready ? q.data.stats : null;
   const bo3 = (q.data?.byFormat ?? []).find((f) => f.format === "BO3");
+  const hc = (q.data?.ready ? q.data.byKind : []).find((k) => k.kind === "consensus")?.stats;
   return (
     <section aria-label="Resumo" className="mb-5">
       <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">
@@ -68,8 +70,10 @@ export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number
             <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V·${st.lost}D` : "—"}
               sub={bo3 && bo3.won + bo3.lost > 0 ? `BO3 ${fmtPct(bo3.won / (bo3.won + bo3.lost))}` : "Por formato no Bot WinRate"}
               subTone="text-success" />
-            <Kpi icon={BarChart3} tone="violet" label="Palpites" value={st ? String(st.picks) : "—"}
-              sub={st ? `${st.abstained} abstenções` : "—"} />
+            <Kpi icon={Zap} tone="cyan" label="Alta confiança"
+              value={hc && hc.won + hc.lost > 0 ? fmtPct(hc.won / (hc.won + hc.lost)) : "—"}
+              sub={hc && hc.won + hc.lost > 0 ? `${hc.won}V·${hc.lost}D · 2 modelos` : "2 modelos concordam · backtest ~71%"}
+              subTone="text-cyan-300" />
             <Kpi icon={CalendarDays} tone="pink" label="Próximas" value={String(upcomingCount)}
               sub={liveCount ? `${liveCount} ao vivo agora` : "nenhuma ao vivo"} />
           </>

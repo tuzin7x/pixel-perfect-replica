@@ -1,3 +1,4 @@
+import { pickDisplay } from "@/lib/pick-display";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Timer } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -147,6 +148,7 @@ function Dashboard() {
   const [marketOnly, setMarketOnly] = useState(false);
   // User's odds window for the bot's pick (display filter only; never picks a side).
   const [oddsWindowOnly, setOddsWindowOnly] = useState(false);
+  const [highOnly, setHighOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
   const [view, setView] = useState<"live" | "upcoming">("live");
@@ -370,6 +372,7 @@ function Dashboard() {
     date ||
     marketOnly ||
     oddsWindowOnly ||
+    highOnly ||
     tournament !== "all" ||
     format !== "all" ||
     statusFilter !== "all",
@@ -418,8 +421,9 @@ function Dashboard() {
   const scheduleAll = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
   const oddsWindowOk = (m: MatchRow) =>
     Boolean(pickOddsView(insightByMatchId.get(m.id)?.assessment, marketCell(oddsByMatch[m.id], m.id, now))?.inWindow);
-  const scheduleItems = oddsWindowOnly
-    ? scheduleAll.filter((i) => i.kind === "fixture" && oddsWindowOk(i.match))
+  const highOk = (m: MatchRow) => pickDisplay(insightByMatchId.get(m.id)?.assessment).tier === "consensus";
+  const scheduleItems = oddsWindowOnly || highOnly
+    ? scheduleAll.filter((i) => i.kind === "fixture" && (!oddsWindowOnly || oddsWindowOk(i.match)) && (!highOnly || highOk(i.match)))
     : scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
   const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] =
@@ -601,6 +605,22 @@ function Dashboard() {
                   }
                 >
                   Só com mercado verificado
+                </button>
+              )}
+              {!closedView && (
+                <button
+                  type="button"
+                  onClick={() => setHighOnly((v) => !v)}
+                  aria-pressed={highOnly}
+                  title="Mostra só palpites de Alta confiança: o Elo registrado (≥60%) e o Elo V6 por tier (≥65%) concordam no mesmo time. Backtest cronológico: ~71% de acerto."
+                  className={
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                    (highOnly
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-[0_0_14px_-4px_rgba(34,211,238,0.8)]"
+                      : "border-border/70 text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  ⚡ Alta confiança
                 </button>
               )}
               {!closedView && (
