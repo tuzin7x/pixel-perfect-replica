@@ -120,6 +120,12 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
               {owner ? `Nível máximo · ${(st?.xp ?? 0).toLocaleString("pt-BR")} XP · Global Elite` : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
             </p>
           </div>
+          {rank && (
+            <span className="flex shrink-0 flex-col items-center gap-0.5">
+              <RankEmblem rank={rank} size={58} />
+              <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: `var(--rank-${rank.id})` }}>{rank.name}</span>
+            </span>
+          )}
         </div>
         {card?.avatarPath && (
           <button type="button" disabled={upload.isPending} onClick={() => upload.mutate(null)}

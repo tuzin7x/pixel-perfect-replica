@@ -130,7 +130,7 @@
   --rank-mestre: oklch(0.66 0.2 300);
   --rank-grao-mestre: oklch(0.64 0.22 20);
   --rank-lendario: oklch(0.78 0.17 60);
-  --rank-global-elite: oklch(0.9 0.12 95);
+  --rank-global-elite: oklch(0.74 0.2 315);
 
   --gradient-signal: linear-gradient(135deg, var(--primary), var(--primary-glow));
   --gradient-versus: linear-gradient(90deg, var(--team-a), var(--team-b));
@@ -284,7 +284,7 @@
   background-size: 200% 100%; animation: owner-shine 3s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .owner-frame::before, .owner-frame::after, .owner-badge { animation: none; }
+  .owner-frame::before, .owner-frame::after { animation-duration: 12s; }
 }
 
 /* Global Elite rank emblem animations. */
@@ -292,10 +292,11 @@
 @keyframes rank-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
 @keyframes rank-sweep { 0%, 55% { transform: translateX(0) skewX(-20deg); } 100% { transform: translateX(170px) skewX(-20deg); } }
 @keyframes rank-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1.1); } }
-.rank-elite .rank-spin { transform-box: view-box; transform-origin: 50px 50px; animation: rank-spin 14s linear infinite; }
+.rank-elite .rank-spin { transform-box: view-box; transform-origin: 50px 50px; animation: rank-spin 7s linear infinite; }
 .rank-elite .rank-pulse { transform-box: fill-box; transform-origin: center; animation: rank-pulse 2.6s ease-in-out infinite; }
 .rank-elite .rank-sweep { animation: rank-sweep 3.2s ease-in-out infinite; }
 .rank-elite .rank-twinkle { transform-box: fill-box; transform-origin: center; animation: rank-twinkle 1.8s ease-in-out infinite; }
+/* Reduced motion: stop the rotation only; the glow, sweep and sparks stay (owner-requested). */
 @media (prefers-reduced-motion: reduce) {
-  .rank-elite .rank-spin, .rank-elite .rank-pulse, .rank-elite .rank-sweep, .rank-elite .rank-twinkle { animation: none; }
+  .rank-elite .rank-spin { animation-duration: 40s; }
 }

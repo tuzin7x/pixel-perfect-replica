@@ -25,7 +25,7 @@ const METAL: Record<string, Metal> = {
   mestre: { hi: "#f1dcff", mid: "#a855f7", lo: "#3b0a78", glow: "#c084fc" },
   "grao-mestre": { hi: "#ffd6d6", mid: "#ef3b3b", lo: "#5f0711", glow: "#ff5b5b" },
   lendario: { hi: "#fff0c2", mid: "#ff9416", lo: "#7a2600", glow: "#ffb547" },
-  "global-elite": { hi: "#fffbe6", mid: "#ffd84a", lo: "#8a5a00", glow: "#ffe27a" },
+  "global-elite": { hi: "#ffffff", mid: "#b388ff", lo: "#2a0f5e", glow: "#f0abfc" },
 };
 
 const SHIELD = "M50 14 L76 22 Q78 50 70 64 Q62 78 50 86 Q38 78 30 64 Q22 50 24 22 Z";
@@ -73,9 +73,17 @@ export function RankEmblem({ rank, size = 64, title }: { rank: RankDef; size?: n
     <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={title ?? "Patente " + rank.name}
       className={cn("shrink-0 overflow-visible", elite && "rank-elite")}>
       <defs>
-        <linearGradient id={id + "b"} x1="0" y1="0" x2="0.4" y2="1">
-          <stop offset="0" stopColor={m.hi} /><stop offset="0.45" stopColor={m.mid} /><stop offset="1" stopColor={m.lo} />
-        </linearGradient>
+        {elite ? (
+          <linearGradient id={id + "b"} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#a5f3fc" /><stop offset="0.3" stopColor="#818cf8" /><stop offset="0.55" stopColor="#c026d3" />
+            <stop offset="0.8" stopColor="#f472b6" /><stop offset="1" stopColor="#4c1d95" />
+            <animateTransform attributeName="gradientTransform" type="rotate" values="0 0.5 0.5;360 0.5 0.5" dur="6s" repeatCount="indefinite" />
+          </linearGradient>
+        ) : (
+          <linearGradient id={id + "b"} x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0" stopColor={m.hi} /><stop offset="0.45" stopColor={m.mid} /><stop offset="1" stopColor={m.lo} />
+          </linearGradient>
+        )}
         <linearGradient id={id + "r"} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor={m.hi} /><stop offset="0.5" stopColor={m.lo} /><stop offset="1" stopColor={m.hi} />
         </linearGradient>
@@ -97,7 +105,7 @@ export function RankEmblem({ rank, size = 64, title }: { rank: RankDef; size?: n
       {t >= 9 && (
         <g className={elite ? "rank-spin" : undefined} opacity={elite ? 0.9 : 0.55}>
           {Array.from({ length: elite ? 16 : 12 }, (_, i) => (
-            <path key={i} d="M50 50 L48 2 L52 2 Z" fill={m.glow} transform={`rotate(${(360 / (elite ? 16 : 12)) * i} 50 50)`} opacity={i % 2 ? 0.5 : 1} />
+            <path key={i} d="M50 50 L48 2 L52 2 Z" fill={elite ? (i % 4 === 0 ? "#67e8f9" : i % 4 === 2 ? "#f472b6" : "#c4b5fd") : m.glow} transform={`rotate(${(360 / (elite ? 16 : 12)) * i} 50 50)`} opacity={i % 2 ? 0.5 : 1} />
           ))}
         </g>
       )}
