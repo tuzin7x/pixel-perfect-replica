@@ -23,7 +23,7 @@ DOCKER = ["docker", "--host=unix:///var/run/docker.sock"]
 IMAGE = "postgres:17-alpine"
 
 
-def verify(container, foundation_path, migration_path):
+def verify(container, foundation_path, migration_path, report_path):
     env=os.environ.copy()
     for k in ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH']: env.pop(k,None)
     base=['docker','--host=unix:///var/run/docker.sock','exec','-i',container,'psql','-U','postgres','-d','liquipedia_test','-qAt','-v','ON_ERROR_STOP=1']
@@ -55,7 +55,11 @@ def verify(container, foundation_path, migration_path):
     for command in ['DROP DATABASE IF EXISTS liquipedia_test WITH (FORCE);','CREATE DATABASE liquipedia_test;']:
         r=subprocess.run(reset,input=command,text=True,capture_output=True,env=env);assert r.returncode==0,r.stderr
     for f in [foundation_path,migration_path]:
-        r=raw(pathlib.Path(f).read_text());assert r.returncode==0,(str(f),r.stderr)
+        # The canonical migration has no wrapper: Lovable supplies its own.
+        # Reproduce that transaction only inside this disposable test database.
+        content=pathlib.Path(f).read_text()
+        if f == migration_path: content="BEGIN;\n"+content+"\nCOMMIT;"
+        r=raw(content);assert r.returncode==0,(str(f),r.stderr)
     ok('PostgreSQL17 migration compiles/applies with minimal real foundation')
 
     jobs=list(concurrent.futures.ThreadPoolExecutor(5).map(lambda _:job(),range(5)))
@@ -230,6 +234,14 @@ def verify(container, foundation_path, migration_path):
     ok('source-health failure rollsbacklog+lease finalization atomically')
 
 
+    # Compile/execute the operational report against empty test fixtures only.
+    # READ ONLY in the report must remain valid; this never queries production.
+    r=raw("CREATE TABLE public.matches(id uuid PRIMARY KEY,status text,scheduled_at timestamptz,team1_id uuid,team2_id uuid);")
+    assert r.returncode==0,r.stderr
+    r=raw(pathlib.Path(report_path).read_text())
+    assert r.returncode==0,r.stderr
+    assert sql("SELECT count(*) FROM public.matches;")=='0'
+    ok('read-only48h operational report executes against empty isolated fixtures')
     print(json.dumps(dict(passed=len(checks),checks=checks),indent=2))
 
 
@@ -239,9 +251,21 @@ def main():
     location = pathlib.Path(__file__).resolve()
     repository = location.parents[2]
     foundation = location.parent / "fixtures" / "liquipedia-foundation.sql"
-    migration = repository / "drizzle" / "migrations" / "0024_liquipedia_roster_research.sql"
-    if not foundation.is_file() or not migration.is_file():
+    report = location.parent / "liquipedia-pending-teams.sql"
+    migrations = repository / "drizzle" / "migrations"
+    canonical = "0020_liquipedia_roster_research"
+    migration = migrations / (canonical + ".sql")
+    if not foundation.is_file() or not migration.is_file() or not report.is_file():
         raise SystemExit("Liquipedia test fixture or migration file is missing.")
+    journal = json.loads((migrations / "meta" / "_journal.json").read_text())
+    if sum(entry["tag"] == canonical for entry in journal["entries"]) != 1:
+        raise SystemExit("The canonical Liquipedia migration must be journaled exactly once.")
+    if list(migrations.glob("*_liquipedia_roster_research.sql")) != [migration]:
+        raise SystemExit("Duplicate executable Liquipedia roster migration; do not replay it.")
+    archive = repository / "docs" / "research" / "archive" / "0024_liquipedia_roster_research.sql.txt"
+    original_body = "\n".join(line for line in archive.read_text().splitlines() if line.strip() not in {"BEGIN;", "COMMIT;"})
+    if original_body.strip() != migration.read_text().strip():
+        raise SystemExit("The applied migration differs from its reviewed historical source.")
     environment = os.environ.copy()
     for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
         environment.pop(key, None)
@@ -251,7 +275,7 @@ def main():
             "--network", "none", "-e", "POSTGRES_HOST_AUTH_METHOD=trust",
             "-e", "POSTGRES_DB=liquipedia_test", IMAGE],
             env=environment, check=True, stdout=subprocess.DEVNULL, timeout=120)
-        verify(container, foundation, migration)
+        verify(container, foundation, migration, report)
     finally:
         try:
             subprocess.run(DOCKER + ["rm", "-f", container], env=environment,

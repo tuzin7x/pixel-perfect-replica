@@ -54,7 +54,7 @@ export const linkLiquipediaTeam = createServerFn({ method: "POST" })
     const { LiquipediaProvider } = await import("./providers/liquipedia.server");
     const snapshot = await new LiquipediaProvider(db, { deadline: Date.now() + 20_000 }).fetchRosterHistory({ teamExternalId: data.pageId });
     if (snapshot.parseStatus === "unsupported") throw new Error("A página não possui um histórico de equipe suportado para revisão.");
-    // Migration 0024 is not included in the generated Supabase RPC types yet.
+    // The deployed RPC returns JSON; validate its success flag before reporting a binding.
     const { data: binding, error } = await (db as any).rpc("bind_liquipedia_team", { p_team_id: data.teamId, p_page_id: data.pageId,
       p_triggered_by: context.userId, p_review: { page_title: snapshot.pageTitle, revision_id: snapshot.revisionId,
         source_url: snapshot.sourceUrl, fetched_at: snapshot.fetchedAt, content_hash: snapshot.contentHash } });
