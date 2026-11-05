@@ -1,6 +1,6 @@
 import {lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "../providers/faceit.server";
 import {chooseFaceitBatch} from "./ingestion-priority";
-import {assessFaceitCandidate,officialPandaSteamId,
+import {assessFaceitCandidate,autoLinkDecision,officialPandaSteamId,
   type PandaPlayerIdentity} from "./faceit-identity";
 
 type Db=any;
@@ -57,22 +57,29 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
   const {data:teams,error:tError}=await db.from("teams")
     .select("id").in("name",["FURIA","Spirit","Vitality","Natus Vincere"]);
   if(tError)throw new Error("Falha ao consultar equipes prioritárias FACEIT.");
-  const teamIds=(teams??[]).map((t:any)=>t.id);
+  const {data:soon}=await db.from("matches").select("team1_id,team2_id").eq("status","upcoming")
+    .lte("scheduled_at",new Date(Date.now()+7*86400_000).toISOString()).limit(400);
+  const teamIds=[...new Set([...(teams??[]).map((t:any)=>t.id),
+    ...(soon??[]).flatMap((m:any)=>[m.team1_id,m.team2_id]).filter(Boolean)])];
   let priorityPool:Row[]=[];
   if(teamIds.length){
-    const {data:rosters,error:rError}=await db.from("rosters")
-      .select("player_id").in("team_id",teamIds)
-      .eq("source_id","pandascore").is("left_at",null).limit(200);
-    if(rError)throw new Error("Falha ao consultar elencos prioritários FACEIT.");
-    const playerIds=[...new Set((rosters??[]).map((x:any)=>x.player_id))];
-    if(playerIds.length){
+    const playerIds:string[]=[];
+    for(let i=0;i<teamIds.length;i+=100){
+      const {data:rosters,error:rError}=await db.from("rosters")
+        .select("player_id").in("team_id",teamIds.slice(i,i+100))
+        .eq("source_id","pandascore").is("left_at",null).limit(1000);
+      if(rError)throw new Error("Falha ao consultar elencos prioritários FACEIT.");
+      playerIds.push(...(rosters??[]).map((x:any)=>x.player_id));
+    }
+    const uniq=[...new Set(playerIds)];
+    for(let i=0;i<uniq.length;i+=100){
       const {data:priorities,error:priorityError}=await db.from("players")
         .select("id,nickname,country,source_url")
-        .eq("source_id","pandascore").in("id",playerIds)
-        .order("id",{ascending:true}).limit(200);
+        .eq("source_id","pandascore").in("id",uniq.slice(i,i+100)).limit(1000);
       if(priorityError)throw new Error("Falha ao consultar titulares PandaScore.");
-      priorityPool=(priorities??[]) as Row[];
+      priorityPool.push(...((priorities??[]) as Row[]));
     }
+    priorityPool.sort((x,y)=>x.id.localeCompare(y.id));
   }
   const prior=last&&typeof last==="object"&&Number.isInteger(last.nextPriorityOffset)?
     last.nextPriorityOffset:0;
@@ -153,6 +160,13 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
       if(!faceit){note("faceit_not_found");continue;}
       const verdict=assessFaceitCandidate(p as PandaPlayerIdentity,faceit);
       if(!verdict.eligible){note(verdict.reason);continue;}
+      // Owner-approved automatic link on strong multi-signal evidence.
+      const auto=autoLinkDecision(p as PandaPlayerIdentity,faceit);
+      if(auto.link){
+        const {data:ok,error:autoErr}=await db.rpc("link_faceit_auto",{p_player_id:p.id,p_faceit_id:faceit.id,
+          p_canonical_name:p.nickname,p_faceit_name:faceit.nickname,p_source_url:faceit.sourceUrl,p_evidence:auto.evidence});
+        if(!autoErr&&ok===true){automaticallyVerified++;note("auto_strong_link");continue;}
+      }
       const {error:saveError}=await db.from("faceit_player_candidates").upsert({
         player_id:p.id,faceit_player_id:faceit.id,
         pandascore_nickname:p.nickname,pandascore_url:p.source_url,
