@@ -1,6 +1,7 @@
 import {useMemo,useState} from "react";
 import {createFileRoute} from "@tanstack/react-router";
 import {useQuery,useSuspenseQuery} from "@tanstack/react-query";
+import {teamKey} from "@/lib/team-key";
 import {useServerFn} from "@tanstack/react-start";
 import {ArrowDownRight,ArrowUpRight,ExternalLink,Medal,RefreshCw,Search} from "lucide-react";
 import {AppShell,PageHeader} from "@/components/app-shell";
@@ -23,14 +24,6 @@ const labels:Record<CitoRankingKind,string>={
   world:"Ranking Mundial",
   vrs:"Valve VRS",
 };
-const normalize=(s:string)=>s.toLocaleLowerCase().normalize("NFD")
-  .replace(/[\u0300-\u036f]/g,"").replace(/\b(the|team|esports|gaming)\b/g,"")
-  .replace(/[^a-z0-9]/g,"");
-const aliases:Record<string,string>={
-  navi:"natusvincere",natusvincere:"natusvincere",
-  g2:"g2",g2esports:"g2",themongolz:"mongolz",betboomteam:"betboom",
-};
-const teamKey=(s:string)=>aliases[normalize(s)]??normalize(s);
 const prettyDate=(s:string)=>new Date(s+"T12:00:00Z").toLocaleDateString("pt-BR",{timeZone:"UTC"});
 function RankingsPage(){
   const fetchRankings=useServerFn(getCitoRankings);

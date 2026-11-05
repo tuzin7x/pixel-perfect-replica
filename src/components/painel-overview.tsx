@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords, Trophy } from "lucide-react";
 import { getValveRanking } from "@/lib/valve-ranking.functions";
+import { teamsQuery } from "@/lib/queries";
+import { teamKey } from "@/lib/team-key";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -150,6 +152,8 @@ export function ValveTopCard({ className }: { className?: string }) {
   const fetchRanking = useServerFn(getValveRanking);
   const q = useQuery({ queryKey: ["valve_ranking_v1"], queryFn: () => fetchRanking(), staleTime: 6 * 60 * 60_000, retry: 1 });
   const teams = q.data?.teams.slice(0, 5) ?? [];
+  const local = useQuery(teamsQuery).data ?? [];
+  const logoOf = new Map(local.filter((t) => t.logo_url && /^https:\/\//i.test(t.logo_url)).map((t) => [teamKey(t.name), t.logo_url!]));
   const tag = (name: string) => name.replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "?";
   return (
     <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
@@ -169,9 +173,13 @@ export function ValveTopCard({ className }: { className?: string }) {
           {teams.map((t) => (
             <li key={t.position} className="grid grid-cols-[2rem_1.75rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
               <span className={cn("font-semibold tabular-nums", t.position <= 3 && "text-warning")}>#{t.position}</span>
-              <span className="flex size-6 items-center justify-center rounded-md bg-primary/15 text-[8px] font-extrabold text-primary-glow ring-1 ring-primary/30">
-                {tag(t.name)}
-              </span>
+              {logoOf.get(teamKey(t.name)) ? (
+                <img src={logoOf.get(teamKey(t.name))} alt="" loading="lazy" className="size-6 object-contain" />
+              ) : (
+                <span className="flex size-6 items-center justify-center rounded-md bg-primary/15 text-[8px] font-extrabold text-primary-glow ring-1 ring-primary/30">
+                  {tag(t.name)}
+                </span>
+              )}
               <span className="truncate font-medium">{t.name}</span>
               <span className="tabular-nums text-muted-foreground">{t.points.toLocaleString("pt-BR")}</span>
             </li>
