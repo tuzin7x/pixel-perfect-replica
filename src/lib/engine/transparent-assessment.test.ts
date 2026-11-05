@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {assessPregame} from "./transparent-assessment";
+import {assessPregame,pickProbabilityBand,recordedSideProbability} from "./transparent-assessment";
 import type {PregameInsight} from "./pregame";
 
 const form=(played:number,wins:number)=>({
@@ -17,6 +17,27 @@ function insight(a=0,aw=0,b=0,bw=0):PregameInsight {
   };
 }
 const asOf=Date.parse("2026-11-03T12:00:00Z");
+describe("display probability bands",()=>{
+  it.each([
+    [.599999,null],[.60,"moderate"],[.649999,"moderate"],
+    [.65,"strong"],[.699999,"strong"],[.70,"very_strong"],[.999,"very_strong"],
+  ] as const)("classifies raw chosen-side probability %s without rounding",(p,band)=>{
+    expect(pickProbabilityBand(p)).toBe(band);
+  });
+  it.each([undefined,null,NaN,Infinity,-Infinity,-.1,0,1,1.1,"0.7"])(
+    "does not manufacture a band from invalid probability %s",p=>{
+      expect(pickProbabilityBand(p)).toBeNull();
+    },
+  );
+  it("reads the already selected side instead of selecting the favourite",()=>{
+    expect(recordedSideProbability("recorded_model",.35,"team2")).toBe(.65);
+    expect(pickProbabilityBand(recordedSideProbability("recorded_model",.35,"team2"))).toBe("strong");
+    expect(pickProbabilityBand(recordedSideProbability("recorded_model",.8,"team2"))).toBeNull();
+    expect(recordedSideProbability("recorded_model","0.3","team2")).toBe(.7);
+    expect(recordedSideProbability("exploratory_form",.8,"team1")).toBeNull();
+    expect(recordedSideProbability("recorded_model",.8,null)).toBeNull();
+  });
+});
 function verifiedRanking(x:PregameInsight,rank1=5,rank2=12) {
   x.rank1={position:rank1,points:1200};x.rank2={position:rank2,points:900};
   x.rankingDate="2026-10-27";
@@ -128,5 +149,18 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     const r=assessPregame(x,"A","B",{asOf});
     expect(r.evidenceGrade?.level).toBe(1);
     expect(r.botViews[0]?.side).toBeNull();
+  });
+  it("display bands never change an assessment's selected side or qualification",()=>{
+    for(const p of [.60,.649,.65,.699,.70,.8,.3,.35,.4]){
+      const x=insight(12,9,12,3);x.probability1=p;
+      const a=assessPregame(x,"A","B",{asOf});
+      const before=structuredClone(a);
+      const side=a.botViews[0]!.side;
+      pickProbabilityBand(recordedSideProbability(a.kind,a.probability1,side));
+      expect(a).toEqual(before);
+      expect(side).toBe(p>.5?"team1":"team2");
+      expect(a.botViews[0]!.basis).toBe("moderate");
+      expect(a.validatedModel).toBe(false);
+    }
   });
 });

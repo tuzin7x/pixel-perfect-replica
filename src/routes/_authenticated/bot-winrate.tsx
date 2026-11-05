@@ -87,6 +87,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
         </div>
         <BotPickSignal visual={pick.predictedTeamName ? {
           name:pick.predictedTeamName,
+          recordedProbability:pick.probability,
           percent:pick.probability!==null && Number.isFinite(pick.probability) &&
             pick.probability>0 && pick.probability<1
             ?Math.round(pick.probability*1000)/10:null,

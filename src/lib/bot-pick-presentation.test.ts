@@ -12,6 +12,14 @@ const a = (additional:Partial<TransparentAssessment>={}):TransparentAssessment=>
 const insight=(assessment:TransparentAssessment):PregameInsight=>
   ({assessment} as PregameInsight);
 describe("bot presentation, live and compact",()=>{
+  it("passes the unrounded recorded probability without changing the moderate side",()=>{
+    const x=insight(a({probability1:.3504,probability2:.6496,
+      botViews:[{mode:"ai",side:"team2",label:"7x",basis:"moderate",evidence:[]}]}));
+    const v=botPickVisual({insight:x,team1:"A",team2:"B",live:false,eligible:true});
+    expect(v).toMatchObject({name:"B",kind:"moderate",percent:65});
+    expect(v?.recordedProbability).toBeCloseTo(.6496);
+    expect(x.assessment?.botViews[0]!.side).toBe("team2");
+  });
   it("shows only the already frozen validated model during live",()=>{
     const good=insight(a({validatedModel:true,confidence:"moderada",
       evidenceGrade:{level:2,label:"Média evidência",reasons:[]},

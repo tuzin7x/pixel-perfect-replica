@@ -1,10 +1,9 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
-import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
 import type {EvidenceLevel} from "@/lib/engine/evidence-level";
 import {summarizeByFormat,ledgerCoverage,type FormatSummary} from "@/lib/engine/ledger-summary";
-import {filterOpinions,opinionStats,statsByKind,statusMatches,winrateSeries,
-  type OpinionFilters,type OpinionLite,type OpinionStatsView} from "@/lib/opinion-ledger-view";
+import {filterOpinions,opinionStats,statsByKind,statsByProbabilityBand,recordedOpinionProbability,statusMatches,winrateSeries,
+  type OpinionFilters,type OpinionLite,type OpinionStatsView,type ProbabilityBandStats} from "@/lib/opinion-ledger-view";
 
 const PERIODS=["7d","30d","90d","all"] as const;
 const STATUSES=["all","pending","won","lost","void","abstained"] as const;
@@ -19,6 +18,8 @@ export type OpinionRow={
   referenceOdds:number|null;referenceOddsSource:string|null;referenceOddsCapturedAt:string|null;
   /** Frozen model percentage for selected side, null for form / no model. */
   probability:number|null;
+  /** Raw chosen-side fraction used for confidence bands, before UI rounding. */
+  recordedProbability:number|null;
 };
 export type ReconcileRun={jobType:string;status:string;startedAt:string;finishedAt:string|null;
   settled:number|null;issues:string[]};
@@ -26,6 +27,7 @@ export type OpinionCoverage={eligible:number;withPick:number;withoutPick:number;
 export type OpinionDashboard={ready:boolean;stats:OpinionStats;rows:OpinionRow[];totalRows:number;page:number;
   byFormat:FormatSummary[];coverage:OpinionCoverage|null;isAdmin:boolean;
   byKind:Array<{kind:string;label:string;stats:OpinionStatsView}>;
+  byConfidence:ProbabilityBandStats[];
   series:Array<{n:number;at:string;won:number;lost:number;winrate:number}>;
   /** Polymarket-only signals (no official fixture): counted apart, never in this winrate. */
   signals:{selections:number;abstained:number}|null;
@@ -70,7 +72,7 @@ async function loadOpinionLites(db:any,since:string|null){
   const raw:any[]=[];
   for(let from=0;from<50_000;from+=1000){
     let page=db.from("pregame_opinions")
-      .select("id,outcome,kind,basis,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
+      .select("id,outcome,kind,basis,recorded_probability1:inputs->probability1,picked_team_id,recorded_at,match_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format,tournament:tournaments(name))")
       .order("id",{ascending:true}).range(from,from+999);
     if(since)page=page.gte("scheduled_at",since);
     const {data:chunk,error}=await page;
@@ -99,10 +101,11 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
   })
   .handler(async({context,data}):Promise<OpinionDashboard>=>{
     const db=context.supabase as any;
-    const since=data.period==="all"?null:new Date(Date.now()-
+    const now=Date.now();
+    const since=data.period==="all"?null:new Date(now-
       (data.period==="7d"?7:data.period==="30d"?30:90)*86400_000).toISOString();
     const emptyStats=opinionStats([]);
-    const empty={byFormat:[],byKind:[],series:[],coverage:null,isAdmin:false,lastReconciledAt:null,recentFailures:0,runs:[],signals:null};
+    const empty={byFormat:[],byKind:[],byConfidence:[],series:[],coverage:null,isAdmin:false,lastReconciledAt:null,recentFailures:0,runs:[],signals:null};
     const loaded=await loadOpinionLites(db,since);
     if(loaded.error){
       if(["42P01","PGRST205"].includes(loaded.error.code??""))return {ready:false,stats:emptyStats,rows:[],totalRows:0,page:data.page,...empty};
@@ -115,6 +118,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       team1Name:loaded.names.get(r.team1_id)??"Equipe 1",team2Name:loaded.names.get(r.team2_id)??"Equipe 2",
       tournament:r.match?.tournament?.name??null,
       referenceOdds:r.reference_odds===null||r.reference_odds===undefined?null:Number(r.reference_odds),
+      recordedProbability:recordedOpinionProbability({...r,inputs:{probability1:r.recorded_probability1}},now),
     }));
     const filters:OpinionFilters={format:data.format,kind:data.kind,q:data.q,from:data.from,to:data.to};
     const scoped=filterOpinions(lites,filters);
@@ -158,7 +162,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     if(full.error)throw new Error("Não foi possível ler os palpites registrados.");
     const byId=new Map<string,any>((full.data??[]).map((r:any)=>[r.id,r]));
     const match=new Map<string,any>((matches.data??[]).map((m:any)=>[m.id,m]));
-    return {ready:true,stats,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),
+    return {ready:true,stats,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),
       series:winrateSeries(scoped),coverage,isAdmin,signals,...recon,rows:pageLites.flatMap(l=>{
       const r=byId.get(l.id);if(!r)return [];
       const m=match.get(r.match_id);
@@ -171,9 +175,8 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
         matchStatus:m?.status??null,format:m?.format??null,tournament:l.tournament,
         score:m&&m.status==="finished"&&Number.isInteger(m.team1_score)?m.team1_score+" : "+m.team2_score:null,
         referenceOdds:r.reference_odds===null?null:Number(r.reference_odds),
-        probability:frozenBotPickFromOpinion(r,{
-          id:r.match_id,team1_id:r.team1_id,team2_id:r.team2_id,
-        },Date.now())?.percent??null,
+        probability:l.recordedProbability==null?null:Math.round(l.recordedProbability*1000)/10,
+        recordedProbability:l.recordedProbability??null,
         referenceOddsSource:r.reference_odds_source,referenceOddsCapturedAt:r.reference_odds_captured_at,
       }];
     })};

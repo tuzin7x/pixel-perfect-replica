@@ -15,6 +15,7 @@ import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
 import {EvidenceBars} from "@/components/evidence-bars";
 import {BotPickSignal} from "@/components/bot-pick-signal";
+import {PickConfidenceBreakdown} from "@/components/pick-confidence-breakdown";
 import {cn} from "@/lib/utils";
 import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/pregame-opinions.functions";
 import type {BotPeriod} from "@/lib/bot-winrate.functions";
@@ -53,8 +54,9 @@ function Row({r}:{r:OpinionRow}){
         </div>
         <BotPickSignal visual={r.pickedTeamName?{
           name:r.pickedTeamName,percent:r.probability,kind:"frozen",
+          recordedProbability:r.recordedProbability,
           title:r.probability===null
-            ?"Opinião pré-jogo registrada com forma histórica, sem porcentagem calibrada."
+            ?"Registro pré-jogo sem probabilidade numérica disponível."
             :"Estimativa pré-jogo registrada, não é winrate ou garantia de acerto.",
         }:null}/>
       </div>
@@ -285,6 +287,7 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
           "0 de "+s.picks+" palpites têm cotação e stake fixadas antes do jogo"+(s.withReferenceOdds?" ("+s.withReferenceOdds+" só com odd de referência)":"")+". Nada é estimado."}/>
     </section>}
     {d&&<div className="grid gap-4 lg:grid-cols-2"><WinrateChart series={d.series}/><BotBreakdown d={d}/></div>}
+    {d&&<PickConfidenceBreakdown bands={d.byConfidence??[]}/>}
     {d&&<FormatBreakdown formats={d.byFormat}/>}
     {d&&<Categories d={d}/>}
     {d&&<Coverage d={d} onSettled={()=>void q2.refetch()}/>}
