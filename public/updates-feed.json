@@ -10,12 +10,12 @@
       "version": "v1.10.0",
       "releasedAt": "2026-11-05T22:50:00Z",
       "title": "Membros, cargos e apostas livres na Arena",
-      "summary": "O dono ganhou selo DEV e moldura própria; a Administração lista membros, dá cargos e envia Coins; na Arena dá para apostar qualquer valor.",
+      "summary": "O dono ganhou selo OWNER e moldura própria; a Administração lista membros, dá cargos e envia Coins; na Arena dá para apostar qualquer valor.",
       "items": [
         {
           "kind": "feature",
-          "title": "Selo DEV e moldura do dono",
-          "summary": "O perfil do dono aparece com selo DEV animado, moldura e nível máximo no topo, no ranking e na comunidade."
+          "title": "Selo OWNER e moldura do dono",
+          "summary": "O perfil do dono aparece com selo OWNER animado, moldura e XP máximo (nível 100, Global Elite) no topo, no ranking e na comunidade."
         },
         {
           "kind": "feature",

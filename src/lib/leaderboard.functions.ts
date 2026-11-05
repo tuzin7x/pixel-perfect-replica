@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ownerMax } from "@/lib/staff";
 import { leaderboardEntry, sortLeaderboard, type LbPick, type LbSort } from "@/lib/social/leaderboard";
 
 /** Signed-in: Arena leaderboard with every member profile (visibility
@@ -42,6 +43,6 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
       leaderboardEntry({ id: "bot", nickname: "7x Bot", avatarId: "bot", isBot: true }, botPicks, since),
       ...shown.map((p: any) => leaderboardEntry({ id: p.user_id, nickname: p.nickname, avatarId: p.avatar_id, avatarPath: p.avatar_path,
         isMe: p.user_id === context.userId }, userPicks.get(p.user_id) ?? [], since)),
-    ].map((e) => ({ ...e, isOwner: owners.has(e.id), title: tt.get(e.id) ?? null }));
+    ].map((e) => ownerMax({ ...e, isOwner: owners.has(e.id), title: tt.get(e.id) ?? null }, owners.has(e.id)));
     return { sort: data.sort, period: data.period, rows: sortLeaderboard(rows, data.sort), updatedAt: new Date().toISOString() };
   });

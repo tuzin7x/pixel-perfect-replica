@@ -262,7 +262,7 @@
   .hud-backdrop::after { display: none; }
 }
 
-/* Owner (DEV) frame + badge — cosmetic only. */
+/* Owner (OWNER) frame + badge — cosmetic only. */
 @property --owner-spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes owner-spin { to { --owner-spin: 360deg; } }
 @keyframes owner-pulse { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }

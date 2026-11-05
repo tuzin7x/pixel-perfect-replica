@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { ownerMax } from "@/lib/staff";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { missingRelation, type NotificationRow } from "@/lib/social/notifications";
 import { buildLeaderboard, communityErrorMessage, validAvatarPath, validatePostBody, type LeaderEntry } from "@/lib/social/community";
@@ -121,7 +122,9 @@ export const getCommunity = createServerFn({ method: "POST" })
           author: { nickname: a?.nickname ?? "jogador", avatarId: a?.avatar_id ?? "mira", avatarPath: a?.avatar_path ?? null,
             isOwner: owners.has(p.user_id), title: tt.get(p.user_id) ?? null } };
       }),
-      leaders: buildLeaderboard(members ?? [], picks ?? [], 20).map((l) => ({ ...l, isOwner: owners.has(l.userId), title: tt.get(l.userId) ?? null })),
+      leaders: buildLeaderboard(members ?? [], picks ?? [], 500)
+        .map((l) => ownerMax({ ...l, isOwner: owners.has(l.userId), title: tt.get(l.userId) ?? null }, owners.has(l.userId)))
+        .sort((a, b) => b.xp - a.xp || b.wins - a.wins).slice(0, 20),
     };
   });
 

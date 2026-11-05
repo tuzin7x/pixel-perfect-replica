@@ -207,6 +207,9 @@ export const getMyArenaStatus = createServerFn({ method: "POST" })
         odds: p.odds_decimal === null ? null : Number(p.odds_decimal),
       })),
     );
+    const { data: isOwner } = await db.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    const { ownerMax } = await import("@/lib/staff");
+    const shown = ownerMax(prog, isOwner === true);
     const { dayKey } = await import("@/lib/format");
     const today = dayKey(new Date(), "America/Sao_Paulo");
     const days = (claims ?? []).map((c: any) => String(c.claim_day));
@@ -215,7 +218,7 @@ export const getMyArenaStatus = createServerFn({ method: "POST" })
       claimedToday: days.includes(today),
       claimDays: days,
       today,
-      ...prog,
+      ...shown,
     };
   });
 

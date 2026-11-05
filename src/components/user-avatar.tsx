@@ -52,7 +52,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   const nick = card?.nickname ?? (email ? email.split("@")[0]! : "Jogador");
   const stats = computeArenaStats(picks);
   const recent = picks.slice(0, 4);
-  // The owner (admin role) is shown as DEV at the max level (cosmetic); real XP stays below.
+  // The owner (admin role) is shown as OWNER with max XP (server-side `ownerMax`).
   const owner = isAdmin;
   const level = owner ? OWNER_DISPLAY_LEVEL : st?.level ?? 1;
   const rankLabel = owner ? "MAX · Dono" : rank ? rank.name : "Sem rank";
