@@ -48,11 +48,18 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
     .select("id,match_id,created_at,team1_win_prob,inputs_snapshot")
     .is("resolved_at",null),"created_at",new Date().toISOString(),300)){
     const ids=[...new Set(open.map((r:{match_id:string})=>r.match_id))];
-    const {data:finished,error:finishError}=await db.from("matches")
-      .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
-      .in("id",ids).eq("status","finished");
-    if(finishError)throw new Error("Falha ao conferir resultados oficiais das previsões.");
-    const byId=new Map<string,any>((finished??[]).map((m:any)=>[m.id,m]));
+    // Keep PostgREST URL lengths bounded even when a ledger page has 300 matches.
+    // Query each batch independently; never settle from a partial result.
+    const finished:any[]=[];
+    for(let offset=0;offset<ids.length;offset+=80){
+      const batch=ids.slice(offset,offset+80);
+      const {data,error}=await db.from("matches")
+        .select("id,status,format,team1_id,team2_id,team1_score,team2_score,scheduled_at")
+        .in("id",batch).eq("status","finished");
+      if(error)throw new Error("Falha ao conferir resultados oficiais das previsões.");
+      finished.push(...(data??[]));
+    }
+    const byId=new Map<string,any>(finished.map((m:any)=>[m.id,m]));
     for(const row of open){
       const m=byId.get(row.match_id);
       if(!m)continue; // not finished yet: nothing to resolve
