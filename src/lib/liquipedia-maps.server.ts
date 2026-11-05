@@ -22,7 +22,7 @@ const ONGOING_REFETCH_MS = 45 * 60_000;
 const CONTENT_BATCH = 4;
 
 export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number; aliasesResolved?: number;
-  status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string };
+  status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string; vetoSample?: string; vetoes?: number };
 
 const validTitle = (t: unknown): t is string => typeof t === "string" && t.length > 0 && t.length <= 200 && !/[#<>{}\[\]|\r\n]/.test(t);
 
@@ -86,6 +86,10 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         if (!matches.length && /\{\{\s*Match\s*\|/.test(content) && !res.sample) {
           const at = content.search(/\{\{\s*Match\s*\|/); res.sample = content.slice(at, at + 900);
         }
+        if (!res.vetoSample && matches.length && !matches.some(m => m.vetoes.length)) {
+          const at = content.search(/veto/i);
+          if (at >= 0) res.vetoSample = content.slice(Math.max(0, at - 200), at + 700);
+        }
         const sourceUrl = `https://liquipedia.net/counterstrike/index.php?curid=${page.pageid}&oldid=${rev.revid}`;
         const rows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.maps.map(x => ({ page_title: page.title, match_key: m.key, played_at: m.playedAt,
           team1_name: canon(m.team1), team2_name: canon(m.team2), best_of: m.bestOf, map_index: x.index, map_name: x.name, score1: x.score1, score2: x.score2,
@@ -97,6 +101,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         const vetoRows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.vetoes.map(v => ({
           page_title: page.title, match_key: m.key, played_at: m.playedAt, team_name: canon(v.team === 1 ? m.team1 : m.team2),
           opponent_name: canon(v.team === 1 ? m.team2 : m.team1), action: v.action, map_name: v.map, round: v.round, fetched_at: fetchedAt })));
+        res.vetoes = (res.vetoes ?? 0) + vetoRows.length;
         for (let k = 0; k < vetoRows.length; k += 200) {
           const { error } = await db.from("liquipedia_map_vetoes").upsert(vetoRows.slice(k, k + 200), { onConflict: "page_title,match_key,team_name,round,action" });
           if (error && !["42P01", "PGRST205"].includes(error.code ?? "")) throw new Error("Falha ao gravar vetos de mapas.");
