@@ -10,6 +10,8 @@ import { useMyArenaPicks } from "@/lib/use-my-arena-picks";
 import { avatarUrl, useProfileCard, useUploadAvatar } from "@/lib/use-social";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
+import { OWNER_DISPLAY_LEVEL } from "@/lib/staff";
 
 const rankDef = (id: string | undefined): RankDef | null => RANKS.find((r) => r.id === id) ?? null;
 
@@ -50,8 +52,11 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   const nick = card?.nickname ?? (email ? email.split("@")[0]! : "Jogador");
   const stats = computeArenaStats(picks);
   const recent = picks.slice(0, 4);
-  const rankLabel = rank ? rank.name : "Sem rank";
-  const rankColor = rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
+  // The owner (admin role) is shown as DEV at the max level (cosmetic); real XP stays below.
+  const owner = isAdmin;
+  const level = owner ? OWNER_DISPLAY_LEVEL : st?.level ?? 1;
+  const rankLabel = owner ? "MAX · Dono" : rank ? rank.name : "Sem rank";
+  const rankColor = owner ? "#f59e0b" : rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
 
   return (
     <Popover>
@@ -60,21 +65,26 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
         aria-label={`Abrir perfil de ${nick}`}
       >
         <span className="relative">
-          <UserAvatar size={38} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />
-          <span className="absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background bg-primary px-0.5 text-[8px] font-extrabold text-primary-foreground shadow-[0_0_8px_var(--primary)]">
-            {st?.level ?? 1}
+          <OwnerFrame owner={owner} size={38}>
+            <UserAvatar size={38} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />
+          </OwnerFrame>
+          <span className={cn("absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-background px-0.5 text-[8px] font-extrabold text-primary-foreground shadow-[0_0_8px_var(--primary)]",
+            owner ? "owner-badge text-white" : "bg-primary")}>
+            {level}
           </span>
         </span>
         <span className="hidden min-w-0 flex-col text-left leading-tight md:flex">
-          <span className="max-w-[9rem] truncate text-sm font-bold">{nick}</span>
-          <span className="text-xs" style={{ color: rankColor }}>Nível {st?.level ?? 1} · {rankLabel}</span>
+          <span className="flex max-w-[11rem] items-center text-sm font-bold"><span className="truncate">{nick}</span>{owner && <StaffBadge owner />}</span>
+          <span className="text-xs" style={{ color: rankColor }}>Nível {level} · {rankLabel}</span>
         </span>
         {rank && <span className="hidden md:block"><RankEmblem rank={rank} size={32} /></span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[360px] overflow-hidden border-primary/30 p-0 shadow-[0_0_40px_-10px_var(--primary)]">
         <div className="flex items-center gap-4 bg-gradient-to-br from-primary/25 via-surface to-surface p-5">
           <span className="relative">
-            <UserAvatar size={68} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />
+            <OwnerFrame owner={owner} size={68}>
+              <UserAvatar size={68} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />
+            </OwnerFrame>
             <button
               type="button"
               onClick={() => file.current?.click()}
@@ -99,15 +109,15 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
             />
           </span>
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="truncate font-display text-lg font-extrabold">{nick}</p>
-            <p className="text-xs font-semibold" style={{ color: rankColor }}>Nível {st?.level ?? 1} · {rankLabel}</p>
+            <p className="flex items-center font-display text-lg font-extrabold"><span className="truncate">{nick}</span>{owner && <StaffBadge owner />}</p>
+            <p className="text-xs font-semibold" style={{ color: rankColor }}>Nível {level} · {rankLabel}</p>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso de XP"
-              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((st?.progress ?? 0) * 100)}>
-              <div className="h-full rounded-full bg-gradient-to-r from-primary to-primary-glow shadow-[0_0_8px_var(--primary)]"
-                style={{ width: `${Math.round((st?.progress ?? 0) * 100)}%` }} />
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={owner ? 100 : Math.round((st?.progress ?? 0) * 100)}>
+              <div className={cn("h-full rounded-full shadow-[0_0_8px_var(--primary)]", owner ? "owner-badge" : "bg-gradient-to-r from-primary to-primary-glow")}
+                style={{ width: owner ? "100%" : `${Math.round((st?.progress ?? 0) * 100)}%` }} />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
+              {owner ? `Nível máximo · ${st?.xp ?? 0} XP reais na Arena` : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
             </p>
           </div>
         </div>

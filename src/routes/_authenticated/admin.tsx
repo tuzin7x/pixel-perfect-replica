@@ -16,6 +16,7 @@ import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHi
 import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
 import { MapDataProbePanel } from "@/components/map-data-probe-panel";
 import { MlAdminPanel } from "@/components/ml-admin-panel";
+import { MembersAdminPanel } from "@/components/members-admin-panel";
 import { ActivePlayersPanel } from "@/components/active-players-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
@@ -140,6 +141,7 @@ function Admin() {
         <Card className="p-4"><p className="truncate text-base font-semibold" title={latestActive?.name ?? "Aguardando validação"}>{latestActive?.name ?? "Aguardando histórico"}</p><p className="text-xs text-muted-foreground">Modelo registrado · {activeModels.length} ativo(s)</p></Card>
       </div>
 
+      <MembersAdminPanel />
       <CoverageAdminPanel />
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />

@@ -47,6 +47,7 @@ describe("Coins mirror arena_coin_balance()", () => {
   it("50 initial + 5 per daily claim; stake debited; win pays stake × odd; void refunds", () => {
     expect(coinBalance([], 0)).toBe(50);
     expect(coinBalance([], 2)).toBe(60);
+    expect(coinBalance([], 0, 5000)).toBe(5050);
     expect(coinBalance([{ outcome: "pending", odds: null, stakeCoins: 10 }], 0)).toBe(40);
     expect(coinBalance([{ outcome: "won", odds: 2.5, stakeCoins: 10 }], 0)).toBe(65);
     expect(coinBalance([{ outcome: "won", odds: null, stakeCoins: 10 }], 0)).toBe(60);

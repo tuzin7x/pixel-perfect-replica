@@ -32,10 +32,16 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
       for (const o of os ?? []) botPicks.push({ outcome: o.outcome, odds: o.reference_odds === null ? null : Number(o.reference_odds), at: o.settled_at ?? o.scheduled_at });
       if (!os || os.length < 1000) break;
     }
+    const [{ data: roles }, { data: titles }] = await Promise.all([
+      db.from("user_roles").select("user_id").eq("role", "admin"),
+      db.from("member_titles").select("user_id,title"),
+    ]);
+    const owners = new Set<string>((roles ?? []).map((r: any) => r.user_id));
+    const tt = new Map<string, string>((titles ?? []).map((t: any) => [t.user_id, t.title]));
     const rows = [
       leaderboardEntry({ id: "bot", nickname: "7x Bot", avatarId: "bot", isBot: true }, botPicks, since),
       ...shown.map((p: any) => leaderboardEntry({ id: p.user_id, nickname: p.nickname, avatarId: p.avatar_id, avatarPath: p.avatar_path,
         isMe: p.user_id === context.userId }, userPicks.get(p.user_id) ?? [], since)),
-    ];
+    ].map((e) => ({ ...e, isOwner: owners.has(e.id), title: tt.get(e.id) ?? null }));
     return { sort: data.sort, period: data.period, rows: sortLeaderboard(rows, data.sort), updatedAt: new Date().toISOString() };
   });

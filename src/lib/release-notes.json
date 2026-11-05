@@ -7,15 +7,59 @@
   },
   "releases": [
     {
+      "version": "v1.10.0",
+      "releasedAt": "2026-11-05T22:50:00Z",
+      "title": "Membros, cargos e apostas livres na Arena",
+      "summary": "O dono ganhou selo DEV e moldura própria; a Administração lista membros, dá cargos e envia Coins; na Arena dá para apostar qualquer valor.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Selo DEV e moldura do dono",
+          "summary": "O perfil do dono aparece com selo DEV animado, moldura e nível máximo no topo, no ranking e na comunidade."
+        },
+        {
+          "kind": "feature",
+          "title": "Cargos de membros",
+          "summary": "Selos de Moderador, VIP, Analista e Membro ao lado do apelido. São só visuais e não dão acesso à Administração."
+        },
+        {
+          "kind": "feature",
+          "title": "Envio de Coins",
+          "summary": "O dono pode enviar Coins virtuais a qualquer membro; cada envio fica registrado."
+        },
+        {
+          "kind": "improvement",
+          "title": "Aposta com qualquer valor",
+          "summary": "Na Arena você escolhe quantas Coins apostar (ou All-in), até o seu saldo."
+        }
+      ]
+    },
+    {
       "version": "v1.9.0",
       "releasedAt": "2026-11-05T19:00:00Z",
       "title": "Picks e bans, evolução do ML e alertas de palpite forte",
       "summary": "A página da partida mostra os mapas que cada time escolhe e bane; o ML ganhou gráfico de acerto real; o sino avisa palpites fortes.",
       "items": [
-        {"kind": "feature", "title": "Picks e bans", "summary": "Mapas mais escolhidos e mais banidos por cada time nos 3 meses antes do jogo (fonte: Liquipedia)."},
-        {"kind": "feature", "title": "Gráfico de acerto real do ML", "summary": "No Bot WinRate, a evolução do acerto dos palpites do modelo conferidos pelo placar oficial."},
-        {"kind": "feature", "title": "Notificação de palpite forte", "summary": "O sino avisa quando sai um palpite de Alta confiança, Elite ou ML com 70% ou mais."},
-        {"kind": "feature", "title": "Alertas de notícias e importância do jogo", "summary": "O dossiê mostra possíveis reservas, trocas de elenco e processos oficiais, com a fonte, e se o jogo é final, eliminatória ou playoff."}
+        {
+          "kind": "feature",
+          "title": "Picks e bans",
+          "summary": "Mapas mais escolhidos e mais banidos por cada time nos 3 meses antes do jogo (fonte: Liquipedia)."
+        },
+        {
+          "kind": "feature",
+          "title": "Gráfico de acerto real do ML",
+          "summary": "No Bot WinRate, a evolução do acerto dos palpites do modelo conferidos pelo placar oficial."
+        },
+        {
+          "kind": "feature",
+          "title": "Notificação de palpite forte",
+          "summary": "O sino avisa quando sai um palpite de Alta confiança, Elite ou ML com 70% ou mais."
+        },
+        {
+          "kind": "feature",
+          "title": "Alertas de notícias e importância do jogo",
+          "summary": "O dossiê mostra possíveis reservas, trocas de elenco e processos oficiais, com a fonte, e se o jogo é final, eliminatória ou playoff."
+        }
       ]
     },
     {
@@ -24,11 +68,31 @@
       "title": "Palpites do modelo de Machine Learning",
       "summary": "Cada jogo mostra o palpite do modelo de ML (LightGBM), gravado antes da partida, com WinRate real próprio.",
       "items": [
-        {"kind": "feature", "title": "🧠 Palpite ML nos cards", "summary": "Quando o modelo dá 60% ou mais para um time, o card mostra o palpite em rosa neon; 70% ou mais ganha destaque."},
-        {"kind": "feature", "title": "Filtro 🧠 Palpites ML", "summary": "No Painel, mostra só os jogos com palpite do modelo."},
-        {"kind": "feature", "title": "WinRate real do ML", "summary": "O Bot WinRate mostra o acerto dos palpites do modelo conferidos pelo placar oficial, separado do bot."},
-        {"kind": "improvement", "title": "Treino contínuo", "summary": "O modelo é retreinado duas vezes por dia e grava previsões a cada 2 horas."},
-        {"kind": "feature", "title": "Mapas dos últimos 3 meses", "summary": "A página da partida mostra a % de cada time por mapa (fonte: Liquipedia)."}
+        {
+          "kind": "feature",
+          "title": "🧠 Palpite ML nos cards",
+          "summary": "Quando o modelo dá 60% ou mais para um time, o card mostra o palpite em rosa neon; 70% ou mais ganha destaque."
+        },
+        {
+          "kind": "feature",
+          "title": "Filtro 🧠 Palpites ML",
+          "summary": "No Painel, mostra só os jogos com palpite do modelo."
+        },
+        {
+          "kind": "feature",
+          "title": "WinRate real do ML",
+          "summary": "O Bot WinRate mostra o acerto dos palpites do modelo conferidos pelo placar oficial, separado do bot."
+        },
+        {
+          "kind": "improvement",
+          "title": "Treino contínuo",
+          "summary": "O modelo é retreinado duas vezes por dia e grava previsões a cada 2 horas."
+        },
+        {
+          "kind": "feature",
+          "title": "Mapas dos últimos 3 meses",
+          "summary": "A página da partida mostra a % de cada time por mapa (fonte: Liquipedia)."
+        }
       ]
     },
     {
@@ -37,11 +101,31 @@
       "title": "Alta confiança: dois modelos precisam concordar",
       "summary": "Novo nível de palpite em ciano quando o Elo registrado e o Elo V6 por tier escolhem o mesmo time; no backtest acertou cerca de 71%.",
       "items": [
-        {"kind": "feature", "title": "Palpite de Alta confiança", "summary": "Exige Elo registrado com 60% ou mais e o modelo V6 com 65% ou mais no mesmo time, além de amostra mínima. Backtest cronológico: cerca de 71% em 1.572 séries."},
-        {"kind": "feature", "title": "Nível Elite", "summary": "Dentro da Alta confiança, quando os dois modelos dão 70% ou mais, o palpite ganha o selo ⚡⚡ Elite e WinRate próprio (backtest perto de 80%, cerca de 3 por dia)."},
-        {"kind": "feature", "title": "Filtro ⚡ Alta confiança no Painel", "summary": "Mostra só os jogos em que os dois modelos concordam."},
-        {"kind": "improvement", "title": "WinRate separado", "summary": "Bot WinRate e o card do Painel mostram o acerto real só dos palpites de Alta confiança."},
-        {"kind": "fix", "title": "Pesquisa de elencos Liquipedia", "summary": "Corrigida a conexão com a API oficial; NAVI e FURIA já têm histórico de elenco registrado."}
+        {
+          "kind": "feature",
+          "title": "Palpite de Alta confiança",
+          "summary": "Exige Elo registrado com 60% ou mais e o modelo V6 com 65% ou mais no mesmo time, além de amostra mínima. Backtest cronológico: cerca de 71% em 1.572 séries."
+        },
+        {
+          "kind": "feature",
+          "title": "Nível Elite",
+          "summary": "Dentro da Alta confiança, quando os dois modelos dão 70% ou mais, o palpite ganha o selo ⚡⚡ Elite e WinRate próprio (backtest perto de 80%, cerca de 3 por dia)."
+        },
+        {
+          "kind": "feature",
+          "title": "Filtro ⚡ Alta confiança no Painel",
+          "summary": "Mostra só os jogos em que os dois modelos concordam."
+        },
+        {
+          "kind": "improvement",
+          "title": "WinRate separado",
+          "summary": "Bot WinRate e o card do Painel mostram o acerto real só dos palpites de Alta confiança."
+        },
+        {
+          "kind": "fix",
+          "title": "Pesquisa de elencos Liquipedia",
+          "summary": "Corrigida a conexão com a API oficial; NAVI e FURIA já têm histórico de elenco registrado."
+        }
       ]
     },
     {
@@ -50,11 +134,31 @@
       "title": "Palpite em todos os jogos e motor de análise v2",
       "summary": "Todo jogo com algum dado real recebe palpite, gravado sozinho antes do início e listado no Bot WinRate.",
       "items": [
-        {"kind": "feature", "title": "Todos os palpites no Bot WinRate", "summary": "Cada palpite exibido no Painel é registrado nas últimas 24 horas antes do início e liquidado pelo placar oficial."},
-        {"kind": "feature", "title": "Palpite para cada jogo", "summary": "Com pouca amostra o bot mostra uma leitura mínima (1 barra, sem porcentagem) em vez de deixar o jogo vazio."},
-        {"kind": "improvement", "title": "Dossiê com cobertura de evidências", "summary": "A ficha mostra quais fatores existem, quais faltam, força dos adversários, descanso entre séries e de onde veio cada dado."},
-        {"kind": "improvement", "title": "Odd de referência separada", "summary": "Quando há mercado verificável, a odd aparece só para comparação; ela nunca decide o palpite."},
-        {"kind": "improvement", "title": "Página de novidades reformulada", "summary": "Somente novidades reais, em português, agrupadas por versão e com status de publicação honesto."}
+        {
+          "kind": "feature",
+          "title": "Todos os palpites no Bot WinRate",
+          "summary": "Cada palpite exibido no Painel é registrado nas últimas 24 horas antes do início e liquidado pelo placar oficial."
+        },
+        {
+          "kind": "feature",
+          "title": "Palpite para cada jogo",
+          "summary": "Com pouca amostra o bot mostra uma leitura mínima (1 barra, sem porcentagem) em vez de deixar o jogo vazio."
+        },
+        {
+          "kind": "improvement",
+          "title": "Dossiê com cobertura de evidências",
+          "summary": "A ficha mostra quais fatores existem, quais faltam, força dos adversários, descanso entre séries e de onde veio cada dado."
+        },
+        {
+          "kind": "improvement",
+          "title": "Odd de referência separada",
+          "summary": "Quando há mercado verificável, a odd aparece só para comparação; ela nunca decide o palpite."
+        },
+        {
+          "kind": "improvement",
+          "title": "Página de novidades reformulada",
+          "summary": "Somente novidades reais, em português, agrupadas por versão e com status de publicação honesto."
+        }
       ]
     },
     {
@@ -63,10 +167,26 @@
       "title": "Bot WinRate confiável e barras de evidência",
       "summary": "Resultados liquidados automaticamente, histórico com filtros e um indicador de evidência de 0 a 3 barras.",
       "items": [
-        {"kind": "fix", "title": "Liquidação automática", "summary": "Palpites e previsões são encerrados assim que o placar oficial chega, em todas as sincronizações."},
-        {"kind": "feature", "title": "Barras de evidência", "summary": "Três barras medem quanta evidência sustenta o palpite, nunca a chance de vitória."},
-        {"kind": "improvement", "title": "Página Bot WinRate redesenhada", "summary": "Indicadores, gráfico só com stakes reais e histórico expansível com os motivos de cada escolha."},
-        {"kind": "fix", "title": "Confronto direto consistente", "summary": "Resumo, aba e barras usam a mesma contagem de confrontos, sem repetir partidas."}
+        {
+          "kind": "fix",
+          "title": "Liquidação automática",
+          "summary": "Palpites e previsões são encerrados assim que o placar oficial chega, em todas as sincronizações."
+        },
+        {
+          "kind": "feature",
+          "title": "Barras de evidência",
+          "summary": "Três barras medem quanta evidência sustenta o palpite, nunca a chance de vitória."
+        },
+        {
+          "kind": "improvement",
+          "title": "Página Bot WinRate redesenhada",
+          "summary": "Indicadores, gráfico só com stakes reais e histórico expansível com os motivos de cada escolha."
+        },
+        {
+          "kind": "fix",
+          "title": "Confronto direto consistente",
+          "summary": "Resumo, aba e barras usam a mesma contagem de confrontos, sem repetir partidas."
+        }
       ]
     },
     {
@@ -75,9 +195,21 @@
       "title": "Cards compactos com o time escolhido em verde",
       "summary": "O palpite domina o card e não some mais quando o jogo muda de status.",
       "items": [
-        {"kind": "improvement", "title": "Time escolhido em destaque", "summary": "O nome do time do palpite aparece em verde forte em todas as partidas."},
-        {"kind": "fix", "title": "Palpites não somem ao vivo", "summary": "O palpite pré-jogo fica congelado quando a partida começa, atrasa ou entra em verificação."},
-        {"kind": "feature", "title": "Histórico da equipe na ficha", "summary": "Últimos adversários e placares, só de partidas já confirmadas antes do jogo."}
+        {
+          "kind": "improvement",
+          "title": "Time escolhido em destaque",
+          "summary": "O nome do time do palpite aparece em verde forte em todas as partidas."
+        },
+        {
+          "kind": "fix",
+          "title": "Palpites não somem ao vivo",
+          "summary": "O palpite pré-jogo fica congelado quando a partida começa, atrasa ou entra em verificação."
+        },
+        {
+          "kind": "feature",
+          "title": "Histórico da equipe na ficha",
+          "summary": "Últimos adversários e placares, só de partidas já confirmadas antes do jogo."
+        }
       ]
     },
     {
@@ -86,9 +218,21 @@
       "title": "Começando em breve e cronômetro",
       "summary": "Uma seção para os jogos dos próximos 20 minutos, com contagem regressiva e remarcações sinalizadas.",
       "items": [
-        {"kind": "feature", "title": "Começando em breve", "summary": "Jogos dos próximos 20 minutos ganham destaque com cronômetro ao vivo."},
-        {"kind": "fix", "title": "Jogos remarcados visíveis", "summary": "Partidas adiadas ou remarcadas aparecem como \"em verificação\" em vez de desaparecer."},
-        {"kind": "integration", "title": "Mercados Polymarket na agenda", "summary": "Jogos que só existem no catálogo da Polymarket aparecem na agenda, separados dos oficiais."}
+        {
+          "kind": "feature",
+          "title": "Começando em breve",
+          "summary": "Jogos dos próximos 20 minutos ganham destaque com cronômetro ao vivo."
+        },
+        {
+          "kind": "fix",
+          "title": "Jogos remarcados visíveis",
+          "summary": "Partidas adiadas ou remarcadas aparecem como \"em verificação\" em vez de desaparecer."
+        },
+        {
+          "kind": "integration",
+          "title": "Mercados Polymarket na agenda",
+          "summary": "Jogos que só existem no catálogo da Polymarket aparecem na agenda, separados dos oficiais."
+        }
       ]
     },
     {
@@ -97,8 +241,16 @@
       "title": "Preparação FACEIT e demos",
       "summary": "Base para usar dados FACEIT e demos de forma verificável; os vínculos dependem de aprovação manual.",
       "items": [
-        {"kind": "integration", "title": "Identidades FACEIT com revisão", "summary": "Jogadores candidatos são encontrados automaticamente e só entram depois de aprovados ou confirmados pela Steam."},
-        {"kind": "fix", "title": "Elencos PandaScore corrigidos", "summary": "A importação de jogadores usa o endpoint oficial da equipe e mostra erros claros."}
+        {
+          "kind": "integration",
+          "title": "Identidades FACEIT com revisão",
+          "summary": "Jogadores candidatos são encontrados automaticamente e só entram depois de aprovados ou confirmados pela Steam."
+        },
+        {
+          "kind": "fix",
+          "title": "Elencos PandaScore corrigidos",
+          "summary": "A importação de jogadores usa o endpoint oficial da equipe e mostra erros claros."
+        }
       ]
     },
     {
@@ -107,8 +259,16 @@
       "title": "Análise independente das odds",
       "summary": "O bot passou a usar uma única análise baseada em evidências, sem nenhuma influência das cotações.",
       "items": [
-        {"kind": "feature", "title": "Análise única por evidências", "summary": "Os três filtros antigos viraram uma só leitura do bot, explicada em português."},
-        {"kind": "fix", "title": "Winrate protegido", "summary": "Mudanças de horário ou de equipe não alteram mais palpites antigos."}
+        {
+          "kind": "feature",
+          "title": "Análise única por evidências",
+          "summary": "Os três filtros antigos viraram uma só leitura do bot, explicada em português."
+        },
+        {
+          "kind": "fix",
+          "title": "Winrate protegido",
+          "summary": "Mudanças de horário ou de equipe não alteram mais palpites antigos."
+        }
       ]
     },
     {
@@ -117,10 +277,26 @@
       "title": "Fundação do CS2 Intelligence",
       "summary": "Painel, rankings Valve, histórico de 2026 e previsões imutáveis com sincronização automática.",
       "items": [
-        {"kind": "feature", "title": "Motor Elo independente de odds", "summary": "Previsões pré-jogo gravadas antes do início e avaliadas depois pelo resultado oficial."},
-        {"kind": "integration", "title": "Agenda e resultados PandaScore", "summary": "Jogos sincronizados a cada 5 minutos e agenda a cada 15 minutos."},
-        {"kind": "integration", "title": "Ranking Valve completo", "summary": "Ranking oficial VRS além do top 100, com posições corretas."},
-        {"kind": "fix", "title": "Torneios e placares corretos", "summary": "Fim dos torneios duplicados e placares atualizados na hora certa."}
+        {
+          "kind": "feature",
+          "title": "Motor Elo independente de odds",
+          "summary": "Previsões pré-jogo gravadas antes do início e avaliadas depois pelo resultado oficial."
+        },
+        {
+          "kind": "integration",
+          "title": "Agenda e resultados PandaScore",
+          "summary": "Jogos sincronizados a cada 5 minutos e agenda a cada 15 minutos."
+        },
+        {
+          "kind": "integration",
+          "title": "Ranking Valve completo",
+          "summary": "Ranking oficial VRS além do top 100, com posições corretas."
+        },
+        {
+          "kind": "fix",
+          "title": "Torneios e placares corretos",
+          "summary": "Fim dos torneios duplicados e placares atualizados na hora certa."
+        }
       ]
     }
   ]

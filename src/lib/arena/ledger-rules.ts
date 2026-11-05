@@ -17,8 +17,9 @@ import {
 
 export const ARENA_LEDGER_VERSION = "arena-ledger-v1";
 export const ARENA_CUTOFF_MS = 5 * 60_000;
-/** Stake in virtual Coins (ledger v2). */
-export const ARENA_STAKES = [5, 10, 25, 50, 100] as const;
+/** Quick-pick stake chips in virtual Coins; any whole amount 1..ARENA_MAX_STAKE up to the balance is accepted (migration 0032). */
+export const ARENA_STAKES = [10, 50, 100, 500, 1000] as const;
+export const ARENA_MAX_STAKE = 1_000_000;
 export const ARENA_DAILY_LIMIT = 60;
 export type ArenaOutcome = "pending" | "won" | "lost" | "void";
 
@@ -59,8 +60,8 @@ export function isValidIdempotencyKey(k: unknown): k is string {
   return typeof k === "string" && /^[A-Za-z0-9-]{16,64}$/.test(k);
 }
 
-export function isValidStake(s: unknown): s is (typeof ARENA_STAKES)[number] {
-  return typeof s === "number" && (ARENA_STAKES as readonly number[]).includes(s);
+export function isValidStake(s: unknown): s is number {
+  return typeof s === "number" && Number.isInteger(s) && s >= 1 && s <= ARENA_MAX_STAKE;
 }
 
 /** A virtual pick only carries a real Polymarket price if the observation
@@ -135,7 +136,7 @@ const ERRORS: Record<string, string> = {
   arena_daily_limit: `Limite de ${ARENA_DAILY_LIMIT} palpites em 24 horas atingido.`,
   arena_pick_immutable: "Palpite registrado não pode ser alterado.",
   arena_insufficient_coins: "Coins insuficientes para essa aposta virtual.",
-  arena_stake_invalid: "Escolha 5, 10, 25, 50 ou 100 Coins.",
+  arena_stake_invalid: "Aposte um número inteiro de Coins (mínimo 1).",
   arena_picks_one_per_match: "Você já registrou um palpite para esta partida.",
 };
 

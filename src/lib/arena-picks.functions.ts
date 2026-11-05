@@ -78,7 +78,7 @@ export const placeArenaPick = createServerFn({ method: "POST" })
         !UUID.test(i.pickedTeamId)
       )
         throw new Error("Dados inválidos.");
-      if (!isValidStake(i.stakeCoins)) throw new Error("Escolha 5, 10, 25, 50 ou 100 Coins.");
+      if (!isValidStake(i.stakeCoins)) throw new Error("Aposte um número inteiro de Coins (mínimo 1).");
       if (!isValidIdempotencyKey(i.idempotencyKey)) throw new Error("Chave de envio inválida.");
       return {
         matchId: i.matchId,

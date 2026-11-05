@@ -12,6 +12,8 @@ export type LbEntry = {
   id: string; nickname: string; avatarId: string; avatarPath: string | null; isBot: boolean; isMe: boolean;
   xp: number; level: number; rank: ArenaRank; wins: number; losses: number; winRate: number | null;
   units: number; roi: number | null; streak: number; form: ("W" | "L")[];
+  /** Cosmetic: owner (admin role) badge/frame and member cargo. Never affects ordering. */
+  isOwner?: boolean; title?: string | null;
 };
 export type LbSort = "xp" | "winrate" | "units";
 export const LB_MIN_WINRATE_PICKS = 5;
