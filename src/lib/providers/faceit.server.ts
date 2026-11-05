@@ -134,3 +134,13 @@ function parseFaceitPlayerIdentity(raw:unknown):
       encodeURIComponent(faceitName),
   };
 }
+
+/** Official per-player recent CS2 match stats (last 20 FACEIT matches). */
+export async function fetchFaceitRecentForm(playerId:string){
+  if(!/^[A-Za-z0-9-]{8,100}$/.test(playerId))return null;
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente.");
+  const raw=await request("/players/"+encodeURIComponent(playerId)+"/games/cs2/stats?limit=20",key);
+  const {summarizeFaceitRecent}=await import("@/lib/engine/faceit-form");
+  return summarizeFaceitRecent(raw);
+}
