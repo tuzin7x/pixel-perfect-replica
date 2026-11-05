@@ -12,6 +12,14 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
+/** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-3h:
+ * the ML forecast for a fixture often arrives after it enters the 24h window
+ * (predict runs every 2h), and recording the abstention first would block the
+ * ML pick forever. Picks are still recorded at first sight; all before kickoff. */
+export const OPINION_ABSTAIN_DEFER_MS=3*3600_000;
+export function deferAbstention(picked:string|null,scheduledAt:string,now:number):boolean{
+  return !picked&&Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
+}
 
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
   // Page the entire eligible window rather than silently starving fixtures
@@ -67,6 +75,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const ml=!view?.side&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
       const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):null);
       const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
+      if(deferAbstention(picked,m.scheduled_at,now))continue;
       const q=quotes[m.id];
       const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;

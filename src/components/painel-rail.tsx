@@ -146,7 +146,7 @@ export function RewardsRail() {
           <h2 className="font-display text-base font-bold">Seu saldo</h2>
           {st && (
             <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-              {st.owner ? "Nível ∞ · OWNER" : `Nível ${st.level} · ${st.rank.name}`}
+              {st.owner ? "Nível ∞" : `Nível ${st.level} · ${st.rank.name}`}
             </span>
           )}
         </div>

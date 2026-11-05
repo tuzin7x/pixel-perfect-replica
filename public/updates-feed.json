@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.12.0",
+      "releasedAt": "2026-11-05T23:59:00Z",
+      "title": "Perfil dos jogadores no ranking",
+      "summary": "Clique em qualquer jogador do ranking para ver se está online, quando foi visto por último e o histórico de apostas.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Online e visto por último",
+          "summary": "Bolinha verde de online no ranking e horário da última vez que o jogador esteve no site."
+        },
+        {
+          "kind": "feature",
+          "title": "Histórico de apostas",
+          "summary": "O card do jogador mostra as últimas apostas em jogos já iniciados; apostas de jogos futuros ficam ocultas até o início."
+        }
+      ]
+    },
+    {
       "version": "v1.11.0",
       "releasedAt": "2026-11-05T23:40:00Z",
       "title": "Patentes novas e rank exclusivo OWNER",

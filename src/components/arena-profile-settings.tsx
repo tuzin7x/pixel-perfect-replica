@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { StaffBadge } from "@/components/staff-badge";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -182,7 +183,7 @@ export function ArenaProfileSettings() {
                       )}
                       <div className="text-left">
                         <p className="text-sm font-bold" style={{ color: owner ? "#ff3b3b" : rankColor }}>
-                          {owner ? "OWNER" : status.isPending
+                          {owner ? <StaffBadge owner className="ml-0" /> : status.isPending
                             ? "Carregando patente…"
                             : status.isError
                               ? "Patente indisponível"
@@ -288,7 +289,7 @@ export function ArenaProfileSettings() {
                           : "Topo da Arena"}
                     </p>
                     <p className="text-sm font-bold">
-                      {owner ? "OWNER · Nível ∞" : st.nextRank
+                      {owner ? "Nível ∞" : st.nextRank
                         ? `${st.nextRank.name} · Nível ${st.nextRank.minLevel}`
                         : "Global Elite"}
                     </p>
@@ -533,7 +534,7 @@ export function ArenaProfileSettings() {
               className="relative col-span-2 flex flex-col items-center rounded-xl border border-red-600/70 bg-gradient-to-b from-red-950/60 to-black p-4 text-center shadow-[0_0_30px_-10px_#ff0000] sm:col-span-3 lg:col-span-5">
               <span className="mb-3 rounded-full bg-red-600/20 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-red-400">Sua patente · exclusiva</span>
               <OwnerRankEmblem size={96} />
-              <p className="mt-2 text-sm font-black tracking-[0.25em] text-red-500 drop-shadow-[0_0_8px_#ff0000]">OWNER</p>
+              <StaffBadge owner className="mt-2 ml-0" />
               <p className="mt-1 font-mono text-[10px] text-muted-foreground">Nível ∞</p>
             </li>
           )}

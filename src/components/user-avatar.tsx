@@ -11,7 +11,7 @@ import { avatarUrl, useProfileCard, useUploadAvatar } from "@/lib/use-social";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
-import { OWNER_LEVEL_LABEL, OWNER_RANK_NAME } from "@/lib/staff";
+import { OWNER_LEVEL_LABEL } from "@/lib/staff";
 
 const rankDef = (id: string | undefined): RankDef | null => RANKS.find((r) => r.id === id) ?? null;
 
@@ -55,7 +55,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   // The owner (admin role) sits outside the XP ladder: level ∞ and the exclusive OWNER rank.
   const owner = isAdmin;
   const level = owner ? OWNER_LEVEL_LABEL : String(st?.level ?? 1);
-  const rankLabel = owner ? OWNER_RANK_NAME : rank ? rank.name : "Sem rank";
+  const rankLabel = owner ? null : rank ? rank.name : "Sem rank";
   const rankColor = owner ? "#ff3b3b" : rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
 
   return (
@@ -75,7 +75,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
         </span>
         <span className="hidden min-w-0 flex-col text-left leading-tight md:flex">
           <span className="flex max-w-[11rem] items-center text-sm font-bold"><span className="truncate">{nick}</span>{owner && <StaffBadge owner />}</span>
-          <span className="text-xs" style={{ color: rankColor }}>Nível {level} · {rankLabel}</span>
+          <span className="text-xs" style={{ color: rankColor }}>Nível {level}{rankLabel ? ` · ${rankLabel}` : ""}</span>
         </span>
         {owner ? <span className="hidden md:block"><OwnerRankEmblem size={34} /></span> : rank && <span className="hidden md:block"><RankEmblem rank={rank} size={32} /></span>}
       </PopoverTrigger>
@@ -110,7 +110,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
           </span>
           <div className="min-w-0 flex-1 space-y-1">
             <p className="flex items-center font-display text-lg font-extrabold"><span className="truncate">{nick}</span>{owner && <StaffBadge owner />}</p>
-            <p className="text-xs font-semibold" style={{ color: rankColor }}>Nível {level} · {rankLabel}</p>
+            <p className="text-xs font-semibold" style={{ color: rankColor }}>Nível {level}{rankLabel ? ` · ${rankLabel}` : ""}</p>
             <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso de XP"
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={owner ? 100 : Math.round((st?.progress ?? 0) * 100)}>
               <div className={cn("h-full rounded-full", owner ? "owner-level shadow-[0_0_10px_#ff0000]" : "bg-gradient-to-r from-primary to-primary-glow shadow-[0_0_8px_var(--primary)]")}
@@ -123,7 +123,6 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
           {owner ? (
             <span className="flex shrink-0 flex-col items-center gap-0.5">
               <OwnerRankEmblem size={62} />
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 drop-shadow-[0_0_6px_#ff0000]">{OWNER_RANK_NAME}</span>
             </span>
           ) : rank && (
             <span className="flex shrink-0 flex-col items-center gap-0.5">
