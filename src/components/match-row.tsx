@@ -45,6 +45,7 @@ export function MatchRowView({
   action,
   lean,
   valueBadge,
+  mlPick,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -77,6 +78,8 @@ export function MatchRowView({
   lean?: { name: string; percent: number | null } | null | undefined;
   /** Odds view of the chosen pick (display only): user's odds window and model EV. */
   valueBadge?: { inWindow: boolean; ev: number | null } | null | undefined;
+  /** ML model forecast recorded before kickoff (own tier/WinRate, never the bot ledger pick). */
+  mlPick?: import("@/lib/engine/ml-pick").MlPickView | null | undefined;
 }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -205,6 +208,17 @@ export function MatchRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
+          {mlPick && (
+            <p className="mt-1 text-[10px] font-semibold" title={"Modelo de Machine Learning (" + mlPick.version + "), previsão gravada antes do jogo. Em teste: WinRate próprio no Bot WinRate; não substitui o palpite do bot."}>
+              {mlPick.name ? (
+                <span className={"rounded px-1.5 py-0.5 " + (mlPick.strong ? "bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_10px_-3px_#e879f9]" : "bg-fuchsia-500/10 text-fuchsia-300")}>
+                  🧠 ML: {mlPick.name} {mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
+                </span>
+              ) : (
+                <span className="text-muted-foreground">🧠 ML: equilibrado ({mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)</span>
+              )}
+            </p>
+          )}
           {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
@@ -263,6 +277,7 @@ export function ScheduleRowView({
   action,
   lean,
   valueBadge,
+  mlPick,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -353,6 +368,17 @@ export function ScheduleRowView({
             <p className="mt-0.5 text-[10px] font-semibold text-warning" title={oddsNote.long}>
               ⚠ {oddsNote.short}
               <span className="sr-only">. {oddsNote.long}</span>
+            </p>
+          )}
+          {mlPick && (
+            <p className="mt-1 text-[10px] font-semibold" title={"Modelo de Machine Learning (" + mlPick.version + "), previsão gravada antes do jogo. Em teste: WinRate próprio no Bot WinRate; não substitui o palpite do bot."}>
+              {mlPick.name ? (
+                <span className={"rounded px-1.5 py-0.5 " + (mlPick.strong ? "bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_10px_-3px_#e879f9]" : "bg-fuchsia-500/10 text-fuchsia-300")}>
+                  🧠 ML: {mlPick.name} {mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
+                </span>
+              ) : (
+                <span className="text-muted-foreground">🧠 ML: equilibrado ({mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)</span>
+              )}
             </p>
           )}
           {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (

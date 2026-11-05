@@ -1,0 +1,28 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { mlLedgerStats } from "@/lib/engine/ml-pick";
+
+/** Signed-in: real (prospective) results of the ML model's recorded forecasts,
+ * per family. Reads admin-only plumbing with the service role; returns counts only. */
+export const getMlLedger = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db: any = supabaseAdmin;
+    const { data: vs, error } = await db.from("ml_model_versions").select("version,family,status");
+    if (error) return { available: false as const };
+    const fam = new Map<string, string>((vs ?? []).map((v: any) => [v.version, v.family]));
+    if (!fam.size) return { available: true as const, families: [], pending: 0 };
+    const rows: any[] = [];
+    for (let from = 0; from < 20_000; from += 1000) {
+      const { data, error: e } = await db.from("shadow_forecasts").select("model_version,team1_prob,team1_won,outcome")
+        .in("model_version", [...fam.keys()]).in("outcome", ["settled", "pending"]).range(from, from + 999);
+      if (e) throw new Error("Falha ao ler o histórico do modelo ML.");
+      rows.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    const settled = rows.filter(r => r.outcome === "settled" && typeof r.team1_won === "boolean");
+    const families = ["lgbm", "logreg"].map(f => ({ family: f, label: f === "lgbm" ? "LightGBM" : "Regressão logística",
+      ...mlLedgerStats(settled.filter(r => fam.get(r.model_version) === f).map(r => ({ team1_prob: Number(r.team1_prob), team1_won: r.team1_won }))) }));
+    return { available: true as const, families, pending: rows.filter(r => r.outcome === "pending").length };
+  });

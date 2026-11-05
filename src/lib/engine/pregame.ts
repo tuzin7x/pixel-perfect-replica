@@ -61,6 +61,8 @@ export type PregameInsight = {
    * "Alta confiança" consensus; only set next to a recorded fixed Elo K=24
    * (elo-series-v1 or elo-bo3-chronological-v1). */
   consensusP1?:number|null;
+  /** Latest prospective ML forecast recorded before kickoff (display-only, own WinRate). */
+  mlForecast?:import("./ml-pick").MlForecast|null;
   confidenceLabel:string;
   evidence:string[];
   strengths:string[];

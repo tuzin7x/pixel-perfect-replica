@@ -20,6 +20,7 @@ import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
 import {getPregameOpinionHistory} from "@/lib/pregame-opinions.functions";
 import {PostgameReportPanel} from "@/components/postgame-report-panel";
+import {MlLedgerCard} from "@/components/ml-ledger-card";
 import {IntegrationHealthPanel} from "@/components/integration-health-panel";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
 import {ModelShadowPanel} from "@/components/model-shadow-panel";
@@ -203,6 +204,7 @@ function BotWinratePage(){
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>}
+    {view==="opinions"&&<MlLedgerCard/>}
     {view==="opinions"&&<PregameOpinionHistory period={period}/>}
     {view==="postgame"&&<div className="space-y-8"><PostgameReportPanel/><IntegrationHealthPanel/></div>}
     {view==="ledger"&&<>

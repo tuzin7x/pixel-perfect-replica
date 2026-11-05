@@ -1,3 +1,4 @@
+import { mlPickView } from "@/lib/engine/ml-pick";
 import { Link } from "@tanstack/react-router";
 import { Coins, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -153,6 +154,7 @@ export function MatchCard({
         botVisual={botVisual}
         lean={lean}
         valueBadge={valueBadge}
+        mlPick={eligible ? mlPickView(insight?.mlForecast, t1, t2) : null}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}

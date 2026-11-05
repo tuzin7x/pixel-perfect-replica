@@ -316,6 +316,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       }
       insights[match.id]=insight;
     }
+    // ML model forecasts (recorded before kickoff by the GitHub Actions pipeline).
+    try{
+      const ml=await mlForecastsFor(Object.keys(insights));
+      for(const [id,f] of ml)if(insights[id])insights[id]!.mlForecast=f;
+    }catch{ /* ML is optional: the Painel never fails because of it. */ }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
 }
@@ -340,4 +345,24 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
     if(!m){m=v6ConsensusProbabilities(rows,fixtures,h);byHour.set(h,m);}
     return m.get(matchId)??null;
   };
+}
+
+/** Display version = ML champion if any, else the newest LightGBM challenger.
+ * Read with the service role (shadow_forecasts is admin-only plumbing); only
+ * the recorded probability and time leave the server. */
+async function mlForecastsFor(matchIds:string[]){
+  const out=new Map<string,{version:string;p1:number;recordedAt:string}>();
+  if(!matchIds.length)return out;
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const db:any=supabaseAdmin;
+  const {data:vs}=await db.from("ml_model_versions").select("version,family,status,created_at")
+    .in("status",["champion","challenger"]).order("created_at",{ascending:false});
+  const pick=(vs??[]).find((v:any)=>v.status==="champion")??(vs??[]).find((v:any)=>v.family==="lgbm")??(vs??[])[0];
+  if(!pick)return out;
+  for(let i=0;i<matchIds.length;i+=100){
+    const {data}=await db.from("shadow_forecasts").select("match_id,team1_prob,created_at")
+      .eq("model_version",pick.version).in("match_id",matchIds.slice(i,i+100));
+    for(const r of data??[])out.set(r.match_id,{version:pick.version,p1:Number(r.team1_prob),recordedAt:r.created_at});
+  }
+  return out;
 }
