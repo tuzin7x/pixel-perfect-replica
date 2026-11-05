@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -156,6 +157,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const navigate = useNavigate();
   const dbLive = useContext(DbStreamContext);
   const unread = useNotifications().unread;
+  usePresenceHeartbeat(!!me);
 
   const signOut = async () => {
     await queryClient.cancelQueries();

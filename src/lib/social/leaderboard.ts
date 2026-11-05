@@ -14,6 +14,8 @@ export type LbEntry = {
   units: number; roi: number | null; streak: number; form: ("W" | "L")[];
   /** Cosmetic: owner (admin role) badge/frame and member cargo. Never affects ordering. */
   isOwner?: boolean; title?: string | null;
+  /** Last heartbeat (server clock); null if never seen. The bot is always active. */
+  lastSeenAt?: string | null;
 };
 /** Ranking order (owner-requested): by patente, or by WinRate. Never by raw XP. */
 export type LbSort = "rank" | "winrate";
