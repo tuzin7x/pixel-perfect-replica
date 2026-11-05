@@ -1,5 +1,5 @@
 import {
-  selectBotStrategies,settleVirtualPick,virtualStake,quoteTimestampValid,
+  ACTIVE_BOT_MODES,selectBotStrategies,settleVirtualPick,virtualStake,quoteTimestampValid,
   type StrategyInput,
 } from "./engine/bot-winrate";
 import {rankingKey} from "./engine/pregame";
@@ -111,12 +111,15 @@ async function addFuturePicks(db:Db):Promise<number>{
     activeVersions.has(p.model_version_id));
   if(!approvedForecasts.length)return 0;
   const ids=[...new Set(approvedForecasts.map((p:{match_id:string})=>p.match_id))];
-  const {data:matches,error:matchError}=await db.from("matches")
-    .select("id,status,format,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-    .in("id",ids).eq("status","upcoming")
-    .gt("scheduled_at",new Date(now+60_000).toISOString());
-  if(matchError)throw matchError;
-  const active=new Map<string,any>((matches??[]).map((m:any)=>[m.id,m]));
+  const active=new Map<string,any>();
+  for(let i=0;i<ids.length;i+=80){
+    const {data:matches,error:matchError}=await db.from("matches")
+      .select("id,status,format,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .in("id",ids.slice(i,i+80)).eq("status","upcoming")
+      .gt("scheduled_at",new Date(now+60_000).toISOString());
+    if(matchError)throw matchError;
+    for(const m of matches??[])active.set(m.id,m);
+  }
   if(!active.size)return 0;
   const valid=approvedForecasts.filter((p:any)=>{
     const match=active.get(p.match_id);
@@ -148,11 +151,17 @@ async function addFuturePicks(db:Db):Promise<number>{
       uniqueForecasts.delete(matchId);
   }
   if(!uniqueForecasts.size)return 0;
-  const {data:existing,error:existingError}=await db.from("bot_picks")
-    .select("match_id,mode").in("match_id",[...uniqueForecasts.keys()]);
-  if(existingError)throw existingError;
-  const seen=new Set((existing??[]).map((x:{match_id:string;mode:string})=>
-    x.match_id+":"+x.mode));
+  const seen=new Set<string>();
+  const pickMatchIds=[...uniqueForecasts.keys()];
+  for(let i=0;i<pickMatchIds.length;i+=80){
+    // Only active modes receive new picks. Reading legacy modes too could
+    // return four rows per fixture and exhaust a 100-row response cap.
+    const {data:existing,error:existingError}=await db.from("bot_picks")
+      .select("match_id,mode").in("match_id",pickMatchIds.slice(i,i+80))
+      .in("mode",ACTIVE_BOT_MODES);
+    if(existingError)throw existingError;
+    for(const x of existing??[])seen.add(x.match_id+":"+x.mode);
+  }
 
   let ranking:import("./valve-ranking.server").ValveRanking|null=null;
   try{
