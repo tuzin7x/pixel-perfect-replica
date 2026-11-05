@@ -141,6 +141,13 @@
       "when": 1793738651874,
       "tag": "0019_shadow_forecasts_prospective",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793860659681,
+      "tag": "0020_liquipedia_roster_research",
+      "breakpoints": true
     }
   ]
 }
