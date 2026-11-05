@@ -16,6 +16,7 @@ import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHi
 import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
 import { MapDataProbePanel } from "@/components/map-data-probe-panel";
 import { MlAdminPanel } from "@/components/ml-admin-panel";
+import { ActivePlayersPanel } from "@/components/active-players-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
@@ -144,6 +145,7 @@ function Admin() {
       <FaceitAwpyAdminPanel />
       <LiquipediaRosterResearchPanel />
       <MlAdminPanel />
+      <ActivePlayersPanel />
       <MapDataProbePanel />
 
       <section className="mb-10">
