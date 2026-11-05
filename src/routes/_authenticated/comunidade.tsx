@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
+import { displayLevel } from "@/lib/staff";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -94,10 +96,12 @@ function CommunityPage() {
           )}
           {d?.posts.map((p) => (
             <Card key={p.id} className={cn("flex gap-3 p-4", p.hidden && "opacity-60")}>
-              <UserAvatar size={40} avatarId={p.author.avatarId} avatarPath={p.author.avatarPath} rank={null} />
+              <OwnerFrame owner={!!p.author.isOwner} size={40}>
+                <UserAvatar size={40} avatarId={p.author.avatarId} avatarPath={p.author.avatarPath} rank={null} />
+              </OwnerFrame>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-semibold">{p.author.nickname}</span>
+                  <span className="font-semibold">{p.author.nickname}<StaffBadge owner={p.author.isOwner} title={p.author.title} /></span>
                   <span className="text-xs text-muted-foreground">{formatDateTime(p.createdAt)}</span>
                   {p.hidden && <span className="text-xs font-semibold text-warning">Oculto pela moderação</span>}
                 </div>
@@ -137,11 +141,13 @@ function CommunityPage() {
               return (
                 <li key={l.userId} className="flex items-center gap-3 px-4 py-2.5">
                   <span className={cn("w-6 text-sm font-bold tabular-nums", i < 3 && "text-warning")}>#{i + 1}</span>
-                  <UserAvatar size={32} avatarId={l.avatarId} avatarPath={l.avatarPath} rank={rank} />
+                  <OwnerFrame owner={!!l.isOwner} size={32}>
+                    <UserAvatar size={32} avatarId={l.avatarId} avatarPath={l.avatarPath} rank={rank} />
+                  </OwnerFrame>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{l.nickname}</span>
+                    <span className="block truncate text-sm font-semibold">{l.nickname}<StaffBadge owner={l.isOwner} title={l.title} /></span>
                     <span className="block text-[11px] text-muted-foreground">
-                      Nível {l.level} · {l.wins}V {l.losses}D · {pct(l.winRate)}
+                      Nível {displayLevel(l.level, !!l.isOwner)} · {l.wins}V {l.losses}D · {pct(l.winRate)}
                     </span>
                   </span>
                   {rank && <RankEmblem rank={rank} size={26} />}

@@ -8,6 +8,8 @@ import { RankEmblem } from "@/components/arena-emblems";
 import { UserAvatar } from "@/components/user-avatar";
 import { LB_MIN_WINRATE_PICKS, type LbEntry, type LbSort } from "@/lib/social/leaderboard";
 import { cn } from "@/lib/utils";
+import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
+import { displayLevel } from "@/lib/staff";
 
 const rankOf = (id: string) => RANKS.find((r) => r.id === id) ?? null;
 const pct = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
@@ -21,7 +23,7 @@ function Avatar({ e, size }: { e: LbEntry; size: number }) {
     </span>
   );
   const r = e.rank.id === "unranked" ? null : rankOf(e.rank.id);
-  return <UserAvatar size={size} avatarId={e.avatarId} avatarPath={e.avatarPath} rank={r} />;
+  return <OwnerFrame owner={!!e.isOwner} size={size}><UserAvatar size={size} avatarId={e.avatarId} avatarPath={e.avatarPath} rank={r} /></OwnerFrame>;
 }
 
 function Form({ f }: { f: ("W" | "L")[] }) {
@@ -65,8 +67,8 @@ export function ArenaLeaderboard() {
               <div key={e.id} className="flex flex-col items-center text-center">
                 {place === 1 && <Crown className="mb-1 size-6 text-amber-300 drop-shadow-[0_0_8px_#fcd34d]" aria-hidden="true" />}
                 <Avatar e={e} size={place === 1 ? 64 : 52} />
-                <p className={cn("mt-1.5 max-w-full truncate text-sm font-extrabold", e.isMe && "text-primary-glow")}>{e.nickname}{e.isBot && <span className="ml-1 rounded bg-fuchsia-500/20 px-1 text-[9px] text-fuchsia-300">BOT</span>}</p>
-                <p className="text-[11px] text-muted-foreground">Nível {e.level} · {pct(e.winRate)}</p>
+                <p className={cn("mt-1.5 max-w-full truncate text-sm font-extrabold", e.isMe && "text-primary-glow")}>{e.nickname}<StaffBadge owner={e.isOwner} bot={e.isBot} title={e.title} /></p>
+                <p className="text-[11px] text-muted-foreground">Nível {displayLevel(e.level, !!e.isOwner)} · {pct(e.winRate)}</p>
                 <div className={cn("mt-2 flex w-full flex-col items-center justify-start rounded-t-xl border-x border-t bg-gradient-to-b to-transparent pt-2", h, tone)}>
                   <span className="font-display text-3xl font-black">{place}</span>
                   <span className="text-xs font-bold">{sort === "units" ? `${e.units > 0 ? "+" : ""}${e.units}u` : sort === "winrate" ? pct(e.winRate) : `${e.xp} XP`}</span>
@@ -92,8 +94,9 @@ export function ArenaLeaderboard() {
                     <td><span className="flex items-center gap-2.5"><Avatar e={e} size={34} />
                       <span className="min-w-0"><span className="block truncate font-bold">{e.nickname}
                         {e.isBot && <span className="ml-1.5 rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[9px] font-bold text-fuchsia-300">BOT</span>}
+                        <StaffBadge owner={e.isOwner} bot={e.isBot} title={e.title} />
                         {e.isMe && <span className="ml-1.5 rounded bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">VOCÊ</span>}</span>
-                        <span className="block text-[11px] text-muted-foreground">Nível {e.level}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
+                        <span className="block text-[11px] text-muted-foreground">Nível {displayLevel(e.level, !!e.isOwner)}{e.isOwner && <span className="ml-1 font-bold text-amber-300">MAX</span>}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
                     <td>{r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
                     <td className="font-mono font-bold tabular-nums">{e.xp}</td>
                     <td className="tabular-nums"><span className="text-success">{e.wins}</span> · <span className="text-destructive">{e.losses}</span></td>

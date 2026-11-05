@@ -7,6 +7,34 @@
   },
   "releases": [
     {
+      "version": "v1.10.0",
+      "releasedAt": "2026-11-05T22:50:00Z",
+      "title": "Membros, cargos e apostas livres na Arena",
+      "summary": "O dono ganhou selo OWNER e moldura própria; a Administração lista membros, dá cargos e envia Coins; na Arena dá para apostar qualquer valor.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Selo OWNER e moldura do dono",
+          "summary": "O perfil do dono aparece com selo OWNER animado, moldura e XP máximo (nível 100, Global Elite) no topo, no ranking e na comunidade."
+        },
+        {
+          "kind": "feature",
+          "title": "Cargos de membros",
+          "summary": "Selos de Moderador, VIP, Analista e Membro ao lado do apelido. São só visuais e não dão acesso à Administração."
+        },
+        {
+          "kind": "feature",
+          "title": "Envio de Coins",
+          "summary": "O dono pode enviar Coins virtuais a qualquer membro; cada envio fica registrado."
+        },
+        {
+          "kind": "improvement",
+          "title": "Aposta com qualquer valor",
+          "summary": "Na Arena você escolhe quantas Coins apostar (ou All-in), até o seu saldo."
+        }
+      ]
+    },
+    {
       "version": "v1.9.0",
       "releasedAt": "2026-11-05T19:00:00Z",
       "title": "Picks e bans, evolução do ML e alertas de palpite forte",

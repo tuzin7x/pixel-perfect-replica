@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { ownerMax } from "@/lib/staff";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { missingRelation, type NotificationRow } from "@/lib/social/notifications";
 import { buildLeaderboard, communityErrorMessage, validAvatarPath, validatePostBody, type LeaderEntry } from "@/lib/social/community";
@@ -79,7 +80,7 @@ export const markNotificationsRead = createServerFn({ method: "POST" })
 
 export type CommunityPost = {
   id: string; body: string; createdAt: string; hidden: boolean; mine: boolean;
-  author: { nickname: string; avatarId: string; avatarPath: string | null };
+  author: { nickname: string; avatarId: string; avatarPath: string | null; isOwner?: boolean; title?: string | null };
 };
 
 /** Feed + leaderboard. Author identity = Arena nickname only; profiles marked
@@ -87,7 +88,7 @@ export type CommunityPost = {
  * never in the leaderboard. Reads other users' rows with the service role. */
 export const getCommunity = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ available: boolean; posts: CommunityPost[]; leaders: LeaderEntry[]; isAdmin: boolean }> => {
+  .handler(async ({ context }): Promise<{ available: boolean; posts: CommunityPost[]; leaders: (LeaderEntry & { isOwner?: boolean; title?: string | null })[]; isAdmin: boolean }> => {
     const admin = await isAdmin(context);
     const { data: posts, error } = await (context.supabase as any).from("community_posts")
       .select("id,user_id,body,created_at,hidden_at").order("created_at", { ascending: false }).limit(60);
@@ -107,14 +108,23 @@ export const getCommunity = createServerFn({ method: "POST" })
       ? await db.from("arena_picks").select("user_id,outcome,odds_decimal").in("user_id", memberIds).in("outcome", ["won", "lost", "void"]).limit(20000)
       : { data: [] };
     const who = new Map<string, any>((authors ?? []).map((a: any) => [a.user_id, a]));
+    const [{ data: roles }, { data: titles }] = await Promise.all([
+      db.from("user_roles").select("user_id").eq("role", "admin"),
+      db.from("member_titles").select("user_id,title"),
+    ]);
+    const owners = new Set<string>((roles ?? []).map((r: any) => r.user_id));
+    const tt = new Map<string, string>((titles ?? []).map((t: any) => [t.user_id, t.title]));
     return {
       available: true, isAdmin: admin,
       posts: (posts ?? []).map((p: any) => {
         const a = who.get(p.user_id);
         return { id: p.id, body: p.body, createdAt: p.created_at, hidden: !!p.hidden_at, mine: p.user_id === context.userId,
-          author: { nickname: a?.nickname ?? "jogador", avatarId: a?.avatar_id ?? "mira", avatarPath: a?.avatar_path ?? null } };
+          author: { nickname: a?.nickname ?? "jogador", avatarId: a?.avatar_id ?? "mira", avatarPath: a?.avatar_path ?? null,
+            isOwner: owners.has(p.user_id), title: tt.get(p.user_id) ?? null } };
       }),
-      leaders: buildLeaderboard(members ?? [], picks ?? [], 20),
+      leaders: buildLeaderboard(members ?? [], picks ?? [], 500)
+        .map((l) => ownerMax({ ...l, isOwner: owners.has(l.userId), title: tt.get(l.userId) ?? null }, owners.has(l.userId)))
+        .sort((a, b) => b.xp - a.xp || b.wins - a.wins).slice(0, 20),
     };
   });
 

@@ -3,8 +3,8 @@
  * Everything is DERIVED from the user's own settled picks and daily claims —
  * never self-reported, never stored as an editable number.
  *
- * Coins mirror `arena_coin_balance()` (migration 0016): 50 initial, +5 per
- * daily claim, stake debited at pick time, won pays floor(stake × odd), void
+ * Coins mirror `arena_coin_balance()` (migrations 0016/0032): 50 initial, +5 per
+ * daily claim, + admin grants, stake debited at pick time, won pays floor(stake × odd), void
  * refunds. When no market price was captured at pick time the Arena pays a
  * fixed 2,00× (an Arena game rule, labelled as such — not a market odd).
  */
@@ -107,10 +107,11 @@ export function payoutCoins(p: SettledPick): number {
   return 0;
 }
 
-export function coinBalance(picks: SettledPick[], claims: number): number {
+export function coinBalance(picks: SettledPick[], claims: number, granted = 0): number {
   return (
     COINS_START +
-    claims * DAILY_COINS -
+    claims * DAILY_COINS +
+    granted -
     picks.reduce((s, p) => s + (p.stakeCoins ?? 0), 0) +
     picks.reduce((s, p) => s + payoutCoins(p), 0)
   );

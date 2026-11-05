@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { getMyArenaPickForMatch, placeArenaPick } from "@/lib/arena-picks.functions";
 import {
+  ARENA_MAX_STAKE,
   ARENA_STAKES,
   OUTCOME_LABEL,
   SETTLE_REASON_LABEL,
@@ -197,7 +198,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
             <span id="arena-stake-label" className="text-xs text-muted-foreground">
               Coins:
             </span>
-            <div role="radiogroup" aria-labelledby="arena-stake-label" className="flex gap-1">
+            <div role="radiogroup" aria-labelledby="arena-stake-label" className="flex flex-wrap gap-1">
               {ARENA_STAKES.map((s) => (
                 <button
                   key={s}
@@ -214,7 +215,39 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
                   {s}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => balance !== null && balance > 0 && setStake(Math.min(balance, ARENA_MAX_STAKE))}
+                disabled={m.isPending || !balance}
+                className={cn(
+                  "h-9 rounded-md border px-2 text-xs font-extrabold uppercase tracking-wide disabled:opacity-40",
+                  balance !== null && stake === balance ? "border-warning bg-warning/15 text-warning" : "border-border/70",
+                )}
+              >
+                All-in
+              </button>
             </div>
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              Valor
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={balance ?? ARENA_MAX_STAKE}
+                step={1}
+                value={stake}
+                disabled={m.isPending}
+                onChange={(e) => {
+                  const v = Math.floor(Number(e.target.value));
+                  setStake(Number.isFinite(v) ? Math.max(1, Math.min(ARENA_MAX_STAKE, v)) : 1);
+                }}
+                aria-label="Quantidade de Coins da aposta"
+                className="h-9 w-24 rounded-md border border-border/70 bg-background px-2 font-mono text-sm text-foreground"
+              />
+            </label>
+            {balance !== null && (
+              <span className="text-[11px] text-muted-foreground">Saldo: <b className="text-warning">{balance.toLocaleString("pt-BR")}</b></span>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">

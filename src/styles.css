@@ -261,3 +261,28 @@
 @media (prefers-reduced-transparency: reduce) {
   .hud-backdrop::after { display: none; }
 }
+
+/* Owner (OWNER) frame + badge — cosmetic only. */
+@property --owner-spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes owner-spin { to { --owner-spin: 360deg; } }
+@keyframes owner-pulse { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes owner-shine { from { background-position: 0% 50%; } to { background-position: 200% 50%; } }
+.owner-frame { position: relative; display: inline-flex; border-radius: 9999px; isolation: isolate; }
+.owner-frame::before {
+  content: ""; position: absolute; inset: -4px; border-radius: inherit; z-index: -1;
+  background: conic-gradient(from var(--owner-spin), #f59e0b, #ef4444, #d946ef, #6366f1, #22d3ee, #a3e635, #f59e0b);
+  animation: owner-spin 3s linear infinite;
+}
+.owner-frame::after {
+  content: ""; position: absolute; inset: -10px; border-radius: inherit; z-index: -2;
+  background: conic-gradient(from var(--owner-spin), #f59e0b, #d946ef, #22d3ee, #f59e0b);
+  filter: blur(10px); animation: owner-spin 3s linear infinite, owner-pulse 2.4s ease-in-out infinite;
+}
+.owner-frame > img, .owner-frame > span:first-child { box-shadow: 0 0 0 2px var(--background) !important; }
+.owner-badge {
+  background: linear-gradient(90deg, #f59e0b, #ef4444, #d946ef, #6366f1, #22d3ee, #f59e0b);
+  background-size: 200% 100%; animation: owner-shine 3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner-frame::before, .owner-frame::after, .owner-badge { animation: none; }
+}
