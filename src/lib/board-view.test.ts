@@ -64,3 +64,23 @@ describe("market cell", () => {
     expect(marketCell(q({ status: "suspended" }), "m1", NOW)).toEqual({ kind: "none", label: "Mercado suspenso" });
   });
 });
+
+import { pickOddsView } from "./board-view";
+describe("pickOddsView (display only, after the pick is chosen)", () => {
+  const assess = (p1: number, basis: "model" | "moderate" = "moderate") => ({
+    kind: "recorded_model", probability1: p1, probability2: 1 - p1, evidenceCount: 3, confidence: "baixa", summary: "",
+    botViews: [{ mode: "ai", side: p1 > 0.5 ? "team1" : "team2", label: "AI", evidence: [], basis }],
+    evidenceGrade: { level: 1, label: "Baixa evidência", reasons: [] }, validatedModel: false,
+  }) as never;
+  it("reports the picked side's odd, the 1.60–2.20 window and the model EV", () => {
+    const v = pickOddsView(assess(0.64), { kind: "odds", odds1: 1.8, odds2: 2.0 })!;
+    expect(v.odd).toBe(1.8);
+    expect(v.inWindow).toBe(true);
+    expect(v.ev).toBeCloseTo(0.152, 3);
+    expect(pickOddsView(assess(0.7), { kind: "odds", odds1: 1.3, odds2: 3.4 })!.inWindow).toBe(false);
+  });
+  it("nothing without a pick or without a fresh market", () => {
+    expect(pickOddsView(assess(0.55, "model"), { kind: "odds", odds1: 1.8, odds2: 2 })).toBeNull();
+    expect(pickOddsView(assess(0.64), { kind: "none", label: "Sem mercado" })).toBeNull();
+  });
+});

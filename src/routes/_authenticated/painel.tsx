@@ -64,7 +64,9 @@ import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, RewardsRail } from "@/components/painel-rail";
 import { ActiveModelCard, BotWinRateRing, PainelOverview, ValveTopCard } from "@/components/painel-overview";
 import {
+  marketCell,
   matchesBoardSearch,
+  pickOddsView,
   sectionShown,
   STATUS_FILTER_LABEL,
   type BoardStatusFilter,
@@ -143,6 +145,8 @@ function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<BoardStatusFilter>("all");
   const [date, setDate] = useState("");
   const [marketOnly, setMarketOnly] = useState(false);
+  // User's odds window for the bot's pick (display filter only; never picks a side).
+  const [oddsWindowOnly, setOddsWindowOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
   const [view, setView] = useState<"live" | "upcoming">("live");
@@ -365,6 +369,7 @@ function Dashboard() {
     team ||
     date ||
     marketOnly ||
+    oddsWindowOnly ||
     tournament !== "all" ||
     format !== "all" ||
     statusFilter !== "all",
@@ -376,6 +381,7 @@ function Dashboard() {
     setTeam("");
     setDate("");
     setMarketOnly(false);
+    setOddsWindowOnly(false);
     setTournament("all");
     setFormat("all");
     setStatusFilter("all");
@@ -409,7 +415,12 @@ function Dashboard() {
     researchError: extraResearchQuery.isError,
   };
   // Three views: live (big HUD cards), upcoming (day-grouped schedule), closed.
-  const scheduleItems = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
+  const scheduleAll = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
+  const oddsWindowOk = (m: MatchRow) =>
+    Boolean(pickOddsView(insightByMatchId.get(m.id)?.assessment, marketCell(oddsByMatch[m.id], m.id, now))?.inWindow);
+  const scheduleItems = oddsWindowOnly
+    ? scheduleAll.filter((i) => i.kind === "fixture" && oddsWindowOk(i.match))
+    : scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
   const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] =
     [
@@ -590,6 +601,22 @@ function Dashboard() {
                   }
                 >
                   Só com mercado verificado
+                </button>
+              )}
+              {!closedView && (
+                <button
+                  type="button"
+                  onClick={() => setOddsWindowOnly((v) => !v)}
+                  aria-pressed={oddsWindowOnly}
+                  title="Mostra só jogos em que o 7x Bot já escolheu um time pela análise e a odd desse time no Polymarket está entre 1,60 e 2,20. A odd não escolhe o time."
+                  className={
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                    (oddsWindowOnly
+                      ? "border-sky-400 bg-sky-500/20 text-sky-200"
+                      : "border-border/70 text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  Palpites com odd 1,60–2,20
                 </button>
               )}
             </div>

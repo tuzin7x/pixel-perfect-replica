@@ -12,7 +12,7 @@ import { MetricCell, PickCardBody } from "@/components/pick-card";
 import { AdaptiveRow } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual } from "@/lib/bot-pick-presentation";
-import { formatDecimalOdds, marketCell, modelCell } from "@/lib/board-view";
+import { formatDecimalOdds, marketCell, modelCell, pickOddsView } from "@/lib/board-view";
 import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
 import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
 
@@ -95,6 +95,7 @@ export function MatchCard({
     const sc = isLive ? matchSeriesScore(match, now) : null;
     // Same rule as the server/DB trigger; the bot pick, evidence and odds never gate it.
     const arena = arenaCardAction(match, now, myPicks.get(match.id));
+    const valueBadge = eligible && !started ? pickOddsView(insight?.assessment, market) : null;
     const risk = underdogPickNote(
       eligible ? pick.side : null,
       market.kind === "odds" ? market : null,
@@ -151,6 +152,7 @@ export function MatchCard({
         pickName={eligible ? pickName : null}
         botVisual={botVisual}
         lean={lean}
+        valueBadge={valueBadge}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
