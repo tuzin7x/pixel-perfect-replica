@@ -36,7 +36,7 @@ export async function findFreshCS2Context(team1:string,team2:string):Promise<Ext
     const response=await fetch("https://api.firecrawl.dev/v2/search",{
       method:"POST",headers:{Authorization:"Bearer "+keyEnv,"Content-Type":"application/json"},
       body:JSON.stringify({
-        query:'"'+names[0]+'" "'+names[1]+'" Counter Strike 2 CS2 roster substitute injury lineup latest news',
+        query:'"'+names[0]+'" "'+names[1]+'" Counter Strike 2 CS2 roster stand-in substitute benched lineup ESIC latest news',
         sources:[{type:"web"}],limit:5,tbs:"qdr:m",
         excludeDomains:["hltv.org"],highlights:false,
       }),signal:AbortSignal.timeout(12000),

@@ -1,3 +1,4 @@
+import {NEWS_ALERT_LABELS} from "@/lib/engine/news-alerts";
 import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -117,12 +118,25 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             Isso descreve o calendário, mas não prova cansaço ou vantagem tática.
           </p>
         </div>}
+      {insight.matchImportance&&<div className="rounded-md border border-border/60 p-3">
+        <h4 className="text-xs font-semibold">Importância da partida: <span className={insight.matchImportance.level==="decisiva"?"text-destructive":insight.matchImportance.level==="alta"?"text-warning":"text-muted-foreground"}>{insight.matchImportance.level}</span></h4>
+        <p className="mt-1 text-[11px] text-muted-foreground">{insight.matchImportance.reasons.join(" · ")}. Contexto descritivo: ainda não altera a probabilidade.</p>
+      </div>}
       {insight.newsContext&&<div className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Notícias e contexto do cenário CS2</h4>
         <p className="mt-1 text-[10px] text-muted-foreground">
           {insight.newsContext.note} Manchetes e posts não confirmam alterações de elenco,
           lesões, escalações ou condições de jogo por si só.
         </p>
+        {(insight.newsAlerts?.length??0)>0&&
+          <ul className="mt-2 space-y-1" aria-label="Alertas das notícias">
+            {insight.newsAlerts!.map(a=><li key={a.url} className={"rounded border px-2 py-1 text-[11px] "+
+              (a.risk?"border-warning/40 bg-warning/10 text-warning":"border-sky-400/30 bg-sky-500/10 text-sky-200")}>
+              <b>{a.risk?"⚠ ":"ℹ "}{NEWS_ALERT_LABELS[a.kind]}{a.team?` · ${a.team}`:""}:</b>{" "}
+              <a href={a.url} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{a.title}</a>
+            </li>)}
+            <li className="text-[10px] text-muted-foreground">Alertas automáticos por palavras-chave da manchete: confira a fonte. Não alteram o palpite registrado; processo de integridade não é acusação.</li>
+          </ul>}
         {insight.newsContext.sources.length>0&&
           <ul className="mt-2 space-y-2">
             {insight.newsContext.sources.map(source=><li key={source.url}
