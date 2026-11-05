@@ -24,6 +24,11 @@ on:
           - history_daily
           - history_2026
           - history_cs2
+      repeat:
+        description: "Manual only: how many consecutive batches (1-20), e.g. to speed up the history archive"
+        type: number
+        required: false
+        default: 1
 
 permissions:
   contents: read
@@ -36,13 +41,14 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 15 # scheduled runs make one call (~seconds); manual repeat runs need longer
     steps:
       - name: Call authenticated sync endpoint
         env:
           CS2_SYNC_BASE_URL: https://screenshot-to-story-504.lovable.app
           SCHEDULE: ${{ github.event.schedule }}
           REQUESTED_MODE: ${{ inputs.mode }}
+          REQUESTED_REPEAT: ${{ inputs.repeat }}
         shell: bash
         run: |
           set -euo pipefail
@@ -67,28 +73,39 @@ jobs:
             MODE="${REQUESTED_MODE:-full}"
           fi
 
-          # GitHub issues a short-lived JWT bound to this specific workflow.
-          # The website verifies its signature, audience, repository ID and branch.
-          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
-            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
-          if [[ -z "${OIDC_TOKEN}" ]]; then
-            echo "::error::GitHub did not issue an OIDC token."
-            exit 1
+          REPEAT=1
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${REQUESTED_REPEAT:-1}" =~ ^[0-9]+$ ]]; then
+            REPEAT=$(( REQUESTED_REPEAT < 1 ? 1 : (REQUESTED_REPEAT > 20 ? 20 : REQUESTED_REPEAT) ))
           fi
+          for ROUND in $(seq 1 "${REPEAT}"); do
+            # GitHub issues a short-lived JWT bound to this specific workflow.
+            # The website verifies its signature, audience, repository ID and branch.
+            OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
+              --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
+            if [[ -z "${OIDC_TOKEN}" ]]; then
+              echo "::error::GitHub did not issue an OIDC token."
+              exit 1
+            fi
 
-          RESPONSE="$(curl --fail --silent --show-error \
-            --connect-timeout 15 --max-time 180 \
-            --retry 1 --retry-delay 5 \
-            --request POST \
-            --header "Authorization: Bearer ${OIDC_TOKEN}" \
-            "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}")"
+            RESPONSE="$(curl --fail --silent --show-error \
+              --connect-timeout 15 --max-time 180 \
+              --retry 1 --retry-delay 5 \
+              --request POST \
+              --header "Authorization: Bearer ${OIDC_TOKEN}" \
+              "${CS2_SYNC_BASE_URL%/}/api/cron/pandascore?mode=${MODE}")"
 
-          # HTTP 200 alone does not establish that picks and outcomes were saved.
-          # Keep upstream response details and authentication out of action logs.
-          if ! jq -e 'type == "object" and (.status == "success" or (.status == "skipped" and .reason == "already_running"))' \
-            <<< "${RESPONSE}" >/dev/null 2>&1; then
-            echo "::error::CS2 sync incomplete or invalid response; inspect the admin diagnostics."
-            exit 1
-          fi
-          echo "Sync request finished (${MODE})."
+            # HTTP 200 alone does not establish that picks and outcomes were saved.
+            # Keep upstream response details and authentication out of action logs.
+            if [[ "${REPEAT}" -gt 1 ]] && jq -e '.status == "partial"' <<< "${RESPONSE}" >/dev/null 2>&1; then
+              echo "::warning::Batch ${ROUND}/${REPEAT} finished partially; continuing."
+              continue
+            fi
+            if ! jq -e 'type == "object" and (.status == "success" or (.status == "skipped" and .reason == "already_running"))' \
+              <<< "${RESPONSE}" >/dev/null 2>&1; then
+              echo "::error::CS2 sync incomplete or invalid response; inspect the admin diagnostics."
+              exit 1
+            fi
+            echo "Sync request finished (${MODE})."
+            if [[ "${ROUND}" -lt "${REPEAT}" ]]; then sleep 3; fi
+          done
