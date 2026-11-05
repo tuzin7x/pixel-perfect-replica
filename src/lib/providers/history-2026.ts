@@ -29,6 +29,12 @@ function timestamp(value:unknown):number|null {
  * be assigned to a calendar year and are never silently assumed 2026.
  */
 export function select2026FromPandascorePage(raw:unknown,normalized:NormalizedMatch[]):Year2026Selection{
+  return selectRangeFromPandascorePage(raw,normalized,HISTORY_2026_START,HISTORY_2027_START);
+}
+
+/** Same rules for any [start, end) UTC window (e.g. the CS2-era archive). */
+export function selectRangeFromPandascorePage(raw:unknown,normalized:NormalizedMatch[],
+  start:number,end:number):Year2026Selection{
   if(!Array.isArray(raw))throw new Error("Página histórica PandaScore inválida.");
   const mapped=new Map(normalized.map(m=>[m.externalId,m]));
   const matches:NormalizedMatch[]=[];
@@ -38,8 +44,8 @@ export function select2026FromPandascorePage(raw:unknown,normalized:NormalizedMa
     const ms=timestamp(entry.begin_at)??timestamp(entry.scheduled_at);
     if(ms===null){missingDate++;continue;}
     if(oldestMs===null||ms<oldestMs)oldestMs=ms;
-    if(ms<HISTORY_2026_START){reachedStart=true;continue;}
-    if(ms>=HISTORY_2027_START)continue;
+    if(ms<start){reachedStart=true;continue;}
+    if(ms>=end)continue;
     const id=typeof entry.id==="string"||typeof entry.id==="number"
       ?String(entry.id):null;
     const match=id?mapped.get(id):null;

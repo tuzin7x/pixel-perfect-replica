@@ -18,7 +18,9 @@ import {verifyForecastIntegrity} from "./forecast-integrity";
  * future. The model applies its 24h result embargo to avoid data leakage.
  * Predictions are independent of third-party market coverage and odds.
  */
-const MAX_TRAINING_ROWS = 5000;
+// Sized for the CS2-era archive (2023-09 onward). The most recent rows are
+// read first, so the cap only ever drops the OLDEST history.
+const MAX_TRAINING_ROWS = 25_000;
 const MODEL_ID = ELO_VERSION;
 // A single full sync must cover busy tournament slates; existing forecasts are
 // deduplicated before this cap and the database remains append-only.
@@ -32,7 +34,7 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
       .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format,tournament_id,stage")
-      // After a full-year backfill, avoid selecting only the oldest 5000
+      // After a multi-year backfill, avoid selecting only the oldest
       // archived rows and dropping current fixtures from the model.
       .order("scheduled_at",{ascending:false,nullsFirst:false}).range(i,i+999);
     if(error)throw new Error("Não foi possível carregar histórico para o modelo.");

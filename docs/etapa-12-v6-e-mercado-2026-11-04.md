@@ -56,6 +56,22 @@ camada logística com forma/descanso/fase — tudo **inconclusivo**. O que nenhu
 3. **Prospectivo (o que decide):** acompanhar o placar Elo vs V6 e a tabela "Modelos vs mercado". Nada é concluído
    antes de 30 jogos pareados por formato; promoção só com IC95 da diferença de log loss acima de zero.
 
+## Parte 2 — histórico completo da era CS2 (a mudança grande)
+
+O banco tinha ~2.500 séries finalizadas, quase todas de 2026; 31% dos jogos do teste tinham uma equipe com menos de
+5 séries. Nenhum ajuste de modelo compensa falta de dados.
+
+- Novo modo `history_cs2` (`providers/history-cs2.ts`, job `scheduled_history_cs2`): percorre o `/past` do PandaScore
+  do mais novo ao mais antigo até o lançamento do CS2 (2023-09-27), 2 páginas a cada 15 min
+  (`.github/workflows/cs2-sync.yml`), com checkpoint durável e a mesma regra de fronteira do arquivo de 2026.
+- Ele reimporta 2026 de propósito: essas partidas foram gravadas quando o tier era descartado; a reimportação
+  (idempotente) preenche `tournaments.tier`, que o V6 usa.
+- `prediction-jobs.server.ts`: o Elo passa a ler até 25.000 partidas (antes 5.000, que cortaria o arquivo novo).
+- A certificação BO3 (`certifyBo3Elo`) é recalculada a cada execução, então o holdout fica maior e mais confiável
+  automaticamente — sem mudar as regras de publicação do pick.
+- Estimativa de duração: algumas dezenas de horas de jobs até a fronteira (depende do volume do PandaScore e do plano).
+  Se o plano não liberar o histórico antigo, o job registra o erro HTTP no log, sem inventar dados.
+
 ## O que NÃO foi feito (e por quê)
 - Nenhum número de melhora é declarado: não há acesso ao banco de produção nesta sessão; o V6 não foi rodado em
   dados reais.

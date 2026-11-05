@@ -10,6 +10,7 @@ on:
     - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
     - cron: "9,24,39,54 * * * *" # 2026-only archive: two pages per batch until Jan 1 boundary, then stop
     - cron: "32 3 * * *"       # General older historical archive: one page daily
+    - cron: "6,21,36,51 * * * *" # CS2-era archive (2023-09-27 .. today, refills 2026 tiers): two pages per batch until the boundary, then stop
   workflow_dispatch:
     inputs:
       mode:
@@ -22,6 +23,7 @@ on:
           - live
           - history_daily
           - history_2026
+          - history_cs2
 
 permissions:
   contents: read
@@ -51,6 +53,8 @@ jobs:
 
           if [[ "${SCHEDULE}" == "9,24,39,54 * * * *" ]]; then
             MODE="history_2026"
+          elif [[ "${SCHEDULE}" == "6,21,36,51 * * * *" ]]; then
+            MODE="history_cs2"
           elif [[ "${SCHEDULE}" == "32 3 * * *" ]]; then
             MODE="history_daily"
           elif [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then

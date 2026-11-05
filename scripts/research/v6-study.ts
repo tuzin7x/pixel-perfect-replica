@@ -2,7 +2,7 @@
  * 7x Bot V6 study — research only. Reads a JSON export of finished matches,
  * never the ledger, never writes the DB. No odds input exists.
  *
- * Usage: bun scripts/research/v6-study.ts <finished.json> [out.json]
+ * Usage: bun scripts/research/v6-study.ts <finished.json> [out.json] [scoredFromIso]
  *
  * Export (admin SQL, one JSON array):
  *   select m.id, m.scheduled_at, m.status, m.format, m.team1_id, m.team2_id,
@@ -26,7 +26,8 @@ const raw = JSON.parse(readFileSync(file, "utf8"));
 const { matches, excluded } = prepareV6(raw);
 const hash = createHash("sha256").update(matches.map(m => `${m.id}:${m.sa}-${m.sb}:${m.tier ?? "-"}`).join(",")).digest("hex").slice(0, 16);
 
-const WINDOW_FROM = Date.parse("2026-09-01T00:00:00Z");
+// Optional 3rd arg: first scored date (default 2026-09-01; earlier rows are warm-up only).
+const WINDOW_FROM = Date.parse(process.argv[4] ?? "2026-09-01T00:00:00Z");
 const END = Number.MAX_SAFE_INTEGER;
 const champion = walkV4(matches, V4_BASELINE);
 const scored = champion.filter(r => r.at >= WINDOW_FROM);

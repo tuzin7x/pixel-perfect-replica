@@ -185,7 +185,7 @@ describe("bounded backoff after repeated failures",()=>{
 });
 
 describe("scheduled sync entrypoint contracts",()=>{
-  it.each(["history_daily","history_2026"])("keeps OIDC backup support for %s",async mode=>{
+  it.each(["history_daily","history_2026","history_cs2"])("keeps OIDC backup support for %s",async mode=>{
     expect((await invoke(mode,"oidc")).status).toBe(200);
     expect(mocks.sync).toHaveBeenCalledWith(mode);
     expect(log()?.details.mode).toBe(mode);
