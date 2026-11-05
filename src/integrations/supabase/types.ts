@@ -1138,6 +1138,255 @@ export type Database = {
           },
         ]
       }
+      liquipedia_roster_cache: {
+        Row: {
+          last_checked_at: string
+          next_fetch_at: string
+          snapshot_id: string
+          team_id: string
+          team_page_id: number
+        }
+        Insert: {
+          last_checked_at: string
+          next_fetch_at: string
+          snapshot_id: string
+          team_id: string
+          team_page_id: number
+        }
+        Update: {
+          last_checked_at?: string
+          next_fetch_at?: string
+          snapshot_id?: string
+          team_id?: string
+          team_page_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquipedia_roster_cache_snapshot_id_fkey"
+            columns: ["snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "liquipedia_roster_snapshots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquipedia_roster_cache_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: true
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      liquipedia_roster_control: {
+        Row: {
+          api_lease_until: string | null
+          api_token: string | null
+          job_lease_until: string | null
+          job_token: string | null
+          log_id: string | null
+          next_request_at: string
+          singleton: boolean
+        }
+        Insert: {
+          api_lease_until?: string | null
+          api_token?: string | null
+          job_lease_until?: string | null
+          job_token?: string | null
+          log_id?: string | null
+          next_request_at?: string
+          singleton?: boolean
+        }
+        Update: {
+          api_lease_until?: string | null
+          api_token?: string | null
+          job_lease_until?: string | null
+          job_token?: string | null
+          log_id?: string | null
+          next_request_at?: string
+          singleton?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquipedia_roster_control_log_id_fkey"
+            columns: ["log_id"]
+            isOneToOne: false
+            referencedRelation: "data_sync_logs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      liquipedia_roster_entries: {
+        Row: {
+          date_issues: string[]
+          entry_index: number
+          fetched_at: string
+          id: string
+          inactive_at: string | null
+          inactive_precision: string
+          inactive_raw: string
+          joined_at: string | null
+          joined_precision: string
+          joined_raw: string
+          left_at: string | null
+          left_precision: string
+          left_raw: string
+          player_id: string | null
+          player_page_id: number | null
+          player_title: string
+          role: string
+          roster_status: string
+          snapshot_id: string
+          source_id: string
+          source_url: string
+        }
+        Insert: {
+          date_issues?: string[]
+          entry_index: number
+          fetched_at: string
+          id?: string
+          inactive_at?: string | null
+          inactive_precision: string
+          inactive_raw: string
+          joined_at?: string | null
+          joined_precision: string
+          joined_raw: string
+          left_at?: string | null
+          left_precision: string
+          left_raw: string
+          player_id?: string | null
+          player_page_id?: number | null
+          player_title: string
+          role: string
+          roster_status: string
+          snapshot_id: string
+          source_id?: string
+          source_url: string
+        }
+        Update: {
+          date_issues?: string[]
+          entry_index?: number
+          fetched_at?: string
+          id?: string
+          inactive_at?: string | null
+          inactive_precision?: string
+          inactive_raw?: string
+          joined_at?: string | null
+          joined_precision?: string
+          joined_raw?: string
+          left_at?: string | null
+          left_precision?: string
+          left_raw?: string
+          player_id?: string | null
+          player_page_id?: number | null
+          player_title?: string
+          role?: string
+          roster_status?: string
+          snapshot_id?: string
+          source_id?: string
+          source_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquipedia_roster_entries_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquipedia_roster_entries_snapshot_id_fkey"
+            columns: ["snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "liquipedia_roster_snapshots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquipedia_roster_entries_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "data_sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      liquipedia_roster_snapshots: {
+        Row: {
+          attribution: string
+          content_hash: string
+          created_at: string
+          entry_count: number
+          fetched_at: string
+          id: string
+          license: string
+          license_url: string
+          page_title: string
+          parse_status: string
+          parser_version: string
+          payload_hash: string
+          revision_at: string
+          revision_id: number
+          source_id: string
+          source_url: string
+          team_id: string
+          team_page_id: number
+        }
+        Insert: {
+          attribution?: string
+          content_hash: string
+          created_at?: string
+          entry_count: number
+          fetched_at: string
+          id?: string
+          license?: string
+          license_url?: string
+          page_title: string
+          parse_status: string
+          parser_version: string
+          payload_hash: string
+          revision_at: string
+          revision_id: number
+          source_id?: string
+          source_url: string
+          team_id: string
+          team_page_id: number
+        }
+        Update: {
+          attribution?: string
+          content_hash?: string
+          created_at?: string
+          entry_count?: number
+          fetched_at?: string
+          id?: string
+          license?: string
+          license_url?: string
+          page_title?: string
+          parse_status?: string
+          parser_version?: string
+          payload_hash?: string
+          revision_at?: string
+          revision_id?: number
+          source_id?: string
+          source_url?: string
+          team_id?: string
+          team_page_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquipedia_roster_snapshots_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "data_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquipedia_roster_snapshots_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       map_pool_periods: {
         Row: {
           id: string
@@ -2427,7 +2676,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acquire_liquipedia_request: { Args: { p_token: string }; Returns: Json }
       arena_coin_balance: { Args: { _uid: string }; Returns: number }
+      bind_liquipedia_team: {
+        Args: {
+          p_page_id: string
+          p_review: Json
+          p_team_id: string
+          p_triggered_by: string
+        }
+        Returns: Json
+      }
       bot_winrate_metrics: {
         Args: { p_since?: string }
         Returns: {
@@ -2445,6 +2704,15 @@ export type Database = {
         }[]
       }
       claim_daily_coins: { Args: never; Returns: Json }
+      finish_liquipedia_roster_job: {
+        Args: {
+          p_details: Json
+          p_error: string
+          p_status: string
+          p_token: string
+        }
+        Returns: Json
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -2478,6 +2746,18 @@ export type Database = {
           p_verified_by: string
         }
         Returns: boolean
+      }
+      release_liquipedia_request: {
+        Args: { p_backoff_seconds?: number; p_token: string }
+        Returns: Json
+      }
+      start_liquipedia_roster_job: {
+        Args: { p_triggered_by?: string }
+        Returns: Json
+      }
+      store_liquipedia_roster_snapshot: {
+        Args: { p_job_token: string; p_snapshot: Json; p_team_id: string }
+        Returns: Json
       }
     }
     Enums: {
