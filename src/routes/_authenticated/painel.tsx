@@ -149,6 +149,7 @@ function Dashboard() {
   // User's odds window for the bot's pick (display filter only; never picks a side).
   const [oddsWindowOnly, setOddsWindowOnly] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
+  const [mlOnly, setMlOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
   const [view, setView] = useState<"live" | "upcoming">("live");
@@ -373,6 +374,7 @@ function Dashboard() {
     marketOnly ||
     oddsWindowOnly ||
     highOnly ||
+    mlOnly ||
     tournament !== "all" ||
     format !== "all" ||
     statusFilter !== "all",
@@ -422,8 +424,9 @@ function Dashboard() {
   const oddsWindowOk = (m: MatchRow) =>
     Boolean(pickOddsView(insightByMatchId.get(m.id)?.assessment, marketCell(oddsByMatch[m.id], m.id, now))?.inWindow);
   const highOk = (m: MatchRow) => pickDisplay(insightByMatchId.get(m.id)?.assessment).tier === "consensus";
-  const scheduleItems = oddsWindowOnly || highOnly
-    ? scheduleAll.filter((i) => i.kind === "fixture" && (!oddsWindowOnly || oddsWindowOk(i.match)) && (!highOnly || highOk(i.match)))
+  const mlOk = (m: MatchRow) => { const f = insightByMatchId.get(m.id)?.mlForecast; return !!f && Math.max(f.p1, 1 - f.p1) >= 0.6; };
+  const scheduleItems = oddsWindowOnly || highOnly || mlOnly
+    ? scheduleAll.filter((i) => i.kind === "fixture" && (!oddsWindowOnly || oddsWindowOk(i.match)) && (!highOnly || highOk(i.match)) && (!mlOnly || mlOk(i.match)))
     : scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
   const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] =
@@ -621,6 +624,22 @@ function Dashboard() {
                   }
                 >
                   ⚡ Alta confiança
+                </button>
+              )}
+              {!closedView && (
+                <button
+                  type="button"
+                  onClick={() => setMlOnly((v) => !v)}
+                  aria-pressed={mlOnly}
+                  title="Mostra só jogos em que o modelo de Machine Learning (em teste) dá 60% ou mais para um time, com previsão gravada antes do jogo."
+                  className={
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                    (mlOnly
+                      ? "border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_14px_-4px_#e879f9]"
+                      : "border-border/70 text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  🧠 Palpites ML
                 </button>
               )}
               {!closedView && (

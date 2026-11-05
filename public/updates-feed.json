@@ -7,6 +7,39 @@
   },
   "releases": [
     {
+      "version": "v1.8.0",
+      "releasedAt": "2026-11-05T18:00:00Z",
+      "title": "Palpites do modelo de Machine Learning",
+      "summary": "Cada jogo mostra o palpite do modelo de ML (LightGBM), gravado antes da partida, com WinRate real próprio.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "🧠 Palpite ML nos cards",
+          "summary": "Quando o modelo dá 60% ou mais para um time, o card mostra o palpite em rosa neon; 70% ou mais ganha destaque."
+        },
+        {
+          "kind": "feature",
+          "title": "Filtro 🧠 Palpites ML",
+          "summary": "No Painel, mostra só os jogos com palpite do modelo."
+        },
+        {
+          "kind": "feature",
+          "title": "WinRate real do ML",
+          "summary": "O Bot WinRate mostra o acerto dos palpites do modelo conferidos pelo placar oficial, separado do bot."
+        },
+        {
+          "kind": "improvement",
+          "title": "Treino contínuo",
+          "summary": "O modelo é retreinado duas vezes por dia e grava previsões a cada 2 horas."
+        },
+        {
+          "kind": "feature",
+          "title": "Mapas dos últimos 3 meses",
+          "summary": "A página da partida mostra a % de cada time por mapa (fonte: Liquipedia)."
+        }
+      ]
+    },
+    {
       "version": "v1.7.0",
       "releasedAt": "2026-11-05T13:00:00Z",
       "title": "Alta confiança: dois modelos precisam concordar",
