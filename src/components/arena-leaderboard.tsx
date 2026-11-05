@@ -14,7 +14,7 @@ import { OWNER_LEVEL_LABEL } from "@/lib/staff";
 
 const rankOf = (id: string) => RANKS.find((r) => r.id === id) ?? null;
 const pct = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
-const SORTS: [LbSort, string][] = [["xp", "XP"], ["winrate", "WinRate"], ["units", "Lucro (u)"]];
+const SORTS: [LbSort, string][] = [["rank", "Patente"], ["winrate", "WinRate"]];
 const PERIODS: ["all" | "30d" | "7d", string][] = [["all", "Geral"], ["30d", "30 dias"], ["7d", "7 dias"]];
 
 function Avatar({ e, size }: { e: LbEntry; size: number }) {
@@ -34,10 +34,10 @@ function Form({ f }: { f: ("W" | "L")[] }) {
 
 /** Arena leaderboard: users and the 7x Bot on the same scoring rules. */
 export function ArenaLeaderboard() {
-  const [sort, setSort] = useState<LbSort>("xp");
+  const [sort, setSort] = useState<LbSort>("rank");
   const [period, setPeriod] = useState<"all" | "30d" | "7d">("all");
   const fetch = useServerFn(getArenaLeaderboard);
-  const q = useQuery({ queryKey: ["arena_lb_v1", sort, period], queryFn: () => fetch({ data: { sort, period } }), staleTime: 30_000, refetchInterval: 120_000 });
+  const q = useQuery({ queryKey: ["arena_lb_v2", sort, period], queryFn: () => fetch({ data: { sort, period } }), staleTime: 30_000, refetchInterval: 120_000 });
   const rows = q.data?.rows ?? [];
   const podium = rows.slice(0, 3);
   const order = [1, 0, 2];
@@ -52,7 +52,7 @@ export function ArenaLeaderboard() {
           {PERIODS.map(([id, l]) => <button key={id} type="button" aria-pressed={period === id} onClick={() => setPeriod(id)}
             className={cn("rounded-md px-3 py-1.5 text-xs font-semibold", period === id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}
         </div>
-        <span className="ml-auto text-[11px] text-muted-foreground">Mesmas regras para todos: acerto = 20 × odd de XP, erro = 5 XP. WinRate exige {LB_MIN_WINRATE_PICKS}+ palpites.</span>
+        <span className="ml-auto text-[11px] text-muted-foreground">Ordem por patente ou por WinRate (exige {LB_MIN_WINRATE_PICKS}+ palpites). Patente sobe com XP: acerto = 20 × odd, erro = 5.</span>
       </div>
 
       {q.isPending && <div className="h-64 animate-pulse rounded-2xl bg-card/60" />}
@@ -72,7 +72,7 @@ export function ArenaLeaderboard() {
                 <p className="text-[11px] text-muted-foreground">Nível {e.isOwner ? OWNER_LEVEL_LABEL : e.level} · {pct(e.winRate)}</p>
                 <div className={cn("mt-2 flex w-full flex-col items-center justify-start rounded-t-xl border-x border-t bg-gradient-to-b to-transparent pt-2", h, tone)}>
                   <span className="font-display text-3xl font-black">{place}</span>
-                  <span className="text-xs font-bold">{sort === "units" ? `${e.units > 0 ? "+" : ""}${e.units}u` : sort === "winrate" ? pct(e.winRate) : e.isOwner ? "∞ XP" : `${e.xp} XP`}</span>
+                  <span className="text-xs font-bold">{sort === "winrate" ? pct(e.winRate) : e.isOwner ? "OWNER" : e.rank.name}</span>
                 </div>
               </div>
             );
@@ -82,9 +82,9 @@ export function ArenaLeaderboard() {
 
       {!q.isPending && (
         <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card/85 backdrop-blur">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead><tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
-              <th className="px-4 py-2.5">#</th><th>Jogador</th><th>Patente</th><th>XP</th><th>V · D</th><th>WinRate</th><th>Lucro</th><th>Últimos 10</th></tr></thead>
+              <th className="px-4 py-2.5">#</th><th>Jogador</th><th>Patente</th><th>V · D</th><th>WinRate</th><th>Lucro</th><th>Últimos 10</th></tr></thead>
             <tbody>
               {rows.map((e, i) => {
                 const r = e.rank.id === "unranked" ? null : rankOf(e.rank.id);
@@ -98,7 +98,6 @@ export function ArenaLeaderboard() {
                         {e.isMe && <span className="ml-1.5 rounded bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">VOCÊ</span>}</span>
                         <span className="block text-[11px] text-muted-foreground">Nível {e.isOwner ? <span className="font-black text-red-400">{OWNER_LEVEL_LABEL}</span> : e.level}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
                     <td>{e.isOwner ? <span className="flex items-center gap-1.5"><OwnerRankEmblem size={30} /><span className="text-xs font-black tracking-wider text-red-400">OWNER</span></span> : r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
-                    <td className="font-mono font-bold tabular-nums">{e.isOwner ? <span className="text-lg text-red-400">∞</span> : e.xp}</td>
                     <td className="tabular-nums"><span className="text-success">{e.wins}</span> · <span className="text-destructive">{e.losses}</span></td>
                     <td><span className="flex items-center gap-2"><span className="w-12 font-semibold tabular-nums">{pct(e.winRate)}</span>
                       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${(e.winRate ?? 0) * 100}%` }} /></span></span></td>

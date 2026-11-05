@@ -124,7 +124,8 @@ export const getCommunity = createServerFn({ method: "POST" })
       }),
       leaders: buildLeaderboard(members ?? [], picks ?? [], 500)
         .map((l) => ownerMax({ ...l, isOwner: owners.has(l.userId), title: tt.get(l.userId) ?? null }, owners.has(l.userId)))
-        .sort((a, b) => b.xp - a.xp || b.wins - a.wins).slice(0, 20),
+        .sort((a, b) => Number(!!b.isOwner) - Number(!!a.isOwner) || b.rank.tier - a.rank.tier ||
+          (b.winRate ?? -1) - (a.winRate ?? -1) || b.wins - a.wins).slice(0, 20),
     };
   });
 

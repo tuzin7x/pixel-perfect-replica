@@ -8,7 +8,7 @@ import { leaderboardEntry, sortLeaderboard, type LbPick, type LbSort } from "@/l
 export const getArenaLeaderboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((i: { sort?: LbSort; period?: "all" | "30d" | "7d" }) => ({
-    sort: (["xp", "winrate", "units"] as const).includes(i?.sort as any) ? i!.sort! : "xp",
+    sort: (["rank", "winrate"] as const).includes(i?.sort as any) ? i!.sort! : "rank",
     period: (["all", "30d", "7d"] as const).includes(i?.period as any) ? i!.period! : "all",
   }))
   .handler(async ({ context, data }) => {

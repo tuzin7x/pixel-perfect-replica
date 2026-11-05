@@ -1,5 +1,6 @@
 import { Bomb, Crosshair, Crown, Eye, Flame, Gem, Rocket, Shield, Skull, Star, Target, Zap, type LucideIcon } from "lucide-react";
 import { useId } from "react";
+import type React from "react";
 import type { AvatarId, RankDef } from "@/lib/arena/rules";
 import { cn } from "@/lib/utils";
 
@@ -187,73 +188,98 @@ export function AvatarGlyph({ avatarId, className }: { avatarId: AvatarId; class
 }
 
 /**
- * Exclusive OWNER rank (not part of the XP ladder): obsidian spiked crest with
- * a red neon rim, counter-rotating rune rings, a pulsing ∞ core, flickering
- * lightning and rising embers. Original artwork; animations in styles.css.
+ * Exclusive OWNER rank (not part of the XP ladder), built in real CSS 3D:
+ * stacked SVG layers at different depths (aura + rune rings at the back, an
+ * extruded obsidian crest with a red neon rim, then crown, ∞ core and embers
+ * in front) inside a perspective stage. Intro: a double flip that lands with
+ * a flash and a shockwave; then it sways in 3D while the rings spin.
+ * Original artwork; animations in styles.css.
  */
+const CREST = "M50 6 L60 18 L80 12 L74 34 L88 50 L74 64 L78 86 L58 80 L50 96 L42 80 L22 86 L26 64 L12 50 L26 34 L20 12 L40 18 Z";
+
 export function OwnerRankEmblem({ size = 64, title }: { size?: number; title?: string }) {
   const id = "own" + useId().replace(/[^a-zA-Z0-9]/g, "");
-  const CREST = "M50 6 L60 18 L80 12 L74 34 L88 50 L74 64 L78 86 L58 80 L50 96 L42 80 L22 86 L26 64 L12 50 L26 34 L20 12 L40 18 Z";
+  const u = size / 100;
+  const layer = (z: number): React.CSSProperties => ({ position: "absolute", inset: 0, transform: `translateZ(${(z * u).toFixed(2)}px)` });
+  const depth = Array.from({ length: 7 }, (_, i) => i + 1);
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={title ?? "Patente exclusiva OWNER"} className="owner-rank shrink-0 overflow-visible">
-      <defs>
-        <radialGradient id={id + "o"} cx="0.4" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#3a3a3a" /><stop offset="0.45" stopColor="#111" /><stop offset="1" stopColor="#000" />
-        </radialGradient>
-        <linearGradient id={id + "r"} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff4d4d" /><stop offset="0.5" stopColor="#8b0000" /><stop offset="1" stopColor="#ff1a1a" />
-        </linearGradient>
-        <radialGradient id={id + "c"} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#fff" /><stop offset="0.25" stopColor="#ff3b3b" /><stop offset="1" stopColor="#7f0000" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={id + "a"} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#ff0000" stopOpacity="0.7" /><stop offset="0.6" stopColor="#7f0000" stopOpacity="0.35" /><stop offset="1" stopColor="#000" stopOpacity="0" />
-        </radialGradient>
-        <filter id={id + "g"} x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" /></filter>
-      </defs>
-
-      <g className="owner-rank-float">
-      <circle className="owner-rank-aura" cx="50" cy="50" r="52" fill={`url(#${id}a)`} />
-      {/* Outer rune ring (clockwise) and inner ring (counter-clockwise); fly in on mount. */}
-      <g className="owner-rank-in-ring">
-      <g className="owner-rank-spin">
-        <circle cx="50" cy="50" r="46" fill="none" stroke="#ff2a2a" strokeWidth="1.4" strokeDasharray="10 4 2 4" opacity="0.9" />
-        {Array.from({ length: 8 }, (_, i) => (
-          <path key={i} d="M50 1 L53 6 L50 9 L47 6 Z" fill="#ff3030" transform={`rotate(${i * 45} 50 50)`} />
+    <span role="img" aria-label={title ?? "Patente exclusiva OWNER"} className="owner3d inline-block shrink-0"
+      style={{ width: size, height: size, perspective: `${Math.max(240, size * 5)}px` }}>
+      <span className="owner3d-stage" style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d" }}>
+        {/* Back: aura + rune rings + lightning */}
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(-18)}>
+          <defs>
+            <radialGradient id={id + "a"} cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stopColor="#ff0000" stopOpacity="0.75" /><stop offset="0.6" stopColor="#7f0000" stopOpacity="0.35" /><stop offset="1" stopColor="#000" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle className="owner-rank-aura" cx="50" cy="50" r="54" fill={`url(#${id}a)`} />
+          <g className="owner-rank-in-ring"><g className="owner-rank-spin">
+            <circle cx="50" cy="50" r="47" fill="none" stroke="#ff2a2a" strokeWidth="1.5" strokeDasharray="10 4 2 4" />
+            {Array.from({ length: 8 }, (_, i) => <path key={i} d="M50 0 L53.5 5.5 L50 9 L46.5 5.5 Z" fill="#ff3030" transform={`rotate(${i * 45} 50 50)`} />)}
+          </g></g>
+          <g className="owner-rank-bolt" stroke="#ff6b6b" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 20 L21 29 L16 33 L27 43" /><path d="M88 20 L79 29 L84 33 L73 43" />
+          </g>
+        </svg>
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(-10)}>
+          <g className="owner-rank-in-ring"><g className="owner-rank-spin-rev">
+            <circle cx="50" cy="50" r="41" fill="none" stroke="#b30000" strokeWidth="1" strokeDasharray="1 3" />
+            {Array.from({ length: 12 }, (_, i) => <rect key={i} x="49" y="7.5" width="2" height="4" fill="#ff1f1f" transform={`rotate(${i * 30} 50 50)`} />)}
+          </g></g>
+        </svg>
+        {/* Extrusion: dark red slices give the crest real thickness */}
+        {depth.map((d) => (
+          <svg key={d} viewBox="0 0 100 100" aria-hidden="true" style={layer(-d * 1.4)}>
+            <path d={CREST} fill={d === depth.length ? "#200000" : `rgb(${150 - d * 15},0,0)`} />
+          </svg>
         ))}
-      </g>
-      <g className="owner-rank-spin-rev">
-        <circle cx="50" cy="50" r="40" fill="none" stroke="#b30000" strokeWidth="0.9" strokeDasharray="1 3" />
-      </g>
-      </g>
-      {/* Lightning */}
-      <g className="owner-rank-bolt" stroke="#ff6b6b" strokeWidth="1.3" fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M14 22 L22 30 L18 33 L28 42" /><path d="M86 22 L78 30 L82 33 L72 42" />
-      </g>
-      {/* Crest slams in */}
-      <g className="owner-rank-in-crest">
-      <path d={CREST} fill="#ff0000" filter={`url(#${id}g)`} opacity="0.75" className="owner-rank-rim-glow" />
-      <path d={CREST} fill={`url(#${id}o)`} stroke={`url(#${id}r)`} strokeWidth="2.4" strokeLinejoin="miter" />
-      <path d={CREST} fill="none" stroke="#ff4040" strokeWidth="1.2" strokeDasharray="14 120" className="owner-rank-trace" />
-      <path d="M50 18 L50 82 M24 50 L76 50" stroke="#ff2020" strokeOpacity="0.25" strokeWidth="0.8" />
-      </g>
-      {/* Horned crown drops in */}
-      <g className="owner-rank-in-crown">
-      <path d="M36 26 L32 12 L42 22 L50 8 L58 22 L68 12 L64 26 Z" fill="#0a0a0a" stroke="#ff2a2a" strokeWidth="1.3" strokeLinejoin="miter" />
-      <circle cx="50" cy="14" r="1.8" fill="#ff3b3b" className="owner-rank-blink" />
-      </g>
-      {/* Core with ∞ */}
-      <circle className="owner-rank-core" cx="50" cy="54" r="17" fill={`url(#${id}c)`} />
-      <path d="M50 54 C46 48 38 48 38 54 C38 60 46 60 50 54 C54 48 62 48 62 54 C62 60 54 60 50 54 Z"
-        fill="none" stroke="#fff" strokeWidth="2.6" strokeLinejoin="round" pathLength={100} className="owner-rank-inf" />
-      {/* Embers */}
-      {[[30, 0], [44, 0.7], [58, 1.3], [70, 0.4], [38, 1.8], [64, 2.2]].map(([x, d], i) => (
-        <circle key={i} cx={x} cy="92" r={i % 2 ? 1.1 : 1.5} fill={i % 3 ? "#ff5a1f" : "#ff2020"} className="owner-rank-ember" style={{ animationDelay: `${d}s` }} />
-      ))}
-      {/* Impact flash + shockwave (once, on mount) */}
-      <circle className="owner-rank-flash" cx="50" cy="54" r="30" fill={`url(#${id}c)`} />
-      <circle className="owner-rank-shock" cx="50" cy="50" r="30" fill="none" stroke="#ff2a2a" strokeWidth="3" />
-      </g>
-    </svg>
+        {/* Front face */}
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(0)}>
+          <defs>
+            <radialGradient id={id + "o"} cx="0.35" cy="0.25" r="0.85">
+              <stop offset="0" stopColor="#4a4a4a" /><stop offset="0.4" stopColor="#141414" /><stop offset="1" stopColor="#000" />
+            </radialGradient>
+            <linearGradient id={id + "r"} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ff5c5c" /><stop offset="0.5" stopColor="#8b0000" /><stop offset="1" stopColor="#ff1a1a" />
+            </linearGradient>
+            <linearGradient id={id + "s"} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="0.5" stopColor="#fff" stopOpacity="0.35" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={id + "k"}><path d={CREST} /></clipPath>
+          </defs>
+          <path d={CREST} fill={`url(#${id}o)`} stroke={`url(#${id}r)`} strokeWidth="2.6" strokeLinejoin="miter" />
+          <path d={CREST} fill="none" stroke="#ff4040" strokeWidth="1.3" strokeDasharray="14 120" className="owner-rank-trace" />
+          <path d="M50 18 L50 82 M24 50 L76 50 M30 30 L70 70 M70 30 L30 70" stroke="#ff2020" strokeOpacity="0.18" strokeWidth="0.8" />
+          <g clipPath={`url(#${id}k)`}><rect className="rank-sweep" x="-40" y="0" width="30" height="100" fill={`url(#${id}s)`} /></g>
+        </svg>
+        {/* Crown floats in front of the crest */}
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(9)}>
+          <g className="owner-rank-in-crown">
+            <path d="M36 26 L32 12 L42 22 L50 8 L58 22 L68 12 L64 26 Z" fill="#0a0a0a" stroke="#ff2a2a" strokeWidth="1.4" strokeLinejoin="miter" />
+            <circle cx="50" cy="14" r="1.9" fill="#ff3b3b" className="owner-rank-blink" />
+          </g>
+        </svg>
+        {/* ∞ core, furthest forward */}
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(16)}>
+          <defs>
+            <radialGradient id={id + "c"} cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stopColor="#fff" /><stop offset="0.25" stopColor="#ff3b3b" /><stop offset="1" stopColor="#7f0000" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle className="owner-rank-core" cx="50" cy="54" r="17" fill={`url(#${id}c)`} />
+          <path d="M50 54 C46 48 38 48 38 54 C38 60 46 60 50 54 C54 48 62 48 62 54 C62 60 54 60 50 54 Z"
+            fill="none" stroke="#fff" strokeWidth="2.8" strokeLinejoin="round" pathLength={100} className="owner-rank-inf" />
+          <circle className="owner-rank-flash" cx="50" cy="54" r="30" fill={`url(#${id}c)`} />
+        </svg>
+        {/* Embers + shockwave in front */}
+        <svg viewBox="0 0 100 100" aria-hidden="true" className="owner-rank overflow-visible" style={layer(24)}>
+          {[[30, 0], [44, 0.7], [58, 1.3], [70, 0.4], [38, 1.8], [64, 2.2]].map(([x, d], i) => (
+            <circle key={i} cx={x} cy="92" r={i % 2 ? 1.1 : 1.5} fill={i % 3 ? "#ff5a1f" : "#ff2020"} className="owner-rank-ember" style={{ animationDelay: `${d}s` }} />
+          ))}
+          <circle className="owner-rank-shock" cx="50" cy="50" r="30" fill="none" stroke="#ff2a2a" strokeWidth="3" />
+        </svg>
+      </span>
+    </span>
   );
 }

@@ -15,7 +15,8 @@ export type LbEntry = {
   /** Cosmetic: owner (admin role) badge/frame and member cargo. Never affects ordering. */
   isOwner?: boolean; title?: string | null;
 };
-export type LbSort = "xp" | "winrate" | "units";
+/** Ranking order (owner-requested): by patente, or by WinRate. Never by raw XP. */
+export type LbSort = "rank" | "winrate";
 export const LB_MIN_WINRATE_PICKS = 5;
 
 export function leaderboardEntry(base: { id: string; nickname: string; avatarId: string; avatarPath?: string | null; isBot?: boolean; isMe?: boolean },
@@ -37,10 +38,12 @@ export function leaderboardEntry(base: { id: string; nickname: string; avatarId:
 
 export function sortLeaderboard(rows: readonly LbEntry[], by: LbSort): LbEntry[] {
   const n = (e: LbEntry) => e.wins + e.losses;
+  const wr = (a: LbEntry, b: LbEntry) =>
+    Number(n(b) >= LB_MIN_WINRATE_PICKS) - Number(n(a) >= LB_MIN_WINRATE_PICKS) || (b.winRate ?? -1) - (a.winRate ?? -1) || n(b) - n(a);
   const cmp: Record<LbSort, (a: LbEntry, b: LbEntry) => number> = {
-    xp: (a, b) => b.xp - a.xp || b.wins - a.wins,
-    winrate: (a, b) => Number(n(b) >= LB_MIN_WINRATE_PICKS) - Number(n(a) >= LB_MIN_WINRATE_PICKS) || (b.winRate ?? -1) - (a.winRate ?? -1) || n(b) - n(a),
-    units: (a, b) => b.units - a.units || b.wins - a.wins,
+    // Patente: the exclusive OWNER rank above every tier, then tier, then WinRate.
+    rank: (a, b) => Number(!!b.isOwner) - Number(!!a.isOwner) || b.rank.tier - a.rank.tier || wr(a, b),
+    winrate: wr,
   };
   return [...rows].sort((a, b) => cmp[by](a, b) || a.nickname.localeCompare(b.nickname));
 }
