@@ -1,0 +1,145 @@
+import { Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { BarChart3, CalendarDays, ChevronRight, Crosshair, Hourglass, Layers, Swords } from "lucide-react";
+import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
+import { useProfileCard } from "@/lib/use-social";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+
+const fmtPct = (v: number | null | undefined) =>
+  v === null || v === undefined ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+
+/** Same cache key as BotPerformanceCard: one request feeds both. */
+function useBotLedger() {
+  const fetch = useServerFn(getPregameOpinionHistory);
+  return useQuery({
+    queryKey: ["pregame_opinions_v2", "all", "all", 0, "all", "all", "", null, null],
+    queryFn: () => fetch({ data: { period: "all", status: "all", page: 0 } }),
+    staleTime: 60_000,
+    retry: 0,
+  });
+}
+
+function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
+  icon: typeof Crosshair; tone: "violet" | "green" | "pink"; label: string; value: string; sub: string; subTone?: string;
+}) {
+  const c = tone === "green" ? "text-success bg-success/12 ring-success/35 shadow-[0_0_16px_-4px_var(--success)]"
+    : tone === "pink" ? "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/35 shadow-[0_0_16px_-4px_#e879f9]"
+    : "text-primary-glow bg-primary/15 ring-primary/40 shadow-[0_0_16px_-4px_var(--primary)]";
+  return (
+    <div className="flex items-start gap-4 rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
+      <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-xl ring-1", c)}>
+        <Icon className="size-6 drop-shadow-[0_0_4px_currentColor]" aria-hidden="true" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] text-muted-foreground">{label}</span>
+        <span className="block font-display text-2xl font-extrabold tabular-nums tracking-tight">{value}</span>
+        <span className={cn("block truncate text-xs", subTone ?? "text-muted-foreground")}>{sub}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Greeting + 4 KPI cards. Every number is the real ledger (never a placeholder). */
+export function PainelOverview({ liveCount, upcomingCount }: { liveCount: number; upcomingCount: number }) {
+  const nick = useProfileCard().data?.nickname;
+  const q = useBotLedger();
+  const st = q.data?.ready ? q.data.stats : null;
+  const bo3 = (q.data?.byFormat ?? []).find((f) => f.format === "BO3");
+  return (
+    <section aria-label="Resumo" className="mb-5">
+      <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">
+        Olá{nick ? `, ${nick}` : ""} <span aria-hidden="true">👋</span>
+      </h1>
+      <p className="mt-1 text-sm text-muted-foreground md:text-[15px]">
+        Bem-vindo ao 7x Intelligence. Análises, previsões e estatísticas profissionais de CS2.
+      </p>
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {q.isPending ? (
+          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)
+        ) : (
+          <>
+            <Kpi icon={Crosshair} tone="violet" label="WinRate do Bot" value={fmtPct(st?.winrate)}
+              sub={st ? `${st.resolved} resolvidos` : "Indisponível agora"} />
+            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V · ${st.lost}D` : "—"}
+              sub={bo3 && bo3.won + bo3.lost > 0 ? `BO3 ${fmtPct(bo3.won / (bo3.won + bo3.lost))}` : "Por formato no Bot WinRate"}
+              subTone="text-success" />
+            <Kpi icon={BarChart3} tone="violet" label="Palpites registrados" value={st ? String(st.picks) : "—"}
+              sub={st ? `${st.abstained} abstenções · ${st.voids} anulados` : "—"} />
+            <Kpi icon={CalendarDays} tone="pink" label="Próximas partidas" value={String(upcomingCount)}
+              sub={liveCount ? `${liveCount} ao vivo agora` : "Nenhuma ao vivo agora"} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Right-rail ring: WinRate with wins / losses / voids / pending. */
+export function BotWinRateRing({ className }: { className?: string }) {
+  const q = useBotLedger();
+  const st = q.data?.ready ? q.data.stats : null;
+  const r = 54, len = 2 * Math.PI * r;
+  const arc = st?.winrate ? len * st.winrate : 0;
+  return (
+    <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
+      <div className="flex items-center gap-2">
+        <CalendarDays className="size-5 text-primary-glow" aria-hidden="true" />
+        <h2 className="text-[15px] font-bold">Bot WinRate <span className="font-normal text-muted-foreground">(geral)</span></h2>
+        <Link to="/bot-winrate" aria-label="Abrir Bot WinRate" className="ml-auto text-muted-foreground hover:text-foreground">
+          <ChevronRight className="size-5" />
+        </Link>
+      </div>
+      {q.isPending ? (
+        <Skeleton className="mt-4 h-32" />
+      ) : !st ? (
+        <p className="mt-4 text-sm text-muted-foreground">Desempenho indisponível agora.</p>
+      ) : (
+        <div className="mt-3 flex items-center gap-5">
+          <div className="relative size-[124px] shrink-0">
+            <svg viewBox="0 0 124 124" className="size-full -rotate-90" role="img" aria-label={`WinRate ${fmtPct(st.winrate)}`}>
+              <circle cx="62" cy="62" r={r} fill="none" className="stroke-muted" strokeWidth="10" />
+              <circle cx="62" cy="62" r={r} fill="none" stroke="var(--primary)" strokeWidth="10" strokeLinecap="round"
+                strokeDasharray={`${arc} ${len}`} style={{ filter: "drop-shadow(0 0 6px var(--primary))" }} />
+            </svg>
+            <span className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-display text-2xl font-extrabold tabular-nums">{fmtPct(st.winrate)}</span>
+              <span className="text-xs text-muted-foreground">WinRate</span>
+            </span>
+          </div>
+          <ul className="space-y-2.5 text-sm">
+            <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-success shadow-[0_0_6px_var(--success)]" />{st.won} Vitórias</li>
+            <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-destructive" />{st.lost} Derrotas</li>
+            <li className="flex items-center gap-2"><span className="size-2.5 rounded-full bg-muted-foreground" />{st.voids} Anulados</li>
+            <li className="flex items-center gap-2"><Hourglass className="size-3.5 text-warning" aria-hidden="true" />{st.pending} Pendentes</li>
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Active model card: what produces the visible picks today. */
+export function ActiveModelCard({ className }: { className?: string }) {
+  return (
+    <section className={cn("rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur md:p-5", className)}>
+      <div className="flex items-center gap-2">
+        <Layers className="size-5 text-primary-glow" aria-hidden="true" />
+        <h2 className="text-[15px] font-bold">Modelo ativo</h2>
+        <Link to="/historico" aria-label="Detalhes do modelo" className="ml-auto text-muted-foreground hover:text-foreground">
+          <ChevronRight className="size-5" />
+        </Link>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-lg font-bold">Elo BO3 v1</span>
+        <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success">Ativo</span>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">Elo por série · holdout cronológico · sem odds</p>
+      <p className="text-sm text-muted-foreground">Em teste (sombra): V5 · V6</p>
+      <div className="mt-3 rounded-lg bg-primary/15 px-3 py-2 text-sm text-primary-glow ring-1 ring-primary/30">
+        <b>Validação:</b> retrospectiva BO3 · prospectiva em andamento
+      </div>
+    </section>
+  );
+}

@@ -54,27 +54,23 @@ import { verifiedPolymarketMarket } from "@/lib/polymarket/pick-eligibility";
 
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Activity,
-  ArrowRight,
-  BrainCircuit,
   CalendarClock,
   ChevronRight,
   CircleCheck,
-  LineChart,
   Radio,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
-import { ArenaRail, BotPerformanceCard, RewardsRail } from "@/components/painel-rail";
+import { ArenaRail, RewardsRail } from "@/components/painel-rail";
+import { ActiveModelCard, BotWinRateRing, PainelOverview } from "@/components/painel-overview";
 import {
   matchesBoardSearch,
   sectionShown,
   STATUS_FILTER_LABEL,
   type BoardStatusFilter,
 } from "@/lib/board-view";
-import heroOperator from "@/assets/hero-operator.jpg";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -435,82 +431,12 @@ function Dashboard() {
 
   return (
     <AppShell wide>
-      <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <section
-          aria-labelledby="painel-hero-title"
-          className="relative min-h-[13rem] overflow-hidden rounded-2xl border border-border/70 bg-card"
-        >
-          <img
-            src={heroOperator}
-            alt=""
-            width={1600}
-            height={640}
-            className="pointer-events-none absolute inset-y-0 right-0 h-full w-full object-cover object-[75%_25%] opacity-60 md:w-[70%]"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-r from-card via-card/85 to-transparent"
-            aria-hidden="true"
-          />
-          <div className="relative grid h-full gap-4 p-5 md:grid-cols-[minmax(0,1fr)_14rem] md:p-7">
-            <div className="flex min-w-0 flex-col justify-center">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                <span className="flex gap-0.5" aria-hidden="true">
-                  <i className="h-3.5 w-1 rounded-sm bg-primary" />
-                  <i className="h-3.5 w-1 rounded-sm bg-primary/70" />
-                  <i className="h-3.5 w-1 rounded-sm bg-primary/40" />
-                </span>
-                7x Intelligence
-              </p>
-              <h1
-                id="painel-hero-title"
-                className="mt-2 font-display text-3xl font-extrabold italic uppercase leading-[0.95] tracking-tight md:text-[2.6rem]"
-              >
-                Previsões profissionais
-                <br />
-                para <span className="text-signal">CS2</span>
-              </h1>
-              <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                IA, dados reais e análise de mercado em um só lugar.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab("live");
-                    document
-                      .getElementById("painel-lista")
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }}
-                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 font-display text-sm font-bold text-primary-foreground shadow-glow transition-transform hover:-translate-y-px"
-                >
-                  Ver partidas ao vivo <span className="font-mono">({live.length})</span>{" "}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-            <ul className="hidden flex-col justify-center gap-3 md:flex">
-              {(
-                [
-                  [BrainCircuit, "IA transparente", "Modelos com dados reais, sem odds"],
-                  [Activity, "Odds em tempo real", "Polymarket verificado ao vivo"],
-                  [LineChart, "WinRate auditável", "Histórico completo e imutável"],
-                ] as const
-              ).map(([Icon, t, d]) => (
-                <li
-                  key={t}
-                  className="flex items-start gap-2.5 rounded-xl border border-border/50 bg-background/50 p-2.5 backdrop-blur"
-                >
-                  <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold">{t}</span>
-                    <span className="block text-[11px] text-muted-foreground">{d}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-        <BotPerformanceCard />
+      <div className="mb-1 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} />
+        <div className="hidden space-y-4 xl:block">
+          <BotWinRateRing />
+          <ActiveModelCard />
+        </div>
       </div>
 
       {me?.isAdmin && (

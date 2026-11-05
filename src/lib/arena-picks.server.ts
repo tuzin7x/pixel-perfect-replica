@@ -10,12 +10,13 @@ import { pendingLedgerPages } from "./pending-ledger-pages";
 
 type Db = any;
 const MATCH_COLS = "id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score";
-const PICK_COLS = "id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,created_at";
+const PICK_COLS = "id,user_id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,created_at";
 
 export type ArenaSettleResult = { settled: number; voided: number; waiting: number };
 
 async function apply(db: Db, rows: any[], matches: any[], out: ArenaSettleResult) {
   const byId = new Map<string, any>(matches.map((m) => [m.id, m]));
+  const done: { pick: any; outcome: "won" | "lost" | "void" }[] = [];
   for (const p of rows) {
     const m = byId.get(p.match_id);
     if (!m) { out.waiting++; continue; }
@@ -29,7 +30,27 @@ async function apply(db: Db, rows: any[], matches: any[], out: ArenaSettleResult
     if (error) throw new Error("Falha ao liquidar palpite da Arena.");
     if (!data?.length) continue;
     if (d.action === "void") out.voided++; else out.settled++;
+    done.push({ pick: p, outcome: d.action === "void" ? "void" : d.outcome });
   }
+  if (done.length) await notifySettled(db, done);
+}
+
+/** Best effort: a notification failure (or a missing table) never undoes a settlement. */
+async function notifySettled(db: Db, done: { pick: any; outcome: "won" | "lost" | "void" }[]) {
+  try {
+    const { arenaSettledNotification, missingRelation } = await import("./social/notifications");
+    const ids = [...new Set(done.flatMap(({ pick }) => [pick.team1_id, pick.team2_id]))];
+    const { data: teams } = await db.from("teams").select("id,name").in("id", ids);
+    const name = new Map<string, string>((teams ?? []).map((t: any) => [t.id, t.name]));
+    const rows = done.filter(({ pick }) => pick.user_id).map(({ pick, outcome }) => arenaSettledNotification({
+      pickId: pick.id, userId: pick.user_id, outcome,
+      pickedName: name.get(pick.picked_team_id) ?? null,
+      opponentName: name.get(pick.picked_team_id === pick.team1_id ? pick.team2_id : pick.team1_id) ?? null,
+    }));
+    if (!rows.length) return;
+    const { error } = await db.from("notifications").upsert(rows, { onConflict: "user_id,dedupe_key", ignoreDuplicates: true });
+    if (error && !missingRelation(error)) console.warn("notifications insert failed");
+  } catch { /* never block settlement */ }
 }
 
 export async function settleArenaPicks(db: Db, now = new Date().toISOString()): Promise<ArenaSettleResult> {

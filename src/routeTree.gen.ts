@@ -17,9 +17,11 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedArenaRouteImport } from './routes/_authenticated/arena'
 import { Route as AuthenticatedBotWinrateRouteImport } from './routes/_authenticated/bot-winrate'
+import { Route as AuthenticatedComunidadeRouteImport } from './routes/_authenticated/comunidade'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
 import { Route as AuthenticatedMeusPalpitesRouteImport } from './routes/_authenticated/meus-palpites'
+import { Route as AuthenticatedNotificacoesRouteImport } from './routes/_authenticated/notificacoes'
 import { Route as AuthenticatedOddsCs2RouteImport } from './routes/_authenticated/odds-cs2'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_authenticated/partidas-anteriores'
@@ -75,6 +77,11 @@ const AuthenticatedBotWinrateRoute = AuthenticatedBotWinrateRouteImport.update({
   path: '/bot-winrate',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedComunidadeRoute = AuthenticatedComunidadeRouteImport.update({
+  id: '/comunidade',
+  path: '/comunidade',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedConfiguracoesRoute =
   AuthenticatedConfiguracoesRouteImport.update({
     id: '/configuracoes',
@@ -90,6 +97,12 @@ const AuthenticatedMeusPalpitesRoute =
   AuthenticatedMeusPalpitesRouteImport.update({
     id: '/meus-palpites',
     path: '/meus-palpites',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedNotificacoesRoute =
+  AuthenticatedNotificacoesRouteImport.update({
+    id: '/notificacoes',
+    path: '/notificacoes',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedOddsCs2Route = AuthenticatedOddsCs2RouteImport.update({
@@ -174,9 +187,11 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/arena': typeof AuthenticatedArenaRoute
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -200,9 +215,11 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/arena': typeof AuthenticatedArenaRoute
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -228,9 +245,11 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/arena': typeof AuthenticatedArenaRoute
   '/_authenticated/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/_authenticated/comunidade': typeof AuthenticatedComunidadeRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/_authenticated/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/_authenticated/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
@@ -256,9 +275,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/arena'
     | '/bot-winrate'
+    | '/comunidade'
     | '/configuracoes'
     | '/historico'
     | '/meus-palpites'
+    | '/notificacoes'
     | '/odds-cs2'
     | '/painel'
     | '/partidas-anteriores'
@@ -282,9 +303,11 @@ export interface FileRouteTypes {
     | '/admin'
     | '/arena'
     | '/bot-winrate'
+    | '/comunidade'
     | '/configuracoes'
     | '/historico'
     | '/meus-palpites'
+    | '/notificacoes'
     | '/odds-cs2'
     | '/painel'
     | '/partidas-anteriores'
@@ -309,9 +332,11 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/arena'
     | '/_authenticated/bot-winrate'
+    | '/_authenticated/comunidade'
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
     | '/_authenticated/meus-palpites'
+    | '/_authenticated/notificacoes'
     | '/_authenticated/odds-cs2'
     | '/_authenticated/painel'
     | '/_authenticated/partidas-anteriores'
@@ -402,6 +427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBotWinrateRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/comunidade': {
+      id: '/_authenticated/comunidade'
+      path: '/comunidade'
+      fullPath: '/comunidade'
+      preLoaderRoute: typeof AuthenticatedComunidadeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/configuracoes': {
       id: '/_authenticated/configuracoes'
       path: '/configuracoes'
@@ -421,6 +453,13 @@ declare module '@tanstack/react-router' {
       path: '/meus-palpites'
       fullPath: '/meus-palpites'
       preLoaderRoute: typeof AuthenticatedMeusPalpitesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/notificacoes': {
+      id: '/_authenticated/notificacoes'
+      path: '/notificacoes'
+      fullPath: '/notificacoes'
+      preLoaderRoute: typeof AuthenticatedNotificacoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/odds-cs2': {
@@ -528,9 +567,11 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArenaRoute: typeof AuthenticatedArenaRoute
   AuthenticatedBotWinrateRoute: typeof AuthenticatedBotWinrateRoute
+  AuthenticatedComunidadeRoute: typeof AuthenticatedComunidadeRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedMeusPalpitesRoute: typeof AuthenticatedMeusPalpitesRoute
+  AuthenticatedNotificacoesRoute: typeof AuthenticatedNotificacoesRoute
   AuthenticatedOddsCs2Route: typeof AuthenticatedOddsCs2Route
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPartidasAnterioresRoute: typeof AuthenticatedPartidasAnterioresRoute
@@ -543,9 +584,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedArenaRoute: AuthenticatedArenaRoute,
   AuthenticatedBotWinrateRoute: AuthenticatedBotWinrateRoute,
+  AuthenticatedComunidadeRoute: AuthenticatedComunidadeRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedMeusPalpitesRoute: AuthenticatedMeusPalpitesRoute,
+  AuthenticatedNotificacoesRoute: AuthenticatedNotificacoesRoute,
   AuthenticatedOddsCs2Route: AuthenticatedOddsCs2Route,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPartidasAnterioresRoute: AuthenticatedPartidasAnterioresRoute,
