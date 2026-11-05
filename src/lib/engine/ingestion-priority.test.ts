@@ -39,3 +39,13 @@ describe("ingestion queue prioritizes coverage without starving general discover
       .toEqual([{id:"a"}]);
   });
 });
+
+import { chooseKickoffTeams } from "./ingestion-priority";
+describe("chooseKickoffTeams", () => {
+  const m = (a: string, b: string, h: number) => ({ team1_id: a, team2_id: b, scheduled_at: new Date(Date.UTC(2026, 10, 5, h)).toISOString() });
+  it("orders by kickoff, skips fresh/unlinked teams and duplicates, respects max", () => {
+    const games = [m("c", "d", 15), m("a", "b", 10), m("a", "e", 20)];
+    expect(chooseKickoffTeams(games, new Set(["b"]), new Set(["a", "b", "c", "d"]), 8)).toEqual(["a", "c", "d"]);
+    expect(chooseKickoffTeams(games, new Set(), new Set(["a", "b", "c", "d", "e"]), 2)).toEqual(["a", "b"]);
+  });
+});

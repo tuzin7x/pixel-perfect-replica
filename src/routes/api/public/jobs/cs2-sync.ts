@@ -24,7 +24,7 @@ export const Route = createFileRoute("/api/public/jobs/cs2-sync")({
         const { runScheduledSync, chooseManagedFullMode } = await import("@/lib/scheduled-sync.server");
         // Every other "full" call advances the CS2-era history archive instead
         // (the GitHub cron that should drive it runs only a few times a day).
-        const pick = async (): Promise<"live" | "full" | "history_cs2"> =>
+        const pick = async (): Promise<"live" | "full" | "history_cs2" | "rosters"> =>
           mode === "full" ? await chooseManagedFullMode() : mode;
         const { currentWaitUntil } = await import("@/lib/worker-context");
         const waitUntil = currentWaitUntil(request);

@@ -61,6 +61,9 @@ export function MatchCard({
   const experimental = eligible && !pick.side && Boolean(pick.researchSide);
   // This is a model *estimate*, never a certified pick or a stake.
   const model = modelCell(insight?.assessment, eligible ? readingSide : null);
+  // Shown under "Skippar" only: the abstention stays the official answer.
+  const lean = experimental && readingName && !started
+    ? { name: readingName, percent: model.kind === "percent" ? model.value : null } : null;
   const market = marketCell(quote, match.id, now);
   const pickPending = botVisual ? null : !eligible
     ? "—"
@@ -147,6 +150,7 @@ export function MatchCard({
         }
         pickName={eligible ? pickName : null}
         botVisual={botVisual}
+        lean={lean}
         pickTier={pick.tier}
         pickLabel={pick.label}
         pickLevel={pick.level}
