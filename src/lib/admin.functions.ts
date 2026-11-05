@@ -38,6 +38,14 @@ export const runManualSync = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Isolated research runner owns its atomic lease/log/rate gate; never uses
+    // the feed or settlement paths, nor the generic check-then-insert guard.
+    if (data.sourceId === "liquipedia") {
+      const { runLiquipediaRosterResearch } = await import("@/lib/liquipedia-rosters.server");
+      const result = await runLiquipediaRosterResearch(supabaseAdmin, context.userId);
+      return { status: result.status === "success" || result.status === "skipped" ? "success" as const : "error" as const,
+        message: result.message };
+    }
     const provider = PROVIDERS[data.sourceId];
     const startedAt = new Date().toISOString();
 

@@ -1,0 +1,15 @@
+DO $$ BEGIN CREATE ROLE anon; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE authenticated; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE service_role BYPASSRLS; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE SCHEMA auth;
+GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.role',true),'') $$;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+CREATE FUNCTION public.has_role(uuid,text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT ($1='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid AND $2='admin') OR coalesce(current_setting('test.admin',true),'false')='true' $$;
+CREATE TYPE public.sync_status AS ENUM('running','success','partial','error');
+CREATE TABLE public.data_sources(id text PRIMARY KEY,name text,kind text,status text,description text,requires_license boolean,license_note text,base_url text,capabilities text[],priority int,enabled boolean,last_sync_at timestamptz,last_error text);
+CREATE TABLE public.teams(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text);
+CREATE TABLE public.players(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),slug text UNIQUE NOT NULL,nickname text NOT NULL,source_id text REFERENCES public.data_sources(id),source_url text,fetched_at timestamptz);
+CREATE TABLE public.external_ids(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),entity_type text,entity_id uuid,source_id text REFERENCES public.data_sources(id),external_id text,UNIQUE(source_id,entity_type,external_id));
+CREATE TABLE public.data_sync_logs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),source_id text REFERENCES public.data_sources(id),job_type text,status public.sync_status,started_at timestamptz,finished_at timestamptz,error_message text,details jsonb,triggered_by uuid,items_fetched int,items_upserted int);
+CREATE FUNCTION public.reject_enrichment_changes() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'immutable'; END $$;
