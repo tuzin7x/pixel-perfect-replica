@@ -1,6 +1,6 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
-import {shadowScoreboard,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_MIN_N,type ShadowScoreboard} from "@/lib/engine/shadow-forecast";
+import {shadowScoreboard,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_CHALLENGERS,SHADOW_MIN_N,type ShadowScoreboard} from "@/lib/engine/shadow-forecast";
 
 import {marketBenchmark,MARKET_MIN_EDGE,MARKET_MIN_N,type ModelVsMarket} from "@/lib/engine/market-benchmark";
 
@@ -9,7 +9,7 @@ export type ShadowChallengerBoard={label:string;version:string;board:ShadowScore
 export type ShadowScoreboardResult=
   |{access:"restricted"}
   |{access:"admin";board:ShadowScoreboard;champion:string;challenger:string;minN:number;truncated:boolean;
-    /** One board per challenger (Elo vs V5, Elo vs V6), each paired only with its own version. */
+    /** One board per challenger, each paired only with its own version. */
     boards:ShadowChallengerBoard[];
     /** Recorded forecasts vs the pre-kickoff Polymarket quote; null = table unavailable. */
     market:{models:ModelVsMarket[];snapshots:number;minEdge:number;minN:number}|null};
@@ -44,11 +44,12 @@ export const getShadowScoreboard=createServerFn({method:"GET"})
       snaps.push(...(data??[]));
       if(!data||data.length<1000)break;
     }
-    if(!snapError)market={models:marketBenchmark(rows,snaps,[SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6]),
+    if(!snapError)market={models:marketBenchmark(rows,snaps,[SHADOW_CHAMPION,...SHADOW_CHALLENGERS]),
       snapshots:snaps.length,minEdge:MARKET_MIN_EDGE,minN:MARKET_MIN_N};
     const boards:ShadowChallengerBoard[]=[
       {label:"V5",version:SHADOW_CHALLENGER,board:shadowScoreboard(rows,SHADOW_CHALLENGER,"V5")},
       {label:"V6",version:SHADOW_V6,board:shadowScoreboard(rows,SHADOW_V6,"V6")},
+      {label:"V7",version:SHADOW_V7,board:shadowScoreboard(rows,SHADOW_V7,"V7")},
     ];
     return {access:"admin",board:boards[0]!.board,champion:SHADOW_CHAMPION,challenger:SHADOW_CHALLENGER,minN:SHADOW_MIN_N,truncated,boards,market};
   });

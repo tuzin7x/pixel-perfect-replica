@@ -155,6 +155,11 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {recordShadowV6Forecasts}=await import("./shadow-forecasts.server");
     out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV6Forecasts(db)).recorded;
   });
+  // V7 is research only; source failures are isolated from every other ledger.
+  await step("shadow_v7_registro",async()=>{
+    const {recordShadowV7Forecasts}=await import("./shadow-forecasts.server");
+    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV7Forecasts(db)).recorded;
+  });
   // Market benchmark snapshot (evaluation only). A missing table is not an issue.
   await step("mercado_registro",async()=>{
     const {recordMarketSnapshots}=await import("./market-snapshots.server");

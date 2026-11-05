@@ -4,22 +4,25 @@
  * functions only; the server module persists, the DB trigger enforces timing.
  * Odds never enter (the input types have no field for them).
  */
-import { walkV4, V4_BASELINE, pairedDelta, wilson, V4_EMBARGO_MS, type V4Row, type V4Format } from "./ai-v4-lab";
+import { walkV4, V4_BASELINE, pairedDelta, wilson, V4_EMBARGO_MS, prepareMatches, type V4Row, type V4Format, type V4Raw } from "./ai-v4-lab";
 import { prepareV5, stageKind, walkV5, v5LowConfidenceReasons, V5_SHADOW_PARAMS, V5_VERSION, type V5Match, type V5Raw } from "./v5-lab";
 import { pickSettlementDecision, type SettlementMatch } from "./settlement";
 import { prepareV6, tierIndex, walkV6, V6_SERIES_DURATION_MS, V6_SHADOW_PARAMS, V6_VERSION, type V6Match, type V6Raw } from "./v6-lab";
+import { walkV7, V7_VERSION, V7_SHADOW_PARAMS, type V7RosterEvent } from "./v7-lab";
 
 export const SHADOW_CHAMPION = "elo-series-v1/k24";
 export const SHADOW_CHALLENGER = `${V5_VERSION}/hl30-l30`;
 export const SHADOW_RECORD_WINDOW_MS = 24 * 3600_000;
 /** Second challenger: V6 (tier prior + provisional K + fast availability), pre-declared params. */
 export const SHADOW_V6 = `${V6_VERSION}/k16-t50-b1.5-dur`;
+/** Third challenger: production series Elo with once-per-edition roster shrink. */
+export const SHADOW_V7 = `${V7_VERSION}/k24-shrink0.5`;
 /** V6 is recorded closer to kickoff so same-event results from earlier in the day can count. */
 export const SHADOW_V6_WINDOW_MS = 6 * 3600_000;
 /** Data cutoff is set slightly in the past so an app/DB clock skew never trips `shadow_cutoff_in_future`. */
 export const SHADOW_CLOCK_MARGIN_MS = 2 * 60_000;
 /** Every challenger version ever recorded; each scoreboard ignores the others. */
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6] as const;
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
@@ -131,6 +134,38 @@ export function buildV6ShadowForecasts(history: readonly V6Raw[], targets: reado
   });
 }
 
+/** V7 has the champion's 24h embargo and T-24h recording window. Both result
+ * availability and roster events are capped at recording time minus margin.
+ * evidenceHash binds the complete server-loaded, as-of event snapshot. */
+export function buildV7ShadowForecasts(history: readonly V4Raw[], targets: readonly ShadowTarget[], now: number,
+  events: readonly V7RosterEvent[], evidenceHash: string): ShadowForecastDraft[] {
+  const cutoffMs = now - SHADOW_CLOCK_MARGIN_MS;
+  const ok = targets.filter(t => shadowEligible(t, now));
+  if (!ok.length) return [];
+  const { matches } = prepareMatches(history.filter(h => h.status === "finished" && h.scheduled_at &&
+    Date.parse(h.scheduled_at) < cutoffMs - V4_EMBARGO_MS));
+  const tgt = ok.map(t => ({ id: t.id, at: Date.parse(t.scheduled_at!), a: t.team1_id!, b: t.team2_id!, sa: 0, sb: 0,
+    format: t.format!.toUpperCase() as V4Format }));
+  const only = new Set(tgt.map(t => t.id));
+  const rows = new Map(walkV7([...matches, ...tgt], V7_SHADOW_PARAMS, events,
+    { asOf: cutoffMs, forecastOnly: only }).filter(r => only.has(r.id)).map(r => [r.id, r]));
+  return ok.flatMap(t => {
+    const r = rows.get(t.id);
+    if (!r) return [];
+    const p = r6(r.p), format = t.format!.toUpperCase() as V4Format;
+    return [{ match_id: t.id, team1_id: t.team1_id!, team2_id: t.team2_id!, format, scheduled_at: t.scheduled_at!,
+      data_cutoff_at: new Date(cutoffMs).toISOString(), model_version: SHADOW_V7, model_role: "challenger" as const,
+      team1_prob: p, chosen_team_id: side(p, t),
+      hashInput: `${SHADOW_V7}|${t.id}|${t.team1_id}|${t.team2_id}|${format}|${t.scheduled_at}|${cutoffMs}|${evidenceHash}|${r.ratingA}|${r.ratingB}|${r.nA}|${r.nB}|${p}`,
+      coverage: { seriesTeam1: r.nA, seriesTeam2: r.nB, newTeam: Math.min(r.nA, r.nB) < 5,
+        rosterMissingTeam1: r.rosterA?.changed == null, rosterMissingTeam2: r.rosterB?.changed == null,
+        shrinksTeam1: r.shrinksA, shrinksTeam2: r.shrinksB },
+      inputs: { historySeries: matches.length, embargoHours: 24, recordWindowHours: 24, params: V7_SHADOW_PARAMS,
+        prior: 1500, oddsUsed: false, rosterEvidenceHash: evidenceHash, rosterTeam1: r.rosterA, rosterTeam2: r.rosterB,
+        rosterPolicy: "edition_boundary; Valve first, PandaScore declared-roster fallback; exactly five unique players" } }];
+  });
+}
+
 export async function sha256Hex(s: string): Promise<string> {
   const d = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -187,9 +222,8 @@ export type ShadowScoreboard = {
  * Pending/void/unpaired are reported, never dropped silently.
  */
 export function shadowScoreboard(allRows: readonly ShadowRow[], challengerVersion: string = SHADOW_CHALLENGER, label = "V5"): ShadowScoreboard {
-  // Other known challengers belong to their own board (never paired here).
-  const others = new Set<string>(SHADOW_CHALLENGERS.filter(v => v !== challengerVersion));
-  const rows = allRows.filter(r => !others.has(r.model_version));
+  // Explicit version pair: even unknown challengers must not affect this board.
+  const rows = allRows.filter(r => r.model_version === SHADOW_CHAMPION || r.model_version === challengerVersion);
   const pending = rows.filter(r => r.outcome === "pending").length;
   const voided: Record<string, number> = {};
   for (const r of rows) if (r.outcome === "void") voided[r.settle_reason ?? "sem motivo"] = (voided[r.settle_reason ?? "sem motivo"] ?? 0) + 1;

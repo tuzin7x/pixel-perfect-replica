@@ -5,7 +5,7 @@ const BASE = Date.UTC(2026, 10, 3, 12);
 const iso = (n: number) => new Date(n).toISOString();
 
 /** Supabase-like paged read stub; it enforces the order/filter at query time. */
-function historyDb(rows: Array<{ id: string; status: string; scheduled_at: string }>) {
+function historyDb(rows: Array<{ id: string; status: string; scheduled_at: string }>,serverCap=1000) {
   const pages: Array<[number, number]> = [];
   const db = {
     from: (table: string) => {
@@ -29,7 +29,7 @@ function historyDb(rows: Array<{ id: string; status: string; scheduled_at: strin
               }
               return 0;
             });
-          return Promise.resolve({ data: filtered.slice(from, to + 1), error: null });
+          return Promise.resolve({ data: filtered.slice(from, to + 1).slice(0,serverCap), error: null });
         },
       };
       return query;
@@ -62,5 +62,11 @@ describe("V5 prospective training history freshness", () => {
     await expect(finishedHistory(db, "not-a-date")).rejects.toThrow("Configuração inválida");
     await expect(finishedHistory(db, iso(BASE), 0)).rejects.toThrow("Configuração inválida");
     await expect(finishedHistory(db, iso(BASE), 20_000, 1001)).rejects.toThrow("Configuração inválida");
+  });
+  it("continues from actual returned count when the server caps pages below the requested size", async () => {
+    const rows=Array.from({length:250},(_,i)=>({id:`m${i}`,status:"finished",scheduled_at:iso(BASE-(250-i)*3600_000)}));
+    const {db,pages}=historyDb(rows,100);
+    expect(await finishedHistory(db,iso(BASE),240,1000)).toHaveLength(240);
+    expect(pages).toEqual([[0,239],[100,239],[200,239]]);
   });
 });
