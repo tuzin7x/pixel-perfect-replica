@@ -55,6 +55,28 @@ export const MODERATE_MIN_P=.60;
 export const MODERATE_MIN_SERIES=5;
 export const MODERATE_MIN_RECENT=2;
 
+export const PICK_PROBABILITY_BANDS=["moderate","strong","very_strong"] as const;
+export type PickProbabilityBand=typeof PICK_PROBABILITY_BANDS[number];
+export const PICK_PROBABILITY_BAND_LABELS:Record<PickProbabilityBand,string>={
+  moderate:"Moderado",strong:"Forte",very_strong:"Muito forte",
+};
+
+/** Display-only band of the already chosen side's recorded probability.
+ * Do not round first, select a side, or treat the band as evidence/validation.
+ */
+export function pickProbabilityBand(p:unknown):PickProbabilityBand|null{
+  if(typeof p!=="number"||!Number.isFinite(p)||p<MODERATE_MIN_P||p>=1)return null;
+  return p>=.70?"very_strong":p>=.65?"strong":"moderate";
+}
+
+/** Read a recorded forecast for an existing selection; never choose a side. */
+export function recordedSideProbability(kind:unknown,raw:unknown,side:"team1"|"team2"|null|undefined):number|null{
+  if(kind!=="recorded_model"||(side!=="team1"&&side!=="team2"))return null;
+  const p=typeof raw==="number"?raw:typeof raw==="string"&&raw.trim()?Number(raw):NaN;
+  if(!Number.isFinite(p)||p<=0||p>=1)return null;
+  return side==="team1"?p:1-p;
+}
+
 export function assessPregame(insight:PregameInsight,team1:string,team2:string,opts:AssessOptions={}):TransparentAssessment{
   const {form1:f1,form2:f2}=insight;
   const model=insight.probability1!==null&&Number.isFinite(insight.probability1)&&

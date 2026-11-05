@@ -1,10 +1,13 @@
 import type { PregameInsight } from "./engine/pregame";
 import { pickDisplay } from "./pick-display";
 import { modelCell } from "./board-view";
+import { recordedSideProbability } from "./engine/transparent-assessment";
 
 export type BotPickVisual = {
   name: string;
   percent: number | null;
+  /** Unrounded fraction from the recorded model, separate from display %. */
+  recordedProbability?: number | null;
   /** Display context only; never stored as betting advice or stake. */
   kind: "frozen" | "validated" | "moderate" | "experimental";
   title: string;
@@ -37,6 +40,7 @@ export function botPickVisual(args: {
   return {
     name: side === "team1" ? team1 : team2,
     percent,
+    recordedProbability:recordedSideProbability(insight.assessment?.kind,insight.assessment?.probability1,side),
     kind: moderate ? "moderate" : "validated",
     title: moderate
       ? "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado."

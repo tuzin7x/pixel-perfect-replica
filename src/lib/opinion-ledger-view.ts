@@ -7,6 +7,8 @@
  * these rows units/ROI stay unavailable — nothing is estimated.
  */
 import {normalizeSearch} from "@/lib/board-view";
+import {PICK_PROBABILITY_BANDS,PICK_PROBABILITY_BAND_LABELS,pickProbabilityBand,
+  recordedSideProbability,type PickProbabilityBand} from "./engine/transparent-assessment";
 
 export type OpinionOutcome="pending"|"won"|"lost"|"void"|"abstained";
 export type OpinionKind="recorded_model"|"exploratory_form"|"preliminary"|"neutral";
@@ -15,6 +17,8 @@ export type OpinionLite={
   scheduledAt:string;settledAt:string|null;
   team1Name:string;team2Name:string;tournament:string|null;
   referenceOdds:number|null;
+  /** Unrounded chosen-side model probability from the immutable opinion. */
+  recordedProbability?:number|null;
   /** Never present in pregame_opinions today; kept explicit so the rule is visible. */
   stake?:number|null;
 };
@@ -85,6 +89,41 @@ export function opinionStats(rows:readonly OpinionLite[]):OpinionStatsView{
 export function statsByKind(rows:readonly OpinionLite[]):Array<{kind:string;label:string;stats:OpinionStatsView}>{
   return (["recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
     kind,label:KIND_LABEL[kind]!,stats:opinionStats(rows.filter(r=>r.kind===kind)),
+  }));
+}
+
+/** Extract only the original recorded model/selection, including void records
+ * whose historical probability still exists. Never use mutable fixture slots,
+ * results, odds, form indexes or a percentage rounded for display.
+ */
+export function recordedOpinionProbability(row:{
+  kind:unknown;basis:unknown;inputs:unknown;
+  team1_id:unknown;team2_id:unknown;picked_team_id:unknown;
+  recorded_at:unknown;scheduled_at:unknown;
+},now:number):number|null{
+  if(row.kind!=="recorded_model"||(row.basis!=="model"&&row.basis!=="moderate")||
+    typeof row.team1_id!=="string"||!row.team1_id||
+    typeof row.team2_id!=="string"||!row.team2_id||row.team1_id===row.team2_id||
+    typeof row.recorded_at!=="string"||typeof row.scheduled_at!=="string")return null;
+  const recorded=Date.parse(row.recorded_at),kickoff=Date.parse(row.scheduled_at);
+  if(!Number.isFinite(now)||!Number.isFinite(recorded)||!Number.isFinite(kickoff)||recorded>=kickoff||recorded>now)return null;
+  const side=row.picked_team_id===row.team1_id?"team1":row.picked_team_id===row.team2_id?"team2":null;
+  const inputs=row.inputs;
+  if(!inputs||typeof inputs!=="object"||Array.isArray(inputs))return null;
+  return recordedSideProbability(row.kind,(inputs as Record<string,unknown>)["probability1"],side);
+}
+
+export type ProbabilityBandStats={band:PickProbabilityBand|null;label:string;range:string;stats:OpinionStatsView};
+const BAND_RANGES:Record<PickProbabilityBand,string>={
+  moderate:"60% a <65%",strong:"65% a <70%",very_strong:"≥70%",
+};
+
+export function statsByProbabilityBand(rows:readonly OpinionLite[]):ProbabilityBandStats[]{
+  const bands=[...PICK_PROBABILITY_BANDS,null];
+  return bands.map(band=>({
+    band,label:band?PICK_PROBABILITY_BAND_LABELS[band]:"Sem faixa",
+    range:band?BAND_RANGES[band]:"Sem probabilidade elegível ou abaixo de 60%",
+    stats:opinionStats(rows.filter(r=>pickProbabilityBand(r.recordedProbability)===band)),
   }));
 }
 
