@@ -5,7 +5,7 @@ import datetime as dt
 import hashlib
 import json
 
-from .features import TIERS, Match, VrsIndex
+from .features import TIERS, MapIndex, Match, VrsIndex
 
 
 def ts(iso: str) -> float:
@@ -57,3 +57,19 @@ def data_hash(ms: list[Match]) -> str:
 def load(path: str) -> dict:
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def maps(payload: dict) -> MapIndex | None:
+    """Map results keyed by the app's teamKey (both sides), or None if absent."""
+    rows = payload.get("maps")
+    if not rows:
+        return None
+    out = []
+    for r in rows:
+        if not r.get("played_at"):
+            continue
+        t = ts(r["played_at"])
+        a_won = r["score1"] > r["score2"]
+        out.append((r["key1"], t, r["map_name"], a_won))
+        out.append((r["key2"], t, r["map_name"], not a_won))
+    return MapIndex(out)

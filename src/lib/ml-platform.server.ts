@@ -27,11 +27,21 @@ async function pageAll(q: () => any, max = 40_000) {
   return out;
 }
 
+/** Version shown on the site: the champion, else the LightGBM challenger with
+ * the best retrospective test log loss (ties: newest). */
+export function mlDisplayVersion(vs: { version: string; family: string; status: string; metrics?: any }[]): string | null {
+  const champ = vs.find(v => v.status === "champion");
+  if (champ) return champ.version;
+  const lgbm = vs.filter(v => v.status === "challenger" && v.family.startsWith("lgbm"));
+  const ll = (v: any) => Number(v.metrics?.test?.logloss ?? Infinity);
+  return (lgbm.sort((a, b) => ll(a) - ll(b))[0] ?? vs.find(v => v.status === "challenger"))?.version ?? null;
+}
+
 export async function mlActiveVersions(db: Db) {
-  const { data, error } = await db.from("ml_model_versions").select("version,family,status,params,report,created_at")
+  const { data, error } = await db.from("ml_model_versions").select("version,family,status,params,metrics,created_at")
     .in("status", ["challenger", "champion"]).order("created_at", { ascending: false });
   if (error) throw new Error("Registro de modelos indisponível.");
-  return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {} }));
+  return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {}, metrics: v.metrics ?? {} }));
 }
 
 export async function mlDataset(db: Db, now = Date.now()) {
@@ -44,8 +54,12 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .gt("scheduled_at", new Date(now + 60_000).toISOString()).lte("scheduled_at", new Date(now + 26 * 3600_000).toISOString()).limit(500);
   if (upErr) throw new Error("Falha ao listar próximas partidas.");
   const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
-  const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key")
+  const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster")
     .order("published_on", { ascending: true }).order("position", { ascending: true }));
+  const mapRows = await pageAll(() => db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
+    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }), 40_000).catch(() => []);
+  const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
+    key1: teamKey(r.team1_name), key2: teamKey(r.team2_name) }));
   const versions = await mlActiveVersions(db);
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
@@ -54,7 +68,7 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .in("model_version", [SHADOW_CHAMPION, ...vnames]).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
   const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
   return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
-    teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), versions, recorded,
+    teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded,
     referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })) };
 }
 
@@ -69,7 +83,7 @@ export async function mlRegister(db: Db, body: any) {
   if (!SHA_RE.test(codeSha) || !Array.isArray(body?.candidates) || !body?.report) throw new Error("Relatório de treino inválido.");
   const registered: string[] = [];
   for (const c of body.candidates.slice(0, 6)) {
-    if (!c?.eligible || !VERSION_RE.test(String(c.version)) || !["logreg", "lgbm"].includes(c.family)) continue;
+    if (!c?.eligible || !VERSION_RE.test(String(c.version)) || !["logreg", "lgbm", "logreg_v2", "lgbm_v2"].includes(c.family)) continue;
     const { error } = await db.from("ml_model_versions").insert({ version: c.version, family: c.family, status: "challenger",
       trained_at: new Date().toISOString(), code_sha: codeSha, data_hash: String(body.dataHash ?? "").slice(0, 64) || "unknown",
       data_cutoff_at: body.dataCutoffAt, feature_names: body.featureNames ?? [], params: c.params ?? {}, metrics: c.metrics ?? {},
@@ -101,7 +115,7 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
   let recorded = 0, rejected = rows.length - ok.length;
   const strong: { matchId: string; p: number; m: any }[] = [];
   const all = await mlActiveVersions(db);
-  const display = (all.find((v: any) => v.status === "champion") ?? all.find((v: any) => v.family === "lgbm") ?? all[0])?.version;
+  const display = mlDisplayVersion(all);
   for (const r of ok) {
     const m: any = byId.get(r.match_id);
     if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }

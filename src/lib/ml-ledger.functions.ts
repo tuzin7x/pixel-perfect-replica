@@ -22,7 +22,9 @@ export const getMlLedger = createServerFn({ method: "GET" })
       if (!data || data.length < 1000) break;
     }
     const settled = rows.filter(r => r.outcome === "settled" && typeof r.team1_won === "boolean");
-    const families = ["lgbm", "logreg"].map(f => ({ family: f, label: f === "lgbm" ? "LightGBM" : "Regressão logística",
+    const LABEL: Record<string, string> = { lgbm: "LightGBM", logreg: "Regressão logística", lgbm_v2: "LightGBM + mapas/elenco", logreg_v2: "Logística + mapas/elenco" };
+    const present = [...new Set([...fam.values()])].filter(f => f in LABEL);
+    const families = present.map(f => ({ family: f, label: LABEL[f]!,
       ...mlLedgerStats(settled.filter(r => fam.get(r.model_version) === f).map(r => ({ team1_prob: Number(r.team1_prob), team1_won: r.team1_won }))),
       evolution: mlEvolution(settled.filter(r => fam.get(r.model_version) === f && r.settled_at).map(r => ({ team1_prob: Number(r.team1_prob), team1_won: r.team1_won, settled_at: r.settled_at }))) }));
     return { available: true as const, families, pending: rows.filter(r => r.outcome === "pending").length };

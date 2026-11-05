@@ -15,11 +15,14 @@ DAY = 86400.0
 TIERS = {"s": 2, "a": 1, "b": 0, "c": -1, "d": -2}
 FORMATS = ("BO1", "BO3", "BO5")
 
-FEATURE_NAMES = [
+FEATURES_V1 = [
     "elo_p", "elo_diff", "tier_elo_p", "log_n_a", "log_n_b", "recent90_a", "recent90_b",
     "form10_a", "form10_b", "h2h_diff", "rest_days_a", "rest_days_b",
     "vrs_log_rank_a", "vrs_log_rank_b", "vrs_known", "event_tier", "bo1", "bo3", "bo5",
 ]
+# v2 adds as-of map results (Liquipedia, 90 days, 24h embargo) and Valve VRS roster changes.
+FEATURES_V2_EXTRA = ["map_wr_a", "map_wr_b", "log_maps_a", "log_maps_b", "map_pool_edge", "roster_changes_a", "roster_changes_b"]
+FEATURE_NAMES = FEATURES_V1 + FEATURES_V2_EXTRA
 
 
 @dataclass
@@ -62,15 +65,30 @@ class VrsIndex:
 
     def __init__(self, rows: list[dict]):
         by: dict[str, dict[str, int]] = {}
+        rosters: dict[str, dict[str, set[str]]] = {}
         for r in rows:
             e = str(r["published_on"])[:10]
             m = by.setdefault(e, {})
             k, pos = r["team_key"], int(r["position"])
             if k not in m or pos < m[k]:
                 m[k] = pos
+                if r.get("roster"):
+                    rosters.setdefault(e, {})[k] = {str(p).lower() for p in r["roster"]}
+        self.rosters = rosters
         self.editions = sorted(by)
         self._ts = [_iso_day(e) for e in self.editions]
         self.by = by
+
+    def roster_changes(self, key: str, at: float) -> float:
+        """Players that left between the two editions before `at`; -1 if unknown."""
+        i = bisect_right(self._ts, at - DAY) - 1
+        if i < 1 or not key:
+            return -1.0
+        now = self.rosters.get(self.editions[i], {}).get(key)
+        prev = self.rosters.get(self.editions[i - 1], {}).get(key)
+        if not now or not prev or len(now) < 5 or len(prev) < 5:
+            return -1.0
+        return float(len(prev - now))
 
     def rank(self, key: str, at: float) -> int | None:
         i = bisect_right(self._ts, at - DAY) - 1
@@ -79,12 +97,46 @@ class VrsIndex:
         return self.by[self.editions[i]].get(key)
 
 
+class MapIndex:
+    """As-of map results per team key: (played_at, map, won). Only results with
+    played_at + EMBARGO <= the fixture time are visible; window 90 days."""
+
+    def __init__(self, rows: list[tuple[str, float, str, bool]]):
+        by: dict[str, list[tuple[float, str, bool]]] = {}
+        for key, t, m, won in rows:
+            by.setdefault(key, []).append((t, m, won))
+        for v in by.values():
+            v.sort()
+        self.by = by
+        self._t = {k: [x[0] for x in v] for k, v in by.items()}
+
+    def window(self, key: str, at: float) -> list[tuple[float, str, bool]]:
+        v = self.by.get(key)
+        if not v:
+            return []
+        ts = self._t[key]
+        hi = bisect_right(ts, at - EMBARGO)
+        lo = bisect_right(ts, at - 90 * DAY)
+        return v[lo:hi]
+
+
+def _map_feats(mi: "MapIndex | None", ka: str, kb: str, at: float) -> list[float]:
+    if mi is None:
+        return [0.5, 0.5, 0.0, 0.0, 0.0]
+    wa, wb = mi.window(ka, at), mi.window(kb, at)
+    wr = lambda w: (sum(1 for x in w if x[2]) + 2) / (len(w) + 4)
+    per = lambda w: {m: (sum(1 for x in w if x[1] == m and x[2]), sum(1 for x in w if x[1] == m)) for m in {x[1] for x in w}}
+    pa, pb = per(wa), per(wb)
+    edges = [(pa[m][0] + 1) / (pa[m][1] + 2) - (pb[m][0] + 1) / (pb[m][1] + 2) for m in pa if m in pb and pa[m][1] >= 3 and pb[m][1] >= 3]
+    return [wr(wa), wr(wb), math.log1p(len(wa)), math.log1p(len(wb)), sum(edges) / len(edges) if edges else 0.0]
+
+
 def _iso_day(d: str) -> float:
     import datetime as dt
     return dt.datetime.fromisoformat(d + "T00:00:00+00:00").timestamp()
 
 
-def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float) -> list[float]:
+def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float, mi: "MapIndex | None" = None) -> list[float]:
     p = series_from_map(_expect(ta.r, tb.r), m.fmt)
     tpa = ta.tr if ta.tr is not None else 1500 + 50 * (m.tier or 0)
     tpb = tb.tr if tb.tr is not None else 1500 + 50 * (m.tier or 0)
@@ -105,11 +157,13 @@ def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: flo
     lr = lambda r: math.log(r) if r else math.log(400)
     return [p, ta.r - tb.r, tp, math.log1p(ta.n), math.log1p(tb.n), recent(ta), recent(tb), form(ta), form(tb),
             h2h, rest(ta), rest(tb), lr(ra), lr(rb), 1.0 if (ra and rb) else 0.0, float(m.tier if m.tier is not None else 0),
-            1.0 if m.fmt == "BO1" else 0.0, 1.0 if m.fmt == "BO3" else 0.0, 1.0 if m.fmt == "BO5" else 0.0]
+            1.0 if m.fmt == "BO1" else 0.0, 1.0 if m.fmt == "BO3" else 0.0, 1.0 if m.fmt == "BO5" else 0.0,
+            *_map_feats(mi, m.key_a, m.key_b, at),
+            vrs.roster_changes(m.key_a, at) if vrs else -1.0, vrs.roster_changes(m.key_b, at) if vrs else -1.0]
 
 
 def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsIndex | None = None,
-          as_of: float | None = None, k: float = 24.0, k_tier: float = 16.0, boost: float = 1.5):
+          as_of: float | None = None, maps: "MapIndex | None" = None, k: float = 24.0, k_tier: float = 16.0, boost: float = 1.5):
     """Walk forward over finished `history` (sorted by time). Returns
     (rows, labels, ids, times) for history and (rows, ids) for `targets`
     (forecast-only fixtures, never applied)."""
@@ -162,7 +216,7 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
     for m in hist:
         advance(m.at)
         ta, tb = team(m.a, m.tier), team(m.b, m.tier)
-        X.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at))
+        X.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at, maps))
         y.append(1 if m.sa > m.sb else 0)
         ids.append(m.id)
         times.append(m.at)
@@ -174,7 +228,7 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
             cutoff = min(m.at, as_of) if as_of is not None else m.at
             advance(cutoff)
             ta, tb = team(m.a, m.tier), team(m.b, m.tier)
-            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at))
+            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps))
             tids.append(m.id)
     return X, y, ids, times, tX, tids
 

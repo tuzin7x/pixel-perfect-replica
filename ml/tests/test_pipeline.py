@@ -80,3 +80,22 @@ def test_promotion_needs_prospective_evidence():
     assert ok["decisions"] and ok["decisions"][0]["to"] == "champion"
     few = evaluate({"settled": settled[:100], "versions": [{"version": "lgbm-x", "status": "challenger"}]})
     assert few["decisions"] == []
+
+
+def test_map_features_respect_embargo_and_window():
+    from cs2ml.features import MapIndex, _map_feats
+    t0 = 1.75e9
+    mi = MapIndex([("a", t0 - 2 * DAY, "Nuke", True), ("a", t0 - 3600, "Nuke", False), ("a", t0 - 200 * DAY, "Nuke", False),
+                   ("b", t0 - 5 * DAY, "Nuke", False)])
+    f = _map_feats(mi, "a", "b", t0)
+    # only the 2-day-old map of "a" is visible (inside 90d, outside the 24h embargo)
+    assert f[0] == (1 + 2) / (1 + 4) and f[2] == np.log1p(1)
+
+
+def test_v2_symmetry_includes_new_pairs():
+    ms = hist(200)
+    X, y, *_ = build(ms)
+    X, y = np.array(X, float), np.array(y, float)
+    m = make("logreg_v2", {"C": 0.3}).fit(X, y)
+    S = symmetrize(X, y)[0][len(X):]
+    assert np.allclose(m.predict(X) + m.predict(S), 1.0, atol=1e-9)

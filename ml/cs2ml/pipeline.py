@@ -19,14 +19,14 @@ from .features import FEATURE_NAMES, build
 from .models import Calibrator, make, metrics, paired_bootstrap
 
 SCORED_FROM = D.ts("2024-08-07T00:00:00Z")
-FAMILIES_TRAINED = ("logreg", "lgbm")
+FAMILIES_TRAINED = ("logreg", "lgbm", "logreg_v2", "lgbm_v2")
 PROMOTE_MIN_N = 150
 DEGRADE_MIN_N = 100
 
 
 def _matrix(payload: dict):
     hist = D.finished(payload)
-    X, y, ids, times, *_ = build(hist, vrs=D.vrs(payload))
+    X, y, ids, times, *_ = build(hist, vrs=D.vrs(payload), maps=D.maps(payload))
     X, y, t = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times)
     keep = t >= SCORED_FROM
     return hist, X[keep], y[keep], np.array(ids)[keep], t[keep]
@@ -37,7 +37,7 @@ def _split(t: np.ndarray):
     return int(n * 0.6), int(n * 0.8)
 
 
-def _tune_lgbm(Xtr, ytr, Xva, yva, budget_s: float, trials: int) -> dict:
+def _tune_lgbm(Xtr, ytr, Xva, yva, budget_s: float, trials: int, family: str = "lgbm") -> dict:
     import optuna
     optuna.logging.set_verbosity(optuna.logging.WARNING)
 
@@ -48,7 +48,7 @@ def _tune_lgbm(Xtr, ytr, Xva, yva, budget_s: float, trials: int) -> dict:
              "feature_fraction": trial.suggest_float("feature_fraction", 0.5, 1.0),
              "lambda_l2": trial.suggest_float("lambda_l2", 1e-3, 10, log=True),
              "num_boost_round": trial.suggest_int("num_boost_round", 80, 600)}
-        m = make("lgbm", p).fit(Xtr, ytr)
+        m = make(family, p).fit(Xtr, ytr)
         pv = np.clip(m.predict(Xva), 1e-6, 1 - 1e-6)
         return float(-np.mean(yva * np.log(pv) + (1 - yva) * np.log(1 - pv)))
 
@@ -71,18 +71,18 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
         "models": {"elo": {"test": metrics(base_te, yte), "validation": metrics(elo.predict(Xva), yva)}}}
     candidates = []
     for fam in FAMILIES_TRAINED:
-        if fam == "logreg":
+        if fam.startswith("logreg"):
             best = min(({"C": c} for c in (0.03, 0.1, 0.3, 1.0, 3.0)),
-                       key=lambda p: _ll(make("logreg", p).fit(Xtr, ytr).predict(Xva), yva))
+                       key=lambda p: _ll(make(fam, p).fit(Xtr, ytr).predict(Xva), yva))
         else:
-            best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, budget_s - (time.time() - t0)), trials=trials)
+            best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, (budget_s - (time.time() - t0)) / 2), trials=trials, family=fam)
         m = make(fam, best).fit(Xtr, ytr)
         cal = Calibrator().fit(m.predict(Xva), yva)
         pte = cal(m.predict(Xte))
         entry = {"params": best, "calibration": {"a": cal.a, "b": cal.b}, "validation": metrics(cal(m.predict(Xva)), yva),
                  "test": metrics(pte, yte), "vsEloTest": paired_bootstrap(base_te, pte, yte)}
         report["models"][fam] = entry
-        version = f"{fam}-{dt.datetime.now(dt.timezone.utc):%Y%m%d}-{m.config_hash()}"
+        version = f"{fam.replace('_', '-')}-{dt.datetime.now(dt.timezone.utc):%Y%m%d}-{m.config_hash()}"
         candidates.append({"version": version, "family": fam, "params": best, "calibration": entry["calibration"],
                            "metrics": {"validation": entry["validation"], "test": entry["test"], "vsEloTest": entry["vsEloTest"]},
                            # Registered as challenger only if the retrospective test is not worse than Elo.
@@ -101,7 +101,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     if not ups or not versions:
         return []
     vrs = D.vrs(payload)
-    X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=vrs, as_of=now)
+    X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=vrs, as_of=now, maps=D.maps(payload))
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
     keep = times >= SCORED_FROM
     X, y = X[keep], y[keep]
