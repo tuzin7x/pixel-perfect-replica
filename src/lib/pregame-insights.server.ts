@@ -24,7 +24,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
     if(!data.matchIds.length)return empty;
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
-      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier)")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier),stage")
       .in("id",data.matchIds)
       .in("status",["upcoming","live","postponed"]);
     // Live matches can exceed the old 8-hour display window; their stored
@@ -222,6 +222,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
+      {
+        const {matchImportance}=await import("@/lib/engine/match-importance");
+        insight.matchImportance=matchImportance((match as any).stage??null,(match as any).tournament?.tier??null,match.format);
+      }
       insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
       insight.coverage=buildCoverageMatrix({
@@ -313,6 +317,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         const {findFreshCS2Context}=await import("@/lib/news-context.server");
         insight.newsContext=await findFreshCS2Context(
           match.team1?.name??"",match.team2?.name??"");
+        const {newsAlerts}=await import("@/lib/engine/news-alerts");
+        insight.newsAlerts=newsAlerts(insight.newsContext.sources,match.team1?.name??"",match.team2?.name??"");
       }
       insights[match.id]=insight;
     }

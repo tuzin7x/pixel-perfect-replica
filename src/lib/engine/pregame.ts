@@ -51,6 +51,10 @@ export type PregameInsight = {
   calendarContext?:MatchContext;
   coverage?:import("./evidence-coverage").CoverageMatrix;
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
+  /** Keyword alerts from the news sources (warnings with links; never change the pick). */
+  newsAlerts?:import("./news-alerts").NewsAlert[];
+  /** Stage/tier/format importance (descriptive context only). */
+  matchImportance?:import("./match-importance").MatchImportance;
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
   pickTeamId:string|null;
   pickTeamName:string|null;
