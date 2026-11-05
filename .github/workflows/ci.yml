@@ -8,6 +8,9 @@ on:
     paths:
       - "src/**"
       - "scripts/**"
+      - "drizzle/**"
+      - "server/**"
+      - "supabase/**"
       - "package.json"
       - "bun.lock"
       - "tsconfig.json"
