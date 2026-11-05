@@ -118,8 +118,16 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
       ? await (async () => {
           // Roster snapshots for the teams that play in the next 48h (evidence channel).
           const { refreshKickoffRosters } = await import("@/lib/engine/kickoff-rosters.server");
-          const r = await refreshKickoffRosters(supabaseAdmin, { deadline: deadline ? deadline - 7_000 : undefined });
-          return { fetched: r.attempted, imported: r.snapshots, ...r };
+          const r = await refreshKickoffRosters(supabaseAdmin, { deadline: deadline ? deadline - 9_000 : undefined });
+          // Then the official monthly Valve VRS archive (as-of rank + roster evidence for past games).
+          let valveArchive: unknown = null;
+          if (!outOfTime()) {
+            try {
+              const { importValveArchive } = await import("@/lib/valve-archive.server");
+              valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 5_000 : undefined });
+            } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive };
         })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
