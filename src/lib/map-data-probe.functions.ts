@@ -1,0 +1,31 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+/** Admin-only, read-only probe: which map-level fields does the current
+ * PandaScore plan return? Stores nothing; 2 requests at most. */
+export const probePandascoreMapData = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("Acesso restrito a administradores.");
+    const token = process.env.PANDASCORE_API_KEY;
+    if (!token) throw new Error("PANDASCORE_API_KEY ausente.");
+    const get = async (path: string) => {
+      const r = await fetch("https://api.pandascore.co" + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        cache: "no-store", signal: AbortSignal.timeout(15000) });
+      return { status: r.status, body: r.ok ? await r.json() : null };
+    };
+    const list = await get("/csgo/matches/past?filter[status]=finished&sort=-begin_at&per_page=3");
+    const matches: any[] = Array.isArray(list.body) ? list.body : [];
+    const games = matches.flatMap(m => Array.isArray(m.games) ? m.games : []);
+    const firstGame = games[0] ?? null;
+    const detail = firstGame?.id ? await get("/csgo/games/" + firstGame.id) : { status: 0, body: null };
+    const keys = (o: any) => (o && typeof o === "object" ? Object.keys(o).sort() : []);
+    return {
+      listStatus: list.status, matches: matches.length, gamesInList: games.length,
+      gameKeys: keys(firstGame), gameHasMap: Boolean(firstGame?.map),
+      gameDetailStatus: detail.status, gameDetailKeys: keys(detail.body),
+      gameDetailMap: detail.body?.map ? { name: detail.body.map.name ?? null } : null,
+      gameDetailHasRounds: Array.isArray(detail.body?.rounds), gameDetailHasPlayers: Array.isArray(detail.body?.players),
+    };
+  });

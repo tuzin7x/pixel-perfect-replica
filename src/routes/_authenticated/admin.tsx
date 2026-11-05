@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, modelVersionsQuery, syncLogsQuery, eloReportQuery } from "@/lib/queries";
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
+import { MapDataProbePanel } from "@/components/map-data-probe-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
@@ -141,6 +142,7 @@ function Admin() {
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />
       <LiquipediaRosterResearchPanel />
+      <MapDataProbePanel />
 
       <section className="mb-10">
         <SectionTitle eyebrow="Provedores" title="Integrações" />
