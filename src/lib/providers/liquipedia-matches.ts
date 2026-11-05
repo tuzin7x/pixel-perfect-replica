@@ -1,0 +1,129 @@
+/**
+ * Pure parser for Liquipedia Counter-Strike tournament wikitext (Match2
+ * templates). Extracts finished series with their maps and map scores.
+ * Read via the official MediaWiki API (revisions content), never HTML.
+ * Source: Liquipedia contributors, CC BY-SA 3.0.
+ */
+export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v1";
+
+export type LpMap = { index: number; name: string; score1: number; score2: number };
+export type LpMatch = {
+  /** Stable within a page: date + both opponents + order of appearance. */
+  key: string;
+  team1: string; team2: string;
+  playedAt: string | null; bestOf: number | null;
+  maps: LpMap[];
+};
+
+/** Index of the matching "}}" for a "{{" at `start`, or -1. */
+function closeOf(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length - 1; i++) {
+    if (text[i] === "{" && text[i + 1] === "{") { depth++; i++; }
+    else if (text[i] === "}" && text[i + 1] === "}") { depth--; i++; if (depth === 0) return i + 1; }
+  }
+  return -1;
+}
+
+/** Top-level `|name=value` params of a template body (nested templates/links kept intact). */
+export function templateParams(body: string): { named: Map<string, string>; positional: string[] } {
+  const named = new Map<string, string>(); const positional: string[] = [];
+  let braces = 0, links = 0, cur = "", first = true;
+  const push = () => {
+    if (first) { first = false; cur = ""; return; }
+    const eq = cur.indexOf("=");
+    const nestedBefore = eq >= 0 && /\{\{|\[\[/.test(cur.slice(0, eq));
+    if (eq > 0 && !nestedBefore) named.set(cur.slice(0, eq).trim().toLowerCase(), cur.slice(eq + 1).trim());
+    else positional.push(cur.trim());
+    cur = "";
+  };
+  for (let i = 0; i < body.length; i++) {
+    const two = body.slice(i, i + 2);
+    if (two === "{{") { braces++; cur += two; i++; continue; }
+    if (two === "}}") { braces--; cur += two; i++; continue; }
+    if (two === "[[") { links++; cur += two; i++; continue; }
+    if (two === "]]") { links--; cur += two; i++; continue; }
+    if (body[i] === "|" && braces === 0 && links === 0) { push(); continue; }
+    cur += body[i];
+  }
+  push();
+  return { named, positional };
+}
+
+const stripComments = (s: string) => s.replace(/<!--[\s\S]*?-->/g, "");
+/** Inner body of the first template named `name` in `value` (without braces), or null. */
+function inner(value: string, name: RegExp): string | null {
+  const m = value.match(/\{\{\s*([^|}]+)/);
+  if (!m || !name.test(m[1]!.trim())) return null;
+  const start = value.indexOf("{{"); const end = closeOf(value, start);
+  return end < 0 ? null : value.slice(start + 2, end - 2);
+}
+
+const TZ: Record<string, number> = { UTC: 0, GMT: 0, CET: 1, CEST: 2, EET: 2, EEST: 3, MSK: 3, BST: 1, WET: 0, WEST: 1,
+  EST: -5, EDT: -4, CST: -6, CDT: -5, PST: -8, PDT: -7, BRT: -3, SGT: 8, CST8: 8, KST: 9, JST: 9, AEST: 10, AEDT: 11, IST: 5.5 };
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+/** "November 6, 2026 - 14:30 {{Abbr/CET}}" -> ISO UTC; unknown zone -> UTC; date only -> 12:00 UTC. */
+export function parseLpDate(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const s = stripComments(raw);
+  const m = s.match(/([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})(?:\s*-\s*(\d{1,2}):(\d{2}))?/);
+  const iso = s.match(/(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  let y: number, mo: number, d: number, h = 12, mi = 0, timed = false;
+  if (m) {
+    mo = MONTHS.indexOf(m[1]!.toLowerCase()); if (mo < 0) return null;
+    y = +m[3]!; d = +m[2]!; if (m[4]) { h = +m[4]; mi = +m[5]!; timed = true; }
+  } else if (iso) {
+    y = +iso[1]!; mo = +iso[2]! - 1; d = +iso[3]!; if (iso[4]) { h = +iso[4]; mi = +iso[5]!; timed = true; }
+  } else return null;
+  const zone = s.match(/Abbr\/([A-Z0-9]+)/)?.[1] ?? s.match(/\b(UTC|GMT|CES?T|EES?T)\b/)?.[1];
+  const off = timed && zone && zone in TZ ? TZ[zone]! : 0;
+  const t = Date.UTC(y, mo, d, h, mi) - off * 3600_000;
+  return Number.isFinite(t) && y >= 2012 && y <= 2100 ? new Date(t).toISOString() : null;
+}
+
+function opponentName(v: string | undefined): string | null {
+  if (!v) return null;
+  const body = inner(stripComments(v), /^TeamOpponent$/i);
+  if (body === null) return null;
+  const p = templateParams(body);
+  const name = (p.positional[0] ?? p.named.get("template") ?? "").trim();
+  return name && !/^(tbd|tba|bye|)$/i.test(name) ? name.toLowerCase() : null;
+}
+
+const int = (v: string | undefined) => (v !== undefined && /^\s*\d{1,3}\s*$/.test(v) ? Number(v) : null);
+
+function parseMap(v: string, index: number): LpMap | null {
+  const body = inner(stripComments(v), /^Map$/i);
+  if (body === null) return null;
+  const p = templateParams(body).named;
+  const name = (p.get("map") ?? "").trim();
+  const s1 = int(p.get("score1")), s2 = int(p.get("score2"));
+  if (!name || /^(tbd|tba|default|unknown|)$/i.test(name) || s1 === null || s2 === null || s1 === s2) return null;
+  if (p.has("finished") && !/^(true|1|yes)$/i.test(p.get("finished")!)) return null;
+  return { index, name: name.replace(/^de_/i, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), score1: s1, score2: s2 };
+}
+
+/** Every Match template with two named opponents and at least one finished map. */
+export function parseLiquipediaMatches(wikitext: string): LpMatch[] {
+  const text = stripComments(wikitext);
+  const out: LpMatch[] = []; const seen = new Map<string, number>();
+  const re = /\{\{\s*Match\s*(?=\||\n)/g; let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const end = closeOf(text, m.index);
+    if (end < 0) break;
+    const p = templateParams(text.slice(m.index + 2, end - 2)).named;
+    re.lastIndex = end;
+    const team1 = opponentName(p.get("opponent1")), team2 = opponentName(p.get("opponent2"));
+    if (!team1 || !team2 || team1 === team2) continue;
+    const maps: LpMap[] = [];
+    for (let i = 1; i <= 7; i++) { const v = p.get("map" + i); if (v) { const x = parseMap(v, i); if (x) maps.push(x); } }
+    if (!maps.length) continue;
+    const playedAt = parseLpDate(p.get("date"));
+    const bo = int(p.get("bestof"));
+    const base = `${playedAt?.slice(0, 16) ?? "nodate"}|${team1}|${team2}`;
+    const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
+    out.push({ key: `${base}|${n}`, team1, team2, playedAt, bestOf: bo && [1, 3, 5].includes(bo) ? bo : null, maps });
+  }
+  return out;
+}

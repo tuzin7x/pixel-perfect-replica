@@ -114,6 +114,8 @@ export class LiquipediaProvider implements CS2DataProvider {
       if (error || data?.released !== true) throw new Error("Falha ao liberar coordenador Liquipedia; coleta interrompida.");
     }
   }
+  /** Read-only MediaWiki `action=query` through the same shared gate (map collection). */
+  async query(params: Record<string, string>): Promise<Dict> { return this.request(params); }
   async fetchRosterHistory({ teamExternalId }: { teamExternalId: string }): Promise<NormalizedRosterHistory> {
     if (!validLiquipediaId(teamExternalId)) throw new Error("ID de página Liquipedia inválido.");
     const payload = await this.request({ pageids: teamExternalId, prop: "revisions", rvprop: "ids|timestamp|content", rvslots: "main" });
