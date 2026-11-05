@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AvatarGlyph, RankEmblem } from "@/components/arena-emblems";
+import { AvatarGlyph, OwnerRankEmblem, RankEmblem } from "@/components/arena-emblems";
 import { ProfilePhotoEditor } from "@/components/profile-photo-editor";
 import { useProfileCard, refreshProfileSurfaces } from "@/lib/use-social";
 import { cn } from "@/lib/utils";
@@ -100,7 +100,9 @@ export function ArenaProfileSettings() {
   const nextRank = RANKS.find((r) => r.id === st?.nextRank?.id) ?? null;
   const unranked = !rank;
   const rankColor = rank ? `var(--rank-${rank.id})` : "var(--primary)";
-  const nextLevelXp = st ? Math.max(0, st.need - st.into) : null;
+  // Owner sits outside the ladder: level ∞, exclusive OWNER rank, picks give no XP.
+  const owner = !!st?.owner;
+  const nextLevelXp = st && !owner ? Math.max(0, st.need - st.into) : null;
   const nextRankXp = st?.nextRank ? Math.max(0, xpForLevel(st.nextRank.minLevel) - st.xp) : null;
 
   return (
@@ -169,7 +171,9 @@ export function ArenaProfileSettings() {
                       {profile?.nickname ?? "Seu apelido"}
                     </h3>
                     <div className="mt-3 flex items-center justify-center gap-2.5 sm:justify-start">
-                      {rank ? (
+                      {owner ? (
+                        <OwnerRankEmblem size={44} />
+                      ) : rank ? (
                         <RankEmblem rank={rank} size={38} />
                       ) : (
                         <span className="flex size-9 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground">
@@ -177,15 +181,15 @@ export function ArenaProfileSettings() {
                         </span>
                       )}
                       <div className="text-left">
-                        <p className="text-sm font-bold" style={{ color: rankColor }}>
-                          {status.isPending
+                        <p className="text-sm font-bold" style={{ color: owner ? "#ff3b3b" : rankColor }}>
+                          {owner ? "OWNER" : status.isPending
                             ? "Carregando patente…"
                             : status.isError
                               ? "Patente indisponível"
                               : (st?.rank.name ?? "Sem rank")}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {st ? `Nível ${st.level}` : "Aguardando progresso"}
+                          {owner ? "Nível ∞" : st ? `Nível ${st.level}` : "Aguardando progresso"}
                         </p>
                       </div>
                     </div>
@@ -208,7 +212,7 @@ export function ArenaProfileSettings() {
 
               <div className="mt-6 grid grid-cols-3 divide-x divide-border/60 rounded-xl border border-border/60 bg-background/35 py-4">
                 {[
-                  [Sparkles, "XP total", st?.xp],
+                  [Sparkles, "XP total", owner ? "∞" : st?.xp],
                   [Coins, "Coins", st?.coins],
                   [CheckCheck, "Liquidados", st?.settled],
                 ].map(([Icon, label, value]) => {
@@ -220,7 +224,7 @@ export function ArenaProfileSettings() {
                         {String(label)}
                       </p>
                       <p className="mt-1 font-display text-xl font-extrabold tabular-nums">
-                        {typeof value === "number" ? value.toLocaleString("pt-BR") : "—"}
+                        {typeof value === "number" ? value.toLocaleString("pt-BR") : typeof value === "string" ? value : "—"}
                       </p>
                     </div>
                   );
@@ -229,10 +233,10 @@ export function ArenaProfileSettings() {
               <div className="mt-6 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                   <span className="font-semibold">
-                    {st ? `Próximo nível · ${st.level + 1}` : "Seu progresso"}
+                    {owner ? "Nível ∞" : st ? `Próximo nível · ${st.level + 1}` : "Seu progresso"}
                   </span>
                   <span className="font-mono text-muted-foreground">
-                    {st ? `${st.into} / ${st.need} XP` : "—"}
+                    {owner ? "∞ XP" : st ? `${st.into} / ${st.need} XP` : "—"}
                   </span>
                 </div>
                 <div
@@ -249,12 +253,15 @@ export function ArenaProfileSettings() {
                   }
                 >
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-primary to-primary-glow motion-safe:transition-[width] motion-safe:duration-500"
-                    style={{ width: `${(st?.progress ?? 0) * 100}%` }}
+                    className={cn("h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500",
+                      owner ? "owner-level shadow-[0_0_10px_#ff0000]" : "bg-gradient-to-r from-primary to-primary-glow")}
+                    style={{ width: owner ? "100%" : `${(st?.progress ?? 0) * 100}%` }}
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {nextLevelXp !== null
+                  {owner
+                    ? "Você já está no infinito: seus palpites não dão XP."
+                    : nextLevelXp !== null
                     ? `Faltam ${nextLevelXp.toLocaleString("pt-BR")} XP para o próximo nível.`
                     : status.isError
                       ? "Não foi possível carregar seu progresso agora."
@@ -263,26 +270,32 @@ export function ArenaProfileSettings() {
               </div>
               {st && (
                 <div className="mt-5 flex items-center gap-3 rounded-xl border border-border/60 bg-background/30 p-3">
-                  {nextRank ? (
+                  {owner ? (
+                    <OwnerRankEmblem size={44} />
+                  ) : nextRank ? (
                     <RankEmblem rank={nextRank} size={40} />
                   ) : (
                     <Trophy className="size-8 shrink-0 text-warning" aria-hidden="true" />
                   )}
                   <div className="min-w-0">
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                      {unranked
+                      {owner
+                        ? "Rank exclusivo"
+                        : unranked
                         ? "Primeira conquista"
                         : st.nextRank
                           ? "Próxima patente"
                           : "Topo da Arena"}
                     </p>
                     <p className="text-sm font-bold">
-                      {st.nextRank
+                      {owner ? "OWNER · Nível ∞" : st.nextRank
                         ? `${st.nextRank.name} · Nível ${st.nextRank.minLevel}`
                         : "Global Elite"}
                     </p>
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {unranked
+                      {owner
+                        ? "Acima de todas as patentes. Só o dono tem."
+                        : unranked
                         ? "Disponível após seu primeiro palpite liquidado."
                         : st.nextRank
                           ? `${nextRankXp?.toLocaleString("pt-BR")} XP até essa conquista.`
@@ -475,8 +488,8 @@ export function ArenaProfileSettings() {
         <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {RANKS.map((r) => {
             const minLevel = LEVEL_RANKS.find((l) => l.id === r.id)?.minLevel ?? 1;
-            const current = !unranked && r.id === rank.id,
-              reached = !unranked && !!st && st.level >= minLevel;
+            const current = !owner && !unranked && r.id === rank.id,
+              reached = owner || (!unranked && !!st && st.level >= minLevel);
             return (
               <li
                 key={r.id}
@@ -515,6 +528,15 @@ export function ArenaProfileSettings() {
               </li>
             );
           })}
+          {owner && (
+            <li aria-current="step"
+              className="relative col-span-2 flex flex-col items-center rounded-xl border border-red-600/70 bg-gradient-to-b from-red-950/60 to-black p-4 text-center shadow-[0_0_30px_-10px_#ff0000] sm:col-span-3 lg:col-span-5">
+              <span className="mb-3 rounded-full bg-red-600/20 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-red-400">Sua patente · exclusiva</span>
+              <OwnerRankEmblem size={96} />
+              <p className="mt-2 text-sm font-black tracking-[0.25em] text-red-500 drop-shadow-[0_0_8px_#ff0000]">OWNER</p>
+              <p className="mt-1 font-mono text-[10px] text-muted-foreground">Nível ∞</p>
+            </li>
+          )}
         </ol>
       </section>
 

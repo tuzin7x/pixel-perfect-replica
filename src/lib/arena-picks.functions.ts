@@ -219,6 +219,7 @@ export const getMyArenaStatus = createServerFn({ method: "POST" })
       claimDays: days,
       today,
       ...shown,
+      owner: isOwner === true,
     };
   });
 

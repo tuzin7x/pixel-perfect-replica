@@ -146,7 +146,7 @@ export function RewardsRail() {
           <h2 className="font-display text-base font-bold">Seu saldo</h2>
           {st && (
             <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-              Nível {st.level} · {st.rank.name}
+              {st.owner ? "Nível ∞ · OWNER" : `Nível ${st.level} · ${st.rank.name}`}
             </span>
           )}
         </div>
@@ -170,9 +170,9 @@ export function RewardsRail() {
         {st && (
           <div className="mt-3">
             <div className="flex justify-between text-[10px] text-muted-foreground">
-              <span>{st.xp} XP</span>
+              <span>{st.owner ? "∞" : st.xp} XP</span>
               <span>
-                {st.into}/{st.need} até o nível {st.level + 1}
+                {st.owner ? "Nível infinito" : `${st.into}/${st.need} até o nível ${st.level + 1}`}
               </span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">

@@ -40,7 +40,7 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
     const owners = new Set<string>((roles ?? []).map((r: any) => r.user_id));
     const tt = new Map<string, string>((titles ?? []).map((t: any) => [t.user_id, t.title]));
     const rows = [
-      leaderboardEntry({ id: "bot", nickname: "7x Bot", avatarId: "bot", isBot: true }, botPicks, since),
+      leaderboardEntry({ id: "bot", nickname: "7x", avatarId: "bot", isBot: true }, botPicks, since),
       ...shown.map((p: any) => leaderboardEntry({ id: p.user_id, nickname: p.nickname, avatarId: p.avatar_id, avatarPath: p.avatar_path,
         isMe: p.user_id === context.userId }, userPicks.get(p.user_id) ?? [], since)),
     ].map((e) => ownerMax({ ...e, isOwner: owners.has(e.id), title: tt.get(e.id) ?? null }, owners.has(e.id)));

@@ -4,12 +4,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { Bot, Crown, Flame, Trophy } from "lucide-react";
 import { getArenaLeaderboard } from "@/lib/leaderboard.functions";
 import { RANKS } from "@/lib/arena/rules";
-import { RankEmblem } from "@/components/arena-emblems";
+import { OwnerRankEmblem, RankEmblem } from "@/components/arena-emblems";
+import { Monogram } from "@/components/app-shell";
 import { UserAvatar } from "@/components/user-avatar";
 import { LB_MIN_WINRATE_PICKS, type LbEntry, type LbSort } from "@/lib/social/leaderboard";
 import { cn } from "@/lib/utils";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
-import { displayLevel } from "@/lib/staff";
+import { OWNER_LEVEL_LABEL } from "@/lib/staff";
 
 const rankOf = (id: string) => RANKS.find((r) => r.id === id) ?? null;
 const pct = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
@@ -18,8 +19,8 @@ const PERIODS: ["all" | "30d" | "7d", string][] = [["all", "Geral"], ["30d", "30
 
 function Avatar({ e, size }: { e: LbEntry; size: number }) {
   if (e.isBot) return (
-    <span className="flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-fuchsia-500 to-primary text-white shadow-[0_0_18px_-2px_#c026d3]" style={{ width: size, height: size }}>
-      <Bot style={{ width: size * 0.55, height: size * 0.55 }} aria-hidden="true" />
+    <span className="flex shrink-0 items-center justify-center rounded-full bg-[#120b22] ring-2 ring-violet-500/70 shadow-[0_0_18px_-2px_#8b5cf6]" style={{ width: size, height: size }}>
+      <Monogram className="h-[74%] w-[74%] drop-shadow-[0_0_6px_#8b5cf6]" />
     </span>
   );
   const r = e.rank.id === "unranked" ? null : rankOf(e.rank.id);
@@ -68,10 +69,10 @@ export function ArenaLeaderboard() {
                 {place === 1 && <Crown className="mb-1 size-6 text-amber-300 drop-shadow-[0_0_8px_#fcd34d]" aria-hidden="true" />}
                 <Avatar e={e} size={place === 1 ? 64 : 52} />
                 <p className={cn("mt-1.5 max-w-full truncate text-sm font-extrabold", e.isMe && "text-primary-glow")}>{e.nickname}<StaffBadge owner={e.isOwner} bot={e.isBot} title={e.title} /></p>
-                <p className="text-[11px] text-muted-foreground">Nível {displayLevel(e.level, !!e.isOwner)} · {pct(e.winRate)}</p>
+                <p className="text-[11px] text-muted-foreground">Nível {e.isOwner ? OWNER_LEVEL_LABEL : e.level} · {pct(e.winRate)}</p>
                 <div className={cn("mt-2 flex w-full flex-col items-center justify-start rounded-t-xl border-x border-t bg-gradient-to-b to-transparent pt-2", h, tone)}>
                   <span className="font-display text-3xl font-black">{place}</span>
-                  <span className="text-xs font-bold">{sort === "units" ? `${e.units > 0 ? "+" : ""}${e.units}u` : sort === "winrate" ? pct(e.winRate) : `${e.xp} XP`}</span>
+                  <span className="text-xs font-bold">{sort === "units" ? `${e.units > 0 ? "+" : ""}${e.units}u` : sort === "winrate" ? pct(e.winRate) : e.isOwner ? "∞ XP" : `${e.xp} XP`}</span>
                 </div>
               </div>
             );
@@ -93,12 +94,11 @@ export function ArenaLeaderboard() {
                     <td className={cn("px-4 py-2.5 font-display text-lg font-black tabular-nums", i < 3 ? "text-amber-300" : "text-muted-foreground")}>{i + 1}</td>
                     <td><span className="flex items-center gap-2.5"><Avatar e={e} size={34} />
                       <span className="min-w-0"><span className="block truncate font-bold">{e.nickname}
-                        {e.isBot && <span className="ml-1.5 rounded bg-fuchsia-500/20 px-1.5 py-0.5 text-[9px] font-bold text-fuchsia-300">BOT</span>}
                         <StaffBadge owner={e.isOwner} bot={e.isBot} title={e.title} />
                         {e.isMe && <span className="ml-1.5 rounded bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">VOCÊ</span>}</span>
-                        <span className="block text-[11px] text-muted-foreground">Nível {displayLevel(e.level, !!e.isOwner)}{e.isOwner && <span className="ml-1 font-bold text-amber-300">MAX</span>}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
-                    <td>{r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
-                    <td className="font-mono font-bold tabular-nums">{e.xp}</td>
+                        <span className="block text-[11px] text-muted-foreground">Nível {e.isOwner ? <span className="font-black text-red-400">{OWNER_LEVEL_LABEL}</span> : e.level}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
+                    <td>{e.isOwner ? <span className="flex items-center gap-1.5"><OwnerRankEmblem size={30} /><span className="text-xs font-black tracking-wider text-red-400">OWNER</span></span> : r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
+                    <td className="font-mono font-bold tabular-nums">{e.isOwner ? <span className="text-lg text-red-400">∞</span> : e.xp}</td>
                     <td className="tabular-nums"><span className="text-success">{e.wins}</span> · <span className="text-destructive">{e.losses}</span></td>
                     <td><span className="flex items-center gap-2"><span className="w-12 font-semibold tabular-nums">{pct(e.winRate)}</span>
                       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${(e.winRate ?? 0) * 100}%` }} /></span></span></td>
