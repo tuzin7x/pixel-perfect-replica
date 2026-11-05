@@ -174,6 +174,7 @@ export type Database = {
       arena_profiles: {
         Row: {
           avatar_id: string
+          avatar_path: string | null
           created_at: string
           nickname: string
           nickname_changed_at: string
@@ -184,6 +185,7 @@ export type Database = {
         }
         Insert: {
           avatar_id?: string
+          avatar_path?: string | null
           created_at?: string
           nickname: string
           nickname_changed_at?: string
@@ -194,6 +196,7 @@ export type Database = {
         }
         Update: {
           avatar_id?: string
+          avatar_path?: string | null
           created_at?: string
           nickname?: string
           nickname_changed_at?: string
@@ -639,6 +642,48 @@ export type Database = {
             columns: ["prediction_id"]
             isOneToOne: false
             referencedRelation: "predictions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      community_posts: {
+        Row: {
+          body: string
+          created_at: string
+          hidden_at: string | null
+          id: string
+          match_id: string | null
+          user_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: string
+          match_id?: string | null
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          hidden_at?: string | null
+          id?: string
+          match_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_posts_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_posts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1153,6 +1198,88 @@ export type Database = {
         }
         Relationships: []
       }
+      market_kickoff_snapshots: {
+        Row: {
+          created_at: string
+          format: string
+          id: string
+          liquidity: string
+          market_id: string
+          market_url: string | null
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source: string
+          team1_ask: number | null
+          team1_bid: number | null
+          team1_id: string
+          team2_ask: number | null
+          team2_bid: number | null
+          team2_id: string
+          tradeable: boolean
+        }
+        Insert: {
+          created_at?: string
+          format: string
+          id?: string
+          liquidity: string
+          market_id: string
+          market_url?: string | null
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source: string
+          team1_ask?: number | null
+          team1_bid?: number | null
+          team1_id: string
+          team2_ask?: number | null
+          team2_bid?: number | null
+          team2_id: string
+          tradeable: boolean
+        }
+        Update: {
+          created_at?: string
+          format?: string
+          id?: string
+          liquidity?: string
+          market_id?: string
+          market_url?: string | null
+          match_id?: string
+          observed_at?: string
+          scheduled_at?: string
+          source?: string
+          team1_ask?: number | null
+          team1_bid?: number | null
+          team1_id?: string
+          team2_ask?: number | null
+          team2_bid?: number | null
+          team2_id?: string
+          tradeable?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "market_kickoff_snapshots_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "market_kickoff_snapshots_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "market_kickoff_snapshots_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_maps: {
         Row: {
           confirmed: boolean
@@ -1359,6 +1486,50 @@ export type Database = {
           status?: string
         }
         Relationships: []
+      }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          dedupe_key: string
+          id: string
+          kind: string
+          link: string | null
+          read_at: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          dedupe_key: string
+          id?: string
+          kind: string
+          link?: string | null
+          read_at?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          dedupe_key?: string
+          id?: string
+          kind?: string
+          link?: string | null
+          read_at?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       odds_comparisons: {
         Row: {
@@ -2215,6 +2386,39 @@ export type Database = {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
+        }
+        Relationships: []
+      }
+      valve_ranking_entries: {
+        Row: {
+          fetched_at: string
+          points: number
+          position: number
+          published_on: string
+          roster: string[]
+          source_url: string
+          team_key: string
+          team_name: string
+        }
+        Insert: {
+          fetched_at?: string
+          points: number
+          position: number
+          published_on: string
+          roster?: string[]
+          source_url: string
+          team_key: string
+          team_name: string
+        }
+        Update: {
+          fetched_at?: string
+          points?: number
+          position?: number
+          published_on?: string
+          roster?: string[]
+          source_url?: string
+          team_key?: string
+          team_name?: string
         }
         Relationships: []
       }
