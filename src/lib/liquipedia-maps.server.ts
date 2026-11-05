@@ -7,6 +7,7 @@
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+import { canonicalTeamNames, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
 
 type Db = any;
 const DAY = 86400_000;
@@ -20,7 +21,7 @@ const ONGOING_DAYS = 3;
 const ONGOING_REFETCH_MS = 45 * 60_000;
 const CONTENT_BATCH = 4;
 
-export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number;
+export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number; aliasesResolved?: number;
   status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string };
 
 const validTitle = (t: unknown): t is string => typeof t === "string" && t.length > 0 && t.length <= 200 && !/[#<>{}\[\]|\r\n]/.test(t);
@@ -30,6 +31,9 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
   if (opts.deadline - Date.now() < 4_000) return { ...res, status: "skipped", message: "Sem tempo para a coleta de mapas." };
   const lp = new LiquipediaProvider(db, { deadline: opts.deadline, maxRequests: opts.maxRequests ?? 4 });
   try {
+    const { data: aliasRows } = await db.from("liquipedia_team_aliases").select("short_name,canonical_name").limit(5000);
+    const alias = new Map<string, string>((aliasRows ?? []).map((r: any) => [r.short_name, r.canonical_name]));
+    const canon = (n: string) => alias.get(n) ?? n;
     // 1) Discovery of recent tier pages (cheap, every 6h).
     const { data: last } = await db.from("liquipedia_map_pages").select("discovered_at").order("discovered_at", { ascending: false }).limit(1);
     const lastAt = last?.[0]?.discovered_at ? Date.parse(last[0].discovered_at) : 0;
@@ -84,7 +88,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         }
         const sourceUrl = `https://liquipedia.net/counterstrike/index.php?curid=${page.pageid}&oldid=${rev.revid}`;
         const rows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.maps.map(x => ({ page_title: page.title, match_key: m.key, played_at: m.playedAt,
-          team1_name: m.team1, team2_name: m.team2, best_of: m.bestOf, map_index: x.index, map_name: x.name, score1: x.score1, score2: x.score2,
+          team1_name: canon(m.team1), team2_name: canon(m.team2), best_of: m.bestOf, map_index: x.index, map_name: x.name, score1: x.score1, score2: x.score2,
           revision_id: String(rev.revid), source_url: sourceUrl, parser_version: LIQUIPEDIA_MAPS_PARSER_VERSION, fetched_at: fetchedAt })));
         for (let k = 0; k < rows.length; k += 200) {
           const { error } = await db.from("liquipedia_map_results").upsert(rows.slice(k, k + 200), { onConflict: "page_title,match_key,map_index" });
@@ -100,6 +104,26 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         await db.from("liquipedia_map_pages").update({ last_fetched_at: fetchedAt, page_id: String(page.pageid), revision_id: String(rev.revid),
           matches_found: matches.length, last_status: old ? "old" : "ok", latest_match_at: newest ? new Date(newest).toISOString() : null }).eq("title", page.title);
         res.pagesFetched++; res.matches += matches.length; res.maps += rows.length;
+      }
+    }
+    // 3) Resolve team-template short names ("fnc" -> "fnatic"), 50 per request,
+    //    and re-key stored rows. Unresolvable names are stored as themselves.
+    if (lp.requests < (opts.maxRequests ?? 4)) {
+      const { data: recent } = await db.from("liquipedia_map_results").select("team1_name,team2_name").order("fetched_at", { ascending: false }).limit(3000);
+      const known = new Set([...alias.keys(), ...alias.values()]);
+      const todo = [...new Set((recent ?? []).flatMap((r: any) => [r.team1_name, r.team2_name]))]
+        .filter((n): n is string => typeof n === "string" && !known.has(n) && n.length <= 80 && !/[#<>{}\[\]|]/.test(n)).slice(0, 50);
+      if (todo.length) {
+        const q = await lp.query({ titles: todo.map(n => TEAMSHORT_PREFIX + n).join("|"), redirects: "1", prop: "info" });
+        const found = canonicalTeamNames(q, todo);
+        const rows = todo.map(n => ({ short_name: n, canonical_name: found.get(n) ?? n }));
+        const { error } = await db.from("liquipedia_team_aliases").upsert(rows, { onConflict: "short_name" });
+        if (error) throw new Error("Falha ao gravar apelidos de equipes.");
+        for (const r of rows) if (r.canonical_name !== r.short_name) {
+          await db.from("liquipedia_map_results").update({ team1_name: r.canonical_name }).eq("team1_name", r.short_name);
+          await db.from("liquipedia_map_results").update({ team2_name: r.canonical_name }).eq("team2_name", r.short_name);
+        }
+        res.aliasesResolved = found.size;
       }
     }
     res.message = `Mapas Liquipedia: ${res.pagesFetched} páginas lidas, ${res.matches} séries, ${res.maps} mapas.`;
