@@ -1,0 +1,25 @@
+"""python -m cs2ml.cli {train|predict|evaluate} <dataset.json> <out.json> [code_sha]"""
+import json
+import sys
+
+from . import data as D
+from .pipeline import evaluate, predict, train
+
+
+def main() -> None:
+    cmd, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
+    payload = D.load(src)
+    if cmd == "train":
+        out = train(payload, sys.argv[4] if len(sys.argv) > 4 else "0000000")
+    elif cmd == "predict":
+        out = {"rows": predict(payload, payload.get("versions", []))}
+    elif cmd == "evaluate":
+        out = evaluate(payload)
+    else:
+        raise SystemExit("comando desconhecido")
+    with open(dst, "w", encoding="utf-8") as fh:
+        json.dump(out, fh)
+
+
+if __name__ == "__main__":
+    main()

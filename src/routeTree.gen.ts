@@ -29,6 +29,7 @@ import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
 import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
+import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
 import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
@@ -142,6 +143,11 @@ const ApiCronFaceitAutoVerifyRoute = ApiCronFaceitAutoVerifyRouteImport.update({
   path: '/api/cron/faceit-auto-verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronMlRoute = ApiCronMlRouteImport.update({
+  id: '/api/cron/ml',
+  path: '/api/cron/ml',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronModelAgentsRoute = ApiCronModelAgentsRouteImport.update({
   id: '/api/cron/model-agents',
   path: '/api/cron/model-agents',
@@ -199,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
+  '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
+  '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
+  '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
@@ -287,6 +296,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/partidas/$matchId'
     | '/api/cron/faceit-auto-verify'
+    | '/api/cron/ml'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
@@ -315,6 +325,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/partidas/$matchId'
     | '/api/cron/faceit-auto-verify'
+    | '/api/cron/ml'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
@@ -344,6 +355,7 @@ export interface FileRouteTypes {
     | '/_authenticated/updates'
     | '/_authenticated/partidas/$matchId'
     | '/api/cron/faceit-auto-verify'
+    | '/api/cron/ml'
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
@@ -360,6 +372,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ApiCronFaceitAutoVerifyRoute: typeof ApiCronFaceitAutoVerifyRoute
+  ApiCronMlRoute: typeof ApiCronMlRoute
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
   ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronFaceitAutoVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/ml': {
+      id: '/api/cron/ml'
+      path: '/api/cron/ml'
+      fullPath: '/api/cron/ml'
+      preLoaderRoute: typeof ApiCronMlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/model-agents': {
       id: '/api/cron/model-agents'
       path: '/api/cron/model-agents'
@@ -608,6 +628,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ApiCronFaceitAutoVerifyRoute: ApiCronFaceitAutoVerifyRoute,
+  ApiCronMlRoute: ApiCronMlRoute,
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
   ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,

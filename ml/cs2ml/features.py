@@ -1,0 +1,183 @@
+"""Walk-forward feature engineering with a 24h result embargo.
+
+Every feature of a fixture is computed from results whose planned start is at
+least EMBARGO before the fixture's start (and before `as_of` for prospective
+rows). A fixture's own result is never visible to its features. Pure Python.
+"""
+from __future__ import annotations
+
+import math
+from bisect import bisect_right
+from dataclasses import dataclass, field
+
+EMBARGO = 24 * 3600.0
+DAY = 86400.0
+TIERS = {"s": 2, "a": 1, "b": 0, "c": -1, "d": -2}
+FORMATS = ("BO1", "BO3", "BO5")
+
+FEATURE_NAMES = [
+    "elo_p", "elo_diff", "tier_elo_p", "log_n_a", "log_n_b", "recent90_a", "recent90_b",
+    "form10_a", "form10_b", "h2h_diff", "rest_days_a", "rest_days_b",
+    "vrs_log_rank_a", "vrs_log_rank_b", "vrs_known", "event_tier", "bo1", "bo3", "bo5",
+]
+
+
+@dataclass
+class Match:
+    id: str
+    at: float  # epoch seconds (planned start)
+    a: str
+    b: str
+    fmt: str
+    tier: int | None
+    sa: int = 0
+    sb: int = 0
+    key_a: str = ""
+    key_b: str = ""
+
+
+def series_from_map(p: float, fmt: str) -> float:
+    if fmt == "BO1":
+        return p
+    if fmt == "BO3":
+        return p * p * (3 - 2 * p)
+    q = 1 - p
+    return p ** 3 * (1 + 3 * q + 6 * q * q)
+
+
+def _expect(ra: float, rb: float) -> float:
+    return 1 / (1 + 10 ** ((rb - ra) / 400))
+
+
+@dataclass
+class _Team:
+    r: float = 1500.0
+    tr: float | None = None  # tier-prior Elo
+    n: int = 0
+    results: list[tuple[float, bool]] = field(default_factory=list)
+
+
+class VrsIndex:
+    """As-of Valve VRS rank: newest edition published at least one day before `at`."""
+
+    def __init__(self, rows: list[dict]):
+        by: dict[str, dict[str, int]] = {}
+        for r in rows:
+            e = str(r["published_on"])[:10]
+            m = by.setdefault(e, {})
+            k, pos = r["team_key"], int(r["position"])
+            if k not in m or pos < m[k]:
+                m[k] = pos
+        self.editions = sorted(by)
+        self._ts = [_iso_day(e) for e in self.editions]
+        self.by = by
+
+    def rank(self, key: str, at: float) -> int | None:
+        i = bisect_right(self._ts, at - DAY) - 1
+        if i < 0 or not key:
+            return None
+        return self.by[self.editions[i]].get(key)
+
+
+def _iso_day(d: str) -> float:
+    import datetime as dt
+    return dt.datetime.fromisoformat(d + "T00:00:00+00:00").timestamp()
+
+
+def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float) -> list[float]:
+    p = series_from_map(_expect(ta.r, tb.r), m.fmt)
+    tpa = ta.tr if ta.tr is not None else 1500 + 50 * (m.tier or 0)
+    tpb = tb.tr if tb.tr is not None else 1500 + 50 * (m.tier or 0)
+    tp = series_from_map(_expect(tpa, tpb), m.fmt)
+
+    def recent(t: _Team) -> int:
+        return sum(1 for x, _ in t.results if x > at - 90 * DAY)
+
+    def form(t: _Team) -> float:
+        last = t.results[-10:]
+        return (sum(w for _, w in last) + 2) / (len(last) + 4)
+
+    def rest(t: _Team) -> float:
+        return min(60.0, (at - t.results[-1][0]) / DAY) if t.results else 60.0
+
+    ra = vrs.rank(m.key_a, at) if vrs else None
+    rb = vrs.rank(m.key_b, at) if vrs else None
+    lr = lambda r: math.log(r) if r else math.log(400)
+    return [p, ta.r - tb.r, tp, math.log1p(ta.n), math.log1p(tb.n), recent(ta), recent(tb), form(ta), form(tb),
+            h2h, rest(ta), rest(tb), lr(ra), lr(rb), 1.0 if (ra and rb) else 0.0, float(m.tier if m.tier is not None else 0),
+            1.0 if m.fmt == "BO1" else 0.0, 1.0 if m.fmt == "BO3" else 0.0, 1.0 if m.fmt == "BO5" else 0.0]
+
+
+def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsIndex | None = None,
+          as_of: float | None = None, k: float = 24.0, k_tier: float = 16.0, boost: float = 1.5):
+    """Walk forward over finished `history` (sorted by time). Returns
+    (rows, labels, ids, times) for history and (rows, ids) for `targets`
+    (forecast-only fixtures, never applied)."""
+    hist = sorted(history, key=lambda m: (m.at, m.id))
+    teams: dict[str, _Team] = {}
+    h2h: dict[tuple[str, str], int] = {}
+    pending: list[Match] = []
+    head = 0
+    X, y, ids, times = [], [], [], []
+
+    def team(tid: str, tier: int | None) -> _Team:
+        t = teams.get(tid)
+        if t is None:
+            t = teams[tid] = _Team()
+        if t.tr is None:
+            t.tr = 1500 + 50 * (tier or 0)
+        return t
+
+    def apply(x: Match) -> None:
+        ta, tb = team(x.a, x.tier), team(x.b, x.tier)
+        aw = x.sa > x.sb
+        e = series_from_map(_expect(ta.r, tb.r), x.fmt)
+        ta.r += k * ((1 if aw else 0) - e)
+        tb.r -= k * ((1 if aw else 0) - e)
+        et = _expect(ta.tr, tb.tr)
+        n_maps = x.sa + x.sb
+        ka = k_tier * (1 + boost / math.sqrt(1 + ta.n))
+        kb = k_tier * (1 + boost / math.sqrt(1 + tb.n))
+        surprise = x.sa - n_maps * et
+        ta.tr += ka * surprise
+        tb.tr -= kb * surprise
+        ta.n += 1
+        tb.n += 1
+        ta.results.append((x.at, aw))
+        tb.results.append((x.at, not aw))
+        key = (x.a, x.b) if x.a < x.b else (x.b, x.a)
+        h2h[key] = h2h.get(key, 0) + (1 if (x.a < x.b) == aw else -1)
+
+    def advance(t: float) -> None:
+        nonlocal head
+        while head < len(pending) and pending[head].at + EMBARGO <= t:
+            apply(pending[head])
+            head += 1
+
+    def h2h_for(a: str, b: str) -> int:
+        key = (a, b) if a < b else (b, a)
+        v = h2h.get(key, 0)
+        return v if a < b else -v
+
+    for m in hist:
+        advance(m.at)
+        ta, tb = team(m.a, m.tier), team(m.b, m.tier)
+        X.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at))
+        y.append(1 if m.sa > m.sb else 0)
+        ids.append(m.id)
+        times.append(m.at)
+        pending.append(m)
+
+    tX, tids = [], []
+    if targets:
+        for m in sorted(targets, key=lambda m: (m.at, m.id)):
+            cutoff = min(m.at, as_of) if as_of is not None else m.at
+            advance(cutoff)
+            ta, tb = team(m.a, m.tier), team(m.b, m.tier)
+            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at))
+            tids.append(m.id)
+    return X, y, ids, times, tX, tids
+
+
+def swap(m: Match) -> Match:
+    return Match(m.id, m.at, m.b, m.a, m.fmt, m.tier, m.sb, m.sa, m.key_b, m.key_a)

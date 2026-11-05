@@ -1,0 +1,162 @@
+"""Training, prospective prediction and champion/challenger evaluation.
+
+Protocol (no future information):
+- Features are walk-forward with a 24h embargo (features.py).
+- Scored rows start at SCORED_FROM (Valve VRS archive era); earlier rows are warm-up.
+- Chronological split 60/20/20: train / validation (hyperparameters, calibration) /
+  test (read once, reported). The test is retrospective: it never promotes a model.
+- Promotion uses ONLY prospective forecasts recorded before kickoff (shadow_forecasts).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import time
+
+import numpy as np
+
+from . import data as D
+from .features import FEATURE_NAMES, build
+from .models import Calibrator, make, metrics, paired_bootstrap
+
+SCORED_FROM = D.ts("2024-08-07T00:00:00Z")
+FAMILIES_TRAINED = ("logreg", "lgbm")
+PROMOTE_MIN_N = 150
+DEGRADE_MIN_N = 100
+
+
+def _matrix(payload: dict):
+    hist = D.finished(payload)
+    X, y, ids, times, *_ = build(hist, vrs=D.vrs(payload))
+    X, y, t = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times)
+    keep = t >= SCORED_FROM
+    return hist, X[keep], y[keep], np.array(ids)[keep], t[keep]
+
+
+def _split(t: np.ndarray):
+    n = len(t)
+    return int(n * 0.6), int(n * 0.8)
+
+
+def _tune_lgbm(Xtr, ytr, Xva, yva, budget_s: float, trials: int) -> dict:
+    import optuna
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+    def obj(trial):
+        p = {"learning_rate": trial.suggest_float("learning_rate", 0.01, 0.15, log=True),
+             "num_leaves": trial.suggest_int("num_leaves", 4, 31),
+             "min_data_in_leaf": trial.suggest_int("min_data_in_leaf", 20, 200),
+             "feature_fraction": trial.suggest_float("feature_fraction", 0.5, 1.0),
+             "lambda_l2": trial.suggest_float("lambda_l2", 1e-3, 10, log=True),
+             "num_boost_round": trial.suggest_int("num_boost_round", 80, 600)}
+        m = make("lgbm", p).fit(Xtr, ytr)
+        pv = np.clip(m.predict(Xva), 1e-6, 1 - 1e-6)
+        return float(-np.mean(yva * np.log(pv) + (1 - yva) * np.log(1 - pv)))
+
+    st = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=11))
+    st.optimize(obj, n_trials=trials, timeout=budget_s)
+    return dict(st.best_params)
+
+
+def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40) -> dict:
+    t0 = time.time()
+    hist, X, y, ids, t = _matrix(payload)
+    a, b = _split(t)
+    Xtr, ytr, Xva, yva, Xte, yte = X[:a], y[:a], X[a:b], y[a:b], X[b:], y[b:]
+    elo = make("elo")
+    base_te = elo.predict(Xte)
+    report = {"rows": int(len(y)), "periods": {
+        "train": [_iso(t[0]), _iso(t[a - 1]), int(a)], "validation": [_iso(t[a]), _iso(t[b - 1]), int(b - a)],
+        "test": [_iso(t[b]), _iso(t[-1]), int(len(y) - b)]},
+        "testStatus": "retrospectivo (lido uma vez); nunca promove modelo",
+        "models": {"elo": {"test": metrics(base_te, yte), "validation": metrics(elo.predict(Xva), yva)}}}
+    candidates = []
+    for fam in FAMILIES_TRAINED:
+        if fam == "logreg":
+            best = min(({"C": c} for c in (0.03, 0.1, 0.3, 1.0, 3.0)),
+                       key=lambda p: _ll(make("logreg", p).fit(Xtr, ytr).predict(Xva), yva))
+        else:
+            best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, budget_s - (time.time() - t0)), trials=trials)
+        m = make(fam, best).fit(Xtr, ytr)
+        cal = Calibrator().fit(m.predict(Xva), yva)
+        pte = cal(m.predict(Xte))
+        entry = {"params": best, "calibration": {"a": cal.a, "b": cal.b}, "validation": metrics(cal(m.predict(Xva)), yva),
+                 "test": metrics(pte, yte), "vsEloTest": paired_bootstrap(base_te, pte, yte)}
+        report["models"][fam] = entry
+        version = f"{fam}-{dt.datetime.now(dt.timezone.utc):%Y%m%d}-{m.config_hash()}"
+        candidates.append({"version": version, "family": fam, "params": best, "calibration": entry["calibration"],
+                           "metrics": {"validation": entry["validation"], "test": entry["test"], "vsEloTest": entry["vsEloTest"]},
+                           # Registered as challenger only if the retrospective test is not worse than Elo.
+                           "eligible": entry["vsEloTest"]["mean"] is not None and entry["vsEloTest"]["mean"] < 0})
+    report["seconds"] = round(time.time() - t0, 1)
+    return {"report": report, "candidates": candidates, "codeSha": code_sha, "dataHash": D.data_hash(hist),
+            "dataCutoffAt": _iso(max(m.at for m in hist)), "featureNames": FEATURE_NAMES}
+
+
+def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[dict]:
+    """Fit each active version on all scored history (calibrator cross-fitted on
+    the last 20%), then forecast upcoming fixtures not yet recorded for it."""
+    now = time.time()
+    hist = D.finished(payload)
+    ups = [m for m in D.upcoming(payload) if now + 60 < m.at <= now + horizon_h * 3600]
+    if not ups or not versions:
+        return []
+    vrs = D.vrs(payload)
+    X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=vrs, as_of=now)
+    X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
+    keep = times >= SCORED_FROM
+    X, y = X[keep], y[keep]
+    cut = int(len(y) * 0.8)
+    done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
+    out = []
+    for v in versions:
+        todo = [i for i, mid in enumerate(tids) if (mid, v["version"]) not in done]
+        if not todo:
+            continue
+        m80 = make(v["family"], v.get("params")).fit(X[:cut], y[:cut])
+        cal = Calibrator().fit(m80.predict(X[cut:]), y[cut:])
+        full = make(v["family"], v.get("params")).fit(X, y)
+        p = cal(full.predict(tX[todo]))
+        for j, i in enumerate(todo):
+            out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
+                        "data_cutoff_at": _iso(now - 120), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
+    return out
+
+
+def evaluate(payload: dict) -> dict:
+    """Prospective champion/challenger comparison on settled shadow forecasts.
+    Promotion: same fixtures as the reference, n >= PROMOTE_MIN_N and the
+    bootstrap 95% upper bound of the log-loss difference < 0.
+    Degradation/rollback: a champion whose recent n >= DEGRADE_MIN_N is
+    significantly WORSE than the reference (lower bound > 0)."""
+    ref_version = payload.get("referenceVersion", "elo-series-v1/k24")
+    rows = payload.get("settled", [])
+    by: dict[str, dict[str, tuple[float, int]]] = {}
+    for r in rows:
+        by.setdefault(r["model_version"], {})[r["match_id"]] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
+    ref = by.get(ref_version, {})
+    decisions, summary = [], {}
+    for v in payload.get("versions", []):
+        mine = by.get(v["version"], {})
+        common = [k for k in mine if k in ref]
+        if not common:
+            summary[v["version"]] = {"n": 0}
+            continue
+        yv = np.array([mine[k][1] for k in common], dtype=float)
+        pc = np.array([mine[k][0] for k in common])
+        pb = np.array([ref[k][0] for k in common])
+        bs = paired_bootstrap(pb, pc, yv)
+        summary[v["version"]] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs}
+        if v["status"] == "challenger" and bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
+            decisions.append({"version": v["version"], "to": "champion", "reason": f"prospectivo n={bs['n']}, Δlogloss {bs['mean']} (IC95 {bs['lo95']}..{bs['hi95']})"})
+        if v["status"] == "champion" and bs["n"] >= DEGRADE_MIN_N and bs["lo95"] is not None and bs["lo95"] > 0:
+            decisions.append({"version": v["version"], "to": "retired", "reason": f"degradação: pior que a referência, n={bs['n']}, Δlogloss {bs['mean']}"})
+    return {"referenceVersion": ref_version, "summary": summary, "decisions": decisions}
+
+
+def _ll(p, y):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def _iso(t: float) -> str:
+    return dt.datetime.fromtimestamp(float(t), dt.timezone.utc).isoformat().replace("+00:00", "Z")
