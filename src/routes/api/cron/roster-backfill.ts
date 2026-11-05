@@ -33,6 +33,15 @@ export const Route=createFileRoute("/api/cron/roster-backfill")({
         const {importActiveRosters}=await import("@/lib/engine/pandascore-rosters.server");
         await importActiveRosters(db,{deadline:Date.now()+20_000,maxTeams:150});
       }catch{ /* logged inside; never fails the backfill */ }
+      // Automatic FACEIT links (strong evidence only), bounded per run.
+      try{
+        const {discoverFaceitPlayerCandidates}=await import("@/lib/engine/faceit-discovery.server");
+        await discoverFaceitPlayerCandidates(db,{regularLimit:6,priorityLimit:6});
+        const {autoLinkPendingCandidates,discoverByTeammates}=await import("@/lib/engine/faceit-autolink.server");
+        const dl=Date.now()+20_000;
+        await autoLinkPendingCandidates(db,{deadline:dl,max:15});
+        await discoverByTeammates(db,{deadline:dl,maxTeams:4});
+      }catch{ /* FACEIT quota or transient errors never fail the backfill */ }
       const status=result.failures?"partial":"success";
       const {error:logError}=await db.from("data_sync_logs").update({
         status,finished_at:new Date().toISOString(),

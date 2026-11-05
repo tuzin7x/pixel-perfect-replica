@@ -4,6 +4,8 @@
 export type FaceitCandidateIdentity={
   id:string;nickname:string;country:string|null;sourceUrl:string;
   hasCs2:boolean;gamePlayerId:string|null;
+  /** FACEIT "verified" badge, CS2 skill level (1-10) and Elo, when returned. */
+  verified?:boolean;skillLevel?:number|null;elo?:number|null;
 };
 export type PandaPlayerIdentity={
   id:string;nickname:string;country:string|null;
@@ -62,4 +64,35 @@ export function matchingOfficialSteam(
 ):string|null{
   const steam=officialPandaSteamId(pandaRaw,expectedPandaId,expectedNickname);
   return steam&&faceit.hasCs2&&faceit.gamePlayerId===steam?steam:null;
+}
+
+/** Owner-approved automatic link (no manual review) when several independent
+ * signals agree: same nickname (case/punctuation-insensitive), no country
+ * conflict, a CS2 account, AND a professional-grade profile (FACEIT verified
+ * badge, or level 10 with Elo >= 2000). Anything weaker is not linked. */
+export const AUTO_LINK_MIN_ELO=2000;
+const loose=(s:string)=>s.normalize("NFKC").toLocaleLowerCase("en-US").replace(/[^\p{L}\p{N}]/gu,"");
+export function autoLinkDecision(panda:PandaPlayerIdentity,faceit:FaceitCandidateIdentity):{link:boolean;evidence:string}{
+  if(!faceit.hasCs2||!/^[A-Za-z0-9-]{8,100}$/.test(faceit.id))return {link:false,evidence:"sem conta CS2"};
+  if(!loose(panda.nickname)||loose(panda.nickname)!==loose(faceit.nickname))return {link:false,evidence:"apelido diferente"};
+  const pc=panda.country?.trim().toUpperCase()||null,fc=faceit.country?.trim().toUpperCase()||null;
+  if(pc&&fc&&pc!==fc)return {link:false,evidence:"país diferente"};
+  const pro=faceit.verified===true||(faceit.skillLevel===10&&(faceit.elo??0)>=AUTO_LINK_MIN_ELO);
+  if(!pro)return {link:false,evidence:"perfil sem sinal profissional"};
+  return {link:true,evidence:`apelido igual; país ${pc&&fc?"igual":"não informado"}; `+
+    (faceit.verified?"FACEIT verificado":`nível 10, Elo ${faceit.elo}`)};
+}
+
+/** Similarity for teammate co-play discovery (different nicknames allowed):
+ * normalised Levenshtein ratio, or containment of a >=4-char core. */
+export function nicknameSimilarity(a:string,b:string):number{
+  const x=loose(a),y=loose(b);
+  if(!x||!y)return 0;
+  if(x===y)return 1;
+  if((x.length>=4&&y.includes(x))||(y.length>=4&&x.includes(y)))return 0.85;
+  const d:number[][]=Array.from({length:x.length+1},(_,i)=>[i,...Array(y.length).fill(0)]);
+  for(let j=1;j<=y.length;j++)d[0]![j]=j;
+  for(let i=1;i<=x.length;i++)for(let j=1;j<=y.length;j++)
+    d[i]![j]=Math.min(d[i-1]![j]!+1,d[i]![j-1]!+1,d[i-1]![j-1]!+(x[i-1]===y[j-1]?0:1));
+  return 1-d[x.length]![y.length]!/Math.max(x.length,y.length);
 }

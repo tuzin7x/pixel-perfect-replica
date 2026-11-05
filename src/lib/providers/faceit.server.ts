@@ -127,7 +127,10 @@ function parseFaceitPlayerIdentity(raw:unknown):
     cs2.game_player_id:null;
   const country=typeof player.country==="string"&&
     /^[A-Za-z]{2}$/.test(player.country)?player.country.toUpperCase():null;
+  const level=cs2&&typeof cs2.skill_level==="number"?cs2.skill_level:null;
+  const elo=cs2&&typeof cs2.faceit_elo==="number"?cs2.faceit_elo:null;
   return {
+    verified:player.verified===true,skillLevel:level,elo,
     id,nickname:faceitName,country,hasCs2:Boolean(cs2),
     gamePlayerId:steam&&/^7656119[0-9]{10}$/.test(steam)?steam:null,
     sourceUrl:"https://www.faceit.com/en/players/"+
@@ -143,4 +146,34 @@ export async function fetchFaceitRecentForm(playerId:string){
   const raw=await request("/players/"+encodeURIComponent(playerId)+"/games/cs2/stats?limit=20",key);
   const {summarizeFaceitRecent}=await import("@/lib/engine/faceit-form");
   return summarizeFaceitRecent(raw);
+}
+
+/** FACEIT player identity by FACEIT id (profile incl. verified/level/Elo). */
+export async function lookupFaceitPlayerById(id:string){
+  if(!/^[A-Za-z0-9-]{8,100}$/.test(id))return null;
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente.");
+  return parseFaceitPlayerIdentity(await request("/players/"+encodeURIComponent(id),key));
+}
+
+/** Co-players of a FACEIT player in recent CS2 matches: id -> {nickname, count, skillLevel}. */
+export async function faceitCoPlayers(playerId:string,limit=30){
+  if(!/^[A-Za-z0-9-]{8,100}$/.test(playerId))return new Map();
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("FACEIT_API_KEY ausente.");
+  const raw:any=await request("/players/"+encodeURIComponent(playerId)+"/history?game=cs2&limit="+Math.min(100,limit),key);
+  const out=new Map<string,{nickname:string;count:number;skillLevel:number|null}>();
+  for(const it of Array.isArray(raw?.items)?raw.items:[]){
+    for(const side of Object.values(it?.teams??{}) as any[]){
+      const ps=Array.isArray(side?.players)?side.players:[];
+      if(!ps.some((p:any)=>p?.player_id===playerId))continue; // only the player's own side
+      for(const p of ps){
+        if(!p?.player_id||p.player_id===playerId||!/^[A-Za-z0-9-]{8,100}$/.test(p.player_id))continue;
+        const prev=out.get(p.player_id);
+        out.set(p.player_id,{nickname:String(p.nickname??""),count:(prev?.count??0)+1,
+          skillLevel:typeof p.skill_level==="number"?p.skill_level:prev?.skillLevel??null});
+      }
+    }
+  }
+  return out;
 }
