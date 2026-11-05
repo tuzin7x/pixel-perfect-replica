@@ -286,3 +286,16 @@
 @media (prefers-reduced-motion: reduce) {
   .owner-frame::before, .owner-frame::after, .owner-badge { animation: none; }
 }
+
+/* Global Elite rank emblem animations. */
+@keyframes rank-spin { to { transform: rotate(360deg); } }
+@keyframes rank-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes rank-sweep { 0%, 55% { transform: translateX(0) skewX(-20deg); } 100% { transform: translateX(170px) skewX(-20deg); } }
+@keyframes rank-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; transform: scale(1.1); } }
+.rank-elite .rank-spin { transform-box: view-box; transform-origin: 50px 50px; animation: rank-spin 14s linear infinite; }
+.rank-elite .rank-pulse { transform-box: fill-box; transform-origin: center; animation: rank-pulse 2.6s ease-in-out infinite; }
+.rank-elite .rank-sweep { animation: rank-sweep 3.2s ease-in-out infinite; }
+.rank-elite .rank-twinkle { transform-box: fill-box; transform-origin: center; animation: rank-twinkle 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .rank-elite .rank-spin, .rank-elite .rank-pulse, .rank-elite .rank-sweep, .rank-elite .rank-twinkle { animation: none; }
+}

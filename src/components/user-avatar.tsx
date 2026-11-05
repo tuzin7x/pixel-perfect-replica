@@ -55,7 +55,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   // The owner (admin role) is shown as OWNER with max XP (server-side `ownerMax`).
   const owner = isAdmin;
   const level = owner ? OWNER_DISPLAY_LEVEL : st?.level ?? 1;
-  const rankLabel = owner ? "MAX · Dono" : rank ? rank.name : "Sem rank";
+  const rankLabel = owner ? "MAX" : rank ? rank.name : "Sem rank";
   const rankColor = owner ? "#f59e0b" : rank ? `var(--rank-${rank.id})` : "var(--muted-foreground)";
 
   return (
@@ -117,7 +117,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
                 style={{ width: owner ? "100%" : `${Math.round((st?.progress ?? 0) * 100)}%` }} />
             </div>
             <p className="text-[11px] text-muted-foreground">
-              {owner ? `Nível máximo · ${st?.xp ?? 0} XP reais na Arena` : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
+              {owner ? `Nível máximo · ${(st?.xp ?? 0).toLocaleString("pt-BR")} XP · Global Elite` : st ? `${st.into} / ${st.need} XP para o nível ${st.level + 1}` : "Carregando XP…"}
             </p>
           </div>
         </div>

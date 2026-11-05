@@ -76,7 +76,7 @@ function MemberLine({ m, onOpen }: { m: MemberRow; onOpen: () => void }) {
         <span><b className="text-warning">{m.coins.toLocaleString("pt-BR")}</b> Coins</span>
         <span><b className="text-success">{m.wins}</b>V · <b className="text-destructive">{m.losses}</b>D{m.pending ? ` · ${m.pending} pend.` : ""}</span>
       </div>
-      {m.isOwner ? <span className="text-[11px] font-bold uppercase tracking-wide text-amber-300">Dono</span> : (
+      {m.isOwner ? <span className="text-[11px] font-bold uppercase tracking-wide text-amber-300">Owner</span> : (
         <select aria-label={`Cargo de ${nick}`} value={m.title ?? ""} disabled={t.isPending}
           onChange={(e) => t.mutate((e.target.value || null) as MemberTitle | null)}
           className="h-8 rounded-md border border-border bg-background px-2 text-xs">
