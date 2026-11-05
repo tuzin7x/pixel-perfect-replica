@@ -67,7 +67,22 @@ export async function ingestPandaTeamRoster(db:Db,token:string,
       return {...out,failure:"pandascore_http_"+response.status,blocked:true};
     }
     if(!response.ok)return {...out,failure:"pandascore_http_"+response.status};
-    const parsed=parsePandaRoster(await response.json(),teamName);
+    return await ingestPandaTeamPayload(db,await response.json(),team,teamName,timestamp);
+  }catch(error){
+    const message=error instanceof Error?error.message:"";
+    return {...out,failure:message.startsWith("Falha ao")?"local_database_error":
+      error instanceof Error&&/timeout|abort/i.test(error.name+" "+message)?
+      "provider_timeout":"provider_or_parser_error"};
+  }
+}
+
+/** Process one already-fetched PandaScore team object (from /teams/{id} or the
+ * /csgo/teams?filter[id]= list): same identity rules, roster rows and snapshot. */
+export async function ingestPandaTeamPayload(db:Db,payload:unknown,
+  team:{entity_id:string;external_id:string},teamName:string,timestamp:string):Promise<TeamRosterResult>{
+  const out:TeamRosterResult={hadPlayers:false,playersAdded:0,rosterObservations:0,snapshot:false,failure:null,note:null,blocked:false};
+  try{
+    const parsed=parsePandaRoster(payload,teamName);
     if(!parsed.length)return {...out,note:"no_matching_team_or_players"};
     out.hadPlayers=true;
     const observedPlayerIds=new Set<string>();
@@ -279,4 +294,64 @@ export async function seedPandascoreRosterIdentities(db:Db,opts:{
       quotaBlocked?"A PandaScore bloqueou as consultas; consulte código HTTP na auditoria.":
       "Alguns times falharam; veja failureReasons no log do agente.":
       teamsWithPlayers===0?"As equipes consultadas não tinham elencos verificáveis.":null};
+}
+
+/** Active scene only: teams with a fixture in the last 90 days (or upcoming)
+ * that have no fresh five-player snapshot. Fetches up to 50 teams per
+ * PandaScore list request (/csgo/teams?filter[id]=...), bounded by deadline. */
+export async function importActiveRosters(db:Db,opts:{deadline:number;maxTeams?:number}){
+  const token=process.env.PANDASCORE_API_KEY;
+  if(!token||process.env.PANDASCORE_BETTING_LICENSE_APPROVED!=="true")
+    return {attempted:0,teamsWithPlayers:0,playersAdded:0,snapshots:0,remaining:null,reason:"PandaScore não autorizado."};
+  const since=new Date(Date.now()-90*86400_000).toISOString();
+  const active=new Set<string>();
+  for(let from=0;from<20_000;from+=1000){
+    const {data,error}=await db.from("matches").select("team1_id,team2_id").gte("scheduled_at",since)
+      .order("scheduled_at",{ascending:true}).range(from,from+999);
+    if(error)throw new Error("Falha ao listar times ativos.");
+    for(const m of data??[])for(const t of [m.team1_id,m.team2_id])if(t)active.add(t);
+    if(!data||data.length<1000)break;
+  }
+  const fresh=new Set<string>();
+  const {data:snaps}=await db.from("pandascore_roster_observations").select("team_id,observed_at,player_ids")
+    .gte("observed_at",new Date(Date.now()-14*86400_000).toISOString()).limit(5000);
+  for(const s of snaps??[])if(Array.isArray(s.player_ids)&&s.player_ids.length>=5)fresh.add(s.team_id);
+  // Teams already tried in the last 3 days without players on PandaScore are skipped.
+  const {data:tried}=await db.from("data_sync_logs").select("details").eq("job_type","active_roster_import")
+    .gte("started_at",new Date(Date.now()-3*86400_000).toISOString()).limit(200);
+  const empty=new Set<string>((tried??[]).flatMap((t:any)=>Array.isArray(t.details?.emptyTeamIds)?t.details.emptyTeamIds:[]));
+  const todo=[...active].filter(t=>!fresh.has(t)&&!empty.has(t));
+  const links:{entity_id:string;external_id:string}[]=[];
+  for(let i=0;i<todo.length;i+=200){
+    const {data}=await db.from("external_ids").select("entity_id,external_id").eq("source_id","pandascore").eq("entity_type","team").in("entity_id",todo.slice(i,i+200));
+    links.push(...(data??[]).filter((l:any)=>/^\d{1,18}$/.test(l.external_id)));
+  }
+  const names=new Map<string,string>();
+  for(let i=0;i<links.length;i+=200){
+    const {data}=await db.from("teams").select("id,name").in("id",links.slice(i,i+200).map(l=>l.entity_id));
+    for(const t of data??[])names.set(t.id,t.name);
+  }
+  const timestamp=new Date().toISOString();
+  let attempted=0,teamsWithPlayers=0,playersAdded=0,snapshots=0;const emptyTeamIds:string[]=[];
+  const max=Math.min(opts.maxTeams??200,links.length);
+  for(let i=0;i<max&&Date.now()<opts.deadline-6_000;i+=50){
+    const batch=links.slice(i,Math.min(i+50,max));
+    const url="https://api.pandascore.co/csgo/teams?per_page=50&filter[id]="+batch.map(b=>b.external_id).join(",");
+    const r=await fetch(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(15_000)});
+    if(r.status===401||r.status===403||r.status===429)break;
+    if(!r.ok)continue;
+    const list=await r.json();
+    const byId=new Map<string,unknown>((Array.isArray(list)?list:[]).map((x:any)=>[String(x?.id),x]));
+    for(const b of batch){
+      if(Date.now()>=opts.deadline-2_000)break;
+      attempted++;
+      const res=await ingestPandaTeamPayload(db,byId.get(b.external_id)??null,b,names.get(b.entity_id)??"",timestamp);
+      if(res.hadPlayers)teamsWithPlayers++;else emptyTeamIds.push(b.entity_id);
+      playersAdded+=res.playersAdded;snapshots+=res.snapshot?1:0;
+    }
+  }
+  const details={attempted,teamsWithPlayers,playersAdded,snapshots,remaining:Math.max(0,links.length-attempted),emptyTeamIds:emptyTeamIds.slice(0,400)};
+  await db.from("data_sync_logs").insert({source_id:"pandascore",job_type:"active_roster_import",started_at:timestamp,
+    finished_at:new Date().toISOString(),status:"success",items_fetched:attempted,items_upserted:playersAdded,details});
+  return {...details,reason:null};
 }

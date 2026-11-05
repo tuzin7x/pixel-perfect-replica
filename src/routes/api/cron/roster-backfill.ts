@@ -28,6 +28,11 @@ export const Route=createFileRoute("/api/cron/roster-backfill")({
       const {seedPandascoreRosterIdentities}=await import(
         "@/lib/engine/pandascore-rosters.server");
       const result=await seedPandascoreRosterIdentities(db,{mode:"full"});
+      // Active scene first: rosters of teams with a fixture in the last 90 days (batched list requests).
+      try{
+        const {importActiveRosters}=await import("@/lib/engine/pandascore-rosters.server");
+        await importActiveRosters(db,{deadline:Date.now()+20_000,maxTeams:150});
+      }catch{ /* logged inside; never fails the backfill */ }
       const status=result.failures?"partial":"success";
       const {error:logError}=await db.from("data_sync_logs").update({
         status,finished_at:new Date().toISOString(),
