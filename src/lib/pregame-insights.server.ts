@@ -8,6 +8,8 @@ import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "@/lib/engine/odds-maker
 import {verifiedRosterPairAt,type RosterObservation} from "@/lib/engine/verified-roster-evidence";
 import {competitiveContext} from "@/lib/engine/competitive-context";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
+/** Recorded models that ARE the study's fixed Elo K=24 (consensus needs that exact first model). */
+const CONSENSUS_ELO_VERSIONS=new Set(["elo-series-v1",ODDSMAKER_BO3_VERSION]);
 
 
 import type {SupabaseClient} from "@supabase/supabase-js";
@@ -220,7 +222,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
-      insight.consensusP1=prediction&&recorded?.model_version_id==="elo-series-v1"&&v6At
+      insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
       insight.coverage=buildCoverageMatrix({
         team1Id:match.team1_id!,team2Id:match.team2_id!,
@@ -328,7 +330,8 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
   const {finishedHistory,V6_COLS}=await import("@/lib/shadow-forecasts.server");
   const {v6ConsensusProbabilities}=await import("@/lib/engine/consensus");
   if(!consensusHistoryMemo||now-consensusHistoryMemo.at>CONSENSUS_HISTORY_TTL_MS||consensusHistoryMemo.at>now)
-    consensusHistoryMemo={at:now,rows:await finishedHistory(db as any,new Date(now).toISOString(),20_000,1000,V6_COLS)};
+    // Bounded read: a slow DB only disables consensus for this call, never the settlement run.
+    consensusHistoryMemo={at:now,rows:await finishedHistory(db as any,new Date(now).toISOString(),20_000,1000,V6_COLS,Date.now()+5_000)};
   const rows=consensusHistoryMemo.rows;
   const byHour=new Map<number,Map<string,number>>();
   return (asOf:number,matchId:string):number|null=>{
