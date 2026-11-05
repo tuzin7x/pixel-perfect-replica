@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { teamMapStats, compareMapPools } from "./map-stats";
+import { teamMapStats, compareMapPools, vetoTendencies } from "./map-stats";
 const k = (s: string) => s.toLowerCase();
 const at = Date.parse("2026-11-05T00:00:00Z");
 const r = (d: number, t1: string, t2: string, map: string, s1: number, s2: number) =>
@@ -16,5 +16,13 @@ describe("teamMapStats", () => {
   it("compares pools and refuses an edge on thin samples", () => {
     const c = compareMapPools(teamMapStats(rows, "furia", k, at), teamMapStats(rows, "mouz", k, at));
     expect(c.find(x => x.map === "Mirage")).toMatchObject({ enough: false, edge: null });
+  });
+});
+
+describe("vetoTendencies", () => {
+  it("counts picks and bans in the window", () => {
+    const v = (d: number, a: "pick" | "ban", m: string, key = "s" + d) => ({ played_at: new Date(at - d * 86400_000).toISOString(), team_name: "furia", action: a, map_name: m, match_key: key });
+    const t = vetoTendencies([v(1, "ban", "Nuke"), v(2, "ban", "Nuke"), v(2, "pick", "Mirage"), v(300, "ban", "Train"), { ...v(1, "pick", "Inferno"), team_name: "mouz" }], "furia", k, at);
+    expect(t).toEqual({ series: 2, picks: [{ map: "Mirage", n: 1 }], bans: [{ map: "Nuke", n: 2 }] });
   });
 });

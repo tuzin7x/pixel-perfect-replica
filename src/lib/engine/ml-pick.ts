@@ -31,3 +31,17 @@ export function mlLedgerStats(rows: readonly MlLedgerRow[]) {
   return { forecasts: rows.length, picks: picks.length, won, lost: picks.length - won, winrate: picks.length ? won / picks.length : null,
     bands: [{ label: "60–65%", ...band(0.6, 0.65) }, { label: "65–70%", ...band(0.65, 0.7) }, { label: "≥70%", ...band(0.7, 1.01) }] };
 }
+
+/** Cumulative real win rate of ML picks per settlement day (rows in settlement order). */
+export function mlEvolution(rows: readonly (MlLedgerRow & { settled_at: string })[]) {
+  const out: { day: string; picks: number; winrate: number }[] = [];
+  let n = 0, w = 0;
+  for (const r of [...rows].sort((a, b) => a.settled_at.localeCompare(b.settled_at))) {
+    if (Math.max(r.team1_prob, 1 - r.team1_prob) < ML_PICK_MIN) continue;
+    n++; if ((r.team1_prob >= 0.5) === r.team1_won) w++;
+    const day = r.settled_at.slice(0, 10), last = out.at(-1);
+    const pt = { day, picks: n, winrate: Math.round((w / n) * 1000) / 1000 };
+    if (last && last.day === day) out[out.length - 1] = pt; else out.push(pt);
+  }
+  return out;
+}

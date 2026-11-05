@@ -99,6 +99,9 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
   if (error) throw new Error("Falha ao conferir partidas.");
   const byId = new Map((ms ?? []).map((m: any) => [m.id, m]));
   let recorded = 0, rejected = rows.length - ok.length;
+  const strong: { matchId: string; p: number; m: any }[] = [];
+  const all = await mlActiveVersions(db);
+  const display = (all.find((v: any) => v.status === "champion") ?? all.find((v: any) => v.family === "lgbm") ?? all[0])?.version;
   for (const r of ok) {
     const m: any = byId.get(r.match_id);
     if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }
@@ -110,7 +113,21 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
       feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p })),
       coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml" } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
-    if (insErr) rejected++; else recorded += (data ?? []).length;
+    if (insErr) rejected++; else {
+      recorded += (data ?? []).length;
+      if ((data ?? []).length && r.model_version === display && Math.max(p, 1 - p) >= 0.7) strong.push({ matchId: m.id, p, m });
+    }
+  }
+  if (strong.length) {
+    const ids = [...new Set(strong.flatMap(x => [x.m.team1_id, x.m.team2_id]))];
+    const { data: tn } = await db.from("teams").select("id,name").in("id", ids);
+    const nm = new Map((tn ?? []).map((t: any) => [t.id, t.name]));
+    const { notifyStrongPicks } = await import("@/lib/strong-pick-notifications.server");
+    await notifyStrongPicks(db, strong.map(x => {
+      const one = x.p >= 0.5;
+      return { kind: "ml" as const, matchId: x.matchId, team: String(nm.get(one ? x.m.team1_id : x.m.team2_id) ?? "Equipe"),
+        opponent: String(nm.get(one ? x.m.team2_id : x.m.team1_id) ?? "Equipe"), percent: Math.round((one ? x.p : 1 - x.p) * 1000) / 10 };
+    }));
   }
   return { recorded, rejected };
 }

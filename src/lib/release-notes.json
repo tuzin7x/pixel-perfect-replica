@@ -7,6 +7,18 @@
   },
   "releases": [
     {
+      "version": "v1.9.0",
+      "releasedAt": "2026-11-05T19:00:00Z",
+      "title": "Picks e bans, evolução do ML e alertas de palpite forte",
+      "summary": "A página da partida mostra os mapas que cada time escolhe e bane; o ML ganhou gráfico de acerto real; o sino avisa palpites fortes.",
+      "items": [
+        {"kind": "feature", "title": "Picks e bans", "summary": "Mapas mais escolhidos e mais banidos por cada time nos 3 meses antes do jogo (fonte: Liquipedia)."},
+        {"kind": "feature", "title": "Gráfico de acerto real do ML", "summary": "No Bot WinRate, a evolução do acerto dos palpites do modelo conferidos pelo placar oficial."},
+        {"kind": "feature", "title": "Notificação de palpite forte", "summary": "O sino avisa quando sai um palpite de Alta confiança, Elite ou ML com 70% ou mais."},
+        {"kind": "feature", "title": "Alertas de notícias e importância do jogo", "summary": "O dossiê mostra possíveis reservas, trocas de elenco e processos oficiais, com a fonte, e se o jogo é final, eliminatória ou playoff."}
+      ]
+    },
+    {
       "version": "v1.8.0",
       "releasedAt": "2026-11-05T18:00:00Z",
       "title": "Palpites do modelo de Machine Learning",
