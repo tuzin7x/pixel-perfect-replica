@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Lock, ShieldCheck, Users } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
+import { ArenaLeaderboard } from "@/components/arena-leaderboard";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,13 +31,13 @@ import {
 export const Route = createFileRoute("/_authenticated/arena")({
   head: () => ({
     meta: [
-      { title: "Prediction Arena — Perfil e patentes | 7x Intelligence" },
+      { title: "Prediction Arena — Leaderboard | 7x Intelligence" },
       {
         name: "description",
         content:
           "Seu perfil na Prediction Arena: apelido, avatar e as patentes de Bronze a Global Elite.",
       },
-      { property: "og:title", content: "Prediction Arena — Perfil e patentes" },
+      { property: "og:title", content: "Prediction Arena — Leaderboard" },
       {
         property: "og:description",
         content: "Perfil, avatar e patentes originais da Prediction Arena do 7x Intelligence.",
@@ -105,9 +106,13 @@ function ArenaPage() {
     <AppShell>
       <PageHeader
         eyebrow="Prediction Arena"
-        title="Perfil, nível e rank"
-        description="Você começa sem rank. Cada palpite liquidado dá XP: acertar com odd maior vale mais. Suba de nível para ganhar patentes."
+        title="Leaderboard"
+        description="Você, os outros jogadores e o 7x Bot disputando o mesmo ranking. Cada palpite liquidado dá XP: acertar com odd maior vale mais."
       />
+
+      <ArenaLeaderboard />
+
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-muted-foreground"><span className="h-px w-6 bg-primary/60" />Meu perfil</h2>
 
       {q.isError && (
         <Card className="mb-5 border-destructive/30 p-4 text-sm text-destructive">
