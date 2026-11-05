@@ -7,7 +7,7 @@
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
-import { canonicalTeamNames, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
+import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
 
 type Db = any;
 const DAY = 86400_000;
@@ -116,6 +116,11 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
       if (todo.length) {
         const q = await lp.query({ titles: todo.map(n => TEAMSHORT_PREFIX + n).join("|"), redirects: "1", prop: "info" });
         const found = canonicalTeamNames(q, todo);
+        const rest = todo.filter(n => !found.has(n));
+        if (rest.length && lp.requests < (opts.maxRequests ?? 4)) {
+          const q2 = await lp.query({ titles: rest.map(n => n.toUpperCase()).join("|"), redirects: "1", prop: "pageprops", ppprop: "disambiguation" });
+          for (const [k, v] of canonicalFromMainspace(q2, rest)) found.set(k, v);
+        }
         const rows = todo.map(n => ({ short_name: n, canonical_name: found.get(n) ?? n }));
         const { error } = await db.from("liquipedia_team_aliases").upsert(rows, { onConflict: "short_name" });
         if (error) throw new Error("Falha ao gravar apelidos de equipes.");
