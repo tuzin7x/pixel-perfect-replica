@@ -4,7 +4,7 @@
  * Read via the official MediaWiki API (revisions content), never HTML.
  * Source: Liquipedia contributors, CC BY-SA 3.0.
  */
-export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v1";
+export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v2";
 
 export type LpMap = { index: number; name: string; score1: number; score2: number };
 export type LpMatch = {
@@ -98,7 +98,20 @@ function parseMap(v: string, index: number): LpMap | null {
   if (body === null) return null;
   const p = templateParams(body).named;
   const name = (p.get("map") ?? "").trim();
-  const s1 = int(p.get("score1")), s2 = int(p.get("score2"));
+  // Liquipedia CS stores half scores (t1t/t1ct/t2t/t2ct) plus overtime halves
+  // (o1t1t, o1t1ct, ...); an explicit score1/score2 wins when present.
+  const half = (team: 1 | 2) => {
+    const base = [int(p.get(`t${team}t`)), int(p.get(`t${team}ct`))];
+    if (base.some(x => x === null)) return null;
+    let total = base[0]! + base[1]!;
+    for (let o = 1; o <= 10; o++) {
+      const a = int(p.get(`o${o}t${team}t`)), b = int(p.get(`o${o}t${team}ct`));
+      if (a === null && b === null) break;
+      total += (a ?? 0) + (b ?? 0);
+    }
+    return total;
+  };
+  const s1 = int(p.get("score1")) ?? half(1), s2 = int(p.get("score2")) ?? half(2);
   if (!name || /^(tbd|tba|default|unknown|)$/i.test(name) || s1 === null || s2 === null || s1 === s2) return null;
   if (p.has("finished") && !/^(true|1|yes)$/i.test(p.get("finished")!)) return null;
   return { index, name: name.replace(/^de_/i, "").replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), score1: s1, score2: s2 };
