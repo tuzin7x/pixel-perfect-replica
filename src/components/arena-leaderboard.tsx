@@ -83,7 +83,7 @@ export function ArenaLeaderboard() {
                 <p className="text-[11px] text-muted-foreground">Nível {e.isOwner ? OWNER_LEVEL_LABEL : e.level} · {pct(e.winRate)}</p>
                 <div className={cn("mt-2 flex w-full flex-col items-center justify-start rounded-t-xl border-x border-t bg-gradient-to-b to-transparent pt-2", h, tone)}>
                   <span className="font-display text-3xl font-black">{place}</span>
-                  <span className="text-xs font-bold">{sort === "winrate" ? pct(e.winRate) : e.isOwner ? "OWNER" : e.rank.name}</span>
+                  <span className="text-xs font-bold">{sort === "winrate" ? pct(e.winRate) : e.isOwner ? "∞" : e.rank.name}</span>
                 </div>
               </button>
             );
@@ -110,7 +110,7 @@ export function ArenaLeaderboard() {
                         <StaffBadge owner={e.isOwner} bot={e.isBot} title={e.title} />
                         {e.isMe && <span className="ml-1.5 rounded bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">VOCÊ</span>}</span>
                         <span className="block text-[11px] text-muted-foreground">Nível {e.isOwner ? <span className="font-black text-red-400">{OWNER_LEVEL_LABEL}</span> : e.level}{e.streak >= 2 && <span className="ml-1.5 text-orange-300"><Flame className="inline size-3" aria-hidden="true" /> {e.streak} seguidas</span>}</span></span></span></td>
-                    <td>{e.isOwner ? <span className="flex items-center gap-1.5"><OwnerRankEmblem size={30} /><span className="text-xs font-black tracking-wider text-red-400">OWNER</span></span> : r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
+                    <td>{e.isOwner ? <span className="flex items-center gap-1.5"><OwnerRankEmblem size={30} /></span> : r ? <span className="flex items-center gap-1.5"><RankEmblem rank={r} size={26} /><span className="text-xs">{r.name}</span></span> : <span className="text-xs text-muted-foreground">Sem rank</span>}</td>
                     <td className="tabular-nums"><span className="text-success">{e.wins}</span> · <span className="text-destructive">{e.losses}</span></td>
                     <td><span className="flex items-center gap-2"><span className="w-12 font-semibold tabular-nums">{pct(e.winRate)}</span>
                       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${(e.winRate ?? 0) * 100}%` }} /></span></span></td>

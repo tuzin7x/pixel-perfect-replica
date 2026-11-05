@@ -48,9 +48,7 @@ export function PlayerCardDialog({ e, avatar, onClose, tz = DEFAULT_TZ }: { e: L
                 </div>
                 <span className="flex shrink-0 flex-col items-center gap-0.5">
                   {e.isOwner ? <OwnerRankEmblem size={64} /> : r ? <RankEmblem rank={r} size={52} /> : null}
-                  <span className={cn("text-[10px] font-black uppercase tracking-wider", e.isOwner ? "text-red-500" : "text-muted-foreground")}>
-                    {e.isOwner ? "OWNER" : r?.name ?? "Sem rank"}
-                  </span>
+                  {!e.isOwner && <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">{r?.name ?? "Sem rank"}</span>}
                 </span>
               </div>
             </DialogHeader>
