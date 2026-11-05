@@ -7,10 +7,19 @@
 import { walkV4, V4_BASELINE, pairedDelta, wilson, V4_EMBARGO_MS, type V4Row, type V4Format } from "./ai-v4-lab";
 import { prepareV5, stageKind, walkV5, v5LowConfidenceReasons, V5_SHADOW_PARAMS, V5_VERSION, type V5Match, type V5Raw } from "./v5-lab";
 import { pickSettlementDecision, type SettlementMatch } from "./settlement";
+import { prepareV6, tierIndex, walkV6, V6_SERIES_DURATION_MS, V6_SHADOW_PARAMS, V6_VERSION, type V6Match, type V6Raw } from "./v6-lab";
 
 export const SHADOW_CHAMPION = "elo-series-v1/k24";
 export const SHADOW_CHALLENGER = `${V5_VERSION}/hl30-l30`;
 export const SHADOW_RECORD_WINDOW_MS = 24 * 3600_000;
+/** Second challenger: V6 (tier prior + provisional K + fast availability), pre-declared params. */
+export const SHADOW_V6 = `${V6_VERSION}/k16-t50-b1.5-dur`;
+/** V6 is recorded closer to kickoff so same-event results from earlier in the day can count. */
+export const SHADOW_V6_WINDOW_MS = 6 * 3600_000;
+/** Data cutoff is set slightly in the past so an app/DB clock skew never trips `shadow_cutoff_in_future`. */
+export const SHADOW_CLOCK_MARGIN_MS = 2 * 60_000;
+/** Every challenger version ever recorded; each scoreboard ignores the others. */
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
@@ -19,13 +28,13 @@ export type ShadowTarget = {
   team1_id: string | null; team2_id: string | null; tournament_id?: string | null; stage?: string | null;
 };
 
-/** Eligible = upcoming, both teams known and distinct, BO1/3/5, kickoff in (now, now+24h]. */
-export function shadowEligible(t: ShadowTarget, now: number): boolean {
+/** Eligible = upcoming, both teams known and distinct, BO1/3/5, kickoff in (now, now+window]. */
+export function shadowEligible(t: ShadowTarget, now: number, windowMs = SHADOW_RECORD_WINDOW_MS): boolean {
   if (t.status !== "upcoming" || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
   const f = (t.format ?? "").toUpperCase();
   if (f !== "BO1" && f !== "BO3" && f !== "BO5") return false;
   const at = t.scheduled_at ? Date.parse(t.scheduled_at) : NaN;
-  return Number.isFinite(at) && at > now && at <= now + SHADOW_RECORD_WINDOW_MS;
+  return Number.isFinite(at) && at > now && at <= now + windowMs;
 }
 
 export type ShadowForecastDraft = {
@@ -79,6 +88,46 @@ export function buildShadowForecasts(history: readonly V5Raw[], targets: readonl
         coverage: { ...c.missing, fitted: c.fitted, seriesTeam1: c.nA, seriesTeam2: c.nB, reasons: v5LowConfidenceReasons(c) },
         inputs: { historySeries: matches.length, embargoHours: 24, oddsUsed: false, features: c.x.map(r6) } },
     ];
+  });
+}
+
+export type ShadowV6Target = ShadowTarget & { tier?: string | null; tournament?: { tier?: string | null } | null };
+
+/**
+ * V6 challenger forecasts, recorded at most 6h before kickoff. History is
+ * every series already finished in the DB whose planned start + conservative
+ * series duration is <= the stored data cutoff (recording time minus a clock
+ * margin). Target placeholders are never applied (`forecastOnly`).
+ */
+export function buildV6ShadowForecasts(history: readonly V6Raw[], targets: readonly ShadowV6Target[], now: number): ShadowForecastDraft[] {
+  const cutoffMs = now - SHADOW_CLOCK_MARGIN_MS;
+  const ok = targets.filter(t => shadowEligible(t, now, SHADOW_V6_WINDOW_MS));
+  if (!ok.length) return [];
+  const { matches } = prepareV6(history.filter(h => h.status === "finished" && h.scheduled_at &&
+    Date.parse(h.scheduled_at) < cutoffMs));
+  // Results still inside their series duration at the cutoff are dropped here
+  // too, so the walk (asOf) and the stored cutoff can never disagree.
+  const past = matches.filter(m => m.at + V6_SERIES_DURATION_MS[m.format] <= cutoffMs);
+  const tgt: V6Match[] = ok.map(t => ({ id: t.id, at: Date.parse(t.scheduled_at!), a: t.team1_id!, b: t.team2_id!, sa: 0, sb: 0,
+    format: t.format!.toUpperCase() as V4Format, tier: tierIndex(t.tier ?? t.tournament?.tier ?? null) }));
+  const only = new Set(tgt.map(t => t.id));
+  const all = [...past, ...tgt].sort((x, y) => x.at - y.at || x.id.localeCompare(y.id));
+  const rows = new Map(walkV6(all, V6_SHADOW_PARAMS, { asOf: cutoffMs, forecastOnly: only }).filter(r => only.has(r.id)).map(r => [r.id, r]));
+  const historyKey = `${past.length}:${past.at(-1)?.id ?? "-"}:${past.at(-1)?.at ?? 0}`;
+  const cutoff = new Date(cutoffMs).toISOString();
+  return ok.flatMap(t => {
+    const r = rows.get(t.id);
+    if (!r) return [];
+    const p = r6(r.p);
+    const format = t.format!.toUpperCase() as V4Format;
+    const fixture = `${t.id}|${t.team1_id}|${t.team2_id}|${format}|${t.scheduled_at}|${historyKey}`;
+    return [{ match_id: t.id, team1_id: t.team1_id!, team2_id: t.team2_id!, format, scheduled_at: t.scheduled_at!,
+      data_cutoff_at: cutoff, model_version: SHADOW_V6, model_role: "challenger" as const, team1_prob: p, chosen_team_id: side(p, t),
+      hashInput: `${SHADOW_V6}|${fixture}|nA=${r.nA}|nB=${r.nB}|prior=${r.priorA},${r.priorB}|p=${p}`,
+      coverage: { seriesTeam1: r.nA, seriesTeam2: r.nB, newTeam: Math.min(r.nA, r.nB) < 5, priorTeam1: r.priorA, priorTeam2: r.priorB,
+        eventTier: t.tier ?? t.tournament?.tier ?? null },
+      inputs: { historySeries: past.length, availability: "series_duration", seriesDurationHours: { BO1: 2, BO3: 5, BO5: 8 },
+        recordWindowHours: 6, params: V6_SHADOW_PARAMS, oddsUsed: false } }];
   });
 }
 
@@ -137,7 +186,10 @@ export type ShadowScoreboard = {
  * Only fixtures where BOTH models were recorded and settled count (paired).
  * Pending/void/unpaired are reported, never dropped silently.
  */
-export function shadowScoreboard(rows: readonly ShadowRow[]): ShadowScoreboard {
+export function shadowScoreboard(allRows: readonly ShadowRow[], challengerVersion: string = SHADOW_CHALLENGER, label = "V5"): ShadowScoreboard {
+  // Other known challengers belong to their own board (never paired here).
+  const others = new Set<string>(SHADOW_CHALLENGERS.filter(v => v !== challengerVersion));
+  const rows = allRows.filter(r => !others.has(r.model_version));
   const pending = rows.filter(r => r.outcome === "pending").length;
   const voided: Record<string, number> = {};
   for (const r of rows) if (r.outcome === "void") voided[r.settle_reason ?? "sem motivo"] = (voided[r.settle_reason ?? "sem motivo"] ?? 0) + 1;
@@ -156,7 +208,7 @@ export function shadowScoreboard(rows: readonly ShadowRow[]): ShadowScoreboard {
     return c.team1_id === v.team1_id && c.team2_id === v.team2_id &&
       c.format === v.format && c.scheduled_at === v.scheduled_at &&
       c.team1_won === v.team1_won &&
-      c.model_version === SHADOW_CHAMPION && v.model_version === SHADOW_CHALLENGER;
+      c.model_version === SHADOW_CHAMPION && v.model_version === challengerVersion;
   }) as { c: ShadowRow; v: ShadowRow }[];
   const unpaired = settled.length - pairs.length * 2;
   const toRow = (r: ShadowRow): V4Row => ({ id: r.match_id, at: Date.parse(r.scheduled_at), format: r.format as V4Format,
@@ -167,7 +219,7 @@ export function shadowScoreboard(rows: readonly ShadowRow[]): ShadowScoreboard {
     const d = ps.length ? pairedDelta(c, v, 1000) : null;
     const delta = d && d.logLoss ? d.logLoss : null;
     const verdict = ps.length === 0 ? "aguardando partidas" : ps.length < SHADOW_MIN_N ? "amostra insuficiente" :
-      delta!.lower > 0 ? "V5 melhor (IC95 > 0)" : delta!.upper < 0 ? "V5 pior (IC95 < 0)" : "inconclusivo (IC cruza 0)";
+      delta!.lower > 0 ? `${label} melhor (IC95 > 0)` : delta!.upper < 0 ? `${label} pior (IC95 < 0)` : "inconclusivo (IC cruza 0)";
     return { pairs: ps.length, champion: modelMetrics(c), challenger: modelMetrics(v), deltaLogLoss: delta, verdict };
   };
   const segments = { ALL: seg("ALL"), BO1: seg("BO1"), BO3: seg("BO3"), BO5: seg("BO5") };

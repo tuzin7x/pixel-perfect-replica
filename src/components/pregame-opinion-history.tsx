@@ -80,7 +80,7 @@ function Row({r}:{r:OpinionRow}){
 }
 
 const JOB:Record<string,string>={scheduled_live:"Ao vivo",scheduled_full:"Completa",scheduled_history:"Histórico",
-  scheduled_history_2026:"Histórico 2026",scheduled_settlement:"Liquidação automática",manual_settlement:"Manual"};
+  scheduled_history_2026:"Histórico 2026",scheduled_history_cs2:"Histórico era CS2",scheduled_settlement:"Liquidação automática",manual_settlement:"Manual"};
 const COUNT_OF:Record<OpinionStatus,(s:OpinionDashboard["stats"])=>number>={
   all:s=>s.picks,pending:s=>s.pending,won:s=>s.won,lost:s=>s.lost,void:s=>s.voids,abstained:s=>s.abstained};
 

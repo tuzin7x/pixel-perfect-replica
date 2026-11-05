@@ -236,3 +236,80 @@ describe("server ledger (fake db)", () => {
     expect(second.writes).toEqual([]);
   });
 });
+
+describe("V6 challenger (prospective)", () => {
+  const h = history(600);
+  it("records one V6 row per fixture kicking off within 6h, never further out", async () => {
+    const { buildV6ShadowForecasts, SHADOW_V6, SHADOW_CLOCK_MARGIN_MS } = await import("./shadow-forecast");
+    const d = buildV6ShadowForecasts(h, [target(), target({ id: "far", scheduled_at: iso(NOW + 7 * H) })], NOW);
+    expect(d.map(x => [x.match_id, x.model_version, x.model_role])).toEqual([["up1", SHADOW_V6, "challenger"]]);
+    expect(Date.parse(d[0]!.data_cutoff_at)).toBe(NOW - SHADOW_CLOCK_MARGIN_MS);
+    expect(d[0]!.inputs).toMatchObject({ oddsUsed: false, recordWindowHours: 6 });
+  });
+  it("uses a same-day result once its series duration has passed, but not one still in progress by rule", async () => {
+    const { buildV6ShadowForecasts } = await import("./shadow-forecast");
+    const r = (id: string, at: number, s1: number, s2: number): V5Raw => ({ id, scheduled_at: iso(at), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: s1, team2_score: s2 });
+    const p = (extra: V5Raw[]) => buildV6ShadowForecasts([...h, ...extra], [target()], NOW)[0]!.team1_prob;
+    // Finished 6h ago (BO3 = 5h): counts, and its direction matters.
+    expect(p([r("done", NOW - 6 * H, 2, 0)])).toBeGreaterThan(p([r("done", NOW - 6 * H, 0, 2)]));
+    // Started 3h ago: still inside the conservative duration → ignored.
+    expect(p([r("running", NOW - 3 * H, 2, 0)])).toBe(p([r("running", NOW - 3 * H, 0, 2)]));
+  });
+  it("no future leakage: rows at/after the cutoff are ignored", async () => {
+    const { buildV6ShadowForecasts } = await import("./shadow-forecast");
+    const leak: V5Raw = { id: "future", scheduled_at: iso(NOW + H), status: "finished", format: "BO3", team1_id: "t1", team2_id: "t2", team1_score: 2, team2_score: 0 };
+    expect(buildV6ShadowForecasts([...h, leak], [target()], NOW)).toEqual(buildV6ShadowForecasts(h, [target()], NOW));
+  });
+  it("each scoreboard pairs the champion only with its own challenger version", async () => {
+    const { SHADOW_V6 } = await import("./shadow-forecast");
+    const v6 = (id: string, p: number, y: boolean) => sr(id, "challenger", p, y, { id: id + "v6", model_version: SHADOW_V6 });
+    const rows = [sr("m1", "champion", 0.6, true), sr("m1", "challenger", 0.7, true), v6("m1", 0.4, true),
+      sr("m2", "champion", 0.6, false), v6("m2", 0.3, false)];
+    const v5 = shadowScoreboard(rows);
+    expect(v5.segments.ALL.pairs).toBe(1);
+    expect(v5.segments.ALL.challenger.correct).toBe(1);
+    expect(v5.unpaired).toBe(1); // m2 champion has no V5 partner
+    const b6 = shadowScoreboard(rows, SHADOW_V6, "V6");
+    expect(b6.segments.ALL.pairs).toBe(2);
+    expect(b6.segments.ALL.challenger.correct).toBe(1);
+    expect(b6.unpaired).toBe(0);
+  });
+});
+
+describe("V6 server recorder (fake db)", () => {
+  it("inserts only missing V6 rows and reads history with the tier embed", async () => {
+    const { recordShadowV6Forecasts } = await import("../shadow-forecasts.server");
+    const { SHADOW_V6 } = await import("./shadow-forecast");
+    const selects: string[] = [];
+    const writes: any[] = [];
+    const tables: Record<string, any[]> = {
+      matches: [{ ...target(), team1_score: null, team2_score: null, tournament: { tier: "a" } }],
+      shadow_forecasts: [],
+    };
+    const db = { from: (table: string) => {
+      let op = "select", value: any;
+      const q: any = {
+        select: (c?: string) => { if (c) selects.push(table + ":" + c); return q; },
+        eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q, range: () => q,
+        upsert: (v: any) => { op = "upsert"; value = v; return q; },
+        then: (res: (v: unknown) => unknown) => {
+          if (op === "upsert") writes.push(...value);
+          const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : tables[table] ?? [];
+          return Promise.resolve(res({ data, error: null }));
+        },
+      };
+      return q;
+    } };
+    const r = await recordShadowV6Forecasts(db, NOW);
+    expect(r).toEqual({ recorded: 1, eligible: 1 });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ match_id: "up1", model_version: SHADOW_V6, model_role: "challenger" });
+    expect(writes[0].coverage.eventTier).toBe("a");
+    expect(/^[0-9a-f]{64}$/.test(writes[0].feature_hash)).toBe(true);
+    expect(selects.some(s => s.startsWith("matches:") && s.includes("tournament:tournaments(tier)"))).toBe(true);
+    tables.shadow_forecasts = [{ match_id: "up1" }];
+    writes.length = 0;
+    expect((await recordShadowV6Forecasts(db, NOW)).recorded).toBe(0);
+    expect(writes).toEqual([]);
+  });
+});

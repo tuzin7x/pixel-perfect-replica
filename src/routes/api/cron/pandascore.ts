@@ -15,9 +15,10 @@ export const Route = createFileRoute("/api/cron/pandascore")({
         }
 
         const requested=new URL(request.url).searchParams.get("mode");
-        const mode: "live"|"full"|"history_daily"|"history_2026" =
+        const mode: "live"|"full"|"history_daily"|"history_2026"|"history_cs2" =
           requested==="live"?"live":
           requested==="history_2026"?"history_2026":
+          requested==="history_cs2"?"history_cs2":
           requested==="history_daily"?"history_daily":"full";
         const { runScheduledSync } = await import("@/lib/scheduled-sync.server");
         return runScheduledSync(mode);

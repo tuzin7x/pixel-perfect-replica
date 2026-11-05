@@ -3,10 +3,10 @@
  * the managed Lovable schedule). Callers MUST authenticate before calling.
  * Overlapping runs are skipped via the "running" log guard.
  */
-export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026";
+export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026"|"history_cs2";
 /** Job types that share the PandaScore feed overlap guard. Settlement has
  * its own lease (scheduled-settlement.server.ts) and never blocks a sync. */
-export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026"];
+export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026","scheduled_history_cs2"];
 export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:number}={}):Promise<Response>{
   const runStart=Date.now();
   const deadline=opts.budgetMs?runStart+opts.budgetMs:null;
@@ -34,6 +34,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
 
   const jobType = mode === "live" ? "scheduled_live" :
     mode === "history_2026" ? "scheduled_history_2026" :
+    mode === "history_cs2" ? "scheduled_history_cs2" :
     mode === "history_daily" ? "scheduled_history" : "scheduled_full";
   // Bounded exponential backoff after repeated failures (e.g. worker
   // timeouts): skipped calls write no log row, so failures never spam.
@@ -92,6 +93,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
           return syncPandascoreSchedule(mode === "history_2026" ? "history_2026" :
+            mode === "history_cs2" ? "history_cs2" :
             mode === "history_daily" ? "history_daily" : "full");
         })();
     // Non-critical enrichment runs after the main provider sync.
@@ -101,7 +103,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     let modelIssue: string | null = null;
     let titleStatus: unknown = null;
     const wantsModel = mode === "full" || mode === "history_daily" ||
-        (mode === "history_2026" && result.fetched>0) ||
+        ((mode === "history_2026" || mode === "history_cs2") && result.fetched>0) ||
         ("newlyFinished" in result && result.newlyFinished>0);
     if (wantsModel && outOfTime()) deferred.push("modelo");
     else if (wantsModel) {

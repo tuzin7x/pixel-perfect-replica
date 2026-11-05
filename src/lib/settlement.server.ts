@@ -17,6 +17,8 @@ export type SettlementRun={
   arenaPicksSettled?:number;
   /** Prospective shadow forecasts (Elo champion vs V5) recorded / settled+voided. */
   shadowRecorded?:number;shadowSettled?:number;
+  /** Polymarket quotes captured just before kickoff (evaluation only, never a model input). */
+  marketSnapshots?:number;
   issues:string[];
 };
 
@@ -142,6 +144,16 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {recordShadowForecasts}=await import("./shadow-forecasts.server");
     out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
   });
+  // V6 challenger (research only): its own step, so a failure never blocks Elo/V5 recording.
+  await step("shadow_v6_registro",async()=>{
+    const {recordShadowV6Forecasts}=await import("./shadow-forecasts.server");
+    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV6Forecasts(db)).recorded;
+  });
+  // Market benchmark snapshot (evaluation only). A missing table is not an issue.
+  await step("mercado_registro",async()=>{
+    const {recordMarketSnapshots}=await import("./market-snapshots.server");
+    out.marketSnapshots=(await recordMarketSnapshots(db)).recorded;
+  });
   return out;
 }
 
@@ -155,7 +167,7 @@ export function mergeSettlementRuns(a:SettlementRun,b:SettlementRun|null):Settle
     botPicksSettled:a.botPicksSettled+b.botPicksSettled,catalogSettled:a.catalogSettled+b.catalogSettled,
     staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,
     opinionsSettled:a.opinionsSettled+b.opinionsSettled,arenaPicksSettled:(a.arenaPicksSettled??0)+(b.arenaPicksSettled??0),
-    shadowRecorded:(a.shadowRecorded??0)+(b.shadowRecorded??0),shadowSettled:(a.shadowSettled??0)+(b.shadowSettled??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
+    shadowRecorded:(a.shadowRecorded??0)+(b.shadowRecorded??0),shadowSettled:(a.shadowSettled??0)+(b.shadowSettled??0),marketSnapshots:(a.marketSnapshots??0)+(b.marketSnapshots??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
     issues:[...new Set([...a.issues,...b.issues])],
   };
 }

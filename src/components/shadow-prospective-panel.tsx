@@ -10,57 +10,107 @@ const num=(v:number|null)=>v===null?"—":v.toLocaleString("pt-BR",{minimumFract
 const VOID:Record<string,string>={cancelled:"cancelada",kickoff_changed:"horário alterado",team_reassigned:"equipe trocada",recorded_after_kickoff:"registrada após o início"};
 const SEGS=["ALL","BO1","BO3","BO5"] as const;
 
-/** Prospective (recorded before kickoff) Elo vs V5 scoreboard. Admin-only. */
+type Board=Extract<Awaited<ReturnType<typeof getShadowScoreboard>>,{access:"admin"}>["board"];
+const ci=(w:{lower:number;upper:number}|null)=>w?` [${pct(w.lower)}–${pct(w.upper)}]`:"";
+
+function BoardTable({board,label}:{board:Board;label:string}){
+  return <div className="space-y-2">
+    <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+      <span className="font-semibold text-foreground">Elo vs {label}</span>
+      <span>· Situação: <b className="text-foreground">{board.status}</b></span>
+      <span>· {board.segments.ALL.pairs} jogos avaliados</span>
+      <span>· {board.pending} previsões pendentes</span>
+      <span>· {Object.values(board.voided).reduce((a,b)=>a+b,0)} anuladas</span>
+      {board.unpaired>0&&<span>· {board.unpaired} sem par (excluídas)</span>}
+      {board.firstRecordedAt&&<span>· desde {new Date(board.firstRecordedAt).toLocaleDateString("pt-BR")}</span>}
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-left text-xs">
+        <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <tr><th className="py-1.5 pr-2">Formato</th><th className="pr-2">n</th><th className="pr-2">Acerto Elo</th><th className="pr-2">Acerto {label}</th>
+            <th className="pr-2">Brier Elo / {label}</th><th className="pr-2">Log loss Elo / {label}</th><th>Veredito</th></tr>
+        </thead>
+        <tbody className="font-mono tabular-nums">
+          {SEGS.map(f=>{const s=board.segments[f];
+            return <tr key={f} className="border-t border-border/60">
+              <td className="py-1.5 pr-2 font-sans font-semibold">{f==="ALL"?"Todos":f}</td>
+              <td className="pr-2">{s.pairs}</td>
+              <td className="pr-2">{pct(s.champion.accuracy)}<span className="text-muted-foreground">{ci(s.champion.wilson95)}</span></td>
+              <td className="pr-2">{pct(s.challenger.accuracy)}<span className="text-muted-foreground">{ci(s.challenger.wilson95)}</span></td>
+              <td className="pr-2">{num(s.champion.brier)} / {num(s.challenger.brier)}</td>
+              <td className="pr-2">{num(s.champion.logLoss)} / {num(s.challenger.logLoss)}</td>
+              <td className="font-sans text-muted-foreground">{s.verdict}</td>
+            </tr>;})}
+        </tbody>
+      </table>
+    </div>
+    {Object.keys(board.voided).length>0&&<p className="text-[11px] text-muted-foreground">
+      Anuladas: {Object.entries(board.voided).map(([k,n])=>`${VOID[k]??k} ${n}`).join(" · ")}</p>}
+  </div>;
+}
+
+type Market=NonNullable<Extract<Awaited<ReturnType<typeof getShadowScoreboard>>,{access:"admin"}>["market"]>;
+const NAME=(v:string)=>v.startsWith("elo-series")?"Elo (produção)":v.startsWith("v6")?"V6":v.startsWith("v5")?"V5":v;
+const signed=(v:number|null)=>v===null?"—":(v>0?"+":"")+(v*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
+
+function MarketTable({market}:{market:Market}){
+  return <div className="space-y-2">
+    <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+      <span className="font-semibold text-foreground">Modelos vs mercado (Polymarket, cotação antes do início)</span>
+      <span>· {market.snapshots} cotações registradas</span>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[560px] text-left text-xs">
+        <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <tr><th className="py-1.5 pr-2">Modelo</th><th className="pr-2">n</th><th className="pr-2">Acerto modelo / mercado</th>
+            <th className="pr-2">Log loss modelo / mercado</th><th className="pr-2">Apostas simuladas</th><th className="pr-2">ROI [IC95]</th><th>Veredito</th></tr>
+        </thead>
+        <tbody className="font-mono tabular-nums">
+          {market.models.map(m=><tr key={m.version} className="border-t border-border/60">
+            <td className="py-1.5 pr-2 font-sans font-semibold">{NAME(m.version)}</td>
+            <td className="pr-2">{m.n}</td>
+            <td className="pr-2">{pct(m.modelAccuracy)} / {pct(m.marketAccuracy)}</td>
+            <td className="pr-2">{num(m.modelLogLoss)} / {num(m.marketLogLoss)}</td>
+            <td className="pr-2">{m.value.bets}</td>
+            <td className="pr-2">{signed(m.value.roi)}{m.value.roi95&&<span className="text-muted-foreground"> [{signed(m.value.roi95.lower)} a {signed(m.value.roi95.upper)}]</span>}</td>
+            <td className="font-sans text-muted-foreground">{m.verdict}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    <p className="text-[11px] leading-5 text-muted-foreground">
+      Só avaliação: as odds nunca entram em nenhum modelo. A aposta simulada usa 1 unidade no lado do modelo apenas quando a probabilidade
+      dele supera o preço de compra em pelo menos {Math.round(market.minEdge*100)} pontos, pagando o preço de compra (sem taxas). Mínimo de {market.minN} jogos
+      antes de qualquer conclusão. Simulação, não recomendação de aposta.
+    </p>
+  </div>;
+}
+
+/** Prospective (recorded before kickoff) Elo vs challengers scoreboard. Admin-only. */
 export function ShadowProspectivePanel(){
   const fetchBoard=useServerFn(getShadowScoreboard);
   const q=useQuery({queryKey:["shadow_scoreboard"],queryFn:()=>fetchBoard(),staleTime:60_000});
   const r=q.data;
+  const boards=r?.access==="admin"?(r.boards??[{label:"V5",version:r.challenger,board:r.board}]):[];
   return <Card className="space-y-3 p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-bold"><Radar className="size-4 text-primary"/> Placar prospectivo · Elo vs V5</h2>
+      <h2 className="flex items-center gap-2 text-sm font-bold"><Radar className="size-4 text-primary"/> Placar prospectivo · Elo vs V5 e V6</h2>
       <Badge variant="outline">Prospectivo · registrado antes do jogo</Badge>
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">
-      Cada jogo elegível recebe uma previsão de cada modelo entre 24 h e o início, gravada com a hora do servidor e nunca editada.
-      Só conta quando os dois modelos foram gravados e o resultado oficial foi confirmado. Sem odds nem stakes: aqui só se mede acerto e calibração.
+      Cada jogo elegível recebe uma previsão de cada modelo antes do início (Elo e V5 a partir de 24 h; V6 a partir de 6 h, para usar resultados
+      do mesmo evento), gravada com a hora do servidor e nunca editada. Só conta quando o Elo e o desafiante foram gravados e o resultado oficial
+      foi confirmado. Sem odds nem stakes: aqui só se mede acerto e calibração.
     </p>
     {q.isPending&&<div className="h-24 animate-pulse rounded-lg border border-border/60 bg-card/50"/>}
     {q.isError&&<p className="text-xs text-destructive">Não foi possível carregar o placar prospectivo.</p>}
     {r?.access==="restricted"&&<p className="text-xs text-muted-foreground">Visível apenas para administradores.</p>}
     {r?.access==="admin"&&<>
-      <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-        <span>Situação: <b className="text-foreground">{r.board.status}</b></span>
-        <span>· {r.board.segments.ALL.pairs} jogos avaliados</span>
-        <span>· {r.board.pending} previsões pendentes</span>
-        <span>· {Object.values(r.board.voided).reduce((a,b)=>a+b,0)} anuladas</span>
-        {r.board.unpaired>0&&<span>· {r.board.unpaired} sem par (excluídas)</span>}
-        {r.board.firstRecordedAt&&<span>· desde {new Date(r.board.firstRecordedAt).toLocaleDateString("pt-BR")}</span>}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-left text-xs">
-          <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
-            <tr><th className="py-1.5 pr-2">Formato</th><th className="pr-2">n</th><th className="pr-2">Acerto Elo</th><th className="pr-2">Acerto V5</th>
-              <th className="pr-2">Brier Elo / V5</th><th className="pr-2">Log loss Elo / V5</th><th>Veredito</th></tr>
-          </thead>
-          <tbody className="font-mono tabular-nums">
-            {SEGS.map(f=>{const s=r.board.segments[f];
-              const ci=(w:{lower:number;upper:number}|null)=>w?` [${pct(w.lower)}–${pct(w.upper)}]`:"";
-              return <tr key={f} className="border-t border-border/60">
-                <td className="py-1.5 pr-2 font-sans font-semibold">{f==="ALL"?"Todos":f}</td>
-                <td className="pr-2">{s.pairs}</td>
-                <td className="pr-2">{pct(s.champion.accuracy)}<span className="text-muted-foreground">{ci(s.champion.wilson95)}</span></td>
-                <td className="pr-2">{pct(s.challenger.accuracy)}<span className="text-muted-foreground">{ci(s.challenger.wilson95)}</span></td>
-                <td className="pr-2">{num(s.champion.brier)} / {num(s.challenger.brier)}</td>
-                <td className="pr-2">{num(s.champion.logLoss)} / {num(s.challenger.logLoss)}</td>
-                <td className="font-sans text-muted-foreground">{s.verdict}</td>
-              </tr>;})}
-          </tbody>
-        </table>
-      </div>
-      {Object.keys(r.board.voided).length>0&&<p className="text-[11px] text-muted-foreground">
-        Anuladas: {Object.entries(r.board.voided).map(([k,n])=>`${VOID[k]??k} ${n}`).join(" · ")}</p>}
+      {boards.map(b=><BoardTable key={b.version} board={b.board} label={b.label}/>)}
+      {r.market?<MarketTable market={r.market}/>:<p className="text-[11px] text-muted-foreground">
+        Comparação com o mercado indisponível: a tabela de cotações ainda não existe neste banco (migração 0021 pendente).</p>}
       <p className="text-[11px] leading-5 text-muted-foreground">
-        Mínimo de {r.minN} jogos por formato antes de qualquer conclusão. O Elo continua em produção; o V5 só é promovido com
+        Mínimo de {r.minN} jogos por formato antes de qualquer conclusão. O Elo continua em produção; um desafiante só é promovido com
         evidência prospectiva (IC95 da diferença acima de zero). Nenhuma meta de acerto é declarada sem esses dados.
       </p>
     </>}

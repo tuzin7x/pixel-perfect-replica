@@ -24,6 +24,15 @@ describe("PandaScore fixture adapter", () => {
     expect(m?.tournament).toEqual({externalId: "22267",name: "IEM Beijing 2026",tier: null});
     expect(m?.stage).toBe("Group A");
   });
+  it("keeps the official PandaScore tier letter (tournament first, then serie) and drops unknown values", () => {
+    const tierOf = (extra: Record<string, unknown>) => normalizePandascoreMatches([{
+      id: 102, league: {id: 9, name: "IEM"}, serie: {id: 33, full_name: "IEM Beijing 2026"}, ...extra,
+    }], at)[0]?.tournament?.tier;
+    expect(tierOf({ tournament: {id: 1, name: "Playoffs", tier: "S"} })).toBe("s");
+    expect(tierOf({ tournament: {id: 1, name: "Playoffs"}, serie: {id: 33, full_name: "IEM Beijing 2026", tier: "a"} })).toBe("a");
+    expect(tierOf({ tournament: {id: 1, name: "Playoffs", tier: "unranked"} })).toBeNull();
+    expect(tierOf({ tournament: {id: 1, name: "Playoffs", tier: 3} })).toBeNull();
+  });
   it("avoids duplicating the league when serie name is already complete", () => {
     const [m] = normalizePandascoreMatches([{
       id: 101, league: {id: 9,name: "IEM"}, serie: {id: 33,full_name: "IEM Beijing 2026"},

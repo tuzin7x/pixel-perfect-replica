@@ -98,7 +98,7 @@ export const STALE_JOB_MESSAGE=
  * every other scheduled run through the overlap guard. Long manual/backfill
  * jobs keep the 20-minute rule. */
 export const WORKER_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history",
-  "scheduled_history_2026","scheduled_settlement","manual_settlement","browser_live","roster_backfill_job"] as const;
+  "scheduled_history_2026","scheduled_history_cs2","scheduled_settlement","manual_settlement","browser_live","roster_backfill_job"] as const;
 export const WORKER_JOB_STALE_MS=3*60_000;
 export const WORKER_STALE_MESSAGE=
   "Interrompida: a execução não registrou conclusão em 3 minutos (worker encerrado antes do fim). Registro preservado; a próxima execução continua o trabalho.";

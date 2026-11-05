@@ -16,6 +16,9 @@ const TO="2027-01-01T00:00:00.000Z";
 
 export const Route=createFileRoute("/_authenticated/partidas-anteriores")({
   head:()=>({meta:[{title:"Todas as partidas anteriores de CS2 em 2026 | 7x Intelligence"}]}),
+  // Optional team search from the global search bar (?q=...).
+  validateSearch:(s:Record<string,unknown>):{q?:string}=>
+    typeof s.q==="string"&&s.q.trim()?{q:s.q.trim().slice(0,60)}:{},
   component:PastMatches2026,
 });
 
@@ -52,8 +55,9 @@ async function read2026Archive(page:number,team:string){
 }
 
 function PastMatches2026(){
-  const [draft,setDraft]=useState("");
-  const [term,setTerm]=useState("");
+  const {q}=Route.useSearch();
+  const [draft,setDraft]=useState(q??"");
+  const [term,setTerm]=useState(q??"");
   const [page,setPage]=useState(0);
   const {data,isPending,isFetching,isError,error,refetch}=useQuery({
     queryKey:["archive_2026",page,term],

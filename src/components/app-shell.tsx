@@ -1,115 +1,83 @@
-import { useContext, useId, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  Bell,
   Bot,
-  ChevronDown,
-  Coins,
+  ChevronRight,
   FlaskConical,
-  Home,
   LayoutDashboard,
-  LogOut,
   Medal,
+  MessagesSquare,
+  Radio,
   ScrollText,
+  Search,
   Settings,
   ShieldCheck,
   Swords,
-  Trophy,
   Ticket,
+  Trophy,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
-import heroOperator from "@/assets/hero-operator.jpg";
 import { useArenaStatus } from "@/lib/use-arena-status";
+import { useNotifications } from "@/lib/use-social";
+import { NotificationBell } from "@/components/notification-bell";
+import { ProfileMenu } from "@/components/user-avatar";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string };
-
-const TOP_NAV: NavItem[] = [
-  { to: "/painel", label: "Início", icon: Home },
-  { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  { to: "/odds-cs2", label: "Odds", icon: Activity },
-  { to: "/bot-winrate", label: "7x Bot", icon: Bot },
-  { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
-  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
-  { to: "/ranking", label: "Rankings", icon: Medal },
-];
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
 const SIDE_NAV: NavItem[] = [
-  { to: "/painel", label: "Painel", icon: LayoutDashboard },
+  { to: "/painel", label: "Dashboard", icon: LayoutDashboard },
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
+  { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
+  { to: "/historico", label: "Histórico & Backtest", icon: FlaskConical },
   { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
-  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket, tag: "MY BETS" },
-  { to: "/bot-winrate", label: "7x Bot", icon: Bot },
+  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
   { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
   { to: "/ranking", label: "Rankings", icon: Medal },
-  { to: "/historico", label: "Histórico & Backtest", icon: FlaskConical },
+  { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
+  { to: "/notificacoes", label: "Notificações", icon: Bell },
   { to: "/updates", label: "Updates", icon: ScrollText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ];
 
-/** Original angular "7X" monogram (own artwork). */
+/** 7x emblem: faceted hexagon with crosshair ticks (own artwork). */
 export function Monogram({ className }: { className?: string }) {
   // Unique per instance: a hidden copy must not own the gradient.
   const g = "mono-" + useId().replace(/:/g, "");
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--primary-glow)" />
-          <stop offset="1" stopColor="var(--primary)" />
+          <stop offset="0" stopColor="#c084fc" />
+          <stop offset="0.55" stopColor="#7c3aed" />
+          <stop offset="1" stopColor="#4c1d95" />
         </linearGradient>
       </defs>
-      <path
-        d="M2 6 6 2h22l2 2v22l-4 4H4l-2-2z"
-        fill="color-mix(in oklab, var(--primary) 16%, var(--background))"
-        stroke={`url(#${g})`}
-        strokeWidth="1.5"
-      />
-      <path d="M6 8h11l-6.5 16H6.6l5.2-12H6z" fill={`url(#${g})`} />
-      <path
-        d="M17 13h3.6l1.7 3 1.7-3h3.6l-3.5 5.5 3.7 5.5h-3.6l-1.9-3.1-1.9 3.1h-3.6l3.7-5.5z"
-        fill="var(--foreground)"
-      />
+      <path d="M24 2 L43 13 L43 35 L24 46 L5 35 L5 13 Z" fill="#120b22" stroke={`url(#${g})`} strokeWidth="2.5" />
+      <path d="M24 8 L38 16 L38 32 L24 40 L10 32 L10 16 Z" fill={`url(#${g})`} opacity="0.18" />
+      <path d="M24 3v5M24 40v5M5.5 24h4.5M38 24h4.5" stroke="#c4b5fd" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M14 16h11l-7 17" fill="none" stroke="#f5f3ff" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M26 23l8 9M34 23l-8 9" stroke="#c084fc" strokeWidth="3.2" strokeLinecap="round" />
     </svg>
   );
 }
 
 export function Brand({ className, compact }: { className?: string; compact?: boolean }) {
   return (
-    <Link
-      to="/"
-      className={cn("flex min-w-0 items-center gap-2.5", className)}
-      aria-label="7x Intelligence — início"
-    >
-      <Monogram
-        className={cn(
-          "shrink-0 drop-shadow-[0_0_12px_var(--primary)]",
-          compact ? "size-8" : "size-10",
-        )}
-      />
-      <span className="min-w-0 leading-none">
-        <span
-          className={cn(
-            "block truncate font-display font-extrabold italic tracking-tight",
-            compact ? "text-base" : "text-xl",
-          )}
-        >
-          <span className="text-primary">7x</span> Intelligence
+    <Link to="/" className={cn("flex min-w-0 items-center gap-2.5", className)} aria-label="7x Intelligence — início">
+      <Monogram className={cn("shrink-0 drop-shadow-[0_0_8px_#8b5cf6]", compact ? "size-8" : "size-10")} />
+      <span className="min-w-0 leading-tight">
+        <span className={cn("block truncate font-extrabold tracking-tight", compact ? "text-base" : "text-lg")}>
+          <span className="bg-gradient-to-r from-violet-200 to-purple-500 bg-clip-text text-transparent">7x</span> Intelligence
         </span>
         {!compact && (
-          <span className="mt-1 block text-[9px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            CS2 Analytics &amp; Prediction
+          <span className="block text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+            Pro Terminal · Arena
           </span>
         )}
       </span>
@@ -117,24 +85,68 @@ export function Brand({ className, compact }: { className?: string; compact?: bo
   );
 }
 
-/** Real virtual-Coins balance and level (server-derived). */
-function CoinsSlot({ compact }: { compact?: boolean }) {
+/** Coins and XP next to the profile chip (server-derived, never self-awarded). */
+function CoinsXp() {
   const st = useArenaStatus().data;
+  const progress = Math.round((st?.progress ?? 0) * 100);
   return (
-    <Link
-      to="/arena"
-      aria-label={st ? `${st.coins} Coins, nível ${st.level}, ${st.rank.name}` : "Coins"}
-      className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+    <div className="flex items-center gap-3">
+      <Link
+        to="/arena"
+        aria-label={st ? `${st.coins} Coins` : "Coins"}
+        className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <svg viewBox="0 0 24 24" className="size-[18px] drop-shadow-[0_0_4px_#f59e0b]" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="#f59e0b" />
+          <circle cx="12" cy="12" r="6" fill="#fbbf24" />
+          <path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="#92400e" strokeWidth="1.4" fill="none" />
+        </svg>
+        <span className="font-bold tabular-nums">{st ? st.coins : "…"}</span>
+        <span className="hidden text-muted-foreground xl:inline">Coins</span>
+      </Link>
+      <div className="hidden w-28 flex-col gap-1 xl:flex" title="Experiência na Prediction Arena">
+        <div className="flex justify-between text-[11px] text-muted-foreground">
+          <span>XP</span>
+          <span className="tabular-nums">{st ? `${st.into} / ${st.need}` : "…"}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-gradient-to-r from-primary to-primary-glow shadow-[0_0_8px_var(--primary)]" style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Global search: Ctrl+K focuses it; Enter opens Partidas filtered by the text. */
+function GlobalSearch() {
+  const ref = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        ref.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <form
+      role="search"
+      className="hidden h-10 w-full max-w-[520px] items-center gap-3 rounded-xl border border-border/70 bg-surface px-3.5 md:flex"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const q = ref.current?.value.trim();
+        if (q) navigate({ to: "/partidas-anteriores", search: { q } });
+      }}
     >
-      <Coins className="size-5 text-warning" aria-hidden="true" />
-      <span className="font-display font-bold tabular-nums">{st ? st.coins : "…"}</span>
-      {!compact && <span className="text-muted-foreground">Coins</span>}
-      {st && !compact && (
-        <span className="rounded-md bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-          Nv {st.level} · {st.rank.name}
-        </span>
-      )}
-    </Link>
+      <Search className="size-[18px] text-muted-foreground" aria-hidden="true" />
+      <label htmlFor="global-search" className="sr-only">Buscar equipe, campeonato ou partida</label>
+      <input id="global-search" ref={ref} placeholder="Buscar equipe, campeonato ou partida..."
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+      <kbd className="rounded-md bg-muted px-2 py-0.5 font-sans text-[11px] text-muted-foreground">Ctrl + K</kbd>
+    </form>
   );
 }
 
@@ -143,6 +155,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const dbLive = useContext(DbStreamContext);
+  const unread = useNotifications().unread;
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -155,115 +168,41 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
     ? [...SIDE_NAV, { to: "/admin", label: "Administração", icon: ShieldCheck }]
     : SIDE_NAV;
   const liveLabel =
-    dbLive === "connected"
-      ? "Tempo real conectado"
-      : dbLive === "connecting"
-        ? "Conectando…"
-        : "Reconectando dados…";
-  const initial = (me?.email ?? "?").slice(0, 1).toUpperCase();
-
-  const userMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className="flex items-center gap-1.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Menu da conta"
-      >
-        <span className="flex size-10 items-center justify-center rounded-full border border-border/80 bg-surface-raised font-display text-sm font-bold text-primary">
-          {initial}
-        </span>
-        <ChevronDown className="hidden size-4 text-muted-foreground sm:block" aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">
-          {me?.email}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link to="/configuracoes">
-            <Settings /> Configurações
-          </Link>
-        </DropdownMenuItem>
-        {me?.isAdmin && (
-          <DropdownMenuItem asChild>
-            <Link to="/admin">
-              <ShieldCheck /> Administração
-            </Link>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void signOut()}>
-          <LogOut /> Sair
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+    dbLive === "connected" ? "Tempo real conectado" : dbLive === "connecting" ? "Conectando…" : "Reconectando dados…";
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="hud-backdrop min-h-screen">
       {/* Top bar */}
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/90 backdrop-blur-md">
-        <div className="flex h-16 items-center gap-3 px-3 md:px-5">
-          <div className="min-w-0 lg:w-60 lg:shrink-0">
+      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+        <div className="flex h-16 items-center gap-4 pr-3 md:pr-5">
+          <div className="flex h-full min-w-0 items-center px-3 lg:w-64 lg:shrink-0 lg:border-r lg:border-border/60 lg:bg-sidebar/80">
             <Brand className="hidden sm:flex" />
             <Brand compact className="sm:hidden" />
           </div>
-          <nav
-            aria-label="Navegação principal"
-            className="hidden flex-1 items-center gap-1 xl:flex"
-          >
-            {TOP_NAV.map(({ to, label, icon: Icon, tag }) => (
-              <Link
-                key={to}
-                to={to}
-                preload="intent"
-                className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
-                activeProps={{
-                  className:
-                    "bg-primary/15 text-foreground ring-1 ring-primary/50 [&_svg]:text-primary",
-                }}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {label}
-                {tag && (
-                  <span className="rounded bg-primary px-1 py-px text-[9px] font-bold text-primary-foreground">
-                    {tag}
-                  </span>
-                )}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <GlobalSearch />
+          <div className="ml-auto flex items-center gap-2.5 md:gap-3.5">
             <span
-              className={cn(
-                "hidden size-2 rounded-full sm:block",
-                dbLive === "connected"
-                  ? "bg-success shadow-[0_0_8px_var(--success)]"
-                  : "bg-warning",
-              )}
+              className={cn("hidden size-2 rounded-full sm:block",
+                dbLive === "connected" ? "bg-success shadow-[0_0_8px_var(--success)]" : "bg-warning")}
               role="img"
               aria-label={liveLabel}
             />
-            <span className="hidden sm:block">
-              <CoinsSlot />
-            </span>
-            <span className="sm:hidden">
-              <CoinsSlot compact />
-            </span>
-            {userMenu}
+            <CoinsXp />
+            <NotificationBell />
+            <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} onSignOut={() => void signOut()} />
           </div>
         </div>
         {/* mobile / tablet nav */}
         <nav aria-label="Navegação" className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
-          {side.map(({ to, label, tag }) => (
+          {side.map(({ to, label }) => (
             <Link
               key={to}
               to={to}
               preload="intent"
               className="whitespace-nowrap rounded-lg border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
-              activeProps={{ className: "border-primary bg-primary text-primary-foreground" }}
+              activeProps={{ className: "border-primary bg-primary text-primary-foreground shadow-[0_0_12px_var(--primary)]" }}
             >
               {label}
-              {tag && <span className="ml-1 text-[9px] font-bold">{tag}</span>}
             </Link>
           ))}
         </nav>
@@ -271,67 +210,58 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
       <div className="flex">
         {/* Side nav */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar p-3 lg:flex">
-          <nav aria-label="Seções" className="flex flex-col gap-1">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar/85 p-2.5 backdrop-blur lg:flex">
+          <nav aria-label="Seções" className="flex flex-col gap-0.5">
             {side.map(({ to, label, icon: Icon, tag }) => (
               <Link
                 key={to}
                 to={to}
                 preload="intent"
                 title={label}
-                className="flex h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                className="group flex h-11 items-center gap-3.5 rounded-xl px-4 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 activeProps={{
                   className:
-                    "bg-primary font-semibold text-primary-foreground shadow-glow hover:bg-primary hover:text-primary-foreground",
+                    "bg-gradient-to-r from-primary/45 to-primary/10 font-semibold text-white shadow-[inset_3px_0_0_var(--primary-glow),0_0_18px_-4px_var(--primary)] ring-1 ring-primary/50 [&_svg]:text-primary-glow [&_svg]:drop-shadow-[0_0_4px_var(--primary)]",
                 }}
               >
-                <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+                <Icon className="size-[19px] shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
+                {to === "/notificacoes" && unread > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-[0_0_8px_var(--primary)]">{unread}</span>
+                )}
                 {tag && (
-                  <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">
-                    {tag}
-                  </span>
+                  <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">{tag}</span>
                 )}
               </Link>
             ))}
           </nav>
           <div className="mt-auto space-y-3">
-            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 [@media(min-height:860px)]:block">
-              <img
-                src={heroOperator}
-                alt=""
-                width={1600}
-                height={640}
-                loading="lazy"
-                className="h-44 w-full object-cover object-[78%_20%]"
-              />
-              <div
-                className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent"
-                aria-hidden="true"
-              />
-              <p className="absolute inset-x-3 bottom-3 font-display text-lg font-extrabold italic uppercase leading-tight">
-                A inteligência que te dá <span className="text-primary">vantagem</span> no CS2.
-              </p>
+            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-primary/25 via-surface to-surface p-4 [@media(min-height:820px)]:block">
+              <div className="pointer-events-none absolute -right-6 -top-6 size-28 rounded-full bg-primary/30 blur-2xl" aria-hidden="true" />
+              <p className="relative text-base font-bold">Prediction Arena</p>
+              <p className="relative mt-1 text-sm text-muted-foreground">Compita, ganhe XP e suba de patente.</p>
+              <Link
+                to="/arena"
+                className="relative mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_0_16px_var(--primary)]"
+              >
+                Jogar agora <ChevronRight className="size-4" aria-hidden="true" />
+              </Link>
             </div>
             <div
               className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground"
               role="status"
               title={liveLabel}
             >
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full",
-                  dbLive === "connected" ? "bg-success" : "bg-warning",
-                )}
-              />
+              <span className={cn("size-1.5 shrink-0 rounded-full", dbLive === "connected" ? "bg-success" : "bg-warning")} />
               <span>{liveLabel}</span>
+              <Radio className="ml-auto size-3.5" aria-hidden="true" />
             </div>
           </div>
         </aside>
 
         <main
           className={cn(
-            "mx-auto min-w-0 flex-1 px-3 py-4 md:px-5 md:py-5",
+            "relative mx-auto min-w-0 flex-1 px-3 py-4 md:px-5 md:py-5",
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >

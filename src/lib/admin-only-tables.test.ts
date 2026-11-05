@@ -5,7 +5,7 @@ import {join} from "node:path";
 // Since migration 0010_restrict_internal_reads, only admins (and server code
 // with service access) can read these tables. Browser code reading them would
 // silently get empty results for regular members.
-const ADMIN_ONLY=["external_ids","map_pool_periods","player_statistics","shadow_forecasts"];
+const ADMIN_ONLY=["external_ids","map_pool_periods","player_statistics","shadow_forecasts","market_kickoff_snapshots","notifications","community_posts"];
 
 function files(dir:string):string[]{
   return readdirSync(dir).flatMap(name=>{
