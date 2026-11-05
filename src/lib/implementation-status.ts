@@ -12,7 +12,7 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area:"Interface, navegação, autenticação e PostgreSQL",stage:1,state:"done",
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
   { area:"Prediction Arena: perfis e patentes",stage:9,state:"pending_integration",
-    note:"Perfil próprio (apelido validado, avatar do sistema, privacidade) e 10 patentes originais nas regras arena-ranks-v1. Todos começam em Bronze com 0 XP; XP, ranking e chat ainda não existem." },
+    note:"Perfil próprio com apelido validado, foto enviada do computador ou celular (PNG/JPG/WEBP até 2 MB), avatar alternativo e visibilidade no ranking. Envio, troca e remoção usam o mesmo fluxo do menu e atualizam ranking e Comunidade. Cartão responsivo com progresso real de XP, próxima patente e 10 patentes por nível, liberadas após o primeiro palpite liquidado. Reutiliza o Storage e as permissões existentes; esta ampliação não exige nova migração. Publicação e verificação com sessão real ainda pendentes." },
   { area:"Prediction Arena: palpites, Coins, XP e ranks",stage:9,state:"pending_integration",
     note:"Palpite pré-jogo com Coins virtuais (50 iniciais, +5 por dia), odd Polymarket gravada pelo servidor no registro (sem odd: regra fixa 2,00×), XP = 20 × odd no acerto e 5 no erro, níveis +25 XP e ranks por nível a partir do 1º palpite liquidado. Liquidação automática pelo placar oficial. Sem ranking público, compra de Coins ou dinheiro real; licença comercial das odds pendente." },
   { area:"FACEIT: identidade verificada e snapshots",stage:3,state:"pending_integration",

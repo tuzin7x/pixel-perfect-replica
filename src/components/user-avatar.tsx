@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Camera, Clock3, LogOut, Settings, ShieldCheck, Ticket, Trash2 } from "lucide-react";
 import { FramedAvatar, RankEmblem } from "@/components/arena-emblems";
@@ -18,8 +18,8 @@ export function UserAvatar({ size = 40, avatarId, avatarPath, rank, className }:
   size?: number; avatarId: string; avatarPath: string | null; rank: RankDef | null; className?: string;
 }) {
   const url = avatarUrl(avatarPath);
-  const r = rank ?? RANKS[0]!;
-  if (!url) return <FramedAvatar avatarId={avatarId as AvatarId} rank={r} size={size} />;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (!url || url === failedUrl) return <FramedAvatar avatarId={avatarId as AvatarId} rank={rank} size={size} />;
   const c = rank ? `var(--rank-${rank.id})` : "var(--border)";
   const t = rank?.tier ?? 0;
   return (
@@ -28,6 +28,7 @@ export function UserAvatar({ size = 40, avatarId, avatarPath, rank, className }:
       alt=""
       width={size}
       height={size}
+      onError={() => setFailedUrl(url)}
       className={cn("shrink-0 rounded-full object-cover", className)}
       style={{
         width: size, height: size,
@@ -77,7 +78,7 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
             <button
               type="button"
               onClick={() => file.current?.click()}
-              disabled={upload.isPending || card?.photoReady === false}
+              disabled={upload.isPending || !card?.nickname || !card.photoReady}
               aria-label="Trocar foto de perfil"
               title={card?.photoReady === false ? "Foto de perfil ainda não ativada no servidor" : "Trocar foto de perfil"}
               className="absolute -bottom-1 -right-1 flex size-8 items-center justify-center rounded-full border-2 border-popover bg-primary text-primary-foreground shadow-[0_0_10px_var(--primary)] disabled:opacity-50"
@@ -89,10 +90,10 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="sr-only"
-              aria-label="Escolher foto do computador"
+              aria-label="Escolher foto do computador ou celular"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) upload.mutate(f);
+                if (f && !upload.isPending) upload.mutate(f);
                 e.target.value = "";
               }}
             />
@@ -111,8 +112,8 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
           </div>
         </div>
         {card?.avatarPath && (
-          <button type="button" onClick={() => upload.mutate(null)}
-            className="mx-5 -mt-2 mb-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground">
+          <button type="button" disabled={upload.isPending} onClick={() => upload.mutate(null)}
+            className="mx-5 -mt-2 mb-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50">
             <Trash2 className="size-3" aria-hidden="true" /> Remover foto
           </button>
         )}
