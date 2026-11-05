@@ -38,7 +38,11 @@ function RankingsPage(){
   });
   const {data:localTeams}=useSuspenseQuery(teamsQuery);
   const favorites=useMatchFavorites();
-  const [tab,setTab]=useState<CitoRankingKind>("world");
+  const [chosen,setTab]=useState<CitoRankingKind>("vrs");
+  // The world ranking (CitoAPI, paid quota) is shown only when it has data;
+  // otherwise the tab is hidden and comes back by itself when the quota renews.
+  const worldAvailable=!!data?.world;
+  const tab:CitoRankingKind=worldAvailable?chosen:"vrs";
   const [search,setSearch]=useState("");
   const localByName=useMemo(()=>new Map(localTeams.map(t=>[teamKey(t.name),t])),[localTeams]);
   const active=tab==="world"?data?.world:data?.vrs;
@@ -50,12 +54,12 @@ function RankingsPage(){
   const age=active?Math.floor((Date.now()-Date.parse(active.rankingDate+"T00:00:00Z"))/86400_000):null;
   return <AppShell>
     <PageHeader eyebrow="Classificações verificáveis" title="Rankings CS2"
-      description="Ranking mundial via API e Valve VRS com fonte oficial de reserva, posições e pontos reais. Duas metodologias separadas, sem Elo interno."/>
+      description="Ranking oficial das equipes de CS2, com posições e pontos reais."/>
     <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Button variant={tab==="world"?"default":"outline"} size="sm"
-        onClick={()=>{setTab("world");setSearch("");}}>Ranking Mundial</Button>
       <Button variant={tab==="vrs"?"default":"outline"} size="sm"
         onClick={()=>{setTab("vrs");setSearch("");}}>Valve VRS</Button>
+      {worldAvailable&&<Button variant={tab==="world"?"default":"outline"} size="sm"
+        onClick={()=>{setTab("world");setSearch("");}}>Ranking Mundial</Button>}
       <Button className="ml-auto" variant="outline" size="sm" disabled={isFetching}
         onClick={()=>void refetch()} title="Consultar a cópia em cache ou verificar atualização">
         <RefreshCw className={isFetching?"size-3.5 animate-spin":"size-3.5"}/>
@@ -65,19 +69,10 @@ function RankingsPage(){
     <Card className="mb-4 space-y-2 p-4">
       <p className="text-xs leading-5 text-muted-foreground">
         {tab==="world"
-          ?"Ranking Mundial: fonte CitoAPI (agregador independente). Os dados não são uma cópia oficial da HLTV."
-          :active?.source==="ValveSoftware"
-            ?"Valve VRS: edição oficial datada publicada pela ValveSoftware no GitHub. Não é o ranking dinâmico da CitoAPI nem da HLTV."
-            :"Valve VRS: dados da CitoAPI (agregador independente). Caso a API falhe, a última edição oficial da Valve poderá ser exibida como alternativa."}
-        {" "}A edição e a última consulta aparecem separadamente. A CitoAPI utiliza cache de
-        até 12 horas para preservar a cota.
-        {tab==="vrs"&&" O VRS classifica elencos, não organizações: uma mesma equipe pode ocupar posições diferentes com formações distintas."}
+          ?"Ranking Mundial: classificação das equipes por um agregador independente; não é uma cópia oficial da HLTV."
+          :"Valve VRS: ranking oficial da Valve (Valve Regional Standings), publicado uma vez por mês e usado nos convites dos Majors. O VRS classifica elencos, não organizações: a mesma equipe pode aparecer com formações diferentes."}
       </p>
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
-        <a href="https://docs.citoapi.com/cs2-api/" target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-          Documentação CitoAPI <ExternalLink className="size-3"/>
-        </a>
         <a href={active?.source==="ValveSoftware"?active.sourceUrl:
           tab==="world"?"https://www.hltv.org/ranking/teams":
             "https://www.hltv.org/valve-ranking/teams"}
@@ -106,12 +101,10 @@ function RankingsPage(){
         <Badge variant="muted">{active.teams.length} equipes exibidas</Badge>
         <Badge variant="muted">Edição: {prettyDate(active.rankingDate)}</Badge>
         {age!==null && age>=14&&<Badge variant="warning">Ranking com {age} dias</Badge>}
-        {failure&&<Badge variant="warning">{active.source==="ValveSoftware"?"Fonte alternativa oficial":"Último snapshot em cache"}</Badge>}
+        {failure&&active.source!=="ValveSoftware"&&<Badge variant="warning">Último snapshot em cache</Badge>}
       </div>
-      {failure&&<Card className="p-3 text-xs text-warning">
-        {failure} {active.source==="ValveSoftware"
-          ?"Esta é uma edição oficial datada, não uma atualização em tempo real."
-          :"Exibindo apenas o último ranking previamente validado."}
+      {failure&&active.source!=="ValveSoftware"&&<Card className="p-3 text-xs text-warning">
+        {failure} Exibindo apenas o último ranking previamente validado.
       </Card>}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b p-3">
