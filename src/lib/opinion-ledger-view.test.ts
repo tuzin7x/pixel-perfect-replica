@@ -60,8 +60,8 @@ describe("opinion stats",()=>{
   });
   it("splits stats per analysis kind with their own denominators",()=>{
     const k=statsByKind(rows);
-    expect(k.map(x=>[x.kind,x.stats.resolved])).toEqual([["recorded_model",1],["moderate",0],["exploratory_form",1],["preliminary",1]]);
-    expect(k[0]!.stats.winrate).toBe(0);
+    expect(k.map(x=>[x.kind,x.stats.resolved])).toEqual([["consensus",0],["recorded_model",1],["moderate",0],["exploratory_form",1],["preliminary",1]]);
+    expect(k[1]!.stats.winrate).toBe(0);
   });
 });
 

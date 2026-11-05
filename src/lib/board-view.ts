@@ -93,7 +93,7 @@ export function pickOddsView(
   window: { min: number; max: number } = ODDS_WINDOW,
 ): { odd: number; inWindow: boolean; ev: number | null } | null {
   const pick = pickDisplay(assessment);
-  if (!pick.side || (pick.tier !== "model" && pick.tier !== "moderate") || market.kind !== "odds") return null;
+  if (!pick.side || (pick.tier !== "model" && pick.tier !== "consensus" && pick.tier !== "moderate") || market.kind !== "odds") return null;
   const odd = pick.side === "team1" ? market.odds1 : market.odds2;
   if (!(odd > 1)) return null;
   const p = assessment?.kind === "recorded_model"

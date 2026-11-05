@@ -57,6 +57,9 @@ export type PregameInsight = {
   title:string;
   reason:string;
   probability1:number|null;
+  /** V6 tier-aware Elo team1 probability (24h embargo) for the two-model
+   * "Alta confiança" consensus; only set next to a recorded elo-series-v1. */
+  consensusP1?:number|null;
   confidenceLabel:string;
   evidence:string[];
   strengths:string[];

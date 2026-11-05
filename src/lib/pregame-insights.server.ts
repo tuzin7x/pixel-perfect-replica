@@ -22,7 +22,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
     if(!data.matchIds.length)return empty;
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
-      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier)")
       .in("id",data.matchIds)
       .in("status",["upcoming","live","postponed"]);
     // Live matches can exceed the old 8-hour display window; their stored
@@ -167,6 +167,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true}),
       context.supabase.from("matches").select("id",{count:"exact",head:true}).not("is_lan","is",null),
     ]);
+    // Second, independent rating model for the "Alta confiança" consensus.
+    // Any failure just disables consensus picks (never blocks the Painel).
+    const v6At=await consensusProbabilities(context.supabase,fixtures,now).catch(()=>null);
     const insights:Record<string,PregameInsight>={};
     for(const match of fixtures){
       const kickoff=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
@@ -217,6 +220,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
+      insight.consensusP1=prediction&&recorded?.model_version_id==="elo-series-v1"&&v6At
+        ?v6At(baselineAt,match.id):null;
       insight.coverage=buildCoverageMatrix({
         team1Id:match.team1_id!,team2Id:match.team2_id!,
         team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
@@ -311,4 +316,25 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
+}
+
+const CONSENSUS_HISTORY_TTL_MS=15*60_000;
+let consensusHistoryMemo:{at:number;rows:any[]}|null=null;
+/** Finished history for the V6 consensus model, memoised per worker for 15 min
+ * (a stale cache only means fewer results, never newer ones). Returns a lookup
+ * (asOf, matchId) -> V6 team1 probability computed from results available at
+ * asOf rounded DOWN to the hour (conservative, bounds the number of walks). */
+async function consensusProbabilities(db:Db,fixtures:any[],now:number){
+  const {finishedHistory,V6_COLS}=await import("@/lib/shadow-forecasts.server");
+  const {v6ConsensusProbabilities}=await import("@/lib/engine/consensus");
+  if(!consensusHistoryMemo||now-consensusHistoryMemo.at>CONSENSUS_HISTORY_TTL_MS||consensusHistoryMemo.at>now)
+    consensusHistoryMemo={at:now,rows:await finishedHistory(db as any,new Date(now).toISOString(),20_000,1000,V6_COLS)};
+  const rows=consensusHistoryMemo.rows;
+  const byHour=new Map<number,Map<string,number>>();
+  return (asOf:number,matchId:string):number|null=>{
+    const h=Math.floor(asOf/3600_000)*3600_000;
+    let m=byHour.get(h);
+    if(!m){m=v6ConsensusProbabilities(rows,fixtures,h);byHour.set(h,m);}
+    return m.get(matchId)??null;
+  };
 }

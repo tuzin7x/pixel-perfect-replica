@@ -24,7 +24,7 @@ export type OpinionLite={
 };
 export type OpinionFilters={
   format:"all"|"BO1"|"BO3"|"BO5";
-  kind:"all"|"recorded_model"|"moderate"|"exploratory_form"|"preliminary";
+  kind:"all"|"recorded_model"|"consensus"|"moderate"|"exploratory_form"|"preliminary";
   q:string;
   /** Inclusive ISO instants on scheduled_at (kickoff). */
   from:string|null;to:string|null;
@@ -32,7 +32,7 @@ export type OpinionFilters={
 export const NO_FILTERS:OpinionFilters={format:"all",kind:"all",q:"",from:null,to:null};
 
 export const KIND_LABEL:Record<string,string>={
-  recorded_model:"Modelo",moderate:"Palpite moderado",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
+  recorded_model:"Modelo",consensus:"Alta confiança",moderate:"Palpite moderado",exploratory_form:"Forma (exploratório)",preliminary:"Leitura preliminar",neutral:"Sem lado",
 };
 
 /** Applies every filter except status (status chips count over this set). */
@@ -87,7 +87,7 @@ export function opinionStats(rows:readonly OpinionLite[]):OpinionStatsView{
 
 /** Per analysis kind (the bot's evidence tier), always in a fixed order. */
 export function statsByKind(rows:readonly OpinionLite[]):Array<{kind:string;label:string;stats:OpinionStatsView}>{
-  return (["recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
+  return (["consensus","recorded_model","moderate","exploratory_form","preliminary"] as const).map(kind=>({
     kind,label:KIND_LABEL[kind]!,stats:opinionStats(rows.filter(r=>r.kind===kind)),
   }));
 }
@@ -101,7 +101,7 @@ export function recordedOpinionProbability(row:{
   team1_id:unknown;team2_id:unknown;picked_team_id:unknown;
   recorded_at:unknown;scheduled_at:unknown;
 },now:number):number|null{
-  if(row.kind!=="recorded_model"||(row.basis!=="model"&&row.basis!=="moderate")||
+  if(row.kind!=="recorded_model"||(row.basis!=="model"&&row.basis!=="consensus"&&row.basis!=="moderate")||
     typeof row.team1_id!=="string"||!row.team1_id||
     typeof row.team2_id!=="string"||!row.team2_id||row.team1_id===row.team2_id||
     typeof row.recorded_at!=="string"||typeof row.scheduled_at!=="string")return null;
