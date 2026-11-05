@@ -1,0 +1,178 @@
+"""Model families, metrics, calibration and the paired bootstrap.
+
+Families (all predict P(team listed first wins the series)):
+- elo:    the production fixed Elo K=24 probability (reference/champion).
+- logreg: standardized logistic regression on FEATURE_NAMES.
+- lgbm:   LightGBM, hyperparameters chosen by Optuna on validation log loss.
+Training rows are symmetrized (each series also seen with sides swapped) and
+predictions are averaged over both orientations, so side order carries no signal.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+
+import numpy as np
+
+from .features import FEATURE_NAMES
+
+EPS = 1e-6
+
+
+def logloss(p: np.ndarray, y: np.ndarray) -> float:
+    p = np.clip(p, EPS, 1 - EPS)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+
+
+def brier(p: np.ndarray, y: np.ndarray) -> float:
+    return float(np.mean((p - y) ** 2))
+
+
+def accuracy(p: np.ndarray, y: np.ndarray) -> float:
+    return float(np.mean((p >= 0.5) == (y == 1)))
+
+
+def ece(p: np.ndarray, y: np.ndarray, bins: int = 10) -> float:
+    idx = np.minimum((p * bins).astype(int), bins - 1)
+    total = 0.0
+    for b in range(bins):
+        m = idx == b
+        if m.any():
+            total += m.mean() * abs(p[m].mean() - y[m].mean())
+    return float(total)
+
+
+def reliability(p: np.ndarray, y: np.ndarray, bins: int = 10) -> list[dict]:
+    idx = np.minimum((p * bins).astype(int), bins - 1)
+    out = []
+    for b in range(bins):
+        m = idx == b
+        if m.sum() >= 5:
+            out.append({"bin": b, "n": int(m.sum()), "pred": round(float(p[m].mean()), 4), "obs": round(float(y[m].mean()), 4)})
+    return out
+
+
+def metrics(p: np.ndarray, y: np.ndarray) -> dict:
+    conf = np.maximum(p, 1 - p)
+    sel = {}
+    for t in (0.6, 0.65, 0.7):
+        m = conf >= t
+        sel[str(t)] = {"n": int(m.sum()), "acc": round(float(np.mean((p[m] >= 0.5) == (y[m] == 1))), 4) if m.any() else None}
+    return {"n": int(len(y)), "logloss": round(logloss(p, y), 5), "brier": round(brier(p, y), 5),
+            "accuracy": round(accuracy(p, y), 4), "ece": round(ece(p, y), 4), "selective": sel,
+            "reliability": reliability(p, y)}
+
+
+def paired_bootstrap(base: np.ndarray, cand: np.ndarray, y: np.ndarray, B: int = 2000, seed: int = 20261105) -> dict:
+    """Per-match log-loss difference cand - base; negative = candidate better."""
+    lb = -(y * np.log(np.clip(base, EPS, 1 - EPS)) + (1 - y) * np.log(np.clip(1 - base, EPS, 1 - EPS)))
+    lc = -(y * np.log(np.clip(cand, EPS, 1 - EPS)) + (1 - y) * np.log(np.clip(1 - cand, EPS, 1 - EPS)))
+    d = lc - lb
+    rng = np.random.default_rng(seed)
+    n = len(d)
+    if n == 0:
+        return {"n": 0, "mean": None, "lo95": None, "hi95": None}
+    means = np.array([d[rng.integers(0, n, n)].mean() for _ in range(B)])
+    return {"n": n, "mean": round(float(d.mean()), 6), "lo95": round(float(np.quantile(means, 0.025)), 6),
+            "hi95": round(float(np.quantile(means, 0.975)), 6)}
+
+
+def symmetrize(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Swap sides: probability features become 1-p, paired features swap, diffs negate."""
+    S = X.copy()
+    col = {n: i for i, n in enumerate(FEATURE_NAMES)}
+    for n in ("elo_p", "tier_elo_p"):
+        S[:, col[n]] = 1 - X[:, col[n]]
+    for n in ("elo_diff", "h2h_diff"):
+        S[:, col[n]] = -X[:, col[n]]
+    for a, b in (("log_n_a", "log_n_b"), ("recent90_a", "recent90_b"), ("form10_a", "form10_b"),
+                 ("rest_days_a", "rest_days_b"), ("vrs_log_rank_a", "vrs_log_rank_b")):
+        S[:, col[a]], S[:, col[b]] = X[:, col[b]], X[:, col[a]]
+    return np.vstack([X, S]), np.concatenate([y, 1 - y])
+
+
+def _swapped(X: np.ndarray) -> np.ndarray:
+    return symmetrize(X, np.zeros(len(X)))[0][len(X):]
+
+
+class Calibrator:
+    """Platt scaling on the logit (2 params) — robust with few hundred rows."""
+
+    def __init__(self, a: float = 1.0, b: float = 0.0):
+        self.a, self.b = a, b
+
+    def fit(self, p: np.ndarray, y: np.ndarray) -> "Calibrator":
+        from sklearn.linear_model import LogisticRegression
+        z = np.log(np.clip(p, EPS, 1 - EPS) / np.clip(1 - p, EPS, 1 - EPS)).reshape(-1, 1)
+        lr = LogisticRegression(C=1e6, max_iter=1000).fit(z, y)
+        self.a, self.b = float(lr.coef_[0][0]), float(lr.intercept_[0])
+        return self
+
+    def __call__(self, p: np.ndarray) -> np.ndarray:
+        z = np.log(np.clip(p, EPS, 1 - EPS) / np.clip(1 - p, EPS, 1 - EPS))
+        return 1 / (1 + np.exp(-(self.a * z + self.b)))
+
+
+class Model:
+    family = "base"
+
+    def __init__(self, params: dict | None = None):
+        self.params = params or {}
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "Model":
+        return self
+
+    def raw(self, X: np.ndarray) -> np.ndarray:
+        raise NotImplementedError
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        """Orientation-averaged probability."""
+        return 0.5 * (self.raw(X) + (1 - self.raw(_swapped(X))))
+
+    def config_hash(self) -> str:
+        return hashlib.sha256(json.dumps({"f": self.family, "p": self.params}, sort_keys=True).encode()).hexdigest()[:8]
+
+
+class EloModel(Model):
+    family = "elo"
+
+    def raw(self, X: np.ndarray) -> np.ndarray:
+        return X[:, FEATURE_NAMES.index("elo_p")]
+
+
+class LogRegModel(Model):
+    family = "logreg"
+
+    def fit(self, X, y):
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+        Xs, ys = symmetrize(X, y)
+        self.m = make_pipeline(StandardScaler(), LogisticRegression(C=self.params.get("C", 0.3), max_iter=2000)).fit(Xs, ys)
+        return self
+
+    def raw(self, X):
+        return self.m.predict_proba(X)[:, 1]
+
+
+class LgbmModel(Model):
+    family = "lgbm"
+
+    def fit(self, X, y):
+        import lightgbm as lgb
+        Xs, ys = symmetrize(X, y)
+        p = {"objective": "binary", "verbose": -1, "seed": 7, "deterministic": True, "num_threads": 2, **self.params}
+        rounds = int(p.pop("num_boost_round", 300))
+        self.m = lgb.train(p, lgb.Dataset(Xs, ys), num_boost_round=rounds)
+        return self
+
+    def raw(self, X):
+        return self.m.predict(X)
+
+
+FAMILIES = {"elo": EloModel, "logreg": LogRegModel, "lgbm": LgbmModel}
+
+
+def make(family: str, params: dict | None = None) -> Model:
+    return FAMILIES[family](params)

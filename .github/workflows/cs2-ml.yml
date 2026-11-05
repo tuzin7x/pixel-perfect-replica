@@ -1,0 +1,75 @@
+name: CS2 Intelligence ML (train / predict / evaluate)
+# Continuous training on GitHub's free runners. The app is the only writer to
+# Supabase: every call is authenticated by a short-lived GitHub OIDC token
+# (audience cs2-intelligence-cron-v1, this workflow on main only).
+on:
+  schedule:
+    - cron: "41 4 * * *"     # daily: retrain + register challengers, then evaluate and predict
+    - cron: "23 */3 * * *"   # every 3h: prospective forecasts for the next 26h + evaluation
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "train | predict"
+        default: "predict"
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: cs2-ml
+  cancel-in-progress: false
+jobs:
+  ml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP: https://screenshot-to-story-504.lovable.app/api/cron/ml
+      CODE_SHA: ${{ github.sha }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: ml/requirements.txt
+      - run: pip install -r ml/requirements.txt
+      - name: Tests (no leakage, symmetry, promotion rule)
+        run: cd ml && python -m pytest -q tests
+      - name: Pipeline
+        shell: bash
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '41 4 * * *' && 'train' || 'predict') }}
+        run: |
+          set -euo pipefail
+          token() {
+            curl --fail --silent --show-error --connect-timeout 10 \
+              --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty'
+          }
+          call() { # call <json-file> <out-file>
+            local t; t="$(token)"; [[ -n "$t" ]] || { echo "::error::OIDC token missing"; exit 1; }
+            curl --fail-with-body --silent --show-error --connect-timeout 15 --max-time 180 --retry 1 --retry-delay 10 \
+              --request POST --header "Authorization: Bearer $t" --header "Content-Type: application/json" \
+              --data @"$1" "$APP" -o "$2"
+          }
+          fail() {
+            jq -n --arg k "$1" --arg e "$2" --arg s "$CODE_SHA" --arg r "$RUN_ID" '{action:"fail",kind:$k,error:$e,codeSha:$s,runId:$r}' > fail.json
+            call fail.json /dev/null || true
+          }
+          trap 'fail "${STAGE:-train}" "etapa ${STAGE:-?} falhou no run ${RUN_ID}"' ERR
+          echo '{"action":"dataset"}' > req.json
+          cd ml
+          if [[ "$MODE" == "train" ]]; then
+            STAGE=train; call ../req.json ../dataset.json
+            python -m cs2ml.cli train ../dataset.json ../train.json "${CODE_SHA:0:12}"
+            jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '. + {action:"register",codeSha:$s,runId:$r}' ../train.json > ../register.json
+            call ../register.json ../register.out; cat ../register.out; echo
+          fi
+          STAGE=evaluate; call ../req.json ../dataset.json
+          python -m cs2ml.cli evaluate ../dataset.json ../eval.json
+          jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '. + {action:"evaluate",codeSha:$s,runId:$r}' ../eval.json > ../evaluate.json
+          call ../evaluate.json ../evaluate.out; cat ../evaluate.out; echo
+          STAGE=predict; call ../req.json ../dataset.json
+          python -m cs2ml.cli predict ../dataset.json ../pred.json
+          jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '{action:"predictions",rows:.rows,codeSha:$s,runId:$r}' ../pred.json > ../predictions.json
+          call ../predictions.json ../predictions.out; cat ../predictions.out; echo

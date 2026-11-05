@@ -1,0 +1,136 @@
+/**
+ * Server side of the ML platform (called only by the OIDC-authenticated
+ * GitHub Actions workflow .github/workflows/cs2-ml.yml):
+ * - dataset: finished history, upcoming fixtures, VRS archive, active versions,
+ *   already-recorded and settled shadow forecasts (no odds anywhere);
+ * - register: training report + challenger versions (immutable registry rows);
+ * - predictions: prospective forecasts into the append-only shadow_forecasts
+ *   (its trigger rejects post-kickoff or inconsistent rows);
+ * - evaluate: champion/challenger decisions taken by the prospective rule.
+ */
+import { sha256Hex, SHADOW_CHAMPION } from "@/lib/engine/shadow-forecast";
+import { teamKey } from "@/lib/team-key";
+
+type Db = any;
+const VERSION_RE = /^[a-z0-9][a-z0-9._/-]{2,80}$/;
+const SHA_RE = /^[0-9a-f]{7,40}$/;
+const MAX_CHALLENGERS_PER_FAMILY = 2;
+
+async function pageAll(q: () => any, max = 40_000) {
+  const out: any[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await q().range(from, from + 999);
+    if (error) throw new Error("Falha ao montar o dataset de ML.");
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export async function mlActiveVersions(db: Db) {
+  const { data, error } = await db.from("ml_model_versions").select("version,family,status,params,report,created_at")
+    .in("status", ["challenger", "champion"]).order("created_at", { ascending: false });
+  if (error) throw new Error("Registro de modelos indisponível.");
+  return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {} }));
+}
+
+export async function mlDataset(db: Db, now = Date.now()) {
+  const finished = await pageAll(() => db.from("matches")
+    .select("id,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,tournament:tournaments(tier)")
+    .eq("status", "finished").not("scheduled_at", "is", null).order("scheduled_at", { ascending: true }).order("id", { ascending: true }));
+  const { data: up, error: upErr } = await db.from("matches")
+    .select("id,scheduled_at,format,team1_id,team2_id,tournament:tournaments(tier)")
+    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
+    .gt("scheduled_at", new Date(now + 60_000).toISOString()).lte("scheduled_at", new Date(now + 26 * 3600_000).toISOString()).limit(500);
+  if (upErr) throw new Error("Falha ao listar próximas partidas.");
+  const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
+  const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key")
+    .order("published_on", { ascending: true }).order("position", { ascending: true }));
+  const versions = await mlActiveVersions(db);
+  const vnames = versions.map((v: any) => v.version);
+  const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
+  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_prob,team1_won")
+    .in("model_version", [SHADOW_CHAMPION, ...vnames]).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
+  const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
+  return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
+    teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), versions, recorded,
+    referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })) };
+}
+
+export async function mlLogRun(db: Db, kind: string, status: string, details: unknown, meta: { codeSha?: string; runId?: string; error?: string } = {}) {
+  await db.from("ml_runs").insert({ kind, status, finished_at: new Date().toISOString(), details,
+    code_sha: meta.codeSha && SHA_RE.test(meta.codeSha) ? meta.codeSha : null,
+    github_run_id: meta.runId && /^\d{1,20}$/.test(meta.runId) ? meta.runId : null, error_message: meta.error?.slice(0, 500) ?? null });
+}
+
+export async function mlRegister(db: Db, body: any) {
+  const codeSha = String(body?.codeSha ?? "");
+  if (!SHA_RE.test(codeSha) || !Array.isArray(body?.candidates) || !body?.report) throw new Error("Relatório de treino inválido.");
+  const registered: string[] = [];
+  for (const c of body.candidates.slice(0, 6)) {
+    if (!c?.eligible || !VERSION_RE.test(String(c.version)) || !["logreg", "lgbm"].includes(c.family)) continue;
+    const { error } = await db.from("ml_model_versions").insert({ version: c.version, family: c.family, status: "challenger",
+      trained_at: new Date().toISOString(), code_sha: codeSha, data_hash: String(body.dataHash ?? "").slice(0, 64) || "unknown",
+      data_cutoff_at: body.dataCutoffAt, feature_names: body.featureNames ?? [], params: c.params ?? {}, metrics: c.metrics ?? {},
+      report: { calibration: c.calibration ?? null, training: body.report } });
+    if (!error) registered.push(c.version);
+    else if (error.code !== "23505") throw new Error("Falha ao registrar versão de modelo.");
+  }
+  // Keep the newest challengers of each family; older ones retire (never deleted).
+  const { data: chall } = await db.from("ml_model_versions").select("version,family,created_at").eq("status", "challenger").order("created_at", { ascending: false });
+  const count: Record<string, number> = {};
+  for (const v of chall ?? []) {
+    count[v.family] = (count[v.family] ?? 0) + 1;
+    if ((count[v.family] ?? 0) > MAX_CHALLENGERS_PER_FAMILY)
+      await db.from("ml_model_versions").update({ status: "retired", status_reason: "substituído por versão mais nova da mesma família" }).eq("version", v.version);
+  }
+  return { registered };
+}
+
+export async function mlRecordPredictions(db: Db, rows: any[]) {
+  if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
+  const versions = new Map<string, string>((await mlActiveVersions(db)).map((v: any) => [v.version, v.status]));
+  const ok = rows.slice(0, 2000).filter(r => versions.has(r?.model_version) && typeof r?.match_id === "string" &&
+    Number.isFinite(r?.team1_prob) && r.team1_prob > 0 && r.team1_prob < 1 && Number.isFinite(Date.parse(r?.data_cutoff_at)));
+  if (!ok.length) return { recorded: 0, rejected: rows.length };
+  const ids = [...new Set(ok.map(r => r.match_id))];
+  const { data: ms, error } = await db.from("matches").select("id,team1_id,team2_id,format,scheduled_at").in("id", ids);
+  if (error) throw new Error("Falha ao conferir partidas.");
+  const byId = new Map((ms ?? []).map((m: any) => [m.id, m]));
+  let recorded = 0, rejected = rows.length - ok.length;
+  for (const r of ok) {
+    const m: any = byId.get(r.match_id);
+    if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }
+    const p = Math.round(r.team1_prob * 1e6) / 1e6;
+    const features = r.features && typeof r.features === "object" ? r.features : {};
+    const row = { match_id: m.id, model_version: r.model_version, model_role: versions.get(r.model_version) === "champion" ? "champion" : "challenger",
+      team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
+      data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml" } };
+    const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
+    if (insErr) rejected++; else recorded += (data ?? []).length;
+  }
+  return { recorded, rejected };
+}
+
+/** Apply prospective decisions, re-checking the rule server-side. Production
+ * picks keep the registered Elo until an ML champion is wired in (documented). */
+export async function mlApplyDecisions(db: Db, body: any) {
+  const applied: string[] = [];
+  const summary = body?.summary ?? {};
+  for (const d of Array.isArray(body?.decisions) ? body.decisions.slice(0, 10) : []) {
+    const s = summary[d?.version]?.vsReference;
+    if (!s || !VERSION_RE.test(String(d.version))) continue;
+    if (d.to === "champion" && s.n >= 150 && s.hi95 < 0) {
+      await db.from("ml_model_versions").update({ status: "retired", status_reason: "substituído por novo campeão" }).eq("status", "champion");
+      const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
+      if (!error) applied.push(`${d.version}→champion`);
+    } else if (d.to === "retired" && s.n >= 100 && s.lo95 > 0) {
+      const { error } = await db.from("ml_model_versions").update({ status: "retired", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "champion");
+      if (!error) applied.push(`${d.version}→retired (rollback)`);
+    }
+  }
+  return { applied };
+}

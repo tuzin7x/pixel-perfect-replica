@@ -15,6 +15,7 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, mod
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
 import { MapDataProbePanel } from "@/components/map-data-probe-panel";
+import { MlAdminPanel } from "@/components/ml-admin-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
@@ -142,6 +143,7 @@ function Admin() {
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />
       <LiquipediaRosterResearchPanel />
+      <MlAdminPanel />
       <MapDataProbePanel />
 
       <section className="mb-10">
