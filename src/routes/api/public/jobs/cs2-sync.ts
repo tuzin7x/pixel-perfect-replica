@@ -21,17 +21,21 @@ export const Route = createFileRoute("/api/public/jobs/cs2-sync")({
         } catch {
           return Response.json({ error: "Invalid JSON" }, { status: 400 });
         }
-        const { runScheduledSync } = await import("@/lib/scheduled-sync.server");
+        const { runScheduledSync, chooseManagedFullMode } = await import("@/lib/scheduled-sync.server");
+        // Every other "full" call advances the CS2-era history archive instead
+        // (the GitHub cron that should drive it runs only a few times a day).
+        const pick = async (): Promise<"live" | "full" | "history_cs2"> =>
+          mode === "full" ? await chooseManagedFullMode() : mode;
         const { currentWaitUntil } = await import("@/lib/worker-context");
         const waitUntil = currentWaitUntil(request);
         if (waitUntil) {
           // Reply before the scheduler's ~5s timeout; the run is logged in data_sync_logs.
           // waitUntil allows ~30s after the reply: keep a 22s budget so the
           // run finishes and logs its real status instead of being killed.
-          waitUntil(runScheduledSync(mode, { budgetMs: 22_000 }).catch(() => undefined));
+          waitUntil(pick().then((run) => runScheduledSync(run, { budgetMs: 22_000 })).catch(() => undefined));
           return Response.json({ status: "accepted", mode }, { status: 202 });
         }
-        return runScheduledSync(mode);
+        return runScheduledSync(await pick());
       },
     },
   },

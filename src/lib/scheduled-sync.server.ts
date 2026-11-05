@@ -7,6 +7,26 @@ export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026"|"hist
 /** Job types that share the PandaScore feed overlap guard. Settlement has
  * its own lease (scheduled-settlement.server.ts) and never blocks a sync. */
 export const SYNC_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history","scheduled_history_2026","scheduled_history_cs2"];
+/** Managed "full" calls alternate with the CS2-era archive (see engine/sync-rotation). Fails safe to "full". */
+export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"history_cs2">{
+  try{
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db:any=supabaseAdmin;
+    const [full,hist]=await Promise.all([
+      db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_full")
+        .eq("status","success").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+      db.from("data_sync_logs").select("started_at,status,details").eq("source_id","pandascore").eq("job_type","scheduled_history_cs2")
+        .order("started_at",{ascending:false}).limit(1).maybeSingle(),
+    ]);
+    if(full.error||hist.error)return "full";
+    const {managedFullRotation}=await import("@/lib/engine/sync-rotation");
+    const d=hist.data?.details;
+    const exhausted=hist.data?.status==="success"&&d&&typeof d==="object"&&(d as any).historyExhausted===true;
+    return managedFullRotation({now,lastFullOkAt:full.data?.started_at??null,
+      lastHistoryAt:hist.data?.started_at??null,historyExhausted:!!exhausted});
+  }catch{return "full";}
+}
+
 export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:number}={}):Promise<Response>{
   const runStart=Date.now();
   const deadline=opts.budgetMs?runStart+opts.budgetMs:null;
