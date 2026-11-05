@@ -66,27 +66,11 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
       <p className="mt-1 text-sm text-muted-foreground md:text-[15px]">
         Bem-vindo ao 7x Intelligence. Análises, previsões e estatísticas profissionais de CS2.
       </p>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {q.isPending ? (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)
-        ) : (
-          <>
-            <Kpi icon={Crosshair} tone="violet" label="WinRate do Bot" value={fmtPct(st?.winrate)}
-              sub={st ? `${st.resolved} resolvidos` : "Indisponível agora"} />
-            <Kpi icon={Swords} tone="green" label="Resultado" value={st ? `${st.won}V·${st.lost}D` : "—"}
-              sub={bo3 && bo3.won + bo3.lost > 0 ? `BO3 ${fmtPct(bo3.won / (bo3.won + bo3.lost))}` : "Por formato no Bot WinRate"}
-              subTone="text-success" />
-            <Kpi icon={Zap} tone="cyan" label="Alta confiança"
-              value={hc && hc.won + hc.lost > 0 ? fmtPct(hc.won / (hc.won + hc.lost)) : "—"}
-              sub={hc && hc.won + hc.lost > 0
-                ? `${hc.won}V·${hc.lost}D` + (el && el.won + el.lost > 0 ? ` · Elite ${fmtPct(el.won / (el.won + el.lost))}` : " · 2 modelos")
-                : "2 modelos concordam · backtest ~71%"}
-              subTone="text-cyan-300" />
-            <Kpi icon={CalendarDays} tone="pink" label="Próximas" value={String(upcomingCount)}
-              sub={liveCount ? `${liveCount} ao vivo agora` : "nenhuma ao vivo"} />
-          </>
-        )}
-      </div>
+      {q.isPending ? (
+        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"><Skeleton className="h-[230px] rounded-2xl" /><Skeleton className="h-[230px] rounded-2xl" /></div>
+      ) : (
+        <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
+      )}
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <HighlightsCard items={highlights} />
         <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} />
@@ -267,5 +251,91 @@ export function ValveTopCard({ className }: { className?: string }) {
         Ver ranking completo <ChevronRight className="size-4" aria-hidden="true" />
       </Link>
     </section>
+  );
+}
+
+/** Neon HUD: big real WinRate with radar art and the real evolution line,
+ * plus three glowing tiles (Alta confiança, ML, agenda). */
+function HeroStats({ st, bo3, hc, el, series, liveCount, upcomingCount }: {
+  st: any; bo3: any; hc: any; el: any; series: { n: number; winrate: number }[]; liveCount: number; upcomingCount: number;
+}) {
+  const fetchMl = useServerFn(getMlLedger);
+  const ml = useQuery({ queryKey: ["ml_ledger_v1"], queryFn: () => fetchMl(), staleTime: 60_000, refetchInterval: 300_000 });
+  const fam = ml.data?.available ? ml.data.families.find((f: any) => f.family === ml.data!.display?.family) ?? null : null;
+  const pts = series.slice(-40);
+  const W = 260, H = 84;
+  const xs = (i: number) => (pts.length < 2 ? 0 : (i / (pts.length - 1)) * W);
+  const ys = (v: number) => H - ((v - 0.3) / 0.6) * H;
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${Math.max(0, Math.min(H, ys(p.winrate))).toFixed(1)}`).join(" ");
+  const wr = st?.winrate ?? null;
+  const hcN = hc ? hc.won + hc.lost : 0, elN = el ? el.won + el.lost : 0;
+  return (
+    <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      {/* main HUD */}
+      <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-fuchsia-500/40 to-cyan-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
+        <div className="relative h-full overflow-hidden rounded-2xl bg-[#0b0814]/95 p-5">
+          <svg aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] opacity-60" viewBox="0 0 200 200">
+            <defs><radialGradient id="hudg" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="rgba(168,85,247,0.35)" /><stop offset="100%" stopColor="transparent" /></radialGradient></defs>
+            <circle cx="100" cy="100" r="98" fill="url(#hudg)" />
+            {[30, 55, 80, 98].map((r) => <circle key={r} cx="100" cy="100" r={r} fill="none" stroke="rgba(192,132,252,0.22)" strokeDasharray={r === 98 ? "2 4" : undefined} />)}
+            <line x1="100" y1="0" x2="100" y2="200" stroke="rgba(192,132,252,0.18)" /><line x1="0" y1="100" x2="200" y2="100" stroke="rgba(192,132,252,0.18)" />
+          </svg>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] animate-[spin_7s_linear_infinite] rounded-full opacity-40"
+            style={{ background: "conic-gradient(from 0deg, transparent 0deg, rgba(232,121,249,0.45) 40deg, transparent 70deg)", maskImage: "radial-gradient(circle, black 60%, transparent 70%)" }} />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.6) 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
+          <div className="relative flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-fuchsia-300"><Crosshair className="size-3.5" aria-hidden="true" /> WinRate real do 7x Bot</p>
+              <p className="mt-1 bg-gradient-to-r from-white via-fuchsia-200 to-cyan-200 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(232,121,249,0.35)] md:text-7xl">{fmtPct(wr)}</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>
+                <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40">{st?.lost ?? 0} derrotas</span>
+                {bo3 && bo3.won + bo3.lost > 0 && <span className="rounded-full bg-primary/15 px-2.5 py-1 font-bold text-primary-glow ring-1 ring-primary/40">BO3 {fmtPct(bo3.won / (bo3.won + bo3.lost))}</span>}
+                <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10">{st?.resolved ?? 0} resolvidos · {st?.pending ?? 0} pendentes</span>
+              </div>
+            </div>
+            {pts.length >= 2 && (
+              <div className="min-w-[220px] flex-1 md:max-w-[300px]">
+                <svg viewBox={`0 0 ${W} ${H}`} className="h-[84px] w-full overflow-visible" role="img" aria-label="Evolução do WinRate real">
+                  <defs><linearGradient id="hudArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgba(232,121,249,0.45)" /><stop offset="100%" stopColor="transparent" /></linearGradient></defs>
+                  <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />
+                  <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#hudArea)" />
+                  <path d={line} fill="none" stroke="#e879f9" strokeWidth="2.2" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
+                  <circle cx={xs(pts.length - 1)} cy={ys(pts[pts.length - 1]!.winrate)} r="3.5" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
+                </svg>
+                <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = 50%</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {/* side tiles */}
+      <div className="grid gap-3">
+        <GlowTile icon={Zap} grad="from-cyan-400/70 to-sky-500/30" tone="text-cyan-300" label="Alta confiança"
+          value={hcN ? fmtPct(hc.won / hcN) : "—"} sub={hcN ? `${hc.won}V · ${hc.lost}D${elN ? ` · Elite ${fmtPct(el.won / elN)}` : ""}` : "2 modelos concordam · backtest ~71%"} />
+        <GlowTile icon={BrainCircuit} grad="from-fuchsia-500/70 to-purple-600/30" tone="text-fuchsia-300" label="Palpites ML"
+          value={fam && fam.picks ? fmtPct(fam.winrate) : "—"} sub={fam && fam.picks ? `${fam.won}V · ${fam.lost}D · ${fam.label}` : `${ml.data?.available ? ml.data.pending : 0} previsões aguardando resultado`} />
+        <GlowTile icon={CalendarDays} grad="from-pink-500/70 to-rose-500/30" tone="text-pink-300" label="Agenda"
+          value={String(upcomingCount)} sub={liveCount ? "" : "nenhuma ao vivo agora"} live={liveCount} />
+      </div>
+    </div>
+  );
+}
+
+function GlowTile({ icon: Icon, grad, tone, label, value, sub, live }: { icon: typeof Zap; grad: string; tone: string; label: string; value: string; sub: string; live?: number }) {
+  return (
+    <div className={cn("rounded-xl bg-gradient-to-r p-px", grad)}>
+      <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-xl bg-[#0b0814]/95 px-4 py-3">
+        <div aria-hidden="true" className={cn("pointer-events-none absolute -left-6 top-1/2 size-20 -translate-y-1/2 rounded-full bg-gradient-to-r opacity-30 blur-2xl", grad)} />
+        <span className={cn("relative flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/10", tone)}><Icon className="size-5 drop-shadow-[0_0_6px_currentColor]" aria-hidden="true" /></span>
+        <span className="relative min-w-0 flex-1">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+          <span className={cn("block font-display text-2xl font-black tabular-nums", tone)}>{value}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">
+            {live ? <span className="inline-flex items-center gap-1.5 font-semibold text-success"><span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-success" /></span>{live} ao vivo agora</span> : sub}
+          </span>
+        </span>
+      </div>
+    </div>
   );
 }
