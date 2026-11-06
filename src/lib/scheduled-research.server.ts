@@ -52,10 +52,12 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   if (active?.length) return { status: "skipped" };
   const { data: job, error } = await db.from("data_sync_logs").insert({ source_id: "pandascore", job_type: RESEARCH_JOB_TYPE, status: "running",
     started_at: new Date().toISOString(), details: { receivedAt: new Date(receivedAt).toISOString() } }).select("id").single();
-  // data_sync_logs.source_id must be a registered data source (FK); if logging
-  // fails the research steps still run, so evaluation data never stops.
+  // The log row also acts as the lease. Without it, running research could
+  // overlap with another invocation and create duplicate shadow observations.
+  // Fail closed and surface the reason instead of silently bypassing the lease.
   if (error || !job) {
-    console.error("scheduled_research log insert failed", error?.message);
+    console.error("scheduled_research lease acquisition failed", error?.message);
+    return { status: "error", steps: { lease: "erro: falha ao registrar execução" } };
   }
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
