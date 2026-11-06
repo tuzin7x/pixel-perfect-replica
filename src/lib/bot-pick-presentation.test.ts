@@ -61,3 +61,26 @@ describe("bot presentation, live and compact",()=>{
     expect(botPickVisual({insight:insight(a({researchSide:null})),team1:"A",team2:"B",live:false,eligible:true})).toBeNull();
   });
 });
+
+describe("recorded ledger pick survives kickoff", () => {
+  const frozen = (basis: "model" | "consensus" | "moderate" | "ml", side: "team1" | "team2", percent: number | null) =>
+    ({ side, percent, source: "model" as const, validated: false as const, recordedAt: "2026-11-05T09:45:00Z", basis });
+  it("shows the recorded pick while live even when the re-analysis abstains", () => {
+    const x = insight(a());
+    x.recordedPregameModel = false;
+    x.frozenBotPick = frozen("model", "team1", 62.1);
+    expect(botPickVisual({ insight: x, team1: "FURIA", team2: "BetBoom", live: true, eligible: true }))
+      .toMatchObject({ name: "FURIA", percent: 62.1, kind: "validated" });
+  });
+  it("keeps the recorded side and tier over a re-analysis that disagrees", () => {
+    const x = insight(a({ botViews: [{ mode: "ai", side: "team1", label: "7x", basis: "moderate", evidence: [] }] }));
+    x.frozenBotPick = frozen("ml", "team2", 64);
+    expect(botPickVisual({ insight: x, team1: "A", team2: "B", live: false, eligible: true }))
+      .toMatchObject({ name: "B", percent: 64, kind: "ml" });
+  });
+  it("still hides it for an ineligible fixture", () => {
+    const x = insight(a());
+    x.frozenBotPick = frozen("consensus", "team1", 70);
+    expect(botPickVisual({ insight: x, team1: "A", team2: "B", live: true, eligible: false })).toBeNull();
+  });
+});

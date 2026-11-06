@@ -862,7 +862,8 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   const pick = pickDisplay(insight?.assessment);
   const botVisual=botPickVisual({
     insight,team1:team1.name,team2:team2.name,live,
-    eligible:(!live && Boolean(insight)),
+    // Live keeps the pick recorded before kickoff (botPickVisual never recomputes one).
+    eligible:Boolean(insight),
   });
   const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
   const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
