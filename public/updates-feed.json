@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.15.0",
+      "releasedAt": "2026-11-06T01:30:00Z",
+      "title": "WinRate e ROI só com jogos do Polymarket",
+      "summary": "O 7x palpita em todos os jogos, mas o WinRate e o ROI passam a contar só os jogos que tinham mercado no Polymarket, com a odd real.",
+      "items": [
+        {
+          "kind": "improvement",
+          "title": "WinRate com mercado real",
+          "summary": "Só contam palpites de jogos com mercado no Polymarket e odd gravada antes do início."
+        },
+        {
+          "kind": "feature",
+          "title": "ROI real",
+          "summary": "Lucro ou prejuízo apostando 1 unidade em cada palpite, na odd do Polymarket."
+        }
+      ]
+    },
+    {
       "version": "v1.14.0",
       "releasedAt": "2026-11-06T01:00:00Z",
       "title": "Nova página inicial, login e aviso de boas-vindas",

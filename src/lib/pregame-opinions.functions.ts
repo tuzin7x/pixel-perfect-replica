@@ -112,7 +112,10 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       if(["42P01","PGRST205"].includes(loaded.error.code??""))return {ready:false,stats:emptyStats,rows:[],totalRows:0,page:data.page,...empty};
       throw new Error("Não foi possível ler os palpites registrados.");
     }
-    const lites:(OpinionLite&{matchId:string})[]=loaded.rows.map((r:any)=>({
+    // Owner rule (2026-11-06): the bot analyses every fixture, but the public
+    // WinRate/ROI counts only picks that had a verified Polymarket market with
+    // a recorded reference odd at record time.
+    const lites:(OpinionLite&{matchId:string})[]=loaded.rows.filter((r:any)=>Number(r.reference_odds)>1).map((r:any)=>({
       // Moderate picks are their own group (separate WinRate from the validated model).
       id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.basis==="moderate"?"moderate":r.basis==="consensus"?"consensus":r.basis==="ml"?"ml":r.kind,format:r.match?.format??null,
       scheduledAt:r.scheduled_at,settledAt:r.settled_at,

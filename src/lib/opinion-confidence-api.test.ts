@@ -15,7 +15,7 @@ const raw:Row[]=Array.from({length:33},(_,i)=>({
   settled_at:i===32?null:"2026-11-03T14:00:00Z",
   kind:"recorded_model",basis:i===31?"model":"moderate",
   inputs:{probability1:i===30?.35:i===31?.75:i===32?null:.6496},
-  outcome:i===32?"pending":i%2?"lost":"won",reference_odds:null,
+  outcome:i===32?"pending":i%2?"lost":"won",reference_odds:1.9,
   match:{format:"BO3",tournament:{name:"Torneio"}},
   summary:"Registro pré-jogo",evidence:[],evidence_level:1,
 }));
