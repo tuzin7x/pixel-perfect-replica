@@ -1,0 +1,90 @@
+import type { ReactNode, AnchorHTMLAttributes } from "react";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    children,
+    ...props
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+    to: string;
+    params?: { matchId: string };
+    children: ReactNode;
+  }) => (
+    <a href={to.replace("$matchId", params?.matchId ?? "")} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+import { HighlightsCard, type PickHighlight } from "./painel-overview";
+
+const items: PickHighlight[] = [
+  {
+    matchId: "game-1",
+    when: "08:30",
+    pick: "Copenhagen Wolves International Academy",
+    opponent: "Passion Academy Esports International",
+    percent: 80.4,
+    kind: "ml",
+    tournament: "United21 Season 58 2026",
+  },
+  {
+    matchId: "game-2",
+    when: "13:00",
+    pick: "QUAZAR",
+    opponent: "Revise",
+    percent: 78,
+    kind: "moderate",
+    tournament: "Exort Fiesta Season 3",
+  },
+  {
+    matchId: "game-3",
+    when: "15:00",
+    pick: "Another Team",
+    opponent: "The Last Resort",
+    percent: null,
+    kind: "validated",
+    tournament: null,
+  },
+];
+
+describe("Palpites em destaque layout", () => {
+  it("uses symmetrical team columns and a centered versus for long team names", () => {
+    const { container } = render(<HighlightsCard items={items} />);
+    const pick = screen.getByTitle(items[0].pick);
+    const opponent = screen.getByTitle(items[0].opponent);
+    expect(pick.className).toContain("truncate");
+    expect(pick.className).toContain("text-right");
+    expect(opponent.className).toContain("truncate");
+    expect(opponent.className).toContain("text-left");
+    expect(container.querySelectorAll('[class*="grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)]"]').length).toBe(3);
+    expect(screen.getAllByText("vs")).toHaveLength(3);
+  });
+
+  it("keeps all qualified model kinds green and probabilities aligned", () => {
+    const { container } = render(<HighlightsCard items={items} />);
+    const chips = container.querySelectorAll('[data-highlight-pick="qualified"]');
+    expect(chips.length).toBe(3);
+    for (const chip of chips) {
+      const badge = chip.querySelector("span");
+      expect(badge?.className).toContain("bg-[#39FF88]/[0.09]");
+      expect(badge?.className).toContain("text-[#74FFB0]");
+      expect(badge?.className).not.toMatch(/fuchsia|purple|cyan|amber/);
+      const percent = chip.querySelectorAll("span")[1];
+      expect(percent.className).toContain("w-[3.5rem]");
+      expect(percent.className).toContain("tabular-nums");
+    }
+    expect(screen.getByText("80,4%")).toBeTruthy();
+    expect(screen.getByText("78%")).toBeTruthy();
+    expect(screen.getByTitle("Sem probabilidade registrada").textContent).toBe("—");
+  });
+
+  it("renders the empty state without a fake pick", () => {
+    render(<HighlightsCard items={[]} />);
+    expect(screen.getByText("Nenhum palpite forte nas próximas horas.")).toBeTruthy();
+    expect(screen.queryByText("Qualificado")).toBeNull();
+  });
+});
