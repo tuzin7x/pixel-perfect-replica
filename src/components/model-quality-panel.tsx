@@ -68,6 +68,21 @@ export function ModelQualityPanel() {
           <p className="text-[11px] text-muted-foreground">
             Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão.
           </p>
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">CLV (linha de fechamento) · últimos 14 dias</h3>
+            <div className="flex flex-wrap gap-2">
+              {d.clv.map((g) => (
+                <div key={g.key} className="rounded-md border px-3 py-2 text-xs">
+                  <p className="text-muted-foreground">{g.label}</p>
+                  <p className={cn("text-lg font-bold tabular-nums", g.avg == null ? "" : g.avg >= 0 ? "text-success" : "text-destructive")}>
+                    {g.avg == null ? "—" : `${g.avg >= 0 ? "+" : ""}${(g.avg * 100).toFixed(1).replace(".", ",")}%`}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">{g.n} palpites · {g.beatShare == null ? "—" : Math.round(g.beatShare * 100) + "%"} bateram o fechamento</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-1 text-[10px] text-muted-foreground">Preço do lado escolhido no momento do registro vs último preço antes do jogo (Polymarket). Positivo = o mercado andou na direção do palpite. Só avaliação, nunca entra no modelo.</p>
+          </div>
           <CalibTable title="Palpites oficiais por tipo" groups={d.official} />
           <CalibTable title="Palpites oficiais por formato" groups={d.byFormat} />
           <CalibTable title="Modelos em teste (sombra)" groups={d.shadow} />

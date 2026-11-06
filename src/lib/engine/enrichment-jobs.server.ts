@@ -61,9 +61,26 @@ export async function refreshFaceitEvidence(db:Db,now=Date.now()):Promise<Faceit
       if(!last.has(k))last.set(k,Date.parse(r.observed_at));
     }
   }
+  // Players of teams with a fixture in the next 48h first (their form is what
+  // the match page shows), then everyone else; never-snapshotted links first.
+  const soon=new Set<string>();
+  try{
+    const {data:fx}=await db.from("matches").select("team1_id,team2_id")
+      .in("status",["upcoming","live"]).gte("scheduled_at",new Date(now-6*3600_000).toISOString())
+      .lte("scheduled_at",new Date(now+48*3600_000).toISOString()).limit(500);
+    const teams=[...new Set<string>((fx??[]).flatMap((m:any)=>[m.team1_id,m.team2_id]).filter(Boolean))];
+    for(let i=0;i<teams.length;i+=200){
+      const {data:rs}=await db.from("rosters").select("player_id").in("team_id",teams.slice(i,i+200)).is("left_at",null);
+      for(const r of rs??[])soon.add(r.player_id);
+      for(const t of teams.slice(i,i+200))soon.add(t);
+    }
+  }catch{ /* priority is best-effort */ }
+  const ordered=[...links].sort((x:any,y:any)=>
+    Number(soon.has(y.entity_id))-Number(soon.has(x.entity_id))||
+    (last.get(x.entity_type+":"+x.entity_id)??0)-(last.get(y.entity_type+":"+y.entity_id)??0));
   let scanned=0,stored=0,failures=0;
-  for(const link of links){
-    if(stored+failures>=8)break; // Bound API calls per scheduled run.
+  for(const link of ordered){
+    if(stored+failures>=16)break; // Bound API calls per scheduled run.
     if(!["team","player"].includes(link.entity_type))continue;
     const k=link.entity_type+":"+link.entity_id;
     if(now-(last.get(k)??0)<6*3600_000)continue;

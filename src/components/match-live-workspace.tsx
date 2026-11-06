@@ -27,6 +27,7 @@ import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
 import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
+import { FaceitFormPanel } from "@/components/faceit-form-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
@@ -680,6 +681,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   Cinco participantes por equipe, conforme o scoreboard desta partida na CitoAPI.
                   Atualizado: {formatDateTime(liveLineups?.lineups.observedAt??null,tz)}.
                 </p>}
+              <FaceitFormPanel team1Id={match.team1_id} team2Id={match.team2_id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}/>
               </SectionCard>
             </TabsContent>
 
