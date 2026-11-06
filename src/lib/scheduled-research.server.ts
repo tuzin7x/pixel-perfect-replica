@@ -68,6 +68,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db)).recorded));
   await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db)).recorded));
   await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db)).recorded));
+  await step("shadow_glicko_ensemble", async () => String((await (await sf()).recordShadowSeriesLabForecasts(db)).recorded));
   await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db)).recorded));
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
