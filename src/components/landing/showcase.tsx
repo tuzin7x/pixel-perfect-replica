@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 /** Real, aggregate bot scoreboard; refreshes every 30 s. */
 export function usePublicBotStats() {
   const fetch = useServerFn(getPublicBotStats);
-  return useQuery({ queryKey: ["public_bot_stats_v1"], queryFn: () => fetch(), staleTime: 20_000, refetchInterval: 30_000, retry: 1 });
+  return useQuery({ queryKey: ["public_bot_stats_v2"], queryFn: () => fetch(), staleTime: 20_000, refetchInterval: 30_000, retry: 1 });
 }
 
 export const pct = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d).replace(".", ",") + "%");
@@ -110,13 +110,15 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
         </div>
         <div className="relative mt-2 flex items-end gap-3">
           <CountUp value={s?.winrate ?? null} format={(n) => pct(n)} className={cn("bg-gradient-to-r from-white via-violet-200 to-cyan-200 bg-clip-text font-display font-black tabular-nums text-transparent", compact ? "text-5xl" : "text-6xl sm:text-7xl")} />
-          <span className="mb-2 text-xs text-muted-foreground">{s ? `${s.won + s.lost} palpites resolvidos` : "carregando…"}</span>
+          <span className="mb-2 text-xs text-muted-foreground">{s ? `${s.won + s.lost} palpites com mercado no Polymarket` : "carregando…"}</span>
         </div>
         <div className="relative mt-2 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40"><CountUp value={s?.won ?? null} format={(n) => String(Math.round(n))} /> vitórias</span>
           <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40"><CountUp value={s?.lost ?? null} format={(n) => String(Math.round(n))} /> derrotas</span>
           {bo3n > 0 && <span className="rounded-full bg-violet-500/15 px-2.5 py-1 font-bold text-violet-200 ring-1 ring-violet-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
           {bo1n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO1 {pct(s!.bo1.won / bo1n)}</span>}
+          {s?.roi != null && <span className={cn("rounded-full px-2.5 py-1 font-bold ring-1", s.roi >= 0 ? "bg-success/15 text-success ring-success/40" : "bg-destructive/15 text-destructive ring-destructive/40")}
+            title="Apostando 1 unidade em cada palpite, na odd do Polymarket gravada antes do jogo">ROI {s.roi >= 0 ? "+" : ""}{pct(s.roi)} · {s.units >= 0 ? "+" : ""}{s.units.toFixed(2).replace(".", ",")}u</span>}
         </div>
         <div className="relative mt-4">{s && <LiveChart key={s.updatedAt} series={s.series} height={compact ? 90 : 130} />}</div>
         {!compact && s && (

@@ -292,7 +292,9 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
                 <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>
                 <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40">{st?.lost ?? 0} derrotas</span>
                 {bo3 && bo3.won + bo3.lost > 0 && <span className="rounded-full bg-primary/15 px-2.5 py-1 font-bold text-primary-glow ring-1 ring-primary/40">BO3 {fmtPct(bo3.won / (bo3.won + bo3.lost))}</span>}
-                <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10">{st?.resolved ?? 0} resolvidos · {st?.pending ?? 0} pendentes</span>
+                {st?.roi != null && <span className={cn("rounded-full px-2.5 py-1 font-bold ring-1", st.roi >= 0 ? "bg-success/15 text-success ring-success/40" : "bg-destructive/15 text-destructive ring-destructive/40")}
+                  title="Apostando 1 unidade em cada palpite, na odd do Polymarket gravada antes do jogo">ROI {st.roi >= 0 ? "+" : ""}{fmtPct(st.roi)}</span>}
+                <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10" title="Só contam jogos que tinham mercado no Polymarket">{st?.resolved ?? 0} resolvidos com mercado · {st?.pending ?? 0} pendentes</span>
               </div>
             </div>
             {pts.length >= 2 && (

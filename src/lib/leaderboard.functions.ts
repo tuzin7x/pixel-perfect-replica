@@ -29,7 +29,7 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
     const botPicks: LbPick[] = [];
     for (let from = 0; from < 50_000; from += 1000) {
       const { data: os } = await db.from("pregame_opinions").select("outcome,reference_odds,settled_at,scheduled_at,picked_team_id")
-        .not("picked_team_id", "is", null).in("outcome", ["won", "lost", "void"]).range(from, from + 999);
+        .not("picked_team_id", "is", null).gt("reference_odds", 1).in("outcome", ["won", "lost", "void"]).range(from, from + 999);
       for (const o of os ?? []) botPicks.push({ outcome: o.outcome, odds: o.reference_odds === null ? null : Number(o.reference_odds), at: o.settled_at ?? o.scheduled_at });
       if (!os || os.length < 1000) break;
     }
