@@ -39,12 +39,12 @@ describe("opinion stats",()=>{
     expect(s).toMatchObject({total:6,picks:5,won:2,lost:1,voids:1,pending:1,abstained:1,resolved:3});
     expect(s.winrate).toBeCloseTo(2/3);
   });
-  it("a resolved pick with a reference odd counts as a flat 1-unit stake",()=>{
+  it("reference odds without a stake do not generate fictional ROI",()=>{
     const s=opinionStats(rows);
     expect(s.withReferenceOdds).toBe(1);
-    expect(s.priced).toBe(1);
-    expect(s.units).toBeCloseTo(0.8);
-    expect(s.roi).toBeCloseTo(0.8);
+    expect(s.priced).toBe(0);
+    expect(s.units).toBeNull();
+    expect(s.roi).toBeNull();
     expect(moneyCell({outcome:"won",referenceOdds:1.8})).toEqual({kind:"reference",odds:1.8});
     expect(moneyCell({outcome:"won",referenceOdds:null})).toEqual({kind:"none"});
   });
