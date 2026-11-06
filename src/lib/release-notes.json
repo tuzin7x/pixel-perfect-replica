@@ -7,6 +7,18 @@
   },
   "releases": [
     {
+      "version": "v1.14.0",
+      "releasedAt": "2026-11-06T01:00:00Z",
+      "title": "Nova página inicial, login e aviso de boas-vindas",
+      "summary": "Página inicial e login refeitos com a logo 7x animada e o WinRate real ao vivo; filtros de tier e campeonatos rolando; filtro de odd corrigido.",
+      "items": [
+        {"kind": "feature", "title": "Página inicial nova", "summary": "WinRate real atualizado a cada 30 segundos, gráfico de evolução e faixa com os últimos resultados."},
+        {"kind": "feature", "title": "Aviso de boas-vindas", "summary": "Explica como o bot funciona, com opção de não mostrar de novo."},
+        {"kind": "feature", "title": "Filtro por tier", "summary": "Tier S, Tier 1, Tier 2, Tier 3 e Tier D, além de campeonatos rolando agora."},
+        {"kind": "fix", "title": "Filtro de odd 1,60–2,20", "summary": "Agora considera todos os palpites e vale para todas as seções."}
+      ]
+    },
+    {
       "version": "v1.13.0",
       "releasedAt": "2026-11-06T00:30:00Z",
       "title": "Um bot, um palpite, um WinRate",

@@ -153,6 +153,9 @@ function Dashboard() {
   const [oddsWindowOnly, setOddsWindowOnly] = useState(false);
   const [highOnly, setHighOnly] = useState(false);
   const [mlOnly, setMlOnly] = useState(false);
+  // Tournament tier (PandaScore s/a/b/c/d) and "only tournaments playing now".
+  const [tierF, setTierF] = useState<"all" | "s" | "a" | "b" | "c" | "d">("all");
+  const [ongoingOnly, setOngoingOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
   const [view, setView] = useState<"live" | "upcoming">("live");
@@ -195,8 +198,15 @@ function Dashboard() {
     const phase = effectiveFixtureStatus(m, now);
     return phase !== null && verifiedPolymarketMarket(oddsByMatch[m.id], m.id, now, phase);
   };
-  const filtered = matches.filter((m) => {
+  // Tournaments with a live game right now (for "campeonatos rolando").
+  const liveTournaments = new Set(
+    matches.filter((m) => visibleOnMatchBoard(m, now) && boardBucket(m, now) === "live" && m.tournament?.name)
+      .map((m) => tournamentNameKey(m.tournament!.name)),
+  );
+  const baseFiltered = matches.filter((m) => {
     if (!visibleOnMatchBoard(m, now)) return false;
+    if (tierF !== "all" && ((m.tournament as { tier?: string | null } | null)?.tier ?? "").toLowerCase() !== tierF) return false;
+    if (ongoingOnly && (!m.tournament?.name || !liveTournaments.has(tournamentNameKey(m.tournament.name)))) return false;
     if (marketOnly && !hasVerifiedMarket(m)) return false;
     if (
       tournament !== "all" &&
@@ -223,6 +233,72 @@ function Dashboard() {
     return true;
   });
 
+  const baseBucket = new Map(baseFiltered.map((m) => [m.id, boardBucket(m, now)]));
+  // Pregame pick for every confirmed upcoming/live fixture, NOT only those
+  // with a market: odds are a comparison, never a precondition of analysis.
+  const eligibleIds = baseFiltered
+    .filter(
+      (m) =>
+        m.team1_id &&
+        m.team2_id &&
+        ["live", "soon", "awaiting", "upcoming", "verifying"].includes(baseBucket.get(m.id) ?? ""),
+    )
+    .sort((a, b) => Date.parse(a.scheduled_at ?? "") - Date.parse(b.scheduled_at ?? ""))
+    .slice(0, 120)
+    .map((m) => m.id)
+    .sort();
+  const fetchDossiers = useServerFn(getPregameInsights);
+  // Cache just the compact dossiers, not thousands of raw historical records.
+  // Recheck every three minutes to include newly confirmed finishes.
+  const dossierQuery = useQuery({
+    queryKey: ["pregame_dossiers_2026", eligibleIds.join(",")],
+    queryFn: async () => {
+      const groups: string[][] = [];
+      for (let i = 0; i < eligibleIds.length; i += 60) groups.push(eligibleIds.slice(i, i + 60));
+      const results = await Promise.all(
+        groups.map((matchIds) => fetchDossiers({ data: { matchIds } })),
+      );
+      return {
+        insights: Object.assign({}, ...results.map((r) => r.insights)),
+        lastUpdated: results[0]?.updatedAt ?? null,
+      };
+    },
+    enabled: eligibleIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    refetchInterval: 3 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: 0,
+  });
+  // A pick already shown is never blanked by a refetch gap or status change.
+  const insightMemory = useRef<Record<string, PregameInsight>>({});
+  const eligibleKey = eligibleIds.join(",");
+  const insightByMatchId = useMemo(() => {
+    insightMemory.current = mergePickMemory(
+      insightMemory.current,
+      dossierQuery.data?.insights as Record<string, PregameInsight> | undefined,
+      eligibleKey ? eligibleKey.split(",") : [],
+    );
+    return new Map<string, PregameInsight>(Object.entries(insightMemory.current));
+  }, [dossierQuery.data, eligibleKey]);
+  // "Palpites com odd 1,60–2,20": the fixture's ONE shown pick (bot, else ML)
+  // and the verified market odd of that same team. Display filter only.
+  const shownPickSide = (m: MatchRow): "team1" | "team2" | null => {
+    const ins = insightByMatchId.get(m.id);
+    const side = pickDisplay(ins?.assessment).side;
+    if (side) return side;
+    const f = ins?.mlForecast;
+    return f && Math.max(f.p1, 1 - f.p1) >= 0.6 ? (f.p1 >= 0.5 ? "team1" : "team2") : null;
+  };
+  const oddsWindowOk = (m: MatchRow) => {
+    const side = shownPickSide(m);
+    const cell = marketCell(oddsByMatch[m.id], m.id, now);
+    if (!side || cell.kind !== "odds") return false;
+    const odd = side === "team1" ? cell.odds1 : cell.odds2;
+    return odd >= 1.6 && odd <= 2.2;
+  };
+  const filtered = oddsWindowOnly ? baseFiltered.filter(oddsWindowOk) : baseFiltered;
   const preferred = readMatchPreferences(me?.profile?.preferences);
   const favorites = filtered.filter(
     (m) =>
@@ -244,6 +320,7 @@ function Dashboard() {
   const knownMarkets = new Set(Object.values(oddsByMatch).map((q) => q.marketId));
   const catalogOnly = (catalogQuery.data?.games ?? []).filter((g) => {
     if (knownMarkets.has(g.marketId)) return false;
+    if (oddsWindowOnly || tierF !== "all" || ongoingOnly) return false;
     if (
       duplicatesFixture(
         { team1: g.team1, team2: g.team2, kickoff: g.gameStartTime, tournament: g.tournament },
@@ -306,54 +383,6 @@ function Dashboard() {
     retry: 1,
   });
 
-  // Pregame pick for every confirmed upcoming/live fixture, NOT only those
-  // with a market: odds are a comparison, never a precondition of analysis.
-  const eligibleIds = filtered
-    .filter(
-      (m) =>
-        m.team1_id &&
-        m.team2_id &&
-        ["live", "soon", "awaiting", "upcoming", "verifying"].includes(bucket.get(m.id) ?? ""),
-    )
-    .sort((a, b) => Date.parse(a.scheduled_at ?? "") - Date.parse(b.scheduled_at ?? ""))
-    .slice(0, 120)
-    .map((m) => m.id)
-    .sort();
-  const fetchDossiers = useServerFn(getPregameInsights);
-  // Cache just the compact dossiers, not thousands of raw historical records.
-  // Recheck every three minutes to include newly confirmed finishes.
-  const dossierQuery = useQuery({
-    queryKey: ["pregame_dossiers_2026", eligibleIds.join(",")],
-    queryFn: async () => {
-      const groups: string[][] = [];
-      for (let i = 0; i < eligibleIds.length; i += 60) groups.push(eligibleIds.slice(i, i + 60));
-      const results = await Promise.all(
-        groups.map((matchIds) => fetchDossiers({ data: { matchIds } })),
-      );
-      return {
-        insights: Object.assign({}, ...results.map((r) => r.insights)),
-        lastUpdated: results[0]?.updatedAt ?? null,
-      };
-    },
-    enabled: eligibleIds.length > 0,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-    refetchInterval: 3 * 60_000,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-    retry: 0,
-  });
-  // A pick already shown is never blanked by a refetch gap or status change.
-  const insightMemory = useRef<Record<string, PregameInsight>>({});
-  const eligibleKey = eligibleIds.join(",");
-  const insightByMatchId = useMemo(() => {
-    insightMemory.current = mergePickMemory(
-      insightMemory.current,
-      dossierQuery.data?.insights as Record<string, PregameInsight> | undefined,
-      eligibleKey ? eligibleKey.split(",") : [],
-    );
-    return new Map<string, PregameInsight>(Object.entries(insightMemory.current));
-  }, [dossierQuery.data, eligibleKey]);
   const analysisMemory = useRef<Record<string, CatalogGameAnalysis>>({});
   const marketKey = standaloneMarketIds.join(",");
   const catalogAnalyses = useMemo(() => {
@@ -376,8 +405,8 @@ function Dashboard() {
     date ||
     marketOnly ||
     oddsWindowOnly ||
-    highOnly ||
-    mlOnly ||
+    tierF !== "all" ||
+    ongoingOnly ||
     tournament !== "all" ||
     format !== "all" ||
     statusFilter !== "all",
@@ -390,6 +419,8 @@ function Dashboard() {
     setDate("");
     setMarketOnly(false);
     setOddsWindowOnly(false);
+    setTierF("all");
+    setOngoingOnly(false);
     setTournament("all");
     setFormat("all");
     setStatusFilter("all");
@@ -400,6 +431,7 @@ function Dashboard() {
 
   const closedRows = (recentlyClosed ?? []).filter((m) => {
     if (format !== "all" && m.format !== format) return false;
+    if (tierF !== "all" && (((m as { tournament?: { tier?: string | null } | null }).tournament?.tier) ?? "").toLowerCase() !== tierF) return false;
     if (team && !matchesBoardSearch([m.team1?.name, m.team2?.name, m.tournament?.name], team))
       return false;
     if (
@@ -436,13 +468,7 @@ function Dashboard() {
     return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
       opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null }];
   }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
-  const oddsWindowOk = (m: MatchRow) =>
-    Boolean(pickOddsView(insightByMatchId.get(m.id)?.assessment, marketCell(oddsByMatch[m.id], m.id, now))?.inWindow);
-  const highOk = (m: MatchRow) => pickDisplay(insightByMatchId.get(m.id)?.assessment).tier === "consensus";
-  const mlOk = (m: MatchRow) => { const f = insightByMatchId.get(m.id)?.mlForecast; return !!f && Math.max(f.p1, 1 - f.p1) >= 0.6; };
-  const scheduleItems = oddsWindowOnly || highOnly || mlOnly
-    ? scheduleAll.filter((i) => i.kind === "fixture" && (!oddsWindowOnly || oddsWindowOk(i.match)) && (!highOnly || highOk(i.match)) && (!mlOnly || mlOk(i.match)))
-    : scheduleAll;
+  const scheduleItems = scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
   const TABS: { id: "live" | "upcoming" | "closed"; label: string; count?: number | undefined }[] =
     [
@@ -609,6 +635,35 @@ function Dashboard() {
                   { value: "BO5", label: "BO5" },
                 ]}
               />
+              <ChipGroup
+                label="Tier"
+                value={tierF}
+                onChange={(v) => setTierF(v as typeof tierF)}
+                options={[
+                  { value: "all", label: "Todos" },
+                  { value: "s", label: "Tier S" },
+                  { value: "a", label: "Tier 1" },
+                  { value: "b", label: "Tier 2" },
+                  { value: "c", label: "Tier 3" },
+                  { value: "d", label: "Tier D" },
+                ]}
+              />
+              {!closedView && (
+                <button
+                  type="button"
+                  onClick={() => setOngoingOnly((v) => !v)}
+                  aria-pressed={ongoingOnly}
+                  title="Mostra só jogos de campeonatos que têm partida ao vivo agora."
+                  className={
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
+                    (ongoingOnly
+                      ? "border-success bg-success/20 text-success"
+                      : "border-border/70 text-muted-foreground hover:text-foreground")
+                  }
+                >
+                  ● Campeonatos rolando agora{liveTournaments.size ? ` (${liveTournaments.size})` : ""}
+                </button>
+              )}
               {!closedView && (
                 <button
                   type="button"
@@ -629,7 +684,7 @@ function Dashboard() {
                   type="button"
                   onClick={() => setOddsWindowOnly((v) => !v)}
                   aria-pressed={oddsWindowOnly}
-                  title="Mostra só jogos em que o 7x Bot já escolheu um time pela análise e a odd desse time no Polymarket está entre 1,60 e 2,20. A odd não escolhe o time."
+                  title="Mostra só jogos em que o 7x já tem palpite e a odd do time escolhido no Polymarket está entre 1,60 e 2,20. A odd não escolhe o time."
                   className={
                     "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
                     (oddsWindowOnly

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -174,6 +175,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
   return (
     <div className="hud-backdrop min-h-screen">
+      <WelcomeNotice />
       {/* Top bar */}
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
         <div className="flex h-16 items-center gap-4 pr-3 md:pr-5">
