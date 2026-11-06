@@ -36,7 +36,7 @@ export async function maybeDispatchMl(db: Db, now = Date.now()): Promise<string>
     body: JSON.stringify({ ref: "main", inputs: { job: "predict" } }),
   });
   const ok = r.status === 204;
-  await db.from("data_sync_logs").insert({ source_id: "github", job_type: "ml_dispatch", status: ok ? "success" : "error",
+  await db.from("data_sync_logs").insert({ source_id: "pandascore", job_type: "ml_dispatch", status: ok ? "success" : "error",
     started_at: new Date(now).toISOString(), finished_at: new Date().toISOString(),
     error_message: ok ? null : `GitHub respondeu ${r.status}`, details: { lastPredict } });
   return ok ? "dispatched" : `error_${r.status}`;
@@ -50,9 +50,13 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   const since = new Date(Date.now() - RESEARCH_LEASE_MS).toISOString();
   const { data: active } = await db.from("data_sync_logs").select("id").eq("job_type", RESEARCH_JOB_TYPE).eq("status", "running").gte("started_at", since).limit(1);
   if (active?.length) return { status: "skipped" };
-  const { data: job, error } = await db.from("data_sync_logs").insert({ source_id: "internal", job_type: RESEARCH_JOB_TYPE, status: "running",
+  const { data: job, error } = await db.from("data_sync_logs").insert({ source_id: "pandascore", job_type: RESEARCH_JOB_TYPE, status: "running",
     started_at: new Date().toISOString(), details: { receivedAt: new Date(receivedAt).toISOString() } }).select("id").single();
-  if (error || !job) return { status: "error" };
+  // data_sync_logs.source_id must be a registered data source (FK); if logging
+  // fails the research steps still run, so evaluation data never stops.
+  if (error || !job) {
+    console.error("scheduled_research log insert failed", error?.message);
+  }
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
     if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
@@ -66,7 +70,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
   await step("ml_backup", () => maybeDispatchMl(db));
   const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
-  await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
+  if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
     .eq("id", job.id).eq("status", "running");
   return { status: failed ? "partial" : "success", steps };
 }
