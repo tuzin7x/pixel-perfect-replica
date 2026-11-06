@@ -22,6 +22,7 @@ import { Route as AuthenticatedComunidadeRouteImport } from './routes/_authentic
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
 import { Route as AuthenticatedMeusPalpitesRouteImport } from './routes/_authenticated/meus-palpites'
+import { Route as AuthenticatedModelosRouteImport } from './routes/_authenticated/modelos'
 import { Route as AuthenticatedNotificacoesRouteImport } from './routes/_authenticated/notificacoes'
 import { Route as AuthenticatedOddsCs2RouteImport } from './routes/_authenticated/odds-cs2'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
@@ -108,6 +109,11 @@ const AuthenticatedMeusPalpitesRoute =
     path: '/meus-palpites',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedModelosRoute = AuthenticatedModelosRouteImport.update({
+  id: '/modelos',
+  path: '/modelos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedNotificacoesRoute =
   AuthenticatedNotificacoesRouteImport.update({
     id: '/notificacoes',
@@ -216,6 +222,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/modelos': typeof AuthenticatedModelosRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
@@ -248,6 +255,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/modelos': typeof AuthenticatedModelosRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/painel': typeof AuthenticatedPainelRoute
@@ -282,6 +290,7 @@ export interface FileRoutesById {
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
   '/_authenticated/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
+  '/_authenticated/modelos': typeof AuthenticatedModelosRoute
   '/_authenticated/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/_authenticated/odds-cs2': typeof AuthenticatedOddsCs2Route
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
@@ -316,6 +325,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/historico'
     | '/meus-palpites'
+    | '/modelos'
     | '/notificacoes'
     | '/odds-cs2'
     | '/painel'
@@ -348,6 +358,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/historico'
     | '/meus-palpites'
+    | '/modelos'
     | '/notificacoes'
     | '/odds-cs2'
     | '/painel'
@@ -381,6 +392,7 @@ export interface FileRouteTypes {
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
     | '/_authenticated/meus-palpites'
+    | '/_authenticated/modelos'
     | '/_authenticated/notificacoes'
     | '/_authenticated/odds-cs2'
     | '/_authenticated/painel'
@@ -512,6 +524,13 @@ declare module '@tanstack/react-router' {
       path: '/meus-palpites'
       fullPath: '/meus-palpites'
       preLoaderRoute: typeof AuthenticatedMeusPalpitesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/modelos': {
+      id: '/_authenticated/modelos'
+      path: '/modelos'
+      fullPath: '/modelos'
+      preLoaderRoute: typeof AuthenticatedModelosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/notificacoes': {
@@ -651,6 +670,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
   AuthenticatedMeusPalpitesRoute: typeof AuthenticatedMeusPalpitesRoute
+  AuthenticatedModelosRoute: typeof AuthenticatedModelosRoute
   AuthenticatedNotificacoesRoute: typeof AuthenticatedNotificacoesRoute
   AuthenticatedOddsCs2Route: typeof AuthenticatedOddsCs2Route
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
@@ -668,6 +688,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
   AuthenticatedMeusPalpitesRoute: AuthenticatedMeusPalpitesRoute,
+  AuthenticatedModelosRoute: AuthenticatedModelosRoute,
   AuthenticatedNotificacoesRoute: AuthenticatedNotificacoesRoute,
   AuthenticatedOddsCs2Route: AuthenticatedOddsCs2Route,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,

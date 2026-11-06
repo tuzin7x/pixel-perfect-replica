@@ -27,7 +27,6 @@ import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
 import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
-import { FaceitFormPanel } from "@/components/faceit-form-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
@@ -37,7 +36,9 @@ import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
-import { botPickVisual } from "@/lib/bot-pick-presentation";
+import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
+import { mlPickView } from "@/lib/engine/ml-pick";
+import { WhyPickPanel } from "@/components/why-pick-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
 import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
@@ -588,6 +589,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 team1={match.team1?.name??"Equipe 1"}
                 team2={match.team2?.name??"Equipe 2"}
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
+              <WhyPickPanel matchId={match.id} insight={pregame} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
+                pickName={pregame?unifiedPickVisual(botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
+                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"))?.name??null:null}/>
               <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
               {canPreviewElo&&confirmedPregame.isPending&&
@@ -681,7 +685,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   Cinco participantes por equipe, conforme o scoreboard desta partida na CitoAPI.
                   Atualizado: {formatDateTime(liveLineups?.lineups.observedAt??null,tz)}.
                 </p>}
-              <FaceitFormPanel team1Id={match.team1_id} team2Id={match.team2_id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}/>
               </SectionCard>
             </TabsContent>
 

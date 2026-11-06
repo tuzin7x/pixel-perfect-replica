@@ -9,6 +9,10 @@ export interface ImplItem {
 
 /** Única fonte de verdade da implementação. "Done" não implica licença comercial. */
 export const IMPLEMENTATION_STATUS: ImplItem[] = [
+  { area:"Big update: modelos em teste (mapas v2, Glicko, ensemble)",stage:4,state:"pending_integration",
+    note:"Três desafiantes novos gravam previsões antes de cada jogo (T-24h, sem odds): mapas v2 (margem de rounds), Glicko (incerteza) e ensemble calibrado (Elo + Glicko + descanso/carga/tier). Nos estudos retrospectivos todos erraram menos que o Elo (IC95 < 0). Só viram palpite oficial depois de 150 jogos prospectivos com vantagem e decisão do dono; status em /modelos." },
+  { area:"Auditoria pública (selo diário)",stage:4,state:"done",
+    note:"Página /auditoria: cada dia de palpites gravados vira um SHA-256 encadeado ao anterior (tabela append-only), selado depois que todos os jogos do dia começaram; os dados canônicos de cada dia podem ser baixados e conferidos no navegador." },
   { area:"Interface, navegação, autenticação e PostgreSQL",stage:1,state:"done",
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
   { area:"Prediction Arena: perfis e patentes",stage:9,state:"pending_integration",

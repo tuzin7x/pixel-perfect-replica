@@ -1,0 +1,33 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { modelLabel, type ModelVote } from "@/lib/engine/model-agreement";
+
+/** Signed-in read of every model forecast recorded BEFORE kickoff for one
+ * fixture (shadow_forecasts is admin-only plumbing: service role, only the
+ * recorded probabilities of this fixture leave the server). */
+export const getModelVotes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { matchId: string }) => {
+    if (typeof d?.matchId !== "string" || !/^[0-9a-f-]{36}$/i.test(d.matchId)) throw new Error("Partida inválida.");
+    return d;
+  })
+  .handler(async ({ data }): Promise<ModelVote[]> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db: any = supabaseAdmin;
+    const [{ data: m }, { data: rows }] = await Promise.all([
+      db.from("matches").select("team1_id,team2_id,scheduled_at").eq("id", data.matchId).maybeSingle(),
+      db.from("shadow_forecasts").select("model_version,team1_prob,team1_id,team2_id,created_at,scheduled_at").eq("match_id", data.matchId).limit(50),
+    ]);
+    if (!m) return [];
+    const seen = new Set<string>();
+    return (rows ?? []).flatMap((r: any) => {
+      if (seen.has(r.model_version) || r.created_at >= r.scheduled_at) return [];
+      seen.add(r.model_version);
+      // Orientation must match the fixture as it is now; swapped slots flip p1.
+      const p = Number(r.team1_prob);
+      const p1 = r.team1_id === m.team1_id && r.team2_id === m.team2_id ? p : r.team1_id === m.team2_id && r.team2_id === m.team1_id ? 1 - p : NaN;
+      if (!Number.isFinite(p1)) return [];
+      const l = modelLabel(r.model_version);
+      return [{ version: r.model_version, label: l.label, research: l.research, p1 }];
+    });
+  });
