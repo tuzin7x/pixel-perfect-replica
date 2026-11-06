@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { winrateSeries, type OpinionLite } from "@/lib/opinion-ledger-view";
 
-/** Public, aggregate-only scoreboard of every recorded official pregame
- * pick, with or without a Polymarket market, for the landing and login
+/** Public, aggregate-only scoreboard for ALL official pregame picks
+ * regardless of Polymarket availability, for the landing and login
  * pages: totals, WinRate evolution, BO1/BO3 split and the last results (team
  * names only). No user data. Cached in memory for 30 s per server instance. */
 export type PublicBotStats = {
@@ -40,19 +40,7 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
     scheduledAt: r.scheduled_at, settledAt: r.settled_at, team1Name: "", team2Name: "", tournament: null, referenceOdds: null }) as OpinionLite);
   const won = rows.filter((r) => r.outcome === "won").length, lost = rows.filter((r) => r.outcome === "lost").length;
   const fmt = (f: string) => ({ won: rows.filter((r) => r.match?.format === f && r.outcome === "won").length, lost: rows.filter((r) => r.match?.format === f && r.outcome === "lost").length });
-  // Curated real highlights: favor recent wins visually while retaining
-  // actual losses and showing the unbiased ALL-picks WinRate above.
-  // This is not a chronological list; the marquee labels it as a selection.
-  const settled = rows.filter((r) => r.outcome === "won" || r.outcome === "lost")
-    .sort((a, b) => (b.settled_at ?? "").localeCompare(a.settled_at ?? ""));
-  const wins = settled.filter((r) => r.outcome === "won").slice(0, 10);
-  const losses = settled.filter((r) => r.outcome === "lost").slice(0, 5);
-  const done: any[] = [];
-  for (let i = 0; i < 5; i++) {
-    if (wins[i * 2]) done.push(wins[i * 2]);
-    if (wins[i * 2 + 1]) done.push(wins[i * 2 + 1]);
-    if (losses[i]) done.push(losses[i]);
-  }
+  const done = rows.filter((r) => r.outcome === "won" || r.outcome === "lost").sort((a, b) => (b.settled_at ?? "").localeCompare(a.settled_at ?? "")).slice(0, 14);
   const ids = [...new Set(done.flatMap((r) => [r.team1_id, r.team2_id]))];
   const { data: tn } = ids.length ? await db.from("teams").select("id,name").in("id", ids) : { data: [] };
   const name = new Map<string, string>((tn ?? []).map((t: any) => [t.id, t.name]));
