@@ -77,9 +77,8 @@ export function opinionStats(rows:readonly OpinionLite[]):OpinionStatsView{
     else if(r.outcome==="void")s.voids++;else s.pending++;
     const odd=r.referenceOdds;
     if(odd!==null&&Number.isFinite(odd)&&odd>1)s.withReferenceOdds++;
-    // Flat 1-unit stake at the recorded Polymarket reference odd (owner-requested
-    // ROI view, 2026-11-06); an explicit stake still overrides it.
-    const stake=typeof r.stake==="number"&&Number.isFinite(r.stake)?r.stake:1;
+    // A quoted odd is not an actual virtual stake; never infer 1 unit.
+    const stake=typeof r.stake==="number"&&Number.isFinite(r.stake)?r.stake:0;
     if((r.outcome==="won"||r.outcome==="lost")&&stake>0&&odd!==null&&Number.isFinite(odd)&&odd>1){
       s.priced++;staked+=stake;units+=r.outcome==="won"?stake*(odd-1):-stake;
     }
