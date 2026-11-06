@@ -20,7 +20,6 @@ import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
 import {getPregameOpinionHistory} from "@/lib/pregame-opinions.functions";
 import {PostgameReportPanel} from "@/components/postgame-report-panel";
-import {MlLedgerCard} from "@/components/ml-ledger-card";
 import {BotWinrateSummary} from "@/components/bot-winrate-summary";
 import {IntegrationHealthPanel} from "@/components/integration-health-panel";
 import {realPnlSeries,oddsNote} from "@/lib/bot-winrate-view";
@@ -160,6 +159,7 @@ function BotWinratePage(){
   const [view,setView]=useState<"opinions"|"ledger"|"postgame">("opinions");
   const [mode,setMode]=useState<BotMode>("ai");
   const [period,setPeriod]=useState<BotPeriod>("all");
+  const [format,setFormat]=useState<"all"|"BO1"|"BO3"|"BO5">("all");
   const [status,setStatus]=useState<BotStatusFilter>("all");
   const [page,setPage]=useState(0);
   const [showAbstained,setShowAbstained]=useState(false);
@@ -197,7 +197,13 @@ function BotWinratePage(){
           className={cn("rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:px-4 sm:text-sm",
             view===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
     </div>
-    {view==="opinions"&&<div className="mb-4 flex justify-end">
+    {view==="opinions"&&<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" role="tablist" aria-label="Formato">
+        {(["all","BO1","BO3","BO5"] as const).map(f=><button key={f} type="button" role="tab" aria-selected={format===f}
+          onClick={()=>setFormat(f)}
+          className={cn("rounded-md px-3 py-1.5 text-xs font-bold",
+            format===f?"bg-primary text-primary-foreground shadow-[0_0_14px_-4px_var(--primary)]":"text-muted-foreground hover:text-foreground")}>{f==="all"?"Todos":f}</button>)}
+      </div>
       <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
         {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
           onClick={()=>setPeriod(id)}
@@ -205,9 +211,8 @@ function BotWinratePage(){
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>}
-    {view==="opinions"&&<BotWinrateSummary period={period}/>}
-    {view==="opinions"&&<MlLedgerCard/>}
-    {view==="opinions"&&<PregameOpinionHistory period={period}/>}
+    {view==="opinions"&&<BotWinrateSummary period={period} format={format}/>}
+    {view==="opinions"&&<PregameOpinionHistory period={period} format={format}/>}
     {view==="postgame"&&<div className="space-y-8"><PostgameReportPanel/><IntegrationHealthPanel/></div>}
     {view==="ledger"&&<>
     <OddsLedgerNote priced={s?.staked??0} onOpen={()=>setView("opinions")}/>

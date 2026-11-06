@@ -62,7 +62,7 @@ function Row({r}:{r:OpinionRow}){
       </div>
       <div className="shrink-0 text-right">
         <MoneyLabel r={r}/>
-        <p className="text-[10px] text-muted-foreground">7x Intelligence AI · {KIND[r.kind]??r.kind}</p>
+        <p className="text-[10px] text-muted-foreground">7x Bot · Palpite Qualificado</p>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>
@@ -196,39 +196,13 @@ function WinrateChart({series}:{series:OpinionDashboard["series"]}){
 }
 
 /** Per-bot breakdown: one bot today, split by the evidence base it used. */
-function BotBreakdown({d}:{d:OpinionDashboard}){
-  return <Card className="overflow-hidden p-0">
-    <div className="border-b border-border/70 p-4">
-      <h3 className="text-sm font-bold">7x Intelligence AI · por base de análise</h3>
-      <p className="text-[11px] text-muted-foreground">Único bot que registra palpites pré-jogo. Winrate = V / (V + D); pendentes, anulados e abstenções ficam fora do denominador.</p>
-    </div>
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[30rem] text-xs">
-        <thead className="text-[10px] uppercase tracking-wider text-muted-foreground"><tr className="border-b border-border/60">
-          <th scope="col" className="px-4 py-2 text-left font-semibold">Base</th>
-          <th scope="col" className="px-2 py-2 text-right font-semibold">Palpites</th>
-          <th scope="col" className="px-2 py-2 text-right font-semibold">V · D</th>
-          <th scope="col" className="px-2 py-2 text-right font-semibold">Winrate</th>
-          <th scope="col" className="px-2 py-2 text-right font-semibold">Pend.</th>
-          <th scope="col" className="px-4 py-2 text-right font-semibold">Anul.</th></tr></thead>
-        <tbody className="font-mono tabular-nums">
-          {[...d.byKind,{kind:"total",label:"Total",stats:d.stats}].map(k=><tr key={k.kind} className={cn("border-b border-border/40 last:border-0",k.kind==="total"&&"bg-muted/20 font-bold")}>
-            <th scope="row" className="px-4 py-2 text-left font-sans font-semibold">{k.label}</th>
-            <td className="px-2 py-2 text-right">{k.stats.picks}</td>
-            <td className="px-2 py-2 text-right"><span className="text-success">{k.stats.won}</span> · <span className="text-destructive">{k.stats.lost}</span></td>
-            <td className="px-2 py-2 text-right">{pctS(k.stats.winrate)}<span className="ml-1 text-[10px] font-normal text-muted-foreground">n={k.stats.resolved}</span></td>
-            <td className="px-2 py-2 text-right">{k.stats.pending}</td>
-            <td className="px-4 py-2 text-right">{k.stats.voids}</td></tr>)}
-        </tbody>
-      </table>
-    </div>
-  </Card>;
-}
 
 /** Every pre-game pick the bot showed, recorded automatically before kickoff. */
-export function PregameOpinionHistory({period}:{period:BotPeriod}){
+export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:BotPeriod;format?:FormatF}){
   const [status,setStatus]=useState<OpinionStatus>("all");
-  const [format,setFormat]=useState<FormatF>("all");
+  const [format,setFormat]=useState<FormatF>(pageFormat);
+  // The page-level format filter drives this list too.
+  useEffect(()=>{setFormat(pageFormat);setPage(0);},[pageFormat]);
   const [kind,setKind]=useState<KindF>("all");
   const [search,setSearch]=useState("");const [q,setQ]=useState("");
   const [from,setFrom]=useState("");const [to,setTo]=useState("");
@@ -263,7 +237,6 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Formato" value={format} onChange={on(setFormat)} options={[["all","Todos"],["BO1","BO1"],["BO3","BO3"],["BO5","BO5"]]}/>
-        <Chips label="Base" value={kind} onChange={on(setKind)} options={[["all","Todas"],["consensus","Alta confiança"],["consensus_elite","Elite"],["ml","ML"],["recorded_model","Modelo"],["moderate","Moderado"],["exploratory_form","Forma"],["preliminary","Preliminar"]]}/>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Status" value={status} onChange={on(setStatus)} options={FILTERS.map(([id,label])=>[id,label,s?COUNT_OF[id](s):undefined] as [OpinionStatus,string,number?])}/>
@@ -286,7 +259,7 @@ export function PregameOpinionHistory({period}:{period:BotPeriod}){
         hint={s.priced?s.priced+" palpites com odd e stake pré-jogo · ROI "+pctS(s.roi):
           "0 de "+s.picks+" palpites têm cotação e stake fixadas antes do jogo"+(s.withReferenceOdds?" ("+s.withReferenceOdds+" só com odd de referência)":"")+". Nada é estimado."}/>
     </section>}
-    {d&&<div className="grid gap-4 lg:grid-cols-2"><WinrateChart series={d.series}/><BotBreakdown d={d}/></div>}
+    {d&&<WinrateChart series={d.series}/>}
     {d&&<PickConfidenceBreakdown bands={d.byConfidence??[]}/>}
     {d&&<FormatBreakdown formats={d.byFormat}/>}
     {d&&<Categories d={d}/>}

@@ -344,3 +344,12 @@
 .owner3d:hover .owner3d-stage { animation-duration: 1.4s, 2s; }
 @media (prefers-reduced-motion: reduce) { .owner3d .owner3d-stage { animation-duration: 1.4s, 12s; } }
 .owner-level { background: linear-gradient(90deg, #000, #b30000, #ff2a2a, #b30000, #000); background-size: 200% 100%; animation: owner-shine 2.4s linear infinite; }
+
+/* Painel KPI tiles: dots pop in, ring fills, a soft scan line sweeps. */
+@keyframes kpi-dot { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.35); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes kpi-ring { from { stroke-dashoffset: var(--from); } }
+@keyframes kpi-scan { 0% { transform: translateX(0); } 100% { transform: translateX(450%); } }
+.kpi-dot { animation: kpi-dot 0.45s cubic-bezier(.3,1.6,.5,1) both; }
+.kpi-ring { animation: kpi-ring 1.4s cubic-bezier(.2,.8,.2,1) both; }
+.kpi-scan { animation: kpi-scan 3.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .kpi-scan { animation: none; } }

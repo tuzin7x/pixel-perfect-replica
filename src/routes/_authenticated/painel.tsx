@@ -66,7 +66,7 @@ import {
 } from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, RewardsRail } from "@/components/painel-rail";
-import { ActiveModelCard, BotWinRateRing, PainelOverview, ValveTopCard } from "@/components/painel-overview";
+import { BotWinRateRing, PainelOverview, ValveTopCard } from "@/components/painel-overview";
 import {
   marketCell,
   matchesBoardSearch,
@@ -462,7 +462,6 @@ function Dashboard() {
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">
           <BotWinRateRing />
-          <ActiveModelCard />
           <ValveTopCard />
         </div>
       </div>
@@ -623,38 +622,6 @@ function Dashboard() {
                   }
                 >
                   Só com mercado verificado
-                </button>
-              )}
-              {!closedView && (
-                <button
-                  type="button"
-                  onClick={() => setHighOnly((v) => !v)}
-                  aria-pressed={highOnly}
-                  title="Mostra só palpites de Alta confiança: o Elo registrado (≥60%) e o Elo V6 por tier (≥65%) concordam no mesmo time. Backtest cronológico: ~71% de acerto."
-                  className={
-                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
-                    (highOnly
-                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-[0_0_14px_-4px_rgba(34,211,238,0.8)]"
-                      : "border-border/70 text-muted-foreground hover:text-foreground")
-                  }
-                >
-                  ⚡ Alta confiança
-                </button>
-              )}
-              {!closedView && (
-                <button
-                  type="button"
-                  onClick={() => setMlOnly((v) => !v)}
-                  aria-pressed={mlOnly}
-                  title="Mostra só jogos em que o modelo de Machine Learning (em teste) dá 60% ou mais para um time, com previsão gravada antes do jogo."
-                  className={
-                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors " +
-                    (mlOnly
-                      ? "border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_14px_-4px_#e879f9]"
-                      : "border-border/70 text-muted-foreground hover:text-foreground")
-                  }
-                >
-                  🧠 Palpites ML
                 </button>
               )}
               {!closedView && (
