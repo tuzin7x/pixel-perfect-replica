@@ -30,6 +30,8 @@ export type OpinionDashboard={ready:boolean;stats:OpinionStats;rows:OpinionRow[]
   byKind:Array<{kind:string;label:string;stats:OpinionStatsView}>;
   byConfidence:ProbabilityBandStats[];
   series:Array<{n:number;at:string;won:number;lost:number;winrate:number}>;
+  /** Closing-line value of the counted picks (Polymarket odds time series). */
+  clv?:import("@/lib/engine/clv").ClvSummary|null;
   /** Polymarket-only signals (no official fixture): counted apart, never in this winrate. */
   signals:{selections:number;abstained:number}|null;
   lastReconciledAt:string|null;recentFailures:number;runs:ReconcileRun[]};
@@ -166,7 +168,31 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     if(full.error)throw new Error("Não foi possível ler os palpites registrados.");
     const byId=new Map<string,any>((full.data??[]).map((r:any)=>[r.id,r]));
     const match=new Map<string,any>((matches.data??[]).map((m:any)=>[m.id,m]));
-    return {ready:true,stats,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),
+    // CLV: recorded odd vs the last pre-kickoff Polymarket tick of the same side.
+    // Aggregate only, read server-side (the ticks table is admin-only plumbing).
+    // Owner-only metric: the public product shows the all-picks WinRate without ROI.
+    let clvSummary:import("@/lib/engine/clv").ClvSummary|null=null;
+    if(isAdmin)try{
+      const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+      const {clv,summarizeClv}=await import("@/lib/engine/clv");
+      const byMatch=new Map<string,any>(loaded.rows.filter((r:any)=>Number(r.reference_odds)>1&&(r.outcome==="won"||r.outcome==="lost")).map((r:any)=>[r.match_id,r]));
+      const scopedIds=new Set(scoped.map(x=>x.matchId));
+      const ids=[...byMatch.keys()].filter(id=>scopedIds.has(id));
+      const vals:(number|null)[]=[];
+      for(let i=0;i<ids.length;i+=150){
+        const {data:ticks}=await (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask")
+          .in("match_id",ids.slice(i,i+150)).order("observed_at",{ascending:false}).limit(5000);
+        const last=new Map<string,any>();
+        for(const t of ticks??[])if(!last.has(t.match_id))last.set(t.match_id,t);
+        for(const [id,t] of last){
+          const r=byMatch.get(id);
+          const ask=r.picked_team_id===t.team1_id?Number(t.team1_ask):Number(t.team2_ask);
+          vals.push(clv(Number(r.reference_odds),ask));
+        }
+      }
+      clvSummary=summarizeClv(vals);
+    }catch{clvSummary=null;}
+    return {ready:true,stats,clv:clvSummary,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),
       series:winrateSeries(scoped),coverage,isAdmin,signals,...recon,rows:pageLites.flatMap(l=>{
       const r=byId.get(l.id);if(!r)return [];
       const m=match.get(r.match_id);

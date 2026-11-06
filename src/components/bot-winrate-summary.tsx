@@ -18,7 +18,10 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
     { key: "all", title: format === "all" ? "WinRate geral" : `WinRate ${format}`, hint: `palpites do 7x · ${label}`, won: st?.won ?? 0, lost: st?.lost ?? 0, pending: st?.pending ?? 0, icon: Gauge, tone: "text-primary-glow", bar: "bg-primary" },
   ];
   const n = (st?.won ?? 0) + (st?.lost ?? 0);
-  const extra = [
+  const clvTile = q.data?.clv ? [{ k: "CLV médio · só admin", v: q.data.clv.avg == null ? "—" : `${q.data.clv.avg >= 0 ? "+" : ""}${(q.data.clv.avg * 100).toFixed(1).replace(".", ",")}%`,
+    c: q.data.clv.avg == null ? "" : q.data.clv.avg >= 0 ? "text-success" : "text-destructive",
+    hint: q.data.clv.n ? `${q.data.clv.n} palpites · ${Math.round((q.data.clv.beatShare ?? 0) * 100)}% bateram o fechamento` : "aguardando odds de fechamento" }] : [];
+  const extra: { k: string; v: string; c: string; hint?: string }[] = [
     { k: "Vitórias", v: String(st?.won ?? 0), c: "text-success" },
     { k: "Derrotas", v: String(st?.lost ?? 0), c: "text-destructive" },
     { k: "Aguardando", v: String(st?.pending ?? 0), c: "text-warning" },
@@ -41,10 +44,11 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
             </div>
           );
         })}
-        {extra.map((x) => (
+        {[...extra, ...clvTile].map((x) => (
           <div key={x.k} className="rounded-xl border border-border/70 bg-card/85 p-3.5 backdrop-blur">
             <p className="text-xs font-semibold">{x.k}</p>
             <p className={cn("mt-1 font-display text-3xl font-extrabold tabular-nums", x.c)}>{x.v}</p>
+            {x.hint && <p className="mt-1 text-[10px] text-muted-foreground">{x.hint}</p>}
           </div>
         ))}
       </div>

@@ -165,6 +165,11 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {recordMarketSnapshots}=await import("./market-snapshots.server");
     out.marketSnapshots=(await recordMarketSnapshots(db)).recorded;
   });
+  // Polymarket odds time series for closing-line value (evaluation only).
+  await step("odds_serie",async()=>{
+    const {recordOddsTicks}=await import("./odds-ticks.server");
+    await recordOddsTicks(db);
+  });
   return out;
 }
 
