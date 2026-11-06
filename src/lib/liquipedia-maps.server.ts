@@ -8,6 +8,7 @@
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
+import { inYearWindow, pickTournamentTitle } from "@/lib/providers/liquipedia-tournaments";
 
 type Db = any;
 const DAY = 86400_000;
@@ -20,6 +21,9 @@ const EMPTY_REFETCH_MS = 72 * 3600_000;
 const ONGOING_DAYS = 3;
 const ONGOING_REFETCH_MS = 45 * 60_000;
 const CONTENT_BATCH = 4;
+/** PandaScore S/A tournaments searched on Liquipedia per run (1 request each). */
+const LINK_PER_RUN = 2;
+const LINK_LOOKBACK_DAYS = 180;
 
 export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number; aliasesResolved?: number;
   status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string; vetoSample?: string; vetoes?: number };
@@ -41,13 +45,41 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     if (!opts.ongoingOnly && (Date.now() - lastAt > DISCOVERY_EVERY_MS || !dueCount)) {
       for (const [tier, cat] of TIER_CATEGORIES) {
         if (lp.requests >= (opts.maxRequests ?? 4) - 1) break;
-        const q = await lp.query({ list: "categorymembers", cmtitle: "Category:" + cat, cmnamespace: "0", cmsort: "timestamp", cmdir: "desc", cmlimit: "100", cmprop: "title|timestamp" });
-        const rows = (q.query?.categorymembers ?? []).filter((m: any) => validTitle(m.title) && Date.parse(m.timestamp) > Date.now() - KEEP_DAYS * DAY)
+        // Category timestamps reflect recategorisation, not the event date: keep only
+        // titles naming the current or previous year (future/old events are skipped).
+        const q = await lp.query({ list: "categorymembers", cmtitle: "Category:" + cat, cmnamespace: "0", cmsort: "timestamp", cmdir: "desc", cmlimit: "500", cmprop: "title|timestamp" });
+        const year = new Date().getUTCFullYear();
+        const rows = (q.query?.categorymembers ?? []).filter((m: any) => validTitle(m.title) && inYearWindow(m.title, year))
           .map((m: any) => ({ title: m.title, tier, parent_title: null }));
         if (rows.length) {
           const { error } = await db.from("liquipedia_map_pages").upsert(rows, { onConflict: "title", ignoreDuplicates: true });
           if (error) throw new Error("Falha ao registrar páginas de campeonatos.");
           res.discovered += rows.length;
+        }
+      }
+    }
+    // 1b) Aim at the events our fixtures actually come from: search Liquipedia for
+    //     PandaScore S/A tournaments of the last 180 days not linked yet.
+    if (!opts.ongoingOnly && lp.requests < (opts.maxRequests ?? 4) - 1) {
+      const since = new Date(Date.now() - LINK_LOOKBACK_DAYS * DAY).toISOString();
+      const { data: recentT } = await db.from("matches").select("scheduled_at,tournament:tournaments(name,tier)")
+        .gte("scheduled_at", since).not("tournament_id", "is", null).order("scheduled_at", { ascending: false }).limit(5000);
+      const names = new Map<string, string>();
+      for (const m of recentT ?? []) {
+        const t = (m as any).tournament;
+        if (t?.name && ["s", "a"].includes(String(t.tier ?? "").toLowerCase()) && !names.has(t.name)) names.set(t.name, String(t.tier).toUpperCase());
+      }
+      const { data: linked } = await db.from("liquipedia_tournament_links").select("pandascore_name").in("pandascore_name", [...names.keys()].slice(0, 300));
+      const done = new Set((linked ?? []).map((r: any) => r.pandascore_name));
+      for (const [name, tier] of [...names].filter(([n]) => !done.has(n)).slice(0, LINK_PER_RUN)) {
+        if (lp.requests >= (opts.maxRequests ?? 4) - 1) break;
+        const q = await lp.query({ list: "search", srsearch: name, srnamespace: "0", srlimit: "10", srprop: "" });
+        const titles = (q.query?.search ?? []).map((r: any) => r.title).filter(validTitle);
+        const title = pickTournamentTitle(name, titles);
+        await db.from("liquipedia_tournament_links").upsert({ pandascore_name: name, tier, liquipedia_title: title, searched_at: new Date().toISOString(), candidates: titles.slice(0, 10) });
+        if (title) {
+          await db.from("liquipedia_map_pages").upsert([{ title, tier, parent_title: null }], { onConflict: "title", ignoreDuplicates: true });
+          res.discovered += 1;
         }
       }
     }
