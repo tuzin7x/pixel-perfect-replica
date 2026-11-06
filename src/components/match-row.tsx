@@ -278,8 +278,8 @@ export function ScheduleRowView({
       }
     >
       {overlay}
-      <div className="pointer-events-none relative grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @2xl:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,11rem)_minmax(0,8rem)_auto]">
-        <div className="flex flex-col items-start">
+      <div className="pointer-events-none relative grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @4xl:grid-cols-[5.25rem_minmax(0,1fr)_minmax(11.5rem,13rem)_minmax(8rem,9rem)_7rem] @4xl:gap-x-3">
+        <div className="flex min-w-0 flex-col items-start justify-center">
           <span className="font-mono text-base font-bold tabular-nums leading-none">{time}</span>
           {timer && (
             <span className="mt-1 block max-w-full truncate whitespace-nowrap text-[10px] [&_*]:whitespace-nowrap">
@@ -300,39 +300,45 @@ export function ScheduleRowView({
               {stage ? " — " + stage : ""}
             </span>
           </div>
-          <div className="mt-1 flex min-w-0 items-center gap-2 text-sm">
-            <TeamLogo url={team1.logo} name={team1.name} size="size-5" />
-            <span
-              className={
-                "min-w-0 truncate " +
-                (pickName === team1.name ? "font-bold text-pick" : "font-medium")
-              }
-            >
-              {team1.name}
+          <div className="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)] items-center gap-1.5 text-[12px] @5xl:text-[13px]">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <TeamLogo url={team1.logo} name={team1.name} size="size-5" />
+              <span
+                className={
+                  "block min-w-0 flex-1 truncate " +
+                  (pickName === team1.name ? "font-bold text-pick" : "font-medium")
+                }
+                title={team1.name}
+              >
+                {team1.name}
+              </span>
             </span>
-            <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">
+            <span className="text-center text-[10px] font-semibold uppercase text-muted-foreground">
               vs
             </span>
-            <span
-              className={
-                "min-w-0 truncate " +
-                (pickName === team2.name ? "font-bold text-pick" : "font-medium")
-              }
-            >
-              {team2.name}
+            <span className="flex min-w-0 flex-row-reverse items-center gap-1.5">
+              <TeamLogo url={team2.logo} name={team2.name} size="size-5" />
+              <span
+                className={
+                  "block min-w-0 flex-1 truncate text-right " +
+                  (pickName === team2.name ? "font-bold text-pick" : "font-medium")
+                }
+                title={team2.name}
+              >
+                {team2.name}
+              </span>
             </span>
-            <TeamLogo url={team2.logo} name={team2.name} size="size-5" />
           </div>
         </div>
         <div data-pick={shown ? "selected" : "none"}
-          className={"col-span-2 flex min-w-0 flex-col justify-center gap-0.5 rounded-md px-2 py-1 text-xs @2xl:col-span-1 " +
+          className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1 text-xs @4xl:col-span-1 " +
             (shown ? (shown.kind === "ml" ? "bg-fuchsia-500/[0.07]" : shown.kind === "consensus" ? "bg-cyan-400/[0.08]" : shown.kind === "moderate" ? "bg-amber-400/[0.07]" : "bg-[#39FF88]/[0.06]") : "bg-background/30")}>
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
-            <BotPickSignal visual={shown} compact/>
+          <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
+          <span className="min-w-0">
+            <BotPickSignal visual={shown} compact fill />
           </span>
           {!shown && lean && (
-            <span className="flex min-w-0 items-baseline gap-1 text-[10px] text-amber-400/90"
+            <span className="col-span-2 flex min-w-0 items-baseline gap-1 text-[10px] text-amber-400/90"
               title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
               <span className="shrink-0">tendência</span>
               <b className="min-w-0 truncate font-semibold">{lean.name}</b>
@@ -340,14 +346,14 @@ export function ScheduleRowView({
             </span>
           )}
         </div>
-        <div className="hidden min-w-0 text-[11px] @2xl:block">
+        <div className="col-span-2 flex min-w-0 flex-col justify-center gap-0.5 text-[11px] @4xl:col-span-1">
           {odds ? (
             odds.map((o) => (
-              <div key={o.name} className="flex justify-between gap-2">
-                <span className={"truncate " + (o.picked ? "text-pick" : "text-muted-foreground")}>
+              <div key={o.name} className="grid min-w-0 grid-cols-[minmax(0,1fr)_3rem] items-center gap-1.5">
+                <span className={"min-w-0 truncate " + (o.picked ? "text-pick" : "text-muted-foreground")} title={o.name}>
                   {o.name}
                 </span>
-                <span className="font-mono font-semibold tabular-nums">{o.odd}</span>
+                <span className="text-right font-mono font-semibold tabular-nums">{o.odd}</span>
               </div>
             ))
           ) : (
@@ -371,7 +377,7 @@ export function ScheduleRowView({
             </p>
           )}
         </div>
-        <div className="pointer-events-auto relative z-10 col-span-2 flex justify-end @2xl:col-span-1">
+        <div className="pointer-events-auto relative z-10 col-span-2 flex min-w-0 items-center justify-center @4xl:col-span-1 [&>*]:max-w-full [&>*]:min-w-0">
           {action}
         </div>
       </div>

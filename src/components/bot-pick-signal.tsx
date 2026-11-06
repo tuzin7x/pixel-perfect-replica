@@ -6,11 +6,13 @@ import type { BotPickVisual } from "@/lib/bot-pick-presentation";
  * or a claim that the probability is calibrated.
  */
 export function BotPickSignal({
-  visual, compact = false, fallback = "Skippar",
+  visual, compact = false, fallback = "Skippar", fill = false,
 }:{
   visual: BotPickVisual | null | undefined;
   compact?: boolean;
   fallback?: string;
+  /** Use the full available column width while keeping probability visible. */
+  fill?: boolean;
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground" title="Nenhuma equipe selecionada antes do jogo">{fallback}</span>;
   // One pick per fixture, one look (owner-requested 2026-11-06): whatever tier
@@ -18,12 +20,12 @@ export function BotPickSignal({
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&
     visual.percent > 0 && visual.percent < 100;
   return (
-    <span className="inline-flex min-w-0 max-w-full flex-col items-start gap-0.5" title={visual.title}
+    <span className={"inline-flex min-w-0 max-w-full flex-col items-start gap-0.5 " + (fill ? "w-full" : "")} title={visual.title}
       data-bot-signal={visual.kind}>
-      <span className="inline-flex min-w-0 items-center gap-2"><span className={
+      <span className={"inline-flex min-w-0 max-w-full items-center gap-1.5 " + (fill ? "w-full" : "")}><span className={
         "min-w-0 truncate font-display font-extrabold text-[#39FF88] drop-shadow-[0_0_7px_rgba(57,255,136,0.35)] " +
-        (compact ? "text-xs" : "text-sm")
-      }>{visual.name}</span>
+        (fill ? "flex-1 " : "") + (compact ? "text-xs" : "text-sm")
+      } title={visual.name}>{visual.name}</span>
       {valid ? (
         <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold tabular-nums text-[#74FFB0]"
           aria-label={"Estimativa registrada: " + visual.percent!.toLocaleString("pt-BR") + " por cento"}>
@@ -38,7 +40,7 @@ export function BotPickSignal({
         </span>
       )}
       </span>
-      <span className="block text-[9px] font-medium text-emerald-400/80">Palpite Qualificado por 7x</span>
+      <span className={"block max-w-full text-[9px] font-medium text-emerald-400/80 " + (fill ? "w-full truncate" : "")}>Palpite Qualificado por 7x</span>
       <span className="sr-only">{visual.title}</span>
     </span>
   );
