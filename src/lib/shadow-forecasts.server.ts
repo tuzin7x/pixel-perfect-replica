@@ -260,3 +260,53 @@ export async function recordShadowMapForecasts(db:Db,now=Date.now()):Promise<{re
   });
   return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
 }
+
+/** Map-model v2 challenger (round margin + data pool), same gates as map-v1.
+ * Inputs keep the full score distribution and per-map probabilities, which
+ * the match page shows as research (never a pick). */
+export async function recordShadowMapV2Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const {mapV2ShadowForecasts,SHADOW_MAP_V2,MAP_V2_EMBARGO_MS,MAP_MODEL_V2_PARAMS}=await import("./engine/map-model-v2");
+  const {loadLiquipediaKeyOf}=await import("./team-identity.server");
+  const {teamKey}=await import("./team-key");
+  const {data:fixtures,error}=await db.from("matches")
+    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  const valid=(fixtures??[]).filter((m:any)=>m.team1?.name&&m.team2?.name&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
+  if(!valid.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id").eq("model_version",SHADOW_MAP_V2).in("match_id",valid.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id));
+  const todo=valid.filter((m:any)=>!have.has(m.id));
+  if(!todo.length)return {recorded:0,eligible:valid.length};
+  const keyOf=await loadLiquipediaKeyOf(db);
+  const cutoff=now-MAP_V2_EMBARGO_MS;
+  const rows:any[]=[];
+  for(let from=0;from<40_000;from+=1000){
+    const {data,error:e}=await db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
+      .gte("played_at",new Date(now-400*86400_000).toISOString()).lt("played_at",new Date(cutoff).toISOString()).order("id").range(from,from+999);
+    if(e)throw e;
+    rows.push(...(data??[]));
+    if(!data||data.length<1000)break;
+  }
+  const games=rows.filter((r:any)=>r.score1!=null&&r.score2!=null&&r.score1!==r.score2)
+    .map((r:any)=>({at:Date.parse(r.played_at),a:keyOf(r.team1_name),b:keyOf(r.team2_name),map:r.map_name,aWon:r.score1>r.score2,roundsA:r.score1,roundsB:r.score2}));
+  const targets=todo.map((m:any)=>({id:m.id,at:Date.parse(m.scheduled_at),format:String(m.format).toUpperCase() as "BO1"|"BO3"|"BO5",
+    keyA:teamKey(m.team1.name),keyB:teamKey(m.team2.name)}));
+  const out=mapV2ShadowForecasts(games,targets,now);
+  const byId=new Map<string,any>(todo.map((m:any)=>[m.id,m]));
+  const drafts:ShadowForecastDraft[]=out.map(r=>{
+    const m=byId.get(r.id);const format=String(m.format).toUpperCase() as any;
+    return {match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,format,scheduled_at:m.scheduled_at,
+      data_cutoff_at:new Date(cutoff).toISOString(),model_version:SHADOW_MAP_V2,model_role:"challenger" as const,
+      team1_prob:r.p,chosen_team_id:r.p>0.5?m.team1_id:r.p<0.5?m.team2_id:null,
+      hashInput:`${SHADOW_MAP_V2}|${m.id}|${m.team1_id}|${m.team2_id}|${format}|${m.scheduled_at}|${cutoff}|${games.length}|${r.mapsA}|${r.mapsB}|${r.p}`,
+      coverage:{mapsTeam1:r.mapsA,mapsTeam2:r.mapsB},
+      inputs:{source:"liquipedia_map_results",embargoHours:24,recordWindowHours:24,params:MAP_MODEL_V2_PARAMS,pool:r.pool,
+        mapProbs:r.mapProbs,scores:r.scores,historyMaps:games.length,oddsUsed:false}};
+  });
+  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+}

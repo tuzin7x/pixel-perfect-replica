@@ -13,6 +13,15 @@ const SEGS=["ALL","BO1","BO3","BO5"] as const;
 type Board=Extract<Awaited<ReturnType<typeof getShadowScoreboard>>,{access:"admin"}>["board"];
 const ci=(w:{lower:number;upper:number}|null)=>w?` [${pct(w.lower)}–${pct(w.upper)}]`:"";
 
+/** Promotion queue status: n >= 150 paired games with the whole IC95 in favour. */
+function promotion(board:Board):string{
+  const a=board.segments.ALL;
+  if(a.pairs<150)return `coletando (${a.pairs}/150)`;
+  if(a.deltaLogLoss&&a.deltaLogLoss.lower>0)return "pronto para promoção (decisão do dono)";
+  if(a.deltaLogLoss&&a.deltaLogLoss.upper<0)return "reprovado";
+  return "inconclusivo, segue coletando";
+}
+
 function BoardTable({board,label}:{board:Board;label:string}){
   return <div className="space-y-2">
     <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
@@ -23,6 +32,7 @@ function BoardTable({board,label}:{board:Board;label:string}){
       <span>· {Object.values(board.voided).reduce((a,b)=>a+b,0)} anuladas</span>
       {board.unpaired>0&&<span>· {board.unpaired} sem par (excluídas)</span>}
       {board.firstRecordedAt&&<span>· desde {new Date(board.firstRecordedAt).toLocaleDateString("pt-BR")}</span>}
+      <span>· Fila de promoção: <b className="text-foreground">{promotion(board)}</b></span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-left text-xs">

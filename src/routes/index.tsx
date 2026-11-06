@@ -167,6 +167,7 @@ function Landing() {
       <footer className="relative z-10 border-t border-white/10 px-4 py-8 text-center text-xs text-muted-foreground">
         <p>Beta fechado. <b className="text-rose-300">Não é recomendação de aposta</b>; palpites não garantem resultado. A Arena usa apenas coins virtuais.</p>
         <p className="mt-1">Dados de partidas: PandaScore, Liquipedia (CC BY-SA 3.0) e Valve VRS.</p>
+        <p className="mt-2"><a href="/auditoria" className="font-semibold text-primary hover:underline">Auditoria pública: selo diário à prova de edição de todos os palpites</a></p>
       </footer>
     </div>
   );

@@ -18,6 +18,7 @@ import { MapDataProbePanel } from "@/components/map-data-probe-panel";
 import { MlAdminPanel } from "@/components/ml-admin-panel";
 import { MembersAdminPanel } from "@/components/members-admin-panel";
 import { SystemHealthPanel } from "@/components/system-health-panel";
+import { ModelQualityPanel } from "@/components/model-quality-panel";
 import { ActivePlayersPanel } from "@/components/active-players-panel";
 import { searchCS2WebSources } from "@/lib/firecrawl.functions";
 import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
@@ -144,6 +145,7 @@ function Admin() {
 
       <MembersAdminPanel />
       <SystemHealthPanel />
+      <ModelQualityPanel />
       <CoverageAdminPanel />
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />

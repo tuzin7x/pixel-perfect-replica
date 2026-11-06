@@ -68,9 +68,11 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db)).recorded));
   await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db)).recorded));
   await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db)).recorded));
+  await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db)).recorded));
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
   await step("ml_backup", () => maybeDispatchMl(db));
+  await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
   if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
     .eq("id", job.id).eq("status", "running");
