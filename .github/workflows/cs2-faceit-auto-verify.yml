@@ -2,7 +2,7 @@ name: CS2 Intelligence automatic FACEIT identity verification
 
 on:
   schedule:
-    - cron: "23,53 * * * *" # 30min after official PandaScore roster batches
+    - cron: "7,17,27,37,47,57 * * * *" # bounded backlog every 10 minutes, with provider quota stop
   workflow_dispatch:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - "src/routes/api/cron/faceit-auto-verify.ts"
       - "src/lib/engine/faceit-discovery.server.ts"
       - "src/lib/engine/faceit-identity.ts"
+      - "src/lib/engine/ingestion-priority.ts"
       - "src/lib/providers/faceit.server.ts"
 
 permissions:
@@ -36,14 +37,26 @@ jobs:
             --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
           [[ -n "${TOKEN}" ]] || { echo "::error::OIDC token missing"; exit 1; }
-          RESPONSE="$(curl --fail --silent --show-error --connect-timeout 10 \
-            --max-time 180 --request POST --header "Authorization: Bearer ${TOKEN}" \
-            "https://screenshot-to-story-504.lovable.app/api/cron/faceit-auto-verify")"
-          echo "${RESPONSE}" | jq '{status,scanned,automaticallyVerified,candidatesFound,failures,reason}'
-          STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
-          case "${STATUS}" in
-            success) echo "Only independently verified SteamID64s were approved." ;;
-            partial) echo "::warning::Partial provider verification; inspect diagnostics." ;;
-            skipped) echo "Verification agent already running." ;;
-            *) echo "::error::FACEIT verification failed"; exit 1 ;;
-          esac
+          # A small multi-batch burst on each schedule/push. The API endpoint
+          # handles a MAXIMUM of six players per call; stop immediately on
+          # partial/provider errors and leave checkpoint intact for retry.
+          for BATCH in 1 2 3; do
+            RESPONSE="$(curl --fail --silent --show-error --connect-timeout 10 \
+              --max-time 65 --request POST --header "Authorization: Bearer ${TOKEN}" \
+              "https://screenshot-to-story-504.lovable.app/api/cron/faceit-auto-verify")"
+            echo "${RESPONSE}" | jq --arg batch "${BATCH}" '{batch:$batch,status,scanned,automaticallyVerified,candidatesFound,failures,reason}'
+            STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
+            SCANNED="$(jq -r '.scanned // 0' <<< "${RESPONSE}")"
+            case "${STATUS}" in
+              success)
+                if [[ "${SCANNED}" -le 0 ]]; then
+                  echo "No more eligible players in this batch or provider unavailable."
+                  break
+                fi
+                ;;
+              partial) echo "::warning::FACEIT provider/quota/database partial; next scheduled run will retry."; break ;;
+              skipped) echo "Another verification batch is already running."; break ;;
+              *) echo "::error::FACEIT verification failed"; exit 1 ;;
+            esac
+            if [[ "${BATCH}" -lt 3 ]]; then sleep 4; fi
+          done
