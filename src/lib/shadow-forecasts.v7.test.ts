@@ -73,7 +73,7 @@ describe("V7 prospective forecasts", () => {
       model_role: model_version === SHADOW_CHAMPION ? "champion" : "challenger", team1_id: "A", team2_id: "B",
       format: "BO3", scheduled_at: iso(NOW), created_at: iso(NOW - H), team1_prob: p, outcome: "settled", team1_won: true, settle_reason: null });
     const rows = [row(SHADOW_CHAMPION, 0.6), row(SHADOW_CHALLENGER, 0.7), row(SHADOW_V6, 0.3), row(SHADOW_V7, 0.8), row("unknown-future", 0.1)];
-    expect(SHADOW_CHALLENGERS).toHaveLength(4); // V5, V6, V7 and the map model
+    expect(SHADOW_CHALLENGERS).toEqual(expect.arrayContaining([SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7])); // plus map/research challengers
     for (const [version, p] of [[SHADOW_CHALLENGER, 0.7], [SHADOW_V6, 0.3], [SHADOW_V7, 0.8]] as const) {
       const board = shadowScoreboard(rows, version);
       expect(board).toEqual(shadowScoreboard([...rows].reverse(), version));

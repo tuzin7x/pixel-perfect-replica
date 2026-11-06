@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
@@ -37,6 +38,7 @@ import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/we
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
+import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledger/$day'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -46,6 +48,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditoriaRoute = AuditoriaRouteImport.update({
+  id: '/auditoria',
+  path: '/auditoria',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -185,6 +192,11 @@ const ApiPublicJobsSettleRoute = ApiPublicJobsSettleRouteImport.update({
   path: '/api/public/jobs/settle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicLedgerDayRoute = ApiPublicLedgerDayRouteImport.update({
+  id: '/api/public/ledger/$day',
+  path: '/api/public/ledger/$day',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksFaceitRoute = ApiPublicWebhooksFaceitRouteImport.update({
   id: '/api/public/webhooks/faceit',
   path: '/api/public/webhooks/faceit',
@@ -193,6 +205,7 @@ const ApiPublicWebhooksFaceitRoute = ApiPublicWebhooksFaceitRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -219,10 +232,12 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -249,12 +264,14 @@ export interface FileRoutesByTo {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -281,12 +298,14 @@ export interface FileRoutesById {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auditoria'
     | '/auth'
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
@@ -313,10 +332,12 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/auditoria'
     | '/auth'
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
@@ -343,11 +364,13 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/auditoria'
     | '/auth'
     | '/mcp'
     | '/.well-known/oauth-protected-resource'
@@ -374,12 +397,14 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuditoriaRoute: typeof AuditoriaRoute
   AuthRoute: typeof AuthRoute
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -392,6 +417,7 @@ export interface RootRouteChildren {
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
+  ApiPublicLedgerDayRoute: typeof ApiPublicLedgerDayRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
 
@@ -409,6 +435,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auditoria': {
+      id: '/auditoria'
+      path: '/auditoria'
+      fullPath: '/auditoria'
+      preLoaderRoute: typeof AuditoriaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -593,6 +626,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsSettleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/ledger/$day': {
+      id: '/api/public/ledger/$day'
+      path: '/api/public/ledger/$day'
+      fullPath: '/api/public/ledger/$day'
+      preLoaderRoute: typeof ApiPublicLedgerDayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/faceit': {
       id: '/api/public/webhooks/faceit'
       path: '/api/public/webhooks/faceit'
@@ -643,6 +683,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuditoriaRoute: AuditoriaRoute,
   AuthRoute: AuthRoute,
   McpRoute: McpRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
@@ -656,6 +697,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
+  ApiPublicLedgerDayRoute: ApiPublicLedgerDayRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }
 export const routeTree = rootRouteImport

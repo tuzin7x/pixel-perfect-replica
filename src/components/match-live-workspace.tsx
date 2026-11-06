@@ -26,6 +26,7 @@ import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
 import { pregamePickEligible } from "@/lib/schedule-board";
+import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
@@ -586,6 +587,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 team1={match.team1?.name??"Equipe 1"}
                 team2={match.team2?.name??"Equipe 2"}
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
+              <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
+                live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
               {canPreviewElo&&confirmedPregame.isPending&&
                 <Card className="p-4 text-xs text-muted-foreground">
                   Consultando resultados anteriores de 2026 e jogos recém-finalizados…

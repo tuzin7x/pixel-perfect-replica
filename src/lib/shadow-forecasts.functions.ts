@@ -4,6 +4,13 @@ import {shadowScoreboard,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,S
 
 import {marketBenchmark,MARKET_MIN_EDGE,MARKET_MIN_N,type ModelVsMarket} from "@/lib/engine/market-benchmark";
 
+/** Short label for a challenger version string. */
+export function challengerLabel(version:string):string{
+  if(version===SHADOW_CHALLENGER)return "V5";
+  if(version===SHADOW_V6)return "V6";
+  if(version===SHADOW_V7)return "V7";
+  return version.split("/")[0]!.toUpperCase();
+}
 export type ShadowChallengerBoard={label:string;version:string;board:ShadowScoreboard};
 
 export type ShadowScoreboardResult=
@@ -46,10 +53,11 @@ export const getShadowScoreboard=createServerFn({method:"GET"})
     }
     if(!snapError)market={models:marketBenchmark(rows,snaps,[SHADOW_CHAMPION,...SHADOW_CHALLENGERS]),
       snapshots:snaps.length,minEdge:MARKET_MIN_EDGE,minN:MARKET_MIN_N};
-    const boards:ShadowChallengerBoard[]=[
-      {label:"V5",version:SHADOW_CHALLENGER,board:shadowScoreboard(rows,SHADOW_CHALLENGER,"V5")},
-      {label:"V6",version:SHADOW_V6,board:shadowScoreboard(rows,SHADOW_V6,"V6")},
-      {label:"V7",version:SHADOW_V7,board:shadowScoreboard(rows,SHADOW_V7,"V7")},
-    ];
+    // Challenger queue: every registered challenger gets its own paired board
+    // automatically (a new model only needs to be added to SHADOW_CHALLENGERS).
+    const boards:ShadowChallengerBoard[]=SHADOW_CHALLENGERS.map(version=>{
+      const label=challengerLabel(version);
+      return {label,version,board:shadowScoreboard(rows,version,label)};
+    });
     return {access:"admin",board:boards[0]!.board,champion:SHADOW_CHAMPION,challenger:SHADOW_CHALLENGER,minN:SHADOW_MIN_N,truncated,boards,market};
   });

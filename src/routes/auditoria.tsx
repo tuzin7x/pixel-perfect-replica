@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { ShieldCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { Brand } from "@/components/app-shell";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { getPublicLedger, type PublicLedgerDay } from "@/lib/public-ledger.functions";
+import { LEDGER_GENESIS, sha256 } from "@/lib/engine/ledger-digest";
+
+export const Route = createFileRoute("/auditoria")({
+  head: () => ({
+    meta: [
+      { title: "Auditoria pública — 7x Intelligence" },
+      { name: "description", content: "Selo diário à prova de edição de todos os palpites registrados pelo 7x." },
+    ],
+  }),
+  component: AuditPage,
+});
+
+type Check = "idle" | "running" | "ok" | "fail";
+
+function DayRow({ d }: { d: PublicLedgerDay }) {
+  const [state, setState] = useState<Check>("idle");
+  const verify = async () => {
+    setState("running");
+    try {
+      const text = await (await fetch(`/api/public/ledger/${d.day}`)).text();
+      const digest = await sha256(text);
+      const chain = await sha256((d.prev_chain || LEDGER_GENESIS) + ":" + digest);
+      setState(digest === d.digest && chain === d.chain ? "ok" : "fail");
+    } catch {
+      setState("fail");
+    }
+  };
+  return (
+    <tr className="border-b border-border/30 align-top">
+      <td className="py-2 font-semibold">{d.day.split("-").reverse().join("/")}</td>
+      <td className="text-right tabular-nums">{d.opinions_count}</td>
+      <td className="max-w-[14rem] truncate pl-3 font-mono text-[10px] text-muted-foreground" title={d.digest}>{d.digest}</td>
+      <td className="max-w-[14rem] truncate pl-3 font-mono text-[10px] text-muted-foreground" title={d.chain}>{d.chain}</td>
+      <td className="pl-3">
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={verify} disabled={state === "running"}>
+            {state === "running" ? <Loader2 className="size-3 animate-spin" /> : "Verificar"}
+          </Button>
+          {state === "ok" && <span className="flex items-center gap-1 text-[11px] font-semibold text-success"><CheckCircle2 className="size-3.5" />confere</span>}
+          {state === "fail" && <span className="flex items-center gap-1 text-[11px] font-semibold text-destructive"><XCircle className="size-3.5" />não confere</span>}
+          <a className="text-[11px] text-primary underline-offset-2 hover:underline" href={`/api/public/ledger/${d.day}`} target="_blank" rel="noreferrer">dados</a>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function AuditPage() {
+  const fetchLedger = getPublicLedger;
+  const q = useQuery({ queryKey: ["public_ledger_v1"], queryFn: () => fetchLedger(), staleTime: 5 * 60_000 });
+  const days = q.data ?? [];
+  const total = days.reduce((s, d) => s + d.opinions_count, 0);
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
+        <Link to="/" aria-label="Início"><Brand /></Link>
+        <Link to="/auth" className="text-sm font-semibold text-primary">Entrar</Link>
+      </header>
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pb-16">
+        <div className="space-y-2">
+          <h1 className="flex items-center gap-2 font-display text-3xl font-extrabold"><ShieldCheck className="size-7 text-primary" />Auditoria pública</h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            Todo palpite do 7x é gravado antes do jogo. Uma vez por dia, depois que todos os jogos daquele dia começaram, os palpites são
+            reduzidos a um código SHA-256 (o "selo"), e cada selo é encadeado ao anterior. Se qualquer palpite antigo fosse editado, apagado
+            ou inserido depois, o selo daquele dia e todos os seguintes deixariam de conferir. Guarde o último código da cadeia: ele prova o histórico inteiro até aquele dia.
+          </p>
+        </div>
+        <Card className="overflow-x-auto p-4">
+          <div className="mb-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
+            <span><b className="text-foreground">{days.length}</b> dias selados</span>
+            <span><b className="text-foreground">{total}</b> registros cobertos</span>
+            {days[0] && <span>Último elo da cadeia: <code className="font-mono text-[10px] text-foreground">{days[0].chain.slice(0, 24)}…</code></span>}
+          </div>
+          {q.isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : days.length === 0 ? (
+            <p className="text-sm text-muted-foreground">O primeiro selo é gravado automaticamente nos próximos minutos.</p>
+          ) : (
+            <table className="w-full min-w-[46rem] text-xs">
+              <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border/60 text-left"><th className="py-2">Dia (UTC)</th><th className="text-right">Registros</th><th className="pl-3">Selo do dia</th><th className="pl-3">Cadeia</th><th className="pl-3">Conferir</th></tr>
+              </thead>
+              <tbody>{days.map((d) => <DayRow key={d.day} d={d} />)}</tbody>
+            </table>
+          )}
+        </Card>
+        <Card className="space-y-2 p-4 text-xs text-muted-foreground">
+          <h2 className="text-sm font-bold text-foreground">Como conferir sozinho</h2>
+          <p>1. Baixe os dados de um dia ("dados"): uma linha por registro, com id, partida, times, time escolhido, tipo, base, horário do jogo, horário do registro e probabilidade.</p>
+          <p>2. Calcule o SHA-256 do texto: deve ser igual ao "Selo do dia".</p>
+          <p>3. Calcule SHA-256 de <code className="font-mono">cadeia_do_dia_anterior + ":" + selo_do_dia</code> (no primeiro dia, a cadeia anterior é <code className="font-mono">{LEDGER_GENESIS}</code>): deve ser igual à "Cadeia".</p>
+          <p>O resultado (vitória/derrota) não entra no selo, só o palpite. Abstenções também ficam registradas.</p>
+        </Card>
+      </main>
+    </div>
+  );
+}
