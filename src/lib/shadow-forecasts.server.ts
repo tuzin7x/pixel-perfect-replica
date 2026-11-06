@@ -310,3 +310,42 @@ export async function recordShadowMapV2Forecasts(db:Db,now=Date.now()):Promise<{
   });
   return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
 }
+
+/** Glicko + calibrated-ensemble challengers (docs/research/series-lab.md):
+ * T-24h, one row per fixture and version, history already finished before the
+ * cutoff (the engine also applies conservative result durations). */
+export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE}=await import("./engine/series-lab");
+  const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
+    .order("scheduled_at",{ascending:true}).limit(300);
+  if(error)throw error;
+  const valid=(fixtures??[]).filter((m:any)=>["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
+  if(!valid.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("model_version",[SHADOW_GLICKO,SHADOW_ENSEMBLE]).in("match_id",valid.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
+  const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE));
+  if(!todo.length)return {recorded:0,eligible:valid.length};
+  const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
+  const history=await finishedHistory(db,new Date(cutoff).toISOString(),20_000,1000,V6_COLS);
+  const out=buildSeriesLabForecasts(history,todo,cutoff);
+  const byId=new Map<string,any>(todo.map((m:any)=>[m.id,m]));
+  const drafts:ShadowForecastDraft[]=[];
+  for(const r of out){
+    const m=byId.get(r.id);const format=String(m.format).toUpperCase() as any;
+    for(const [version,p] of [[SHADOW_GLICKO,r.glicko],[SHADOW_ENSEMBLE,r.ensemble]] as const){
+      if(have.has(m.id+"|"+version))continue;
+      drafts.push({match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,format,scheduled_at:m.scheduled_at,
+        data_cutoff_at:new Date(cutoff).toISOString(),model_version:version,model_role:"challenger" as const,
+        team1_prob:p,chosen_team_id:p>0.5?m.team1_id:p<0.5?m.team2_id:null,
+        hashInput:`${version}|${m.id}|${m.team1_id}|${m.team2_id}|${format}|${m.scheduled_at}|${cutoff}|${history.length}|${p}`,
+        coverage:{historySeries:history.length,trainRows:r.trainRows,rdTeam1:r.rdA,rdTeam2:r.rdB},
+        inputs:{features:r.features,resultDurationsHours:{BO1:2,BO3:5,BO5:8},oddsUsed:false}});
+    }
+  }
+  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+}

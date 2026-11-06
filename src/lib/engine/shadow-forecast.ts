@@ -25,7 +25,9 @@ export const SHADOW_CLOCK_MARGIN_MS = 2 * 60_000;
 /** Map-model challenger (engine/map-model.ts SHADOW_MAP; literal here to avoid an import cycle). */
 export const SHADOW_MAP_VERSION = "map-v1/k20-km16-s8";
 export const SHADOW_MAP_V2_VERSION = "map-v2/k20-km16-s8-mov1-uniform";
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION] as const;
+export const SHADOW_GLICKO_VERSION = "glicko-v1/c12-rd350";
+export const SHADOW_ENSEMBLE_VERSION = "ensemble-v1/elo-glicko-ctx";
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
