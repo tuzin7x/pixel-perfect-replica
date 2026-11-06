@@ -7,6 +7,44 @@
   },
   "releases": [
     {
+      "version": "v1.16.0",
+      "releasedAt": "2026-11-06T14:20:00Z",
+      "title": "Grande atualização: modelos em teste, auditoria pública e laboratório",
+      "summary": "Seis modelos novos começaram a ser provados com jogos reais, a página da partida explica o palpite e mostra o placar provável, e todo palpite agora tem um selo público à prova de edição.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Auditoria pública",
+          "summary": "Página /auditoria com o selo diário (SHA-256 encadeado) de todos os palpites gravados; qualquer um confere no navegador."
+        },
+        {
+          "kind": "feature",
+          "title": "Por que esse palpite",
+          "summary": "A página da partida mostra forma, confronto direto e ranking com números, e quantos modelos gravados antes do jogo concordam com o palpite."
+        },
+        {
+          "kind": "feature",
+          "title": "Placar provável e chance ao vivo",
+          "summary": "Modelo de mapas mostra 2-0, 2-1, chance de ir ao 3º mapa, chance por mapa e, ao vivo, a chance recalculada pelo placar de mapas (em teste, não é palpite)."
+        },
+        {
+          "kind": "feature",
+          "title": "Laboratório de modelos",
+          "summary": "Nova página com a calibração do 7x e o desempenho real dos modelos em teste (Glicko, ensemble calibrado, mapas v2)."
+        },
+        {
+          "kind": "improvement",
+          "title": "Alertas no navegador",
+          "summary": "Ative em Configurações para receber aviso de palpites fortes e resultados com o site em segundo plano; o site também pode ser instalado como app."
+        },
+        {
+          "kind": "improvement",
+          "title": "Mais dados de mapas",
+          "summary": "Coleta de mapas passa a incluir torneios tier C e a forma FACEIT prioriza os jogadores das próximas 48h."
+        }
+      ]
+    },
+    {
       "version": "v1.15.0",
       "releasedAt": "2026-11-06T01:30:00Z",
       "title": "WinRate e ROI só com jogos do Polymarket",

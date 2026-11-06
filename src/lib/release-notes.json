@@ -7,13 +7,59 @@
   },
   "releases": [
     {
+      "version": "v1.16.0",
+      "releasedAt": "2026-11-06T14:20:00Z",
+      "title": "Grande atualização: modelos em teste, auditoria pública e laboratório",
+      "summary": "Seis modelos novos começaram a ser provados com jogos reais, a página da partida explica o palpite e mostra o placar provável, e todo palpite agora tem um selo público à prova de edição.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Auditoria pública",
+          "summary": "Página /auditoria com o selo diário (SHA-256 encadeado) de todos os palpites gravados; qualquer um confere no navegador."
+        },
+        {
+          "kind": "feature",
+          "title": "Por que esse palpite",
+          "summary": "A página da partida mostra forma, confronto direto e ranking com números, e quantos modelos gravados antes do jogo concordam com o palpite."
+        },
+        {
+          "kind": "feature",
+          "title": "Placar provável e chance ao vivo",
+          "summary": "Modelo de mapas mostra 2-0, 2-1, chance de ir ao 3º mapa, chance por mapa e, ao vivo, a chance recalculada pelo placar de mapas (em teste, não é palpite)."
+        },
+        {
+          "kind": "feature",
+          "title": "Laboratório de modelos",
+          "summary": "Nova página com a calibração do 7x e o desempenho real dos modelos em teste (Glicko, ensemble calibrado, mapas v2)."
+        },
+        {
+          "kind": "improvement",
+          "title": "Alertas no navegador",
+          "summary": "Ative em Configurações para receber aviso de palpites fortes e resultados com o site em segundo plano; o site também pode ser instalado como app."
+        },
+        {
+          "kind": "improvement",
+          "title": "Mais dados de mapas",
+          "summary": "Coleta de mapas passa a incluir torneios tier C e a forma FACEIT prioriza os jogadores das próximas 48h."
+        }
+      ]
+    },
+    {
       "version": "v1.15.0",
       "releasedAt": "2026-11-06T01:30:00Z",
       "title": "WinRate e ROI só com jogos do Polymarket",
       "summary": "O 7x palpita em todos os jogos, mas o WinRate e o ROI passam a contar só os jogos que tinham mercado no Polymarket, com a odd real.",
       "items": [
-        {"kind": "improvement", "title": "WinRate com mercado real", "summary": "Só contam palpites de jogos com mercado no Polymarket e odd gravada antes do início."},
-        {"kind": "feature", "title": "ROI real", "summary": "Lucro ou prejuízo apostando 1 unidade em cada palpite, na odd do Polymarket."}
+        {
+          "kind": "improvement",
+          "title": "WinRate com mercado real",
+          "summary": "Só contam palpites de jogos com mercado no Polymarket e odd gravada antes do início."
+        },
+        {
+          "kind": "feature",
+          "title": "ROI real",
+          "summary": "Lucro ou prejuízo apostando 1 unidade em cada palpite, na odd do Polymarket."
+        }
       ]
     },
     {
@@ -22,10 +68,26 @@
       "title": "Nova página inicial, login e aviso de boas-vindas",
       "summary": "Página inicial e login refeitos com a logo 7x animada e o WinRate real ao vivo; filtros de tier e campeonatos rolando; filtro de odd corrigido.",
       "items": [
-        {"kind": "feature", "title": "Página inicial nova", "summary": "WinRate real atualizado a cada 30 segundos, gráfico de evolução e faixa com os últimos resultados."},
-        {"kind": "feature", "title": "Aviso de boas-vindas", "summary": "Explica como o bot funciona, com opção de não mostrar de novo."},
-        {"kind": "feature", "title": "Filtro por tier", "summary": "Tier S, Tier 1, Tier 2, Tier 3 e Tier D, além de campeonatos rolando agora."},
-        {"kind": "fix", "title": "Filtro de odd 1,60–2,20", "summary": "Agora considera todos os palpites e vale para todas as seções."}
+        {
+          "kind": "feature",
+          "title": "Página inicial nova",
+          "summary": "WinRate real atualizado a cada 30 segundos, gráfico de evolução e faixa com os últimos resultados."
+        },
+        {
+          "kind": "feature",
+          "title": "Aviso de boas-vindas",
+          "summary": "Explica como o bot funciona, com opção de não mostrar de novo."
+        },
+        {
+          "kind": "feature",
+          "title": "Filtro por tier",
+          "summary": "Tier S, Tier 1, Tier 2, Tier 3 e Tier D, além de campeonatos rolando agora."
+        },
+        {
+          "kind": "fix",
+          "title": "Filtro de odd 1,60–2,20",
+          "summary": "Agora considera todos os palpites e vale para todas as seções."
+        }
       ]
     },
     {
@@ -34,9 +96,21 @@
       "title": "Um bot, um palpite, um WinRate",
       "summary": "Cada jogo mostra um único palpite do 7x com o mesmo visual, e o WinRate soma todos os palpites, com filtro por formato.",
       "items": [
-        {"kind": "improvement", "title": "Palpite único", "summary": "Todo palpite aparece como Palpite Qualificado por 7x, sem separar tipos ou modelos."},
-        {"kind": "improvement", "title": "WinRate geral com filtro", "summary": "No Bot WinRate, um WinRate só com filtro BO1, BO3 e BO5."},
-        {"kind": "improvement", "title": "Painel com dados reais animados", "summary": "Últimos 10 resultados e medidor de acerto em BO3, com animação."}
+        {
+          "kind": "improvement",
+          "title": "Palpite único",
+          "summary": "Todo palpite aparece como Palpite Qualificado por 7x, sem separar tipos ou modelos."
+        },
+        {
+          "kind": "improvement",
+          "title": "WinRate geral com filtro",
+          "summary": "No Bot WinRate, um WinRate só com filtro BO1, BO3 e BO5."
+        },
+        {
+          "kind": "improvement",
+          "title": "Painel com dados reais animados",
+          "summary": "Últimos 10 resultados e medidor de acerto em BO3, com animação."
+        }
       ]
     },
     {
@@ -45,8 +119,16 @@
       "title": "Perfil dos jogadores no ranking",
       "summary": "Clique em qualquer jogador do ranking para ver se está online, quando foi visto por último e o histórico de apostas.",
       "items": [
-        {"kind": "feature", "title": "Online e visto por último", "summary": "Bolinha verde de online no ranking e horário da última vez que o jogador esteve no site."},
-        {"kind": "feature", "title": "Histórico de apostas", "summary": "O card do jogador mostra as últimas apostas em jogos já iniciados; apostas de jogos futuros ficam ocultas até o início."}
+        {
+          "kind": "feature",
+          "title": "Online e visto por último",
+          "summary": "Bolinha verde de online no ranking e horário da última vez que o jogador esteve no site."
+        },
+        {
+          "kind": "feature",
+          "title": "Histórico de apostas",
+          "summary": "O card do jogador mostra as últimas apostas em jogos já iniciados; apostas de jogos futuros ficam ocultas até o início."
+        }
       ]
     },
     {
@@ -55,9 +137,21 @@
       "title": "Patentes novas e rank exclusivo OWNER",
       "summary": "As 10 patentes da Arena foram redesenhadas, a Global Elite ficou holográfica e animada, e o dono ganhou um rank exclusivo com nível infinito.",
       "items": [
-        {"kind": "improvement", "title": "Patentes redesenhadas", "summary": "Cada patente fica mais elaborada que a anterior; a Global Elite é holográfica e animada."},
-        {"kind": "feature", "title": "Rank OWNER", "summary": "Rank exclusivo do dono, preto e vermelho, com intro animada e nível infinito."},
-        {"kind": "improvement", "title": "7x no ranking", "summary": "O bot aparece como 7x, com a logo do site e o selo BOT."}
+        {
+          "kind": "improvement",
+          "title": "Patentes redesenhadas",
+          "summary": "Cada patente fica mais elaborada que a anterior; a Global Elite é holográfica e animada."
+        },
+        {
+          "kind": "feature",
+          "title": "Rank OWNER",
+          "summary": "Rank exclusivo do dono, preto e vermelho, com intro animada e nível infinito."
+        },
+        {
+          "kind": "improvement",
+          "title": "7x no ranking",
+          "summary": "O bot aparece como 7x, com a logo do site e o selo BOT."
+        }
       ]
     },
     {
