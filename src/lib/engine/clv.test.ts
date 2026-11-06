@@ -17,3 +17,14 @@ describe("closing-line value", () => {
     expect(s.avg).toBeCloseTo(0.0233, 3);
   });
 });
+
+import { pickClvFromTicks } from "./clv";
+describe("pick CLV from ticks", () => {
+  it("is positive when the market moved toward the pick before kickoff", () => {
+    const t = [{ at: 0, ask: 0.5 }, { at: 3600_000, ask: 0.55 }, { at: 7200_000, ask: 0.6 }];
+    expect(pickClvFromTicks(t, 1000, 8000_000)).toBeCloseTo(0.6 / 0.55 - 1);
+  });
+  it("needs at least two pre-kickoff ticks apart", () => {
+    expect(pickClvFromTicks([{ at: 0, ask: 0.5 }], 0, 10)).toBeNull();
+  });
+});

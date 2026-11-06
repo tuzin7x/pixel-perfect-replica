@@ -9,6 +9,8 @@ export type ModelQuality = {
   byFormat: CalibGroup[];
   shadow: CalibGroup[];
   issues: DqIssue[];
+  /** CLV at the market price when each pick was recorded (admin only). */
+  clv: { key: string; label: string; n: number; avg: number | null; beatShare: number | null }[];
   checkedAt: string;
 };
 
@@ -97,5 +99,31 @@ export const getModelQuality = createServerFn({ method: "GET" })
         { name: "Palpites registrados", last: opinions, maxHours: 24 },
       ],
     });
-    return { official, byFormat, shadow, issues, checkedAt: new Date(now).toISOString() };
+    // CLV: chosen side's ask at recording vs the last pre-kickoff ask (14 days).
+    const clvRows: { basis: string; v: number }[] = [];
+    try {
+      const { pickClvFromTicks } = await import("@/lib/engine/clv");
+      const { data: recent } = await db.from("pregame_opinions").select("match_id,team1_id,picked_team_id,basis,recorded_at,scheduled_at")
+        .not("picked_team_id", "is", null).gte("scheduled_at", new Date(now - 14 * 86400_000).toISOString())
+        .lt("scheduled_at", new Date(now).toISOString()).limit(3000);
+      const list = recent ?? [];
+      for (let i = 0; i < list.length; i += 100) {
+        const chunk = list.slice(i, i + 100);
+        const { data: ticks } = await db.from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask")
+          .in("match_id", chunk.map((o: any) => o.match_id)).order("observed_at", { ascending: true }).limit(20000);
+        const by = new Map<string, any[]>();
+        for (const t of ticks ?? []) by.set(t.match_id, [...(by.get(t.match_id) ?? []), t]);
+        for (const o of chunk) {
+          const ts = (by.get(o.match_id) ?? []).map((t: any) => ({ at: Date.parse(t.observed_at),
+            ask: Number(o.picked_team_id === t.team1_id ? t.team1_ask : t.team2_ask) || null }));
+          const v = pickClvFromTicks(ts, Date.parse(o.recorded_at), Date.parse(o.scheduled_at));
+          if (v != null && Number.isFinite(v)) clvRows.push({ basis: o.basis ?? "model", v });
+        }
+      }
+    } catch { /* CLV is optional */ }
+    const clvGroup = (key: string, xs: number[]) => ({ key, label: BASIS_LABEL[key] ?? key, n: xs.length,
+      avg: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null, beatShare: xs.length ? xs.filter((x) => x > 0).length / xs.length : null });
+    const clv = [clvGroup("all", clvRows.map((r) => r.v)),
+      ...["consensus", "model", "moderate", "ml"].map((k) => clvGroup(k, clvRows.filter((r) => r.basis === k).map((r) => r.v))).filter((g) => g.n > 0)];
+    return { official, byFormat, shadow, issues, clv, checkedAt: new Date(now).toISOString() };
   });

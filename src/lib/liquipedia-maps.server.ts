@@ -12,7 +12,11 @@ import { inYearWindow, pickTournamentTitle, tournamentSearchQuery } from "@/lib/
 
 type Db = any;
 const DAY = 86400_000;
-const TIER_CATEGORIES = [["S", "S-Tier Tournaments"], ["A", "A-Tier Tournaments"], ["B", "B-Tier Tournaments"]] as const;
+/** C-tier added 2026-11-06 (owner-approved big update): most fixtures without a
+ * pick are tier C/D, so their teams need map history too. The fetch queue is
+ * still ordered S > A > B > C, so top-tier refreshes are never starved. */
+const TIER_CATEGORIES = [["S", "S-Tier Tournaments"], ["A", "A-Tier Tournaments"], ["B", "B-Tier Tournaments"], ["C", "C-Tier Tournaments"]] as const;
+const TIER_RANK: Record<string, number> = { S: 0, A: 1, B: 2, C: 3 };
 const DISCOVERY_EVERY_MS = 6 * 3600_000;
 const REFETCH_AFTER_MS = 20 * 3600_000;
 const KEEP_DAYS = 200;
@@ -67,7 +71,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
       const names = new Map<string, string>();
       for (const m of recentT ?? []) {
         const t = (m as any).tournament;
-        if (t?.name && ["s", "a"].includes(String(t.tier ?? "").toLowerCase()) && !names.has(t.name)) names.set(t.name, String(t.tier).toUpperCase());
+        if (t?.name && ["s", "a", "b"].includes(String(t.tier ?? "").toLowerCase()) && !names.has(t.name)) names.set(t.name, String(t.tier).toUpperCase());
       }
       // Linked names are done; unlinked ones are retried after 12h.
       const { data: linked } = await db.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title,searched_at").in("pandascore_name", [...names.keys()].slice(0, 300));
@@ -99,7 +103,9 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     if (dueErr) throw new Error("Falha ao ler a fila de páginas.");
     // Pages that had no finished series (future brackets) are re-read every 72h only.
     const seenT = new Set((ongoing ?? []).map((o: any) => o.title));
-    const due = [...(ongoing ?? []), ...((dueRaw ?? []) as any[]).filter((d: any) => !seenT.has(d.title))];
+    const regular = ((dueRaw ?? []) as any[]).filter((d: any) => !seenT.has(d.title))
+      .sort((x: any, y: any) => (TIER_RANK[x.tier] ?? 9) - (TIER_RANK[y.tier] ?? 9));
+    const due = [...(ongoing ?? []), ...regular];
     const ready = due.filter((d: any) => !d.last_fetched_at || d.matches_found > 0 ||
       Date.parse(d.last_fetched_at) < now - EMPTY_REFETCH_MS);
     for (let i = 0; i < ready.length && lp.requests < (opts.maxRequests ?? 4); i += CONTENT_BATCH) {
