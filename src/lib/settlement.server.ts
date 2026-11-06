@@ -150,31 +150,9 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {recordShadowForecasts}=await import("./shadow-forecasts.server");
     out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
   });
-  // V6 challenger (research only): its own step, so a failure never blocks Elo/V5 recording.
-  await step("shadow_v6_registro",async()=>{
-    const {recordShadowV6Forecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV6Forecasts(db)).recorded;
-  });
-  // V7 is research only; source failures are isolated from every other ledger.
-  await step("shadow_v7_registro",async()=>{
-    const {recordShadowV7Forecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV7Forecasts(db)).recorded;
-  });
-  // Map-model challenger (research, Liquipedia maps): isolated like V7.
-  await step("shadow_mapas_registro",async()=>{
-    const {recordShadowMapForecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowMapForecasts(db)).recorded;
-  });
-  // Market benchmark snapshot (evaluation only). A missing table is not an issue.
-  await step("mercado_registro",async()=>{
-    const {recordMarketSnapshots}=await import("./market-snapshots.server");
-    out.marketSnapshots=(await recordMarketSnapshots(db)).recorded;
-  });
-  // Polymarket odds time series for closing-line value (evaluation only).
-  await step("odds_serie",async()=>{
-    const {recordOddsTicks}=await import("./odds-ticks.server");
-    await recordOddsTicks(db);
-  });
+  // V6/V7/map challengers, market snapshot and the odds series run in the
+  // separate research job (scheduled-research.server.ts), so they can never
+  // delay recording or settling picks.
   return out;
 }
 
