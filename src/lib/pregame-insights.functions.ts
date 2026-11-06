@@ -18,7 +18,28 @@ export const getPregameInsights=createServerFn({method:"POST"})
     }
     return {matchIds:[...new Set(ids)],includeNews:input.includeNews===true&&ids.length===1};
   })
-  .handler(async({context,data})=>{
+  .handler(async({context,data}):Promise<InsightsResult>=>{
     const {computePregameInsights}=await import("@/lib/pregame-insights.server");
-    return computePregameInsights(context.supabase,data);
+    // Shared short-lived cache: every signed-in user sees the same board, and the
+    // dossier only reads signed-in-readable tables (admin-only plumbing is read
+    // with the service role, identical for everyone), so one computation per
+    // id-set per minute serves all viewers. News requests are never cached.
+    if(data.includeNews)return computePregameInsights(context.supabase,data);
+    const key=[...data.matchIds].sort().join(",");
+    const hit=INSIGHT_CACHE.get(key);
+    if(hit&&Date.now()-hit.at<INSIGHT_CACHE_MS)return hit.value;
+    const pending=INSIGHT_INFLIGHT.get(key);
+    if(pending)return pending;
+    const run=computePregameInsights(context.supabase,data).then(value=>{
+      INSIGHT_CACHE.set(key,{at:Date.now(),value});
+      if(INSIGHT_CACHE.size>200){const oldest=[...INSIGHT_CACHE].sort((a,b)=>a[1].at-b[1].at)[0];if(oldest)INSIGHT_CACHE.delete(oldest[0]);}
+      return value;
+    }).finally(()=>INSIGHT_INFLIGHT.delete(key));
+    INSIGHT_INFLIGHT.set(key,run);
+    return run;
   });
+
+const INSIGHT_CACHE_MS=60_000;
+type InsightsResult=Awaited<ReturnType<typeof import("@/lib/pregame-insights.server").computePregameInsights>>;
+const INSIGHT_CACHE=new Map<string,{at:number;value:InsightsResult}>();
+const INSIGHT_INFLIGHT=new Map<string,Promise<InsightsResult>>();
