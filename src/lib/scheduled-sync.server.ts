@@ -144,7 +144,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 3 });
             } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps };
+          // One team identity across sources (DB-only, cheap).
+          let teamAliases: unknown = null;
+          if (!outOfTime()) {
+            try {
+              const { resolveTeamAliases } = await import("@/lib/team-identity.server");
+              teamAliases = await resolveTeamAliases(supabaseAdmin);
+            } catch (e) { teamAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases };
         })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
