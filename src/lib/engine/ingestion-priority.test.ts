@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {chooseRosterBatch,chooseFaceitBatch} from "./ingestion-priority";
+import {chooseRosterBatch,chooseFaceitBatch,takeUnlinkedFaceitPage} from "./ingestion-priority";
 
 const teams=Array.from({length:20},(_,i)=>({entity_id:"team-"+i}));
 const players=Array.from({length:12},(_,i)=>({id:"player-"+i}));
@@ -47,5 +47,24 @@ describe("chooseKickoffTeams", () => {
     const games = [m("c", "d", 15), m("a", "b", 10), m("a", "e", 20)];
     expect(chooseKickoffTeams(games, new Set(["b"]), new Set(["a", "b", "c", "d"]), 8)).toEqual(["a", "c", "d"]);
     expect(chooseKickoffTeams(games, new Set(), new Set(["a", "b", "c", "d", "e"]), 2)).toEqual(["a", "b"]);
+  });
+});
+
+describe("unlinked FACEIT rotating backlog",()=>{
+  it("skips linked rows without wasting provider checks and advances past them",()=>{
+    const page=Array.from({length:9},(_,i)=>({id:"p"+i}));
+    const linked=new Set(["p0","p1","p2","p4","p6"]);
+    const batch=takeUnlinkedFaceitPage(page,linked,3);
+    expect(batch.selected.map(p=>p.id)).toEqual(["p3","p5","p7"]);
+    expect(batch.consumed).toBe(8);
+  });
+  it("consumes a fully-linked page to avoid getting stuck on the same cursor",()=>{
+    const all=[{id:"a"},{id:"b"}];
+    expect(takeUnlinkedFaceitPage(all,new Set(["a","b"]),6)).toEqual({
+      selected:[],consumed:2,
+    });
+    expect(takeUnlinkedFaceitPage(all,new Set(),0)).toEqual({
+      selected:[],consumed:0,
+    });
   });
 });

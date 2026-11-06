@@ -33,6 +33,25 @@ export function chooseFaceitBatch<T extends {id:string}>(
   return {selected,priority,offset};
 }
 
+/** Walk over a bounded page, skipping verified FACEIT links BEFORE spending
+ * provider requests. `consumed` advances the stable general cursor across
+ * linked rows too, so batches do not repeatedly scan the same players. */
+export function takeUnlinkedFaceitPage<T extends {id:string}>(
+  page:readonly T[],linked:ReadonlySet<string>,limit:number,
+):{selected:T[];consumed:number}{
+  const max=Math.max(0,Math.trunc(Number.isFinite(limit)?limit:0));
+  if(!max)return {selected:[],consumed:0};
+  const selected:T[]=[];
+  let consumed=0;
+  for(const player of page){
+    consumed++;
+    if(linked.has(player.id))continue;
+    selected.push(player);
+    if(selected.length>=max)break;
+  }
+  return {selected,consumed};
+}
+
 /** Teams to refresh before their next game: ordered by the soonest kickoff,
  * skipping teams with a fresh roster snapshot or without a provider link.
  * Request order only; it never changes evidence rules or probabilities. */

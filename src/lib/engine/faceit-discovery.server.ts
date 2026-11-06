@@ -1,5 +1,5 @@
 import {lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "../providers/faceit.server";
-import {chooseFaceitBatch} from "./ingestion-priority";
+import {chooseFaceitBatch,takeUnlinkedFaceitPage} from "./ingestion-priority";
 import {assessFaceitCandidate,autoLinkDecision,officialPandaSteamId,
   type PandaPlayerIdentity} from "./faceit-identity";
 
@@ -46,12 +46,29 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
   const prev=last&&typeof last==="object"&&Number.isInteger(last.nextOffset)?
     last.nextOffset:0;
   const offset=Math.max(0,Math.min(count-1,prev));
+  // Query existing verified links once: already-linked players must NOT
+  // consume FACEIT requests. PostgREST caps rows per response, so paginate.
+  const linkedAll=new Set<string>();
+  for(let page=0;page<10;page++){
+    const {data,error}=await db.from("external_ids").select("entity_id")
+      .eq("source_id","faceit").eq("entity_type","player")
+      .order("entity_id",{ascending:true}).order("external_id",{ascending:true})
+      .range(page*1000,page*1000+999);
+    if(error)throw new Error("Falha ao consultar vínculos FACEIT já verificados.");
+    for(const row of data??[])linkedAll.add(row.entity_id);
+    if((data??[]).length<1000)break;
+    if(page===9)throw new Error("Vínculos FACEIT excedem limite seguro de paginação.");
+  }
+  // Look ahead over already-linked rows; consume only the first six
+  // UNLINKED players instead of wasting requests on verified accounts.
+  const lookahead=Math.max(regularLimit,Math.min(96,regularLimit*12));
   const {data:players,error:pError}=await db.from("players")
     .select("id,nickname,country,source_url")
     .eq("source_id","pandascore").order("created_at",{ascending:true})
-    .order("id",{ascending:true}).range(offset,offset+regularLimit-1);
+    .order("id",{ascending:true}).range(offset,offset+lookahead-1);
   if(pError)throw new Error("Falha ao consultar jogadores PandaScore.");
-  const regularRows=(players??[]) as Row[];
+  const {selected:regularRows,consumed:regularConsumed}=
+    takeUnlinkedFaceitPage((players??[]) as Row[],linkedAll,regularLimit);
   // Roster membership is sourced from PandaScore, not inferred by nickname.
   // The names below only prioritize ingestion, not identity verification.
   const {data:teams,error:tError}=await db.from("teams")
@@ -79,6 +96,7 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
       if(priorityError)throw new Error("Falha ao consultar titulares PandaScore.");
       priorityPool.push(...((priorities??[]) as Row[]));
     }
+    priorityPool=priorityPool.filter(p=>!linkedAll.has(p.id));
     priorityPool.sort((x,y)=>x.id.localeCompare(y.id));
   }
   const prior=last&&typeof last==="object"&&Number.isInteger(last.nextPriorityOffset)?
@@ -188,8 +206,9 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
         "provider_or_database_error");
     }
   }
-  const nextOffset=(offset+(quotaBlocked?
-    Math.max(0,scanned-1-priorityRows.length):regularRows.length))%count;
+  // Never skip an unverified identity on provider quota failure; otherwise
+  // advance past both linked and unlinked players consumed from the window.
+  const nextOffset=(offset+(quotaBlocked?0:regularConsumed))%count;
   const nextPriorityOffset=priorityPool.length?
     (priorityOffset+(quotaBlocked?Math.max(0,scanned-1):
       priorityRows.length))%priorityPool.length:0;
@@ -201,7 +220,7 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
     error_message:failures?"Descoberta FACEIT parcial; confira as categorias.":null,
     details:{nextOffset,nextPriorityOffset,priorityPoolSize:priorityPool.length,
       candidatesFound,automaticallyVerified,alreadyLinked,
-      totalPandaPlayers:count,quotaBlocked,reasons},
+      totalPandaPlayers:count,linkedSkippedFromWindow:regularConsumed-regularRows.length,quotaBlocked,reasons},
   });
   if(logError)throw new Error("Falha ao registrar auditoria de candidatos FACEIT.");
   return {scanned,candidatesFound,automaticallyVerified,alreadyLinked,
