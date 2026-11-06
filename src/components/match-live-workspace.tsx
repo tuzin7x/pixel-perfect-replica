@@ -38,6 +38,7 @@ import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { mlPickView } from "@/lib/engine/ml-pick";
+import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { WhyPickPanel } from "@/components/why-pick-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
@@ -591,7 +592,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
               <WhyPickPanel matchId={match.id} insight={pregame} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 pickName={pregame?unifiedPickVisual(botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
-                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"))?.name??null:null}/>
+                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"),
+                  ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true))?.name??null:null}/>
               <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
               {canPreviewElo&&confirmedPregame.isPending&&

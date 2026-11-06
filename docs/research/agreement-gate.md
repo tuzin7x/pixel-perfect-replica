@@ -19,3 +19,10 @@ mesmo lado com ≥ 55%. Ganho no teste: +5,1 pontos de acerto, com cerca de 20% 
 inverte um. Palpites de ML não passam pelo filtro, porque o estudo não os cobre. Painel e registro usam a mesma regra
 (`engine/agreement-gate.ts`). O registro espera o ensemble até T-1h; sem ele, segue sem o filtro.
 Ressalva: é retrospectivo; o efeito real aparece no painel "Regras atuais (desde 06/11)".
+
+## Palpite do ensemble ≥ 65% (aprovado pelo dono em 2026-11-06)
+Com as regras mais rígidas, o bot passou a palpitar em ~10% dos jogos (05–06/11). No mesmo estudo, **ensemble ≥ 65%** acertou
+**76,9% na validação (25% de cobertura) e 77,4% no teste (32%)**. Decisão do dono: quando o bot principal e o ML se abstêm,
+o ensemble calibrado gravado antes do jogo vira o palpite único se der um lado com ≥ 65% (`engine/ensemble-pick.ts`, `basis: "ensemble"`).
+Isso **não vale** quando o filtro de concordância removeu um palpite do Elo, porque os modelos discordam. É uma exceção à regra de provar o modelo
+prospectivamente antes, como foi feito com o ML; o resultado real fica no grupo próprio "Palpite ensemble" e no WinRate único.

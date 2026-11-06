@@ -26,7 +26,7 @@ export type FrozenBotPick = {
   validated: false;
   recordedAt: string;
   /** Ledger tier of the recorded pick (model/consensus/moderate/ml); null for legacy opinions. */
-  basis?: "model" | "consensus" | "moderate" | "ml" | null;
+  basis?: "model" | "consensus" | "moderate" | "ml" | "ensemble" | null;
   /** Consensus Elite sub-band, from the probabilities frozen in the opinion. */
   elite?: boolean;
 };
@@ -59,7 +59,7 @@ export function frozenBotPickFromOpinion(
   let elite = false;
   // Numeric probabilities exist only for independently saved model forecasts.
   // Preliminary form or an old hypothesis must not inherit the market price.
-  if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml") &&
+  if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml" || o.basis === "ensemble") &&
     o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs)) {
     const raw = (o.inputs as Record<string, unknown>)["probability1"];
     const p = typeof raw === "number" ? raw :
@@ -72,7 +72,7 @@ export function frozenBotPickFromOpinion(
     }
   }
   const ledgerBasis = o.kind === "recorded_model" &&
-    (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml")
+    (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml" || o.basis === "ensemble")
     ? o.basis : null;
   return {
     side, percent, source: o.kind === "recorded_model" && o.basis === "model" ?
