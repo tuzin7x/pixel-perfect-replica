@@ -80,7 +80,7 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
   );
 }
 
-/** Strongest pre-game picks of the next hours, with a centered matchup and fixed stat column. */
+/** Strongest pre-game picks. Preserve left-aligned matchup; only center the qualified badge in its column. */
 export function HighlightsCard({ items }: { items: PickHighlight[] }) {
   return (
     <div className="relative @container overflow-hidden rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
@@ -99,22 +99,21 @@ export function HighlightsCard({ items }: { items: PickHighlight[] }) {
               <Link
                 to="/partidas/$matchId"
                 params={{ matchId: h.matchId }}
-                className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04] @lg:grid-cols-[8.5rem_minmax(0,1fr)_8.5rem] @lg:gap-x-3"
+                className="grid min-w-0 grid-cols-[3.2rem_minmax(0,1fr)_6.25rem_3.5rem] items-center gap-2 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04]"
               >
                 <span className="text-left text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
-                <span className="min-w-0 text-center">
-                  <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] items-center gap-1">
-                    <strong className="block min-w-0 truncate text-right text-[12px] font-semibold text-foreground @lg:text-sm" title={h.pick}>{h.pick}</strong>
-                    <span className="text-center text-[10px] text-muted-foreground">vs</span>
-                    <span className="block min-w-0 truncate text-left text-[11px] text-muted-foreground @lg:text-xs" title={h.opponent}>{h.opponent}</span>
+                <span className="min-w-0 text-left">
+                  <span className="block min-w-0 truncate" title={h.pick + " vs " + h.opponent}>
+                    <strong className="font-semibold">{h.pick}</strong>
+                    <span className="text-xs text-muted-foreground"> vs {h.opponent}</span>
                   </span>
-                  {h.tournament && <span className="mt-0.5 block min-w-0 truncate text-center text-[10px] text-muted-foreground" title={h.tournament}>{h.tournament}</span>}
+                  {h.tournament && <span className="block min-w-0 truncate text-[10px] text-muted-foreground" title={h.tournament}>{h.tournament}</span>}
                 </span>
-                <span data-highlight-pick="qualified" className="col-start-2 flex min-w-0 items-center justify-center gap-2 @lg:col-start-3 @lg:justify-end">
-                  <span className="shrink-0 rounded border border-[#39FF88]/35 bg-[#39FF88]/[0.09] px-1.5 py-0.5 text-[10px] font-bold text-[#74FFB0]">Qualificado</span>
-                  <span className="w-[3.5rem] shrink-0 text-right font-mono text-xs font-bold tabular-nums" title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
-                    {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
-                  </span>
+                <span data-highlight-pick="qualified" className="flex min-w-0 items-center justify-center">
+                  <span className="shrink-0 whitespace-nowrap rounded border border-[#39FF88]/35 bg-[#39FF88]/[0.09] px-1.5 py-0.5 text-[10px] font-bold text-[#74FFB0]">Qualificado</span>
+                </span>
+                <span className="w-full text-right font-mono text-xs font-bold tabular-nums" title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
+                  {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
                 </span>
               </Link>
             </li>
