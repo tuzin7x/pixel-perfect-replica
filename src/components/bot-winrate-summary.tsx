@@ -22,11 +22,11 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
     { k: "Vitórias", v: String(st?.won ?? 0), c: "text-success" },
     { k: "Derrotas", v: String(st?.lost ?? 0), c: "text-destructive" },
     { k: "Aguardando", v: String(st?.pending ?? 0), c: "text-warning" },
-    { k: "ROI (odd Polymarket)", v: st?.roi == null ? "—" : `${st.roi >= 0 ? "+" : ""}${(st.roi * 100).toFixed(1).replace(".", ",")}%`, c: st?.roi == null ? "" : st.roi >= 0 ? "text-success" : "text-destructive" },
+    { k: "Resolvidos", v: String(n), c: "" },
   ];
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
-      <p className="mb-2 text-[11px] text-muted-foreground">O 7x palpita em todos os jogos, mas o WinRate e o ROI contam só os jogos que tinham mercado no Polymarket com odd gravada antes do início ({n} resolvidos{st?.units != null ? ` · ${st.units >= 0 ? "+" : ""}${st.units.toFixed(2).replace(".", ",")} unidades apostando 1 por palpite` : ""}).</p>
+      <p className="mb-2 text-[11px] text-muted-foreground">WinRate de todos os palpites oficiais do 7x registrados antes da partida, incluindo jogos sem mercado na Polymarket.</p>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {/* main */}
         {tiles.map((t) => {
