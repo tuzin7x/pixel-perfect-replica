@@ -208,17 +208,6 @@ export function MatchRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
-          {mlPick && (
-            <p className="mt-1 text-[10px] font-semibold" title={"Modelo de Machine Learning (" + mlPick.version + "), previsão gravada antes do jogo. Em teste: WinRate próprio no Bot WinRate; não substitui o palpite do bot."}>
-              {mlPick.name ? (
-                <span className={"rounded px-1.5 py-0.5 " + (mlPick.strong ? "bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_10px_-3px_#e879f9]" : "bg-fuchsia-500/10 text-fuchsia-300")}>
-                  🧠 ML: {mlPick.name} {mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
-                </span>
-              ) : (
-                <span className="text-muted-foreground">🧠 ML: equilibrado ({mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)</span>
-              )}
-            </p>
-          )}
           {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
@@ -368,17 +357,6 @@ export function ScheduleRowView({
             <p className="mt-0.5 text-[10px] font-semibold text-warning" title={oddsNote.long}>
               ⚠ {oddsNote.short}
               <span className="sr-only">. {oddsNote.long}</span>
-            </p>
-          )}
-          {mlPick && (
-            <p className="mt-1 text-[10px] font-semibold" title={"Modelo de Machine Learning (" + mlPick.version + "), previsão gravada antes do jogo. Em teste: WinRate próprio no Bot WinRate; não substitui o palpite do bot."}>
-              {mlPick.name ? (
-                <span className={"rounded px-1.5 py-0.5 " + (mlPick.strong ? "bg-fuchsia-500/20 text-fuchsia-200 shadow-[0_0_10px_-3px_#e879f9]" : "bg-fuchsia-500/10 text-fuchsia-300")}>
-                  🧠 ML: {mlPick.name} {mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
-                </span>
-              ) : (
-                <span className="text-muted-foreground">🧠 ML: equilibrado ({mlPick.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)</span>
-              )}
             </p>
           )}
           {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (

@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "v1.13.0",
+      "releasedAt": "2026-11-06T00:30:00Z",
+      "title": "Um bot, um palpite, um WinRate",
+      "summary": "Cada jogo mostra um único palpite do 7x com o mesmo visual, e o WinRate soma todos os palpites, com filtro por formato.",
+      "items": [
+        {"kind": "improvement", "title": "Palpite único", "summary": "Todo palpite aparece como Palpite Qualificado por 7x, sem separar tipos ou modelos."},
+        {"kind": "improvement", "title": "WinRate geral com filtro", "summary": "No Bot WinRate, um WinRate só com filtro BO1, BO3 e BO5."},
+        {"kind": "improvement", "title": "Painel com dados reais animados", "summary": "Últimos 10 resultados e medidor de acerto em BO3, com animação."}
+      ]
+    },
+    {
       "version": "v1.12.0",
       "releasedAt": "2026-11-05T23:59:00Z",
       "title": "Perfil dos jogadores no ranking",

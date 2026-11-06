@@ -4,37 +4,16 @@ import {BotPickSignal} from "./bot-pick-signal";
 import {PickConfidenceBreakdown} from "./pick-confidence-breakdown";
 import {statsByProbabilityBand,type OpinionLite} from "@/lib/opinion-ledger-view";
 
-describe("pick probability bands in the signal",()=>{
-  it.each([[.60,"Moderado"],[.6496,"Moderado"],[.65,"Forte"],[.6996,"Forte"],[.70,"Muito forte"]] as const)(
-    "shows the band of raw probability %s",(p,label)=>{
-      render(<BotPickSignal visual={{name:"Time escolhido",percent:Math.round(p*1000)/10,
-        recordedProbability:p,kind:"moderate",title:"Modelo pré-jogo"}}/>);
-      expect(screen.getByText(label)).toBeTruthy();
-      expect(screen.getByText(label).getAttribute("title")).toContain("não é nível de evidência");
-      expect(screen.getByText("Time escolhido").className).toContain("text-amber-400");
-      expect(screen.queryByText("Palpite Qualificado por 7x")).toBeNull();
-    },
-  );
-  it("keeps validated green picks' caption and colour",()=>{
-    render(<BotPickSignal visual={{name:"Validado",percent:80,recordedProbability:.8,kind:"validated",title:"Modelo"}}/>);
+describe("one bot, one pick look",()=>{
+  it.each(["validated","consensus","moderate","ml","frozen"] as const)("shows every %s pick the same way",kind=>{
+    render(<BotPickSignal visual={{name:"Time escolhido",percent:66.5,recordedProbability:.665,kind,title:"Palpite"}}/>);
+    expect(screen.getByText("Time escolhido").className).toContain("text-[#39FF88]");
     expect(screen.getByText("Palpite Qualificado por 7x")).toBeTruthy();
-    expect(screen.getByText("Validado").className).toContain("text-[#39FF88]");
-    expect(screen.queryByText("Muito forte")).toBeNull();
+    expect(screen.queryByText(/ML|ALTA CONFIANÇA|MODERADO|Muito forte/)).toBeNull();
   });
-  it.each(["moderate","experimental","frozen"] as const)("does not infer a band from rounded percent for %s",kind=>{
-    render(<BotPickSignal visual={{name:"Legado",percent:80,kind,title:"Registro"}}/>);
-    expect(screen.queryByText("Muito forte")).toBeNull();
-  });
-  it("shows the frozen snapshot band without promoting validation",()=>{
-    render(<BotPickSignal visual={{name:"Histórico",percent:65,recordedProbability:.6496,kind:"frozen",title:"Registro"}}/>);
-    expect(screen.getByText("REGISTRO PRÉ-JOGO")).toBeTruthy();
-    expect(screen.getByText("Moderado")).toBeTruthy();
-    expect(screen.queryByText("Forte")).toBeNull();
-  });
-  it("never bands an experimental index even if raw metadata is accidentally present",()=>{
-    render(<BotPickSignal visual={{name:"Pesquisa",percent:80,recordedProbability:.8,kind:"experimental",title:"Pesquisa"}}/>);
-    expect(screen.getByText("TENDÊNCIA EXPERIMENTAL")).toBeTruthy();
-    expect(screen.queryByText("Muito forte")).toBeNull();
+  it("shows Skippar when there is no pick",()=>{
+    render(<BotPickSignal visual={null}/>);
+    expect(screen.getByText("Skippar")).toBeTruthy();
   });
 });
 

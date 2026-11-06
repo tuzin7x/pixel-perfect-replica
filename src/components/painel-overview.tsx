@@ -70,7 +70,7 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
       {q.isPending ? (
         <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"><Skeleton className="h-[230px] rounded-2xl" /><Skeleton className="h-[230px] rounded-2xl" /></div>
       ) : (
-        <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
+        <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} rows={(q.data?.ready ? q.data.rows : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
       )}
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <HighlightsCard items={highlights} />
@@ -81,10 +81,10 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
 }
 
 const KIND_STYLE: Record<string, string> = {
-  consensus: "text-cyan-300 bg-cyan-500/12 ring-cyan-400/40", validated: "text-success bg-success/12 ring-success/40",
-  moderate: "text-amber-300 bg-amber-500/12 ring-amber-400/40", ml: "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/40",
+  consensus: "text-success bg-success/12 ring-success/40", validated: "text-success bg-success/12 ring-success/40",
+  moderate: "text-success bg-success/12 ring-success/40", ml: "text-success bg-success/12 ring-success/40",
 };
-const KIND_LABEL: Record<string, string> = { consensus: "Alta confiança", validated: "Qualificado", moderate: "Moderado", ml: "ML" };
+const KIND_LABEL: Record<string, string> = { consensus: "Qualificado", validated: "Qualificado", moderate: "Qualificado", ml: "Qualificado" };
 
 /** Strongest pre-game picks of the next hours (one per fixture). */
 function HighlightsCard({ items }: { items: PickHighlight[] }) {
@@ -256,20 +256,20 @@ export function ValveTopCard({ className }: { className?: string }) {
 }
 
 /** Neon HUD: big real WinRate with radar art and the real evolution line,
- * plus three glowing tiles (Alta confiança, ML, agenda). */
-function HeroStats({ st, bo3, hc, el, series, liveCount, upcomingCount }: {
-  st: any; bo3: any; hc: any; el: any; series: { n: number; winrate: number }[]; liveCount: number; upcomingCount: number;
+ * plus three glowing tiles (pending picks, total picks, agenda). One WinRate: every pick counts. */
+function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
+  st: any; bo3: any; hc: any; el: any; series: { n: number; winrate: number }[]; rows: { id: string; outcome: string; settledAt: string | null }[]; liveCount: number; upcomingCount: number;
 }) {
-  const fetchMl = useServerFn(getMlLedger);
-  const ml = useQuery({ queryKey: ["ml_ledger_v1"], queryFn: () => fetchMl(), staleTime: 60_000, refetchInterval: 300_000 });
-  const fam = ml.data?.available ? ml.data.families.find((f: any) => f.family === ml.data!.display?.family) ?? null : null;
+  const last10 = rows.filter((r) => r.outcome === "won" || r.outcome === "lost")
+    .sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? "")).slice(0, 10).reverse();
+  const hits10 = last10.filter((r) => r.outcome === "won").length;
+  const bo3n = bo3 ? bo3.won + bo3.lost : 0;
   const pts = series.slice(-40);
   const W = 260, H = 84;
   const xs = (i: number) => (pts.length < 2 ? 0 : (i / (pts.length - 1)) * W);
   const ys = (v: number) => H - ((v - 0.3) / 0.6) * H;
   const line = pts.map((p, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${Math.max(0, Math.min(H, ys(p.winrate))).toFixed(1)}`).join(" ");
   const wr = st?.winrate ?? null;
-  const hcN = hc ? hc.won + hc.lost : 0, elN = el ? el.won + el.lost : 0;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
@@ -312,12 +312,52 @@ function HeroStats({ st, bo3, hc, el, series, liveCount, upcomingCount }: {
       </div>
       {/* side tiles */}
       <div className="grid gap-3">
-        <GlowTile icon={Zap} grad="from-cyan-400/70 to-sky-500/30" tone="text-cyan-300" label="Alta confiança"
-          value={hcN ? fmtPct(hc.won / hcN) : "—"} sub={hcN ? `${hc.won}V · ${hc.lost}D${elN ? ` · Elite ${fmtPct(el.won / elN)}` : ""}` : "2 modelos concordam · backtest ~71%"} />
-        <GlowTile icon={BrainCircuit} grad="from-fuchsia-500/70 to-purple-600/30" tone="text-fuchsia-300" label="Palpites ML"
-          value={fam && fam.picks ? fmtPct(fam.winrate) : "—"} sub={fam && fam.picks ? `${fam.won}V · ${fam.lost}D · ${fam.label}` : `${ml.data?.available ? ml.data.pending : 0} previsões aguardando resultado`} />
+        <LastTenTile items={last10} hits={hits10} />
+        <RingTile label="Acerto em BO3" value={bo3n ? bo3.won / bo3n : null} sub={bo3n ? `${bo3.won}V · ${bo3.lost}D · formato com mais palpites` : "aguardando resultados"} />
         <GlowTile icon={CalendarDays} grad="from-pink-500/70 to-rose-500/30" tone="text-pink-300" label="Agenda"
           value={String(upcomingCount)} sub={liveCount ? "" : "nenhuma ao vivo agora"} live={liveCount} />
+      </div>
+    </div>
+  );
+}
+
+/** Real last-10 results as dots that pop in one by one (oldest -> newest). */
+function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]; hits: number }) {
+  return (
+    <div className="rounded-2xl bg-gradient-to-br from-emerald-400/60 to-green-700/20 p-px">
+      <div className="relative h-full overflow-hidden rounded-2xl bg-[#0b0814]/95 px-4 py-3.5">
+        <div aria-hidden="true" className="kpi-scan pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/10 to-transparent" />
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Últimos 10 palpites</p>
+        <div className="mt-2 flex items-center gap-1.5" aria-label={`${hits} acertos nos últimos ${items.length} palpites`}>
+          {items.length === 0 && <span className="text-sm text-muted-foreground">aguardando resultados</span>}
+          {items.map((r, i) => (
+            <span key={r.id} className={cn("kpi-dot size-3.5 rounded-full", r.outcome === "won" ? "bg-success shadow-[0_0_8px_var(--success)]" : "bg-destructive/80")}
+              style={{ animationDelay: `${i * 90}ms` }} title={r.outcome === "won" ? "Acerto" : "Erro"} />
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground"><b className="font-display text-xl text-emerald-300">{hits}</b> / {items.length || 10} acertos · resultado oficial</p>
+      </div>
+    </div>
+  );
+}
+
+/** Animated ring gauge for a real WinRate. */
+function RingTile({ label, value, sub }: { label: string; value: number | null; sub: string }) {
+  const r = 26, c = 2 * Math.PI * r, off = c * (1 - (value ?? 0));
+  return (
+    <div className="rounded-2xl bg-gradient-to-br from-fuchsia-500/60 to-purple-700/20 p-px">
+      <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-[#0b0814]/95 px-4 py-3.5">
+        <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden="true">
+          <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" />
+          <circle cx="32" cy="32" r={r} fill="none" stroke="url(#ringg)" strokeWidth="6" strokeLinecap="round"
+            strokeDasharray={c} strokeDashoffset={off} className="kpi-ring" style={{ ["--from" as string]: String(c), filter: "drop-shadow(0 0 5px #e879f9)" }} />
+          <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f0abfc" /><stop offset="1" stopColor="#a855f7" /></linearGradient></defs>
+        </svg>
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
+          <p className="font-display text-3xl font-black tabular-nums text-fuchsia-200">{value === null ? "—" : fmtPct(value)}</p>
+          <p className="truncate text-[11px] text-muted-foreground">{sub}</p>
+        </div>
       </div>
     </div>
   );
