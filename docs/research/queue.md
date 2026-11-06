@@ -14,3 +14,4 @@ odds nunca entram no modelo; com amostra pequena, conclua "inconclusivo".
 | 3 | pendente | clv-baseline | Com a série `polymarket_odds_ticks`, qual o CLV médio dos palpites e ele difere por tier/formato/modelo (basis)? |
 | 4 | pendente | ensemble-v6v7-logreg | Média em log-odds de V6, V7 e ML logreg melhora o log loss prospectivo frente a cada um? (só com dados de shadow_forecasts) |
 | 5 | feito 2026-11-06 (docs/research/map-model.md; em modo sombra) | map-level-model | Modelar mapas (força por mapa + veto) e derivar BO3 melhora o log loss frente ao Elo por série? |
+| 6 | pendente (refazer com n ≥ 200 por modelo) | calibration | Os modelos estão calibrados? Curva de confiabilidade e ECE por faixa, com IC; decidir se entra uma camada de calibração (isotônica/Platt) treinada só com previsões prospectivas. Retrato inicial: docs/research/calibration-snapshot-2026-11-06.md |
