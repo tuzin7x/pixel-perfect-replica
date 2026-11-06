@@ -62,6 +62,7 @@ describe("Palpites em destaque layout", () => {
     expect(opponent.className).toContain("text-left");
     expect(container.querySelectorAll('[class*="grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)]"]').length).toBe(3);
     expect(screen.getAllByText("vs")).toHaveLength(3);
+    expect(screen.getAllByRole("link")[0]!.className).toContain("@lg:grid-cols-[8.5rem_minmax(0,1fr)_8.5rem]");
   });
 
   it("keeps all qualified model kinds green and probabilities aligned", () => {
