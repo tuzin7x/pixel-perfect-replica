@@ -80,30 +80,41 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
   );
 }
 
-const KIND_STYLE: Record<string, string> = {
-  consensus: "text-success bg-success/12 ring-success/40", validated: "text-success bg-success/12 ring-success/40",
-  moderate: "text-success bg-success/12 ring-success/40", ml: "text-success bg-success/12 ring-success/40",
-};
-const KIND_LABEL: Record<string, string> = { consensus: "Qualificado", validated: "Qualificado", moderate: "Qualificado", ml: "Qualificado" };
-
-/** Strongest pre-game picks of the next hours (one per fixture). */
-function HighlightsCard({ items }: { items: PickHighlight[] }) {
+/** Strongest pre-game picks of the next hours, with a centered matchup and fixed stat column. */
+export function HighlightsCard({ items }: { items: PickHighlight[] }) {
   return (
-    <div className="relative overflow-hidden rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
+    <div className="relative @container overflow-hidden rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
       <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-primary/20 blur-3xl" />
-      <div className="flex items-center gap-2"><Flame className="size-5 text-fuchsia-300" aria-hidden="true" /><h2 className="text-[15px] font-bold">Palpites em destaque</h2>
-        <span className="ml-auto text-[11px] text-muted-foreground">mais fortes das próximas horas</span></div>
-      {items.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum palpite forte nas próximas horas.</p> : (
-        <ul className="mt-2 divide-y divide-border/50">
+      <div className="relative flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <Flame className="size-5 shrink-0 text-[#39FF88]" aria-hidden="true" />
+        <h2 className="text-[15px] font-bold">Palpites em destaque</h2>
+        <span className="ml-auto text-right text-[11px] text-muted-foreground">mais fortes das próximas horas</span>
+      </div>
+      {items.length === 0 ? (
+        <p className="relative mt-3 text-sm text-muted-foreground">Nenhum palpite forte nas próximas horas.</p>
+      ) : (
+        <ul className="relative mt-3 divide-y divide-border/50">
           {items.map((h) => (
             <li key={h.matchId}>
-              <Link to="/partidas/$matchId" params={{ matchId: h.matchId }} className="grid grid-cols-[3.2rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm hover:bg-white/[0.02]">
-                <span className="text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
-                <span className="min-w-0"><b className="truncate">{h.pick}</b> <span className="text-xs text-muted-foreground">vs {h.opponent}</span>
-                  {h.tournament && <span className="block truncate text-[10px] text-muted-foreground">{h.tournament}</span>}</span>
-                <span className="flex items-center gap-2">
-                  <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold ring-1", KIND_STYLE[h.kind] ?? "bg-muted")}>{KIND_LABEL[h.kind] ?? h.kind}</span>
-                  {h.percent !== null && <span className="font-mono text-xs font-bold tabular-nums">{h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
+              <Link
+                to="/partidas/$matchId"
+                params={{ matchId: h.matchId }}
+                className="grid min-w-0 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04] @md:grid-cols-[3.25rem_minmax(0,1fr)_9rem] @md:gap-x-3"
+              >
+                <span className="text-center text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
+                <span className="min-w-0 text-center">
+                  <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] items-center gap-1">
+                    <strong className="block min-w-0 truncate text-right text-[12px] font-semibold text-foreground @lg:text-sm" title={h.pick}>{h.pick}</strong>
+                    <span className="text-center text-[10px] text-muted-foreground">vs</span>
+                    <span className="block min-w-0 truncate text-left text-[11px] text-muted-foreground @lg:text-xs" title={h.opponent}>{h.opponent}</span>
+                  </span>
+                  {h.tournament && <span className="mt-0.5 block min-w-0 truncate text-center text-[10px] text-muted-foreground" title={h.tournament}>{h.tournament}</span>}
+                </span>
+                <span data-highlight-pick="qualified" className="col-start-2 flex min-w-0 items-center justify-center gap-2 @md:col-start-3 @md:justify-end">
+                  <span className="shrink-0 rounded border border-[#39FF88]/35 bg-[#39FF88]/[0.09] px-1.5 py-0.5 text-[10px] font-bold text-[#74FFB0]">Qualificado</span>
+                  <span className="w-[3.5rem] shrink-0 text-right font-mono text-xs font-bold tabular-nums" title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
+                    {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
+                  </span>
                 </span>
               </Link>
             </li>
