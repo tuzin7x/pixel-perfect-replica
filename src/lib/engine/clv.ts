@@ -17,17 +17,25 @@ export function summarizeClv(values: readonly (number | null)[]): ClvSummary {
   return { n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, beat, beatShare: v.length ? beat / v.length : null };
 }
 
-/** CLV of a pick at the market price when it was recorded: the ask of the
- * chosen side at (or right after) recording vs the last pre-kickoff ask.
- * Works for every pick with a quoted market, not only those that stored a
- * reference odd. Ticks must be sorted by time; null when not measurable. */
-export function pickClvFromTicks(ticks: readonly { at: number; ask: number | null }[], recordedAt: number, kickoff: number): number | null {
-  const pre = ticks.filter((t) => t.at < kickoff && t.ask != null && t.ask > 0 && t.ask < 1);
+/** A tick's fair price for one side: the book midpoint, only when the book
+ * is real (bid <= ask, spread <= MAX_SPREAD). An empty book (e.g. ask 0,95 /
+ * bid 0,05 overnight) is not a price and is ignored. */
+export const MAX_SPREAD = 0.1;
+export type SideTick = { at: number; bid: number | null; ask: number | null };
+export function fairPrice(t: SideTick): number | null {
+  const { bid, ask } = t;
+  if (bid == null || ask == null || !(bid > 0) || !(ask < 1) || bid > ask || ask - bid > MAX_SPREAD) return null;
+  return (bid + ask) / 2;
+}
+
+/** CLV of a pick at the market's fair price: first real price at (or the last
+ * before) recording vs the last real price before kickoff. Both ends must be
+ * real books and at least 10 minutes apart; null when not measurable. */
+export function pickClvFromTicks(ticks: readonly SideTick[], recordedAt: number, kickoff: number): number | null {
+  const pre = ticks.filter((t) => t.at < kickoff).map((t) => ({ at: t.at, p: fairPrice(t) })).filter((t): t is { at: number; p: number } => t.p != null);
   if (pre.length < 2) return null;
-  const open = pre.find((t) => t.at >= recordedAt) ?? null;
-  const before = [...pre].reverse().find((t) => t.at < recordedAt) ?? null;
-  const o = open ?? before;
-  const c = pre[pre.length - 1]!;
-  if (!o || o === c || c.at - o.at < 10 * 60_000) return null;
-  return clv(1 / o.ask!, c.ask!);
+  const open = pre.find((t) => t.at >= recordedAt) ?? [...pre].reverse().find((t) => t.at < recordedAt) ?? null;
+  const close = pre[pre.length - 1]!;
+  if (!open || open === close || close.at - open.at < 10 * 60_000) return null;
+  return close.p / open.p - 1;
 }

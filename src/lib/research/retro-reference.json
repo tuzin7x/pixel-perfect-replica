@@ -1,0 +1,14 @@
+{
+  "note": "Resultados retrospectivos (walk-forward, teste lido uma vez) dos estudos versionados. Não são resultados ao vivo.",
+  "models": {
+    "elo-series-v1/k24": { "n": 1982, "accuracy": 0.613, "logLoss": 0.6506, "source": "docs/research/series-lab.md" },
+    "glicko-v1/c12-rd350": { "n": 1982, "accuracy": 0.648, "logLoss": 0.6291, "source": "docs/research/series-lab.md" },
+    "ensemble-v1/elo-glicko-ctx": { "n": 1982, "accuracy": 0.646, "logLoss": 0.6288, "source": "docs/research/series-lab.md" },
+    "map-v1/k20-km16-s8": { "n": 505, "accuracy": 0.566, "logLoss": 0.6741, "source": "docs/research/map-v2.md" },
+    "map-v2/k20-km16-s8-mov1-uniform": { "n": 505, "accuracy": 0.566, "logLoss": 0.6707, "source": "docs/research/map-v2.md" }
+  },
+  "policies": {
+    "current": { "label": "Elo ≥ 58% + ensemble concorda ≥ 55%", "n": 742, "hit": 0.743, "source": "docs/research/agreement-gate.md" },
+    "old": { "label": "Elo ≥ 58% sozinho", "n": 948, "hit": 0.692, "source": "docs/research/agreement-gate.md" }
+  }
+}

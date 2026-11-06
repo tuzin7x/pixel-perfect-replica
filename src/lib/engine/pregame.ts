@@ -67,6 +67,10 @@ export type PregameInsight = {
   consensusP1?:number|null;
   /** Latest prospective ML forecast recorded before kickoff (display-only, own WinRate). */
   mlForecast?:import("./ml-pick").MlForecast|null;
+  /** Calibrated ensemble (shadow) team1 probability recorded before kickoff; null when not recorded yet. */
+  ensembleP1?:number|null;
+  /** Set when the agreement gate removed an Elo-based pick. */
+  agreementGate?:{removed:boolean;ensembleSide:number|null;reason:string|null}|null;
   confidenceLabel:string;
   evidence:string[];
   strengths:string[];

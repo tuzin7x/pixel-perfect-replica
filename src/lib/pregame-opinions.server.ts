@@ -21,6 +21,13 @@ export function deferAbstention(picked:string|null,scheduledAt:string,now:number
   return !picked&&Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
 
+/** True while an Elo-based pick still lacks the ensemble forecast and kickoff
+ * is more than 1h away (then it is recorded without the gate). */
+export function deferForEnsemble(basis:string|null,ensembleP1:number|null,scheduledAt:string,now:number):boolean{
+  return !!basis&&["model","moderate","consensus"].includes(basis)&&ensembleP1==null&&
+    Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
+}
+
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
@@ -76,6 +83,9 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):null);
       const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       if(deferAbstention(picked,m.scheduled_at,now))continue;
+      // An Elo-based pick waits (until T-1h at most) for the ensemble forecast
+      // the agreement gate needs; the research job records it from T-24h.
+      if(deferForEnsemble(picked&&!ml?view?.basis??null:null,insight.ensembleP1??null,m.scheduled_at,now))continue;
       const q=quotes[m.id];
       const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
@@ -94,6 +104,9 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
           consensusP1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
+          // Agreement gate input, frozen for audit.
+          ensembleP1:typeof insight.ensembleP1==="number"?insight.ensembleP1:null,
+          agreementGateRemoved:insight.agreementGate?.removed===true,
           coveragePct:insight.coverage?.coveragePct??null,
           coverageFactors:insight.coverage?.factors.map(f=>({id:f.id,status:f.status}))??[],
           // Pre-kickoff CLOB snapshot of the picked side, frozen with the

@@ -18,13 +18,19 @@ describe("closing-line value", () => {
   });
 });
 
-import { pickClvFromTicks } from "./clv";
+import { pickClvFromTicks, fairPrice } from "./clv";
 describe("pick CLV from ticks", () => {
-  it("is positive when the market moved toward the pick before kickoff", () => {
-    const t = [{ at: 0, ask: 0.5 }, { at: 3600_000, ask: 0.55 }, { at: 7200_000, ask: 0.6 }];
-    expect(pickClvFromTicks(t, 1000, 8000_000)).toBeCloseTo(0.6 / 0.55 - 1);
+  const t = (at: number, bid: number, ask: number) => ({ at, bid, ask });
+  it("is positive when the fair price moved toward the pick before kickoff", () => {
+    const v = pickClvFromTicks([t(0, 0.49, 0.51), t(3600_000, 0.54, 0.56), t(7200_000, 0.59, 0.61)], 1000, 8000_000);
+    expect(v).toBeCloseTo(0.6 / 0.55 - 1);
   });
-  it("needs at least two pre-kickoff ticks apart", () => {
-    expect(pickClvFromTicks([{ at: 0, ask: 0.5 }], 0, 10)).toBeNull();
+  it("ignores empty books (ask 0,95 / bid 0,05)", () => {
+    expect(fairPrice(t(0, 0.05, 0.95))).toBeNull();
+    const v = pickClvFromTicks([t(0, 0.05, 0.95), t(3600_000, 0.6, 0.62), t(7200_000, 0.63, 0.65)], 0, 8000_000);
+    expect(v).toBeCloseTo(0.64 / 0.61 - 1);
+  });
+  it("needs two real prices apart", () => {
+    expect(pickClvFromTicks([t(0, 0.49, 0.51)], 0, 10)).toBeNull();
   });
 });
