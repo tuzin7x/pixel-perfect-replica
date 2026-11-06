@@ -18,7 +18,8 @@ const tokens = (s: string) => {
 };
 
 /** Best Liquipedia title for a PandaScore tournament name, or null.
- * Requires the same year (when the name has one) and >= 80% of the name's words. */
+ * Requires the same year (when the name has one) and >= 80% of the name's words,
+ * or a title whose words (>= 3) are all contained in the name. */
 export function pickTournamentTitle(pandascoreName: string, titles: readonly string[]): string | null {
   const want = tokens(pandascoreName);
   const year = pandascoreName.match(/\b(20\d{2})\b/)?.[1];
@@ -28,8 +29,21 @@ export function pickTournamentTitle(pandascoreName: string, titles: readonly str
     const have = tokens(t);
     const hit = [...want].filter((w) => have.has(w)).length / Math.max(1, want.size);
     // Prefer the tournament root over deep subpages.
+    // Also accept a hub title whose own words are all in the name (e.g.
+    // "PGL/2026/Masters" for "PGL Masters Bucharest 2026"); a title with a word
+    // the name lacks (BLAST "Premier" vs "Rivals") is never accepted this way.
+    const subset = have.size >= 3 && [...have].every((w) => want.has(w));
     const s = hit - (t.split("/").length - 1) * 0.02;
-    if (hit >= 0.8 && (!best || s > best.s)) best = { t, s };
+    if ((hit >= 0.8 || subset) && (!best || s > best.s)) best = { t, s };
   }
   return best?.t ?? null;
+}
+
+/** Search query for the official MediaWiki search: the year must be in the title. */
+export function tournamentSearchQuery(pandascoreName: string): string {
+  const year = pandascoreName.match(/\b(20\d{2})\b/)?.[1];
+  let t = pandascoreName.toLowerCase();
+  for (const [k, v] of Object.entries(ABBR)) t = t.replace(new RegExp(`\\b${k}\\b`, "g"), v);
+  const words = t.replace(/\b20\d{2}\b/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  return year ? `intitle:${year} ${words}` : words;
 }
