@@ -160,6 +160,11 @@ export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
     const {recordShadowV7Forecasts}=await import("./shadow-forecasts.server");
     out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowV7Forecasts(db)).recorded;
   });
+  // Map-model challenger (research, Liquipedia maps): isolated like V7.
+  await step("shadow_mapas_registro",async()=>{
+    const {recordShadowMapForecasts}=await import("./shadow-forecasts.server");
+    out.shadowRecorded=(out.shadowRecorded??0)+(await recordShadowMapForecasts(db)).recorded;
+  });
   // Market benchmark snapshot (evaluation only). A missing table is not an issue.
   await step("mercado_registro",async()=>{
     const {recordMarketSnapshots}=await import("./market-snapshots.server");

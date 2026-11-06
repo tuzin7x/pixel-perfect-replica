@@ -22,7 +22,9 @@ export const SHADOW_V6_WINDOW_MS = 6 * 3600_000;
 /** Data cutoff is set slightly in the past so an app/DB clock skew never trips `shadow_cutoff_in_future`. */
 export const SHADOW_CLOCK_MARGIN_MS = 2 * 60_000;
 /** Every challenger version ever recorded; each scoreboard ignores the others. */
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7] as const;
+/** Map-model challenger (engine/map-model.ts SHADOW_MAP; literal here to avoid an import cycle). */
+export const SHADOW_MAP_VERSION = "map-v1/k20-km16-s8";
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
