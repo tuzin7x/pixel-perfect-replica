@@ -5,7 +5,7 @@ name: CS2 Intelligence ML (train / predict / evaluate)
 on:
   schedule:
     - cron: "41 4,16 * * *"  # twice a day: retrain + register challengers, then evaluate and predict
-    - cron: "23 */2 * * *"   # every 2h: prospective forecasts for the next 26h + evaluation
+    - cron: "7 * * * *"      # hourly at an uncrowded minute: GitHub often skips busy schedules; predict is idempotent
   workflow_dispatch:
     inputs:
       job:

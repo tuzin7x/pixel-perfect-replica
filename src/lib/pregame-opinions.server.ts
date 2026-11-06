@@ -12,11 +12,11 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
-/** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-3h:
+/** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-1h:
  * the ML forecast for a fixture often arrives after it enters the 24h window
  * (predict runs every 2h), and recording the abstention first would block the
  * ML pick forever. Picks are still recorded at first sight; all before kickoff. */
-export const OPINION_ABSTAIN_DEFER_MS=3*3600_000;
+export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
 export function deferAbstention(picked:string|null,scheduledAt:string,now:number):boolean{
   return !picked&&Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
