@@ -58,8 +58,10 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .order("published_on", { ascending: true }).order("position", { ascending: true }));
   const mapRows = await pageAll(() => db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
     .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }), 40_000).catch(() => []);
+  const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
+  const lpKey = await loadLiquipediaKeyOf(db);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
-    key1: liquipediaTeamKey(r.team1_name), key2: liquipediaTeamKey(r.team2_name) }));
+    key1: lpKey(r.team1_name), key2: lpKey(r.team2_name) }));
   const versions = await mlActiveVersions(db);
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
