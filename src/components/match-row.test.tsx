@@ -58,6 +58,29 @@ describe("ScheduleRowView responsive layout", () => {
     expect(container.querySelector('[class*="grid-cols-"][class*="_3rem"]')).not.toBeNull();
   });
 
+
+  it.each(["ml", "consensus", "moderate", "validated", "frozen"] as const)(
+    "renders %s pregame picks with the same green background",
+    (kind) => {
+      const { container } = schedule({
+        botVisual: { name: "Copenhagen Wolves", percent: 66.5, kind, title: "Palpite pré-jogo" },
+      });
+      const chip = container.querySelector('[data-pick="selected"]');
+      expect(chip).not.toBeNull();
+      expect(chip!.getAttribute("data-pick-tone")).toBe("green");
+      expect(chip!.className).toContain("bg-[#39FF88]/[0.08]");
+      expect(chip!.className).toContain("border-[#39FF88]/35");
+      expect(chip!.className).not.toMatch(/fuchsia|cyan|amber|purple/);
+    },
+  );
+
+  it("keeps abstentions neutral, not green", () => {
+    const { container } = schedule({ botVisual: null, pickName: null });
+    const chip = container.querySelector('[data-pick="none"]');
+    expect(chip?.getAttribute("data-pick-tone")).toBe("neutral");
+    expect(chip?.className).not.toContain("bg-[#39FF88]");
+  });
+
   it("shows an honest abstention when there is no selected pick", () => {
     const { container } = schedule({ botVisual: null, pickName: null, odds: null });
     expect(screen.getByText("Skippar")).not.toBeNull();

@@ -6,6 +6,9 @@ import { BotPickSignal } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
 
+/** All qualified 7x picks use one visual tone, independent of the model kind. */
+const QUALIFIED_PICK_TONE = "border-[#39FF88]/35 bg-[#39FF88]/[0.08]";
+
 export type RowTeam = { name: string; logo?: string | null | undefined };
 export type OddsLine = { name: string; odd: string; picked: boolean };
 
@@ -164,9 +167,9 @@ export function MatchRowView({
         </div>
 
         {/* The pregame choice remains visible during LIVE; no score-driven changes. */}
-        <div data-pick={shown ? "selected" : "none"}
+        <div data-pick={shown ? "selected" : "none"} data-pick-tone={shown ? "green" : "neutral"}
           className={"min-w-0 rounded-lg border px-3 py-2 " +
-            (shown ? (shown.kind === "ml" ? "border-fuchsia-400/45 bg-fuchsia-500/[0.07] shadow-[0_0_16px_-6px_rgba(232,121,249,0.7)]" : shown.kind === "consensus" ? "border-cyan-400/50 bg-cyan-400/[0.08] shadow-[0_0_18px_-6px_rgba(34,211,238,0.7)]" : shown.kind === "moderate" ? "border-amber-400/40 bg-amber-400/[0.07]" : "border-[#39FF88]/35 bg-[#39FF88]/[0.06]") : "border-border/60 bg-background/30")}>
+            (shown ? QUALIFIED_PICK_TONE : "border-border/60 bg-background/30")}>
           <p className="text-[10px] font-semibold text-muted-foreground">7x Bot</p>
           <div className="mt-1 min-w-0">
             <BotPickSignal visual={shown} compact/>
@@ -330,9 +333,9 @@ export function ScheduleRowView({
             </span>
           </div>
         </div>
-        <div data-pick={shown ? "selected" : "none"}
-          className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1 text-xs @4xl:col-span-1 " +
-            (shown ? (shown.kind === "ml" ? "bg-fuchsia-500/[0.07]" : shown.kind === "consensus" ? "bg-cyan-400/[0.08]" : shown.kind === "moderate" ? "bg-amber-400/[0.07]" : "bg-[#39FF88]/[0.06]") : "bg-background/30")}>
+        <div data-pick={shown ? "selected" : "none"} data-pick-tone={shown ? "green" : "neutral"}
+          className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1 text-xs @4xl:col-span-1 " +
+            (shown ? QUALIFIED_PICK_TONE : "border-border/60 bg-background/30")}>
           <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
           <span className="min-w-0">
             <BotPickSignal visual={shown} compact fill />
