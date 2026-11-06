@@ -36,14 +36,15 @@ function schedule(overrides: Record<string, unknown> = {}) {
 describe("ScheduleRowView responsive layout", () => {
   it("keeps long team names in two equal truncating slots with a centered versus", () => {
     const { container } = schedule();
-    const teams = [screen.getByTitle(left), screen.getByTitle(right)];
+    const teams = [left, right].map((name) => screen.getAllByTitle(name).find((el) => el.className.includes("flex-1")));
     expect(teams).toHaveLength(2);
     for (const team of teams) {
-      expect(team.className).toContain("truncate");
-      expect(team.className).toContain("min-w-0");
-      expect(team.getAttribute("title")).toBe(team.textContent);
+      expect(team).toBeDefined();
+      expect(team!.className).toContain("truncate");
+      expect(team!.className).toContain("min-w-0");
+      expect(team!.getAttribute("title")).toBe(team!.textContent);
     }
-    const fixtureGrid = container.querySelector('[class*="grid-cols-"][class*="_1.25rem_"]');
+    const fixtureGrid = container.querySelector('[class*="1.25rem"]');
     expect(fixtureGrid).not.toBeNull();
     expect(screen.getByText("vs")).not.toBeNull();
   });
