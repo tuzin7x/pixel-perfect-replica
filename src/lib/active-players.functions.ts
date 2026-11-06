@@ -45,8 +45,11 @@ export const getActivePlayerCoverage = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
     const { data: logs } = await db.from("data_sync_logs").select("started_at,details").eq("job_type", "active_roster_import").order("started_at", { ascending: false }).limit(1);
+    const { data: faceitRuns } = await db.from("data_sync_logs").select("started_at,status,items_fetched,items_upserted,error_message")
+      .eq("source_id", "faceit").eq("job_type", "faceit_auto_verify_job")
+      .order("started_at", { ascending: false }).limit(1);
     const { count: linked } = await db.from("external_ids").select("id", { count: "exact", head: true }).eq("source_id", "faceit").eq("entity_type", "player");
     const { count: players } = await db.from("players").select("id", { count: "exact", head: true });
     const { count: pending } = await db.from("faceit_player_candidates").select("id", { count: "exact", head: true }).eq("status", "pending");
-    return { players: players ?? 0, faceitLinked: linked ?? 0, pendingCandidates: pending ?? 0, lastImport: logs?.[0] ?? null };
+    return { players: players ?? 0, faceitLinked: linked ?? 0, pendingCandidates: pending ?? 0, lastImport: logs?.[0] ?? null, lastFaceitRun: faceitRuns?.[0] ?? null };
   });
