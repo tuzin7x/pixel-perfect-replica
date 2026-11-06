@@ -13,7 +13,12 @@ export const verifiedAuthUserQuery = queryOptions({
   queryKey: ["auth", "verified_user"],
   staleTime: 60_000,
   retry: false,
+  // Local session first (instant, no network): the UI gate only needs to know
+  // whether a session exists. Every server function and RLS policy still
+  // verifies the token on each request, so this never weakens access control.
   queryFn: async () => {
+    const { data: s } = await supabase.auth.getSession();
+    if (s.session?.user) return s.session.user;
     const { data, error } = await supabase.auth.getUser();
     if (error) return null;
     return data.user;
@@ -24,7 +29,8 @@ export const currentUserQuery = queryOptions({
   queryKey: ["me"],
   staleTime: 60_000,
   queryFn: async () => {
-    const { data: auth } = await supabase.auth.getUser();
+    const { data: sess } = await supabase.auth.getSession();
+    const auth = sess.session?.user ? { user: sess.session.user } : (await supabase.auth.getUser()).data;
     if (!auth.user) return null;
     const [{ data: roles }, { data: profile }] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", auth.user.id),
