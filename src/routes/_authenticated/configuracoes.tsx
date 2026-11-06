@@ -4,6 +4,7 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, PageHeader } from "@/components/app-shell";
+import { BrowserAlertsCard } from "@/components/browser-alerts-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -120,6 +121,7 @@ function Settings() {
           Salvar
         </Button>
       </Card>
+      <BrowserAlertsCard />
     </AppShell>
   );
 }

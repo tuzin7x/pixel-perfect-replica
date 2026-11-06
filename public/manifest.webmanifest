@@ -1,0 +1,12 @@
+{
+  "name": "7x Intelligence",
+  "short_name": "7x",
+  "description": "Palpites de CS2 gravados antes do jogo, com WinRate real.",
+  "start_url": "/painel",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0814",
+  "theme_color": "#7c3aed",
+  "lang": "pt-BR",
+  "icons": [{ "src": "/favicon.ico", "sizes": "48x48", "type": "image/x-icon" }]
+}

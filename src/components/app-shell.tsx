@@ -1,12 +1,14 @@
 import { useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePresenceHeartbeat } from "@/lib/use-presence";
+import { useBrowserAlerts } from "@/lib/use-browser-alerts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Bell,
   Bot,
+  BrainCircuit,
   ChevronRight,
   FlaskConical,
   LayoutDashboard,
@@ -37,6 +39,7 @@ const SIDE_NAV: NavItem[] = [
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
   { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
   { to: "/historico", label: "Histórico & Backtest", icon: FlaskConical },
+  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
   { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
   { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
   { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
@@ -159,6 +162,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const dbLive = useContext(DbStreamContext);
   const unread = useNotifications().unread;
   usePresenceHeartbeat(!!me);
+  useBrowserAlerts();
 
   const signOut = async () => {
     await queryClient.cancelQueries();
