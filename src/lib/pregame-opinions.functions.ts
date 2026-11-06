@@ -174,21 +174,24 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     let clvSummary:import("@/lib/engine/clv").ClvSummary|null=null;
     if(isAdmin)try{
       const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-      const {clv,summarizeClv}=await import("@/lib/engine/clv");
+      const {clv,summarizeClv,fairPrice}=await import("@/lib/engine/clv");
       const byMatch=new Map<string,any>(loaded.rows.filter((r:any)=>Number(r.reference_odds)>1&&(r.outcome==="won"||r.outcome==="lost")).map((r:any)=>[r.match_id,r]));
       const scopedIds=new Set(scoped.map(x=>x.matchId));
       const ids=[...byMatch.keys()].filter(id=>scopedIds.has(id));
       const vals:(number|null)[]=[];
       for(let i=0;i<ids.length;i+=150){
-        const {data:ticks}=await (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask")
+        const {data:ticks}=await (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask,team1_bid,team2_bid")
           .in("match_id",ids.slice(i,i+150)).order("observed_at",{ascending:false}).limit(5000);
-        const last=new Map<string,any>();
-        for(const t of ticks??[])if(!last.has(t.match_id))last.set(t.match_id,t);
-        for(const [id,t] of last){
-          const r=byMatch.get(id);
-          const ask=r.picked_team_id===t.team1_id?Number(t.team1_ask):Number(t.team2_ask);
-          vals.push(clv(Number(r.reference_odds),ask));
+        // Closing price = last REAL book (midpoint, tight spread); empty books are not prices.
+        const close=new Map<string,number>();
+        for(const t of ticks??[]){
+          if(close.has(t.match_id))continue;
+          const r=byMatch.get(t.match_id);if(!r)continue;
+          const one=r.picked_team_id===t.team1_id;
+          const p=fairPrice({at:0,bid:Number(one?t.team1_bid:t.team2_bid),ask:Number(one?t.team1_ask:t.team2_ask)});
+          if(p!=null)close.set(t.match_id,p);
         }
+        for(const [id,p] of close)vals.push(clv(Number(byMatch.get(id).reference_odds),p));
       }
       clvSummary=summarizeClv(vals);
     }catch{clvSummary=null;}

@@ -327,6 +327,30 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const ml=await mlForecastsFor(Object.keys(insights));
       for(const [id,f] of ml)if(insights[id])insights[id]!.mlForecast=f;
     }catch{ /* ML is optional: the Painel never fails because of it. */ }
+    // Agreement gate: an Elo-based pick needs the calibrated ensemble recorded
+    // before kickoff to back the same side (engine/agreement-gate.ts). Same
+    // rule for the Painel and the recorder, so a shown pick is the recorded one.
+    try{
+      const ens=await ensembleForecastsFor(Object.keys(insights));
+      const {agreementGate}=await import("@/lib/engine/agreement-gate");
+      for(const [id,insight] of Object.entries(insights)){
+        const p1=ens.get(id)??null;
+        insight.ensembleP1=p1;
+        const a=insight.assessment;
+        const ai=a?.botViews.find(v=>v.mode==="ai");
+        const d=agreementGate(ai?.side??null,ai?.basis??null,p1);
+        if(!d.keep&&ai&&a){
+          ai.side=null;ai.basis="hypothesis";
+          ai.evidence=[d.reason!,...ai.evidence].slice(0,14);
+          insight.pickTeamId=null;insight.pickTeamName=null;
+          insight.title="Skippar";
+          insight.confidenceLabel="Abstenção · modelos discordam";
+          insight.strengths=[];
+          insight.risks=[d.reason!,...insight.risks];
+        }
+        insight.agreementGate={removed:!d.keep,ensembleSide:d.ensembleSide,reason:d.reason};
+      }
+    }catch{ /* without the gate data the pick stays as computed */ }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
 }
@@ -371,6 +395,32 @@ async function mlForecastsFor(matchIds:string[]){
     const {data}=await db.from("shadow_forecasts").select("match_id,team1_prob,created_at")
       .eq("model_version",pick.version).in("match_id",matchIds.slice(i,i+100));
     for(const r of data??[])out.set(r.match_id,{version:pick.version,p1:Number(r.team1_prob),recordedAt:r.created_at});
+  }
+  return out;
+}
+
+/** Calibrated ensemble team1 probability per fixture (shadow, recorded before
+ * kickoff), oriented to the fixture's CURRENT team1. Service role, numbers only. */
+async function ensembleForecastsFor(matchIds:string[]){
+  const out=new Map<string,number>();
+  if(!matchIds.length)return out;
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const {SHADOW_ENSEMBLE_VERSION}=await import("@/lib/engine/shadow-forecast");
+  const db:any=supabaseAdmin;
+  for(let i=0;i<matchIds.length;i+=100){
+    const ids=matchIds.slice(i,i+100);
+    const [{data:rows},{data:ms}]=await Promise.all([
+      db.from("shadow_forecasts").select("match_id,team1_id,team2_id,team1_prob,created_at,scheduled_at")
+        .eq("model_version",SHADOW_ENSEMBLE_VERSION).in("match_id",ids),
+      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+    ]);
+    const m=new Map<string,any>((ms??[]).map((x:any)=>[x.id,x]));
+    for(const r of rows??[]){
+      const f=m.get(r.match_id);const p=Number(r.team1_prob);
+      if(!f||!Number.isFinite(p)||r.created_at>=r.scheduled_at)continue;
+      if(r.team1_id===f.team1_id&&r.team2_id===f.team2_id)out.set(r.match_id,p);
+      else if(r.team1_id===f.team2_id&&r.team2_id===f.team1_id)out.set(r.match_id,1-p);
+    }
   }
   return out;
 }

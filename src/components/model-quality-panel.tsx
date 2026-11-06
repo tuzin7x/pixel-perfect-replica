@@ -19,11 +19,12 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
   return (
     <div className="overflow-x-auto">
       <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{title}</h3>
-      <table className="w-full min-w-[40rem] text-xs">
+      <table className="w-full min-w-[60rem] text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border/60 text-left">
             <th className="py-1.5">Grupo</th><th className="text-right">n</th><th className="text-right">Prob. média</th><th className="text-right">Acerto real</th>
-            <th className="text-right">Brier</th><th className="text-right">ECE</th><th className="pl-3">50–55 · 55–60 · 60–65 · 65–70 · 70–80 · 80+</th><th>Situação</th>
+            <th className="text-right">IC95 do acerto</th><th className="text-right">Brier</th><th className="text-right">ECE</th><th className="pl-3">50–55 · 55–60 · 60–65 · 65–70 · 70–80 · 80+</th>
+            <th className="pl-3">Estudo histórico (retrospectivo)</th><th>Situação</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
@@ -31,16 +32,22 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
             const r = g.report, a = ALERT[r.alert] ?? ALERT.ok!;
             return (
               <tr key={g.key} className="border-b border-border/30">
-                <td className="py-1.5 font-semibold">{g.label}</td>
+                <td className="py-1.5"><span className="font-semibold">{g.label}</span>
+                  {g.versions ? <span className="ml-1 text-[10px] text-muted-foreground">({g.versions} versões)</span> : null}
+                  {g.note ? <p className="text-[10px] font-normal text-muted-foreground">{g.note}</p> : null}</td>
                 <td className="text-right">{r.n}</td>
                 <td className="text-right">{pct(r.meanP)}</td>
                 <td className="text-right font-semibold">{pct(r.hit)}</td>
+                <td className="text-right text-muted-foreground">{r.hitCi ? `${pct(r.hitCi.lo)}–${pct(r.hitCi.hi)}` : "—"}</td>
                 <td className="text-right">{r.brier == null ? "—" : r.brier.toFixed(3)}</td>
                 <td className="text-right">{r.ece == null ? "—" : pct(r.ece)}</td>
                 <td className="pl-3 font-mono text-[10px] text-muted-foreground">
                   {r.bands.map((b) => (b.n ? `${pct(b.hit)}(${b.n})` : "—")).join(" · ")}
                 </td>
-                <td className={cn("font-semibold", a.cls)}>{a.label}</td>
+                <td className="pl-3 text-[11px]" title={g.retro?.source}>
+                  {g.retro ? <span>{pct(g.retro.accuracy)} de acerto em <b>{g.retro.n.toLocaleString("pt-BR")}</b> jogos{g.retro.logLoss != null ? ` · log loss ${g.retro.logLoss.toFixed(3)}` : ""}</span> : <span className="text-muted-foreground">—</span>}
+                </td>
+                <td className={cn("font-semibold", a.cls)}>{r.alert === "insufficient" ? `${a.label}: faltam ${r.missing} jogos` : a.label}</td>
               </tr>
             );
           })}
@@ -66,7 +73,7 @@ export function ModelQualityPanel() {
       {d && (
         <div className="space-y-6 p-5">
           <p className="text-[11px] text-muted-foreground">
-            Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão.
+            Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão. "IC95 do acerto" mostra a margem real: com poucos jogos ela é larga, e é por isso que ainda não dá para concluir. O "Estudo histórico" vem de testes retrospectivos com milhares de jogos (dados que o modelo não viu); não é resultado ao vivo e não se mistura com ele.
           </p>
           <div>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">CLV (linha de fechamento) · últimos 14 dias</h3>
@@ -81,7 +88,7 @@ export function ModelQualityPanel() {
                 </div>
               ))}
             </div>
-            <p className="mt-1 text-[10px] text-muted-foreground">Preço do lado escolhido no momento do registro vs último preço antes do jogo (Polymarket). Positivo = o mercado andou na direção do palpite. Só avaliação, nunca entra no modelo.</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">Preço justo (meio do livro, só com spread ≤ 10 centavos) do lado escolhido no registro vs último preço justo antes do jogo (Polymarket). Livros vazios são ignorados. Positivo = o mercado andou na direção do palpite. Só avaliação, nunca entra no modelo.</p>
           </div>
           <CalibTable title="Palpites oficiais por tipo" groups={d.official} />
           <CalibTable title="Palpites oficiais por formato" groups={d.byFormat} />

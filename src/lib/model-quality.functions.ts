@@ -2,8 +2,18 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { calibrationReport, chosenSideProbability, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
 import { dataQualityIssues, type DqIssue } from "@/lib/engine/data-quality";
+import retroRef from "@/lib/research/retro-reference.json";
 
-export type CalibGroup = { key: string; label: string; report: CalibReport };
+/** Pick policy in force since 2026-11-06 (moderate/consensus/ML tiers, >= 58-60%, agreement gate). */
+const CURRENT_POLICY_SINCE = "2026-11-06T00:00:00Z";
+/** Prospective ML rows are grouped by family (every version is a real forecast). */
+export function mlFamily(version: string): string | null {
+  const m = /^(lgbm-v2|lgbm|logreg-v2|logreg)-\d{8}-/.exec(version);
+  return m ? m[1]! : null;
+}
+
+export type RetroRef = { n: number; accuracy: number | null; logLoss: number | null; source: string };
+export type CalibGroup = { key: string; label: string; report: CalibReport; note?: string; retro?: RetroRef | null | undefined; versions?: number | undefined };
 export type ModelQuality = {
   official: CalibGroup[];
   byFormat: CalibGroup[];
@@ -32,7 +42,7 @@ export const getModelQuality = createServerFn({ method: "GET" })
     // Official ledger: settled picks with a recorded probability.
     const ops: any[] = [];
     for (let from = 0; from < 20000; from += 1000) {
-      const { data } = await db.from("pregame_opinions").select("match_id,team1_id,picked_team_id,basis,kind,outcome,inputs,settled_at")
+      const { data } = await db.from("pregame_opinions").select("match_id,team1_id,picked_team_id,basis,kind,outcome,inputs,settled_at,recorded_at")
         .in("outcome", ["won", "lost"]).order("settled_at", { ascending: true }).range(from, from + 999);
       ops.push(...(data ?? []));
       if (!data || data.length < 1000) break;
@@ -49,12 +59,23 @@ export const getModelQuality = createServerFn({ method: "GET" })
       const p1 = Number(o.inputs?.probability1);
       if (!Number.isFinite(p1) || p1 <= 0 || p1 >= 1 || !o.picked_team_id) continue;
       const row = { p: chosenSideProbability(p1, o.picked_team_id === o.team1_id), won: o.outcome === "won", at: o.settled_at };
-      for (const k of ["all", o.basis ?? "model"]) rowsBy.set(k, [...(rowsBy.get(k) ?? []), row]);
+      const policy = o.recorded_at >= CURRENT_POLICY_SINCE ? "policy_current" : "policy_old";
+      for (const k of ["all", policy, o.basis ?? "model"]) rowsBy.set(k, [...(rowsBy.get(k) ?? []), row]);
       const f = formats.get(o.match_id) ?? "?";
       fmtBy.set(f, [...(fmtBy.get(f) ?? []), row]);
     }
-    const official = ["all", "consensus", "model", "moderate", "ml"].filter((k) => rowsBy.has(k))
-      .map((k) => ({ key: k, label: BASIS_LABEL[k] ?? k, report: calibrationReport(rowsBy.get(k)!) }));
+    const pol = retroRef.policies;
+    const official: CalibGroup[] = [
+      { key: "all", label: BASIS_LABEL.all!, report: calibrationReport(rowsBy.get("all") ?? []) },
+      { key: "policy_current", label: "Regras atuais (desde 06/11)", report: calibrationReport(rowsBy.get("policy_current") ?? []),
+        note: "Palpites com as regras novas (≥ 58–60%, Alta confiança, Moderado, ML e filtro de concordância).",
+        retro: { n: pol.current.n, accuracy: pol.current.hit, logLoss: null, source: pol.current.label } },
+      { key: "policy_old", label: "Regras antigas (até 05/11)", report: calibrationReport(rowsBy.get("policy_old") ?? []),
+        note: "Palpites antigos, a maioria entre 50% e 60%; essa política já foi substituída.",
+        retro: { n: pol.old.n, accuracy: pol.old.hit, logLoss: null, source: pol.old.label } },
+      ...["consensus", "model", "moderate", "ml"].filter((k) => rowsBy.has(k))
+        .map((k) => ({ key: k, label: BASIS_LABEL[k] ?? k, report: calibrationReport(rowsBy.get(k)!) })),
+    ];
     const byFormat = ["BO1", "BO3", "BO5"].filter((k) => fmtBy.has(k)).map((k) => ({ key: k, label: k, report: calibrationReport(fmtBy.get(k)!) }));
 
     // Shadow models: probability of the side each model favours.
@@ -66,14 +87,31 @@ export const getModelQuality = createServerFn({ method: "GET" })
       if (!data || data.length < 1000) break;
     }
     const shBy = new Map<string, CalibRow[]>();
+    const famVersions = new Map<string, Set<string>>();
     for (const r of sh) {
       const p1 = Number(r.team1_prob);
       if (!Number.isFinite(p1) || r.team1_won == null) continue;
       const fav1 = p1 >= 0.5;
-      shBy.set(r.model_version, [...(shBy.get(r.model_version) ?? []), { p: fav1 ? p1 : 1 - p1, won: fav1 === r.team1_won, at: r.settled_at }]);
+      const fam = mlFamily(r.model_version);
+      const key = fam ? "ml:" + fam : r.model_version;
+      if (fam) famVersions.set(key, (famVersions.get(key) ?? new Set()).add(r.model_version));
+      shBy.set(key, [...(shBy.get(key) ?? []), { p: fav1 ? p1 : 1 - p1, won: fav1 === r.team1_won, at: r.settled_at }]);
     }
-    const shadow = [...shBy].map(([k, rows]) => ({ key: k, label: k, report: calibrationReport(rows) }))
-      .sort((a, b) => a.key.localeCompare(b.key));
+    // Retrospective reference: frozen study results, and for ML the newest
+    // version's held-out test metrics (n ~3.000). Labelled as retrospective.
+    const mlRetro = new Map<string, RetroRef>();
+    try {
+      const { data: vs } = await db.from("ml_model_versions").select("version,family,metrics,created_at").order("created_at", { ascending: false }).limit(50);
+      for (const v of vs ?? []) {
+        const fam = mlFamily(v.version), t = v.metrics?.test;
+        if (fam && t && !mlRetro.has("ml:" + fam)) mlRetro.set("ml:" + fam, { n: Number(t.n) || 0, accuracy: t.accuracy ?? null, logLoss: t.logloss ?? null, source: "teste retrospectivo de " + v.version });
+      }
+    } catch { /* optional */ }
+    const models = retroRef.models as Record<string, RetroRef>;
+    const shadow: CalibGroup[] = [...shBy].map(([k, rows]) => ({
+      key: k, label: k.startsWith("ml:") ? `ML ${k.slice(3)} (todas as versões)` : k, report: calibrationReport(rows),
+      versions: famVersions.get(k)?.size, retro: k.startsWith("ml:") ? mlRetro.get(k) ?? null : models[k] ?? null,
+    })).sort((a, b) => b.report.n - a.report.n);
 
     // Data-quality watchdog over the last 14 days and next 2 days of fixtures.
     const { data: matches } = await db.from("matches")
@@ -109,13 +147,16 @@ export const getModelQuality = createServerFn({ method: "GET" })
       const list = recent ?? [];
       for (let i = 0; i < list.length; i += 100) {
         const chunk = list.slice(i, i + 100);
-        const { data: ticks } = await db.from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask")
+        const { data: ticks } = await db.from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask,team1_bid,team2_bid")
           .in("match_id", chunk.map((o: any) => o.match_id)).order("observed_at", { ascending: true }).limit(20000);
         const by = new Map<string, any[]>();
         for (const t of ticks ?? []) by.set(t.match_id, [...(by.get(t.match_id) ?? []), t]);
         for (const o of chunk) {
-          const ts = (by.get(o.match_id) ?? []).map((t: any) => ({ at: Date.parse(t.observed_at),
-            ask: Number(o.picked_team_id === t.team1_id ? t.team1_ask : t.team2_ask) || null }));
+          const ts = (by.get(o.match_id) ?? []).map((t: any) => {
+            const one = o.picked_team_id === t.team1_id;
+            const num = (x: unknown) => (x == null ? null : Number(x));
+            return { at: Date.parse(t.observed_at), bid: num(one ? t.team1_bid : t.team2_bid), ask: num(one ? t.team1_ask : t.team2_ask) };
+          });
           const v = pickClvFromTicks(ts, Date.parse(o.recorded_at), Date.parse(o.scheduled_at));
           if (v != null && Number.isFinite(v)) clvRows.push({ basis: o.basis ?? "model", v });
         }

@@ -116,3 +116,25 @@ console.log(JSON.stringify({
   ensembleWeights: ens ? Object.fromEntries(ens.names.map((nm, i) => [nm, +ens!.w[i]!.toFixed(3)])) : null,
   calibration: { elo: calib(test, "elo"), chosen: calib(test, chosen) },
 }, null, 2));
+
+// ---- Pick-policy study: which selection rule raises the hit rate? ----
+// A policy picks a side (or abstains) per series; the hit rate counts only picks.
+type Policy = { name: string; pick: (r: Row) => 1 | 0 | null };
+const side = (p: number, min: number) => (p >= min ? 1 : 1 - p >= min ? 0 : null);
+const policies: Policy[] = [
+  { name: "elo>=58 (atual)", pick: (r) => side(r.p.elo!, 0.58) },
+  { name: "elo>=60", pick: (r) => side(r.p.elo!, 0.6) },
+  { name: "elo>=58 + ensemble concorda>=55", pick: (r) => { const s = side(r.p.elo!, 0.58); return s != null && side(r.p.ensembleLite!, 0.55) === s ? s : null; } },
+  { name: "elo>=58 + glicko concorda>=55", pick: (r) => { const s = side(r.p.elo!, 0.58); return s != null && side(r.p.glicko!, 0.55) === s ? s : null; } },
+  { name: "ensemble>=60", pick: (r) => side(r.p.ensembleLite!, 0.6) },
+  { name: "ensemble>=62", pick: (r) => side(r.p.ensembleLite!, 0.62) },
+  { name: "ensemble>=65", pick: (r) => side(r.p.ensembleLite!, 0.65) },
+  { name: "elo>=60 + ensemble>=60 mesmo lado", pick: (r) => { const s = side(r.p.elo!, 0.6); return s != null && side(r.p.ensembleLite!, 0.6) === s ? s : null; } },
+];
+const wilsonLo = (k: number, n: number) => { if (!n) return null; const z = 1.96, p = k / n; return +(((p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n))).toFixed(3); };
+const evalPol = (xs: Row[], pol: Policy) => {
+  const picks = xs.map((r) => ({ s: pol.pick(r), y: r.y })).filter((x) => x.s != null);
+  const hit = picks.filter((x) => x.s === x.y).length;
+  return { picks: picks.length, coverage: +(picks.length / xs.length).toFixed(3), hit: picks.length ? +(hit / picks.length).toFixed(3) : null, wilson95lo: wilsonLo(hit, picks.length) };
+};
+console.log(JSON.stringify({ pickPolicies: policies.map((pol) => ({ name: pol.name, validation: evalPol(val, pol), test: evalPol(test, pol) })) }, null, 2));
