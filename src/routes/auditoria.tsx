@@ -9,6 +9,9 @@ import { getPublicLedger, type PublicLedgerDay } from "@/lib/public-ledger.funct
 import { LEDGER_GENESIS, sha256 } from "@/lib/engine/ledger-digest";
 
 export const Route = createFileRoute("/auditoria")({
+  // Client-rendered: the persisted query cache would otherwise differ from the
+  // server HTML on first paint (React hydration error #418).
+  ssr: false,
   head: () => ({
     meta: [
       { title: "Auditoria pública — 7x Intelligence" },
