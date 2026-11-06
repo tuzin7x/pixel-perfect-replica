@@ -13,4 +13,4 @@ odds nunca entram no modelo; com amostra pequena, conclua "inconclusivo".
 | 2 | pendente | tier-threshold | Qual o limiar mínimo de probabilidade por tier (s/a/b/c/d) e formato que maximiza acerto calibrado? |
 | 3 | pendente | clv-baseline | Com a série `polymarket_odds_ticks`, qual o CLV médio dos palpites e ele difere por tier/formato/modelo (basis)? |
 | 4 | pendente | ensemble-v6v7-logreg | Média em log-odds de V6, V7 e ML logreg melhora o log loss prospectivo frente a cada um? (só com dados de shadow_forecasts) |
-| 5 | pendente | map-level-model | Modelar mapas (força por mapa + veto) e derivar BO3 melhora o log loss frente ao Elo por série? |
+| 5 | feito 2026-11-06 (docs/research/map-model.md; em modo sombra) | map-level-model | Modelar mapas (força por mapa + veto) e derivar BO3 melhora o log loss frente ao Elo por série? |
