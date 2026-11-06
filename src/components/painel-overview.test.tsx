@@ -52,17 +52,23 @@ const items: PickHighlight[] = [
 ];
 
 describe("Palpites em destaque layout", () => {
-  it("uses symmetrical team columns and a centered versus for long team names", () => {
+  it("keeps time, teams and tournament left-aligned and centers only the qualified badge", () => {
     const { container } = render(<HighlightsCard items={items} />);
-    const pick = screen.getByTitle(items[0]!.pick);
-    const opponent = screen.getByTitle(items[0]!.opponent);
-    expect(pick.className).toContain("truncate");
-    expect(pick.className).toContain("text-right");
-    expect(opponent.className).toContain("truncate");
-    expect(opponent.className).toContain("text-left");
-    expect(container.querySelectorAll('[class*="grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)]"]').length).toBe(3);
-    expect(screen.getAllByText("vs")).toHaveLength(3);
-    expect(screen.getAllByRole("link")[0]!.className).toContain("@lg:grid-cols-[8.5rem_minmax(0,1fr)_8.5rem]");
+    const matchup = screen.getByTitle(items[0]!.pick + " vs " + items[0]!.opponent);
+    expect(matchup.className).toContain("truncate");
+    expect(matchup.parentElement?.className).toContain("text-left");
+    expect(matchup.textContent).toContain(" vs ");
+    expect(screen.getByTitle(items[0]!.tournament!)).toBeTruthy();
+
+    const row = container.querySelector('a[href="/partidas/game-1"]');
+    expect(row?.className).toContain("grid-cols-[3.2rem_minmax(0,1fr)_6.25rem_3.5rem]");
+    const badges = container.querySelectorAll('[data-highlight-pick="qualified"]');
+    expect(badges).toHaveLength(3);
+    for (const badge of badges) {
+      expect(badge.className).toContain("justify-center");
+      expect(badge.previousElementSibling?.className).toContain("text-left");
+      expect(badge.nextElementSibling?.className).toContain("text-right");
+    }
   });
 
   it("keeps all qualified model kinds green and probabilities aligned", () => {
@@ -74,8 +80,8 @@ describe("Palpites em destaque layout", () => {
       expect(badge?.className).toContain("bg-[#39FF88]/[0.09]");
       expect(badge?.className).toContain("text-[#74FFB0]");
       expect(badge?.className).not.toMatch(/fuchsia|purple|cyan|amber/);
-      const percent = chip.querySelectorAll("span")[1]!;
-      expect(percent.className).toContain("w-[3.5rem]");
+      const percent = chip.nextElementSibling as HTMLElement;
+      expect(percent.className).toContain("text-right");
       expect(percent.className).toContain("tabular-nums");
     }
     expect(screen.getByText("80,4%")).toBeTruthy();
