@@ -76,8 +76,7 @@ export function ResultsTicker({ items }: { items: PublicBotStats["recent"] }) {
   if (!items.length) return null;
   const row = [...items, ...items];
   return (
-    <div className="relative overflow-hidden border-y border-white/10 bg-black/40 py-3 backdrop-blur" aria-label="Destaques selecionados de resultados reais do 7x">
-      <p className="mb-2 px-4 text-[10px] text-muted-foreground">Destaques reais selecionados · o WinRate acima conta todos os resultados</p>
+    <div className="relative overflow-hidden border-y border-white/10 bg-black/40 py-3 backdrop-blur" aria-label="Últimos resultados do 7x">
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-[#07050d] to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-[#07050d] to-transparent" />
       <div className="lp-marquee flex w-max gap-8">
