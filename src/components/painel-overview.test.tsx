@@ -54,8 +54,8 @@ const items: PickHighlight[] = [
 describe("Palpites em destaque layout", () => {
   it("uses symmetrical team columns and a centered versus for long team names", () => {
     const { container } = render(<HighlightsCard items={items} />);
-    const pick = screen.getByTitle(items[0].pick);
-    const opponent = screen.getByTitle(items[0].opponent);
+    const pick = screen.getByTitle(items[0]!.pick);
+    const opponent = screen.getByTitle(items[0]!.opponent);
     expect(pick.className).toContain("truncate");
     expect(pick.className).toContain("text-right");
     expect(opponent.className).toContain("truncate");
@@ -73,7 +73,7 @@ describe("Palpites em destaque layout", () => {
       expect(badge?.className).toContain("bg-[#39FF88]/[0.09]");
       expect(badge?.className).toContain("text-[#74FFB0]");
       expect(badge?.className).not.toMatch(/fuchsia|purple|cyan|amber/);
-      const percent = chip.querySelectorAll("span")[1];
+      const percent = chip.querySelectorAll("span")[1]!;
       expect(percent.className).toContain("w-[3.5rem]");
       expect(percent.className).toContain("tabular-nums");
     }
