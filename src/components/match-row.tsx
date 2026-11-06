@@ -377,7 +377,7 @@ export function ScheduleRowView({
             </p>
           )}
         </div>
-        <div className="pointer-events-auto relative z-10 col-span-2 flex min-w-0 items-center justify-end @4xl:col-span-1">
+        <div className="pointer-events-auto relative z-10 col-span-2 flex min-w-0 items-center justify-center @4xl:col-span-1 [&>*]:max-w-full [&>*]:min-w-0">
           {action}
         </div>
       </div>
