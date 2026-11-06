@@ -84,3 +84,18 @@ describe("recorded ledger pick survives kickoff", () => {
     expect(botPickVisual({ insight: x, team1: "A", team2: "B", live: true, eligible: false })).toBeNull();
   });
 });
+
+import { unifiedPickVisual } from "./bot-pick-presentation";
+describe("ensemble fallback pick", () => {
+  it("is used only when bot and ML both abstain", () => {
+    const ens = { name: "B", side: "team2" as const, percent: 68, p1: 0.32 };
+    expect(unifiedPickVisual(null, null, ens)).toMatchObject({ name: "B", percent: 68, kind: "ensemble" });
+    expect(unifiedPickVisual(null, { name: "A", percent: 61, strong: false, version: "lgbm-x" }, ens)).toMatchObject({ name: "A", kind: "ml" });
+    expect(unifiedPickVisual(null, null, null)).toBeNull();
+  });
+  it("renders a recorded ensemble pick as recorded", () => {
+    const x = insight(a());
+    x.frozenBotPick = { side: "team2", percent: 68, source: "form", validated: false, recordedAt: "2026-11-06T10:00:00Z", basis: "ensemble" };
+    expect(botPickVisual({ insight: x, team1: "A", team2: "B", live: true, eligible: true })).toMatchObject({ name: "B", kind: "ensemble" });
+  });
+});

@@ -80,7 +80,12 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       // One pick per fixture: when the bot abstains, the ML forecast recorded
       // before kickoff (>= 60%) becomes the registered pick, basis "ml".
       const ml=!view?.side&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
-      const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):null);
+      // Last fallback (owner-approved): calibrated ensemble >= 65%, never when
+      // the agreement gate removed an Elo pick (models conflict -> abstain).
+      const {ensemblePickView}=await import("@/lib/engine/ensemble-pick");
+      const ens=!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
+        "",insight.agreementGate?.removed===true):null;
+      const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:null);
       const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       if(deferAbstention(picked,m.scheduled_at,now))continue;
       // An Elo-based pick waits (until T-1h at most) for the ensemble forecast
@@ -91,16 +96,17 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
       rows.push({
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
-        kind:ml?"recorded_model":a.kind,basis:ml?"ml":view?.basis??null,
+        kind:ml||ens?"recorded_model":a.kind,basis:ml?"ml":ens?"ensemble":view?.basis??null,
         evidence_level:a.evidenceGrade?.level??0,
-        summary:(ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+
+        summary:(ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+
           "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
-        evidence:[...(ml?["PALPITE ML: "+ml.version+" com "+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
+        evidence:[...(ens?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml?["PALPITE ML: "+ml.version+" com "+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
-          probability1:ml?ml.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          ...(ens?{ensembleVersion:"ensemble-v1/elo-glicko-ctx",eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
           consensusP1:typeof insight.consensusP1==="number"?insight.consensusP1:null,

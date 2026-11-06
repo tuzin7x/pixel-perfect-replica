@@ -1,4 +1,5 @@
 import { mlPickView } from "@/lib/engine/ml-pick";
+import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { Link } from "@tanstack/react-router";
 import { Coins, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +57,8 @@ export function MatchCard({
   // current selective model abstains. Never recompute a new live winner.
   const botOwn = botPickVisual({insight,team1:t1,team2:t2,live:isLive,eligible});
   // ONE pick per fixture: the bot's own pick, else the ML pick (>= 60%) in the same cell.
-  const botVisual = unifiedPickVisual(botOwn, eligible ? mlPickView(insight?.mlForecast, t1, t2) : null);
+  const botVisual = unifiedPickVisual(botOwn, eligible ? mlPickView(insight?.mlForecast, t1, t2) : null,
+    eligible ? ensemblePickView(insight?.ensembleP1, t1, t2, insight?.agreementGate?.removed === true) : null);
   const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
   const readingSide = pick.side ?? pick.researchSide;

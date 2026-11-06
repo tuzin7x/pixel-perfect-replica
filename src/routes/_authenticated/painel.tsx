@@ -1,5 +1,6 @@
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { mlPickView } from "@/lib/engine/ml-pick";
+import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { pregamePickEligible as pickEligibleForHighlight } from "@/lib/schedule-board";
 import { pickDisplay } from "@/lib/pick-display";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -463,7 +464,8 @@ function Dashboard() {
     const kick = m.scheduled_at ? Date.parse(m.scheduled_at) : NaN;
     if (!ins || !Number.isFinite(kick) || kick > now + 24 * 3600_000 || !pickEligibleForHighlight(m, now)) return [];
     const t1 = m.team1?.name ?? "?", t2 = m.team2?.name ?? "?";
-    const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2));
+    const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2),
+      ensemblePickView(ins.ensembleP1, t1, t2, ins.agreementGate?.removed === true));
     if (!v || v.percent === null) return [];
     return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
       opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null }];
