@@ -1,0 +1,72 @@
+/**
+ * Research/evaluation job (owner-approved 2026-11-06), split from settlement so
+ * a slow research step can never delay recording or settling picks. Runs every
+ * 5 min via /api/public/jobs/research (managed cron) with its own lease and log
+ * (`data_sync_logs.job_type = scheduled_research`). Steps: V6/V7/map shadow
+ * challengers, kickoff market snapshot, Polymarket odds series, and the ML
+ * backup dispatcher. None of them creates or changes a pick.
+ */
+type Db = any;
+export const RESEARCH_JOB_TYPE = "scheduled_research";
+export const RESEARCH_LEASE_MS = 4 * 60_000;
+export const RESEARCH_BUDGET_MS = 25_000;
+export const ML_STALE_MS = 90 * 60_000;
+export const ML_DISPATCH_COOLDOWN_MS = 60 * 60_000;
+
+/** Pure: should the app re-dispatch the ML predict workflow? */
+export function shouldDispatchMl(lastPredictAt: string | null, lastDispatchAt: string | null, now: number, hasToken: boolean): boolean {
+  if (!hasToken) return false;
+  const stale = !lastPredictAt || now - Date.parse(lastPredictAt) > ML_STALE_MS;
+  const cooled = !lastDispatchAt || now - Date.parse(lastDispatchAt) > ML_DISPATCH_COOLDOWN_MS;
+  return stale && cooled;
+}
+
+/** Backup for GitHub's unreliable schedule: dispatch cs2-ml.yml (predict) when stale. */
+export async function maybeDispatchMl(db: Db, now = Date.now()): Promise<string> {
+  const token = process.env.GITHUB_ACTIONS_TOKEN;
+  const [{ data: lp }, { data: ld }] = await Promise.all([
+    db.from("ml_runs").select("started_at").eq("kind", "predict").eq("status", "success").order("started_at", { ascending: false }).limit(1),
+    db.from("data_sync_logs").select("started_at").eq("job_type", "ml_dispatch").order("started_at", { ascending: false }).limit(1),
+  ]);
+  const lastPredict = lp?.[0]?.started_at ?? null, lastDispatch = ld?.[0]?.started_at ?? null;
+  if (!shouldDispatchMl(lastPredict, lastDispatch, now, Boolean(token))) return token ? "fresh" : "no_token";
+  const r = await fetch("https://api.github.com/repos/tuzin7x/pixel-perfect-replica/actions/workflows/cs2-ml.yml/dispatches", {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "7x-intelligence-ml-backup" },
+    body: JSON.stringify({ ref: "main", inputs: { job: "predict" } }),
+  });
+  const ok = r.status === 204;
+  await db.from("data_sync_logs").insert({ source_id: "github", job_type: "ml_dispatch", status: ok ? "success" : "error",
+    started_at: new Date(now).toISOString(), finished_at: new Date().toISOString(),
+    error_message: ok ? null : `GitHub respondeu ${r.status}`, details: { lastPredict } });
+  return ok ? "dispatched" : `error_${r.status}`;
+}
+
+export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs?: number } = {}): Promise<{ status: string; steps?: Record<string, string> }> {
+  const receivedAt = opts.receivedAt ?? Date.now();
+  const deadline = receivedAt + (opts.budgetMs ?? RESEARCH_BUDGET_MS);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db: Db = supabaseAdmin;
+  const since = new Date(Date.now() - RESEARCH_LEASE_MS).toISOString();
+  const { data: active } = await db.from("data_sync_logs").select("id").eq("job_type", RESEARCH_JOB_TYPE).eq("status", "running").gte("started_at", since).limit(1);
+  if (active?.length) return { status: "skipped" };
+  const { data: job, error } = await db.from("data_sync_logs").insert({ source_id: "internal", job_type: RESEARCH_JOB_TYPE, status: "running",
+    started_at: new Date().toISOString(), details: { receivedAt: new Date(receivedAt).toISOString() } }).select("id").single();
+  if (error || !job) return { status: "error" };
+  const steps: Record<string, string> = {};
+  const step = async (name: string, fn: () => Promise<string>) => {
+    if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
+    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + (e instanceof Error ? e.message : "falha").slice(0, 120); }
+  };
+  const sf = () => import("./shadow-forecasts.server");
+  await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db)).recorded));
+  await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db)).recorded));
+  await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db)).recorded));
+  await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
+  await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
+  await step("ml_backup", () => maybeDispatchMl(db));
+  const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
+  await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
+    .eq("id", job.id).eq("status", "running");
+  return { status: failed ? "partial" : "success", steps };
+}
