@@ -1,0 +1,16 @@
+# Fila de pesquisa do 7x
+
+O agente "Pesquisador semanal" pega o primeiro item com status `pendente`,
+faz o estudo, grava o relatório em `docs/research/<slug>.md`, muda o status
+para `feito` (com link do PR) e abre um PR. Nunca faz merge, nunca muda o
+ledger nem os palpites gravados. Regras: leia `AGENTS.md` e
+`src/lib/engine/AGENTS.md`; escolha na validação, leia o teste uma vez;
+odds nunca entram no modelo; com amostra pequena, conclua "inconclusivo".
+
+| # | Status | Estudo | Pergunta |
+|---|---|---|---|
+| 1 | pendente | ev-filter | Filtrar palpites por valor (p × odd − 1 ≥ 0), por janela de odd (1,60–2,20) ou por tier S/A/B melhora o ROI com odd real? IC95 por bootstrap. |
+| 2 | pendente | tier-threshold | Qual o limiar mínimo de probabilidade por tier (s/a/b/c/d) e formato que maximiza acerto calibrado? |
+| 3 | pendente | clv-baseline | Com a série `polymarket_odds_ticks`, qual o CLV médio dos palpites e ele difere por tier/formato/modelo (basis)? |
+| 4 | pendente | ensemble-v6v7-logreg | Média em log-odds de V6, V7 e ML logreg melhora o log loss prospectivo frente a cada um? (só com dados de shadow_forecasts) |
+| 5 | pendente | map-level-model | Modelar mapas (força por mapa + veto) e derivar BO3 melhora o log loss frente ao Elo por série? |
