@@ -31,6 +31,11 @@ export function botPickVisual(args: {
   // forecast may coexist with an old opinion, but only the integrity-checked
   // recorded model qualifies, even after kickoff.
   if (!insight || !eligible) return null;
+  // The pick already recorded in the official ledger (pregame_opinions) is THE
+  // pick of this fixture. Show it as recorded, before and after kickoff, so a
+  // later re-analysis (new ranking, new ML version, provider kickoff update)
+  // can never make a counted pick vanish or change side when the game goes live.
+  if (frozen?.basis) return ledgerPickVisual(frozen, team1, team2);
   if (live && insight.recordedPregameModel !== true) return null;
   if (frozen && insight.recordedPregameModel !== true) return null;
   const display = pickDisplay(insight.assessment);
@@ -61,4 +66,25 @@ export function unifiedPickVisual(bot: BotPickVisual | null, ml: import("./engin
   if (!ml || !ml.name) return null;
   return { name: ml.name, percent: ml.percent, recordedProbability: ml.percent / 100, kind: "ml",
     title: `Palpite do modelo de Machine Learning (${ml.version}), gravado antes do jogo. WinRate próprio em Bot WinRate.` };
+}
+
+const TITLES = {
+  consensus: "Alta confiança: dois modelos independentes (Elo registrado ≥60% e Elo V6 por tier ≥65%) concordam no mesmo lado, com amostra suficiente. WinRate separado.",
+  moderate: "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado.",
+  validated: "Palpite do modelo validado com evidência média ou alta.",
+  ml: "Palpite do modelo de Machine Learning, gravado antes do jogo. WinRate próprio em Bot WinRate.",
+} as const;
+
+/** Render the recorded ledger pick exactly as frozen before kickoff. */
+function ledgerPickVisual(frozen: NonNullable<PregameInsight["frozenBotPick"]>, team1: string, team2: string): BotPickVisual {
+  const kind = frozen.basis === "consensus" ? "consensus" : frozen.basis === "moderate" ? "moderate"
+    : frozen.basis === "ml" ? "ml" : "validated";
+  return {
+    name: frozen.side === "team1" ? team1 : team2,
+    percent: frozen.percent,
+    recordedProbability: frozen.percent == null ? null : frozen.percent / 100,
+    kind,
+    elite: kind === "consensus" && frozen.elite === true,
+    title: TITLES[kind] + " Registrado antes do jogo.",
+  };
 }

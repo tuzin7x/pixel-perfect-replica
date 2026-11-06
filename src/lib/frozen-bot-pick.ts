@@ -1,3 +1,4 @@
+import { consensusElite } from "./engine/consensus";
 /**
  * Officially stored pregame opinions are append-only. A live match MUST reuse
  * the original side, never recompute a selection from the live score/odds.
@@ -24,6 +25,10 @@ export type FrozenBotPick = {
   /** Snapshot is historical, not necessarily validated by the current Elo rubric. */
   validated: false;
   recordedAt: string;
+  /** Ledger tier of the recorded pick (model/consensus/moderate/ml); null for legacy opinions. */
+  basis?: "model" | "consensus" | "moderate" | "ml" | null;
+  /** Consensus Elite sub-band, from the probabilities frozen in the opinion. */
+  elite?: boolean;
 };
 
 export type FrozenFixture = {
@@ -51,6 +56,7 @@ export function frozenBotPickFromOpinion(
   if (!side) return null;
 
   let percent: number | null = null;
+  let elite = false;
   // Numeric probabilities exist only for independently saved model forecasts.
   // Preliminary form or an old hypothesis must not inherit the market price.
   if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml") &&
@@ -61,11 +67,16 @@ export function frozenBotPickFromOpinion(
     if (Number.isFinite(p) && p > 0 && p < 1) {
       const chosen = o.picked_team_id === o.team1_id ? p : 1 - p;
       percent = Math.round(chosen * 1000) / 10;
+      const c = (o.inputs as Record<string, unknown>)["consensusP1"];
+      elite = o.basis === "consensus" && typeof c === "number" && consensusElite(p, c);
     }
   }
+  const ledgerBasis = o.kind === "recorded_model" &&
+    (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml")
+    ? o.basis : null;
   return {
     side, percent, source: o.kind === "recorded_model" && o.basis === "model" ?
       "model" : "form",
-    validated: false, recordedAt: o.recorded_at,
+    validated: false, recordedAt: o.recorded_at, basis: ledgerBasis, elite,
   };
 }

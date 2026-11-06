@@ -11,7 +11,7 @@ const base:FrozenBotOpinion={
 describe("live pregame opinion reuse",()=>{
  it("keeps official pregame team and its frozen model percent through live",()=>{
    expect(frozenBotPickFromOpinion(base,match,now)).toEqual({
-     side:"team2",percent:52.3,source:"model",validated:false,recordedAt:base.recorded_at,
+     side:"team2",percent:52.3,source:"model",validated:false,recordedAt:base.recorded_at,basis:"model",elite:false,
    });
  });
  it("shows form-based legacy selections but never fabricates a percentage",()=>{
@@ -42,4 +42,17 @@ describe("live pregame opinion reuse",()=>{
      expect(frozenBotPickFromOpinion(o,match,now)?.percent).toBeNull();
    }
  });
+});
+
+import { frozenBotPickFromOpinion as fromOpinion } from "./frozen-bot-pick";
+describe("ledger basis and elite", () => {
+  it("carries the ledger basis and the consensus elite band", () => {
+    const o = { match_id: "m", team1_id: "a", team2_id: "b", picked_team_id: "a", scheduled_at: "2026-11-06T09:00:00Z",
+      recorded_at: "2026-11-05T09:00:00Z", kind: "recorded_model", basis: "consensus", outcome: "pending",
+      inputs: { probability1: 0.78, consensusP1: 0.86 } };
+    const f = fromOpinion(o, { id: "m", team1_id: "a", team2_id: "b" }, Date.parse("2026-11-06T12:00:00Z"));
+    expect(f).toMatchObject({ side: "team1", percent: 78, basis: "consensus", elite: true });
+    const legacy = fromOpinion({ ...o, kind: "neutral", basis: "form" }, { id: "m", team1_id: "a", team2_id: "b" }, Date.parse("2026-11-06T12:00:00Z"));
+    expect(legacy?.basis).toBeNull();
+  });
 });
