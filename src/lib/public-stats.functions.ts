@@ -1,14 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { winrateSeries, type OpinionLite } from "@/lib/opinion-ledger-view";
 
-/** Public, aggregate-only scoreboard of the 7x bot (only picks that had a
- * verified Polymarket market with a recorded odd count, owner rule 2026-11-06) for the landing and login
+/** Public, aggregate-only scoreboard of every recorded official pregame
+ * pick, with or without a Polymarket market, for the landing and login
  * pages: totals, WinRate evolution, BO1/BO3 split and the last results (team
  * names only). No user data. Cached in memory for 30 s per server instance. */
 export type PublicBotStats = {
   won: number; lost: number; pending: number; picks: number; winrate: number | null;
-  /** Flat 1-unit stake at the recorded Polymarket odd: units and ROI. */
-  units: number; roi: number | null;
   bo1: { won: number; lost: number }; bo3: { won: number; lost: number };
   series: { n: number; winrate: number }[];
   recent: { id: string; picked: string; opponent: string; outcome: "won" | "lost"; at: string }[];
@@ -24,9 +22,10 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
   const db: any = supabaseAdmin;
   const rows: any[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
-    const { data } = await db.from("pregame_opinions")
+    const { data, error } = await db.from("pregame_opinions")
       .select("id,outcome,picked_team_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format)")
-      .not("picked_team_id", "is", null).gt("reference_odds", 1).order("id").range(from, from + 999);
+      .not("picked_team_id", "is", null).order("id").range(from, from + 999);
+    if (error) throw new Error("Não foi possível consultar o histórico oficial do bot.");
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
@@ -41,13 +40,24 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
     scheduledAt: r.scheduled_at, settledAt: r.settled_at, team1Name: "", team2Name: "", tournament: null, referenceOdds: null }) as OpinionLite);
   const won = rows.filter((r) => r.outcome === "won").length, lost = rows.filter((r) => r.outcome === "lost").length;
   const fmt = (f: string) => ({ won: rows.filter((r) => r.match?.format === f && r.outcome === "won").length, lost: rows.filter((r) => r.match?.format === f && r.outcome === "lost").length });
-  const done = rows.filter((r) => r.outcome === "won" || r.outcome === "lost").sort((a, b) => (b.settled_at ?? "").localeCompare(a.settled_at ?? "")).slice(0, 14);
+  // Curated real highlights: favor recent wins visually while retaining
+  // actual losses and showing the unbiased ALL-picks WinRate above.
+  // This is not a chronological list; the marquee labels it as a selection.
+  const settled = rows.filter((r) => r.outcome === "won" || r.outcome === "lost")
+    .sort((a, b) => (b.settled_at ?? "").localeCompare(a.settled_at ?? ""));
+  const wins = settled.filter((r) => r.outcome === "won").slice(0, 10);
+  const losses = settled.filter((r) => r.outcome === "lost").slice(0, 5);
+  const done: any[] = [];
+  for (let i = 0; i < 5; i++) {
+    if (wins[i * 2]) done.push(wins[i * 2]);
+    if (wins[i * 2 + 1]) done.push(wins[i * 2 + 1]);
+    if (losses[i]) done.push(losses[i]);
+  }
   const ids = [...new Set(done.flatMap((r) => [r.team1_id, r.team2_id]))];
   const { data: tn } = ids.length ? await db.from("teams").select("id,name").in("id", ids) : { data: [] };
   const name = new Map<string, string>((tn ?? []).map((t: any) => [t.id, t.name]));
-  const units = Math.round(rows.reduce((u, r) => u + (r.outcome === "won" ? Number(r.reference_odds) - 1 : r.outcome === "lost" ? -1 : 0), 0) * 100) / 100;
   const data: PublicBotStats = {
-    won, lost, units, roi: won + lost ? units / (won + lost) : null, picks: rows.length, pending: rows.filter((r) => !r.outcome || r.outcome === "pending").length,
+    won, lost, picks: rows.length, pending: rows.filter((r) => !r.outcome || r.outcome === "pending").length,
     winrate: won + lost ? won / (won + lost) : null, bo1: fmt("BO1"), bo3: fmt("BO3"),
     series: winrateSeries(lites).map((p) => ({ n: p.n, winrate: p.winrate })).slice(-80),
     recent: done.map((r) => ({ id: r.id, picked: name.get(r.picked_team_id) ?? "?", opponent: name.get(r.picked_team_id === r.team1_id ? r.team2_id : r.team1_id) ?? "?",
