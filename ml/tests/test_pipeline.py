@@ -82,6 +82,40 @@ def test_promotion_needs_prospective_evidence():
     assert few["decisions"] == []
 
 
+def _family_rows(n_matches: int, versions: list[str]):
+    rows = []
+    for i in range(n_matches):
+        y = i % 2 == 0
+        rows.append({"model_version": "elo-series-v1/k24", "match_id": str(i), "team1_prob": 0.5, "team1_won": y, "created_at": "2026-11-01T00:00:00Z"})
+        v = versions[i % len(versions)]  # each version alone sees < 150 matches
+        rows.append({"model_version": v, "match_id": str(i), "team1_prob": 0.7 if y else 0.3, "team1_won": y, "created_at": f"2026-11-0{1 + i % len(versions)}T00:00:00Z"})
+    return rows
+
+
+def test_family_promotion_when_versions_rotate():
+    vs = ["lgbm-20261101-a", "lgbm-20261102-b", "lgbm-20261103-c"]
+    registry = [{"version": v, "family": "lgbm", "status": "retired" if j < 2 else "challenger", "created_at": f"2026-11-0{j + 1}T00:00:00Z"} for j, v in enumerate(vs)]
+    payload = {"settled": _family_rows(200, vs), "mlVersions": registry,
+               "versions": [{"version": "lgbm-20261103-c", "family": "lgbm", "status": "challenger", "created_at": "2026-11-03T00:00:00Z"}]}
+    out = evaluate(payload)
+    assert out["summary"]["lgbm-20261103-c"]["n"] < 150
+    assert out["familySummary"]["lgbm"]["n"] == 200
+    assert out["decisions"] == [{"version": "lgbm-20261103-c", "family": "lgbm", "to": "champion",
+                                 "reason": out["decisions"][0]["reason"]}]
+    # Not enough family evidence, or a champion already exists: no family promotion.
+    few = dict(payload, settled=_family_rows(140, vs))
+    assert evaluate(few)["decisions"] == []
+    champ = dict(payload, versions=payload["versions"] + [{"version": "logreg-x", "family": "logreg", "status": "champion"}])
+    assert all(d.get("family") is None for d in evaluate(champ)["decisions"])
+
+
+def test_family_series_keeps_latest_forecast_per_match():
+    from cs2ml.pipeline import family_series
+    rows = [{"model_version": "a1", "match_id": "m", "team1_prob": 0.4, "team1_won": True, "created_at": "2026-11-01T00:00:00Z"},
+            {"model_version": "a2", "match_id": "m", "team1_prob": 0.8, "team1_won": True, "created_at": "2026-11-02T00:00:00Z"}]
+    assert family_series(rows, {"a1": "lgbm", "a2": "lgbm"}) == {"lgbm": {"m": (0.8, 1)}}
+
+
 def test_map_features_respect_embargo_and_window():
     from cs2ml.features import MapIndex, _map_feats
     t0 = 1.75e9

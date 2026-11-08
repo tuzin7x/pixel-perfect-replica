@@ -41,7 +41,7 @@ export async function mlActiveVersions(db: Db) {
   const { data, error } = await db.from("ml_model_versions").select("version,family,status,params,metrics,created_at")
     .in("status", ["challenger", "champion"]).order("created_at", { ascending: false });
   if (error) throw new Error("Registro de modelos indisponível.");
-  return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {}, metrics: v.metrics ?? {} }));
+  return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {}, metrics: v.metrics ?? {}, created_at: v.created_at }));
 }
 
 export async function mlDataset(db: Db, now = Date.now()) {
@@ -66,11 +66,17 @@ export async function mlDataset(db: Db, now = Date.now()) {
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
     .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
-  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_prob,team1_won")
-    .in("model_version", [SHADOW_CHAMPION, ...vnames]).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
+  // Every ML version ever registered (retired ones included): the family
+  // record spans the daily version rotation (evaluate's family rule).
+  const { data: registry } = await db.from("ml_model_versions").select("version,family,status,created_at")
+    .order("created_at", { ascending: true }).limit(2000);
+  const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
+  const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
+  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_prob,team1_won,created_at")
+    .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
   const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
   return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
-    teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded,
+    teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded, mlVersions,
     referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })) };
 }
 
@@ -148,14 +154,37 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
   return { recorded, rejected };
 }
 
+/** Server-side re-check of a family promotion (pure, tested): the family's
+ * prospective record passed n >= 150 with IC95 < 0, the target is an active
+ * challenger of that family, and there is no champion yet. */
+export function familyPromotionAllowed(d: any, familySummary: any,
+  active: { version: string; family: string; status: string }[]): boolean {
+  const f = familySummary?.[String(d?.family)]?.vsReference;
+  if (d?.to !== "champion" || !f || !(Number(f.n) >= 150 && Number(f.hi95) < 0)) return false;
+  const target = active.find(r => r.version === d.version);
+  return !!target && target.status === "challenger" && target.family === d.family && !active.some(r => r.status === "champion");
+}
+
 /** Apply prospective decisions, re-checking the rule server-side. Production
  * picks keep the registered Elo until an ML champion is wired in (documented). */
 export async function mlApplyDecisions(db: Db, body: any) {
   const applied: string[] = [];
   const summary = body?.summary ?? {};
+  const familySummary = body?.familySummary ?? {};
   for (const d of Array.isArray(body?.decisions) ? body.decisions.slice(0, 10) : []) {
+    if (!VERSION_RE.test(String(d?.version))) continue;
+    // Family promotion: the family's prospective record passed the rule, and
+    // the promoted version is an active challenger of that family. Only while
+    // there is no champion (the rule never swaps one champion for another).
+    if (d.family !== undefined) {
+      const { data: rows } = await db.from("ml_model_versions").select("version,family,status").in("status", ["challenger", "champion"]);
+      if (!familyPromotionAllowed(d, familySummary, rows ?? [])) continue;
+      const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
+      if (!error) applied.push(`${d.version}→champion (família ${d.family})`);
+      continue;
+    }
     const s = summary[d?.version]?.vsReference;
-    if (!s || !VERSION_RE.test(String(d.version))) continue;
+    if (!s) continue;
     if (d.to === "champion" && s.n >= 150 && s.hi95 < 0) {
       await db.from("ml_model_versions").update({ status: "retired", status_reason: "substituído por novo campeão" }).eq("status", "champion");
       const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");

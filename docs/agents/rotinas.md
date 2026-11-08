@@ -33,6 +33,7 @@ Considere "ontem" = dia anterior no horário de Brasília (UTC-3).
 4. CLV: para palpites com reference_odds e ticks em polymarket_odds_ticks, compare a odd gravada com o último tick antes do kickoff do mesmo lado (CLV = odd × ask − 1). Média e % que bateram o fechamento.
 5. Os 3 piores erros de ontem (maior probabilidade gravada, inputs->probability1, que perdeu) com times e torneio.
 6. Hoje: quantos palpites já registrados e os jogos Tier S/A do dia com o time escolhido pelo 7x.
+7. Fila de promoção: para cada modelo em teste (shadow_forecasts liquidados: glicko, ensemble, V5, V6, V7, mapas) e para cada família de ML (a previsão mais recente antes do jogo por partida), pareie com elo-series-v1/k24 nos mesmos jogos: n, Δlog loss e IC95 por bootstrap. Destaque em negrito "PRONTO PARA PROMOÇÃO (decisão do dono)" quem tiver n ≥ 150 e IC95 inteiro abaixo de 0.
 Saída em pt-BR, curta e organizada (títulos e listas), com números reais. Se algo não tiver dado, diga "sem dados".
 ```
 

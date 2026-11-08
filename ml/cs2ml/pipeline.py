@@ -127,7 +127,9 @@ def evaluate(payload: dict) -> dict:
     Promotion: same fixtures as the reference, n >= PROMOTE_MIN_N and the
     bootstrap 95% upper bound of the log-loss difference < 0.
     Degradation/rollback: a champion whose recent n >= DEGRADE_MIN_N is
-    significantly WORSE than the reference (lower bound > 0)."""
+    significantly WORSE than the reference (lower bound > 0).
+    The same promotion rule is also applied per model family (see
+    _evaluate_families), because daily retraining rotates version strings."""
     ref_version = payload.get("referenceVersion", "elo-series-v1/k24")
     rows = payload.get("settled", [])
     by: dict[str, dict[str, tuple[float, int]]] = {}
@@ -150,7 +152,62 @@ def evaluate(payload: dict) -> dict:
             decisions.append({"version": v["version"], "to": "champion", "reason": f"prospectivo n={bs['n']}, Δlogloss {bs['mean']} (IC95 {bs['lo95']}..{bs['hi95']})"})
         if v["status"] == "champion" and bs["n"] >= DEGRADE_MIN_N and bs["lo95"] is not None and bs["lo95"] > 0:
             decisions.append({"version": v["version"], "to": "retired", "reason": f"degradação: pior que a referência, n={bs['n']}, Δlogloss {bs['mean']}"})
-    return {"referenceVersion": ref_version, "summary": summary, "decisions": decisions}
+    family_summary, family_decisions = _evaluate_families(payload, rows, ref, any(v["status"] == "champion" for v in payload.get("versions", [])))
+    if not any(d["to"] == "champion" for d in decisions):
+        decisions.extend(family_decisions)
+    return {"referenceVersion": ref_version, "summary": summary, "familySummary": family_summary, "decisions": decisions}
+
+
+def family_series(rows: list[dict], family_of: dict[str, str]) -> dict[str, dict[str, tuple[float, int]]]:
+    """One prospective forecast per (family, match): the most recently recorded
+    one (every row is pre-kickoff, enforced by the shadow_forecasts trigger).
+    Outcome-blind, so a family's record is what it actually showed."""
+    best: dict[tuple[str, str], tuple[str, float, int]] = {}
+    for r in rows:
+        fam = family_of.get(r["model_version"])
+        if not fam:
+            continue
+        key = (fam, r["match_id"])
+        at = str(r.get("created_at") or "")
+        if key not in best or at > best[key][0]:
+            best[key] = (at, float(r["team1_prob"]), 1 if r["team1_won"] else 0)
+    out: dict[str, dict[str, tuple[float, int]]] = {}
+    for (fam, mid), (_, p, y) in best.items():
+        out.setdefault(fam, {})[mid] = (p, y)
+    return out
+
+
+def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion: bool):
+    """Daily retraining rotates version strings (2 challengers kept per family),
+    so no single version ever reaches PROMOTE_MIN_N. The same prospective rule
+    is applied to the family record instead; the family's newest active
+    challenger is the one promoted. Only when there is no champion yet."""
+    registry = payload.get("mlVersions", [])
+    family_of = {v["version"]: v["family"] for v in registry}
+    series = family_series(rows, family_of)
+    summary, decisions = {}, []
+    active = sorted((v for v in payload.get("versions", []) if v.get("status") == "challenger"),
+                    key=lambda v: str(v.get("created_at") or ""), reverse=True)
+    ranked = []
+    for fam, mine in sorted(series.items()):
+        common = [k for k in mine if k in ref]
+        if not common:
+            summary[fam] = {"n": 0}
+            continue
+        yv = np.array([mine[k][1] for k in common], dtype=float)
+        pc = np.array([mine[k][0] for k in common])
+        pb = np.array([ref[k][0] for k in common])
+        bs = paired_bootstrap(pb, pc, yv)
+        summary[fam] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs}
+        if bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
+            ranked.append((bs["mean"], fam, bs))
+    if not has_champion and ranked:
+        _, fam, bs = min(ranked)
+        newest = next((v for v in active if v.get("family") == fam), None)
+        if newest:
+            decisions.append({"version": newest["version"], "family": fam, "to": "champion",
+                              "reason": f"família {fam}, prospectivo n={bs['n']}, Δlogloss {bs['mean']} (IC95 {bs['lo95']}..{bs['hi95']})"})
+    return summary, decisions
 
 
 def _ll(p, y):

@@ -25,7 +25,7 @@ export const Route = createFileRoute("/api/cron/ml")({
         }
         case "evaluate": {
           const r = await ml.mlApplyDecisions(db, body);
-          await ml.mlLogRun(db, "evaluate", "success", { applied: r.applied, summary: body.summary, decisions: body.decisions }, meta);
+          await ml.mlLogRun(db, "evaluate", "success", { applied: r.applied, summary: body.summary, familySummary: body.familySummary, decisions: body.decisions }, meta);
           return Response.json({ status: "success", ...r });
         }
         case "fail": {
