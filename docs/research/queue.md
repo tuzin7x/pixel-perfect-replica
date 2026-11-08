@@ -20,3 +20,7 @@ odds nunca entram no modelo; com amostra pequena, conclua "inconclusivo".
 7. Rating por jogador com elencos PandaScore por partida (o VRS mensal não melhorou; ver `series-lab.md`).
 8. Veto real: `liquipedia_map_vetoes` está vazia, porque as páginas de torneio não trazem `{{MapVeto}}`. Avaliar as páginas de partida (`Match:`) dentro do limite de requisições.
 9. Ajuste mensal (`tune-study.ts`): rodar todo início de mês; mudanças viram versão nova.
+
+## Apostas de valor (decisão do dono, 2026-11-08)
+10. pendente: **Modelo contra o mercado.** Odd de fechamento da Polymarket como ponto de partida, corrigida por veto real (força nos mapas que sobram, quem escolhe o decisivo), forma dos 5 titulares até a data do jogo (stats por mapa da Cito, embargo de 24h), reservas e trocas recentes, LAN/online, cansaço. Métrica: log loss contra o fechamento e CLV/ROI simulado comprando no ask, em jogos de teste nunca vistos. Linha de base medida em 2026-11-08: nenhum modelo bate o mercado e misturar qualquer peso deles piora a previsão.
+11. pendente: **Cobertura Cito.** Rodar `engine/cito-link.ts` em todo o histórico de 2025-2026 e medir a fração dos nossos jogos com veto e stats por tier (amostra de 2026-11-05..08: 61/100 casadas só pelo nome).
