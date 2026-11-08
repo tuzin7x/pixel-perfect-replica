@@ -37,6 +37,21 @@ describe("pickSettlementDecision",()=>{
     expect(pickSettlementDecision(pick,m({format:"bo1",scheduled_at:"2026-11-02T19:42:28Z",team1_score:0,team2_score:1})))
       .toEqual({action:"settle",winnerTeamId:"B"});
   });
+  it("a same-day slip either way settles when recorded before both starts",()=>{
+    // Real 2026-11-07 case: planned 18:00, PandaScore start 17:58:29.
+    expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-02T19:28:29Z"})))
+      .toEqual({action:"settle",winnerTeamId:"A"});
+    // Real 2026-11-06 case: planned 12:00, started 15:47:42 (delayed day).
+    expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-02T23:17:42Z"})))
+      .toEqual({action:"settle",winnerTeamId:"A"});
+    // Started before the record was made: never scored.
+    expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-02T18:40:00Z"})))
+      .toEqual({action:"void",reason:"kickoff_changed"});
+  });
+  it("an earlier start waits for the final result while live",()=>{
+    expect(pickSettlementDecision(pick,m({status:"live",scheduled_at:"2026-11-02T19:10:00Z",
+      team1_score:1,team2_score:0})).action).toBe("wait");
+  });
   it("postponed with the same kickoff waits; never a loss or void",()=>{
     expect(pickSettlementDecision(pick,m({status:"postponed",team1_score:null,team2_score:null})).action).toBe("wait");
   });
