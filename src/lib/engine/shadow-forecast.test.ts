@@ -128,9 +128,10 @@ describe("shadowSettlementDecision", () => {
     expect(shadowSettlementDecision(row, { ...match, team1_score: 3, team2_score: 1 })).toMatchObject({ action: "wait" });
     expect(shadowSettlementDecision(row, { ...match, format: null })).toMatchObject({ action: "wait" });
   });
-  it("moved kickoff or replaced team voids; small forward drift is accepted", () => {
+  it("moved kickoff or replaced team voids; a same-day slip either way is accepted", () => {
     expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 30 * H) })).toMatchObject({ action: "void", reason: "kickoff_changed" });
-    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 4 * H) })).toMatchObject({ action: "void", reason: "kickoff_changed" });
+    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 4 * H) })).toMatchObject({ action: "settle" });
+    expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW - 0.5 * H) })).toMatchObject({ action: "void", reason: "kickoff_changed" });
     expect(shadowSettlementDecision(row, { ...match, scheduled_at: iso(NOW + 5.5 * H) })).toMatchObject({ action: "settle" });
     expect(shadowSettlementDecision(row, { ...match, team2_id: "t9" })).toMatchObject({ action: "void", reason: "team_reassigned" });
   });

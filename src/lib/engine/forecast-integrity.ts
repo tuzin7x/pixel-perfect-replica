@@ -14,18 +14,21 @@ export type ForecastIntegrityInput={
 export type ForecastIntegrityResult=
   {ok:true}|{ok:false;reason:"missing_snapshot"|"team_reassigned"|
   "kickoff_changed"|"invalid_time"|"recorded_after_kickoff"};
-/** Providers often overwrite the planned kickoff with the real start time a
- * few minutes later. A record made before the PLANNED start is still a
- * genuine pre-match record for that same fixture. Only forward drift up to
- * this limit is tolerated; earlier kickoffs or bigger moves stay invalid. */
-export const KICKOFF_DRIFT_TOLERANCE_MS=3*3600_000;
+/** Providers overwrite the planned kickoff with the real start time, and CS2
+ * schedules slip both ways within the same day (a series that follows a
+ * delayed one starts hours later; an early slot starts before the planned
+ * time). A record made before BOTH the planned and the real start is still a
+ * genuine pre-match record for that same fixture, so a move of up to this
+ * limit in either direction is tolerated (owner-approved 2026-11-08: ~10% of
+ * pregame picks were being voided by same-day slips, some by 91 seconds).
+ * Bigger moves (another day) stay invalid. */
+export const KICKOFF_DRIFT_TOLERANCE_MS=6*3600_000;
 export function kickoffDriftAccepted(planned:unknown,actual:unknown,recordedAt:unknown):boolean{
   if(typeof planned!=="string"||typeof actual!=="string"||typeof recordedAt!=="string")return false;
   const p=Date.parse(planned),a=Date.parse(actual),r=Date.parse(recordedAt);
   if(!Number.isFinite(p)||!Number.isFinite(a)||!Number.isFinite(r))return false;
-  if(r>=p)return false;
-  const drift=a-p;
-  return drift>=0&&drift<=KICKOFF_DRIFT_TOLERANCE_MS;
+  if(r>=p||r>=a)return false;
+  return Math.abs(a-p)<=KICKOFF_DRIFT_TOLERANCE_MS;
 }
 export function verifyForecastIntegrity(input:ForecastIntegrityInput):
   ForecastIntegrityResult{

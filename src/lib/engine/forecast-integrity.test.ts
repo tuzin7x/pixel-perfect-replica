@@ -44,9 +44,14 @@ describe("provider records the real start a few minutes later",()=>{
   it("accepts a short forward drift for a record made before the planned start",()=>{
     expect(verifyForecastIntegrity(drift)).toEqual({ok:true});
   });
-  it("rejects an earlier kickoff, a drift above 3h, or a record after the planned start",()=>{
-    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T19:00:00Z"}).ok).toBe(false);
-    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T22:31:00Z"}).ok).toBe(false);
+  it("accepts a same-day slip either way when recorded before both starts",()=>{
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T19:00:00Z"})).toEqual({ok:true});
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T22:31:00Z"})).toEqual({ok:true});
+  });
+  it("rejects a move above 6h, a record after the planned start, or after the earlier real start",()=>{
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-03T01:31:00Z"}).ok).toBe(false);
+    expect(verifyForecastIntegrity({...drift,scheduledAt:"2026-11-02T13:29:00Z"}).ok).toBe(false);
     expect(verifyForecastIntegrity({...drift,createdAt:"2026-11-02T19:35:00Z"}).ok).toBe(false);
+    expect(verifyForecastIntegrity({...drift,createdAt:"2026-11-02T18:50:00Z",scheduledAt:"2026-11-02T18:45:00Z"}).ok).toBe(false);
   });
 });

@@ -6,6 +6,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  * Restrição no banco reduz chamadas desnecessárias entre abas/reloads.
  * Não substitui um scheduler em produção; funciona também no Preview.
  */
+/** Steps that would start after this budget are deferred to the next run. */
+const BROWSER_LIVE_SETTLE_BUDGET_MS = 25_000;
+
 export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -56,8 +59,13 @@ export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
       const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
       const result = await refreshPandascoreLiveMatches();
       // Settle immediately when a final official result was just saved.
-      const { settleOfficialRecords } = await import("@/lib/settlement.server");
-      const settlement = await settleOfficialRecords(supabaseAdmin);
+      // Only the settlement ledgers run here, under a time budget: recording
+      // picks, analyses and shadow forecasts stays in the scheduled jobs.
+      // Running them inline got this request killed at the 3-min reaper.
+      const { settlePendingLedgers } = await import("@/lib/settlement.server");
+      const settlement = await settlePendingLedgers(supabaseAdmin, {
+        deadline: Date.parse(startedAt) + BROWSER_LIVE_SETTLE_BUDGET_MS,
+      });
       await Promise.all([
         supabaseAdmin.from("data_sync_logs").update({
           status: settlement.issues.length ? "partial" : "success",

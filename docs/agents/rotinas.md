@@ -5,6 +5,7 @@ Crie cada uma em claude.ai → Routines, com o **conector Lovable** ativado
 `tuzin7x/pixel-perfect-replica`. Fuso: America/Sao_Paulo.
 
 ## 1. Vigia de dados — a cada 2 horas
+(Em uso na sessão que tem o conector Lovable; colunas: ticks em `polymarket_odds_ticks.observed_at`, feed = `data_sync_logs` `scheduled_live`/`scheduled_full`.)
 Agenda: a cada 2 horas. Notificação no celular: sim.
 
 ```
@@ -14,10 +15,10 @@ Checagens:
 1. data_sync_logs: último job_type='scheduled_settlement' e último sync do feed. Alerta se liquidação sem 'success' há >30 min, feed >60 min, ou 'running' >10 min.
 2. pregame_opinions com picked_team_id e outcome nulo/'pending' cujo match está 'finished' há >2 h.
 3. matches 'live' com scheduled_at há >6 h.
-4. ml_runs: último kind='predict' com 'success' há >4 h, ou erros nas últimas 6 h.
+4. ml_runs: último kind='predict' com 'success' há >2 h (o ML roda de hora em hora), ou erros nas últimas 6 h.
 5. polymarket_odds_ticks: jogos 'upcoming' nas próximas 24 h e nenhum tick nas últimas 2 h.
-6. teams criados nas últimas 24 h com nome igual (normalizado) a outro existente.
-Saída curta em pt-BR: "✅ Tudo OK no 7x" + hora, ou a lista de problemas (o quê, desde quando, gravidade, correção sugerida). Não corrija nada.
+6. teams criados nas últimas 24 h com nome igual (normalizado) a outro existente E com partida nos últimos 30 ou próximos 7 dias (times PandaScore distintos e inativos com o mesmo nome, como "NO ORG", são normais).
+Saída curta em pt-BR: "✅ Tudo OK no 7x" + hora, ou a lista de problemas (o quê, desde quando, gravidade, correção sugerida). Única correção automática: se a checagem 4 falhar por atraso, dispare o workflow cs2-ml.yml (ref main, job=predict) e diga que disparou. Fora isso, não corrija nada.
 ```
 
 ## 2. Relatório diário — todo dia às 07:43
