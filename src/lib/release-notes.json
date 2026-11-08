@@ -7,6 +7,34 @@
   },
   "releases": [
     {
+      "version": "v1.17.0",
+      "releasedAt": "2026-11-08T20:30:00Z",
+      "title": "Palpites válidos deixam de ser anulados e ML pronto para promoção",
+      "summary": "Jogos que começam um pouco antes ou atrasam no mesmo dia continuam valendo para o palpite gravado antes do início, e os modelos em teste passam a ser avaliados de forma justa.",
+      "items": [
+        {
+          "kind": "fix",
+          "title": "Horário do jogo mudou no mesmo dia",
+          "summary": "Um palpite gravado antes do início real continua valendo quando o jogo adianta ou atrasa até 6 horas. Antes, até 91 segundos de antecipação anulavam o palpite (cerca de 10% dos palpites eram anulados assim)."
+        },
+        {
+          "kind": "improvement",
+          "title": "Modelos de ML avaliados por família",
+          "summary": "O ML, que retreina todo dia, agora acumula o histórico de jogos reais da família inteira e pode ser promovido quando provar, com 150 jogos, que erra menos que o modelo atual."
+        },
+        {
+          "kind": "improvement",
+          "title": "Modelo de mapas só aparece quando provar valor",
+          "summary": "O placar provável por mapas sai da página da partida até acertar mais que o modelo atual em pelo menos 100 jogos; volta sozinho quando isso acontecer."
+        },
+        {
+          "kind": "fix",
+          "title": "Atualização ao vivo mais leve",
+          "summary": "A atualização ao vivo só confere resultados, com limite de tempo, e não trava mais."
+        }
+      ]
+    },
+    {
       "version": "v1.16.0",
       "releasedAt": "2026-11-06T14:20:00Z",
       "title": "Grande atualização: modelos em teste, auditoria pública e laboratório",
