@@ -59,3 +59,13 @@ Definições em `.claude/agents/`. Rodam como rotinas na sessão que tem os cone
 | Caçador de Bugs | `.claude/agents/cacador-bugs.md` | todo dia, 16:23 (Brasília) |
 | Designer | `.claude/agents/designer.md` | quartas, 15:37 |
 | Desempenho | `.claude/agents/desempenho.md` | quintas, 15:12 |
+
+## Orçamento de consultas (incidente do banco, 2026-11-09)
+
+O banco é pequeno (Lovable Cloud, instância Small: 2 vCPU compartilhadas, 90 conexões) e os jobs do site já o usam o tempo todo. Toda rotina e todo agente que consulta o banco (`query_database`, só SELECT) segue estas regras:
+
+- **Consultas leves.** Sempre com `LIMIT` e com filtro de tempo (`started_at > now() - interval '...'`, `scheduled_at >= ...`). Nada de `select *` em tabela grande, nada de `count(*)` sem filtro em `matches`, `shadow_forecasts`, `polymarket_odds_ticks` ou `data_sync_logs`; para tamanho de tabela use `pg_class.reltuples`.
+- **`pg_stat_statements` só filtrado:** `WHERE total_exec_time > X ... ORDER BY total_exec_time DESC LIMIT 15`. Nunca a lista inteira.
+- **No máximo 3 agentes consultando o banco ao mesmo tempo.** Quem chegar depois espera ou trabalha só com o código e com números já medidos (diário, relatórios).
+- **Nada de exportar tabelas grandes** (histórico de partidas, ticks, previsões, logs). Para estudo, use agregados com `GROUP BY` e janelas de tempo curtas, ou os scripts de `scripts/research/` sobre um export já existente.
+- **Se o banco estiver lento** (`select 1` acima de 1 s ou erro 504), pare de consultar e registre "não medido: banco instável" na entrega.

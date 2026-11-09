@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeDb } from "@/test/fake-postgrest";
-import { DOSSIER_MAP_CAP, dossierKeyOf, dossierMapRows, dossierPlayerRows, dossierTeamNames, mapRowsInWindow, resetDossierMemos } from "./dossier-memo.server";
+import { DOSSIER_MAP_CAP, dossierKeyOf, dossierMapRows, dossierPlayerRows, dossierTeamNames, mapRowsInWindow, matchPageMapRows, matchPageVetoRows, resetDossierMemos } from "./dossier-memo.server";
 import { liquipediaTeamKey } from "./team-key";
 
 const DAY = 86400_000;
@@ -57,6 +57,23 @@ describe("dossier map window memo", () => {
     const got = await dossierMapRows(db, from, now, liquipediaTeamKey);
     expect(canon(got)).toEqual(canon(original(rows, from, now, liquipediaTeamKey)));
     expect(calls["liquipedia_map_results"]).toBeGreaterThan(before);
+  });
+
+  it("match page map card: same rows as its old query, sharing the dossier's single read", async () => {
+    const now = Date.now();
+    const rows = maps(1500, now).map((r, i) => ({ ...r, map_name: ["Mirage", "Inferno", "Nuke"][i % 3]!, score1: 13, score2: i % 12 }));
+    const { db, calls } = fakeDb({ liquipedia_map_results: rows, liquipedia_map_vetoes: [] });
+    await dossierMapRows(db, now - 90 * DAY, now, liquipediaTeamKey);
+    const reads = calls["liquipedia_map_results"];
+    const asOf = now - 2 * 3600_000, from = asOf - 90 * DAY;
+    const got = await matchPageMapRows(db, from, asOf);
+    const want = rows.filter((r) => Date.parse(r.played_at) >= from && Date.parse(r.played_at) < asOf)
+      .map(({ played_at, team1_name, team2_name, map_name, score1, score2 }) => ({ played_at, team1_name, team2_name, map_name, score1, score2 }));
+    const key = (x: any) => [x.played_at, x.team1_name, x.team2_name, x.map_name, x.score1, x.score2].join("|");
+    expect(got.map(key).sort()).toEqual(want.map(key).sort());
+    expect(got.every((r, i) => i === 0 || Date.parse(got[i - 1]!.played_at!) >= Date.parse(r.played_at!))).toBe(true);
+    expect(calls["liquipedia_map_results"]).toBe(reads);
+    expect(await matchPageVetoRows(db, from, asOf)).toEqual([]);
   });
 
   it("a truncated window is never served", () => {

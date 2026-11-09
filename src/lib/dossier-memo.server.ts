@@ -8,7 +8,7 @@
  * Staleness is bounded by the TTLs below (new Liquipedia maps appear in the
  * dossier at most ~12 min later).
  */
-import { MAP_STATS_DAYS } from "@/lib/engine/map-stats";
+import { MAP_STATS_DAYS, type MapResultRow, type VetoRow } from "@/lib/engine/map-stats";
 import { liquipediaTeamKey, teamKey } from "@/lib/team-key";
 import { pageById } from "@/lib/id-pages";
 import { workerMemo } from "@/lib/worker-memo";
@@ -23,26 +23,29 @@ export const MAP_WINDOW_MAX_ROWS = 40_000;
 /** The original dossier read kept at most the 20 000 most recent maps. */
 export const DOSSIER_MAP_CAP = 20_000;
 
+export type MapWindowRow = { t1: string; t2: string; at: number; played_at?: string; map_name?: string; score1?: number; score2?: number };
 export type MapWindow = {
   /** Lower bound (ms) actually read: rows with played_at >= fromMs. */
   fromMs: number;
   /** True when the read hit MAP_WINDOW_MAX_ROWS (then the memo is not used). */
   truncated: boolean;
-  rows: { t1: string; t2: string; at: number }[];
+  rows: MapWindowRow[];
 };
+
+const MAP_COLS = "id,team1_name,team2_name,played_at,map_name,score1,score2";
+const toWindowRows = (raw: any[]): MapWindowRow[] => raw.flatMap((r: any) => {
+  const at = r.played_at ? Date.parse(r.played_at) : NaN;
+  return Number.isFinite(at) ? [{ t1: String(r.team1_name), t2: String(r.team2_name), at, played_at: String(r.played_at),
+    map_name: r.map_name, score1: r.score1, score2: r.score2 }] : [];
+});
 
 const mapWindowMemo = workerMemo<MapWindow>(DOSSIER_MEMO_TTL_MS);
 
 async function loadMapWindow(db: Db): Promise<MapWindow> {
   const fromMs = Date.now() - (MAP_STATS_DAYS + MAP_WINDOW_MARGIN_DAYS) * DAY;
-  const raw = await pageById(() => db.from("liquipedia_map_results").select("id,team1_name,team2_name,played_at")
+  const raw = await pageById(() => db.from("liquipedia_map_results").select(MAP_COLS)
     .gte("played_at", new Date(fromMs).toISOString()), { max: MAP_WINDOW_MAX_ROWS });
-  const rows: MapWindow["rows"] = [];
-  for (const r of raw) {
-    const at = r.played_at ? Date.parse(r.played_at) : NaN;
-    if (Number.isFinite(at)) rows.push({ t1: String(r.team1_name), t2: String(r.team2_name), at });
-  }
-  return { fromMs, truncated: raw.length >= MAP_WINDOW_MAX_ROWS, rows };
+  return { fromMs, truncated: raw.length >= MAP_WINDOW_MAX_ROWS, rows: toWindowRows(raw) };
 }
 
 /**
@@ -50,7 +53,7 @@ async function loadMapWindow(db: Db): Promise<MapWindow> {
  * most recent first, at most `cap`), or null when the memo window cannot
  * answer exactly (it starts after `fromMs` or was truncated).
  */
-export function mapRowsInWindow(w: MapWindow, fromMs: number, toMs: number, cap = DOSSIER_MAP_CAP): MapWindow["rows"] | null {
+export function mapRowsInWindow(w: MapWindow, fromMs: number, toMs: number, cap = DOSSIER_MAP_CAP): MapWindowRow[] | null {
   if (w.truncated || fromMs < w.fromMs) return null;
   const out = w.rows.filter((r) => r.at >= fromMs && r.at < toMs);
   out.sort((a, b) => b.at - a.at);
@@ -63,17 +66,52 @@ export function mapRowsInWindow(w: MapWindow, fromMs: number, toMs: number, cap 
  * direct read (now paged by id instead of OFFSET).
  */
 export async function dossierMapRows(db: Db, fromMs: number, toMs: number, keyOf: (name: string) => string): Promise<{ a: string; b: string; at: number }[]> {
-  let rows: MapWindow["rows"] | null = null;
+  return (await windowRows(db, fromMs, toMs)).map((r) => ({ a: keyOf(r.t1), b: keyOf(r.t2), at: r.at }));
+}
+
+/** Rows in [fromMs, toMs), most recent first, cap 20 000: memo when it covers the request, else a direct read. */
+async function windowRows(db: Db, fromMs: number, toMs: number): Promise<MapWindowRow[]> {
+  let rows: MapWindowRow[] | null = null;
   try { rows = mapRowsInWindow(await mapWindowMemo.get(() => loadMapWindow(db)), fromMs, toMs); } catch { rows = null; }
-  if (!rows) {
-    const raw = await pageById(() => db.from("liquipedia_map_results").select("id,team1_name,team2_name,played_at")
+  if (rows) return rows;
+  const raw = await pageById(() => db.from("liquipedia_map_results").select(MAP_COLS)
+    .gte("played_at", new Date(fromMs).toISOString()).lt("played_at", new Date(toMs).toISOString()), { max: 40_000 });
+  return toWindowRows(raw).sort((a, b) => b.at - a.at).slice(0, DOSSIER_MAP_CAP);
+}
+
+/**
+ * Match page map card (`getMatchMapStats`, display only): same rows as its old
+ * query (played_at in [asOf - 90 d, asOf), most recent first, cap 20 000),
+ * served from the shared window. It read ~5 OFFSET pages of EVERY team's maps
+ * on each match page view (pg_stat_statements 2026-11-09: 1,8 k x 132 ms).
+ */
+export async function matchPageMapRows(db: Db, fromMs: number, toMs: number): Promise<MapResultRow[]> {
+  return (await windowRows(db, fromMs, toMs)).map((r) => ({ played_at: r.played_at ?? null, team1_name: r.t1, team2_name: r.t2,
+    map_name: String(r.map_name ?? ""), score1: Number(r.score1), score2: Number(r.score2) }));
+}
+
+type VetoWindow = { fromMs: number; truncated: boolean; rows: VetoRow[] };
+const vetoMemo = workerMemo<VetoWindow>(DOSSIER_MEMO_TTL_MS);
+const VETO_COLS = "id,played_at,team_name,action,map_name,match_key";
+const toVeto = (r: any): VetoRow => ({ played_at: r.played_at, team_name: r.team_name, action: r.action, map_name: r.map_name, match_key: r.match_key });
+const vetoDesc = (a: VetoRow, b: VetoRow) => Date.parse(b.played_at ?? "") - Date.parse(a.played_at ?? "");
+
+/** Veto rows of the same card ([fromMs, toMs), cap 20 000), same memo rules. Failure = [] (optional context, as before). */
+export async function matchPageVetoRows(db: Db, fromMs: number, toMs: number): Promise<VetoRow[]> {
+  try {
+    const w = await vetoMemo.get(async () => {
+      const from = Date.now() - (MAP_STATS_DAYS + MAP_WINDOW_MARGIN_DAYS) * DAY;
+      const raw = await pageById(() => db.from("liquipedia_map_vetoes").select(VETO_COLS)
+        .gte("played_at", new Date(from).toISOString()), { max: MAP_WINDOW_MAX_ROWS });
+      return { fromMs: from, truncated: raw.length >= MAP_WINDOW_MAX_ROWS, rows: raw.map(toVeto) };
+    });
+    if (!w.truncated && fromMs >= w.fromMs)
+      return w.rows.filter((r) => { const t = Date.parse(r.played_at ?? ""); return t >= fromMs && t < toMs; })
+        .sort(vetoDesc).slice(0, DOSSIER_MAP_CAP);
+    const raw = await pageById(() => db.from("liquipedia_map_vetoes").select(VETO_COLS)
       .gte("played_at", new Date(fromMs).toISOString()).lt("played_at", new Date(toMs).toISOString()), { max: 40_000 });
-    rows = raw.flatMap((r: any) => {
-      const at = r.played_at ? Date.parse(r.played_at) : NaN;
-      return Number.isFinite(at) ? [{ t1: String(r.team1_name), t2: String(r.team2_name), at }] : [];
-    }).sort((a, b) => b.at - a.at).slice(0, DOSSIER_MAP_CAP);
-  }
-  return rows.map((r) => ({ a: keyOf(r.t1), b: keyOf(r.t2), at: r.at }));
+    return raw.map(toVeto).sort(vetoDesc).slice(0, DOSSIER_MAP_CAP);
+  } catch { return []; }
 }
 
 const aliasMemo = workerMemo<Map<string, string>>(DOSSIER_MEMO_TTL_MS);
@@ -135,5 +173,5 @@ export async function dossierTeamNames(db: Db, ids: readonly string[], wallNow =
 
 /** Test seam. */
 export function resetDossierMemos(): void {
-  mapWindowMemo.reset(); aliasMemo.reset(); playerRowsMemo.reset(); teamNameCache.clear();
+  mapWindowMemo.reset(); vetoMemo.reset(); aliasMemo.reset(); playerRowsMemo.reset(); teamNameCache.clear();
 }

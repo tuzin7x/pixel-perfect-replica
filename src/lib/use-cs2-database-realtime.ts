@@ -22,9 +22,12 @@ import {POLYMARKET_LIVE_QUERY} from "@/lib/polymarket/use-live-odds";
 export type DbStreamState="connecting"|"connected"|"reconnecting";
 export const DbStreamContext=createContext<DbStreamState>("connecting");
 const KEYS_BY_TABLE:Record<string,readonly (readonly string[])[]>={
+  // Dossiers are NOT invalidated by `matches` changes (DB incident 2026-11-09): the live
+  // sync rewrites fetched_at of every live fixture each run, which refetched every
+  // dossier group of every open tab; their own 3-min interval (the server cache TTL)
+  // already brings new picks, and a new fixture changes the query key itself.
   matches:[
-    ["matches"],["match"],["finished_matches_for_comparison"],
-    ["pregame_dossiers_2026"],["match_pregame_2026"],
+    ["matches"],["matches_recently_closed"],["match"],["finished_matches_for_comparison"],
     ["elo"],["predictions"],POLYMARKET_LIVE_QUERY,
   ],
   match_maps:[["match_maps"],["match"],["match_context"]],

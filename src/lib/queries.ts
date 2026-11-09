@@ -47,8 +47,11 @@ export const currentUserQuery = queryOptions({
 
 export const dataSourcesQuery = queryOptions({
   queryKey: ["data_sources"],
-  staleTime: 20_000,
-  refetchInterval: 60_000,
+  // Cadence (DB incident 2026-11-09): the feed changes every ~3-4 min and Realtime
+  // invalidates this key within 15 s of a change while the tab is visible, so polling
+  // is only a backup for dropped Realtime packets.
+  staleTime: 60_000,
+  refetchInterval: 180_000,
   refetchIntervalInBackground: false,
   queryFn: async () => {
     const { data, error } = await supabase.from("data_sources").select("*").order("priority");
@@ -62,8 +65,11 @@ const MATCH_SELECT =
 
 export const matchesQuery = queryOptions({
   queryKey: ["matches"],
-  staleTime: 10_000,
-  refetchInterval: 30_000,
+  // Cadence (DB incident 2026-11-09): the feed changes every ~3-4 min and Realtime
+  // invalidates this key within 15 s of a change while the tab is visible, so polling
+  // is only a backup for dropped Realtime packets.
+  staleTime: 30_000,
+  refetchInterval: 90_000,
   refetchIntervalInBackground: false,
   refetchOnWindowFocus: true,
   queryFn: async () => {
@@ -87,8 +93,11 @@ export type MatchRow = Awaited<ReturnType<NonNullable<typeof matchesQuery.queryF
  */
 export const recentlyClosedMatchesQuery = queryOptions({
   queryKey: ["matches_recently_closed"],
-  staleTime: 20_000,
-  refetchInterval: 45_000,
+  // Cadence (DB incident 2026-11-09): the feed changes every ~3-4 min and Realtime
+  // invalidates this key within 15 s of a change while the tab is visible, so polling
+  // is only a backup for dropped Realtime packets.
+  staleTime: 60_000,
+  refetchInterval: 120_000,
   refetchIntervalInBackground: false,
   refetchOnWindowFocus: true,
   queryFn: async () => {
@@ -110,8 +119,9 @@ export const recentlyClosedMatchesQuery = queryOptions({
 export const matchQuery = (id: string) =>
   queryOptions({
     queryKey: ["match", id],
-    staleTime: 10_000,
-    refetchInterval: 30_000,
+    // Live score: Realtime invalidates ["match"] within 15 s of a change; 60 s is the backup.
+    staleTime: 20_000,
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {
@@ -208,8 +218,10 @@ export const teamsQuery = queryOptions({
 
 export const eloReportQuery = queryOptions({
   queryKey: ["elo_report_v1"],
-  staleTime: 120_000,
-  refetchInterval: 180_000,
+  // 5 pages of 1 000 fixtures per refetch: results only change when a series
+  // finishes (a few per hour), so 10 min instead of 3 (DB incident 2026-11-09).
+  staleTime: 5 * 60_000,
+  refetchInterval: 10 * 60_000,
   refetchIntervalInBackground: false,
   queryFn: async () => {
     const all: EloFixture[] = [];
@@ -284,8 +296,9 @@ export const backtestQuery = queryOptions({
 
 export const syncLogsQuery = queryOptions({
   queryKey: ["data_sync_logs"],
-  staleTime: 10_000,
-  refetchInterval: 30_000,
+  // Admin only; `select *` carries the large `details` JSON of 50 runs. Jobs run every 3-5 min.
+  staleTime: 30_000,
+  refetchInterval: 60_000,
   refetchIntervalInBackground: false,
   queryFn: async () => {
     const { data, error } = await supabase

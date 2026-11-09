@@ -17,12 +17,23 @@ export const Route=createFileRoute("/api/cron/faceit-auto-verify")({
     if(readError)return Response.json({error:"Falha ao verificar o agente."},{status:500});
     if(running?.length)
       return Response.json({status:"skipped",reason:"already_running"},{status:202});
+    const startedAt=new Date().toISOString();
     const {data:job,error:startError}=await db.from("data_sync_logs").insert({
       source_id:"faceit",job_type:"faceit_auto_verify_job",
-      status:"running",started_at:new Date().toISOString(),
+      status:"running",started_at:startedAt,
     }).select("id").single();
     if(startError||!job)
       return Response.json({error:"Falha ao registrar o agente."},{status:500});
+    // Global heavy-job queue (DB incident 2026-11-09): yields to settlement, syncs,
+    // research and ML; also closes the check-then-insert race of two calls.
+    {
+      const {heavyQueueCheck,markSkipped}=await import("@/lib/job-queue.server");
+      const q=await heavyQueueCheck(db,{id:job.id,job_type:"faceit_auto_verify_job",started_at:startedAt});
+      if(!q.run){
+        await markSkipped(db,job.id,q.reason).catch(()=>undefined);
+        return Response.json({status:"skipped",reason:"queued",detail:q.reason},{status:202});
+      }
+    }
     try {
       const {discoverFaceitPlayerCandidates}=await import(
         "@/lib/engine/faceit-discovery.server");

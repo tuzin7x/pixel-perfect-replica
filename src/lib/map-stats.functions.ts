@@ -19,31 +19,20 @@ export const getMatchMapStats = createServerFn({ method: "GET" })
     const kickoff = m.scheduled_at ? Date.parse(m.scheduled_at) : NaN;
     const asOf = Math.min(Date.now(), Number.isFinite(kickoff) ? kickoff : Date.now());
     const n1 = m.team1?.name ?? "", n2 = m.team2?.name ?? "";
-    const rows: MapResultRow[] = [];
-    for (let from = 0; from < 20_000; from += 1000) {
-      const { data: page, error: e } = await db.from("liquipedia_map_results")
-        .select("played_at,team1_name,team2_name,map_name,score1,score2")
-        .gte("played_at", new Date(asOf - MAP_STATS_DAYS * 86400_000).toISOString()).lt("played_at", new Date(asOf).toISOString())
-        .order("played_at", { ascending: false }).range(from, from + 999);
-      if (e) {
-        if (["42P01", "PGRST205"].includes(e.code ?? "")) return { available: false as const };
-        throw new Error("Falha ao ler estatísticas de mapas.");
-      }
-      rows.push(...(page ?? []));
-      if (!page || page.length < 1000) break;
+    // Shared per-isolate window (dossier-memo.server.ts; display only, <= ~12 min
+    // behind): the old loop re-read every team's 90-day maps with OFFSET pages on
+    // each match page view (DB incident 2026-11-09). Same rows and order.
+    const { matchPageMapRows, matchPageVetoRows, dossierKeyOf } = await import("@/lib/dossier-memo.server");
+    const fromMs = asOf - MAP_STATS_DAYS * 86400_000;
+    let rows: MapResultRow[];
+    try { rows = await matchPageMapRows(db, fromMs, asOf); }
+    catch (e: any) {
+      if (["42P01", "PGRST205"].includes(e?.code ?? "")) return { available: false as const };
+      throw new Error("Falha ao ler estatísticas de mapas.");
     }
-    const vetoes: VetoRow[] = [];
-    for (let from = 0; from < 20_000; from += 1000) {
-      const { data: page, error: e } = await db.from("liquipedia_map_vetoes").select("played_at,team_name,action,map_name,match_key")
-        .gte("played_at", new Date(asOf - MAP_STATS_DAYS * 86400_000).toISOString()).lt("played_at", new Date(asOf).toISOString())
-        .order("played_at", { ascending: false }).range(from, from + 999);
-      if (e) break; // vetoes are optional context
-      vetoes.push(...(page ?? []));
-      if (!page || page.length < 1000) break;
-    }
+    const vetoes: VetoRow[] = await matchPageVetoRows(db, fromMs, asOf); // optional context: failure = []
     // One team identity: Liquipedia names resolve through team_aliases first.
-    const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
-    const keyOf = await loadLiquipediaKeyOf(db);
+    const keyOf = await dossierKeyOf(db);
     const a = teamMapStats(rows, teamKey(n1), keyOf, asOf, MAP_STATS_DAYS, n1);
     const b = teamMapStats(rows, teamKey(n2), keyOf, asOf, MAP_STATS_DAYS, n2);
     return { available: true as const, asOf: new Date(asOf).toISOString(), totalRows: rows.length, team1: a, team2: b, compare: compareMapPools(a, b),

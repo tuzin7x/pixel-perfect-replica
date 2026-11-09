@@ -26,7 +26,7 @@ concurrency:
 jobs:
   collect-train-validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Run authenticated FACEIT collector and challenger
         shell: bash
@@ -40,13 +40,24 @@ jobs:
             --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
           [[ -n "${TOKEN}" ]] || { echo "::error::OIDC token missing"; exit 1; }
-          RESPONSE="$(curl --fail --silent --show-error --connect-timeout 15 --max-time 210 \
-            --retry 1 --retry-delay 5 --request POST \
-            --header "Authorization: Bearer ${TOKEN}" \
-            "https://screenshot-to-story-504.lovable.app/api/cron/model-agents")"
-          STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
-          case "${STATUS}" in
-            success) echo "Data agents completed successfully." ;;
-            partial) echo "::warning::CS2 AI model agents partially available; inspect the admin diagnostics." ;;
-            *) echo "::error::CS2 AI agent job failed."; exit 1 ;;
-          esac
+          # Incremental since 2026-11-09 (one request ran all five agents and hit the
+          # 20-min reaper): each call runs the agents that fit a 20-s budget and the
+          # next call resumes at the following agent, until the cycle completes.
+          for CALL in 1 2 3 4 5 6 7; do
+            RESPONSE="$(curl --fail --silent --show-error --connect-timeout 15 --max-time 210 \
+              --retry 1 --retry-delay 5 --request POST \
+              --header "Authorization: Bearer ${TOKEN}" \
+              "https://screenshot-to-story-504.lovable.app/api/cron/model-agents")"
+            STATUS="$(jq -r '.status // "error"' <<< "${RESPONSE}")"
+            echo "${RESPONSE}" | jq -c --arg call "${CALL}" '{call:$call,status,stagesRun,nextStage,cycleComplete,reason,detail}'
+            case "${STATUS}" in
+              success) ;;
+              partial) echo "::warning::CS2 AI model agents partially available; inspect the admin diagnostics." ;;
+              skipped) echo "Queued behind another job or already running; the next schedule resumes."; break ;;
+              *) echo "::error::CS2 AI agent job failed."; exit 1 ;;
+            esac
+            if jq -e '.cycleComplete == true' <<< "${RESPONSE}" >/dev/null; then
+              echo "Data agents cycle completed."; break
+            fi
+            sleep 5
+          done

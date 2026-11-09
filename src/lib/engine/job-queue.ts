@@ -26,6 +26,10 @@ export const HEAVY_JOB_PRIORITY: Readonly<Record<string, number>> = {
   scheduled_history_2026: 10,
   scheduled_history_cs2: 10,
   ml_dataset: 10,
+  // Automatic agents (GitHub): FACEIT identity checks, roster backfill, data agents.
+  faceit_auto_verify_job: 10,
+  roster_backfill_job: 10,
+  model_agents: 10,
 };
 export const HEAVY_JOB_TYPES = Object.keys(HEAVY_JOB_PRIORITY);
 /** Worker-bound runs cannot outlive ~30 s; a "running" row older than this lost its worker. */
@@ -40,6 +44,9 @@ export const JOB_LABEL: Readonly<Record<string, string>> = {
   scheduled_history_2026: "arquivo 2026",
   scheduled_history_cs2: "arquivo era CS2",
   ml_dataset: "dataset de ML",
+  faceit_auto_verify_job: "verificação FACEIT",
+  roster_backfill_job: "importação de elencos",
+  model_agents: "agentes de dados",
   scheduled_live: "sincronização ao vivo",
 };
 
