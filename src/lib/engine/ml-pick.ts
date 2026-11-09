@@ -10,11 +10,12 @@ export const ML_STRONG_MIN = 0.7;
 export type MlForecast = { version: string; p1: number; recordedAt: string };
 export type MlPickView = { name: string; percent: number; strong: boolean; version: string } | { name: null; percent: number; strong: false; version: string };
 
-export function mlPickView(f: MlForecast | null | undefined, team1: string, team2: string): MlPickView | null {
+/** `sampleOk` = fallbackPickSampleOk (engine/sample-gate.ts): thin samples never become a pick. */
+export function mlPickView(f: MlForecast | null | undefined, team1: string, team2: string, sampleOk = true): MlPickView | null {
   if (!f || typeof f.p1 !== "number" || !Number.isFinite(f.p1) || f.p1 <= 0 || f.p1 >= 1) return null;
   const side1 = f.p1 >= 0.5, p = side1 ? f.p1 : 1 - f.p1;
   const percent = Math.round(p * 1000) / 10;
-  if (p < ML_PICK_MIN) return { name: null, percent, strong: false, version: f.version };
+  if (p < ML_PICK_MIN || !sampleOk) return { name: null, percent, strong: false, version: f.version };
   return { name: side1 ? team1 : team2, percent, strong: p >= ML_STRONG_MIN, version: f.version };
 }
 

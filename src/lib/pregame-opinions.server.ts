@@ -79,12 +79,15 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const view=a.botViews.find(v=>v.mode==="ai");
       // One pick per fixture: when the bot abstains, the ML forecast recorded
       // before kickoff (>= 60%) becomes the registered pick, basis "ml".
-      const ml=!view?.side&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
+      // Fallback tiers need the moderate sample gate (engine/sample-gate.ts).
+      const {fallbackPickSampleOk}=await import("@/lib/engine/sample-gate");
+      const sampleOk=fallbackPickSampleOk(insight.form1,insight.form2);
+      const ml=!view?.side&&sampleOk&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
       // Last fallback (owner-approved): calibrated ensemble >= 65%, never when
       // the agreement gate removed an Elo pick (models conflict -> abstain).
       const {ensemblePickView}=await import("@/lib/engine/ensemble-pick");
       const ens=!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
-        "",insight.agreementGate?.removed===true):null;
+        "",insight.agreementGate?.removed===true,sampleOk):null;
       const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:null);
       const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       if(deferAbstention(picked,m.scheduled_at,now))continue;

@@ -9,7 +9,7 @@ export const getMlLedger = createServerFn({ method: "GET" })
   .handler(async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
-    const { data: vs, error } = await db.from("ml_model_versions").select("version,family,status,metrics");
+    const { data: vs, error } = await db.from("ml_model_versions").select("version,family,status,metrics,created_at");
     if (error) return { available: false as const };
     const fam = new Map<string, string>((vs ?? []).map((v: any) => [v.version, v.family]));
     if (!fam.size) return { available: true as const, families: [], pending: 0, display: null, activeVersions: 0 };
