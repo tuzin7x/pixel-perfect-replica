@@ -58,7 +58,7 @@ export function WelcomeNotice() {
             {[
               <>O <B c="text-violet-300">7x</B> analisa as partidas de CS2 e grava o palpite <B c="text-emerald-300">antes do jogo começar</B>. Nada é editado depois.</>,
               <>A maioria dos jogos é de campeonatos <B c="text-amber-300">Tier D</B>, com menos dados sobre os times. Use o filtro <B c="text-foreground">Tier</B> em Partidas.</>,
-              <><B c="text-amber-300">Acertar não é lucrar:</B> compare o acerto do bot com o que o mercado já esperava no placar <B c="text-foreground">Bot vs mercado</B> do Painel.</>,
+              <><B c="text-amber-300">Acertar não é lucrar:</B> compare o acerto do bot com o que o mercado já esperava no aviso <B c="text-foreground">bot × mercado</B> no topo do Painel.</>,
               <><B c="text-rose-300">Não é recomendação de aposta.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
             ].map((t, i) => (
               <li key={i} className="welcome-item flex gap-3" style={{ animationDelay: `${0.35 + i * 0.1}s` }}>

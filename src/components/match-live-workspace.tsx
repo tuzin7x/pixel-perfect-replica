@@ -251,7 +251,7 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
             />
           </div>
         ) : (
-          <div className="flex aspect-video min-h-[235px] flex-col items-center justify-center gap-2 px-6 text-center">
+          <div className="flex aspect-video min-h-[235px] w-full flex-col items-center justify-center gap-2 px-6 text-center">
             <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
               <CirclePlay className="size-5" />
             </div>
@@ -584,7 +584,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
-                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending}
+                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending} failed={canPreviewElo && confirmedPregame.isError}
                   marketCellView={marketCell(quote, match.id, Date.now())} />
               </SectionCard>
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
@@ -776,7 +776,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             {historyCutoff===null&&<p className="border-b px-3 py-2 text-[11px] text-muted-foreground">
               Sem data oficial desta partida: o histórico anterior a ela não pode ser determinado.</p>}
             <Tabs defaultValue="form">
-              <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:px-2.5 [&_button]:text-[11px]">
+              <TabsList className="flex h-auto w-full justify-start rounded-none bg-transparent p-1 [&_button]:min-h-11 [&_button]:px-2.5 [&_button]:text-[11px] sm:[&_button]:min-h-0">
                 <TabsTrigger value="form">Forma</TabsTrigger>
                 <TabsTrigger value="map">Map pool</TabsTrigger>
                 <TabsTrigger value="h2h">H2H</TabsTrigger>
@@ -873,10 +873,12 @@ function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
 
 /** Concise, verifiable pre-game summary. Missing items say "não disponível"
  * individually; history is strictly before kickoff. */
-function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, marketCellView }: {
+function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
+  /** The dossier request failed: show "Análise indisponível", never a false "Skippar". */
+  failed?: boolean;
   /** Fresh tradeable Polymarket odds of both sides (display only; never chooses the pick). */
   marketCellView?: ReturnType<typeof marketCell> | undefined;
 }) {
@@ -911,6 +913,7 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
       <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
       <div className="mt-1">
         {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
+          failed && !botVisual ? <p className="text-xs text-muted-foreground" role="status">Análise indisponível</p> :
           <BotPickSignal visual={botVisual}/>}
       </div>
       {botVisual && <PickOddLine visual={botVisual} team1={team1.name} cell={marketCellView} />}

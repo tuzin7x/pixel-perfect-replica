@@ -148,7 +148,7 @@ function RecentResultsCard({ rows }: { rows: { id: string; matchId: string; pick
   return (
     <div className="rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
       <div className="flex items-center gap-2"><CheckCircle2 className="size-5 text-success" aria-hidden="true" /><h2 className="text-[15px] font-bold">Últimos resultados do bot</h2>
-        <Link to="/bot-winrate" className="ml-auto text-xs text-primary hover:underline">ver tudo</Link></div>
+        <Link to="/bot-winrate" className="ml-auto inline-flex min-h-11 items-center px-1 text-xs text-primary hover:underline sm:min-h-0">ver tudo</Link></div>
       {done.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum palpite liquidado ainda.</p> : (
         <ul className="mt-2 space-y-1.5 text-sm">
           {done.map((r) => (

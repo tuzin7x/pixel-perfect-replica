@@ -53,7 +53,7 @@ function MatchPage() {
   return (
     <AppShell wide>
       <Link to="/painel"
-        className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
+        className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground sm:min-h-0">
         <ArrowLeft className="size-4" /> Voltar às partidas
       </Link>
       {me?.isAdmin && liveStatus.isError && (

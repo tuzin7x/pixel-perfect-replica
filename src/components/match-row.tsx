@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import type { PickTier } from "@/lib/pick-display";
 import type { EvidenceLevel } from "@/lib/engine/evidence-level";
-import { BotPickSignal } from "@/components/bot-pick-signal";
+import { BotPickSignal, pendingFallback } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
 
@@ -172,7 +172,7 @@ export function MatchRowView({
             (shown ? QUALIFIED_PICK_TONE : "border-border/60 bg-background/30")}>
           <p className="text-[10px] font-semibold text-muted-foreground">7x Bot</p>
           <div className="mt-1 min-w-0">
-            <BotPickSignal visual={shown} compact/>
+            <BotPickSignal visual={shown} compact fallback={pendingFallback(pickPending)}/>
           </div>
           {!shown && lean && (
             <p className="mt-1 truncate text-[10px] text-amber-400/90"
@@ -343,7 +343,7 @@ export function ScheduleRowView({
             (shown ? QUALIFIED_PICK_TONE : "border-border/60 bg-background/30")}>
           <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
           <span className="min-w-0">
-            <BotPickSignal visual={shown} compact fill />
+            <BotPickSignal visual={shown} compact fill fallback={pendingFallback(pickPending)} />
           </span>
           {!shown && lean && (
             <span className="col-span-2 flex min-w-0 items-baseline gap-1 text-[10px] text-amber-400/90"

@@ -209,7 +209,6 @@ def evaluate(payload: dict) -> dict:
     decisions, summary = [], {}
     for v in payload.get("versions", []):
         mine_rows = by_row.get(v["version"], {})
-        mine_rows = {k: mine_rows[k] for k in sorted(mine_rows, key=lambda k: (str(mine_rows[k].get("created_at") or ""), k))}
         pairs = paired_rows(mine_rows, ref_rows)
         if not pairs:
             summary[v["version"]] = {"n": 0}
@@ -272,7 +271,10 @@ def orient_prob(p: float, row_t1, row_t2, t1, t2):
 
 def paired_rows(mine: dict[str, dict], ref: dict[str, dict]) -> list[tuple[float, int, float]]:
     """(model p, model y, reference p oriented to the model's team1) per common fixture
-    (quant review round 5: the Elo row of one fixture had the teams swapped)."""
+    (quant review round 5: the Elo row of one fixture had the teams swapped).
+    Ordered by when the pair's result became known (the later settled_at of the two rows,
+    then match id), so a late settlement is appended at the end and never changes the
+    "first c pairs" a promotion checkpoint was decided on (quant review round 6)."""
     out = []
     for k, r in mine.items():
         rr = ref.get(k)
@@ -281,8 +283,9 @@ def paired_rows(mine: dict[str, dict], ref: dict[str, dict]) -> list[tuple[float
         q = orient_prob(float(rr["team1_prob"]), rr.get("team1_id"), rr.get("team2_id"), r.get("team1_id"), r.get("team2_id"))
         if q is None:
             continue
-        out.append((float(r["team1_prob"]), 1 if r["team1_won"] else 0, q))
-    return out
+        known = max(str(r.get("settled_at") or ""), str(rr.get("settled_at") or ""))
+        out.append((known, str(k), (float(r["team1_prob"]), 1 if r["team1_won"] else 0, q)))
+    return [x for _, _, x in sorted(out, key=lambda t: (t[0], t[1]))]
 
 
 def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], market: dict) -> dict:
@@ -323,8 +326,7 @@ def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
                     key=lambda v: str(v.get("created_at") or ""), reverse=True)
     ranked = []
     for fam, mine in sorted(series.items()):
-        order = sorted(mine, key=lambda mid: (str(latest[(fam, mid)].get("created_at") or ""), mid))
-        pairs = paired_rows({mid: latest[(fam, mid)] for mid in order}, ref_rows)
+        pairs = paired_rows({mid: latest[(fam, mid)] for mid in mine}, ref_rows)
         if not pairs:
             summary[fam] = {"n": 0}
             continue

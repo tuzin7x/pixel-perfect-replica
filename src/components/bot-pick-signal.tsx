@@ -1,6 +1,13 @@
 import { Wifi, WifiOff } from "lucide-react";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 
+const PENDING_STATES = new Set(["Analisando histórico…", "Análise indisponível"]);
+/** A dossier still loading or that failed is NOT an abstention: show that state instead of
+ * "Skippar", so a game with a pick is never skipped by mistake (designer review round 6). */
+export function pendingFallback(pickPending: string | null | undefined): string | undefined {
+  return pickPending && PENDING_STATES.has(pickPending) ? pickPending : undefined;
+}
+
 /** Same compact neon signal everywhere: cards, live list and ledger.
  * The icon represents a recorded model probability, NOT network connectivity
  * or a claim that the probability is calibrated.
@@ -10,11 +17,12 @@ export function BotPickSignal({
 }:{
   visual: BotPickVisual | null | undefined;
   compact?: boolean;
-  fallback?: string;
+  fallback?: string | undefined;
   /** Use the full available column width while keeping probability visible. */
   fill?: boolean;
 }) {
-  if (!visual) return <span className="text-xs font-medium text-muted-foreground" title="Nenhuma equipe selecionada antes do jogo">{fallback}</span>;
+  if (!visual) return <span className="text-xs font-medium text-muted-foreground"
+    title={fallback === "Skippar" ? "Nenhuma equipe selecionada antes do jogo" : fallback === "Análise indisponível" ? "Não foi possível carregar a análise agora; não é uma abstenção" : "Carregando a análise"}>{fallback}</span>;
   // One pick per fixture, one look (owner-requested 2026-11-06): whatever tier
   // or model produced it, the card shows just "the 7x pick" in the same style.
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&

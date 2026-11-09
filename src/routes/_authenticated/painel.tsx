@@ -1153,7 +1153,7 @@ function UpcomingSchedule({
         <button
           type="button"
           onClick={onToggleAll}
-          className="w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-accent"
+          className="min-h-11 w-full rounded-lg border px-3 py-2 text-xs font-semibold hover:bg-accent sm:min-h-0"
         >
           {showAll ? "Mostrar menos" : "Mostrar todas as " + total + " partidas"}
         </button>

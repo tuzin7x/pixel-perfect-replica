@@ -29,7 +29,7 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
   const ci = wilson(st?.won ?? 0, n);
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className={cn("grid grid-cols-1 gap-3", clvTile.length > 0 && "sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
         {/* main */}
         {tiles.map((t) => {
           const n = t.won + t.lost, wr = n ? t.won / n : null;

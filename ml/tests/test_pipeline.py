@@ -252,3 +252,19 @@ def test_predict_skips_versions_of_another_pipeline_revision(monkeypatch):
           {"version": "c", "family": "logreg", "params": {"C": 0.3}}]
     rows = P.predict(payload, vs)
     assert {r["model_version"] for r in rows} == {"a"}
+
+
+def test_late_settlement_never_changes_a_decided_checkpoint():
+    from cs2ml.pipeline import family_gate, paired_rows
+    mine, ref = {}, {}
+    for i in range(160):
+        y = i % 2 == 0
+        at = f"2026-11-{10 + i // 24:02d}T{i % 24:02d}:00:00Z"
+        mine[f"m{i:03d}"] = {"team1_prob": 0.7 if y else 0.3, "team1_won": y, "created_at": at, "settled_at": at}
+        ref[f"m{i:03d}"] = {"team1_prob": 0.5, "team1_won": y, "settled_at": at}
+    g1 = family_gate(paired_rows(mine, ref))
+    # forecast recorded before everything else, but its result is known only after the 150th pair
+    late = dict(mine, a000={"team1_prob": 0.95, "team1_won": False, "created_at": "2026-11-01T00:00:00Z", "settled_at": "2026-12-30T00:00:00Z"})
+    lref = dict(ref, a000={"team1_prob": 0.5, "team1_won": False, "settled_at": "2026-11-02T00:00:00Z"})
+    g2 = family_gate(paired_rows(late, lref))
+    assert g1 is not None and g2 is not None and g1["look"] == g2["look"] == 150 and g1["hiAdj"] == g2["hiAdj"]

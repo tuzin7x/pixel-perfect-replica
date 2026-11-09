@@ -88,7 +88,7 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 
 ## 2026-11-09 (~13h UTC): dono (autorização permanente "faça o que os agentes pedirem") / Claude, a partir do Cientista Quantitativo (rodada 6)
 - **Regra de promoção do ML (pré-registro, ANTES de qualquer família ou versão chegar a 150 pares; hoje o máximo é 104):**
-  - A decisão só é tomada nos checkpoints de 150, 300 e 450 jogos pareados com o Elo registrado, sempre sobre exatamente os PRIMEIROS c jogos em ordem de gravação. Dados posteriores nunca refazem um checkpoint.
+  - A decisão só é tomada nos checkpoints de 150, 300 e 450 jogos pareados com o Elo registrado, sempre sobre exatamente os PRIMEIROS c jogos na ordem em que o resultado ficou conhecido (o maior `settled_at` entre o modelo e o Elo, depois `match_id`). Uma liquidação atrasada entra no fim e nunca refaz um checkpoint.
   - A promoção exige o limite superior unilateral do bootstrap pareado da diferença de log loss < 0 no nível α = 0,025 / (4 famílias × 3 olhadas) = 0,00208, uma correção de Bonferroni.
   - Vale para a família (`family_gate`) e para versões isoladas, e é reconferida no servidor (`promotionGatePassed`).
   - **Antes:** n ≥ 150 e IC95 < 0, avaliado todo dia sobre 4 famílias, sem correção para comparações múltiplas nem para olhadas repetidas.
