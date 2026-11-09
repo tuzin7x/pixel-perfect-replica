@@ -293,7 +293,7 @@ describe("V6 server recorder (fake db)", () => {
       const q: any = {
         select: (c?: string) => { if (c) selects.push(table + ":" + c); return q; },
         eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q,
-        // Keyset history pages: this fake holds one page, so any cursor page is empty.
+        // The single fixture row is the whole history page; a keyset follow-up page is empty.
         or: () => { afterCursor = true; return q; },
         range: (a:number,b:number) => { bounds=[a,b]; return q; },
         upsert: (v: any) => { op = "upsert"; value = v; return q; },

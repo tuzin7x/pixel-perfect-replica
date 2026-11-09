@@ -9,7 +9,7 @@ import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha25
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
-import {shadowVoidReason} from "./engine/void-audit";
+import {pageByKickoff} from "./kickoff-pages";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
@@ -28,12 +28,6 @@ const checkReadBudget=(deadline:number)=>{
  *
  * Stable (scheduled_at, id) ordering prevents duplicated/skipped fixtures
  * at identical kickoff timestamps. The limits also bound worker memory.
- *
- * Keyset (cursor) pages since 2026-11-09 (performance review): each page
- * continues strictly after the last (scheduled_at, id) read, so the database
- * walks matches_status_scheduled_idx once instead of re-reading every earlier
- * row (OFFSET 19000 was 135 ms and 1.9k buffers for the 20th page; the cursor
- * page 1 ms and 62 buffers). Same rows, same order, same 20k cap.
  */
 export async function finishedHistory(
   db:Db,before:string,maxRows=20_000,pageSize=1000,cols=HISTORY_COLS,deadline=Infinity,
@@ -41,39 +35,12 @@ export async function finishedHistory(
   if(!Number.isFinite(Date.parse(before))||!Number.isInteger(maxRows)||maxRows<1||
     !Number.isInteger(pageSize)||pageSize<1||pageSize>1000)
     throw new Error("Configuração inválida do histórico prospectivo.");
-  const out:any[]=[];
-  let cursor:{at:string;id:string}|null=null;
-  while(out.length<maxRows){
-    checkReadBudget(deadline);
-    const take=Math.min(pageSize,maxRows-out.length);
-    let q=db.from("matches").select(cols)
-      .eq("status","finished").lt("scheduled_at",before);
-    if(cursor)q=historyAfter(q,cursor);
-    const {data,error}=await q
-      .order("scheduled_at",{ascending:false}).order("id",{ascending:false})
-      .limit(take);
-    if(error)throw error;
-    checkReadBudget(deadline);
-    const page=(data??[]) as any[];
-    if(!page.length)break;
-    out.push(...page);
-    // Supabase may enforce a row cap below the requested page size: the next
-    // page simply continues after the last row actually returned.
-    const last=page[page.length-1];
-    if(typeof last?.scheduled_at!=="string"||typeof last?.id!=="string")
-      throw new Error("Histórico prospectivo sem chave de ordenação.");
-    cursor={at:last.scheduled_at,id:last.id};
-  }
-  return out.slice(0,maxRows).reverse();
-}
-
-/** Rows strictly after (at, id) in (scheduled_at DESC, id DESC) order. The
- * plain `lte` keeps the bound inside the index condition; the `or` handles
- * kickoff ties. Values are quoted because timestamps carry `.`/`:`. */
-export function historyAfter(q:any,cursor:{at:string;id:string}){
-  const at=JSON.stringify(cursor.at),id=JSON.stringify(cursor.id);
-  return q.lte("scheduled_at",cursor.at)
-    .or(`scheduled_at.lt.${at},and(scheduled_at.eq.${at},id.lt.${id})`);
+  // Keyset pages (cursor on scheduled_at, id): same rows and order as the old
+  // offset loop, but each page reads only its own rows (perf review 2026-11-09).
+  const out=await pageByKickoff(()=>db.from("matches").select(cols)
+    .eq("status","finished").lt("scheduled_at",before),
+    {ascending:false,max:maxRows,pageSize,check:()=>checkReadBudget(deadline)});
+  return out.reverse();
 }
 
 export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
@@ -226,8 +193,7 @@ export async function settleShadowForecasts(db:Db):Promise<{settled:number;voide
       if(!m)continue;
       const d=shadowSettlementDecision(o,m);
       if(d.action==="wait")continue;
-      // Void audit: the kickoff/status seen right now go into settle_reason (fill-once, trigger-allowed).
-      const patch=d.action==="void"?{outcome:"void",settle_reason:shadowVoidReason(d.reason,m)}:
+      const patch=d.action==="void"?{outcome:"void",settle_reason:d.reason}:
         {outcome:"settled",winner_team_id:d.winnerTeamId,team1_won:d.team1Won,settle_reason:"official_result"};
       // eq outcome=pending: a concurrent run that already settled makes this a no-op.
       const {data,error:upErr}=await db.from("shadow_forecasts").update(patch)

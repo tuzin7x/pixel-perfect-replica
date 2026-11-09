@@ -466,6 +466,18 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       historicGamesUsed:history.length};
 }
 
+/** Coverage only needs "does the feed report LAN/online at all". An exact count
+ * scanned all of `matches` on every dossier (~135 ms x 2.9k calls); one row is
+ * enough, memoised per worker for 15 min (perf review 2026-11-09). */
+let lanKnownMemo:{at:number;known:boolean}|null=null;
+async function lanInfoKnown(db:Db,now:number):Promise<boolean>{
+  if(lanKnownMemo&&now-lanKnownMemo.at<15*60_000&&lanKnownMemo.at<=now)return lanKnownMemo.known;
+  const {data,error}=await db.from("matches").select("id").not("is_lan","is",null).limit(1);
+  if(error)return false;
+  lanKnownMemo={at:now,known:(data??[]).length>0};
+  return lanKnownMemo.known;
+}
+
 const CONSENSUS_HISTORY_TTL_MS=15*60_000;
 let consensusHistoryMemo:{at:number;rows:any[]}|null=null;
 /** Finished history for the V6 consensus model, memoised per worker for 15 min

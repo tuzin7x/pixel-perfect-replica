@@ -9,9 +9,6 @@
 --    is_lan IS NOT NULL`) also uses it.
 CREATE INDEX IF NOT EXISTS matches_is_lan_known ON public.matches (id) WHERE is_lan IS NOT NULL;
 
--- 2) The reconciler status read (pregame-opinions.functions.ts, reconcileStatus:
---    job_type LIKE 'scheduled%' OR job_type = 'manual_settlement' ORDER BY
---    started_at DESC LIMIT 12) cannot use (job_type, started_at DESC) because of
---    the OR/LIKE, so it scanned and sorted the whole log (EXPLAIN: 953 ms). With
---    started_at DESC it walks the newest rows and stops after 12 matches.
-CREATE INDEX IF NOT EXISTS data_sync_logs_started ON public.data_sync_logs (started_at DESC);
+-- 2) The started_at DESC index on data_sync_logs for the reconciler status read
+--    already exists as data_sync_logs_started_desc (migration 0021, created from
+--    Lovable on 2026-11-09); not duplicated here.
