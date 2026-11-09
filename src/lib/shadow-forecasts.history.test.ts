@@ -26,7 +26,7 @@ function historyDb(rows: Row[], serverCap = 1000) {
           cursor = expr;
           const m = /^scheduled_at\.(lt|gt)\."([^"]+)",and\(scheduled_at\.eq\."[^"]+",id\.(lt|gt)\."([^"]+)"\)$/.exec(expr);
           if (!m) throw new Error("Unexpected cursor filter: " + expr);
-          const [, op, at, , id] = m;
+          const op = m[1], at = m[2]!, id = m[4]!;
           preds.push(op === "lt"
             ? r => r.scheduled_at < at || (r.scheduled_at === at && r.id < id)
             : r => r.scheduled_at > at || (r.scheduled_at === at && r.id > id));
