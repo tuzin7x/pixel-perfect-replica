@@ -140,6 +140,17 @@ def version_current(v: dict) -> bool:
     return (v.get("params") or {}).get("rev") == PIPELINE_REV
 
 
+def skip_reason(registry: list[dict]) -> str | None:
+    """Why the family evaluation cannot count anything (fail closed), else None."""
+    if not registry:
+        return "registro vazio"
+    if not any((v.get("params") or {}).get("rev") for v in registry):
+        return "registro sem params.rev"
+    if not any(version_current(v) for v in registry):
+        return f"nenhuma versão da revisão {PIPELINE_REV}"
+    return None
+
+
 #: Family promotion gate (pre-registered 2026-11-09, quant review round 6): 4 families are
 #: compared and the record is looked at repeatedly, so a decision is taken only at the
 #: chronological checkpoints below, on exactly the first `c` paired fixtures, and needs the
@@ -325,6 +336,10 @@ def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
     # revision. A registry row without params (legacy payload) never counts (fail closed).
     family_of = {v["version"]: v["family"] for v in registry if version_current(v)}
     other_rev = {v["version"] for v in registry if not version_current(v)}
+    skipped = skip_reason(registry)
+    if skipped:
+        # An empty summary looked like "nothing settled yet"; say why nothing was evaluated.
+        return {"_skipped": skipped}, []
     series = family_series(rows, family_of)
     latest = _first_rows(rows, family_of)
     market = payload.get("marketClose") or {}

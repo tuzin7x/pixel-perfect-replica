@@ -15,6 +15,7 @@
  * is forced to 0. Odds never feed the existing pick tiers: this module is for
  * the separate value track and for evaluation. Pure functions, no I/O.
  */
+import { bootstrapMeans } from "./paired-bootstrap";
 
 export const MARKET_CORRECTION_VERSION = "market-correction-v1/beta-l2-noint";
 
@@ -245,7 +246,10 @@ export function gateBeta(
   };
 }
 
-/** Deterministic paired bootstrap of the mean of per-fixture differences (percentile IC95). */
+/** Deterministic paired bootstrap of the mean of per-fixture differences (percentile IC95).
+ * Resampling is the shared core `bootstrapMeans` (engine/paired-bootstrap.ts); this wrapper
+ * keeps the research studies' own conventions (quantile index floor(f·B), n = 1 gives a
+ * zero-width interval), so their published numbers are unchanged. */
 export function pairedBootstrap(
   diffs: readonly number[],
   B: number = MARKET_CORRECTION_PARAMS.bootstrapB,
@@ -255,18 +259,7 @@ export function pairedBootstrap(
   if (n === 0) return null;
   const mean = diffs.reduce((a, b) => a + b, 0) / n;
   if (n < 2) return { mean, lower: mean, upper: mean };
-  let s = seed >>> 0;
-  const rnd = () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-  const means = new Float64Array(B);
-  for (let b = 0; b < B; b++) {
-    let t = 0;
-    for (let i = 0; i < n; i++) t += diffs[Math.floor(rnd() * n)]!;
-    means[b] = t / n;
-  }
-  means.sort();
+  const means = bootstrapMeans(diffs, B, seed);
   return {
     mean,
     lower: means[Math.floor(0.025 * B)]!,

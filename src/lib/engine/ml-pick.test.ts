@@ -23,3 +23,27 @@ describe("mlEvolution", () => {
     expect(e).toEqual([{ day: "2026-11-06", picks: 2, winrate: 0.5 }, { day: "2026-11-07", picks: 3, winrate: 0.667 }]);
   });
 });
+
+describe("currentRevVersions (policy p7, mirror of version_current)", () => {
+  const reg = [
+    { version: "lgbm-v2-c", family: "lgbm_v2", params: { rev: "r3" } },
+    { version: "lgbm-v2-b", family: "lgbm_v2", params: { rev: "r3" } },   // retired, same revision: counts
+    { version: "lgbm-v2-a", family: "lgbm_v2", params: {} },              // pre-revision: excluded
+    { version: "lgbm-v2-z", family: "lgbm_v2", params: null },
+    { version: "lgbm-v2-r2", family: "lgbm_v2", params: { rev: "r2" } },  // other revision: excluded
+    { version: "logreg-v2-x", family: "logreg_v2", params: { rev: "r3" } },
+  ];
+  it("keeps only the shown version's family and params.rev", async () => {
+    const { currentRevVersions } = await import("./ml-pick");
+    expect(currentRevVersions(reg, "lgbm-v2-c")).toEqual(["lgbm-v2-b", "lgbm-v2-c"]);
+    expect(currentRevVersions(reg, "lgbm-v2-c", { allFamilies: true })).toEqual(["lgbm-v2-b", "lgbm-v2-c", "logreg-v2-x"]);
+  });
+  it("fails closed: shown version unknown or without a rev -> no versions", async () => {
+    const { currentRevVersions, mlRevOf } = await import("./ml-pick");
+    expect(currentRevVersions(reg, "lgbm-v2-a")).toEqual([]);
+    expect(currentRevVersions(reg, "nope")).toEqual([]);
+    expect(currentRevVersions(reg, null)).toEqual([]);
+    expect(mlRevOf({ params: { rev: "" } })).toBeNull();
+    expect(mlRevOf({ params: { rev: 3 } })).toBeNull();
+  });
+});

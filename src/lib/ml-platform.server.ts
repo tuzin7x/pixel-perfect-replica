@@ -10,6 +10,7 @@
  */
 import { sha256Hex, SHADOW_CHAMPION } from "@/lib/engine/shadow-forecast";
 import { teamKey, liquipediaTeamKey } from "@/lib/team-key";
+import { mlRevOf } from "@/lib/engine/ml-pick";
 
 type Db = any;
 const VERSION_RE = /^[a-z0-9][a-z0-9._/-]{2,80}$/;
@@ -40,11 +41,17 @@ async function pageAll(q: () => any, max = 40_000, strict = false) {
  * switch families and reopen extra chances to cross 60% (the ML tier then abstains). */
 export const ML_DISPLAY_FAMILY = "lgbm_v2";
 
-export function mlDisplayVersion(vs: { version: string; family: string; status: string; created_at?: string | null; metrics?: any }[]): string | null {
+/** Policy p7 (pre-registered 2026-11-09): without a champion, only challengers of the NEWEST
+ * pipeline revision are eligible (the revision of the newest challenger that has a
+ * `params.rev`); a challenger without a rev is never shown, so the ML tier abstains rather than
+ * pick from a version the family record (`version_current`) excludes. The champion stays first. */
+export function mlDisplayVersion(vs: { version: string; family: string; status: string; created_at?: string | null; metrics?: any; params?: any }[]): string | null {
   const champ = vs.find(v => v.status === "champion");
   if (champ) return champ.version;
   const newest = (xs: typeof vs) => [...xs].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) || b.version.localeCompare(a.version))[0];
-  return newest(vs.filter(v => v.status === "challenger" && v.family === ML_DISPLAY_FAMILY))?.version ?? null;
+  const withRev = vs.filter(v => v.status === "challenger" && v.family === ML_DISPLAY_FAMILY && mlRevOf(v) !== null);
+  const rev = mlRevOf(newest(withRev));
+  return newest(withRev.filter(v => mlRevOf(v) === rev))?.version ?? null;
 }
 
 export async function mlActiveVersions(db: Db) {

@@ -32,9 +32,9 @@ import { mlDisplayVersion } from "./ml-platform.server";
 describe("mlDisplayVersion", () => {
   it("prefers the champion, else the newest challenger of the pre-registered family, never the best test score", () => {
     const vs = [
-      { version: "lgbm-a", family: "lgbm", status: "challenger", created_at: "2026-11-07T00:00:00Z", metrics: { test: { logloss: 0.60 } } },
-      { version: "lgbm-v2-b", family: "lgbm_v2", status: "challenger", created_at: "2026-11-08T00:00:00Z", metrics: { test: { logloss: 0.65 } } },
-      { version: "logreg-c", family: "logreg", status: "challenger", created_at: "2026-11-09T00:00:00Z" },
+      { version: "lgbm-a", family: "lgbm", status: "challenger", created_at: "2026-11-07T00:00:00Z", metrics: { test: { logloss: 0.60 } }, params: { rev: REV } },
+      { version: "lgbm-v2-b", family: "lgbm_v2", status: "challenger", created_at: "2026-11-08T00:00:00Z", metrics: { test: { logloss: 0.65 } }, params: { rev: REV } },
+      { version: "logreg-c", family: "logreg", status: "challenger", created_at: "2026-11-09T00:00:00Z", params: { rev: REV } },
     ];
     expect(mlDisplayVersion(vs)).toBe("lgbm-v2-b");
     expect(mlDisplayVersion([...vs, { version: "logreg-x", family: "logreg", status: "champion", created_at: "2026-11-01T00:00:00Z" }])).toBe("logreg-x");
