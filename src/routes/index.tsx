@@ -20,7 +20,7 @@ export const Route = createFileRoute("/")({
 
 const STEPS = [
   { icon: Radar, title: "Monitora o cenário", text: "Acompanha as partidas de CS2 de todos os níveis, com histórico de séries, mapas e elencos." },
-  { icon: Brain, title: "Analisa e escolhe", text: "Modelos estatísticos calculam a chance de cada time. Quando não há vantagem real, o bot não palpita." },
+  { icon: Brain, title: "Analisa e escolhe", text: "Modelos estatísticos calculam a chance de cada time. Com evidência fraca, o bot se abstém. Acertar não é o mesmo que lucrar: compare sempre com a odd." },
   { icon: Lock, title: "Grava antes do jogo", text: "O palpite é registrado antes do início e não pode ser editado. Nada de palpite depois do resultado." },
   { icon: ShieldCheck, title: "Confere pelo placar oficial", text: "Vitória ou derrota só com o resultado oficial. O WinRate que você vê é o real." },
 ];
@@ -122,8 +122,8 @@ function Landing() {
         <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-500/10 to-transparent p-7">
           <h3 className="font-display text-2xl font-black">Onde o bot rende mais</h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            A maioria dos jogos do dia é de campeonatos <b className="text-amber-300">Tier D</b>, que são <b className="text-amber-300">quase imprevisíveis</b>, e o 7x analisa mesmo assim.
-            Os palpites de <b className="text-cyan-300">Tier S e Tier 1</b> são os mais confiáveis. Dá para filtrar por tier dentro da plataforma.
+            A maioria dos jogos do dia é de campeonatos <b className="text-amber-300">Tier D</b>, com menos dados sobre os times.
+            O acerto por tier ainda tem amostra pequena; dá para filtrar por tier dentro da plataforma e comparar com a odd antes de decidir.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold">
             {[["Tier S", "bg-cyan-400/20 text-cyan-200 ring-cyan-300/40"], ["Tier 1", "bg-cyan-400/10 text-cyan-300 ring-cyan-300/30"], ["Tier 2", "bg-white/5 text-foreground ring-white/15"], ["Tier 3", "bg-white/5 text-muted-foreground ring-white/10"], ["Tier D", "bg-amber-400/10 text-amber-300 ring-amber-300/30"]].map(([t, c]) => (

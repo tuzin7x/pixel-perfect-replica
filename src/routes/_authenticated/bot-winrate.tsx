@@ -1,4 +1,5 @@
 import {useMemo,useState} from "react";
+import { MarketRealityBanner } from "@/components/market-reality-banner";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -240,6 +241,7 @@ function BotWinratePage(){
     {result&&!result.ready&&<Card className="mb-5 border-warning/30 bg-warning/5 p-4 text-xs text-muted-foreground">{result.reason}</Card>}
 
     {result?.ready&&s&&<div className="space-y-6">
+      <MarketRealityBanner/>
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Kpi label="Winrate (resolvidos)" value={pct(s.winrate)} hint={resolved?resolved+" resolvidos, com ou sem odd":"Nenhum pick resolvido ainda"}/>
         <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">

@@ -1,0 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Scale } from "lucide-react";
+import { getMarketReality } from "@/lib/market-reality.functions";
+import { cn } from "@/lib/utils";
+
+const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1).replace(".", ",")}%`);
+const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).replace(".", ","));
+
+/**
+ * Always-visible reality check (agents' review 2026-11-09): the bot's hit rate
+ * next to the hits the market already expected on the same picks, plus the
+ * log loss of both. Hitting favourites is not an edge; beating the market is.
+ */
+export function MarketRealityBanner({ className }: { className?: string }) {
+  const fetch = useServerFn(getMarketReality);
+  const q = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const r = q.data;
+  if (!r || r.n === 0) return null;
+  const beats = r.botBeatsMarket;
+  return (
+    <div role="note" className={cn("rounded-xl border p-3 text-sm",
+      beats ? "border-success/40 bg-success/5" : "border-warning/40 bg-warning/5", className)}>
+      <div className="flex items-start gap-2">
+        <Scale className={cn("mt-0.5 size-4 shrink-0", beats ? "text-success" : "text-warning")} aria-hidden="true" />
+        <div className="space-y-1">
+          <p className="font-semibold">
+            {beats ? "Bot à frente do mercado nestes jogos (ainda precisa de amostra maior)."
+              : "Hoje o bot NÃO bate o mercado: acertar favorito não é lucro."}
+          </p>
+          <p className="text-muted-foreground">
+            Em {r.n} palpites com odd da Polymarket: bot acertou <b className="text-foreground">{pct(r.hitRate)}</b>
+            {r.hitRateCi && <> (IC95 {pct(r.hitRateCi.lo)}–{pct(r.hitRateCi.hi)})</>}; o mercado já esperava{" "}
+            <b className="text-foreground">{pct(r.marketExpectedRate)}</b>. Erro (log loss, menor é melhor): bot{" "}
+            <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Apostas de papel (preço real antes do jogo, nada apostado): {r.paper.n} registradas
+            {r.paper.withClv > 0 && <>, CLV médio {pct(r.paper.meanClv)} em {r.paper.withClv}</>}. Vantagem só conta com 150+ apostas e CLV positivo.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

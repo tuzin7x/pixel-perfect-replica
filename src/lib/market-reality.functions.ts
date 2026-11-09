@@ -1,0 +1,69 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
+import { pickedSideProbability } from "@/lib/engine/value-ledger";
+
+/** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
+ * that no model beats the market). Aggregates only, read with the service
+ * role from admin-only tables (market_kickoff_snapshots, value_bets_paper),
+ * identical for every viewer; cached 10 min per instance. */
+export type MarketReality = MarketScoreboard & {
+  paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; settledUnits: number | null };
+  checkedAt: string;
+};
+
+const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
+let cache: { at: number; data: MarketReality } | null = null;
+
+async function pageAll(q: () => any, max = 20_000) {
+  const out: any[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await q().range(from, from + 999);
+    if (error) throw new Error("Não foi possível montar o placar contra o mercado.");
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export const getMarketReality = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async (): Promise<MarketReality> => {
+    if (cache && Date.now() - cache.at < 10 * 60_000) return cache.data;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db: any = supabaseAdmin;
+    const ops = await pageAll(() => db.from("pregame_opinions")
+      .select("id,match_id,team1_id,team2_id,picked_team_id,inputs,outcome")
+      .eq("kind", "recorded_model").in("basis", OFFICIAL).in("outcome", ["won", "lost"]).order("id"));
+    const snaps = await pageAll(() => db.from("market_kickoff_snapshots")
+      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").order("match_id"));
+    const latest = new Map<string, any>();
+    for (const s of snaps) {
+      const cur = latest.get(s.match_id);
+      if (!cur || s.observed_at > cur.observed_at) latest.set(s.match_id, s);
+    }
+    const rows = [];
+    for (const o of ops) {
+      const s = latest.get(o.match_id);
+      const botP = pickedSideProbability(o);
+      const marketP = s ? marketFairForPick(s, o.picked_team_id) : null;
+      if (botP === null || marketP === null) continue;
+      rows.push({ botP, marketP, won: o.outcome === "won" });
+    }
+    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake").order("id"));
+    const withClv = paperRows.filter((r: any) => r.clv !== null && Number.isFinite(Number(r.clv)));
+    const settledBets = paperRows.filter((r: any) => r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
+    const data: MarketReality = {
+      ...marketScoreboard(rows),
+      paper: {
+        n: paperRows.length,
+        withClv: withClv.length,
+        meanClv: withClv.length ? withClv.reduce((s: number, r: any) => s + Number(r.clv), 0) / withClv.length : null,
+        wouldBet: paperRows.filter((r: any) => r.would_bet).length,
+        settledUnits: settledBets.length ? settledBets.reduce((s: number, r: any) => s + Number(r.unit_pnl ?? 0), 0) : null,
+      },
+      checkedAt: new Date().toISOString(),
+    };
+    cache = { at: Date.now(), data };
+    return data;
+  });
