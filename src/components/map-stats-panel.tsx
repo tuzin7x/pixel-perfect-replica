@@ -3,6 +3,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Map as MapIcon } from "lucide-react";
 import { getMatchMapStats } from "@/lib/map-stats.functions";
 import { cn } from "@/lib/utils";
+import { DEFAULT_TZ, formatDay } from "@/lib/format";
+import type { ProbableVeto } from "@/lib/engine/map-stats";
 
 const pct = (v: number) => String(Math.round(v * 1000) / 10).replace(".", ",") + "%";
 function Cell({ s }: { s: { played: number; won: number; winrate: number } | null }) {
@@ -16,9 +18,9 @@ function Cell({ s }: { s: { played: number; won: number; winrate: number } | nul
 }
 
 /** Map win rates of both teams in the 90 days before kickoff (Liquipedia, CC BY-SA 3.0). Display only. */
-export function MapStatsPanel({ matchId, team1, team2 }: { matchId: string; team1: string; team2: string }) {
+export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matchId: string; team1: string; team2: string; tz?: string }) {
   const fetch = useServerFn(getMatchMapStats);
-  const q = useQuery({ queryKey: ["map_stats_v1", matchId], queryFn: () => fetch({ data: { matchId } }), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["map_stats_v2", matchId], queryFn: () => fetch({ data: { matchId } }), staleTime: 10 * 60_000 });
   const d = q.data;
   return (
     <section className="mt-5 rounded-xl border border-border/70 bg-card/85 p-4 md:p-5" aria-label="Estatísticas de mapas">
@@ -64,6 +66,11 @@ export function MapStatsPanel({ matchId, team1, team2 }: { matchId: string; team
               ))}
             </div>
           )}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {([[team1, d.probable1], [team2, d.probable2]] as const).map(([name, v]) => (
+              <ProbableVetoCard key={name} name={name} v={v ?? null} tz={tz} />
+            ))}
+          </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
             {d.team1.mapsPlayed} mapas de {team1} e {d.team2.mapsPlayed} de {team2} nos 90 dias antes do jogo. "Vantagem" exige 3+ mapas de cada lado.
             Ainda não entra no cálculo do palpite (aguarda backtest). Fonte: <a className="underline" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.
@@ -71,5 +78,27 @@ export function MapStatsPanel({ matchId, team1, team2 }: { matchId: string; team
         </div>
       )}
     </section>
+  );
+}
+
+/** Frequency tendency only: "provável ban/escolha" inferred from how often the
+ * team played each active-pool map; never a real veto and never a pick input. */
+function ProbableVetoCard({ name, v, tz }: { name: string; v: ProbableVeto | null; tz: string }) {
+  return (
+    <div className="rounded-lg border border-dashed border-border/60 p-2.5 text-xs">
+      <p className="font-semibold">{name} <span className="font-normal text-muted-foreground">· veto provável por frequência</span></p>
+      {!v || !v.eligible ? (
+        <p className="mt-1 text-muted-foreground">Amostra pequena ({v?.mapsPlayed ?? 0} mapas; precisa de 8+ em 90 dias). Sem tendência.</p>
+      ) : (
+        <>
+          <p className="mt-1"><span className="text-destructive">Provável ban:</span> {v.likelyBans.length ? v.likelyBans.join(", ") + " (0 jogos)" : "nenhum mapa do pool com 0 jogos"}</p>
+          <p><span className="text-success">Provável escolha:</span> {v.likelyPicks.length ? v.likelyPicks.map((x) => `${x.map} (${x.n})`).join(", ") : "—"}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Inferido por frequência, não é veto · n = {v.mapsPlayed} mapas · {formatDay(v.from, tz)} a {formatDay(v.to, tz)} ·
+            pool {v.poolSource === "dados" ? "ativo pelos dados" : "padrão (poucos dados)"}: {v.pool.join(", ")}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
