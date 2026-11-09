@@ -34,21 +34,12 @@ export async function finishedHistory(
   if(!Number.isFinite(Date.parse(before))||!Number.isInteger(maxRows)||maxRows<1||
     !Number.isInteger(pageSize)||pageSize<1||pageSize>1000)
     throw new Error("Configuração inválida do histórico prospectivo.");
-  const out:any[]=[];
-  for(let from=0;from<maxRows;){
-    checkReadBudget(deadline);
-    const take=Math.min(pageSize,maxRows-from);
-    const {data,error}=await db.from("matches").select(cols)
-      .eq("status","finished").lt("scheduled_at",before)
-      .order("scheduled_at",{ascending:false}).order("id",{ascending:false})
-      .range(from,from+take-1);
-    if(error)throw error;
-    checkReadBudget(deadline);
-    out.push(...(data??[]));
-    if(!data?.length)break;
-    // Supabase may enforce a row cap below the requested page size.
-    from+=data.length;
-  }
+  // Keyset pages (cursor on scheduled_at, id): same rows and order as the old
+  // offset loop, but each page reads only its own rows (perf review 2026-11-09).
+  const {pageByKickoff}=await import("./kickoff-pages");
+  const out=await pageByKickoff(()=>db.from("matches").select(cols)
+    .eq("status","finished").lt("scheduled_at",before),
+    {ascending:false,max:maxRows,pageSize,check:()=>checkReadBudget(deadline)});
   return out.reverse();
 }
 
