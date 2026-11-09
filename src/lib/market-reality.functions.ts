@@ -1,13 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { closingSnapshots, marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
+import { marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
+import { closePForTeam, closeSourceCounts, type ClosingSource } from "@/lib/engine/market-close";
 import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability, policyOf, unitPnlNet, type EvidenceGate } from "@/lib/engine/value-ledger";
 
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
  * that no model beats the market). Aggregates only, read with the service
- * role from admin-only tables (market_kickoff_snapshots, value_bets_paper),
- * identical for every viewer; cached 10 min per instance. */
+ * role from admin-only tables (polymarket_odds_ticks, market_kickoff_snapshots,
+ * value_bets_paper), identical for every viewer; cached 10 min per instance.
+ * Closing price = `engine/market-close.ts` (last tradeable tick before the real
+ * start; the T-30 snapshot only as a labelled fallback), same as /modelos and ML. */
 export type MarketReality = MarketScoreboard & {
+  /** How many paired picks used each closing source (tick close vs T-30 fallback). */
+  closeSources: Record<ClosingSource, number>;
   /** Only entries that count as evidence (live book, market fair recorded, not void): see engine/value-ledger `paperClvSummary`. */
   paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; betsWithClv: number; betsMeanClv: number | null;
     betsClvLo: number | null; betsClvHi: number | null; gate: EvidenceGate; settledUnits: number | null;
@@ -30,9 +35,9 @@ async function pageAll(q: () => any, max = 20_000) {
     const { data, error } = await q().range(from, from + 999);
     if (error) throw new Error("Não foi possível montar o placar contra o mercado.");
     out.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
+    if (!data || data.length < 1000) return out;
   }
-  return out;
+  throw new Error(`Placar contra o mercado acima do teto de ${max} linhas; nada foi cortado em silêncio.`);
 }
 
 export const getMarketReality = createServerFn({ method: "GET" })
@@ -44,16 +49,16 @@ export const getMarketReality = createServerFn({ method: "GET" })
     const ops = await pageAll(() => db.from("pregame_opinions")
       .select("id,match_id,team1_id,team2_id,picked_team_id,inputs,outcome,scheduled_at")
       .eq("kind", "recorded_model").in("basis", OFFICIAL).in("outcome", ["won", "lost"]).order("id"));
-    const snaps = await pageAll(() => db.from("market_kickoff_snapshots")
-      .select("match_id,observed_at,scheduled_at,tradeable,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").order("match_id"));
-    // Closing = last TRADEABLE quote observed before kickoff (same rule as /modelos).
-    const latest = closingSnapshots(snaps);
+    const { loadMarketCloses } = await import("@/lib/market-close.server");
+    const closes = await loadMarketCloses(db, ops.map((o: any) => o.match_id));
     const rows = [];
+    const used = [];
     for (const o of ops) {
-      const s = latest.get(o.match_id);
+      const c = closes.get(o.match_id);
       const botP = pickedSideProbability(o);
-      const marketP = s ? marketFairForPick(s, o.picked_team_id) : null;
+      const marketP = closePForTeam(c, o.picked_team_id);
       if (botP === null || marketP === null) continue;
+      used.push(c!);
       rows.push({ botP, marketP, won: o.outcome === "won", day: String(o.scheduled_at ?? "").slice(0, 10) });
     }
     const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair,entry_policy,entry_ask,closing_fair,model_p,entry_bid,flag,line_move").order("id"));
@@ -62,6 +67,7 @@ export const getMarketReality = createServerFn({ method: "GET" })
     const settledBets = paperRows.filter((r: any) => policyOf(r) === "first_sight" && countsAsEvidence(r) && r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
     const data: MarketReality = {
       ...marketScoreboard(rows),
+      closeSources: closeSourceCounts(used),
       paper: {
         n: sum.entries,
         withClv: sum.all.n,

@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { Monogram } from "@/components/brand";
 import { getPublicBotStats, type PublicBotStats } from "@/lib/public-stats.functions";
+import { populationNote } from "@/lib/population-note";
 import { cn } from "@/lib/utils";
 import { wilson } from "@/lib/engine/calibration";
 
@@ -121,6 +122,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
           {bo1n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO1 {pct(s!.bo1.won / bo1n)}</span>}
         </div>
         <div className="relative mt-4">{s && <LiveChart key={s.updatedAt} series={s.series} height={compact ? 90 : 130} />}</div>
+        {s?.population && <p className="relative mt-3 text-[10px] leading-snug text-muted-foreground">{populationNote(s.population)}</p>}
         {!compact && s && (
           <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
             {[["Ao vivo agora", s.live, "text-emerald-300"], ["Jogos nas próximas 24h", s.upcoming24h, "text-cyan-300"], ["Palpites aguardando", s.pending, "text-amber-300"]].map(([l, v, c]) => (

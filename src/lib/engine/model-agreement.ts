@@ -16,6 +16,7 @@ const LABELS: [RegExp, string, boolean][] = [
   [/^map-v2/, "Mapas v2", true],
   [/^glicko/, "Glicko (incerteza)", true],
   [/^ensemble/, "Ensemble calibrado", true],
+  [/^market-correction/, "Mercado (referência, β = 0)", true],
   [/lgbm|logreg|ml-/i, "Machine Learning", true],
 ];
 export function modelLabel(version: string): { label: string; research: boolean } {

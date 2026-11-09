@@ -20,7 +20,11 @@ GitHub Actions (`.github/workflows/cs2-ml.yml`) com o Supabase como banco centra
    (calibrador cruzado nos últimos 20%) e grava a previsão de cada jogo das próximas 26 h em
    `shadow_forecasts` (append-only; o gatilho recusa linhas após o início).
 4. **evaluate**: compara cada versão com o Elo registrado **nas mesmas partidas, em previsões
-   prospectivas liquidadas**. Promove a campeão com n ≥ 150 e IC95 do Δ log loss < 0;
+   prospectivas liquidadas**. Só a **família** promove (desde 2026-11-09, rodada 2 do Quant;
+   a versão isolada só é relatada): primeira previsão por jogo, só versões da revisão atual
+   (`params.rev == PIPELINE_REV`, os checkpoints recomeçam a cada revisão), decisão só nos
+   checkpoints 150/300/450 com o limite unilateral corrigido (alfa 0,025/12, 20 000 reamostras)
+   abaixo de zero, e só enquanto não há campeão (nunca troca campeão por campeão sozinho);
    aposenta (rollback) um campeão significativamente pior (n ≥ 100, IC95 inferior > 0).
 
 O teste retrospectivo nunca promove modelo. Os palpites do bot continuam vindo do Elo

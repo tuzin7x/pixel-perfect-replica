@@ -9,6 +9,7 @@ export function challengerLabel(version:string):string{
   if(version===SHADOW_CHALLENGER)return "V5";
   if(version===SHADOW_V6)return "V6";
   if(version===SHADOW_V7)return "V7";
+  if(version.startsWith("market-correction"))return "Mercado β=0";
   return version.split("/")[0]!.toUpperCase();
 }
 export type ShadowChallengerBoard={label:string;version:string;board:ShadowScoreboard};

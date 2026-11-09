@@ -17,3 +17,10 @@ export const getPublicOutcomeLedger = createServerFn({ method: "GET" }).handler(
   const { publicOutcomeLedger } = await import("@/lib/ledger-digest.server");
   return publicOutcomeLedger(supabaseAdmin, 120);
 });
+
+/** Public (no sign-in): the pick chain v2 (each line also hashes the frozen inputs JSON). */
+export const getPublicLedgerV2 = createServerFn({ method: "GET" }).handler(async (): Promise<PublicChainDay[]> => {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { publicLedgerV2 } = await import("@/lib/ledger-digest.server");
+  return publicLedgerV2(supabaseAdmin, 120);
+});

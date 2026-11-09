@@ -102,6 +102,9 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db, ctx.now, ctx)).recorded));
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
+  // Market reference shadow (market-correction-v1/beta0) from the fresh ticks (own clock: the ticks
+  // were written after ctx.now): evaluation only, never a pick.
+  await step("shadow_mercado", async () => String((await (await sf()).recordShadowMarketCorrectionForecasts(db, Date.now())).recorded));
   // Paper value bets right after the fresh ticks: entry before kickoff, then CLV and result.
   await step("apostas_papel", async () => {
     const v = await import("./value-ledger.server");

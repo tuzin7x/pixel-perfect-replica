@@ -15,7 +15,7 @@ const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).re
  */
 export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
-  const q = useQuery({ queryKey: ["market_reality_v3"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["market_reality_v4"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data.
   if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
@@ -50,6 +50,8 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>
             {d && <>; diferença bot − mercado <b className="text-foreground">{signed(d.mean)}</b> (IC95 {signed(d.lower)} a {signed(d.upper)}, bootstrap pareado{d.clustered ? " por dia" : ""}, n={d.n})</>}.
             {r.verdict === "amostra_insuficiente" && <> Amostra pequena (menos de 30 jogos): nada é concluído.</>}
+            {r.closeSources && <> Preço do mercado = fechamento sem margem: último tick negociável antes do início real em {r.closeSources.tick} {r.closeSources.tick === 1 ? "jogo" : "jogos"}
+              {r.closeSources.snapshot_t30 > 0 && <>; nos outros {r.closeSources.snapshot_t30}, sem tick no fim, vale o snapshot T-30 (reserva, não é fechamento)</>}.</>}
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
             Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} {r.paper.n === 1 ? "entrada válida" : "entradas válidas"}, {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "marcada" : "marcadas"} como aposta

@@ -3,8 +3,8 @@
  * (`ledger_digests`, append-only). Runs inside the research job; at most
  * `maxDays` per run, oldest first, so a backlog catches up in a few runs.
  */
-import { dayText, nextDay, outcomeDayText, sealDay, sealOutcomeDay, sealableUntil, utcDay, SETTLED_OUTCOMES,
-  type LedgerRow, type OutcomeRow, type PublicChainDay } from "@/lib/engine/ledger-digest";
+import { dayText, dayTextV2, nextDay, outcomeDayText, sealDay, sealDayV2, sealOutcomeDay, sealableUntil, utcDay, SETTLED_OUTCOMES,
+  LEDGER_V2_START, type LedgerRow, type OutcomeRow, type PublicChainDay } from "@/lib/engine/ledger-digest";
 
 const COLS = "id,match_id,team1_id,team2_id,picked_team_id,kind,basis,scheduled_at,recorded_at,inputs";
 
@@ -59,11 +59,34 @@ export async function sealOutcomeDays(db: any, now = Date.now(), maxDays = 5): P
   return sealed;
 }
 
-/** Seals both chains: picks (unchanged), then results. Returns "picks/results". */
+/** Table not created yet (migration 0112 pending): PostgREST / Postgres codes. */
+const missingTable = (e: { code?: string } | null | undefined) => !!e && ["42P01", "PGRST205"].includes(e.code ?? "");
+
+/** Seals sealable UTC days of the pick chain v2 (`ledger_digests_v2`, inputs hash per line),
+ * from LEDGER_V2_START. Returns the count, or "v2_pendente" while migration 0112 is not applied. */
+export async function sealPickDaysV2(db: any, now = Date.now(), maxDays = 5): Promise<string> {
+  const { data: last, error: lErr } = await db.from("ledger_digests_v2").select("day,chain").order("day", { ascending: false }).limit(1);
+  if (missingTable(lErr)) return "v2_pendente";
+  if (lErr) throw new Error("leitura dos selos v2 falhou: " + [lErr.code, lErr.message].filter(Boolean).join(" ").slice(0, 100));
+  let prev: string | null = last?.[0]?.chain ?? null;
+  let day: string = last?.[0]?.day ? nextDay(String(last[0].day)) : LEDGER_V2_START;
+  const until = sealableUntil(now);
+  let sealed = 0;
+  while (day <= until && sealed < maxDays) {
+    const s = await sealDayV2(day, await rowsOfDay(db, day), prev);
+    const { error } = await db.from("ledger_digests_v2").insert({ day, opinions_count: s.count, digest: s.digest, prev_chain: s.prevChain, chain: s.chain });
+    if (error) throw new Error("gravação do selo v2 falhou: " + error.message.slice(0, 60));
+    prev = s.chain; day = nextDay(day); sealed++;
+  }
+  return String(sealed);
+}
+
+/** Seals every chain: picks v1 (unchanged), results, then picks v2. Returns "picks/results/picksV2". */
 export async function sealLedgerDays(db: any, now = Date.now(), maxDays = 5): Promise<string> {
   const picks = await sealPickDays(db, now, maxDays);
   const results = await sealOutcomeDays(db, now, maxDays);
-  return `${picks}/${results}`;
+  const picksV2 = await sealPickDaysV2(db, now, maxDays);
+  return `${picks}/${results}/${picksV2}`;
 }
 
 async function sealPickDays(db: any, now: number, maxDays: number): Promise<string> {
@@ -95,9 +118,19 @@ export async function publicLedger(db: any, limit = 90) {
   return (data ?? []) as { day: string; opinions_count: number; digest: string; prev_chain: string; chain: string; sealed_at: string }[];
 }
 
-export async function publicLedgerDayText(db: any, day: string, now = Date.now()): Promise<string | null> {
+/** Canonical text of one sealable day. `version` 2 = chain v2 (inputs hash per line), only from LEDGER_V2_START. */
+export async function publicLedgerDayText(db: any, day: string, now = Date.now(), version: 1 | 2 = 1): Promise<string | null> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > sealableUntil(now)) return null;
+  if (version === 2) return day < LEDGER_V2_START ? null : dayTextV2(await rowsOfDay(db, day));
   return dayText(await rowsOfDay(db, day));
+}
+
+/** Public read of the pick chain v2 ([] while migration 0112 is not applied). */
+export async function publicLedgerV2(db: any, limit = 90): Promise<PublicChainDay[]> {
+  const { data, error } = await db.from("ledger_digests_v2").select("day,opinions_count,digest,prev_chain,chain,sealed_at")
+    .order("day", { ascending: false }).limit(limit);
+  if (error && !missingTable(error)) throw new Error("leitura dos selos v2 falhou");
+  return (data ?? []).map((d: any) => ({ day: d.day, count: d.opinions_count, digest: d.digest, prev_chain: d.prev_chain, chain: d.chain, sealed_at: d.sealed_at }));
 }
 
 
@@ -113,9 +146,10 @@ export async function publicOutcomeDayText(db: any, day: string, now = Date.now(
   return outcomeDayText(await settledOfDay(db, day));
 }
 
-/** Both chains, oldest first, for the external anchor (`.github/workflows/ledger-anchor.yml`). */
-export async function publicChains(db: any): Promise<{ picks: PublicChainDay[]; outcomes: PublicChainDay[] }> {
+/** All chains (picks v1, results, picks v2), oldest first, for the external anchor (`.github/workflows/ledger-anchor.yml`). */
+export async function publicChains(db: any): Promise<{ picks: PublicChainDay[]; outcomes: PublicChainDay[]; picksV2: PublicChainDay[] }> {
   const picks = (await publicLedger(db, 2000)).map((d) => ({ day: d.day, count: d.opinions_count, digest: d.digest, prev_chain: d.prev_chain, chain: d.chain, sealed_at: d.sealed_at }));
   const outcomes = await publicOutcomeLedger(db, 2000);
-  return { picks: picks.reverse(), outcomes: outcomes.reverse() };
+  const picksV2 = await publicLedgerV2(db, 2000);
+  return { picks: picks.reverse(), outcomes: outcomes.reverse(), picksV2: picksV2.reverse() };
 }

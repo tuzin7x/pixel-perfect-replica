@@ -14,7 +14,7 @@ const MAX_ENTRY_CHARS = 350_000;
 const MAX_TOTAL_CHARS = 3_500_000;
 
 /** Query keys used by server-rendered public pages; never persisted (hydration must match the server). */
-export const SSR_PUBLIC_KEYS = new Set(["public_bot_stats_v3", "public_ledger_v1", "bankrolls_v3"]);
+export const SSR_PUBLIC_KEYS = new Set(["public_bot_stats_v3", "public_ledger_v1", "bankrolls_v5"]);
 
 export function persistQueryCache(client: QueryClient) {
   if (typeof window === "undefined") return;

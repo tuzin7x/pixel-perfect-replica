@@ -76,28 +76,29 @@ export async function mlDataset(db: Db, now = Date.now()) {
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
   const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,team1_won,created_at,settled_at")
     .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }).order("id", { ascending: true }), 40_000, true);
-  // EVALUATION ONLY (quant review 2026-11-09): no-margin kickoff price per settled fixture,
-  // for evaluate's vsMarket report. The ML CLI drops it before train/predict (odds independence).
-  // Same close as the market-correction study and the paper ledger (quant review round 4):
-  // the latest TRADEABLE snapshot whose two sides both have bid and ask with spread <= 0.10.
-  const { fairPrice } = await import("@/lib/engine/clv");
-  const settledIds = [...new Set<string>(settled.map((r: any) => r.match_id))];
-  const marketClose: Record<string, { team1_id: string; team2_id: string; p1: number }> = {};
-  for (let i = 0; i < settledIds.length; i += 500) {
-    const { data: snaps } = await db.from("market_kickoff_snapshots")
-      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable").in("match_id", settledIds.slice(i, i + 500))
-      .order("observed_at", { ascending: false });
-    for (const sn of snaps ?? []) {
-      if (marketClose[sn.match_id] || !sn.tradeable) continue;
-      const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
-      const f1 = fairPrice({ bid: n(sn.team1_bid), ask: n(sn.team1_ask) } as any), f2 = fairPrice({ bid: n(sn.team2_bid), ask: n(sn.team2_ask) } as any);
-      if (f1 === null || f2 === null) continue;
-      marketClose[sn.match_id] = { team1_id: sn.team1_id, team2_id: sn.team2_id, p1: f1 / (f1 + f2) };
-    }
+  // EVALUATION ONLY (quant review 2026-11-09): no-margin closing price per settled fixture, for
+  // evaluate's vsMarket report; the ML CLI drops it before train/predict (odds independence).
+  // The SAME close as the members' banner and /modelos (`engine/market-close.ts`, quant review
+  // round 2): the last tradeable polymarket_odds_ticks row before the REAL start (<= 30 min, both
+  // sides bid/ask with spread <= 0,10, de-vigged); only without such a tick, the T-30
+  // market_kickoff_snapshots row, labelled `source: "snapshot_t30"`. The paper ledger closes on the
+  // picked side's mid of the last tick in the same 30-min window; the frozen market-correction study
+  // (scripts/research/market-correction-study.ts) used the last tick OR snapshot within 6h, so its
+  // numbers are not exactly this close.
+  // A failed close read must never block train/predict (it is evaluation only): vsMarket is then
+  // empty and the reason travels in `marketCloseError`.
+  const { loadMarketCloses } = await import("@/lib/market-close.server");
+  const marketClose: Record<string, { team1_id: string; team2_id: string; p1: number; source: string }> = {};
+  let marketCloseError: string | null = null;
+  try {
+    const closes = await loadMarketCloses(db, settled.map((r: any) => r.match_id));
+    for (const [id, c] of closes) marketClose[id] = { team1_id: c.team1_id, team2_id: c.team2_id, p1: c.p1, source: c.source };
+  } catch (e) {
+    marketCloseError = e instanceof Error ? e.message.slice(0, 200) : "falha ao ler o fechamento";
   }
   return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: up.map(flat), vrs,
     teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded, mlVersions,
-    referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })), marketClose };
+    referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })), marketClose, marketCloseError };
 }
 
 const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
@@ -115,7 +116,8 @@ async function datasetVersionParts(db: Db, now: number) {
     .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
   // Every ML version ever registered (retired ones included): the family
   // record spans the daily version rotation (evaluate's family rule).
-  const { data: registry } = await db.from("ml_model_versions").select("version,family,status,created_at")
+  // params: the family record keeps only versions of the current PIPELINE_REV (evaluate filters by params.rev).
+  const { data: registry } = await db.from("ml_model_versions").select("version,family,status,params,created_at")
     .order("created_at", { ascending: true }).limit(2000);
   const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
   return { up: (up ?? []) as any[], versions, recorded, mlVersions };
@@ -208,24 +210,53 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
   return { recorded, rejected };
 }
 
-/** Server-side re-check of a family promotion (pure, tested): the family's
- * prospective record passed n >= 150 with IC95 < 0, the target is an active
- * challenger of that family, and there is no champion yet. */
 /** Pre-registered promotion rule (2026-11-09, quant review round 6): decided only at the
  * chronological checkpoints 150/300/450 paired fixtures, with the one-sided bootstrap bound
- * at alpha 0.025 / (4 families x 3 checkpoints) below zero. Mirrors `family_gate` in Python. */
+ * at alpha 0.025 / (4 families x 3 checkpoints) below zero, on >= PROMOTION_MIN_B resamples
+ * (quant review round 2: with 2 000 resamples only ~1 draw lay beyond the 0,05% quantile).
+ * Mirrors `family_gate` in Python. */
 export const PROMOTION_LOOKS = [150, 300, 450] as const;
 export const PROMOTION_ALPHA = 0.025 / (4 * PROMOTION_LOOKS.length);
+export const PROMOTION_MIN_B = 20_000;
 export function promotionGatePassed(g: any): boolean {
   return !!g && (PROMOTION_LOOKS as readonly number[]).includes(Number(g.look)) && Number(g.n) === Number(g.look)
-    && Number(g.hiAdj) < 0 && Math.abs(Number(g.alpha ?? PROMOTION_ALPHA) - PROMOTION_ALPHA) < 1e-12;
+    && Number(g.hiAdj) < 0 && Math.abs(Number(g.alpha ?? PROMOTION_ALPHA) - PROMOTION_ALPHA) < 1e-12
+    && Number(g.B) >= PROMOTION_MIN_B;
 }
 
+/** Server-side re-check of a family promotion (pure, tested): the family's record (only
+ * forecasts of the current pipeline revision, `gate.rev`) passed `promotionGatePassed`, the
+ * target is an active challenger of that family trained under the same revision, and there is
+ * no champion yet (a champion is never swapped automatically). */
 export function familyPromotionAllowed(d: any, familySummary: any,
-  active: { version: string; family: string; status: string }[]): boolean {
-  if (d?.to !== "champion" || !promotionGatePassed(familySummary?.[String(d?.family)]?.gate)) return false;
+  active: { version: string; family: string; status: string; params?: any }[]): boolean {
+  const gate = familySummary?.[String(d?.family)]?.gate;
+  if (d?.to !== "champion" || !promotionGatePassed(gate)) return false;
+  if (typeof gate.rev !== "string" || !gate.rev) return false;
   const target = active.find(r => r.version === d.version);
-  return !!target && target.status === "challenger" && target.family === d.family && !active.some(r => r.status === "champion");
+  return !!target && target.status === "challenger" && target.family === d.family && target.params?.rev === gate.rev
+    && !active.some(r => r.status === "champion");
+}
+
+export type MlDecisionPlan = { action: "family_champion" | "rollback" | "ignore"; reason: string };
+
+/** Pure planner of one evaluate decision (quant review round 2): ONLY a family record can promote
+ * (per-version promotion is off: with daily rotation it was a second, uncorrected look, and it
+ * retired the sitting champion first); a version decision can only roll back a champion that is
+ * significantly worse than the reference. */
+export function planMlDecision(d: any, summary: any, familySummary: any,
+  active: { version: string; family: string; status: string; params?: any }[]): MlDecisionPlan {
+  if (!VERSION_RE.test(String(d?.version))) return { action: "ignore", reason: "versão inválida" };
+  if (d.family !== undefined) {
+    return familyPromotionAllowed(d, familySummary, active) ? { action: "family_champion", reason: "família passou" }
+      : { action: "ignore", reason: "família não passou na regra" };
+  }
+  if (d.to === "champion") return { action: "ignore", reason: "promoção por versão desligada: só a família promove" };
+  const s = summary?.[d.version]?.vsReference;
+  const target = active.find(r => r.version === d.version);
+  if (d.to === "retired" && s && Number(s.n) >= 100 && Number(s.lo95) > 0 && target?.status === "champion")
+    return { action: "rollback", reason: "campeão pior que a referência" };
+  return { action: "ignore", reason: "sem regra aplicável" };
 }
 
 /** Apply prospective decisions, re-checking the rule server-side. Production
@@ -235,26 +266,15 @@ export async function mlApplyDecisions(db: Db, body: any) {
   const summary = body?.summary ?? {};
   const familySummary = body?.familySummary ?? {};
   for (const d of Array.isArray(body?.decisions) ? body.decisions.slice(0, 10) : []) {
-    if (!VERSION_RE.test(String(d?.version))) continue;
-    // Family promotion: the family's prospective record passed the rule, and
-    // the promoted version is an active challenger of that family. Only while
-    // there is no champion (the rule never swaps one champion for another).
-    if (d.family !== undefined) {
-      const { data: rows } = await db.from("ml_model_versions").select("version,family,status").in("status", ["challenger", "champion"]);
-      if (!familyPromotionAllowed(d, familySummary, rows ?? [])) continue;
-      const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
-      if (!error) applied.push(`${d.version}→champion (família ${d.family})`);
-      continue;
-    }
-    const s = summary[d?.version]?.vsReference;
-    if (!s) continue;
-    if (d.to === "champion" && promotionGatePassed(summary[d.version]?.gate)) {
-      await db.from("ml_model_versions").update({ status: "retired", status_reason: "substituído por novo campeão" }).eq("status", "champion");
-      const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
-      if (!error) applied.push(`${d.version}→champion`);
-    } else if (d.to === "retired" && s.n >= 100 && s.lo95 > 0) {
-      const { error } = await db.from("ml_model_versions").update({ status: "retired", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "champion");
-      if (!error) applied.push(`${d.version}→retired (rollback)`);
+    const { data: rows, error } = await db.from("ml_model_versions").select("version,family,status,params").in("status", ["challenger", "champion"]);
+    if (error) throw new Error("Registro de modelos indisponível.");
+    const plan = planMlDecision(d, summary, familySummary, rows ?? []);
+    if (plan.action === "family_champion") {
+      const { error: upErr } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
+      if (!upErr) applied.push(`${d.version}→champion (família ${d.family})`);
+    } else if (plan.action === "rollback") {
+      const { error: upErr } = await db.from("ml_model_versions").update({ status: "retired", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "champion");
+      if (!upErr) applied.push(`${d.version}→retired (rollback)`);
     }
   }
   return { applied };

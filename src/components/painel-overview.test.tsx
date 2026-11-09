@@ -95,7 +95,7 @@ describe("Palpites em destaque layout", () => {
     expect(screen.queryByText("Qualificado")).toBeNull();
   });
   it("shows the picked side's odd; the value reading is the shared ValueBadge, never an ad-hoc % × odd", () => {
-    const value = { odd: 1.1, inWindow: false, ev: -0.18, evNet: -0.19, minOdds: 1.37, minOddsNet: 1.4, guard: "spread" as const,
+    const value = { odd: 1.1, inWindow: false, marketEv: null, ev: -0.18, evNet: -0.19, minOdds: 1.37, minOddsNet: 1.4, guard: "spread" as const,
       askUsd: 36, lineMove: null, lineSince: null };
     render(<HighlightsCard items={[{ ...items[0]!, matchId: "o1", percent: 74.6, odd: 1.08 }, { ...items[0]!, matchId: "o2", percent: 75, odd: 1.08, value },
       { ...items[0]!, matchId: "o3", percent: 60, odd: null }]} />);

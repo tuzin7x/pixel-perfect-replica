@@ -58,6 +58,51 @@ export async function sealDay(day: string, rows: readonly LedgerRow[], prevChain
 }
 
 /**
+ * Pick chain v2 (auditor review 2026-11-09, round 2): the v1 line only carries
+ * probability1, so a later edit of any other frozen input (Elo source, red
+ * flags, ensemble number, policy version...) would not break a seal. v2 appends
+ * the SHA-256 of the canonical `inputs` JSON (keys sorted at every level) to
+ * every v1 line. It is a NEW chain with its own genesis that starts at
+ * LEDGER_V2_START; the v1 chain keeps being sealed unchanged and is never
+ * rewritten. Published at /api/public/ledger/<day>?v=2.
+ */
+export const LEDGER_V2_GENESIS = "7x-ledger-genesis-v2";
+/** First UTC day of the v2 chain (first day not yet sealed by v1 when v2 was written). */
+export const LEDGER_V2_START = "2026-11-08";
+
+/** Canonical JSON: object keys sorted (UTF-16 order) at every level, no spaces,
+ * JSON.stringify for scalars (non-finite numbers become null, undefined members dropped). */
+export function canonicalJson(v: unknown): string {
+  if (v === null || v === undefined) return "null";
+  if (Array.isArray(v)) return "[" + v.map((x) => (x === undefined ? "null" : canonicalJson(x))).join(",") + "]";
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return "{" + Object.keys(o).filter((k) => o[k] !== undefined).sort()
+      .map((k) => JSON.stringify(k) + ":" + canonicalJson(o[k])).join(",") + "}";
+  }
+  if (typeof v === "number") return Number.isFinite(v) ? JSON.stringify(v) : "null";
+  return JSON.stringify(v) ?? "null";
+}
+
+/** v2 line: the v1 line + "|" + sha256(canonicalJson(inputs)). */
+export async function canonicalLineV2(r: LedgerRow): Promise<string> {
+  return canonicalLine(r) + "|" + (await sha256(canonicalJson(r.inputs ?? null)));
+}
+
+/** Canonical v2 text of one day: same order as v1 (recorded_at, then id). */
+export async function dayTextV2(rows: readonly LedgerRow[]): Promise<string> {
+  const sorted = [...rows].sort((a, b) => Date.parse(a.recorded_at) - Date.parse(b.recorded_at) || a.id.localeCompare(b.id));
+  const lines: string[] = [];
+  for (const r of sorted) lines.push(await canonicalLineV2(r));
+  return lines.join("\n");
+}
+
+export async function sealDayV2(day: string, rows: readonly LedgerRow[], prevChain: string | null) {
+  const { digest, chain } = await chainLink(await dayTextV2(rows), prevChain ?? LEDGER_V2_GENESIS);
+  return { day, count: rows.length, digest, chain, prevChain: prevChain ?? LEDGER_V2_GENESIS };
+}
+
+/**
  * Second, independent chain (auditor review 2026-11-09): the RESULTS. Every
  * pick settled (won/lost/void) during UTC day D is reduced to one line
  * `id|outcome|winner_team_id|settled_at`, and the day is sealed from D+2 like
