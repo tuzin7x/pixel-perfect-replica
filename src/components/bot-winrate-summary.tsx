@@ -3,6 +3,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { Gauge } from "lucide-react";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { cn } from "@/lib/utils";
+import { getMarketReality } from "@/lib/market-reality.functions";
+import { wilson } from "@/lib/engine/calibration";
+
+const pctBr = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
 
 type Tile = { key: string; title: string; hint: string; won: number; lost: number; pending?: number; icon: typeof Gauge; tone: string; bar: string };
 
@@ -21,16 +25,14 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
   const clvTile = q.data?.clv ? [{ k: "CLV médio · só admin", v: q.data.clv.avg == null ? "—" : `${q.data.clv.avg >= 0 ? "+" : ""}${(q.data.clv.avg * 100).toFixed(1).replace(".", ",")}%`,
     c: q.data.clv.avg == null ? "" : q.data.clv.avg >= 0 ? "text-success" : "text-destructive",
     hint: q.data.clv.n ? `${q.data.clv.n} palpites · ${Math.round((q.data.clv.beatShare ?? 0) * 100)}% bateram o fechamento` : "aguardando odds de fechamento" }] : [];
-  const extra: { k: string; v: string; c: string; hint?: string }[] = [
-    { k: "Vitórias", v: String(st?.won ?? 0), c: "text-success" },
-    { k: "Derrotas", v: String(st?.lost ?? 0), c: "text-destructive" },
-    { k: "Aguardando", v: String(st?.pending ?? 0), c: "text-warning" },
-    { k: "Resolvidos", v: String(n), c: "" },
-  ];
+  // One block (designer review 2026-11-09): W/L/pending/resolved live inside it, with IC95 and the
+  // same-base comparison with the market, instead of four tiles repeating it.
+  const ci = wilson(st?.won ?? 0, n);
+  const fetchReality = useServerFn(getMarketReality);
+  const reality = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 }).data;
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
-      <p className="mb-2 text-[11px] text-muted-foreground">WinRate de todos os palpites oficiais do 7x registrados antes da partida, incluindo jogos sem mercado na Polymarket.</p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {/* main */}
         {tiles.map((t) => {
           const n = t.won + t.lost, wr = n ? t.won / n : null;
@@ -41,10 +43,13 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
               <p className="text-[11px] text-muted-foreground">{t.won}V · {t.lost}D{t.pending ? ` · ${t.pending} pendentes` : ""}</p>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full", t.bar)} style={{ width: `${(wr ?? 0) * 100}%` }} /></div>
               <p className="mt-1.5 truncate text-[10px] text-muted-foreground" title={t.hint}>{n ? `${n} resolvidos · ` : "aguardando resultados · "}{t.hint}</p>
+              {ci && <p className="mt-1 text-[11px] text-muted-foreground">IC95 {pctBr(ci.lo)}–{pctBr(ci.hi)}
+                {reality && reality.n > 0 && reality.marketExpectedRate !== null && <> · nos {reality.n} jogos com odd: bot {pctBr(reality.hitRate)} × mercado esperava {pctBr(reality.marketExpectedRate)}
+                  {reality.hitRateCi && reality.marketExpectedRate >= reality.hitRateCi.lo && reality.marketExpectedRate <= reality.hitRateCi.hi ? " (dentro do acaso)" : ""}</>}</p>}
             </div>
           );
         })}
-        {[...extra, ...clvTile].map((x) => (
+        {clvTile.map((x) => (
           <div key={x.k} className="rounded-xl border border-border/70 bg-card/85 p-3.5 backdrop-blur">
             <p className="text-xs font-semibold">{x.k}</p>
             <p className={cn("mt-1 font-display text-3xl font-extrabold tabular-nums", x.c)}>{x.v}</p>
@@ -52,7 +57,7 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
           </div>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-muted-foreground">WinRate = vitórias ÷ (vitórias + derrotas). Anulados e abstenções não contam. Backtest é referência histórica; os números acima são resultados reais.</p>
+      <p className="mt-2 text-[11px] text-muted-foreground">Todos os palpites oficiais do 7x registrados antes da partida, com ou sem mercado na Polymarket. WinRate = vitórias ÷ (vitórias + derrotas); anulados e abstenções não contam. Resultados reais, não backtest.</p>
     </section>
   );
 }

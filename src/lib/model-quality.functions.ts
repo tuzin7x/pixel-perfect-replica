@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { paperCoverage, type PaperCoverage } from "@/lib/engine/value-ledger";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { calibrationReport, chosenSideProbability, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
 import { dataQualityIssues, type DqIssue } from "@/lib/engine/data-quality";
@@ -21,8 +22,13 @@ export type ModelQuality = {
   issues: DqIssue[];
   /** CLV at the market price when each pick was recorded (admin only). */
   clv: { key: string; label: string; n: number; avg: number | null; beatShare: number | null }[];
+  /** Official picks (kickoff since the live-book paper ledger started) that got a paper entry, and why not. */
+  paperCoverage: PaperCoverage | null;
   checkedAt: string;
 };
+
+/** The live-book paper ledger started on 2026-11-09 (~02:40 UTC); coverage is measured from then. */
+const PAPER_LIVE_SINCE = "2026-11-09T02:40:00Z";
 
 const BASIS_LABEL: Record<string, string> = {
   all: "Todos os palpites", consensus: "Alta confiança", model: "Validado", moderate: "Moderado", ml: "Palpite ML", ensemble: "Palpite ensemble",
@@ -170,5 +176,25 @@ export const getModelQuality = createServerFn({ method: "GET" })
       avg: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null, beatShare: xs.length ? xs.filter((x) => x > 0).length / xs.length : null });
     const clv = [clvGroup("all", clvRows.map((r) => r.v)),
       ...["consensus", "model", "moderate", "ml", "ensemble"].map((k) => clvGroup(k, clvRows.filter((r) => r.basis === k).map((r) => r.v))).filter((g) => g.n > 0)];
-    return { official, byFormat, shadow, issues, clv, checkedAt: new Date(now).toISOString() };
+    let coverage: PaperCoverage | null = null;
+    try {
+      const { data: ops } = await db.from("pregame_opinions").select("id,match_id")
+        .eq("kind", "recorded_model").not("picked_team_id", "is", null)
+        .in("basis", ["model", "moderate", "consensus", "ml", "ensemble"])
+        .gte("recorded_at", PAPER_LIVE_SINCE).lte("scheduled_at", new Date(now).toISOString()).limit(2000);
+      const ids = (ops ?? []).map((o: any) => o.id), mids = [...new Set((ops ?? []).map((o: any) => o.match_id))];
+      if (ids.length) {
+        const [{ data: paper }, { data: ms }, { data: ticks }] = await Promise.all([
+          db.from("value_bets_paper").select("opinion_id").in("opinion_id", ids),
+          db.from("matches").select("id,status").in("id", mids),
+          db.from("polymarket_odds_ticks").select("match_id").in("match_id", mids).limit(20000),
+        ]);
+        const has = new Set((paper ?? []).map((p: any) => p.opinion_id));
+        const st = new Map((ms ?? []).map((m: any) => [m.id, m.status]));
+        const tk = new Map<string, number>();
+        for (const t of ticks ?? []) tk.set(t.match_id, (tk.get(t.match_id) ?? 0) + 1);
+        coverage = paperCoverage((ops ?? []).map((o: any) => ({ hasPaper: has.has(o.id), status: String(st.get(o.match_id) ?? ""), ticks: tk.get(o.match_id) ?? 0 })));
+      }
+    } catch { coverage = null; }
+    return { official, byFormat, shadow, issues, clv, paperCoverage: coverage, checkedAt: new Date(now).toISOString() };
   });

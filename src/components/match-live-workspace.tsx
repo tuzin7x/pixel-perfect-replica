@@ -370,6 +370,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const canPreviewElo=pregamePickEligible(match,Date.now())||match.status==="live";
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
+  const oddsUsable=marketCell(quote,match.id,Date.now()).kind==="odds";
+  const oddsView=<PolymarketMatchOddsView
+    quote={quote} stream={oddsStream} feedAt={oddsFeedAt}
+    pending={liveOdds.isPending} error={liveOdds.isError}
+    team1={match.team1?.name??"Equipe 1"}
+    team2={match.team2?.name??"Equipe 2"} />;
   const requestPregame=useServerFn(getPregameInsights);
   const confirmedPregame=useQuery({
     queryKey:["match_pregame_2026",match.id],
@@ -552,12 +558,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         </div>
       </Card>
 
-      {(match.status==="live"||match.status==="upcoming")&&
-        <PolymarketMatchOddsView
-          quote={quote} stream={oddsStream} feedAt={oddsFeedAt}
-          pending={liveOdds.isPending} error={liveOdds.isError}
-          team1={match.team1?.name??"Equipe 1"}
-          team2={match.team2?.name??"Equipe 2"} />}
+      {(match.status==="live"||match.status==="upcoming")&&oddsUsable&&oddsView}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
@@ -758,6 +759,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               </SectionCard>
             </TabsContent>
           </Tabs>
+          {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
+          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&oddsView}
         </div>
 
         <aside className="min-w-0 space-y-2.5">

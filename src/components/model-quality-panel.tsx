@@ -90,6 +90,17 @@ export function ModelQualityPanel() {
             </div>
             <p className="mt-1 text-[10px] text-muted-foreground">Preço justo (meio do livro, só com spread ≤ 10 centavos) do lado escolhido no registro vs último preço justo antes do jogo (Polymarket). Livros vazios são ignorados. Positivo = o mercado andou na direção do palpite. Só avaliação, nunca entra no modelo.</p>
           </div>
+          {d.paperCoverage && (
+            <div>
+              <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Cobertura do livro de papel (palpites oficiais desde 09/11)</h3>
+              <p className="text-xs">
+                <b className="tabular-nums">{d.paperCoverage.covered}/{d.paperCoverage.n}</b> com entrada
+                {d.paperCoverage.share != null && <> ({Math.round(d.paperCoverage.share * 100)}%)</>}. Sem entrada: {d.paperCoverage.missing.noMarket} sem mercado na Polymarket ·{" "}
+                {d.paperCoverage.missing.postponedOrCancelled} adiados ou cancelados · {d.paperCoverage.missing.noExecutablePrice} com mercado mas sem preço executável (spread &gt; 0,10 ou livro velho) enquanto o palpite estava aberto.
+              </p>
+              <p className="mt-1 text-[10px] text-muted-foreground">O CLV só mede mercados líquidos: estes números dizem quanto do bot fica fora da medição.</p>
+            </div>
+          )}
           <CalibTable title="Palpites oficiais por tipo" groups={d.official} />
           <CalibTable title="Palpites oficiais por formato" groups={d.byFormat} />
           <CalibTable title="Modelos em teste (sombra)" groups={d.shadow} />

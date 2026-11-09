@@ -331,7 +331,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
               {ci && (
                 <p className="mt-2 text-[11px] text-muted-foreground">
                   IC95 {fmtPct(ci.lo)}–{fmtPct(ci.hi)}
-                  {mkt !== null && <> · mercado esperava {fmtPct(mkt)} nos {reality!.n} jogos com odd{reality!.hitRateCi && mkt >= reality!.hitRateCi.lo && mkt <= reality!.hitRateCi.hi ? " (diferença dentro do acaso)" : ""}</>}
+                  {mkt !== null && <> · nos {reality!.n} jogos com odd: bot {fmtPct(reality!.hitRate)} × mercado esperava {fmtPct(mkt)}{reality!.hitRateCi && mkt >= reality!.hitRateCi.lo && mkt <= reality!.hitRateCi.hi ? " (diferença dentro do acaso)" : ""}</>}
                 </p>
               )}
             </div>
@@ -339,14 +339,13 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
               <div className="min-w-[220px] flex-1 md:max-w-[300px]">
                 <svg viewBox={`0 0 ${W} ${H}`} className="h-[84px] w-full overflow-visible" role="img" aria-label="Evolução do WinRate real">
                   <defs><linearGradient id="hudArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgba(232,121,249,0.45)" /><stop offset="100%" stopColor="transparent" /></linearGradient></defs>
-                  {mkt !== null
-                    ? <line x1="0" x2={W} y1={ys(mkt)} y2={ys(mkt)} stroke="#38bdf8" strokeOpacity="0.6" strokeDasharray="3 4" />
-                    : <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />}
+                  {/* 50%: the market expectation covers only the picks with odds, not this whole curve (designer review). */}
+                  <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />
                   <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#hudArea)" />
                   <path d={line} fill="none" stroke="#e879f9" strokeWidth="2.2" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
                   <circle cx={xs(pts.length - 1)} cy={ys(pts[pts.length - 1]!.winrate)} r="3.5" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
                 </svg>
-                <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = {mkt !== null ? "o que o mercado esperava" : "50%"}</p>
+                <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = 50%</p>
               </div>
             )}
           </div>

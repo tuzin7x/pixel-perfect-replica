@@ -37,7 +37,7 @@ export function executableSide(side: BookSide): { ask: number; bid: number; spre
 
 export type PaperEntry = {
   edge: number;            // p / ask - 1 (expected return per unit at the ask)
-  kellyStake: number;      // fraction of bankroll, 1/4 Kelly capped; 0 when no edge
+  kellyStake: number;      // fraction of bankroll, 1/4 Kelly capped; 0 unless wouldBet
   wouldBet: boolean;       // edge >= MIN_EDGE and no guard flag
   flag?: "spread" | "divergence" | null;
 };
@@ -57,7 +57,9 @@ export function paperEntry(p: number, ask: number, guard?: { spread: number; mar
     if (guard.spread > BET_MAX_SPREAD + 1e-9) flag = "spread";
     else if (guard.marketFair === null || Math.abs(p - guard.marketFair) > MAX_DIVERGENCE) flag = "divergence";
   }
-  return { edge, kellyStake: flag ? 0 : kellyStake, wouldBet: edge >= MIN_EDGE && !flag, flag };
+  const wouldBet = edge >= MIN_EDGE && !flag;
+  // Kelly is the simulated stake of a BET: 0 whenever the entry is not one (auditor review 2026-11-09).
+  return { edge, kellyStake: wouldBet ? kellyStake : 0, wouldBet, flag };
 }
 
 /** Market fair probability of side 1 from both executable sides (midpoints normalised). */
@@ -114,4 +116,22 @@ export function paperClvSummary(rows: readonly PaperClvRow[]): { all: ClvGroup; 
   const withClv = ok.filter((r) => r.clv !== null && r.clv !== undefined);
   return { all: group(withClv), bets: group(withClv.filter((r) => r.would_bet === true)),
     entries: ok.length, betEntries: ok.filter((r) => r.would_bet === true).length };
+}
+
+export type CoverageRow = { hasPaper: boolean; status: string; ticks: number };
+export type PaperCoverage = { n: number; covered: number; share: number | null;
+  missing: { noMarket: number; postponedOrCancelled: number; noExecutablePrice: number } };
+/** How many official picks got a paper entry, and why the others did not (auditor review 2026-11-09):
+ * no Polymarket market at all, fixture postponed/cancelled, or a market whose book never offered an
+ * executable price (spread <= 0,10, fresh) while the pick was open. */
+export function paperCoverage(rows: readonly CoverageRow[]): PaperCoverage {
+  const missing = { noMarket: 0, postponedOrCancelled: 0, noExecutablePrice: 0 };
+  let covered = 0;
+  for (const r of rows) {
+    if (r.hasPaper) { covered++; continue; }
+    if (r.status === "postponed" || r.status === "cancelled") missing.postponedOrCancelled++;
+    else if (r.ticks === 0) missing.noMarket++;
+    else missing.noExecutablePrice++;
+  }
+  return { n: rows.length, covered, share: rows.length ? covered / rows.length : null, missing };
 }

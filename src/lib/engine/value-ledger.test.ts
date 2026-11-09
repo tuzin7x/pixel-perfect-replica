@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clv, closingFair, executableSide, marketFair1, paperClvSummary, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
+import { clv, closingFair, executableSide, marketFair1, paperClvSummary, paperCoverage, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
 
 describe("value ledger", () => {
   it("accepts only a two-sided book with spread <= 0.10", () => {
@@ -15,7 +15,7 @@ describe("value ledger", () => {
     expect(e.wouldBet).toBe(true);
     const small = paperEntry(0.52, 0.51)!;               // edge ~ +1.96%
     expect(small.wouldBet).toBe(false);
-    expect(small.kellyStake).toBeGreaterThan(0);
+    expect(small.kellyStake).toBe(0);                    // below the 3% bar: not a bet, no stake
     expect(paperEntry(0.40, 0.50)).toMatchObject({ kellyStake: 0, wouldBet: false });
   });
   it("closing value: buying below the closing fair price is positive", () => {
@@ -59,5 +59,14 @@ describe("value ledger", () => {
     expect(r.bets).toMatchObject({ n: 1, mean: 0.1 });
     expect(r.entries).toBe(3);
     expect(r.betEntries).toBe(2);
+  });
+  it("paper coverage explains every official pick without an entry", () => {
+    const c = paperCoverage([
+      { hasPaper: true, status: "finished", ticks: 9 },
+      { hasPaper: false, status: "upcoming", ticks: 0 },
+      { hasPaper: false, status: "postponed", ticks: 4 },
+      { hasPaper: false, status: "finished", ticks: 3 },
+    ]);
+    expect(c).toMatchObject({ n: 4, covered: 1, share: 0.25, missing: { noMarket: 1, postponedOrCancelled: 1, noExecutablePrice: 1 } });
   });
 });

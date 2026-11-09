@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { useHasLocalSession } from "@/lib/use-local-session";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { getPublicLedger, type PublicLedgerDay } from "@/lib/public-ledger.functions";
@@ -58,6 +59,7 @@ function DayRow({ d }: { d: PublicLedgerDay }) {
 
 function AuditPage() {
   const fetchLedger = getPublicLedger;
+  const signedIn = useHasLocalSession();
   const q = useQuery({ queryKey: ["public_ledger_v1"], queryFn: () => fetchLedger(), staleTime: 5 * 60_000 });
   const days = q.data ?? [];
   const total = days.reduce((s, d) => s + d.opinions_count, 0);
@@ -65,7 +67,9 @@ function AuditPage() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
         <Brand />
-        <Link to="/auth" className="text-sm font-semibold text-primary">Entrar</Link>
+        {signedIn
+          ? <Link to="/painel" className="text-sm font-semibold text-primary">Abrir Painel</Link>
+          : <Link to="/auth" className="text-sm font-semibold text-primary">Entrar</Link>}
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-4 pb-16">
         <div className="space-y-2">

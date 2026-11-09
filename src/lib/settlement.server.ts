@@ -137,8 +137,10 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
 
 /** Full reconciler: settlement plus recording of new pre-game picks
  * (T-24h .. kickoff) and versioned analysis snapshots. */
-export async function settleOfficialRecords(db:Db):Promise<SettlementRun>{
-  const out=await settlePendingLedgers(db);
+export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={}):Promise<SettlementRun>{
+  // A caller that already settled in this run (sync's early settlement) skips the repeat:
+  // the second pass made live runs hit the worker limit (~1%, bug hunter review 2026-11-09).
+  const out=opts.skipSettle?emptyRun():await settlePendingLedgers(db);
   const step=async(name:string,fn:()=>Promise<void>)=>{
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
