@@ -39,6 +39,7 @@ import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functio
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
+import { isClosedFixture, useClosedMatchPick, type ClosedMatchPick } from "@/lib/closed-match-pick";
 import { mlPickView } from "@/lib/engine/ml-pick";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { WhyPickPanel } from "@/components/why-pick-panel";
@@ -488,6 +489,11 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   // Same call as MatchSummary's box (live keeps the pick recorded before kickoff).
   const mobilePick=botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
     live:match.status==="live",eligible:Boolean(pregame)});
+  // Finished/cancelled: no dossier (canPreviewElo is false), so the box shows the pick
+  // recorded in the ledger, never a fallback "Skippar" (bug hunt 2026-11-09).
+  const closedQuery=useClosedMatchPick(match,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2");
+  const closedPick:ClosedPickBox|null=isClosedFixture(match.status)
+    ?{pick:closedQuery.data??null,pending:closedQuery.isLoading,failed:closedQuery.isError}:null;
 
   // One H2H rule for summary, tab and evidence: decisive finished series,
   // 24h embargo before kickoff, one entry per real fixture (feeds deduped).
@@ -605,9 +611,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       {/* Phones (< md): the pick box sits above the odds card so the decision is in the
           first screen (designer review 2026-11-09: it was at y=969 on a 844-px screen).
           Same component and inputs as the summary box, which is shown from md up. */}
-      <BotPickBox className="md:hidden" botVisual={mobilePick} pending={canPreviewElo && confirmedPregame.isLoading}
-        failed={canPreviewElo && confirmedPregame.isError} team1Name={match.team1?.name ?? "Equipe 1"}
-        cell={marketCell(quote, match.id, Date.now())} value={valueView}/>
+      <BotPickBox className="md:hidden" botVisual={closedPick?closedPick.pick?.visual??null:mobilePick}
+        pending={closedPick?closedPick.pending:canPreviewElo && confirmedPregame.isLoading}
+        failed={closedPick?closedPick.failed:canPreviewElo && confirmedPregame.isError} team1Name={match.team1?.name ?? "Equipe 1"}
+        cell={marketCell(quote, match.id, Date.now())} value={valueView} closed={closedPick?.pick}/>
 
       {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
         // Space for the Polymarket card while its query loads (CLS review
@@ -641,7 +648,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
                   games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
-                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} />
+                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} />
               </SectionCard>
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame} tz={tz}
                 team1Name={match.team1?.name??"Equipe 1"}
@@ -932,9 +939,12 @@ function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
 /** The "7x Bot" box: the one pick, its % and the picked side's odd. Same content
  * wherever it is placed (designer review 2026-11-09: on phones it moves above the
  * odds card so the pick is inside the first screen). */
-function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, className = "" }: {
+type ClosedPickBox = { pick: ClosedMatchPick | null; pending: boolean; failed: boolean };
+function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, className = "", closed }: {
   botVisual: ReturnType<typeof botPickVisual>; pending: boolean; failed: boolean; team1Name: string;
   cell?: ReturnType<typeof marketCell> | undefined; value?: ReturnType<typeof pickValueView> | undefined; className?: string;
+  /** Closed fixture: the ledger reading (label instead of "Skippar", result instead of the odd). */
+  closed?: ClosedMatchPick | null | undefined;
 }) {
   // While the dossier loads, phones reserve the height of a pick without a value badge
   // (95 px at 393 px wide; Skippar is 60, a pick with odd and badge 141). 64% of the
@@ -948,13 +958,14 @@ function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, classN
       {/* Same inline line box as the "Skippar" span (the old block <p> was 8 px shorter). */}
       {pending && !botVisual ? <span className="text-xs text-muted-foreground">Analisando…</span> :
         failed && !botVisual ? <span className="text-xs text-muted-foreground" role="status">Análise indisponível</span> :
-        <BotPickSignal visual={botVisual}/>}
+        <BotPickSignal visual={botVisual} fallback={closed?.label}/>}
     </div>
-    {botVisual && <PickOddLine visual={botVisual} team1={team1Name} cell={cell} value={value} />}
+    {botVisual && (closed ? closed.note && <p className="mt-1 text-[11px] text-muted-foreground">{closed.note}</p>
+      : <PickOddLine visual={botVisual} team1={team1Name} cell={cell} value={value} />)}
   </div>;
 }
 
-function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView }: {
+function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView, closedPick = null }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
@@ -963,6 +974,8 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   /** Fresh tradeable Polymarket odds of both sides (display only; never chooses the pick). */
   marketCellView?: ReturnType<typeof marketCell> | undefined;
   valueView?: PickOddsView | null | undefined;
+  /** Finished/cancelled fixture: the ledger pick replaces the dossier reading. */
+  closedPick?: ClosedPickBox | null;
 }) {
   const pick = pickDisplay(insight?.assessment);
   const botVisual=botPickVisual({
@@ -991,7 +1004,8 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
     : "não disponível";
   return <div className="space-y-2.5">
     {/* md+: the pick box leads the summary; phones get the same box above the odds card. */}
-    <BotPickBox className="hidden md:block" botVisual={botVisual} pending={pending} failed={failed} team1Name={team1.name} cell={marketCellView} value={valueView}/>
+    <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:botVisual} pending={closedPick?closedPick.pending:pending}
+      failed={closedPick?closedPick.failed:failed} team1Name={team1.name} cell={marketCellView} value={valueView} closed={closedPick?.pick}/>
     {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
     {pick.side && <EvidenceDetails pick={pick}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
