@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
-import { Brand } from "@/components/app-shell";
+import { Brand } from "@/components/brand";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { getPublicLedger, type PublicLedgerDay } from "@/lib/public-ledger.functions";

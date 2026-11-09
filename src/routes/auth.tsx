@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
-import { Brand } from "@/components/app-shell";
+import { Brand } from "@/components/brand";
 import { Link } from "@tanstack/react-router";
 import operatorImg from "@/assets/hero-operator.jpg";
 import { HeroLogo, LiveScoreCard, pct, usePublicBotStats } from "@/components/landing/showcase";

@@ -5,7 +5,7 @@ import { Bot, Crown, Flame, Trophy } from "lucide-react";
 import { getArenaLeaderboard } from "@/lib/leaderboard.functions";
 import { RANKS } from "@/lib/arena/rules";
 import { OwnerRankEmblem, RankEmblem } from "@/components/arena-emblems";
-import { Monogram } from "@/components/app-shell";
+import { Monogram } from "@/components/brand";
 import { UserAvatar } from "@/components/user-avatar";
 import { LB_MIN_WINRATE_PICKS, type LbEntry, type LbSort } from "@/lib/social/leaderboard";
 import { cn } from "@/lib/utils";

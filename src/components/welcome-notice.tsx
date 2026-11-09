@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { Monogram } from "@/components/app-shell";
+import { Monogram } from "@/components/brand";
 
 const NEVER_KEY = "7x-welcome-never-v1";
 const SESSION_KEY = "7x-welcome-seen-v1";

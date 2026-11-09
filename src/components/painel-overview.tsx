@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { Monogram } from "@/components/app-shell";
+import { Monogram } from "@/components/brand";
 
 const fmtPct = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
