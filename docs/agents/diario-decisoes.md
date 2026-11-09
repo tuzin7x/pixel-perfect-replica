@@ -428,3 +428,31 @@ Nenhum palpite, regra das bancas v2, `would_bet` gravado ou dado append-only mud
   - usar o veto do placeholder;
   - pôr qualquer dado da Cito no Elo, no ML ou nos portões.
 - **Incerteza:** a semântica exata do `timestamp` do webhook, o formato do decider e a existência de um horário de anúncio do veto precisam ser confirmados com dado real (lista em `docs/integrations/cito-pro.md`, seção 8).
+
+## 2026-11-09 (~18h UTC): Claude, Auditor rodada 2 (integridade do banco, selo v2, divulgação)
+- **Migrações novas (a aplicar nesta ordem: 0110, 0111, 0112, 0113; nenhuma aplicada por este agente):**
+  - **0110, `guard_shadow_forecast` (UPDATE):** `settled` só com o jogo `finished`, o `winner_team_id` derivado igual ao gravado, os mesmos times (qualquer orientação) e o horário aceito (`kickoffDriftAccepted`, 6 h, gravado antes dos dois inícios). `void` só com `settle_reason` não vazio e nos casos em que `shadowSettlementDecision` anula: gravado no início ou depois, jogo cancelado, times trocados, ou terminado com o horário movido além da tolerância.
+  - **0110, `protect_prediction`:** o gatilho passa a cobrir INSERT. `created_at` vira o relógio do servidor, `is_pre_match` sai de `matches.scheduled_at` naquele instante e as colunas de resultado nascem vazias. No preenchimento único, os quatro campos vão juntos, só com o vencedor oficial do jogo `finished`, o snapshot com os mesmos times na mesma ordem e o horário aceito (espelho de `verifyForecastIntegrity`), e brier/log loss iguais aos da probabilidade congelada (EPS 1e-15, ±1e-9). `resolved_at` vira o relógio do servidor.
+  - **0111, `guard_value_bet_paper` (INSERT):** recalcula a entrada a partir do palpite ligado e das colunas do livro e recusa (23514) o que não bater:
+    - `model_p` = lado escolhido de `inputs.probability1` (vale para todas as bases; ML e ensemble gravam o número deles ali), ±1e-9; `basis` igual à do palpite;
+    - fonte `live_book`/`odds_tick`; `bid <= ask`; spread ≤ 0,10;
+    - `edge = model_p/ask − 1` (±1e-6);
+    - `flag` = primeiro de spread > 0,05, sem preço justo ou |p − justo| > 0,15, `late_window` com linha ≤ −2 pp. Aceita a leitura com os limites deslocados em ±1e-9, porque double e numeric divergem exatamente na borda (ex.: 0,65 − 0,5 dá 0,15000000000000002 em JS);
+    - `would_bet = edge >= 0,03 e sem flag`; `kelly = would_bet ? min(0,02; ¼·edge/(1/ask − 1)) : 0` (±1e-6);
+    - `line_move` = meio na entrada − `line_ref_mid`, com a referência presente só junto e anterior à entrada.
+  - **Divergência documentada, o TS vale:** o pedido era "would_bet só com `live_book`". O `paperRow` aplica a mesma regra às entradas `odds_tick`. Essas linhas nunca contam como evidência (`countsAsEvidence` exige `live_book`) e nenhuma banca as aposta (`guard_bank_bet` exige `live_book` com tamanho). Mudar isso seria mudar a regra do livro, não o gatilho.
+  - **0112, cadeia de selos v2 (`ledger_digests_v2`):** cada linha da v1 ganha `|sha256(JSON canônico de inputs)` (chaves ordenadas em todos os níveis), com gênese `7x-ledger-genesis-v2` e início em 2026-11-08 (`LEDGER_V2_START`, o primeiro dia que a v1 não tinha selado: a última v1 é 07/11). A v1 continua igual. `sealLedgerDays` sela as três cadeias e devolve `palpites/resultados/v2` (`v2_pendente` enquanto a 0112 não existir, sem quebrar as outras). O texto público fica em `/api/public/ledger/<dia>?v=2`, `/api/public/ledger-chain` ganha `picksV2`, `scripts/ledger-anchor.ts` ancora em `ledger/anchor-v2.csv` e `/auditoria` mostra a terceira tabela.
+  - **0113, TRUNCATE:** `REVOKE TRUNCATE` de `service_role`/`authenticated`/`anon` e gatilho `BEFORE TRUNCATE` (por comando, sempre erro) em 17 tabelas só de acréscimo: palpites, papel, bancas, sombras, previsões, as três cadeias de selos, snapshots, ticks, arena (palpites e Coins), mudanças de horário e as 4 `cito_*`. O gatilho também dispara em `TRUNCATE matches CASCADE`.
+- **Divulgação:** o card do WinRate (landing e /auth) e o Bot WinRate (abaixo do banner do mercado) dizem que o WinRate público inclui os palpites preliminares de 03/11 e que o placar contra o mercado conta só palpites de modelo gravado com odd, com o n de cada população (`population-note.ts`; `PublicBotStats.population`).
+  - **Hoje (SQL):** 139 resolvidos no WinRate público. Desses, 37 são preliminares/exploratórios de 03/11 (24 V), e os 102 restantes são de modelo gravado.
+- **Conferência antes da regra (só SELECT, produção, 2026-11-09 ~17h40 UTC):**
+  - **Sombras:** 2.021 `settled` passam todas. 271 `kickoff_changed` são anulações antigas, e 267 delas seriam recusadas hoje: 162 de jogos terminados com deslize ≤ 6 h (regra antiga de 3 h) e 105 de jogos `postponed`/`live` (anuladas antes do `kickoff_pending`). As outras 4 (terminados com deslize > 6 h) passam. São preenchimento único, então o gatilho não volta nelas. Dos 154 pendentes já iniciados, todos esperam.
+  - **Previsões:** 261 linhas, todas `is_pre_match` e gravadas antes do início. Os 169 resolvidos batem em vencedor, times, horário, brier e log loss. Os 10 pendentes de jogos terminados têm os times trocados e o TS também os pula.
+  - **Papel:** desde 16h UTC, 0 de 7 linhas seriam recusadas. Antes disso, 12 de 24 seriam, pelas regras antigas (6 `pick_quote`, Kelly sem aposta, sem flags). O gatilho é só de INSERT.
+- **Teste de comportamento:** Postgres 16 local, `scripts/db-guards/run.sh`, com esquema mínimo das colunas de produção e linhas de papel geradas pelo `paperRow` real, mais cópias adulteradas. Resultado: 63 de 63 cenários ok.
+- **Descartado:**
+  - reescrever a cadeia v1 para incluir os inputs: quebraria a âncora externa;
+  - re-liquidar as 267 anulações antigas das sombras: o preenchimento é único e o placar pareado é simétrico;
+  - exigir `live_book` para `would_bet` no gatilho: muda a regra do TS.
+- **Incerteza:** a v2 depende de o JSON vindo do PostgREST ser lido igual pelo selador e pela rota pública (os dois usam o mesmo `JSON.parse` + `canonicalJson`). Quem recalcula fora precisa dos `inputs`, que não são públicos. A v2 prova imutabilidade, não o conteúdo.
+- **Impacto no lucro:** nenhum direto. O banco passa a recusar números de entrada, resultados de sombras e previsões que não saiam da regra, e o TRUNCATE de um livro inteiro.
