@@ -1,6 +1,7 @@
 import {teamMatchKey} from "../providers/normalize";
 import {chooseRosterBatch} from "./ingestion-priority";
 import {chooseFullRosterBatch,unambiguousProviderTeams} from "./full-roster-backfill";
+import {writeWithNewColumns} from "../provenance-write";
 
 type Db=any;
 type RosterOutcome={
@@ -127,10 +128,11 @@ export async function ingestPandaTeamPayload(db:Db,payload:unknown,
     // Current PandaScore team roster, not confirmed match starters.
     // A 4-person or partial response does not qualify as a five-player roster.
     if(observedPlayerIds.size>=5&&observedPlayerIds.size<=10){
-      const {error:snapshotError}=await db.from("pandascore_roster_observations")
-        .insert({team_id:team.entity_id,pandascore_team_id:team.external_id,
+      // source_id/fetched_at: migration 0150 (retried without them while it is pending).
+      const {error:snapshotError}=await writeWithNewColumns([{team_id:team.entity_id,pandascore_team_id:team.external_id,
           observed_at:timestamp,player_ids:[...observedPlayerIds],
-          source_url:pandaTeamUrl(team.external_id)});
+          source_id:"pandascore",source_url:pandaTeamUrl(team.external_id),fetched_at:timestamp}],
+        ["source_id","fetched_at"],(rows)=>db.from("pandascore_roster_observations").insert(rows));
       if(snapshotError)throw new Error("Falha ao salvar snapshot de elenco verificável.");
       out.snapshot=true;
     }

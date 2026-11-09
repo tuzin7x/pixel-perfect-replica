@@ -227,11 +227,12 @@ export async function refreshPandascoreLiveMatches() {
     }));
   }
 
-  // Append-only kickoff history (migration 0071); never fails the live refresh.
+  // Append-only kickoff history (migration 0071; provenance columns 0150); never fails the live refresh.
   const {scheduleChangeRows}=await import("@/lib/engine/schedule-changes");
   const {recordScheduleChanges}=await import("@/lib/schedule-changes.server");
   const scheduleChanges=await recordScheduleChanges(supabaseAdmin,scheduleChangeRows(current,
-    changes.map(({id,match})=>({id,status:match.status,scheduled_at:match.scheduledAt}))));
+    changes.map(({id,match})=>({id,status:match.status,scheduled_at:match.scheduledAt,
+      source_url:match.sourceUrl,fetched_at:fetchedAt}))));
 
   return { checked: byExternalId.size, running: running.length,
     individuallyChecked:confirmed.length,scheduleRechecked:pending.length,

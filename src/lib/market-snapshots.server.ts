@@ -7,6 +7,7 @@
  */
 import type { QuoteResult, LocalFixture } from "./polymarket/market-data";
 import { pregameMarketFixture } from "./schedule-board";
+import { writeWithNewColumns } from "./provenance-write";
 
 type Db = any;
 /** Capture window: kickoff in (now+1min, now+30min]. The settlement job runs every ~5 min. */
@@ -15,6 +16,8 @@ const COLS = "id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,
 
 export type MarketSnapshotDraft = {
   match_id: string; source: "polymarket"; market_id: string; market_url: string | null;
+  /** Provenance (migration 0150): source_url = event URL, fetched_at = when the book was read. */
+  source_id: "polymarket"; source_url: string | null; fetched_at: string;
   team1_id: string; team2_id: string; format: string; scheduled_at: string; observed_at: string;
   team1_ask: number | null; team1_bid: number | null; team2_ask: number | null; team2_bid: number | null;
   tradeable: boolean; liquidity: string;
@@ -28,6 +31,7 @@ export function snapshotDraft(fixture: { id: string; team1_id: string; team2_id:
   if (!(Date.parse(q.capturedAt) < Date.parse(fixture.scheduled_at))) return null;
   return {
     match_id: fixture.id, source: "polymarket", market_id: q.marketId, market_url: q.marketUrl ?? null,
+    source_id: "polymarket", source_url: q.marketUrl ?? null, fetched_at: q.capturedAt,
     team1_id: fixture.team1_id, team2_id: fixture.team2_id, format: fixture.format, scheduled_at: fixture.scheduled_at,
     observed_at: q.capturedAt,
     team1_ask: price(q.team1.ask), team1_bid: price(q.team1.bid), team2_ask: price(q.team2.ask), team2_bid: price(q.team2.bid),
@@ -66,8 +70,10 @@ export async function recordMarketSnapshots(db: Db, now = Date.now(),
     return d ? [d] : [];
   });
   if (!rows.length) return { recorded: 0, eligible: valid.length };
-  const { data, error: insErr } = await db.from("market_kickoff_snapshots")
-    .upsert(rows, { onConflict: "match_id,source", ignoreDuplicates: true }).select("id");
+  // Provenance columns: migration 0150 (retried without them while it is pending).
+  const { data, error: insErr } = await writeWithNewColumns(rows, ["source_id", "source_url", "fetched_at"],
+    (r): PromiseLike<{ data: { id: string }[] | null; error: any }> => db.from("market_kickoff_snapshots")
+      .upsert(r, { onConflict: "match_id,source", ignoreDuplicates: true }).select("id"));
   if (insErr) { if (missingTable(insErr)) return { recorded: 0, eligible: valid.length, unavailable: true }; throw insErr; }
   return { recorded: (data ?? []).length, eligible: valid.length };
 }

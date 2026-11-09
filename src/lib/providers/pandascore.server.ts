@@ -446,6 +446,7 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   }
   const {scheduleChangeRows}=await import("@/lib/engine/schedule-changes");
   const {recordScheduleChanges}=await import("@/lib/schedule-changes.server");
+  // matchRows carry source_url and fetched_at, copied into each change row (migration 0150).
   const scheduleChanges=await recordScheduleChanges(supabaseAdmin,scheduleChangeRows(storedSchedule,matchRows));
 
   const matchLinks = fixtures.map((m, i) => ({

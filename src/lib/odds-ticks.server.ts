@@ -5,6 +5,7 @@
  */
 import type { LocalFixture, QuoteResult } from "./polymarket/market-data";
 import { pregameMarketFixture } from "./schedule-board";
+import { writeWithNewColumns } from "./provenance-write";
 
 type Db = any;
 export const TICK_HORIZON_MS = 48 * 3600_000;
@@ -36,7 +37,8 @@ export function tickDraft(m: { id: string; team1_id: string; team2_id: string; s
     team1_ask_size: shares(q.team1.askSize), team2_ask_size: shares(q.team2.askSize),
     team1_depth_1c: shares(q.team1.depth1c), team2_depth_1c: shares(q.team2.depth1c),
     team1_depth_2c: shares(q.team1.depth2c), team2_depth_2c: shares(q.team2.depth2c),
-    source: "polymarket", source_url: q.marketUrl ?? null };
+    // source_id: migration 0150 (`source` kept for old readers); fetched_at is stamped by the trigger.
+    source: "polymarket", source_id: "polymarket", source_url: q.marketUrl ?? null };
 }
 const shares = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
 
@@ -65,8 +67,10 @@ export async function recordOddsTicks(db: Db, now = Date.now()): Promise<{ recor
   // Late ticks go one by one: if the game went live meanwhile, the trigger refuses only that row.
   const pre = rows.filter((r: any) => Date.parse(r.observed_at) < Date.parse(r.scheduled_at));
   const late = rows.filter((r: any) => !pre.includes(r));
-  if (pre.length) { const { error: insErr } = await db.from("polymarket_odds_ticks").insert(pre); if (insErr) throw insErr; }
+  const insert = (batch: Record<string, unknown>[]) =>
+    writeWithNewColumns(batch, ["source_id"], (b) => db.from("polymarket_odds_ticks").insert(b));
+  if (pre.length) { const { error: insErr } = await insert(pre); if (insErr) throw insErr; }
   let lateOk = 0;
-  for (const r of late) { const { error: e } = await db.from("polymarket_odds_ticks").insert([r]); if (!e) lateOk++; }
+  for (const r of late) { const { error: e } = await insert([r]); if (!e) lateOk++; }
   return { recorded: pre.length + lateOk, due: due.length };
 }
