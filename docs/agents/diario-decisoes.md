@@ -542,3 +542,13 @@ Escrito ANTES do código e de qualquer aposta da banca nova (dona: "implementar 
   - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
   - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
 - **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.
+
+## 2026-11-09: política de palpite p7 pré-registrada — palpite ML só da revisão atual
+Quem: Claude, a partir do Cientista Quantitativo (defeito ativo; item (2) de "O que pode estar errado" da rodada 2). Registrado ANTES do código.
+- **Regra (p7, `PICK_POLICY_VERSION = "p7-2026-11-09"`):** a previsão ML usada como palpite é a PRIMEIRA gravada antes do início por uma versão da família exibida cuja `params.rev` é igual à `params.rev` da versão exibida (`currentRevVersions`, espelho de `version_current` em `ml/cs2ml/pipeline.py`). Versão exibida sem `params.rev` = não há palpite ML (falha fechada). Empate de horário continua resolvido pela ordem alfabética da versão.
+- **Versão exibida (`mlDisplayVersion`):** o campeão continua prioritário; sem campeão, só desafiantes da família `lgbm_v2` com `params.rev` preenchida entram, e vale o mais novo deles (a revisão mais nova é a do desafiante mais recente que tem revisão). Sem nenhum, o tier ML se abstém.
+- **Votos de modelos ML na página da partida:** só versões da revisão da versão exibida (pré-r3 não vota).
+- **Append-only:** palpites já gravados em `pregame_opinions` nunca mudam; p7 vale só para registros novos (`inputs.policyVersion`), e o registro passa a guardar `inputs.mlRev`.
+- **Evidência (SELECT leve, `query_database`, ~19h UTC):** dos 15 jogos `upcoming` das próximas 30 h com previsão `lgbm-v2-*`, 9 tinham a primeira previsão vinda de uma versão sem `params.rev` (pré-r3, sem o embargo de 24 h dos mapas/VRS); os 15 têm previsão de `lgbm-v2-20261109-ab89e37c` (r3, o desafiante mais novo). A promoção da família (`_evaluate_families`) já excluía essas previsões; o palpite não.
+- **Efeito esperado:** nos jogos em que a primeira previsão era pré-r3, o palpite ML passa a vir da primeira previsão r3 (pode cruzar ou deixar de cruzar 60%). Sem n para medir acerto; a mudança é de integridade (o palpite usa a mesma população que a avaliação).
+- **Descartado:** manter `firstFamilyForecast` sobre todas as versões da família (palpite e avaliação com populações diferentes); usar a previsão mais nova (reabre chances de cruzar 60%, p4).
