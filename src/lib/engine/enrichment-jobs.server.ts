@@ -4,6 +4,7 @@ import {trainEnrichedModel,ENRICHED_MODEL_VERSION,
 import type {EloFixture} from "./elo";
 import {researchFaceitById} from "../providers/faceit.server";
 import {deriveFaceitRosterEvidence} from "./faceit-roster-evidence";
+import {writeWithNewColumns} from "../provenance-write";
 
 type Db=any;
 const validNumber=(x:unknown):number|null=>{
@@ -94,12 +95,12 @@ export async function refreshFaceitEvidence(db:Db,now=Date.now()):Promise<Faceit
       const values=link.entity_type==="team"?{
         team_id:link.entity_id,faceit_team_id:link.external_id,
         observed_at:at,matches_played:fields!.matchesPlayed,
-        win_rate:fields!.winRate,source_url:result.sourceUrl,
+        win_rate:fields!.winRate,source_id:"faceit",source_url:result.sourceUrl,fetched_at:at,
         metrics:{lifetime:result.statistics},
       }:{
         player_id:link.entity_id,faceit_player_id:link.external_id,
         observed_at:at,elo:result.elo,skill_level:result.skillLevel,
-        source_url:result.sourceUrl,metrics:{lifetime:result.statistics,
+        source_id:"faceit",source_url:result.sourceUrl,fetched_at:at,metrics:{lifetime:result.statistics,
           // Recent individual form (last 20 FACEIT matches); optional.
           recent20:await (async()=>{try{
             const {fetchFaceitRecentForm}=await import("@/lib/providers/faceit.server");
@@ -108,7 +109,8 @@ export async function refreshFaceitEvidence(db:Db,now=Date.now()):Promise<Faceit
       };
       const table=link.entity_type==="team"?
         "faceit_team_snapshots":"faceit_player_snapshots";
-      const {error}=await db.from(table).insert(values);
+      // source_id/fetched_at: migration 0150 (retried without them while it is pending).
+      const {error}=await writeWithNewColumns([values],["source_id","fetched_at"],(rows)=>db.from(table).insert(rows));
       if(error)throw new Error("Falha ao salvar snapshot FACEIT.");
       last.set(k,Date.parse(at));stored++;
     }catch{failures++;}

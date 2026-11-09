@@ -77,13 +77,15 @@ describe("item 6: kickoff history rows", () => {
       ["b", { status: "upcoming", scheduled_at: "2026-11-09T16:00:00Z" }], ["c", { status: "upcoming", scheduled_at: "2026-11-09T18:00:00Z" }]]);
     const rows = scheduleChangeRows(prev, [
       { id: "a", status: "upcoming", scheduled_at: "2026-11-09T16:00:00.000Z" },
-      { id: "b", status: "live", scheduled_at: "2026-11-09T16:42:10.000Z" },
+      { id: "b", status: "live", scheduled_at: "2026-11-09T16:42:10.000Z", source_url: "https://api.pandascore.co/csgo/matches/2", fetched_at: "2026-11-09T16:43:00.000Z" },
       { id: "c", status: "postponed", scheduled_at: null },
       { id: "new", status: "upcoming", scheduled_at: "2026-11-10T10:00:00.000Z" },
     ]);
     expect(rows).toEqual([
-      { match_id: "b", old_scheduled_at: "2026-11-09T16:00:00.000Z", new_scheduled_at: "2026-11-09T16:42:10.000Z", old_status: "upcoming", status: "live", source: "pandascore" },
-      { match_id: "c", old_scheduled_at: "2026-11-09T18:00:00.000Z", new_scheduled_at: null, old_status: "upcoming", status: "postponed", source: "pandascore" },
+      { match_id: "b", old_scheduled_at: "2026-11-09T16:00:00.000Z", new_scheduled_at: "2026-11-09T16:42:10.000Z", old_status: "upcoming", status: "live", source: "pandascore",
+        source_id: "pandascore", source_url: "https://api.pandascore.co/csgo/matches/2", fetched_at: "2026-11-09T16:43:00.000Z" },
+      { match_id: "c", old_scheduled_at: "2026-11-09T18:00:00.000Z", new_scheduled_at: null, old_status: "upcoming", status: "postponed", source: "pandascore",
+        source_id: "pandascore", source_url: null, fetched_at: null },
     ]);
     expect(sameKickoff(null, null)).toBe(true);
     expect(sameKickoff(null, "2026-11-09T16:00:00Z")).toBe(false);
