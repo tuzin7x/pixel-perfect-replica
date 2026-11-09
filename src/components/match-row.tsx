@@ -215,9 +215,9 @@ export function MatchRowView({
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
               {valueBadge.ev !== null && valueBadge.ev > 0 && (
-                <span className="rounded bg-success/15 px-1.5 py-0.5 text-success"
-                  title="Valor esperado pelo modelo: probabilidade do bot × odd − 1. Simulação; não é garantia.">
-                  Valor +{Math.round(valueBadge.ev * 100)}%
+                <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
+                  title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
+                  EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
                 </span>
               )}
             </p>
@@ -372,9 +372,9 @@ export function ScheduleRowView({
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
               {valueBadge.ev !== null && valueBadge.ev > 0 && (
-                <span className="rounded bg-success/15 px-1.5 py-0.5 text-success"
-                  title="Valor esperado pelo modelo: probabilidade do bot × odd − 1. Simulação; não é garantia.">
-                  Valor +{Math.round(valueBadge.ev * 100)}%
+                <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
+                  title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
+                  EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
                 </span>
               )}
             </p>

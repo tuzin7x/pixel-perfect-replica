@@ -1,4 +1,5 @@
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
+import { MarketRealityBanner } from "@/components/market-reality-banner";
 import { mlPickView } from "@/lib/engine/ml-pick";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { pregamePickEligible as pickEligibleForHighlight } from "@/lib/schedule-board";
@@ -486,6 +487,7 @@ function Dashboard() {
 
   return (
     <AppShell wide>
+      <MarketRealityBanner className="mb-4" />
       <div className="mb-1 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">
