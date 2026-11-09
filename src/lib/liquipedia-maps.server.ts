@@ -13,8 +13,9 @@
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
-import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors,
-  tournamentSearchQuery, type EventTypePage, type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
+import { discoveryTierIndex, eventTypeQueue, inYearWindow, linkedForEventType, linkStillValid, localTournamentLinks, parseInfoboxEventType,
+  pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, UPCOMING_LINK_MS,
+  type EventTypePage, type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
 
 type Db = any;
 const DAY = 86400_000;
@@ -39,11 +40,19 @@ const EVENT_TYPE_BATCH = 6;
 /** PandaScore S/A/B/C/D tournaments searched on Liquipedia per run (1 request each). */
 const LINK_PER_RUN = 3;
 const LINK_LOOKBACK_DAYS = 180;
+/** Links made per run from titles already stored (no request; see localTournamentLinks). */
+const LOCAL_LINKS_PER_RUN = 25;
 
 export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number; aliasesResolved?: number;
   status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string; vetoSample?: string; vetoes?: number;
   /** Category read by this run's discovery (rotation), or null when the timer had not expired. */
   discoveryTier?: string | null; linked?: number; eventTypes?: number;
+  /** Links made without a request (title already stored or among the last search's results). */
+  linkedLocal?: number;
+  /** Links replaced because they failed the current rules (e.g. edition number), with the old title (audit trail). */
+  relinked?: { name: string; from: string; to: string | null }[];
+  /** Tournaments with a fixture in the next 48h still without a valid link after this run. */
+  upcomingUnlinked?: number;
   /** Linked-tournament pages read first for their LAN/online type this run. */
   eventTypeQueued?: number;
   /** Non-fatal failures (veto or event-type writes); surfaced in the sync log. */
@@ -85,23 +94,54 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         res.discovered += rows.length;
       }
     }
-    // 1b) Aim at the events our fixtures actually come from: search Liquipedia for
-    //     the PandaScore S/A/B/C/D tournaments of the last 180 days not linked yet
-    //     (events with a Polymarket market first; order in pickLinkCandidates).
-    if (!opts.ongoingOnly && lp.requests < max - 1) {
-      const todo = await linkCandidates(db);
-      res.linked = 0;
-      for (const { name, tier } of todo) {
-        if (lp.requests >= max - 1) break;
-        const q = await lp.query({ list: "search", srsearch: tournamentSearchQuery(name), srnamespace: "0", srlimit: "20", srprop: "" });
-        const titles = (q.query?.search ?? []).map((r: any) => r.title).filter(validTitle);
-        const title = pickTournamentTitle(name, titles);
-        await db.from("liquipedia_tournament_links").upsert({ pandascore_name: name, tier, liquipedia_title: title, searched_at: new Date().toISOString(), candidates: titles.slice(0, 10) });
-        if (title) {
-          await db.from("liquipedia_map_pages").upsert([{ title, tier, parent_title: null }], { onConflict: "title", ignoreDuplicates: true });
-          res.discovered += 1; res.linked += 1;
+    // 1b) Aim at the events our fixtures actually come from: link the PandaScore
+    //     S/A/B/C/D tournaments of the last 180 days (and the upcoming ones) to
+    //     their Liquipedia page. Tournaments with a fixture in the next 48h go
+    //     first (pickLinkCandidates); a link that fails the current rules (edition
+    //     number, year) is ignored and replaced, the old title kept in `relinked`.
+    let nextAtByName = new Map<string, number>();
+    if (!opts.ongoingOnly) {
+      const plan = await linkCandidates(db);
+      nextAtByName = plan.nextAtByName;
+      const linkedRows = new Map<string, LinkRow>(plan.linked.map((r) => [r.pandascore_name, r]));
+      const relinked: { name: string; from: string; to: string | null }[] = [];
+      res.linked = 0; res.linkedLocal = 0; res.relinked = relinked;
+      const note = (name: string, from: string | null | undefined, to: string | null) => {
+        if (from && from !== to && relinked.length < 10) relinked.push({ name, from, to });
+      };
+      // 1b-i) No request: numbered events whose page is already stored (category
+      //       discovery) or was among the titles of their previous search.
+      const stored = await storedRootTitles(db);
+      for (const l of localTournamentLinks(plan.names, plan.linked, stored, Date.now(), LOCAL_LINKS_PER_RUN)) {
+        const prev = linkedRows.get(l.name)?.candidates;
+        const row: LinkRow = { pandascore_name: l.name, tier: l.tier, liquipedia_title: l.title, searched_at: new Date().toISOString(),
+          candidates: Array.isArray(prev) && prev.length ? prev : [l.title] };
+        const { error } = await db.from("liquipedia_tournament_links").upsert(row);
+        if (error) { res.issues.push("Vínculo local não gravado: " + String(error.code ?? "") + " " + String(error.message ?? "").slice(0, 80)); break; }
+        await db.from("liquipedia_map_pages").upsert([{ title: l.title, tier: l.tier, parent_title: null }], { onConflict: "title", ignoreDuplicates: true });
+        linkedRows.set(l.name, row); note(l.name, l.from, l.title); res.linkedLocal += 1;
+      }
+      // 1b-ii) Official search, 1 request each, within the run budget.
+      if (lp.requests < max - 1) {
+        const todo = pickLinkCandidates(plan.names, [...linkedRows.values()], Date.now(), LINK_PER_RUN);
+        for (const { name, tier } of todo) {
+          if (lp.requests >= max - 1) break;
+          const q = await lp.query({ list: "search", srsearch: tournamentSearchQuery(name), srnamespace: "0", srlimit: "20", srprop: "" });
+          const titles = (q.query?.search ?? []).map((r: any) => r.title).filter(validTitle);
+          const title = pickTournamentTitle(name, titles);
+          const row: LinkRow = { pandascore_name: name, tier, liquipedia_title: title, searched_at: new Date().toISOString(), candidates: titles.slice(0, 20) };
+          await db.from("liquipedia_tournament_links").upsert(row);
+          note(name, linkedRows.get(name)?.liquipedia_title, title);
+          linkedRows.set(name, row);
+          if (title) {
+            await db.from("liquipedia_map_pages").upsert([{ title, tier, parent_title: null }], { onConflict: "title", ignoreDuplicates: true });
+            res.discovered += 1; res.linked += 1;
+          }
         }
       }
+      const now0 = Date.now();
+      res.upcomingUnlinked = plan.names.filter((c) => typeof c.nextAt === "number" && c.nextAt <= now0 + UPCOMING_LINK_MS &&
+        !linkStillValid(c.name, linkedRows.get(c.name)?.liquipedia_title)).length;
     }
     // 2) Fetch due pages' content (batched), store maps, enqueue subpages from links.
     const now = Date.now();
@@ -126,7 +166,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     // 2a) First batch: pages of linked tournaments (liquipedia_tournament_links)
     //     that still have no LAN/online type (own, parent or ancestor), so the
     //     per-fixture venue can leave "não encontrado". Same request, same gate.
-    const typeFirst = opts.ongoingOnly ? [] : await eventTypeFirst(db, now, res.issues);
+    const typeFirst = opts.ongoingOnly ? [] : await eventTypeFirst(db, now, res.issues, nextAtByName);
     const typeSet = new Set(typeFirst.map((t) => t.title));
     // The rest of that first request is filled with the regular queue (no request wasted).
     let rest = ready.filter((d: any) => !typeSet.has(d.title));
@@ -233,15 +273,16 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
 }
 
 /** Linked tournament pages (and their stored parent / year-bearing ancestor)
- * still without a LAN/online type, in link order; a missing ancestor or linked
+ * still without a LAN/online type: tournaments with a fixture in the next 48h
+ * first (soonest first), then the most recently linked (`linkedForEventType`;
+ * links failing the current rules are skipped); a missing ancestor or linked
  * page is stored first so the batch can update it. Failure = [] (reported). */
-async function eventTypeFirst(db: Db, now: number, issues: string[]): Promise<{ title: string; tier: string }[]> {
+async function eventTypeFirst(db: Db, now: number, issues: string[], nextAtByName: ReadonlyMap<string, number>): Promise<{ title: string; tier: string }[]> {
   try {
-    const { data: links, error } = await db.from("liquipedia_tournament_links").select("liquipedia_title,tier,searched_at")
+    const { data: links, error } = await db.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title,tier,searched_at")
       .not("liquipedia_title", "is", null).order("searched_at", { ascending: false }).limit(300);
     if (error) throw error;
-    const linked = [...new Map(((links ?? []) as any[]).filter((l) => validTitle(l.liquipedia_title))
-      .map((l) => [l.liquipedia_title as string, { title: l.liquipedia_title as string, tier: String(l.tier ?? "D").toUpperCase() }])).values()];
+    const linked = linkedForEventType(((links ?? []) as any[]).filter((l) => validTitle(l.liquipedia_title)), nextAtByName, now);
     if (!linked.length) return [];
     const want = [...new Set(linked.flatMap((l) => [l.title, ...titleAncestors(l.title)]))];
     const pages = new Map<string, EventTypePage>();
@@ -271,17 +312,32 @@ async function eventTypeFirst(db: Db, now: number, issues: string[]): Promise<{ 
   }
 }
 
-/** PandaScore tournaments (tier S..D) of the fixtures of the last 180 days, in
- * search order, with a flag for events that had a Polymarket market (kickoff
- * snapshot or odds tick). Paged: a single read was capped at 1000 fixtures. */
-async function linkCandidates(db: Db): Promise<LinkCandidate[]> {
-  const since = new Date(Date.now() - LINK_LOOKBACK_DAYS * DAY).toISOString();
-  const fixtures: { id: string; at: number; tid: string }[] = [];
+/** Root titles already stored (category discovery and earlier links), for the
+ * zero-request links. Failure = [] (the search still runs). */
+async function storedRootTitles(db: Db): Promise<string[]> {
+  const { data, error } = await db.from("liquipedia_map_pages").select("title").is("parent_title", null)
+    .gt("discovered_at", new Date(Date.now() - KEEP_DAYS * DAY).toISOString()).limit(3000);
+  return error ? [] : ((data ?? []) as any[]).map((r) => r.title).filter(validTitle);
+}
+
+const OPEN_STATUSES = new Set(["upcoming", "postponed", "live"]);
+/** PandaScore tournaments (tier S..D) of the fixtures of the last 180 days and
+ * the upcoming ones, with a flag for events that had a Polymarket market
+ * (kickoff snapshot or odds tick), the earliest open fixture (`nextAt`) and
+ * their stored link rows. Paged: a single read was capped at 1000 fixtures. */
+async function linkCandidates(db: Db): Promise<{ names: LinkCandidate[]; linked: LinkRow[]; nextAtByName: Map<string, number> }> {
+  const now = Date.now();
+  const since = new Date(now - LINK_LOOKBACK_DAYS * DAY).toISOString();
+  const fixtures: { id: string; at: number; tid: string; open: boolean }[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
-    const { data, error } = await db.from("matches").select("id,scheduled_at,tournament_id")
+    const { data, error } = await db.from("matches").select("id,scheduled_at,tournament_id,status")
       .gte("scheduled_at", since).not("tournament_id", "is", null).order("scheduled_at", { ascending: false }).range(from, from + 999);
     if (error) throw new Error("Falha ao ler os campeonatos recentes.");
-    for (const m of data ?? []) fixtures.push({ id: m.id, at: Date.parse(m.scheduled_at), tid: m.tournament_id });
+    // A live game may have started a few hours ago; finished/cancelled never count as upcoming.
+    for (const m of data ?? []) {
+      const at = Date.parse(m.scheduled_at);
+      fixtures.push({ id: m.id, at, tid: m.tournament_id, open: OPEN_STATUSES.has(String(m.status)) && at >= now - 6 * 3600_000 });
+    }
     if (!data || data.length < 1000) break;
   }
   const tids = [...new Set(fixtures.map((f) => f.tid))];
@@ -299,15 +355,18 @@ async function linkCandidates(db: Db): Promise<LinkCandidate[]> {
   const byName = new Map<string, LinkCandidate>();
   for (const f of fixtures) {
     const t = tour.get(f.tid); if (!t) continue;
-    const cur = byName.get(t.name) ?? { name: t.name, tier: t.tier, market: false, lastAt: f.at };
+    const cur: LinkCandidate = byName.get(t.name) ?? { name: t.name, tier: t.tier, market: false, lastAt: f.at, nextAt: null };
     cur.market = cur.market || market.has(f.id); cur.lastAt = Math.max(cur.lastAt, f.at);
+    if (f.open && Number.isFinite(f.at)) cur.nextAt = cur.nextAt == null ? f.at : Math.min(cur.nextAt, f.at);
     byName.set(t.name, cur);
   }
   const names = [...byName.keys()];
   const linked: LinkRow[] = [];
   for (let i = 0; i < names.length; i += 100) {
-    const { data } = await db.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title,searched_at").in("pandascore_name", names.slice(i, i + 100));
+    const { data } = await db.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title,searched_at,candidates").in("pandascore_name", names.slice(i, i + 100));
     linked.push(...(data ?? []));
   }
-  return pickLinkCandidates([...byName.values()], linked, Date.now(), LINK_PER_RUN);
+  const nextAtByName = new Map<string, number>();
+  for (const c of byName.values()) if (typeof c.nextAt === "number") nextAtByName.set(c.name, c.nextAt);
+  return { names: [...byName.values()], linked, nextAtByName };
 }
