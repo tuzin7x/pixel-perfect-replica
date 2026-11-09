@@ -70,6 +70,13 @@ describe("red flags (display only)", () => {
     expect(state(redFlags(base({ schedule: later, format: "BO3" })), "team2", "schedule_overlap")).toBe("flag");
     expect(state(redFlags(base({ scheduleLoaded: false })), "team1", "schedule_overlap")).toBe("unknown");
   });
+  it("dates the decisive-stage check with the PandaScore read of the fixture (Analista Esportivo v1)", () => {
+    const read = "2026-11-09T11:55:00.000Z";
+    const r = redFlags(base({ importance: { level: "decisiva", reasons: ["Final do campeonato"] }, importanceReadAt: read }));
+    expect(r.match[0]).toMatchObject({ id: "decisive_stage", state: "flag", source: "PandaScore · fase e tier", observedAt: read });
+    expect(redFlags(base({ importance: null, importanceReadAt: read })).match[0]!.observedAt).toBe(read);
+    expect(redFlags(base({ importanceReadAt: "nope" })).match[0]!.observedAt).toBeNull();
+  });
   it("flags a decisive stage and builds number-free chips", () => {
     const r = redFlags(base({ importance: { level: "decisiva", reasons: ["Final do campeonato"] } }));
     expect(r.count).toBe(1);

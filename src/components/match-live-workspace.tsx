@@ -37,6 +37,8 @@ import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
+import { FactSource } from "@/components/fact-source";
+import { matchSummaryFacts } from "@/lib/dossier-facts";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { mlPickView } from "@/lib/engine/ml-pick";
@@ -972,23 +974,13 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   });
   const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
   const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
-  const fmt = (items: typeof last1) => {
-    if (!items.length) return "não disponível";
-    const r = recordOf(items);
-    const latest = items[0]!;
-    return r.wins + "V-" + r.losses + "D nas últimas " + items.length +
-      (latest.opponentName ? " · última: " + (latest.result === "W" ? "venceu " : "perdeu para ") + latest.opponentName +
-        " " + latest.scoreFor + "-" + latest.scoreAgainst : "");
-  };
   // The engine's count (verified base, 24h embargo) is canonical whenever the
   // pre-game analysis exists, so the summary never disagrees with the bars.
   const local = headToHeadSeries(h2h, team1.id, team2.id, kickoff);
-  const h2hTotal = insight ? insight.h2h.total : local.total;
-  const h2hWins1 = insight ? insight.h2h.team1Wins : local.team1Wins;
-  const rank = insight?.rank1 || insight?.rank2
-    ? (insight?.rank1 ? "#" + insight.rank1.position : "sem ranking") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "sem ranking") +
-      (insight?.rankingDate ? " (Valve, " + insight.rankingDate.slice(0, 10).split("-").reverse().join("/") + ")" : "")
-    : "não disponível";
+  // Every line carries its source and date (Analista Esportivo v1, dossier-facts.ts).
+  const facts = matchSummaryFacts({ team1: team1.name, team2: team2.name, last1, last2, kickoff, tz,
+    h2h: insight ? insight.h2h : local,
+    rank: insight ? { team1: insight.rank1?.position ?? null, team2: insight.rank2?.position ?? null, date: insight.rankingDate } : null });
   return <div className="space-y-2.5">
     {/* md+: the pick box leads the summary; phones get the same box above the odds card. */}
     <BotPickBox className="hidden md:block" botVisual={botVisual} pending={pending} failed={failed} team1Name={team1.name} cell={marketCellView} value={valueView}/>
@@ -1001,10 +993,10 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
       <SummaryCell label="Status" value={status + (isLan === null ? "" : isLan ? " · LAN" : " · Online")} />
     </div>
     <ul className="space-y-1 text-[11px] leading-5 text-muted-foreground">
-      <li><strong className="text-foreground">{team1.name}:</strong> {fmt(last1)}</li>
-      <li><strong className="text-foreground">{team2.name}:</strong> {fmt(last2)}</li>
-      <li><strong className="text-foreground">Confronto direto:</strong> {h2hTotal ? h2hWins1 + "-" + (h2hTotal - h2hWins1) + " em " + h2hTotal + (h2hTotal === 1 ? " série" : " séries") + " (base verificada, até 24h antes)" : "não disponível"}</li>
-      <li><strong className="text-foreground">Ranking Valve:</strong> {rank}</li>
+      {facts.map((x) => <li key={x.id} data-fact={"summary:" + x.id}>
+        <strong className="text-foreground">{x.label}:</strong> {x.text}
+        <FactSource source={x.source} date={x.date} />
+      </li>)}
     </ul>
   </div>;
 }

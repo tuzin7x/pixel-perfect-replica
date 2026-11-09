@@ -56,10 +56,20 @@ export type PregameInsight = {
   /** Pre-game red flags (display/audit only; frozen in `inputs.redFlags` with the pick). */
   redFlags?:import("./red-flags").RedFlagsReport|null;
   /** LAN / online of the event (null type = "não encontrado"). Context only. */
-  venue?:{type:"offline"|"online"|"hybrid"|null;source:string;liquipediaTitle:string|null};
-  /** Dates and per-team counts behind the displayed evidence ("Por que <time>?"). */
+  venue?:{type:"offline"|"online"|"hybrid"|null;source:string;liquipediaTitle:string|null;
+    /** When that source was read (PandaScore fixture read / Liquipedia page fetch). */
+    observedAt?:string|null};
+  /** Dates and per-team counts behind the displayed evidence ("Por que <time>?").
+   * Every dossier fact shows a source and a date (Analista Esportivo v1): the
+   * optional fields are absent only in dossiers cached before that change. */
   evidenceDates?:{formUntil:string;rosterObservedAt1:string|null;rosterObservedAt2:string|null;
-    maps1:number|null;maps2:number|null;mapsLatest:string|null;agendaIncluded:boolean};
+    maps1:number|null;maps2:number|null;mapsLatest:string|null;agendaIncluded:boolean;
+    /** Server clock when this dossier was computed (agenda read, checks with no observation). */
+    computedAt?:string;
+    /** `matches.fetched_at`: last PandaScore read of this fixture (stage, tier, LAN, kickoff). */
+    fixtureReadAt?:string|null;
+    /** Recorded model behind the displayed % (champion shadow row else the registered prediction). */
+    modelVersion?:string|null;modelRecordedAt?:string|null};
   /** Stage/tier/format importance (descriptive context only). */
   matchImportance?:import("./match-importance").MatchImportance;
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
@@ -235,8 +245,12 @@ export function buildPregameInsight(args:{
     "Confrontos diretos registrados: "+h2h.team1Wins+"–"+h2h.team2Wins+
     " (últimos "+h2h.total+")."
   );
+  // The edition is a civil date ("AAAA-MM-DD"): shown as dd/mm/aaaa, never zone-shifted.
+  const edition=/^\d{4}-\d{2}-\d{2}$/.test(ranking?.publishedOn??"")
+    ?ranking!.publishedOn.slice(8,10)+"/"+ranking!.publishedOn.slice(5,7)+"/"+ranking!.publishedOn.slice(0,4)
+    :ranking?.publishedOn??"";
   if(rank1&&rank2)evidence.push(
-    "Valve VRS ("+ranking!.publishedOn+"): "+
+    "Valve VRS (edição de "+edition+"): "+
     match.team1Name+" #"+rank1.position+" ("+rank1.points+" pts), "+
     match.team2Name+" #"+rank2.position+" ("+rank2.points+" pts)."
   );

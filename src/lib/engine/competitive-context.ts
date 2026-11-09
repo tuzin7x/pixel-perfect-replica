@@ -7,6 +7,11 @@ import type {EloFixture} from "./elo";
  */
 export type TeamCalendar={
   last24h:number;last72h:number;last7d:number;
+  /** Series (finished or scheduled, never cancelled) started in the 48h before
+   * kickoff: the same 48h load window as the ensemble's context feature
+   * (`series-lab.ts` load48h), shown next to rest. Display only. Optional: old
+   * cached dossiers and frozen snapshots do not carry it. */
+  last48h?:number;
   hoursSincePrevious:number|null;
 };
 export type MatchContext={
@@ -17,6 +22,8 @@ export type MatchContext={
   evidence:string[];uncertainties:string[];
 };
 const HOUR=3600_000,DAY=24*HOUR;
+/** 48h load window (same as the ensemble's `load48h` context feature). */
+export const LOAD_WINDOW_MS=2*DAY;
 const eventAt=(x:EloFixture)=>x.scheduledAt?Date.parse(x.scheduledAt):NaN;
 export function competitiveContext(fixtures:EloFixture[],match:{
   id:string;team1Id:string;team2Id:string;scheduledAt:string;
@@ -32,6 +39,7 @@ export function competitiveContext(fixtures:EloFixture[],match:{
     const previous=earlier.filter(m=>m.team1Id===id||m.team2Id===id);
     const hours=previous.length?Math.round(10*(start-Math.max(...previous.map(eventAt)))/HOUR)/10:null;
     return {last24h:previous.filter(m=>start-eventAt(m)<=DAY).length,
+      last48h:previous.filter(m=>start-eventAt(m)<=LOAD_WINDOW_MS).length,
       last72h:previous.filter(m=>start-eventAt(m)<=3*DAY).length,
       last7d:previous.filter(m=>start-eventAt(m)<=7*DAY).length,
       hoursSincePrevious:hours};
@@ -81,12 +89,15 @@ export type AgendaRow={id:string;team1Id:string|null;team2Id:string|null;schedul
  * BO3 at 18:00 and this BO1 at 19:30. A scheduled date never leaks a result:
  * agenda rows carry no score and count as scheduled, never as finished.
  * Display only: registered models keep their own features.
+ * `windowMs` widens the agenda window only for the displayed 48h load
+ * (`LOAD_WINDOW_MS`); rest keeps the documented 24h window.
  */
-export function withRecentAgenda(history:readonly EloFixture[],agenda:readonly AgendaRow[],kickoff:number):EloFixture[]{
+export function withRecentAgenda(history:readonly EloFixture[],agenda:readonly AgendaRow[],kickoff:number,
+  windowMs:number=AGENDA_WINDOW_MS):EloFixture[]{
   const seen=new Set(history.map(h=>h.id));
   const extra=agenda.flatMap(a=>{
     const at=a.scheduledAt?Date.parse(a.scheduledAt):NaN;
-    if(seen.has(a.id)||a.status==="cancelled"||!Number.isFinite(at)||at>=kickoff||kickoff-at>AGENDA_WINDOW_MS)return [];
+    if(seen.has(a.id)||a.status==="cancelled"||!Number.isFinite(at)||at>=kickoff||kickoff-at>windowMs)return [];
     seen.add(a.id);
     return [{id:a.id,team1Id:a.team1Id,team2Id:a.team2Id,scheduledAt:a.scheduledAt,
       team1Score:null,team2Score:null,status:a.status==="live"?"live":"upcoming",format:a.format??null} as EloFixture];
