@@ -69,3 +69,27 @@ export function competitiveContext(fixtures:EloFixture[],match:{
       "Confrontos repetidos não garantem adaptação tática ou vantagem futura.",
     ]};
 }
+
+/** Agenda window added to the DISPLAYED rest/load factor (2026-11-09). */
+export const AGENDA_WINDOW_MS=DAY;
+export type AgendaRow={id:string;team1Id:string|null;team2Id:string|null;scheduledAt:string|null;status:string;format?:string|null};
+/**
+ * Display calendar for rest and load: the as-of finished history plus the
+ * fixtures SCHEDULED in [kickoff-24h, kickoff) (any status except cancelled).
+ * The as-of history drops same-day games (24h result embargo next to a
+ * recorded model), which showed e.g. 71,8 h of rest for a team that plays a
+ * BO3 at 18:00 and this BO1 at 19:30. A scheduled date never leaks a result:
+ * agenda rows carry no score and count as scheduled, never as finished.
+ * Display only: registered models keep their own features.
+ */
+export function withRecentAgenda(history:readonly EloFixture[],agenda:readonly AgendaRow[],kickoff:number):EloFixture[]{
+  const seen=new Set(history.map(h=>h.id));
+  const extra=agenda.flatMap(a=>{
+    const at=a.scheduledAt?Date.parse(a.scheduledAt):NaN;
+    if(seen.has(a.id)||a.status==="cancelled"||!Number.isFinite(at)||at>=kickoff||kickoff-at>AGENDA_WINDOW_MS)return [];
+    seen.add(a.id);
+    return [{id:a.id,team1Id:a.team1Id,team2Id:a.team2Id,scheduledAt:a.scheduledAt,
+      team1Score:null,team2Score:null,status:a.status==="live"?"live":"upcoming",format:a.format??null} as EloFixture];
+  });
+  return [...history,...extra];
+}

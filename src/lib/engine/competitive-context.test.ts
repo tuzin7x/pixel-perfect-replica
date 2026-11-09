@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {competitiveContext} from "./competitive-context";
+import {competitiveContext,withRecentAgenda} from "./competitive-context";
 import type {EloFixture} from "./elo";
 const kickoff="2026-11-09T20:00:00Z";
 const game=(id:string,team1Id:string,team2Id:string,schedule:string,a:number,b:number):EloFixture=>({
@@ -31,5 +31,22 @@ describe("verified CS2 schedule congestion and repeat H2H",()=>{
     const c=competitiveContext([], {id:"a",team1Id:"a",team2Id:"a",scheduledAt:"bad"});
     expect(c.hasScheduleEvidence).toBe(false);
     expect(c.evidence).toHaveLength(0);
+  });
+  it("adds the 24h agenda to rest and load without leaking any result",()=>{
+    // Honvéd case: embargoed history ends 71,8 h before, but a BO3 is scheduled at 18:00.
+    const k=Date.parse("2026-11-09T19:30:00Z");
+    const history=[game("old","h","x","2026-11-06T19:42:00Z",2,0)];
+    const agenda=[
+      {id:"bo3",team1Id:"r","team2Id":"h",scheduledAt:"2026-11-09T18:00:00Z",status:"finished",format:"BO3"},
+      {id:"gone",team1Id:"h",team2Id:"q",scheduledAt:"2026-11-09T12:00:00Z",status:"cancelled"},
+      {id:"later",team1Id:"h",team2Id:"q",scheduledAt:"2026-11-09T21:00:00Z",status:"upcoming"},
+      {id:"old",team1Id:"h",team2Id:"x",scheduledAt:"2026-11-06T19:42:00Z",status:"finished"},
+    ];
+    const merged=withRecentAgenda(history,agenda,k);
+    expect(merged.map(m=>[m.id,m.status,m.team1Score])).toEqual([["old","finished",2],["bo3","upcoming",null]]);
+    const c=competitiveContext(merged,{id:"m",team1Id:"h",team2Id:"n",scheduledAt:"2026-11-09T19:30:00Z"});
+    expect(c.team1.hoursSincePrevious).toBe(1.5);
+    expect(c.team1.last24h).toBe(1);
+    expect(c.h2h7d.total).toBe(0);
   });
 });

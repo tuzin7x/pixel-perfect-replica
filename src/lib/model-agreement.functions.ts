@@ -16,7 +16,7 @@ export const getModelVotes = createServerFn({ method: "GET" })
     const db: any = supabaseAdmin;
     const [{ data: m }, { data: rows }] = await Promise.all([
       db.from("matches").select("team1_id,team2_id,scheduled_at").eq("id", data.matchId).maybeSingle(),
-      db.from("shadow_forecasts").select("model_version,team1_prob,team1_id,team2_id,created_at,scheduled_at").eq("match_id", data.matchId).limit(50),
+      db.from("shadow_forecasts").select("model_version,team1_prob,team1_id,team2_id,created_at,scheduled_at").eq("match_id", data.matchId).order("created_at", { ascending: true }).limit(50),
     ]);
     if (!m) return [];
     const seen = new Set<string>();
@@ -28,6 +28,6 @@ export const getModelVotes = createServerFn({ method: "GET" })
       const p1 = r.team1_id === m.team1_id && r.team2_id === m.team2_id ? p : r.team1_id === m.team2_id && r.team2_id === m.team1_id ? 1 - p : NaN;
       if (!Number.isFinite(p1)) return [];
       const l = modelLabel(r.model_version);
-      return [{ version: r.model_version, label: l.label, research: l.research, p1 }];
+      return [{ version: r.model_version, label: l.label, research: l.research, p1, recordedAt: r.created_at ?? null }];
     });
   });

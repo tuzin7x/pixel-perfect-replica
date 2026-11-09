@@ -18,6 +18,8 @@ import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell, pickOddsView } from "@/lib/board-view";
 import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
 import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
+import { redFlagChips } from "@/lib/engine/red-flags";
+import { RedFlagChips } from "@/components/red-flag-chips";
 
 /**
  * Closed fixture card: the odds-independent pick dominates; below it the
@@ -77,6 +79,9 @@ export function MatchCard({
     hasInsight: Boolean(insight), insightLoading: Boolean(insightLoading), side: Boolean(pick.side),
     lean: experimental && readingName ? readingName : null,
   });
+  // Red flags: display only, frozen with the recorded pick; hidden once the fixture started.
+  const chips = !started && (match.team1_id && match.team2_id) ? redFlagChips(insight?.redFlags, t1, t2) : [];
+  const flags = chips.length ? <RedFlagChips flags={chips} /> : null;
   const ariaLabel =
     "Ver análise de " +
     t1 +
@@ -152,6 +157,7 @@ export function MatchCard({
         }
         pickName={eligible ? pickName : null}
         botVisual={botVisual}
+        flags={flags}
         lean={lean}
         valueBadge={valueBadge}
         pickTier={pick.tier}
@@ -309,6 +315,7 @@ export function MatchCard({
         team1={{ name: t1, logo: match.team1?.logo_url }}
         team2={{ name: t2, logo: match.team2?.logo_url }}
         center={isLive ? matchSeriesScore(match, now) : "vs"}
+        flags={flags}
         pickName={eligible ? pickName : null}
         botVisual={botVisual}
         pickTier={pick.tier}

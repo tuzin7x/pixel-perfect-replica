@@ -155,3 +155,35 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Jobs:** o fechamento do papel lê só os últimos 7 dias, do mais novo para o mais antigo, e a colocação nas bancas lê só as últimas 6 h. Assim, entradas que nunca fecham ou nunca podem ser apostadas não enchem a página de 300 e não travam as novas em silêncio.
 - **Correção do ritmo (só acréscimo):** a estimativa anterior de "3 a 8 apostas `would_bet` por dia, de 3 a 7 semanas até 150" está errada. Medido: cerca de 1 por dia, IC muito largo, o que dá meses. Registrado também o CLV retrospectivo de "todo palpite no ask": −5,0% [−7,6%; −2,6%] (n = 38), quase todo explicado pelo meio-spread pago na entrada.
 - **Decisão do dono, não aplicada:** usar EV 0 (β = 0) na controlada. O Gestor recomenda uma banca nova `controlada-v3` que use a probabilidade do mercado, e que na prática não aposta enquanto não houver informação validada. Recomenda também manter o `would_bet` do modelo no livro de papel como hipótese pré-registrada.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Analista Esportivo e do Engenheiro de Dados
+- **Decisão:** evidência esportiva nova, **só exibição e registro**. Nada muda em qual time é o palpite, nos portões ou nos limiares. A política passa a `p6-2026-11-09` só porque o registro ganhou um campo.
+- **Bandeiras vermelhas** (`engine/red-flags.ts`, `red-flags-v1`, com testes). Calculadas até o momento da gravação (nunca depois do kickoff) e gravadas em `inputs.redFlags`. Aparecem como chips sem números no card (só antes do início) e com fonte e data na página da partida. As regras:
+  - elenco com menos de 5 jogadores na última observação PandaScore (sem observação = "não encontrado", também alerta);
+  - mais de uma escalação distinta (≥ 5 jogadores) em 14 dias, contando a escalação em vigor quando a janela abre;
+  - outro jogo do mesmo time (qualquer status, menos cancelado) mais perto do que dura uma série. Um jogo anterior conta a duração DELE, porque pode estar em andamento; um jogo posterior conta a duração DESTE (BO1 2 h, BO3 5 h, BO5 8 h);
+  - fase decisiva pelo `matchImportance`.
+  Quando o histórico de elenco vem truncado ou a agenda falha, o resultado é "não encontrado", nunca alerta inventado.
+- **Descanso e carga exibidos** (`withRecentAgenda`): somam os jogos AGENDADOS de `matches` (status ≠ cancelado) em [kickoff − 24 h, kickoff), sem placar, ao histórico as-of. Caso Honvéd: o descanso exibido passa de 71,8 h para 1,5 h antes da BO1 das 19:30. Features de modelos registrados (`prediction-jobs.server.ts`, sombras, ML) não mudam.
+- **Cobertura por partida** (`cs2-coverage-v3`):
+  - mapas da Liquipedia por time nos 90 dias até o kickoff (`loadLiquipediaKeyOf`);
+  - observação de elenco por time;
+  - LAN/online por partida (PandaScore `is_lan`, senão o `|type=` do infobox da Liquipedia).
+  Antes eram contagens globais e o rótulo errado "PandaScore (plano atual sem mapas)". `snapshotPregameAnalyses` grava também um retrato em T−3h (`cs2-intel-pregame-v2-t3h`), sem migração. O painel de cobertura do admin ignora essa versão.
+- **Liquipedia, causa confirmada no código e no banco:**
+  - Banco: `liquipedia_map_pages` tinha 243 S, 132 A, 152 B e **0 C**. A última página B foi descoberta em 06/11. Havia 0 páginas não lidas, e só 5 nomes em `liquipedia_tournament_links`.
+  - Código: a descoberta rodava em toda execução (`!dueCount` sempre verdadeiro). As leituras de S e A gastavam 2 de 3 requisições, e a guarda `requests >= max−1` cortava B, C e a busca 1b.
+  - Correção:
+    - a descoberta roda só pelo timer de 6 h, que conta só páginas raiz;
+    - lê uma categoria por execução, em rodízio S → A → B → C pela hora UTC (`discoveryTierIndex`);
+    - a busca 1b cobre S/A/B/C/D com `pickLinkCandidates`. Ordem: nunca buscados primeiro, depois torneios com mercado Polymarket, depois o tier, depois o mais recente. Um C/D sem mercado e sem vínculo é rebuscado depois de 7 dias, não 12 h. A lista de jogos é lida paginada (antes parava em 1.000);
+    - o orçamento sobe de 3 para 4 requisições por execução (+1, o máximo permitido), com o mesmo portão de ≥ 2 s e Retry-After.
+- **Também na Liquipedia:**
+  - o parser `lp-match2-maps-v4` lê o `bestof` do Matchlist/Bracket pai. Se não houver, usa o número de slots de mapa, só quando bate com o placar. Os 5.942 mapas tinham `best_of` nulo, e nada consome esse campo;
+  - `parseMapVeto` aceita variantes de nome e de chave;
+  - a falha ao gravar vetos deixou de ser descartada em silêncio e vira `issue`;
+  - o resultado `liquipediaMaps`, `valveArchive` e `teamAliases` passa a ser gravado em `data_sync_logs.details`, com as amostras cortadas em 600 caracteres, e as falhas viram `issues` (`sync-enrichment-log.ts`).
+- **LAN/online:** a migração `0060_liquipedia_event_type.sql` (coluna `event_type` em `liquipedia_map_pages`) é preenchida a partir de páginas que o coletor já baixa, sem requisição extra. Até o orquestrador aplicar a migração, o coletor registra uma `issue` e segue.
+- **Não feito:**
+  - Veto real pelas páginas `Match:` (fila, item 8). O formato real do veto não foi visto (a amostra `vetoSample` era descartada, e agora fica no log). O ID das páginas `Match:` depende do id do bracket, que não foi verificado. E as 4 requisições já estão divididas entre descoberta, busca e conteúdo. Retomar com a amostra gravada no log.
+- **Incerteza:** nenhuma afirmação de vantagem. É contexto descritivo. Antes de qualquer uso como variável, precisa de hipótese pré-registrada e teste contra o fechamento.

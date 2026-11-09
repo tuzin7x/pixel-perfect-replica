@@ -49,6 +49,7 @@ export function MatchRowView({
   lean,
   valueBadge,
   mlPick,
+  flags,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -83,6 +84,8 @@ export function MatchRowView({
   valueBadge?: { inWindow: boolean; ev: number | null } | null | undefined;
   /** ML model forecast recorded before kickoff (own tier/WinRate, never the bot ledger pick). */
   mlPick?: import("@/lib/engine/ml-pick").MlPickView | null | undefined;
+  /** Red-flag chips (display only; never change the pick). */
+  flags?: ReactNode;
 }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -164,6 +167,7 @@ export function MatchRowView({
               </span>
             )}
           </div>
+          {flags && <div className="mt-1.5 flex justify-center">{flags}</div>}
         </div>
 
         {/* The pregame choice remains visible during LIVE; no score-driven changes. */}
@@ -275,6 +279,7 @@ export function ScheduleRowView({
   lean,
   valueBadge,
   mlPick,
+  flags,
 }: Omit<RowProps, "score" | "when" | "live"> & { time: string }) {
   const shown = botVisual ?? (pickName
     ? {name:pickName,percent:null,kind:"validated" as const,title:pickLabel} : null);
@@ -337,6 +342,7 @@ export function ScheduleRowView({
               </span>
             </span>
           </div>
+          {flags && <div className="mt-1">{flags}</div>}
         </div>
         <div data-pick={shown ? "selected" : "none"} data-pick-tone={shown ? "green" : "neutral"}
           className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1 text-xs @4xl:col-span-1 " +

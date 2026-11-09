@@ -6,8 +6,9 @@ const g=(id:string,days:number,a:string,b:string,sa:number,sb:number,format="BO3
 const rank:Record<string,number>={X:5,Y:10,Z:200,W:220};
 const base={team1Id:"A",team2Id:"B",team1Name:"Alfa",team2Name:"Beta",format:"BO3",kickoff:K,
   rankOf:(id:string)=>rank[id]??null,rank1:20,rank2:80,rankingDate:"2026-11-02",
-  h2h:{total:0,team1Wins:0,team2Wins:0},rosterPlayers1:5,rosterPlayers2:5,rosterObservedAt:null,
-  restHours1:48,restHours2:30,recordedModel:false,mapResults:0,playerStatRows:0,lanKnown:false};
+  h2h:{total:0,team1Wins:0,team2Wins:0},rosterPlayers1:5,rosterPlayers2:5,rosterObservedAt1:null,rosterObservedAt2:null,
+  restHours1:48,restHours2:30,recordedModel:false,mapResults1:null,mapResults2:null,mapsObservedAt:null,playerStatRows:0,
+  venue:null as "offline"|"online"|"hybrid"|null,venueSource:null as string|null};
 describe("motor v2 coverage matrix",()=>{
   const hist=[g("1",2,"A","X",2,1),g("2",5,"A","Y",2,0),g("3",8,"Z","A",2,1),
     g("4",3,"B","Z",2,0),g("5",6,"W","B",0,2),g("6",9,"B","W",2,1)];
@@ -41,5 +42,21 @@ describe("motor v2 coverage matrix",()=>{
     const m=buildCoverageMatrix({...base,history:[],rank1:null,rank2:null});
     expect(m.arguments).toEqual([]);
     expect(m.factors.find(f=>f.id==="form")?.status).toBe("missing");
+  });
+  it("reports maps, roster observation and LAN per fixture, with 'não encontrado'",()=>{
+    const m=buildCoverageMatrix({...base,history:hist,mapResults1:12,mapResults2:null,mapsObservedAt:"2026-11-02T10:00:00Z",
+      rosterObservedAt1:"2026-11-01T00:00:00Z",rosterObservedAt2:"2026-10-30T00:00:00Z",venue:"offline",venueSource:"Liquipedia"});
+    const f=(id:string)=>m.factors.find(x=>x.id===id)!;
+    expect(f("maps").status).toBe("partial");
+    expect(f("maps").detail).toBe("Alfa 12 mapas · Beta mapas não encontrados; vetos não são inferidos");
+    expect(f("maps").source).toContain("Liquipedia");
+    expect(f("roster").status).toBe("available");
+    expect(f("roster").observedAt).toBe("2026-10-30T00:00:00Z");
+    expect(f("lan")).toMatchObject({status:"available",detail:"LAN",source:"Liquipedia"});
+    const none=buildCoverageMatrix({...base,history:hist,rosterObservedAt1:"2026-11-01T00:00:00Z"});
+    expect(none.factors.find(x=>x.id==="lan")?.detail).toBe("não encontrado");
+    expect(none.factors.find(x=>x.id==="maps")?.detail).toBe("Mapas não encontrados");
+    expect(none.factors.find(x=>x.id==="roster")?.status).toBe("partial");
+    expect(none.factors.find(x=>x.id==="roster")?.detail).toContain("só de Alfa");
   });
 });

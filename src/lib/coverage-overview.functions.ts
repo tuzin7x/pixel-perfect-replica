@@ -16,7 +16,9 @@ export const getCoverageOverview=createServerFn({method:"GET"})
       .select("analysis_version,picked_team_id,evidence_level,coverage_pct,coverage,computed_at")
       .gt("scheduled_at",new Date().toISOString()).order("computed_at",{ascending:false}).limit(400);
     if(error)throw new Error("Não foi possível ler a cobertura.");
-    const rows=(data??[]) as any[];
+    // The T-3h re-snapshot (ANALYSIS_T3H_VERSION) is a second look at a subset of
+    // fixtures; the overview keeps describing the main version.
+    const rows=((data??[]) as any[]).filter(r=>!String(r.analysis_version).endsWith("-t3h"));
     const version=rows[0]?.analysis_version??null;
     const cur=rows.filter(r=>r.analysis_version===version);
     const f=new Map<string,{id:string;label:string;available:number;partial:number;missing:number}>();
