@@ -1,7 +1,8 @@
 -- Auditor review 2026-11-09: the paper ledger and the fictitious bankrolls
--- accepted any CLV, P&L and outcome the application wrote. The guards now
--- recompute them from the frozen entry (tolerances cover the code's float
--- arithmetic and the bankroll's cent flooring, engine/bankrolls.ts `money`).
+-- accepted any CLV, P&L and outcome the application wrote. Built on the bodies of
+-- 0055 (entry_policy / late_window / line_move / line_against / first-sight banks,
+-- all kept, and entry_policy + line_ref_mid + line_ref_at + line_move frozen on
+-- UPDATE); must run AFTER 0055 and 0056. Replaces the earlier draft 0051.
 -- value_bets_paper:
 --   close  = closing_fair with closing_observed_at strictly after the entry,
 --            before the real start (matches.scheduled_at), at most 30 min
@@ -11,8 +12,8 @@
 --            (won), -1 (lost), 0 (void) (+-1e-6); settled_at = server clock.
 -- bank_bets:
 --   result = the linked value_bets_paper outcome; pnl = stake*(1/entry_ask-1)
---            (won, cents floored by the code), -stake (lost), 0 (void)
---            (+-0,01); settled_at = server clock.
+--            (won, cents floored by the code, engine/bankrolls.ts `money`),
+--            -stake (lost), 0 (void) (+-0,01); settled_at = server clock.
 CREATE OR REPLACE FUNCTION public.guard_value_bet_paper()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
 DECLARE kick timestamptz; mk record; op_out text;
@@ -27,6 +28,12 @@ BEGIN
     IF NEW.entry_observed_at < now() - interval '30 minutes' THEN
       RAISE EXCEPTION 'value_bet_paper_stale_quote' USING ERRCODE = 'check_violation';
     END IF;
+    IF NEW.entry_policy = 'late_window' AND (kick - now() > interval '90 minutes' OR kick - now() < interval '30 minutes') THEN
+      RAISE EXCEPTION 'value_bet_paper_outside_late_window' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.entry_policy = 'late_window' AND NEW.line_move IS NOT NULL AND NEW.line_move <= -0.02 + 1e-9 AND NEW.would_bet THEN
+      RAISE EXCEPTION 'value_bet_paper_line_against' USING ERRCODE = 'check_violation';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM public.pregame_opinions o WHERE o.id = NEW.opinion_id
                    AND o.match_id = NEW.match_id AND o.picked_team_id = NEW.picked_team_id) THEN
       RAISE EXCEPTION 'value_bet_paper_not_a_recorded_pick' USING ERRCODE = 'check_violation';
@@ -36,13 +43,14 @@ BEGIN
     END IF;
     RETURN NEW;
   END IF;
+  -- UPDATE: everything frozen except closing (once) and result (once).
   IF (NEW.id, NEW.opinion_id, NEW.match_id, NEW.picked_team_id, NEW.basis, NEW.model_p, NEW.market_id, NEW.entry_ask,
       NEW.entry_bid, NEW.entry_observed_at, NEW.entry_source, NEW.edge, NEW.kelly_stake, NEW.would_bet, NEW.recorded_at,
-      NEW.entry_ask_size, NEW.market_fair, NEW.flag)
+      NEW.entry_ask_size, NEW.market_fair, NEW.flag, NEW.entry_policy, NEW.line_ref_mid, NEW.line_ref_at, NEW.line_move)
      IS DISTINCT FROM
      (OLD.id, OLD.opinion_id, OLD.match_id, OLD.picked_team_id, OLD.basis, OLD.model_p, OLD.market_id, OLD.entry_ask,
       OLD.entry_bid, OLD.entry_observed_at, OLD.entry_source, OLD.edge, OLD.kelly_stake, OLD.would_bet, OLD.recorded_at,
-      OLD.entry_ask_size, OLD.market_fair, OLD.flag) THEN
+      OLD.entry_ask_size, OLD.market_fair, OLD.flag, OLD.entry_policy, OLD.line_ref_mid, OLD.line_ref_at, OLD.line_move) THEN
     RAISE EXCEPTION 'value_bet_paper_entry_frozen' USING ERRCODE = 'check_violation';
   END IF;
   IF OLD.closing_fair IS NOT NULL AND (NEW.closing_fair, NEW.closing_observed_at, NEW.clv) IS DISTINCT FROM (OLD.closing_fair, OLD.closing_observed_at, OLD.clv) THEN
@@ -51,6 +59,7 @@ BEGIN
   IF OLD.outcome IS NOT NULL AND (NEW.outcome, NEW.unit_pnl, NEW.settled_at) IS DISTINCT FROM (OLD.outcome, OLD.unit_pnl, OLD.settled_at) THEN
     RAISE EXCEPTION 'value_bet_paper_outcome_once' USING ERRCODE = 'check_violation';
   END IF;
+  -- Auditor review 2026-11-09: closing and result are recomputed, not trusted.
   IF OLD.closing_fair IS NULL THEN
     IF NEW.closing_fair IS NULL THEN
       IF NEW.closing_observed_at IS NOT NULL OR NEW.clv IS NOT NULL THEN
@@ -110,6 +119,9 @@ BEGIN
     IF pb IS NULL OR pb.match_id <> NEW.match_id OR pb.picked_team_id <> NEW.picked_team_id OR pb.entry_ask <> NEW.entry_ask THEN
       RAISE EXCEPTION 'bank_bet_not_a_paper_entry' USING ERRCODE = 'check_violation';
     END IF;
+    IF pb.entry_policy IS DISTINCT FROM 'first_sight' THEN
+      RAISE EXCEPTION 'bank_bet_not_first_sight' USING ERRCODE = 'check_violation';
+    END IF;
     IF 1 / NEW.entry_ask < 1.5 - 1e-9 THEN
       RAISE EXCEPTION 'bank_bet_odds_below_minimum' USING ERRCODE = 'check_violation';
     END IF;
@@ -126,6 +138,7 @@ BEGIN
     IF NEW.bank = 'controlada-v2' AND pb.would_bet IS NOT TRUE THEN
       RAISE EXCEPTION 'bank_bet_no_value' USING ERRCODE = 'check_violation';
     END IF;
+    -- Serialize per bank so two concurrent inserts cannot overspend.
     PERFORM pg_advisory_xact_lock(hashtext('bank_bets:' || NEW.bank));
     SELECT 50 + COALESCE(SUM(pnl) FILTER (WHERE outcome IS NOT NULL), 0),
            COALESCE(SUM(stake) FILTER (WHERE outcome IS NULL), 0)
@@ -161,6 +174,7 @@ BEGIN
   IF OLD.outcome IS NOT NULL AND (NEW.outcome, NEW.pnl, NEW.settled_at) IS DISTINCT FROM (OLD.outcome, OLD.pnl, OLD.settled_at) THEN
     RAISE EXCEPTION 'bank_bet_outcome_once' USING ERRCODE = 'check_violation';
   END IF;
+  -- Auditor review 2026-11-09: the result is the linked paper outcome and the P&L is recomputed.
   IF OLD.outcome IS NULL THEN
     IF NEW.outcome IS NULL THEN
       IF NEW.pnl IS NOT NULL OR NEW.settled_at IS NOT NULL THEN

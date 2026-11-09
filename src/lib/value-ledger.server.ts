@@ -122,7 +122,7 @@ export const CLOSE_MAX_GAP_MS = 30 * 60_000;
 
 /** Pure: is this tick a valid close for an entry? Strictly after the entry (the
  * entry's own tick is not a close), before the real start and at most
- * CLOSE_MAX_GAP_MS before it. Mirrored by `guard_value_bet_paper` (migration 0051). */
+ * CLOSE_MAX_GAP_MS before it. Mirrored by `guard_value_bet_paper` (migration 0057). */
 export function validClosingTick(observedAt: string, entryObservedAt: string, kickoff: number): boolean {
   const t = Date.parse(observedAt), e = Date.parse(entryObservedAt);
   return Number.isFinite(t) && Number.isFinite(e) && t > e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
