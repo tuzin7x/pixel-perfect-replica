@@ -1,5 +1,7 @@
 # Time de valor do 7x: agentes para ganhar da casa (pré-jogo)
 
+Todos seguem `docs/agents/padrao-de-conduta.md` (transparência, método científico, revisão adversarial).
+
 Objetivo único: **lucro real no pré-jogo, medido por CLV e ROI**, não por WinRate.
 Uma aposta só existe quando a nossa probabilidade é maior que a probabilidade
 implícita da melhor odd disponível, com margem de segurança. O time recomenda;
@@ -29,9 +31,10 @@ real depois de **150 apostas prospectivas com CLV médio positivo e IC95 acima d
 3. **Cientista Quantitativo.** Probabilidade = logit do mercado (sem a margem) + correção do modelo treinado contra o fechamento. Só usa dado disponível antes do jogo (embargo de 24h para resultados). Grava a probabilidade e a versão **antes** do início.
 4. **Analista de Apostas.** EV = p × odd − 1 na melhor odd aberta. Candidata só se EV ≥ 3% **e** a liquidez aceita o stake **e** a linha não andou contra nós desde a abertura. Diz o horário de entrada (cedo, se a linha costuma andar a nosso favor).
 5. **Gestor de Banca.** Stake por Kelly fracionado; corta por limites (abaixo). Em modo papel, stake = 0 e o valor que *seria* apostado fica registrado.
-6. **Chefe.** Aprova ou veta cada candidata com o checklist (abaixo) e fecha a lista do dia. Na dúvida, não aposta.
-7. **Depois do jogo.** Liquidação automática (`settlement.server.ts`), CLV contra o último preço antes do início, ROI.
-8. **Toda segunda: Auditor.** Calibração, CLV por tier e mercado, apostas que quebraram alguma regra, vazamento de dados, e as 3 melhorias de maior impacto para o Chefe priorizar.
+6. **Revisão adversarial.** O Auditor tenta refutar a probabilidade do Quant e o EV do Analista de Apostas (vazamento, calibração, preço não executável, viés). O que não sobreviver cai.
+7. **Chefe.** Aprova ou veta cada candidata com o checklist (abaixo) e fecha a lista do dia. Na dúvida, não aposta.
+8. **Depois do jogo.** Liquidação automática (`settlement.server.ts`), CLV contra o último preço antes do início, ROI.
+9. **Toda segunda: Auditor.** Calibração, CLV por tier e mercado, apostas que quebraram alguma regra, vazamento de dados, e as 3 melhorias de maior impacto para o Chefe priorizar.
 
 ## Checklist do Chefe (todas obrigatórias)
 
