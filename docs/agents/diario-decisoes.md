@@ -350,3 +350,50 @@ Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profund
 - **O que pode estar errado:** o memo dos mapas só é exato quando cobre a janela pedida (senão lê direto); se o Lovable rodar migrações dentro de transação, o `CREATE INDEX` (sem CONCURRENTLY) é no-op porque o índice já existe; se um usuário tiver leitura legítima de 5-8 s, ela passa a falhar.
 - **Como verificar:** 24 h depois, `pg_stat_statements` (`WHERE total_exec_time > 60000 LIMIT 15`): chamadas a `liquipedia_map_results` e ao select de `matches` com `tournament` devem cair >= 50%; `data_sync_logs` com `error_message like 'fila:%'` mostra quem cedeu; `model_agents` sem `error` de 20 min.
 - **Impacto no lucro:** nenhum direto; protege a liquidação, o registro de palpites e as entradas de papel (CLV) que dependem do banco responder.
+
+## 2026-11-09 (noite): dona / Claude, Cito Pro pronta e pré-registro dos testes
+- **Decisão:** a integração CitoAPI Pro fica pronta e desligada (`CITO_PRO_ENABLED`; passo a passo em `docs/integrations/cito-pro.md`).
+  - **Já roda no plano grátis:** o vínculo de séries, autorizado pela dona. Lê o calendário no máximo 1 vez por dia, grava só o id da série em `external_ids` e para abaixo de 20 requisições restantes.
+  - **Guarda de veto (Engenheiro de Dados):** o `/matches/upcoming` traz `vetoStatus: "complete"` dias antes, com só "pick", time nulo e mapa repetido (22 de 22 itens observados hoje). Um veto só entra com:
+    - série ao vivo ou encerrada, ou horário de anúncio explícito;
+    - time em todo ban e pick;
+    - mapas sem repetição;
+    - pelo menos um ban e um pick.
+  - **Data de conhecimento do veto:** é o relógio do servidor no momento em que nós o vimos (`known_at`), nunca o horário declarado pelo provedor.
+- **Nenhum palpite, filtro, limiar ou banca muda.** Os três testes abaixo foram declarados antes de existir qualquer dado e só rodam quando a amostra mínima existir.
+- **Regras comuns aos três testes:**
+  - **Referência:** o fechamento da Polymarket (última cotação negociável antes do início REAL, sem margem, como em `market-scoreboard.ts`).
+  - **Ajuste e janela:** o ajuste é `logit(p) = logit(p_fechamento) + β·x`. O β é estimado em janela crescente só com jogos anteriores (walk-forward); vale 0 nos primeiros 50 jogos, que ficam fora da avaliação.
+  - **Métrica principal:** Δ log loss (ajustado − fechamento), pareado por jogo.
+  - **Intervalo:** IC por bootstrap pareado (`paired-bootstrap.ts`, semente fixa, clusters por dia com 10 ou mais dias). Com Bonferroni para 3 testes, o intervalo é de 98,33% (α = 0,05/3).
+  - **Resultado:** "melhora" só se o intervalo inteiro ficar abaixo de 0.
+  - **Métrica secundária:** CLV da entrada simulada no ask do livro na hora em que o dado ficou conhecido, contra o fechamento, líquido da taxa da Polymarket. Com o mesmo intervalo.
+  - **Olhadas:** uma só, no n mínimo, sem decisões antecipadas.
+  - **Prazo:** se o n mínimo não chegar até 2027-03-01, o resultado é "inconclusivo".
+  - **Dados permitidos:** só o que tinha `known_at`/`fetched_at` antes do instante do ajuste. Estatística por mapa só via `citoLinesAsOf` (24 h de embargo).
+- **(a) Veto conhecido antes do jogo contra o fechamento.**
+  - **Hipótese:** o fechamento não precifica todo o veto conhecido antes do início.
+  - **x:** soma, nos mapas que sobraram (picks e decider), da diferença de força por mapa do time 1 contra o time 2. A força vem do `map-v2` registrado: o offset por mapa, até a data, com embargo de 24 h.
+  - **Amostra:** jogos com veto aceito, `known_at` pelo menos 5 min antes do início real e cotação de fechamento posterior a `known_at`.
+  - **n mínimo:** 150 jogos.
+  - **Se passar:** vira a trilha de papel sombra nova `veto-papel-v1` (entrada no momento do veto). Nunca vira palpite.
+  - **Risco declarado:** a Cito costuma publicar o veto só perto ou depois do início, então o n pode não chegar.
+- **(b) Forma por mapa até a data contra o fechamento.**
+  - **Hipótese:** a forma recente dos jogadores, reconstruída das linhas por mapa da Cito, traz informação que o fechamento não tem.
+  - **x:** média do `rating` dos 5 jogadores da última escalação observada de cada time antes de `t`, contando até 20 mapas por jogador nos 90 dias anteriores; time 1 menos time 2.
+  - **Cobertura exigida:** cada jogador com 5 mapas ou mais, e pelo menos 3 jogadores cobertos por time. Senão, o jogo fica fora.
+  - **n mínimo:** 300 jogos.
+  - **Se passar:** vira a trilha sombra `cito-forma-papel-v1`.
+- **(c) Odds de outras casas: sharp contra soft.**
+  - **Hipótese:** a casa tradicional mais afiada antecipa o fechamento da Polymarket.
+  - **Medidas:**
+    - Δ log loss da casa (sem margem, último preço antes do início) contra o fechamento da Polymarket;
+    - quando a casa difere 3 pp ou mais do meio da Polymarket no instante `t`, o movimento médio da Polymarket até o fechamento na direção da casa.
+  - **n mínimo:** 150 jogos.
+  - **Se passar:** vira a trilha `sharp-linha-papel-v1`.
+  - **Bloqueio declarado:** a Cito documenta as odds de CS2 como `provider: prediction_market` (provavelmente a própria Polymarket). Só contam linhas com `isTraditionalBook(provider)`; sem elas, o teste fica bloqueado e não roda.
+- **Descartado:**
+  - usar `lineup-stats`, porque é agregado na data da consulta;
+  - usar o veto do placeholder;
+  - pôr qualquer dado da Cito no Elo, no ML ou nos portões.
+- **Incerteza:** a semântica exata do `timestamp` do webhook, o formato do decider e a existência de um horário de anúncio do veto precisam ser confirmados com dado real (lista em `docs/integrations/cito-pro.md`, seção 8).
