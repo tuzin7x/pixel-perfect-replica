@@ -18,16 +18,18 @@ export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"hist
       // `skipped` rows (queue/overlap losers, no work done) say nothing about the archive or the rosters.
       db.from("data_sync_logs").select("started_at,status,details").eq("source_id","pandascore").eq("job_type","scheduled_history_cs2")
         .neq("status","skipped").order("started_at",{ascending:false}).limit(1).maybeSingle(),
-      db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_rosters")
-        .neq("status","skipped").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+      // Last rosters runs: when the Liquipedia step last really ran (hourly priority, sync-rotation).
+      db.from("data_sync_logs").select("started_at,details").eq("source_id","pandascore").eq("job_type","scheduled_rosters")
+        .neq("status","skipped").order("started_at",{ascending:false}).limit(6),
     ]);
     if(full.error||hist.error||ros.error)return "full";
-    const {managedFullRotation}=await import("@/lib/engine/sync-rotation");
+    const {managedFullRotation,lastRostersMapsAt}=await import("@/lib/engine/sync-rotation");
+    const rosRows=(ros.data??[]) as {started_at:string;details:unknown}[];
     const d=hist.data?.details;
     const exhausted=hist.data?.status==="success"&&d&&typeof d==="object"&&(d as any).historyExhausted===true;
     return managedFullRotation({now,lastFullOkAt:full.data?.started_at??null,
       lastHistoryAt:hist.data?.started_at??null,historyExhausted:!!exhausted,
-      lastRostersAt:ros.data?.started_at??null});
+      lastRostersAt:rosRows[0]?.started_at??null,lastRostersMapsAt:rosRows.length?lastRostersMapsAt(rosRows):null});
   }catch{return "full";}
 }
 
@@ -171,23 +173,26 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
       ? await (async () => {
           // Roster snapshots for the teams that play in the next 48h (evidence channel).
           const { refreshKickoffRosters } = await import("@/lib/engine/kickoff-rosters.server");
-          const r = await refreshKickoffRosters(supabaseAdmin, { deadline: deadline ? deadline - 9_000 : undefined });
+          // Up to 40 teams via the PandaScore list endpoint (1 request per 50 teams);
+          // it stops 12 s before the deadline so the Liquipedia step keeps its ~8-10 s.
+          const r = await refreshKickoffRosters(supabaseAdmin, { deadline: deadline ? deadline - 12_000 : undefined });
+          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run:
+          // 4 since 2026-11-09 (was 3): <= 1 category read + <= 2 event searches + >= 1 content batch.
+          // Runs before the Valve archive since 2026-11-09 (it got only the leftover seconds).
+          let liquipediaMaps: unknown = null;
+          if (deadline && !outOfTime()) {
+            try {
+              const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 3_000, maxRequests: 4 });
+            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
           // Then the official monthly Valve VRS archive (as-of rank + roster evidence for past games).
           let valveArchive: unknown = null;
           if (!outOfTime()) {
             try {
               const { importValveArchive } = await import("@/lib/valve-archive.server");
-              valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 5_000 : undefined });
+              valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 1_000 : undefined });
             } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
-          }
-          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run:
-          // 4 since 2026-11-09 (was 3): <= 1 category read + <= 2 event searches + >= 1 content batch.
-          let liquipediaMaps: unknown = null;
-          if (deadline && !outOfTime()) {
-            try {
-              const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
-              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 4 });
-            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
           // One team identity across sources (DB-only, cheap).
           let teamAliases: unknown = null;

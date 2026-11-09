@@ -48,7 +48,7 @@ describe("motor v2 coverage matrix",()=>{
       rosterObservedAt1:"2026-11-01T00:00:00Z",rosterObservedAt2:"2026-10-30T00:00:00Z",venue:"offline",venueSource:"Liquipedia"});
     const f=(id:string)=>m.factors.find(x=>x.id===id)!;
     expect(f("maps").status).toBe("partial");
-    expect(f("maps").detail).toBe("Alfa 12 mapas · Beta mapas não encontrados; vetos não são inferidos");
+    expect(f("maps").detail).toBe("Alfa 12 mapas · Beta mapas não encontrados; veto real não encontrado; tendência por frequência");
     expect(f("maps").source).toContain("Liquipedia");
     expect(f("roster").status).toBe("available");
     expect(f("roster").observedAt).toBe("2026-10-30T00:00:00Z");

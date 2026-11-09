@@ -48,6 +48,29 @@ describe("chooseKickoffTeams", () => {
     expect(chooseKickoffTeams(games, new Set(["b"]), new Set(["a", "b", "c", "d"]), 8)).toEqual(["a", "c", "d"]);
     expect(chooseKickoffTeams(games, new Set(), new Set(["a", "b", "c", "d", "e"]), 2)).toEqual(["a", "b"]);
   });
+  it("puts never-observed teams first (kickoff order kept inside each group)", () => {
+    const games = [m("c", "d", 15), m("a", "b", 10), m("a", "e", 20)];
+    const all = new Set(["a", "b", "c", "d", "e"]);
+    expect(chooseKickoffTeams(games, new Set(), all, 8, new Set(["e", "d"]))).toEqual(["d", "e", "a", "b", "c"]);
+    expect(chooseKickoffTeams(games, new Set(), all, 2, new Set(["e"]))).toEqual(["e", "a"]);
+  });
+  it("covers a 39-team queue in one run by default (data-engineer review: 8 left it ~7h)", () => {
+    const games = Array.from({ length: 20 }, (_, i) => m("t" + 2 * i, "t" + (2 * i + 1), i % 24));
+    const linked = new Set(games.flatMap((g) => [g.team1_id, g.team2_id]).slice(0, 39));
+    expect(KICKOFF_MAX_TEAMS).toBeGreaterThanOrEqual(39);
+    expect(chooseKickoffTeams(games, new Set(), linked)).toHaveLength(39);
+  });
+});
+
+import { KICKOFF_MAX_TEAMS, kickoffNeverObserved } from "./ingestion-priority";
+describe("kickoffNeverObserved", () => {
+  const NOW = Date.UTC(2026, 10, 9, 12);
+  it("selects teams playing in the next 24h with no observation at all", () => {
+    const next = new Map([["new", NOW + 3 * 3600_000], ["seenOld", NOW + 3 * 3600_000], ["fresh", NOW + 3600_000], ["later", NOW + 30 * 3600_000]]);
+    const out = kickoffNeverObserved({ now: NOW, nextKickoff: next, lastSnapshotAt: new Map([["fresh", NOW - 3600_000]]),
+      everObserved: new Set(["seenOld"]) });
+    expect([...out]).toEqual(["new"]);
+  });
 });
 
 describe("unlinked FACEIT rotating backlog",()=>{
