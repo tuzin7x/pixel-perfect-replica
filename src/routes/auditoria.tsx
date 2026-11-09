@@ -64,7 +64,7 @@ function AuditPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
-        <Link to="/" aria-label="Início"><Brand /></Link>
+        <Brand />
         <Link to="/auth" className="text-sm font-semibold text-primary">Entrar</Link>
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-4 pb-16">
