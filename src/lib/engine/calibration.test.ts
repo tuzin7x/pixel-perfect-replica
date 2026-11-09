@@ -17,3 +17,15 @@ describe("calibration report", () => {
     expect(calibrationReport(rows).alert).toBe("ok");
   });
 });
+
+describe("policyRank", () => {
+  it("reads the frozen rule-set version, null for older records", async () => {
+    const { policyRank } = await import("./calibration");
+    expect(policyRank({ policyVersion: "p5-2026-11-09" })).toBe(5);
+    expect(policyRank({ policyVersion: "p12-2026-12-01" })).toBe(12);
+    expect(policyRank({ policyVersion: "p3" })).toBe(3);
+    expect(policyRank({})).toBeNull();
+    expect(policyRank(null)).toBeNull();
+    expect(policyRank({ policyVersion: "x5" })).toBeNull();
+  });
+});

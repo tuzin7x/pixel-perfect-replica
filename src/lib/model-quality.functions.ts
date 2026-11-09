@@ -1,12 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { paperCoverage, type PaperCoverage } from "@/lib/engine/value-ledger";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { calibrationReport, chosenSideProbability, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
+import { calibrationReport, chosenSideProbability, policyRank, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
 import { dataQualityIssues, type DqIssue } from "@/lib/engine/data-quality";
 import retroRef from "@/lib/research/retro-reference.json";
 
 /** Pick policy in force since 2026-11-06 (moderate/consensus/ML tiers, >= 58-60%, agreement gate). */
 const CURRENT_POLICY_SINCE = "2026-11-06T00:00:00Z";
+/** Rule regime shown beside the total: records frozen with `inputs.policyVersion` >= p5 (auditor review 2026-11-09). */
+export const POLICY_REGIME_MIN = 5;
 /** Prospective ML rows are grouped by family (every version is a real forecast). */
 export function mlFamily(version: string): string | null {
   const m = /^(lgbm-v2|lgbm|logreg-v2|logreg)-\d{8}-/.exec(version);
@@ -66,13 +68,16 @@ export const getModelQuality = createServerFn({ method: "GET" })
       if (!Number.isFinite(p1) || p1 <= 0 || p1 >= 1 || !o.picked_team_id) continue;
       const row = { p: chosenSideProbability(p1, o.picked_team_id === o.team1_id), won: o.outcome === "won", at: o.settled_at };
       const policy = o.recorded_at >= CURRENT_POLICY_SINCE ? "policy_current" : "policy_old";
-      for (const k of ["all", policy, o.basis ?? "model"]) rowsBy.set(k, [...(rowsBy.get(k) ?? []), row]);
+      const regime = (policyRank(o.inputs) ?? 0) >= POLICY_REGIME_MIN ? ["policy_p5"] : [];
+      for (const k of ["all", ...regime, policy, o.basis ?? "model"]) rowsBy.set(k, [...(rowsBy.get(k) ?? []), row]);
       const f = formats.get(o.match_id) ?? "?";
       fmtBy.set(f, [...(fmtBy.get(f) ?? []), row]);
     }
     const pol = retroRef.policies;
     const official: CalibGroup[] = [
       { key: "all", label: BASIS_LABEL.all!, report: calibrationReport(rowsBy.get("all") ?? []) },
+      { key: "policy_p5", label: `Regras p${POLICY_REGIME_MIN}+ (versão gravada)`, report: calibrationReport(rowsBy.get("policy_p5") ?? []),
+        note: `Só os registros com inputs.policyVersion ≥ p${POLICY_REGIME_MIN} (regras de 09/11 em diante), separados por versão de regra e não por data. Acerto com IC95 de Wilson.` },
       { key: "policy_current", label: "Regras atuais (desde 06/11)", report: calibrationReport(rowsBy.get("policy_current") ?? []),
         note: "Palpites com as regras novas (≥ 58–60%, Alta confiança, Moderado, ML e filtro de concordância).",
         retro: { n: pol.current.n, accuracy: pol.current.hit, logLoss: null, source: pol.current.label } },

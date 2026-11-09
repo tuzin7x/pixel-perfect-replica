@@ -73,6 +73,24 @@ export function ModelQualityPanel() {
       {q.isError && <p className="p-5 text-sm text-destructive">{(q.error as Error).message}</p>}
       {d && (
         <div className="space-y-6 p-5">
+          <div>
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <ShieldAlert className="size-3.5" aria-hidden="true" /> Vigia de dados
+            </h3>
+            {d.issues.length === 0 ? (
+              <p className="text-sm text-success">Nenhum problema encontrado.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {d.issues.map((i, k) => (
+                  <li key={k} className="flex flex-wrap gap-2">
+                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold uppercase", i.severity === "alta" ? "bg-destructive/15 text-destructive" : i.severity === "media" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>{i.severity}</span>
+                    <span>{i.message}</span>
+                    {i.ids.length > 0 && <span className="font-mono text-[10px] text-muted-foreground">{i.ids.slice(0, 4).join(", ")}{i.ids.length > 4 ? "…" : ""}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <p className="text-[11px] text-muted-foreground">
             Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão. "IC95 do acerto" mostra a margem real: com poucos jogos ela é larga, e é por isso que ainda não dá para concluir. O "Estudo histórico" vem de testes retrospectivos com milhares de jogos (dados que o modelo não viu); não é resultado ao vivo e não se mistura com ele.
           </p>
@@ -105,24 +123,6 @@ export function ModelQualityPanel() {
           <CalibTable title="Palpites oficiais por tipo" groups={d.official} />
           <CalibTable title="Palpites oficiais por formato" groups={d.byFormat} />
           <CalibTable title="Modelos em teste (sombra)" groups={d.shadow} />
-          <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              <ShieldAlert className="size-3.5" aria-hidden="true" /> Vigia de dados
-            </h3>
-            {d.issues.length === 0 ? (
-              <p className="text-sm text-success">Nenhum problema encontrado.</p>
-            ) : (
-              <ul className="space-y-1.5 text-xs">
-                {d.issues.map((i, k) => (
-                  <li key={k} className="flex flex-wrap gap-2">
-                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold uppercase", i.severity === "alta" ? "bg-destructive/15 text-destructive" : i.severity === "media" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>{i.severity}</span>
-                    <span>{i.message}</span>
-                    {i.ids.length > 0 && <span className="font-mono text-[10px] text-muted-foreground">{i.ids.slice(0, 4).join(", ")}{i.ids.length > 4 ? "…" : ""}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </div>
       )}
     </Card>

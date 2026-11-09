@@ -41,5 +41,6 @@ describe("closing tick validity", () => {
     expect(validClosingTick("2026-11-09T14:20:00Z", "2026-11-09T10:00:00Z", kick)).toBe(false); // 40 min early
     expect(validClosingTick("2026-11-09T14:50:00Z", "2026-11-09T14:55:00Z", kick)).toBe(false); // before the entry
     expect(validClosingTick("2026-11-09T15:00:00Z", "2026-11-09T10:00:00Z", kick)).toBe(false); // at the start
+    expect(validClosingTick("2026-11-09T14:50:00Z", "2026-11-09T14:50:00Z", kick)).toBe(false); // the entry's own tick
   });
 });

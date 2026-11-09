@@ -202,11 +202,12 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
 /** Closing tick must be at most this long before the real start (auditor review 2026-11-09). */
 export const CLOSE_MAX_GAP_MS = 30 * 60_000;
 
-/** Pure: is this tick a valid close for an entry? After the entry, before the real
- * start and at most CLOSE_MAX_GAP_MS before it. */
+/** Pure: is this tick a valid close for an entry? Strictly after the entry (the
+ * entry's own tick is not a close), before the real start and at most
+ * CLOSE_MAX_GAP_MS before it. Mirrored by `guard_value_bet_paper` (migration 0057). */
 export function validClosingTick(observedAt: string, entryObservedAt: string, kickoff: number): boolean {
   const t = Date.parse(observedAt), e = Date.parse(entryObservedAt);
-  return Number.isFinite(t) && Number.isFinite(e) && t >= e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
+  return Number.isFinite(t) && Number.isFinite(e) && t > e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
 }
 
 /** After kickoff: closing fair price of the picked side from the last valid tick before the

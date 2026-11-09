@@ -183,6 +183,11 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   return {recorded,checked:fixtures.length};
 }
 
+/** A row-level refusal by `guard_pregame_opinion` (SQLSTATE 23514 check_violation). */
+export function guardRefused(error:unknown):boolean{
+  return !!error&&typeof error==="object"&&(error as {code?:unknown}).code==="23514";
+}
+
 /** Idempotent: pending rows only, outcome filled once (DB trigger enforces). */
 export async function settlePregameOpinions(db:Db):Promise<number>{
   let settled=0;
@@ -208,6 +213,10 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
       };
       const {data:updated,error:updateError}=await db.from("pregame_opinions").update(patch)
         .eq("id",o.id).eq("outcome","pending").select("id");
+      // The DB guard (migration 0050) re-checks the decision against the fixture
+      // row; a refusal (fixture changed since it was read) leaves the record
+      // pending for the next run instead of aborting every other settlement.
+      if(guardRefused(updateError))continue;
       if(updateError)throw updateError;
       // A concurrent settlement may already have claimed this row.
       settled+=(updated??[]).length;
@@ -244,6 +253,7 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
     const {data:updated,error:updateError}=await db.from("pregame_opinions")
       .update({outcome:"void",settled_at:new Date().toISOString()})
       .eq("id",o.id).eq("outcome","pending").select("id");
+    if(guardRefused(updateError))continue;
     if(updateError)throw updateError;
     voided+=(updated??[]).length;
   }
