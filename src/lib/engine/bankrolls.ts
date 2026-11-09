@@ -50,14 +50,19 @@ export type BankDef = { id: BankId; label: string; rule: string; active: boolean
   /** The stop rule is enforced by the DB trigger (not just displayed). */
   stopEnforced?: boolean;
   /** Balance and P&L are already net of the Polymarket taker fee. */
-  netPnl?: boolean };
+  netPnl?: boolean;
+  /** Share of the balance the bank may stake per UTC kickoff day, ONLY where the DB trigger enforces it
+   * (guard_bank_bet: controlada-v2 and controlada-v3). Drives the "Apostado hoje" line (D3). */
+  dailyCap?: number };
+export const CONTROLLED_DAILY_CAP = 0.06;
 export const BANKS: BankDef[] = [
   { id: "agressiva-v2", label: "Controle: custo de apostar todo palpite sem vantagem", short: "Agressiva (controle)", active: true, control: true,
     tag: "controle",
     rule: "Mínimo US$ 10 ou 20% do saldo; todo palpite com odd ≥ 1,50; no máximo 50% do saldo em jogo; só preço ao vivo com liquidez." },
-  { id: "controlada-v2", label: "Banca Controlada", short: "Controlada", active: true, tag: "sem vantagem validada",
+  { id: "controlada-v2", label: "Banca Controlada", short: "Controlada", active: true, tag: "sem vantagem validada", dailyCap: CONTROLLED_DAILY_CAP,
     rule: "1/4 de Kelly (máx. 2%) só com valor ≥ 3% e mercado de acordo; teto de 6% do saldo por dia; odd ≥ 1,50; só preço ao vivo com liquidez." },
   { id: "controlada-v3", label: "Controlada v3 (preço do mercado)", short: "Controlada v3", active: true, stopEnforced: true, netPnl: true,
+    dailyCap: CONTROLLED_DAILY_CAP,
     tag: "β = 0: não aposta sem informação validada",
     rule: "Probabilidade = preço justo do mercado corrigido por β congelado (beta0: β = 0); só aposta com valor líquido da taxa ≥ 3%; 1/4 de Kelly na odd líquida (máx. 2%), 6% do saldo por dia, 1 aposta por jogo; odd ≥ 1,50; para de vez com queda de 20% do pico." },
   { id: "agressiva-v1", label: "Agressiva v1", active: false, rule: "Regras antigas (até 09/11): aceitava preço antigo e 100% do saldo em jogo." },
@@ -69,8 +74,14 @@ export const AGGRESSIVE_MIN_STAKE = 10;
 export const AGGRESSIVE_FRACTION = 0.2;
 export const AGGRESSIVE_MAX_EXPOSURE = 0.5;
 export const CONTROLLED_MIN_STAKE = 0.5;
-export const CONTROLLED_DAILY_CAP = 0.06;
 export const MAX_ENTRY_AGE_MS = 30 * 60_000;
+
+/** "Apostado hoje" of one bank: stake on fixtures kicking off today (UTC) against its declared daily cap;
+ * null for banks without one (agressiva, archived controlada-v1), so no screen shows a cap the trigger does not enforce. */
+export function bankToday(def: Pick<BankDef, "dailyCap">, balance: number, stakedToday: number): { staked: number; cap: number } | null {
+  if (!def.dailyCap) return null;
+  return { staked: Math.round(stakedToday * 100) / 100, cap: Math.round(balance * def.dailyCap * 100) / 100 };
+}
 
 const money = (x: number) => Math.floor(x * 100) / 100;
 const isAggressive = (b: BankId) => b.startsWith("agressiva");

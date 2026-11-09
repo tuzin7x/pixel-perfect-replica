@@ -45,7 +45,12 @@ CREATE TABLE value_bets_paper (id uuid DEFAULT gen_random_uuid() PRIMARY KEY, op
   settled_at timestamptz, entry_ask_size numeric, market_fair numeric, flag text CHECK (flag IS NULL OR flag IN ('spread','divergence','line_against')),
   entry_policy text NOT NULL DEFAULT 'first_sight', line_ref_mid numeric, line_ref_at timestamptz, line_move numeric,
   CONSTRAINT value_bets_paper_flag_no_bet CHECK (flag IS NULL OR would_bet = false));
-CREATE TABLE bank_bets (id serial PRIMARY KEY);
+-- bank_bets as before 0130 (0130 adds p_used / market_p / beta_version and controlada-v3 to the check).
+CREATE TABLE bank_bets (id uuid DEFAULT gen_random_uuid() PRIMARY KEY, bank text NOT NULL, paper_bet_id uuid NOT NULL REFERENCES value_bets_paper(id) ON DELETE RESTRICT,
+  match_id uuid NOT NULL REFERENCES matches(id) ON DELETE RESTRICT, picked_team_id uuid NOT NULL, entry_ask numeric NOT NULL CHECK (entry_ask > 0 AND entry_ask < 1),
+  stake numeric NOT NULL CHECK (stake > 0), available_before numeric NOT NULL, recorded_at timestamptz NOT NULL DEFAULT now(), outcome text
+  CHECK (outcome IS NULL OR outcome IN ('won','lost','void')), pnl numeric, settled_at timestamptz, UNIQUE (bank, paper_bet_id),
+  CONSTRAINT bank_bets_bank_check CHECK (bank IN ('agressiva-v1','controlada-v1','agressiva-v2','controlada-v2')));
 CREATE TABLE market_kickoff_snapshots (id serial PRIMARY KEY);
 CREATE TABLE polymarket_odds_ticks (id serial PRIMARY KEY);
 CREATE TABLE arena_picks (id serial PRIMARY KEY);
