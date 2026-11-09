@@ -32,7 +32,8 @@ describe("paperCutReasons", () => {
       { ...base, flag: "line_against", would_bet: false },
       { ...base, edge: 0.01, would_bet: false },
     ]);
-    expect(r).toEqual({ total: 8, bets: 1, oldEntry: 1, oddsBelowMin: 1, shallow: 1, spread: 1, divergence: 1, lineAgainst: 1, lowEdge: 1 });
+    expect(r).toEqual({ total: 8, bets: 1, oldEntry: 1, oddsBelowMin: 1, shallow: 1, spread: 1, divergence: 1, lineAgainst: 1, lowEdge: 1,
+      betsNet: 0, lowEdgeNet: 1 }); // no model_p recorded on these rows: the net rule cannot keep them
   });
 });
 

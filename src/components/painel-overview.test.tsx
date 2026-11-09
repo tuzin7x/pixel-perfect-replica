@@ -94,10 +94,18 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByText("Nenhum palpite forte nas próximas horas.")).toBeTruthy();
     expect(screen.queryByText("Qualificado")).toBeNull();
   });
-  it("shows the picked side's odd and flags no value when the model EV is negative", () => {
-    render(<HighlightsCard items={[{ ...items[0]!, matchId: "o1", percent: 74.6, odd: 1.08 }, { ...items[0]!, matchId: "o2", percent: 60, odd: 2 }, { ...items[0]!, matchId: "o3", percent: 60, odd: null }]} />);
-    expect(screen.getByText("@1,08 · sem valor").className).toContain("text-destructive");
-    expect(screen.getByText("@2,00 · EV +20% não validado").className).not.toContain("text-destructive");
+  it("shows the picked side's odd; the value reading is the shared ValueBadge, never an ad-hoc % × odd", () => {
+    const value = { odd: 1.1, inWindow: false, ev: -0.18, evNet: -0.19, minOdds: 1.37, minOddsNet: 1.4, guard: "spread" as const,
+      askUsd: 36, lineMove: null, lineSince: null };
+    render(<HighlightsCard items={[{ ...items[0]!, matchId: "o1", percent: 74.6, odd: 1.08 }, { ...items[0]!, matchId: "o2", percent: 75, odd: 1.08, value },
+      { ...items[0]!, matchId: "o3", percent: 60, odd: null }]} />);
+    // Without a value reading (e.g. ML pick not recorded yet): the odd alone, no EV, no "sem valor".
+    expect(screen.getByText("@1,08")).toBeTruthy();
+    expect(screen.queryByText(/sem valor/)).toBeNull();
+    // With it: the same chips as the Painel card (Grêmio x Zetta: "spread largo", not "sem valor").
+    expect(screen.getByText("@1,10")).toBeTruthy();
+    expect(screen.getByText("spread largo")).toBeTruthy();
+    expect(screen.getByText(/liquidez US\$ 36 no ask/)).toBeTruthy();
     expect(screen.getByText("sem odd")).toBeTruthy();
   });
 });

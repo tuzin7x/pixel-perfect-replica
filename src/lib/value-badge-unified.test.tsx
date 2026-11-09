@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { pickOddsView, pickValueView, marketCell } from "./board-view";
+import { firstExecutableMids, orientLineOpen } from "./line-open";
+import { ValueBadge } from "@/components/match-row";
+import type { QuoteResult } from "./polymarket/market-data";
+
+const NOW = Date.parse("2026-11-09T12:00:00Z");
+const quote = (t1: { ask: number; bid: number; askSize?: number }, t2: { ask: number; bid: number; askSize?: number }): QuoteResult => ({
+  matchId: "m1", fixtureStatus: "upcoming", eventId: "e", marketId: "pm", marketUrl: "https://polymarket.com/event/x",
+  team1Label: "Grêmio", team2Label: "Zetta", marketTitle: "Grêmio vs Zetta", gameStartTime: "2026-11-09T15:00:00Z",
+  capturedAt: new Date(NOW - 5_000).toISOString(), bookUpdatedAt: null, token1: "a", token2: "b", source: "Polymarket CLOB", feed: "rest",
+  status: "open", liquidity: "tradeable",
+  team1: { ask: t1.ask, bid: t1.bid, askSize: t1.askSize ?? NaN, decimalOdds: 1 / t1.ask },
+  team2: { ask: t2.ask, bid: t2.bid, askSize: t2.askSize ?? NaN, decimalOdds: 1 / t2.ask },
+  spread1: Math.round((t1.ask - t1.bid) * 1e4) / 1e4, spread2: Math.round((t2.ask - t2.bid) * 1e4) / 1e4,
+  tournament: null, format: "BO3",
+} as QuoteResult);
+const insight = (p1: number) => ({
+  assessment: undefined,
+  frozenBotPick: { side: "team1" as const, percent: p1 * 100, probability: p1, source: "form" as const, validated: false as const,
+    recordedAt: "2026-11-09T10:00:00Z", basis: "model" as const },
+}) as never;
+const html = (v: ReturnType<typeof pickOddsView>) => renderToStaticMarkup(<ValueBadge v={v} />);
+
+describe("one value reading for card, highlight and match page", () => {
+  it("Grêmio x Zetta: wide spread shows 'spread largo' (no EV number) everywhere", () => {
+    // Odd 1,10 with a 7 c spread: the old highlight said "@1,10 · sem valor", the page "EV −18%".
+    const q = quote({ ask: 0.91, bid: 0.84, askSize: 40 }, { ask: 0.16, bid: 0.09, askSize: 300 });
+    const v = pickValueView(insight(0.75), q, "m1", NOW)!;
+    expect(v.guard).toBe("spread");
+    // The three screens call the same function with the same inputs: identical output.
+    expect(pickOddsView(undefined, marketCell(q, "m1", NOW), undefined, { frozen: (insight(0.75) as any).frozenBotPick, quote: q })).toEqual(v);
+    const out = html(v);
+    expect(out).toContain("spread largo");
+    expect(out).not.toContain("EV ");
+    expect(out).toContain("liquidez US$ 36 no ask"); // 40 shares × 0,91
+  });
+  it("EV gross and net, minimum odd, liquidity and line move in one badge", () => {
+    const q = quote({ ask: 0.5, bid: 0.49, askSize: 12 }, { ask: 0.51, bid: 0.5, askSize: 500 });
+    const open = firstExecutableMids([{ observed_at: "2026-11-08T12:00:00Z", team1_id: "A", team2_id: "B", tradeable: true,
+      team1_ask: 0.53, team1_bid: 0.51, team2_ask: 0.49, team2_bid: 0.47 }]);
+    const v = pickValueView(insight(0.6), q, "m1", NOW, orientLineOpen(open, "A", "B"))!;
+    expect(v.askUsd).toBeCloseTo(6, 9);
+    expect(v.lineMove).toBeCloseTo(0.495 - 0.52, 9);
+    expect(v.lineSince).toBe("2026-11-08T12:00:00Z");
+    const out = html(v);
+    expect(out).toContain("bruto");
+    expect(out).toContain("após taxa");
+    expect(out).toContain("odd mín.");
+    expect(out).toContain("liquidez US$ 6 no ask");
+    expect(out).toContain("linha −2,5 pp desde a abertura");
+  });
+  it("unknown size reads 'liquidez desconhecida'; no opening line shows no line chip", () => {
+    const q = quote({ ask: 0.5, bid: 0.49 }, { ask: 0.51, bid: 0.5 });
+    const v = pickValueView(insight(0.6), q, "m1", NOW)!;
+    expect(v.askUsd).toBeNull();
+    expect(v.lineMove).toBeNull();
+    const out = html(v);
+    expect(out).toContain("liquidez desconhecida");
+    expect(out).not.toContain("desde a abertura");
+  });
+  it("orientation follows team ids, not team1/team2 order", () => {
+    const open = firstExecutableMids([
+      { observed_at: "2026-11-08T11:00:00Z", team1_id: "A", team2_id: "B", tradeable: true, team1_ask: 0.7, team1_bid: 0.5, team2_ask: 0.5, team2_bid: 0.48 },
+      { observed_at: "2026-11-08T12:00:00Z", team1_id: "A", team2_id: "B", tradeable: true, team1_ask: 0.55, team1_bid: 0.53, team2_ask: 0.47, team2_bid: 0.45 },
+    ]);
+    expect(open).toEqual({ B: { mid: 0.49, at: "2026-11-08T11:00:00Z" }, A: { mid: 0.54, at: "2026-11-08T12:00:00Z" } });
+    expect(orientLineOpen(open, "B", "A")).toEqual({ team1: open.B, team2: open.A });
+    expect(orientLineOpen(undefined, "A", "B")).toBeNull();
+  });
+  it("Painel card, highlight and match page all render the shared ValueBadge from pickValueView", () => {
+    const src = (p: string) => readFileSync(p, "utf8");
+    expect(src("src/components/match-card.tsx")).toContain("pickValueView(");
+    expect(src("src/routes/_authenticated/painel.tsx")).toContain("pickValueView(");
+    expect(src("src/components/painel-overview.tsx")).toContain("<ValueBadge");
+    const page = src("src/components/match-live-workspace.tsx");
+    expect(page).toContain("pickValueView(");
+    expect(page).toContain("<ValueBadge");
+    // No ad-hoc "% × odd" EV left in the highlight or the match page.
+    for (const p of ["src/components/painel-overview.tsx", "src/components/match-live-workspace.tsx"])
+      expect(src(p)).not.toMatch(/percent\s*\/\s*100\)\s*\*\s*odd/);
+  });
+});

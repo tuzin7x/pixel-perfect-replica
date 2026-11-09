@@ -84,7 +84,7 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
 /** Two active fictitious US$ 50 bankrolls (v2) side by side; archived v1 banks below, collapsed. */
 export function BankrollsPanel({ className, collapsed = false }: { className?: string; collapsed?: boolean }) {
   const fetch = useServerFn(getBankrolls);
-  const q = useQuery({ queryKey: ["bankrolls_v3"], queryFn: () => fetch(), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ["bankrolls_v4"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
   if (!d) return q.isError
@@ -150,13 +150,21 @@ function Caveat({ d }: { d: Bankrolls }) {
           {d.netMeanClv !== null && <>; líquido da taxa da Polymarket {pct(d.netMeanClv)}</>}</>}
         {" "}· regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[d.gate]}</b>.
       </p>
+      {d.net && (
+        <p title="Mesmas travas de spread e divergência, mas com o valor calculado depois da taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share). Calculado na leitura, sem mudar nenhuma entrada.">
+          {"Regra líquida da taxa (só referência; as bancas v2 seguem a bruta)"}: {d.net.n}/150 apostas com CLV ({d.net.entries} {d.net.entries === 1 ? "marcada" : "marcadas"})
+          {d.net.n > 0 && <> · CLV líquido médio {pct(d.net.meanClv)}{d.net.lo !== null && d.net.hi !== null && <> (IC95 {pct(d.net.lo)} a {pct(d.net.hi)})</>}</>}
+          {" "}· <b className="text-foreground">{GATE_TEXT[d.net.gate]}</b>.
+        </p>
+      )}
       {d.late.n > 0 && (
         <p>Comparação (não conta nas 150, as bancas não apostam): entrada tardia T−90 a T−30 min, {d.late.n} apostas com CLV, médio {pct(d.late.meanClv)}
           {d.late.netMeanClv !== null && <> (líquido da taxa {pct(d.late.netMeanClv)})</>}.</p>
       )}
       <p className="font-semibold text-warning">Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.</p>
       {c.total > 0
-        ? <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.</p>
+        ? <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.
+            {c.bets > 0 && <> Pela regra líquida da taxa (só referência): {c.betsNet} de {c.bets}{c.lowEdgeNet > 0 && <>; {c.lowEdgeNet} ficam abaixo de 3% depois da taxa</>}.</>}</p>
         : <p>Nenhuma candidata nos últimos 7 dias (nenhum palpite oficial com livro executável na Polymarket).</p>}
     </div>
   );

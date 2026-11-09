@@ -24,6 +24,10 @@ export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: numbe
   netMeanClv: number | null;
   /** Comparison series `late_window` (T-90..T-30 min; never bet by the banks, never in the 150). */
   late: { n: number; meanClv: number | null; netMeanClv: number | null };
+  /** Display-only NET rule (`wouldBetNet`: edge after the taker fee >= 3%, same guards), official
+   * series: entries it marks, how many have a close (net counter toward 150), their net CLV and the
+   * same 150 + IC95 gate. Reference only: the v2 banks follow the gross rule. */
+  net: { entries: number; n: number; meanClv: number | null; lo: number | null; hi: number | null; gate: EvidenceGate };
   gate: EvidenceGate; cuts: CutReasons; checkedAt: string };
 
 let cache: { at: number; data: Bankrolls } | null = null;
@@ -71,16 +75,18 @@ export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): 
       pnlNet, roiNet: pnlNet !== null && stakedWl > 0 ? pnlNet / stakedWl : null,
       today: b.id.startsWith("controlada") ? { staked: Math.round(stakedToday * 100) / 100, cap: Math.round(state.balance * CONTROLLED_DAILY_CAP * 100) / 100 } : null };
   });
-  const { data: clvRows } = await db.from("value_bets_paper").select("clv,would_bet,outcome,entry_source,market_fair,entry_policy,entry_ask,closing_fair")
+  const { data: clvRows } = await db.from("value_bets_paper").select("clv,would_bet,outcome,entry_source,market_fair,entry_policy,entry_ask,closing_fair,model_p,entry_bid,flag,line_move")
     .not("clv", "is", null).limit(5000);
   // Only entries that count as evidence (live book, not void), bets only, official first-sight series: see paperClvSummary.
   const sum = paperClvSummary(clvRows ?? []);
   const clv = sum.bets;
   // Why recent live candidates did not become bets (last 7 days).
-  const { data: candRows } = await db.from("value_bets_paper").select("entry_source,entry_ask,entry_ask_size,flag,would_bet,edge")
+  const { data: candRows } = await db.from("value_bets_paper").select("entry_source,entry_ask,entry_ask_size,flag,would_bet,edge,model_p,entry_bid,market_fair,line_move,entry_policy")
     .eq("entry_policy", "first_sight").gte("recorded_at", new Date(Date.now() - 7 * 86400_000).toISOString()).limit(2000);
   const data: Bankrolls = { banks, clvN: clv.n, meanClv: clv.mean, clvLo: clv.lo, clvHi: clv.hi, gate: evidenceGate(clv),
-    netMeanClv: clv.netMean ?? null, late: { n: sum.late.bets.n, meanClv: sum.late.bets.mean, netMeanClv: sum.late.bets.netMean ?? null },
+    netMeanClv: clv.netMean ?? null,
+    net: { entries: sum.net.entries, n: sum.net.n, meanClv: sum.net.mean, lo: sum.net.lo, hi: sum.net.hi, gate: evidenceGate(sum.net) },
+    late: { n: sum.late.bets.n, meanClv: sum.late.bets.mean, netMeanClv: sum.late.bets.netMean ?? null },
     cuts: paperCutReasons(candRows ?? []), checkedAt: new Date().toISOString() };
   cache = { at: Date.now(), data };
   return data;

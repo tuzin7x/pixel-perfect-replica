@@ -2,6 +2,8 @@ import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
 import { BankrollsPanel } from "@/components/bankrolls-panel";
+import { LineOpenContext, useLineOpenings } from "@/lib/use-line-openings";
+import { orientLineOpen } from "@/lib/line-open";
 import { mlPickView } from "@/lib/engine/ml-pick";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { pregamePickEligible as pickEligibleForHighlight } from "@/lib/schedule-board";
@@ -74,7 +76,7 @@ import { HighlightsCard, PainelOverview, ValveTopCard } from "@/components/paine
 import {
   marketCell,
   matchesBoardSearch,
-  pickOddsView,
+  pickValueView,
   sectionShown,
   STATUS_FILTER_LABEL,
   type BoardStatusFilter,
@@ -469,6 +471,8 @@ function Dashboard() {
   };
   // Three views: live (big HUD cards), upcoming (day-grouped schedule), closed.
   const scheduleAll = [...soon, ...verifying.map(fixtureItem), ...upcoming].sort(byKickoff);
+  // Opening lines (display-only line-move chip) of the fixtures that have a market now.
+  const lineOpenings = useLineOpenings(scheduleAll.flatMap((i) => (i.kind === "fixture" && oddsByMatch[i.match.id] ? [i.match.id] : [])));
   // One pick per fixture (bot first, else ML), strongest of the next 24h, for the overview.
   const highlights = scheduleAll.flatMap((i) => {
     if (i.kind !== "fixture") return [];
@@ -482,8 +486,10 @@ function Dashboard() {
     if (!v || v.percent === null) return [];
     const cell = marketCell(oddsByMatch[m.id], m.id, now);
     const odd = cell.kind === "odds" ? (v.name === t1 ? cell.odds1 : cell.odds2) : null;
+    // Same value reading as the card and the match page (pickValueView), never an ad-hoc % × odd.
+    const value = pickValueView(ins, oddsByMatch[m.id], m.id, now, orientLineOpen(lineOpenings[m.id], m.team1_id, m.team2_id));
     return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
-      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null, odd }];
+      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null, odd, value }];
   }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
   const scheduleItems = scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
@@ -500,6 +506,7 @@ function Dashboard() {
   };
 
   return (
+    <LineOpenContext.Provider value={lineOpenings}>
     <AppShell wide>
       {/* On phones the summary (WinRate, highlights) goes below the match list so the
           first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
@@ -852,6 +859,7 @@ function Dashboard() {
       </div>
       </div>
     </AppShell>
+    </LineOpenContext.Provider>
   );
 }
 

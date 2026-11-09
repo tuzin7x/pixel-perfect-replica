@@ -184,10 +184,29 @@ export function pickedSideProbability(o: { team1_id: string; team2_id: string; p
 
 export type PaperClvRow = { clv: unknown; would_bet: boolean | null; outcome: string | null; entry_source: string | null; market_fair: unknown; unit_pnl?: unknown;
   /** Missing on rows read before migration 0055: they are all `first_sight`. */
-  entry_policy?: string | null; entry_ask?: unknown; closing_fair?: unknown };
+  entry_policy?: string | null; entry_ask?: unknown; closing_fair?: unknown } & Partial<NetRuleRow>;
+
+/** Recorded columns the display-only net rule reads (no new column). */
+export type NetRuleRow = { model_p: unknown; entry_ask: unknown; entry_bid: unknown; market_fair: unknown; flag: string | null;
+  entry_policy?: string | null | undefined; line_move?: unknown };
+const numOrNull = (x: unknown) => (x === null || x === undefined || x === "" ? null : Number(x));
+/** Display-only NET value rule (pre-registered 2026-11-09, round 2): edgeNet >= MIN_EDGE (after the
+ * Polymarket taker fee) plus exactly the gross rule's guards (spread <= BET_MAX_SPREAD, |p - fair| <=
+ * MAX_DIVERGENCE, and the line guard on `late_window` only), computed on read from the recorded
+ * columns. A subset of `would_bet` (edgeNet < edge). Reference only: the v2 banks and the
+ * recorded `would_bet` stay gross. */
+export function wouldBetNet(r: NetRuleRow): boolean {
+  const p = numOrNull(r.model_p), ask = numOrNull(r.entry_ask), bid = numOrNull(r.entry_bid);
+  if (p === null || ask === null || bid === null || r.flag) return false;
+  const e = edgeNet(p, ask);
+  if (!meetsMinEdge(e)) return false;
+  const fair = numOrNull(r.market_fair);
+  return valueGuard(p, { spread: ask - bid, marketFair: fair !== null && Number.isFinite(fair) ? fair : null,
+    lineMove: numOrNull(r.line_move), lineGuard: lineGuardApplies(policyOf(r)) }) === null;
+}
 /** `netMean`: mean CLV after the taker fee, over the rows of the group that carry entry ask and closing fair. */
 export type ClvGroup = { n: number; mean: number | null; lo: number | null; hi: number | null; netMean?: number | null };
-export const policyOf = (r: { entry_policy?: string | null }): EntryPolicy => (r.entry_policy === "late_window" ? "late_window" : "first_sight");
+export const policyOf = (r: { entry_policy?: string | null | undefined }): EntryPolicy => (r.entry_policy === "late_window" ? "late_window" : "first_sight");
 
 /** Deterministic percentile bootstrap IC95 of a mean (fixed seed, so every reader sees the same interval). */
 export function bootMeanCi(xs: readonly number[], B = 2000, seed = 20261109): { lo: number; hi: number } | null {
@@ -217,7 +236,10 @@ export function evidenceGate(g: ClvGroup): EvidenceGate {
 export const countsAsEvidence = (r: PaperClvRow) =>
   r.entry_source === "live_book" && r.market_fair !== null && r.market_fair !== undefined && r.outcome !== "void";
 
-export type ClvSeries = { all: ClvGroup; bets: ClvGroup; entries: number; betEntries: number };
+/** The net rule's series: `entries` counted entries marked by `wouldBetNet`, `n` of them with a closing
+ * CLV (the net counter toward 150) and the mean/IC95 of their CLV NET of the taker fee. */
+export type NetRuleSeries = { entries: number; n: number; mean: number | null; lo: number | null; hi: number | null };
+export type ClvSeries = { all: ClvGroup; bets: ClvGroup; entries: number; betEntries: number; net: NetRuleSeries };
 const meanOf = (v: readonly number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 function clvSeries(rows: readonly PaperClvRow[]): ClvSeries {
   const ok = rows.filter(countsAsEvidence);
@@ -228,8 +250,13 @@ function clvSeries(rows: readonly PaperClvRow[]): ClvSeries {
     return { n: v.length, mean: meanOf(v), lo: ci?.lo ?? null, hi: ci?.hi ?? null, netMean: meanOf(net) };
   };
   const withClv = ok.filter((r) => r.clv !== null && r.clv !== undefined);
+  const netOk = ok.filter((r) => wouldBetNet(r as NetRuleRow));
+  const netV = netOk.filter((r) => r.clv !== null && r.clv !== undefined)
+    .map((r) => clvNet(Number(r.entry_ask), Number(r.closing_fair))).filter((x): x is number => x !== null && Number.isFinite(x));
+  const netCi = bootMeanCi(netV);
   return { all: group(withClv), bets: group(withClv.filter((r) => r.would_bet === true)),
-    entries: ok.length, betEntries: ok.filter((r) => r.would_bet === true).length };
+    entries: ok.length, betEntries: ok.filter((r) => r.would_bet === true).length,
+    net: { entries: netOk.length, n: netV.length, mean: meanOf(netV), lo: netCi?.lo ?? null, hi: netCi?.hi ?? null } };
 }
 /** Closing-line value (ask -> closing mid) of the counted entries: all of them and those the
  * ledger marks as bets. The top level is the OFFICIAL `first_sight` series (`bets.n` is the
@@ -258,14 +285,17 @@ export function paperCoverage(rows: readonly CoverageRow[]): PaperCoverage {
 }
 
 export type CutRow = { entry_source: string | null; entry_ask: unknown; entry_ask_size: unknown; flag: string | null;
-  would_bet: boolean | null; edge: unknown };
+  would_bet: boolean | null; edge: unknown } & Partial<Pick<NetRuleRow, "model_p" | "entry_bid" | "market_fair" | "line_move" | "entry_policy">>;
+/** `betsNet`: of the `bets`, how many the display-only net rule (`wouldBetNet`) also keeps;
+ * `lowEdgeNet` = bets that the taker fee pushes below 3% (bets = betsNet + lowEdgeNet). */
 export type CutReasons = { total: number; bets: number; oldEntry: number; oddsBelowMin: number; shallow: number;
-  spread: number; divergence: number; lineAgainst: number; lowEdge: number };
+  spread: number; divergence: number; lineAgainst: number; lowEdge: number; betsNet: number; lowEdgeNet: number };
 /** Why each paper candidate did NOT become a bet (bankroll review 2026-11-09), first matching
  * reason only, in the order the rules are applied, so a bank with 0 bets reads as "refusing
  * correctly" instead of "stopped". Minimum odds 1,50 and the US$ 10 depth mirror the bank rules. */
 export function paperCutReasons(rows: readonly CutRow[], minOdds = 1.5, minDepthUsd = 10): CutReasons {
-  const out: CutReasons = { total: rows.length, bets: 0, oldEntry: 0, oddsBelowMin: 0, shallow: 0, spread: 0, divergence: 0, lineAgainst: 0, lowEdge: 0 };
+  const out: CutReasons = { total: rows.length, bets: 0, oldEntry: 0, oddsBelowMin: 0, shallow: 0, spread: 0, divergence: 0, lineAgainst: 0, lowEdge: 0,
+    betsNet: 0, lowEdgeNet: 0 };
   for (const r of rows) {
     const ask = Number(r.entry_ask), size = r.entry_ask_size === null || r.entry_ask_size === undefined ? null : Number(r.entry_ask_size);
     if (r.entry_source !== "live_book") out.oldEntry++;
@@ -275,7 +305,12 @@ export function paperCutReasons(rows: readonly CutRow[], minOdds = 1.5, minDepth
     else if (r.flag === "divergence") out.divergence++;
     else if (r.flag === "line_against") out.lineAgainst++;
     else if (!(Number(r.edge) >= MIN_EDGE)) out.lowEdge++;
-    else if (r.would_bet) out.bets++;
+    else if (r.would_bet) {
+      out.bets++;
+      if (wouldBetNet({ model_p: r.model_p, entry_ask: r.entry_ask, entry_bid: r.entry_bid, market_fair: r.market_fair, flag: r.flag,
+        entry_policy: r.entry_policy, line_move: r.line_move })) out.betsNet++;
+      else out.lowEdgeNet++;
+    }
     else out.lowEdge++;
   }
   return out;
