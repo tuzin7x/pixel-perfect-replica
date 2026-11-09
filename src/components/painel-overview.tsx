@@ -7,7 +7,6 @@ import { teamsQuery } from "@/lib/queries";
 import { teamKey } from "@/lib/team-key";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { getMlLedger } from "@/lib/ml-ledger.functions";
-import { getMarketReality } from "@/lib/market-reality.functions";
 import { wilson } from "@/lib/engine/calibration";
 import { formatDateTime } from "@/lib/format";
 import { useProfileCard } from "@/lib/use-social";
@@ -300,10 +299,6 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
   const line = pts.map((p, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${Math.max(0, Math.min(H, ys(p.winrate))).toFixed(1)}`).join(" ");
   const wr = st?.winrate ?? null;
   const ci = st ? wilson(st.won ?? 0, (st.won ?? 0) + (st.lost ?? 0)) : null;
-  // Same cache key as MarketRealityBanner: one request feeds both.
-  const fetchReality = useServerFn(getMarketReality);
-  const reality = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 }).data;
-  const mkt = reality && reality.n > 0 ? reality.marketExpectedRate : null;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
@@ -326,12 +321,12 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
                 <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>
                 <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40">{st?.lost ?? 0} derrotas</span>
                 {bo3 && bo3.won + bo3.lost > 0 && <span className="rounded-full bg-primary/15 px-2.5 py-1 font-bold text-primary-glow ring-1 ring-primary/40">BO3 {fmtPct(bo3.won / (bo3.won + bo3.lost))}</span>}
-                <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10" title="Todos os palpites oficiais registrados antes do jogo">{st?.resolved ?? 0} resolvidos · {st?.pending ?? 0} pendentes</span>
+                <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10" title="Todos os palpites oficiais registrados antes do jogo">{st?.resolved ?? 0} resolvidos · {st?.pending ?? 0} pendentes{st?.voids ? ` · ${st.voids} anulados` : ""}</span>
               </div>
               {ci && (
                 <p className="mt-2 text-[11px] text-muted-foreground">
                   IC95 {fmtPct(ci.lo)}–{fmtPct(ci.hi)}
-                  {mkt !== null && <> · nos {reality!.n} jogos com odd: bot {fmtPct(reality!.hitRate)} × mercado esperava {fmtPct(mkt)}{reality!.hitRateCi && mkt >= reality!.hitRateCi.lo && mkt <= reality!.hitRateCi.hi ? " (diferença dentro do acaso)" : ""}</>}
+                  {/* The bot-vs-market comparison lives in the banner above (one place on the first screen). */}
                 </p>
               )}
             </div>

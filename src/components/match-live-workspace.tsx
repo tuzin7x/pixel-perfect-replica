@@ -902,8 +902,8 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   const h2hTotal = insight ? insight.h2h.total : local.total;
   const h2hWins1 = insight ? insight.h2h.team1Wins : local.team1Wins;
   const rank = insight?.rank1 || insight?.rank2
-    ? (insight?.rank1 ? "#" + insight.rank1.position : "—") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "—") +
-      (insight?.rankingDate ? " (" + insight.rankingDate + ")" : "")
+    ? (insight?.rank1 ? "#" + insight.rank1.position : "sem ranking") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "sem ranking") +
+      (insight?.rankingDate ? " (Valve, " + insight.rankingDate.slice(0, 10).split("-").reverse().join("/") + ")" : "")
     : "não disponível";
   return <div className="space-y-2.5">
     <div className={"rounded-md border px-3 py-2 " +

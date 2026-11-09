@@ -236,7 +236,7 @@ export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:B
           <Input type="date" value={to} min={from||undefined} onChange={e=>on(setTo)(e.target.value)} aria-label="Jogos até"/></label>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Chips label="Formato" value={format} onChange={on(setFormat)} options={[["all","Todos"],["BO1","BO1"],["BO3","BO3"],["BO5","BO5"]]}/>
+        {/* Format is chosen by the page filter above (one control only, designer review 2026-11-09). */}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Chips label="Status" value={status} onChange={on(setStatus)} options={FILTERS.map(([id,label])=>[id,label,s?COUNT_OF[id](s):undefined] as [OpinionStatus,string,number?])}/>

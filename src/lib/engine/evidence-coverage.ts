@@ -4,6 +4,13 @@
  * 24h-embargoed) set. Odds never enter. Every factor carries source/observedAt;
  * a factor without real data is reported as missing, never filled in.
  */
+/** pt-BR elapsed time: "30 h", "162,8 h" up to 48 h, then "6,8 dias"; "—" when unknown. */
+export function fmtHoursBr(h:number|null|undefined):string{
+  if(h===null||h===undefined||!Number.isFinite(h))return "—";
+  if(h>=48)return (Math.round(h/24*10)/10).toLocaleString("pt-BR",{maximumFractionDigits:1})+" dias";
+  return (Math.round(h*10)/10).toLocaleString("pt-BR",{maximumFractionDigits:1})+" h";
+}
+
 export const COVERAGE_VERSION="cs2-coverage-v2";
 
 export type CoverageResult={
@@ -94,7 +101,7 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     "Ranking médio dos rivais: "+(p1.avgOpponentRank??"—")+" vs "+(p2.avgOpponentRank??"—"),
     "Valve VRS datado + PandaScore",x.rankingDate);
   add("ranking","Ranking Valve oficial",x.rank1&&x.rank2?"available":x.rank1||x.rank2?"partial":"missing",
-    "#"+(x.rank1??"—")+" vs #"+(x.rank2??"—"),"Valve VRS",x.rankingDate);
+    (x.rank1?"#"+x.rank1:"sem ranking")+" vs "+(x.rank2?"#"+x.rank2:"sem ranking"),"Valve VRS",x.rankingDate);
   const fmtKey=x.format==="BO1"?"bo1":"bo3plus";
   add("format","Desempenho no formato "+(x.format??"?"),
     x.format?both(p1[fmtKey].played,p2[fmtKey].played,5):"missing",
@@ -104,7 +111,7 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     x.h2h.total?x.h2h.team1Wins+" a "+x.h2h.team2Wins+" em "+x.h2h.total+" séries (contexto, não conta duas vezes)":"Sem confronto registrado",
     "PandaScore",lastObs);
   add("rest","Descanso e calendário",x.restHours1!==null&&x.restHours2!==null?"available":"partial",
-    "Última série há "+(x.restHours1??"—")+"h vs "+(x.restHours2??"—")+"h (sem inferir viagem ou saúde)",
+    "Última série há "+fmtHoursBr(x.restHours1)+" vs "+fmtHoursBr(x.restHours2)+" (sem inferir viagem ou saúde)",
     "PandaScore · agenda",lastObs);
   add("roster","Elenco registrado",x.rosterPlayers1>=5&&x.rosterPlayers2>=5?"available":x.rosterPlayers1||x.rosterPlayers2?"partial":"missing",
     x.rosterPlayers1+" e "+x.rosterPlayers2+" jogadores com ID verificável; substituições não confirmadas",
