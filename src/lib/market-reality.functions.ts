@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
-import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability, type EvidenceGate } from "@/lib/engine/value-ledger";
+import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability, policyOf, unitPnlNet, type EvidenceGate } from "@/lib/engine/value-ledger";
 
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
  * that no model beats the market). Aggregates only, read with the service
@@ -10,7 +10,11 @@ import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability,
 export type MarketReality = MarketScoreboard & {
   /** Only entries that count as evidence (live book, market fair recorded, not void): see engine/value-ledger `paperClvSummary`. */
   paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; betsWithClv: number; betsMeanClv: number | null;
-    betsClvLo: number | null; betsClvHi: number | null; gate: EvidenceGate; settledUnits: number | null };
+    betsClvLo: number | null; betsClvHi: number | null; gate: EvidenceGate; settledUnits: number | null;
+    /** Same, net of the Polymarket taker fee (display only; the rules stay gross). */
+    betsNetMeanClv: number | null; settledUnitsNet: number | null;
+    /** Comparison series `late_window` (T-90..T-30 min): never counted toward the 150. */
+    late: { n: number; wouldBet: number; betsWithClv: number; betsMeanClv: number | null; betsNetMeanClv: number | null } };
   checkedAt: string;
 };
 
@@ -52,9 +56,10 @@ export const getMarketReality = createServerFn({ method: "GET" })
       if (botP === null || marketP === null) continue;
       rows.push({ botP, marketP, won: o.outcome === "won" });
     }
-    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair").order("id"));
+    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair,entry_policy,entry_ask,closing_fair").order("id"));
     const sum = paperClvSummary(paperRows);
-    const settledBets = paperRows.filter((r: any) => countsAsEvidence(r) && r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
+    // Official series only (first sight): the late-window entries are a comparison series.
+    const settledBets = paperRows.filter((r: any) => policyOf(r) === "first_sight" && countsAsEvidence(r) && r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
     const data: MarketReality = {
       ...marketScoreboard(rows),
       paper: {
@@ -68,6 +73,10 @@ export const getMarketReality = createServerFn({ method: "GET" })
         betsClvHi: sum.bets.hi,
         gate: evidenceGate(sum.bets),
         settledUnits: settledBets.length ? settledBets.reduce((s: number, r: any) => s + Number(r.unit_pnl ?? 0), 0) : null,
+        betsNetMeanClv: sum.bets.netMean ?? null,
+        settledUnitsNet: settledBets.length ? settledBets.reduce((s: number, r: any) => s + unitPnlNet(r.outcome, Number(r.entry_ask)), 0) : null,
+        late: { n: sum.late.entries, wouldBet: sum.late.betEntries, betsWithClv: sum.late.bets.n, betsMeanClv: sum.late.bets.mean,
+          betsNetMeanClv: sum.late.bets.netMean ?? null },
       },
       checkedAt: new Date().toISOString(),
     };

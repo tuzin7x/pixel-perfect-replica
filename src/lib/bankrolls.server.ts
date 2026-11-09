@@ -21,6 +21,9 @@ async function bankRows(db: Db, bank: BankId): Promise<(BankBetLite & { matchId:
 export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
   const { data: paper, error } = await db.from("value_bets_paper")
     .select("id,match_id,picked_team_id,entry_ask,entry_ask_size,entry_source,entry_observed_at,would_bet,kelly_stake,edge,recorded_at").is("outcome", null)
+    // The banks read only the official first-sight entries (the late-window series is a comparison;
+    // betting it would change the v2 rules). The DB trigger (migration 0055) re-checks it.
+    .eq("entry_policy", "first_sight")
     // A stake needs a live-book entry <= 30 min old (DB trigger), so only recent entries can
     // ever be placed; old postponed ones must not crowd them out of the page (bankroll review).
     .gte("recorded_at", new Date(now - 6 * 3600_000).toISOString())

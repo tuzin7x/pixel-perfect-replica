@@ -185,7 +185,7 @@ export const getModelQuality = createServerFn({ method: "GET" })
       const ids = (ops ?? []).map((o: any) => o.id), mids = [...new Set((ops ?? []).map((o: any) => o.match_id))];
       if (ids.length) {
         const [{ data: paper }, { data: ms }, { data: ticks }] = await Promise.all([
-          db.from("value_bets_paper").select("opinion_id").in("opinion_id", ids),
+          db.from("value_bets_paper").select("opinion_id").eq("entry_policy", "first_sight").in("opinion_id", ids),
           db.from("matches").select("id,status").in("id", mids),
           db.from("polymarket_odds_ticks").select("match_id").in("match_id", mids).limit(20000),
         ]);

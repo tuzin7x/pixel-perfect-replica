@@ -179,3 +179,33 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - Kalshi como segunda bolsa, só leitura;
   - detector de escalação pela Liquipedia (`list=recentchanges`), que exige aprovação porque hoje elenco da Liquipedia é só pesquisa administrativa;
   - sombra `close-calib-v1/b1.75`.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Analista de Apostas (PRÉ-REGISTRO, antes de qualquer resultado)
+Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profundidade no banco (migrações 0055/0056 ainda não aplicadas). Nada aqui muda palpites, o livro `pregame_opinions` ou as regras das bancas `agressiva-v2`/`controlada-v2`.
+- **H1, entrada tardia (`entry_policy = 'late_window'`):**
+  - **Regra:** cada palpite oficial ganha, além da entrada `first_sight`, no máximo uma entrada de papel gravada na primeira execução do job em que o início real (`matches.scheduled_at`) está entre T−90 e T−30 min. Margem operacional: o gravador só tenta até T−33 min, porque o banco confere a janela na hora do insert.
+  - **Mesmas regras de entrada:** ask executável do livro ao vivo (ou tick de até 30 min), spread ≤ 0,10, EV = p/ask − 1 ≥ 3%, spread ≤ 0,05 e |modelo − justo do mercado| ≤ 15 pp para `would_bet`.
+  - **Hipótese:** entrar mais perto do jogo tem CLV médio maior que `first_sight` (o preço já absorveu a notícia e falta menos tempo até o fechamento).
+  - **Métrica:** diferença pareada de CLV (ask → meio do fechamento) por palpite entre as duas políticas, nas entradas que contam como evidência. IC95 por bootstrap pareado, B = 2.000, semente 20261109.
+  - **Critério:** só se lê com ≥ 150 pares. Melhora se o IC95 inteiro estiver acima de zero; senão, "sem diferença".
+  - **Status:** série de comparação. Nunca entra no contador das 150 (que segue `first_sight`), e as bancas nunca apostam nela (filtro em `placeBankBets` e trigger `bank_bet_not_first_sight`).
+- **H2, trava de movimento de linha:**
+  - **Medida:** `line_move` = meio do livro do lado escolhido na entrada − meio do lado escolhido na gravação do palpite.
+  - **Referência:** o `inputs.referenceQuote` congelado com o palpite, quando executável. Sem ele, o último tick negociável com a mesma orientação até 30 min antes de `recorded_at`. Sem referência, `line_move` fica nulo e a trava não se aplica.
+  - **Limiar:** `line_move ≤ −0,02` (2 pp ou mais contra o palpite) marca `flag = 'line_against'` e `would_bet = false`. Ordem das travas: spread, divergência e depois linha.
+  - **Escopo:** a trava marca só entradas `late_window`. Em `first_sight` o `line_move` é gravado, mas não marca. Marcar ali mudaria quais entradas a `controlada-v2` aposta (ela só aposta `would_bet`), e isso seria mudança de regra de banca, que é decisão do dono e exige id novo.
+  - **Hipótese:** entradas com a linha contra têm CLV médio pior que as demais.
+  - **Leitura:** com ≥ 30 entradas marcadas e IC95 por bootstrap da diferença de médias.
+- **Regra única de valor:** EV = p × odd − 1 ≥ 3% na odd executável, o que equivale a odd ≥ `minOddsFor(p)` = 1,03/p. Aposenta a fórmula de mesa 1/(p − 0,03), que divergia perto do limite (p = 0,60: 1,717 contra 1,754). O livro de papel já usava EV ≥ 3%, então nada muda nele. O card mostra a odd mínima.
+  - **Pendente:** a linha 12 de `.claude/agents/analista-apostas.md` ainda traz a fórmula antiga. É arquivo de configuração de agente, então não foi editado aqui; fica para o dono.
+- **Taxa da Polymarket:**
+  - **Fonte:** mercados de esporte com `feeType: sports_fees_v2` cobram de quem toma liquidez 0,05 × p × (1 − p) por share (docs.polymarket.com/trading/fees), 2,5% do valor em p = 0,5.
+  - **Exibição:** passamos a mostrar, ao lado das versões brutas, o edge líquido `p/(ask + taxa) − 1`, o P&L/ROI líquidos e o CLV líquido `justo/(ask + taxa) − 1`.
+  - **Sem mudança de regra:** o `would_bet` e as bancas v2 seguem brutos.
+  - **Pré-registro:** qualquer banca ou regra de entrada NOVA usa o edge LÍQUIDO da taxa.
+  - **Aviso exibido:** a Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026). Aqui ela é só preço de referência.
+- **Profundidade:** os ticks passam a gravar o tamanho no melhor ask e os shares acumulados até ask + 1 c e + 2 c, nos dois lados (0056). É só medição, sem regra.
+- **Descartado:**
+  - aplicar a trava de linha em `first_sight`: muda a `controlada-v2`;
+  - mudar o `would_bet` para o edge líquido: muda a `controlada-v2` e quebra a série das 150 no meio;
+  - criar banca nova: decisão do dono.

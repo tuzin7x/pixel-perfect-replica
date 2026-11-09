@@ -1,5 +1,5 @@
 /**
- * Polymarket odds time series (`polymarket_odds_ticks`, migration 0034):
+ * Polymarket odds time series (`polymarket_odds_ticks`, migrations 0034/0056):
  * fixtures kicking off in the next 48h get a tick every ~20 min, every ~5 min
  * in the last hour. Evaluation only (closing-line value); no model reads it.
  */
@@ -22,8 +22,13 @@ export function tickDraft(m: { id: string; team1_id: string; team2_id: string; s
   return { match_id: m.id, market_id: q.marketId, observed_at: q.capturedAt, scheduled_at: m.scheduled_at,
     team1_id: m.team1_id, team2_id: m.team2_id, team1_ask: price(q.team1.ask), team1_bid: price(q.team1.bid),
     team2_ask: price(q.team2.ask), team2_bid: price(q.team2.bid), tradeable: q.tradeable, liquidity: q.liquidity,
+    // Book depth (migration 0056): shares at the best ask and accumulated up to ask + 1 c / + 2 c.
+    team1_ask_size: shares(q.team1.askSize), team2_ask_size: shares(q.team2.askSize),
+    team1_depth_1c: shares(q.team1.depth1c), team2_depth_1c: shares(q.team2.depth1c),
+    team1_depth_2c: shares(q.team1.depth2c), team2_depth_2c: shares(q.team2.depth2c),
     source: "polymarket", source_url: q.marketUrl ?? null };
 }
+const shares = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
 
 export async function recordOddsTicks(db: Db, now = Date.now()): Promise<{ recorded: number; due: number }> {
   const { data: fixtures, error } = await db.from("matches").select(COLS)

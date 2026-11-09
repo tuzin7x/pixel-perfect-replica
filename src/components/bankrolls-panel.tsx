@@ -35,7 +35,9 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
       <p className="text-[11px] text-muted-foreground">{b.rule}</p>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <p className={cn("font-mono text-2xl font-black", tone === "up" ? "text-success" : tone === "down" ? "text-destructive" : "text-foreground")}>{usd(s.balance)}</p>
-        <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pico {usd(s.peak)} · queda atual {(s.drawdown * 100).toFixed(0)}% (pior {(s.maxDrawdown * 100).toFixed(0)}%)</p>
+        <p className="text-xs text-muted-foreground">ROI bruto <b className="text-foreground">{pct(s.roi)}</b>
+          {b.roiNet !== null && <> · <span title="Mesmas apostas pagando a taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share). As regras e o saldo da banca continuam brutos.">líquido da taxa da Polymarket <b className="text-foreground">{pct(b.roiNet)}</b></span></>}
+          {" "}· {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pico {usd(s.peak)} · queda atual {(s.drawdown * 100).toFixed(0)}% (pior {(s.maxDrawdown * 100).toFixed(0)}%)</p>
       </div>
       {b.roi95 && <p className="text-[11px] text-muted-foreground">ROI por aposta: IC95 {pct(b.roi95.lo)} a {pct(b.roi95.hi)} ({s.won + s.lost} liquidadas)</p>}
       {b.today && <p className="text-[11px] text-muted-foreground">Apostado hoje (jogos de hoje, UTC): {usd(b.today.staked)} de {usd(b.today.cap)} (teto de 6% do saldo)</p>}
@@ -82,7 +84,7 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
 /** Two active fictitious US$ 50 bankrolls (v2) side by side; archived v1 banks below, collapsed. */
 export function BankrollsPanel({ className, collapsed = false }: { className?: string; collapsed?: boolean }) {
   const fetch = useServerFn(getBankrolls);
-  const q = useQuery({ queryKey: ["bankrolls_v2"], queryFn: () => fetch(), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ["bankrolls_v3"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
   if (!d) return q.isError
@@ -138,15 +140,21 @@ function Caveat({ d }: { d: Bankrolls }) {
   const c = d.cuts;
   const reasons = [
     c.oddsBelowMin && `${c.oddsBelowMin} odd < 1,50`, c.shallow && `${c.shallow} liquidez < US$ 10`, c.spread && `${c.spread} spread largo`,
-    c.divergence && `${c.divergence} modelo longe do mercado`, c.lowEdge && `${c.lowEdge} valor < 3%`, c.oldEntry && `${c.oldEntry} preço antigo`,
+    c.divergence && `${c.divergence} modelo longe do mercado`, c.lineAgainst && `${c.lineAgainst} linha contra`, c.lowEdge && `${c.lowEdge} valor < 3%`, c.oldEntry && `${c.oldEntry} preço antigo`,
   ].filter(Boolean).join(" · ");
   return (
     <div className="space-y-1 text-[11px] text-muted-foreground">
       <p>
         Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. Evidência: {d.clvN}/150 apostas válidas com CLV
-        {d.clvN > 0 && <> · CLV médio (ask → meio do livro) {pct(d.meanClv)}{d.clvLo !== null && d.clvHi !== null && <> (IC95 {pct(d.clvLo)} a {pct(d.clvHi)})</>}</>}
+        {d.clvN > 0 && <> · CLV médio (ask → meio do livro) {pct(d.meanClv)}{d.clvLo !== null && d.clvHi !== null && <> (IC95 {pct(d.clvLo)} a {pct(d.clvHi)})</>}
+          {d.netMeanClv !== null && <>; líquido da taxa da Polymarket {pct(d.netMeanClv)}</>}</>}
         {" "}· regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[d.gate]}</b>.
       </p>
+      {d.late.n > 0 && (
+        <p>Comparação (não conta nas 150, as bancas não apostam): entrada tardia T−90 a T−30 min, {d.late.n} apostas com CLV, médio {pct(d.late.meanClv)}
+          {d.late.netMeanClv !== null && <> (líquido da taxa {pct(d.late.netMeanClv)})</>}.</p>
+      )}
+      <p className="font-semibold text-warning">Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.</p>
       {c.total > 0
         ? <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.</p>
         : <p>Nenhuma candidata nos últimos 7 dias (nenhum palpite oficial com livro executável na Polymarket).</p>}

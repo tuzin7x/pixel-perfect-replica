@@ -10,7 +10,9 @@ const base:FrozenBotOpinion={
 };
 describe("live pregame opinion reuse",()=>{
  it("keeps official pregame team and its frozen model percent through live",()=>{
-   expect(frozenBotPickFromOpinion(base,match,now)).toEqual({
+   const f=frozenBotPickFromOpinion(base,match,now);
+   expect(f?.probability).toBeCloseTo(.523,9);
+   expect({...f,probability:undefined}).toEqual({probability:undefined,
      side:"team2",percent:52.3,source:"model",validated:false,recordedAt:base.recorded_at,basis:"model",elite:false,
    });
  });
