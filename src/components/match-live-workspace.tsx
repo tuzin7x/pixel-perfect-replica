@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -592,8 +593,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
               <WhyPickPanel matchId={match.id} insight={pregame} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 pickName={pregame?unifiedPickVisual(botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
-                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"),
-                  ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true))?.name??null:null}/>
+                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",fallbackPickSampleOk(pregame.form1,pregame.form2)),
+                  ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true,fallbackPickSampleOk(pregame.form1,pregame.form2)))?.name??null:null}/>
               <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
               {canPreviewElo&&confirmedPregame.isPending&&

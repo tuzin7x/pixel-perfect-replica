@@ -27,14 +27,16 @@ async function pageAll(q: () => any, max = 40_000) {
   return out;
 }
 
-/** Version shown on the site: the champion, else the LightGBM challenger with
- * the best retrospective test log loss (ties: newest). */
-export function mlDisplayVersion(vs: { version: string; family: string; status: string; metrics?: any }[]): string | null {
+/** Version shown on the site and used for "ml" picks: the champion, else the
+ * NEWEST LightGBM challenger (ties: version string). Owner-approved 2026-11-09
+ * after the agents' review: choosing by retrospective test log loss reused the
+ * test window across daily retrains and inflated it; recency is outcome-blind. */
+export function mlDisplayVersion(vs: { version: string; family: string; status: string; created_at?: string | null; metrics?: any }[]): string | null {
   const champ = vs.find(v => v.status === "champion");
   if (champ) return champ.version;
+  const newest = (xs: typeof vs) => [...xs].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) || b.version.localeCompare(a.version))[0];
   const lgbm = vs.filter(v => v.status === "challenger" && v.family.startsWith("lgbm"));
-  const ll = (v: any) => Number(v.metrics?.test?.logloss ?? Infinity);
-  return (lgbm.sort((a, b) => ll(a) - ll(b))[0] ?? vs.find(v => v.status === "challenger"))?.version ?? null;
+  return (newest(lgbm) ?? newest(vs.filter(v => v.status === "challenger")))?.version ?? null;
 }
 
 export async function mlActiveVersions(db: Db) {
