@@ -48,6 +48,15 @@ describe("pickSettlementDecision",()=>{
     expect(pickSettlementDecision(pick,m({scheduled_at:"2026-11-02T18:40:00Z"})))
       .toEqual({action:"void",reason:"kickoff_changed"});
   });
+  it("a move beyond 6h waits while the fixture has not started (temporary reschedules)",()=>{
+    expect(pickSettlementDecision(pick,m({status:"upcoming",scheduled_at:"2026-11-03T02:00:00Z",team1_score:null,team2_score:null})))
+      .toEqual({action:"wait",reason:"kickoff_pending"});
+    expect(pickSettlementDecision(pick,m({status:"postponed",scheduled_at:"2026-11-04T19:30:00Z",team1_score:null,team2_score:null})))
+      .toEqual({action:"wait",reason:"kickoff_pending"});
+    // Once it really started that far away, it is a different fixture time: void.
+    expect(pickSettlementDecision(pick,m({status:"live",scheduled_at:"2026-11-03T02:00:00Z"})))
+      .toEqual({action:"void",reason:"kickoff_changed"});
+  });
   it("an earlier start waits for the final result while live",()=>{
     expect(pickSettlementDecision(pick,m({status:"live",scheduled_at:"2026-11-02T19:10:00Z",
       team1_score:1,team2_score:0})).action).toBe("wait");

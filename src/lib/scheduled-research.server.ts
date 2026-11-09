@@ -72,6 +72,11 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db)).recorded));
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
+  // Paper value bets right after the fresh ticks: entry before kickoff, then CLV and result.
+  await step("apostas_papel", async () => {
+    const v = await import("./value-ledger.server");
+    return `${await v.recordPaperBets(db)}/${await v.closePaperBets(db)}/${await v.settlePaperBets(db)}`;
+  });
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");

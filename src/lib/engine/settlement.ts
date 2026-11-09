@@ -27,7 +27,7 @@ export function officialWinner(m:SettlementMatch|null|undefined):string|null{
 }
 
 export type PickSettlementDecision=
-  {action:"wait";reason:"no_result"|"postponed_same_kickoff"|"postponed_unknown_kickoff"|"missing_identity"}|
+  {action:"wait";reason:"no_result"|"postponed_same_kickoff"|"postponed_unknown_kickoff"|"missing_identity"|"kickoff_pending"}|
   {action:"void";reason:"cancelled"|"kickoff_changed"|"team_reassigned"}|
   {action:"settle";winnerTeamId:string};
 
@@ -52,7 +52,10 @@ export function pickSettlementDecision(
     return {action:"wait",reason:"postponed_unknown_kickoff"};
   const same=Date.parse(pick.scheduled_at)===Date.parse(match.scheduled_at??"")||
     kickoffDriftAccepted(pick.scheduled_at,match.scheduled_at,pick.created_at);
-  if(!same)return {action:"void",reason:"kickoff_changed"};
+  // A moved kickoff is only final once the fixture has really started: a
+  // temporary provider reschedule must not void a pick for good (fill-once).
+  if(!same)return match.status==="upcoming"||match.status==="postponed"
+    ?{action:"wait",reason:"kickoff_pending"}:{action:"void",reason:"kickoff_changed"};
   // A postponement alone is never a loss nor a void: the pick waits until the
   // provider confirms a new kickoff (then void) or a final result.
   if(match.status==="postponed")return {action:"wait",reason:"postponed_same_kickoff"};
