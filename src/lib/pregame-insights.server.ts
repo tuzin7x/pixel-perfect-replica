@@ -537,24 +537,31 @@ async function championShadowFor(fixtures:readonly {id:string;team1_id:string|nu
 }
 
 /** Family = the display version's family (champion if any, else the newest
- * LightGBM challenger). Per fixture, the FIRST forecast that family recorded
- * before kickoff, whatever version made it: daily retraining rotates versions,
- * and taking the newest gave several chances to cross 60% (quant review
- * 2026-11-09, policy p4). Service role (shadow_forecasts is admin-only); only
- * the recorded probability, version and time leave the server. */
-async function mlForecastsFor(matchIds:string[]){
-  const out=new Map<string,{version:string;p1:number;recordedAt:string}>();
+ * LightGBM challenger of the newest pipeline revision). Per fixture, the FIRST
+ * forecast recorded before kickoff by a version of that family AND of the shown
+ * version's `params.rev` (policy p7, `currentRevVersions`, mirror of the family
+ * record's `version_current`): daily retraining rotates versions, and taking the
+ * newest gave several chances to cross 60% (policy p4); a pre-revision forecast
+ * is excluded from the evaluation, so it never becomes the pick either. Shown
+ * version without a rev -> no ML forecast. Service role (shadow_forecasts is
+ * admin-only); only the recorded probability, version, rev and time leave the server. */
+export async function mlForecastsFor(matchIds:string[]){
+  const out=new Map<string,{version:string;p1:number;recordedAt:string;rev:string|null}>();
   if(!matchIds.length)return out;
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const db:any=supabaseAdmin;
-  const {data:vs}=await db.from("ml_model_versions").select("version,family,status,created_at,metrics")
+  const {data:vs}=await db.from("ml_model_versions").select("version,family,status,created_at,metrics,params")
     .in("status",["champion","challenger"]).order("created_at",{ascending:false});
   const {mlDisplayVersion}=await import("@/lib/ml-platform.server");
   const shown=mlDisplayVersion(vs??[]);
   if(!shown)return out;
   const family=(vs??[]).find((v:any)=>v.version===shown)?.family;
-  const {data:all}=family?await db.from("ml_model_versions").select("version").eq("family",family).limit(2000):{data:null};
-  const versions=[...new Set<string>([shown,...(all??[]).map((v:any)=>String(v.version))])];
+  const {data:all}=family?await db.from("ml_model_versions").select("version,family,params").eq("family",family).limit(2000):{data:null};
+  const {currentRevVersions,mlRevOf}=await import("@/lib/engine/ml-pick");
+  const registry=[...(vs??[]),...(all??[])].map((v:any)=>({version:String(v.version),family:String(v.family),params:v.params??null}));
+  const versions=currentRevVersions(registry,shown);
+  if(!versions.length)return out;
+  const rev=mlRevOf(registry.find(v=>v.version===shown));
   const rows:any[]=[];
   const fixtures=new Map<string,{team1_id:string;team2_id:string}>();
   for(let i=0;i<matchIds.length;i+=100){
@@ -567,7 +574,9 @@ async function mlForecastsFor(matchIds:string[]){
     rows.push(...(data??[]));
     for(const m of ms??[])fixtures.set(m.id,{team1_id:m.team1_id,team2_id:m.team2_id});
   }
-  for(const [id,f] of firstFamilyForecast(orientToFixture(rows,fixtures)))out.set(id,f);
+  // Defensive: the query already filters by version; keep only current-revision rows anyway.
+  const ok=new Set(versions);
+  for(const [id,f] of firstFamilyForecast(orientToFixture(rows.filter(r=>ok.has(String(r.model_version))),fixtures)))out.set(id,{...f,rev});
   return out;
 }
 

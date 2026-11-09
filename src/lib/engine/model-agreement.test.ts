@@ -17,4 +17,11 @@ describe("model agreement", () => {
     expect(modelLabel("ensemble-v1/elo-glicko-ctx").label).toBe("Ensemble calibrado");
     expect(modelLabel("lgbm_v2-2026").label).toBe("Machine Learning");
   });
+  it("flags ML versions (policy p7: only the current revision votes)", async () => {
+    const { isMlVersion } = await import("./model-agreement");
+    expect(isMlVersion("lgbm-v2-20261109-ab89e37c")).toBe(true);
+    expect(isMlVersion("logreg-20261101-x")).toBe(true);
+    expect(isMlVersion("ensemble-v1/elo-glicko-ctx")).toBe(false);
+    expect(isMlVersion("elo-series-v1/k24")).toBe(false);
+  });
 });

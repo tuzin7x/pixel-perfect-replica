@@ -19,6 +19,10 @@ const LABELS: [RegExp, string, boolean][] = [
   [/^market-correction/, "Mercado (referência, β = 0)", true],
   [/lgbm|logreg|ml-/i, "Machine Learning", true],
 ];
+/** True for a forecast of the ML platform (any family), the same rule `modelLabel` uses. */
+export function isMlVersion(version: string): boolean {
+  return LABELS.find(([re]) => re.test(version))?.[1] === "Machine Learning";
+}
 export function modelLabel(version: string): { label: string; research: boolean } {
   const hit = LABELS.find(([re]) => re.test(version));
   return hit ? { label: hit[1], research: hit[2] } : { label: version, research: true };
