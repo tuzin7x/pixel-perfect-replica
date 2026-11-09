@@ -5,11 +5,12 @@
  * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
  * Never changes picks, odds, stakes or the production model.
  */
-import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
+import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {pageByKickoff} from "./kickoff-pages";
+import {pageById} from "./id-pages";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
@@ -43,6 +44,74 @@ export async function finishedHistory(
   return out.reverse();
 }
 
+/** Extra rows of the shared base read, so V7 (cutoff 24h earlier) can be cut
+ * from it exactly: ~50-100 series finish per day, far below 2 000. */
+export const HISTORY_SHARE_SLACK=2_000;
+
+/** Pure: rows of a shared ascending base read (the most recent `baseMax` rows
+ * before some instant >= `before`) that equal `finishedHistory(before, max)`.
+ * Null when the base was capped and cannot prove it holds `max` rows. */
+export function sliceHistory(base:readonly any[],baseMax:number,before:string,max:number,stripTournament:boolean):any[]|null{
+  const b=Date.parse(before);
+  if(!Number.isFinite(b))return null;
+  const rows=base.filter(r=>Date.parse(r.scheduled_at)<b);
+  if(base.length>=baseMax&&rows.length<max)return null;
+  const out=rows.length>max?rows.slice(rows.length-max):rows;
+  return stripTournament?out.map(({tournament:_t,...rest})=>rest):out;
+}
+
+/**
+ * Reads shared by the shadow steps of ONE research run (DB incident
+ * 2026-11-09): V6, V7 and the series lab read the finished history once (was
+ * 3 x 20 pages), map-v1 and map-v2 read the Liquipedia window once (was 2 x).
+ * Every step still receives exactly the rows its own query returned; `now` is
+ * the run's clock, fixed for every step. Never shared across runs.
+ */
+export type ShadowRunContext={
+  now:number;
+  history:(before:string,cols:string,max:number,deadline?:number)=>Promise<any[]>;
+  mapRows:(from:string,before:string)=>Promise<any[]>;
+};
+export function shadowRunContext(db:Db,now=Date.now()):ShadowRunContext{
+  const baseBefore=new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString();
+  const baseMax=20_000+HISTORY_SHARE_SLACK;
+  let base:Promise<any[]>|null=null;
+  const maps=new Map<string,Promise<any[]>>();
+  return {now,
+    async history(before,cols,max,deadline=Infinity){
+      const shareable=(cols===V6_COLS||cols===HISTORY_COLS)&&max<=20_000&&
+        Date.parse(before)<=Date.parse(baseBefore);
+      if(shareable){
+        if(!base){
+          const p=finishedHistory(db,baseBefore,baseMax,1000,V6_COLS,deadline);
+          base=p;p.catch(()=>{if(base===p)base=null;});
+        }
+        const rows=sliceHistory(await base,baseMax,before,max,cols===HISTORY_COLS);
+        if(rows)return rows;
+      }
+      return finishedHistory(db,before,max,1000,cols,deadline);
+    },
+    mapRows(from,before){
+      const key=from+"|"+before;
+      let p=maps.get(key);
+      if(!p){
+        const q=liquipediaMapRows(db,from,before);
+        p=q;
+        maps.set(key,q);
+        q.catch(()=>{if(maps.get(key)===q)maps.delete(key);});
+      }
+      return p;
+    },
+  };
+}
+
+/** Liquipedia map results in [from, before), ordered by id: the same rows and
+ * order as the old OFFSET loop (`.order("id").range(...)`, cap 40 000). */
+async function liquipediaMapRows(db:Db,from:string,before:string):Promise<any[]>{
+  return pageById(()=>db.from("liquipedia_map_results").select("id,played_at,team1_name,team2_name,map_name,score1,score2")
+    .gte("played_at",from).lt("played_at",before),{max:40_000});
+}
+
 export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
   const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
     .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
@@ -55,8 +124,12 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
     .in("match_id",fixtures.map((m:any)=>m.id));
   if(exErr)throw exErr;
   const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
+  // Same eligibility the builder applies (format, distinct teams, window), checked
+  // BEFORE the 20-page history read: an ineligible fixture (e.g. BO2) never gets a
+  // row, so it used to trigger that read on every run (perf incident 2026-11-09).
+  // The builder still receives the full pending list (identical drafts and hashes).
   const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_CHAMPION)||!have.has(m.id+"|"+SHADOW_CHALLENGER));
-  if(!todo.length)return {recorded:0,eligible:fixtures.length};
+  if(!todo.some((m:any)=>shadowEligible(m,now)))return {recorded:0,eligible:fixtures.length};
   // Query only evidence that existed before the stored data_cutoff_at.
   // The engine repeats the same check, independently of this DB filter.
   const history=await finishedHistory(db,new Date(now-V4_EMBARGO_MS).toISOString());
@@ -80,7 +153,7 @@ async function insertDrafts(db:Db,drafts:ShadowForecastDraft[]):Promise<number>{
  * append-only table and trigger. History = results already finished in the DB
  * before the stored cutoff (the engine also drops series still within their
  * conservative duration). Never touches the Elo/V5 rows. */
-export async function recordShadowV6Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowV6Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
   const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
     .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
@@ -93,8 +166,10 @@ export async function recordShadowV6Forecasts(db:Db,now=Date.now()):Promise<{rec
   if(exErr)throw exErr;
   const have=new Set((existing??[]).map((r:any)=>r.match_id));
   const todo=fixtures.filter((m:any)=>!have.has(m.id));
-  if(!todo.length)return {recorded:0,eligible:fixtures.length};
-  const history=await finishedHistory(db,new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString(),20_000,1000,V6_COLS);
+  // Skip the history read when no pending fixture is eligible (the builder's own rule).
+  if(!todo.some((m:any)=>shadowEligible(m,now,SHADOW_V6_WINDOW_MS)))return {recorded:0,eligible:fixtures.length};
+  const before=new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString();
+  const history=ctx?await ctx.history(before,V6_COLS,20_000):await finishedHistory(db,before,20_000,1000,V6_COLS);
   const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id));
   return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
 }
@@ -151,7 +226,7 @@ export async function loadV7Evidence(db:Db,teamIds:readonly string[],cutoff:numb
 
 /** Third challenger, immutable append-only snapshots; never writes production
  * picks, parameters or historical roster observations. T-24h, series Elo k24. */
-export async function recordShadowV7Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowV7Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
   const deadline=Date.now()+V7_READ_BUDGET_MS;
   const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
     .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
@@ -165,9 +240,12 @@ export async function recordShadowV7Forecasts(db:Db,now=Date.now()):Promise<{rec
   if(exErr)throw exErr;
   const have=new Set((existing??[]).map((r:any)=>r.match_id));
   const todo=fixtures.filter((m:any)=>!have.has(m.id));
-  if(!todo.length)return {recorded:0,eligible:fixtures.length};
+  // Skip the reads when no pending fixture is eligible; the evidence ids below
+  // still come from every pending fixture, as before (same evidence hash).
+  if(!todo.some((m:any)=>shadowEligible(m,now)))return {recorded:0,eligible:fixtures.length};
   const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
-  const history=await finishedHistory(db,new Date(cutoff-V4_EMBARGO_MS).toISOString(),20_000,1000,HISTORY_COLS,deadline);
+  const before=new Date(cutoff-V4_EMBARGO_MS).toISOString();
+  const history=ctx?await ctx.history(before,HISTORY_COLS,20_000,deadline):await finishedHistory(db,before,20_000,1000,HISTORY_COLS,deadline);
   const ids=[...new Set<string>([...history,...todo].flatMap((m:any)=>[m.team1_id,m.team2_id]).filter(Boolean))];
   const events=v7RosterEvents(await loadV7Evidence(db,ids,cutoff,deadline)).filter(e=>e.at<=cutoff);
   checkReadBudget(deadline);
@@ -207,7 +285,7 @@ export async function settleShadowForecasts(db:Db):Promise<{settled:number;voide
 
 /** Map-model challenger (research): T-24h window, Liquipedia map results with
  * a 24h embargo, team identity via team_aliases. Same append-only table. */
-export async function recordShadowMapForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowMapForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
   const {mapShadowForecasts,SHADOW_MAP,MAP_SHADOW_EMBARGO_MS,MAP_MODEL_PARAMS}=await import("./engine/map-model");
   const {loadLiquipediaKeyOf}=await import("./team-identity.server");
   const {teamKey}=await import("./team-key");
@@ -227,14 +305,8 @@ export async function recordShadowMapForecasts(db:Db,now=Date.now()):Promise<{re
   if(!todo.length)return {recorded:0,eligible:valid.length};
   const keyOf=await loadLiquipediaKeyOf(db);
   const cutoff=now-MAP_SHADOW_EMBARGO_MS;
-  const rows:any[]=[];
-  for(let from=0;from<40_000;from+=1000){
-    const {data,error:e}=await db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
-      .gte("played_at",new Date(now-400*86400_000).toISOString()).lt("played_at",new Date(cutoff).toISOString()).order("id").range(from,from+999);
-    if(e)throw e;
-    rows.push(...(data??[]));
-    if(!data||data.length<1000)break;
-  }
+  const from=new Date(now-400*86400_000).toISOString(),before=new Date(cutoff).toISOString();
+  const rows=ctx?await ctx.mapRows(from,before):await liquipediaMapRows(db,from,before);
   const games=rows.map((r:any)=>({at:Date.parse(r.played_at),a:keyOf(r.team1_name),b:keyOf(r.team2_name),map:r.map_name,aWon:r.score1>r.score2}));
   const targets=todo.map((m:any)=>({id:m.id,at:Date.parse(m.scheduled_at),format:String(m.format).toUpperCase() as "BO1"|"BO3"|"BO5",
     keyA:teamKey(m.team1.name),keyB:teamKey(m.team2.name)}));
@@ -255,7 +327,7 @@ export async function recordShadowMapForecasts(db:Db,now=Date.now()):Promise<{re
 /** Map-model v2 challenger (round margin + data pool), same gates as map-v1.
  * Inputs keep the full score distribution and per-map probabilities, which
  * the match page shows as research (never a pick). */
-export async function recordShadowMapV2Forecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowMapV2Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
   const {mapV2ShadowForecasts,SHADOW_MAP_V2,MAP_V2_EMBARGO_MS,MAP_MODEL_V2_PARAMS}=await import("./engine/map-model-v2");
   const {loadLiquipediaKeyOf}=await import("./team-identity.server");
   const {teamKey}=await import("./team-key");
@@ -275,14 +347,8 @@ export async function recordShadowMapV2Forecasts(db:Db,now=Date.now()):Promise<{
   if(!todo.length)return {recorded:0,eligible:valid.length};
   const keyOf=await loadLiquipediaKeyOf(db);
   const cutoff=now-MAP_V2_EMBARGO_MS;
-  const rows:any[]=[];
-  for(let from=0;from<40_000;from+=1000){
-    const {data,error:e}=await db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
-      .gte("played_at",new Date(now-400*86400_000).toISOString()).lt("played_at",new Date(cutoff).toISOString()).order("id").range(from,from+999);
-    if(e)throw e;
-    rows.push(...(data??[]));
-    if(!data||data.length<1000)break;
-  }
+  const from=new Date(now-400*86400_000).toISOString(),before=new Date(cutoff).toISOString();
+  const rows=ctx?await ctx.mapRows(from,before):await liquipediaMapRows(db,from,before);
   const games=rows.filter((r:any)=>r.score1!=null&&r.score2!=null&&r.score1!==r.score2)
     .map((r:any)=>({at:Date.parse(r.played_at),a:keyOf(r.team1_name),b:keyOf(r.team2_name),map:r.map_name,aWon:r.score1>r.score2,roundsA:r.score1,roundsB:r.score2}));
   const targets=todo.map((m:any)=>({id:m.id,at:Date.parse(m.scheduled_at),format:String(m.format).toUpperCase() as "BO1"|"BO3"|"BO5",
@@ -305,7 +371,7 @@ export async function recordShadowMapV2Forecasts(db:Db,now=Date.now()):Promise<{
 /** Glicko + calibrated-ensemble challengers (docs/research/series-lab.md):
  * T-24h, one row per fixture and version, history already finished before the
  * cutoff (the engine also applies conservative result durations). */
-export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
   const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE}=await import("./engine/series-lab");
   const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
     .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
@@ -322,7 +388,7 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now()):Promi
   const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE));
   if(!todo.length)return {recorded:0,eligible:valid.length};
   const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
-  const history=await finishedHistory(db,new Date(cutoff).toISOString(),20_000,1000,V6_COLS);
+  const history=ctx?await ctx.history(new Date(cutoff).toISOString(),V6_COLS,20_000):await finishedHistory(db,new Date(cutoff).toISOString(),20_000,1000,V6_COLS);
   const out=buildSeriesLabForecasts(history,todo,cutoff);
   const byId=new Map<string,any>(todo.map((m:any)=>[m.id,m]));
   const drafts:ShadowForecastDraft[]=[];

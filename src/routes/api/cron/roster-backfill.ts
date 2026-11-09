@@ -18,12 +18,23 @@ export const Route=createFileRoute("/api/cron/roster-backfill")({
     if(readError)return Response.json({error:"Falha ao consultar trabalhos ativos."},{status:500});
     if(running?.length)
       return Response.json({status:"skipped",reason:"already_running"},{status:202});
+    const startedAt=new Date().toISOString();
     const {data:job,error:startError}=await db.from("data_sync_logs").insert({
       source_id:"pandascore",job_type:"roster_backfill_job",
-      started_at:new Date().toISOString(),status:"running",
+      started_at:startedAt,status:"running",
     }).select("id").single();
     if(startError||!job)
       return Response.json({error:"Falha ao registrar importação."},{status:500});
+    // Global heavy-job queue (DB incident 2026-11-09): yields to settlement, syncs,
+    // research and ML; also closes the check-then-insert race of two calls.
+    {
+      const {heavyQueueCheck,markSkipped}=await import("@/lib/job-queue.server");
+      const q=await heavyQueueCheck(db,{id:job.id,job_type:"roster_backfill_job",started_at:startedAt});
+      if(!q.run){
+        await markSkipped(db,job.id,q.reason).catch(()=>undefined);
+        return Response.json({status:"skipped",reason:"queued",detail:q.reason},{status:202});
+      }
+    }
     try {
       const {seedPandascoreRosterIdentities}=await import(
         "@/lib/engine/pandascore-rosters.server");

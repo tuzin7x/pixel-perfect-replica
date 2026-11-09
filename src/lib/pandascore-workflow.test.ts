@@ -32,6 +32,9 @@ describe("PandaScore scheduled workflow response validation",()=>{
   it.each([
     '{"status":"success"}',
     '{"status":"skipped","reason":"already_running"}',
+    // Heavy-job queue and finished archive (DB incident 2026-11-09): no work done, not a failure.
+    '{"status":"skipped","reason":"queued","detail":"fila: liquidação em andamento"}',
+    '{"status":"skipped","reason":"archive_exhausted","mode":"history_2026"}',
   ])("accepts a completed sync or known concurrency skip: %s",response=>{
     const result=execute(response);
     expect(result.status).toBe(0);

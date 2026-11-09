@@ -57,33 +57,22 @@ export async function mlActiveVersions(db: Db) {
 export async function mlDataset(db: Db, now = Date.now()) {
   // Keyset pages: same rows/order as the old offset loop (cap 40 000), without
   // re-reading every skipped row on each page (perf review 2026-11-09).
-  const { pageByKickoff } = await import("@/lib/kickoff-pages");
+  const { pageByKickoff, pageByColumn } = await import("@/lib/kickoff-pages");
   const finished = await pageByKickoff(() => db.from("matches")
     .select("id,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,tournament:tournaments(tier)")
     .eq("status", "finished").not("scheduled_at", "is", null), { ascending: true, max: 40_000 });
-  const { data: up, error: upErr } = await db.from("matches")
-    .select("id,scheduled_at,format,team1_id,team2_id,tournament:tournaments(tier)")
-    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
-    .gt("scheduled_at", new Date(now + 60_000).toISOString()).lte("scheduled_at", new Date(now + 26 * 3600_000).toISOString()).limit(500);
-  if (upErr) throw new Error("Falha ao listar próximas partidas.");
   const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
   const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster")
     .order("published_on", { ascending: true }).order("position", { ascending: true }).order("team_key", { ascending: true }));
-  const mapRows = await pageAll(() => db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
-    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }).order("id", { ascending: true }), 40_000).catch(() => []);
+  // Keyset on (played_at, id): same rows and order as the old OFFSET loop (cap 40 000).
+  const mapRows = await pageByColumn(() => db.from("liquipedia_map_results").select("id,played_at,team1_name,team2_name,map_name,score1,score2")
+    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()), { column: "played_at", ascending: true, max: 40_000 }).catch(() => []);
   const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
   const lpKey = await loadLiquipediaKeyOf(db);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
     key1: lpKey(r.team1_name), key2: lpKey(r.team2_name) }));
-  const versions = await mlActiveVersions(db);
+  const { up, versions, recorded, mlVersions } = await datasetVersionParts(db, now);
   const vnames = versions.map((v: any) => v.version);
-  const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
-    .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
-  // Every ML version ever registered (retired ones included): the family
-  // record spans the daily version rotation (evaluate's family rule).
-  const { data: registry } = await db.from("ml_model_versions").select("version,family,status,created_at")
-    .order("created_at", { ascending: true }).limit(2000);
-  const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
   const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,team1_won,created_at,settled_at")
     .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }).order("id", { ascending: true }), 40_000, true);
@@ -106,10 +95,43 @@ export async function mlDataset(db: Db, now = Date.now()) {
       marketClose[sn.match_id] = { team1_id: sn.team1_id, team2_id: sn.team2_id, p1: f1 / (f1 + f2) };
     }
   }
-  const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
-  return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
+  return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: up.map(flat), vrs,
     teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded, mlVersions,
     referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })), marketClose };
+}
+
+const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
+
+/** The dataset parts a register or evaluate can change within one workflow run. */
+async function datasetVersionParts(db: Db, now: number) {
+  const { data: up, error: upErr } = await db.from("matches")
+    .select("id,scheduled_at,format,team1_id,team2_id,tournament:tournaments(tier)")
+    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
+    .gt("scheduled_at", new Date(now + 60_000).toISOString()).lte("scheduled_at", new Date(now + 26 * 3600_000).toISOString()).limit(500);
+  if (upErr) throw new Error("Falha ao listar próximas partidas.");
+  const versions = await mlActiveVersions(db);
+  const vnames = versions.map((v: any) => v.version);
+  const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
+  // Every ML version ever registered (retired ones included): the family
+  // record spans the daily version rotation (evaluate's family rule).
+  const { data: registry } = await db.from("ml_model_versions").select("version,family,status,created_at")
+    .order("created_at", { ascending: true }).limit(2000);
+  const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
+  return { up: (up ?? []) as any[], versions, recorded, mlVersions };
+}
+
+/**
+ * Light dataset refresh (DB incident 2026-11-09): the workflow read the full
+ * dataset 2x per predict run and 3x per train run, minutes apart. Between its
+ * stages only the version registry/status (register, evaluate) and the clock
+ * move, so it now reads the full dataset once and merges this refresh
+ * (`jq -s '.[0] + .[1]'`) before evaluate/predict. Same keys and shapes as
+ * `mlDataset`; the finished history is the one read at the start of the run.
+ */
+export async function mlDatasetVersions(db: Db, now = Date.now()) {
+  const { up, versions, recorded, mlVersions } = await datasetVersionParts(db, now);
+  return { generatedAt: new Date(now).toISOString(), upcoming: up.map(flat), versions, recorded, mlVersions };
 }
 
 export async function mlLogRun(db: Db, kind: string, status: string, details: unknown, meta: { codeSha?: string; runId?: string; error?: string } = {}) {

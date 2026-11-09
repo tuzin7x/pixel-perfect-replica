@@ -12,7 +12,24 @@ export const Route = createFileRoute("/api/cron/ml")({
     const meta = { codeSha: body?.codeSha, runId: body?.runId };
     try {
       switch (body?.action) {
-        case "dataset": return Response.json(await ml.mlDataset(db));
+        case "dataset": {
+          // Light refresh between stages of the same workflow run: only the parts a
+          // register/evaluate can change (versions, upcoming fixtures, recorded rows).
+          if (body?.part === "versions") return Response.json(await ml.mlDatasetVersions(db));
+          // Full read (~33k fixtures, VRS, maps, settled forecasts) takes the global
+          // heavy-job slot; when busy, 503 + Retry-After and the workflow retries.
+          const { claimHeavySlot } = await import("@/lib/job-queue.server");
+          const slot = await claimHeavySlot(db, "ml_dataset", { runId: typeof meta.runId === "string" ? meta.runId.slice(0, 20) : null });
+          if (!slot.run) return Response.json({ status: "skipped", reason: slot.reason }, { status: 503, headers: { "Retry-After": "30" } });
+          try {
+            const d = await ml.mlDataset(db);
+            await slot.finish("success", null, { finished: d.finished.length, maps: d.maps.length, settled: d.settled.length }).catch(() => undefined);
+            return Response.json(d);
+          } catch (e) {
+            await slot.finish("error", e instanceof Error ? e.message.slice(0, 200) : "falha").catch(() => undefined);
+            throw e;
+          }
+        }
         case "register": {
           const r = await ml.mlRegister(db, body);
           await ml.mlLogRun(db, "train", "success", { registered: r.registered, report: body.report }, meta);

@@ -67,7 +67,7 @@ export function useUploadAvatar() {
 
 export function useNotifications() {
   const fetch = useServerFn(listMyNotifications);
-  const q = useQuery({ queryKey: NOTIFICATIONS_KEY, queryFn: () => fetch(), staleTime: 30_000, refetchInterval: 60_000, retry: 1 });
+  const q = useQuery({ queryKey: NOTIFICATIONS_KEY, queryFn: () => fetch(), staleTime: 60_000, refetchInterval: 120_000, retry: 1 }); // picks are recorded every ~4 min (DB incident 2026-11-09)
   return { ...q, unread: unreadCount(q.data?.items ?? []) };
 }
 

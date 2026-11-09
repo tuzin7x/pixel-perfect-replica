@@ -10,7 +10,7 @@ import { wilson } from "@/lib/engine/calibration";
 /** Real, aggregate bot scoreboard; refreshes every 30 s. */
 export function usePublicBotStats() {
   const fetch = useServerFn(getPublicBotStats);
-  return useQuery({ queryKey: ["public_bot_stats_v3"], queryFn: () => fetch(), staleTime: 20_000, refetchInterval: 30_000, retry: 1 });
+  return useQuery({ queryKey: ["public_bot_stats_v3"], queryFn: () => fetch(), staleTime: 60_000, refetchInterval: 120_000, retry: 1 }); // settlement runs every ~5 min
 }
 
 export const pct = (v: number | null | undefined, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d).replace(".", ",") + "%");

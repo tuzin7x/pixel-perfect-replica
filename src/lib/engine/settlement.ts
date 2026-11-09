@@ -103,7 +103,11 @@ export const STALE_JOB_MESSAGE=
  * every other scheduled run through the overlap guard. Long manual/backfill
  * jobs keep the 20-minute rule. */
 export const WORKER_JOB_TYPES=["scheduled_live","scheduled_full","scheduled_history",
-  "scheduled_history_2026","scheduled_history_cs2","scheduled_rosters","scheduled_settlement","manual_settlement","browser_live","roster_backfill_job","scheduled_research"] as const;
+  "scheduled_history_2026","scheduled_history_cs2","scheduled_rosters","scheduled_settlement","manual_settlement","browser_live","roster_backfill_job","scheduled_research",
+  // ML dataset read (heavy-job slot, 2026-11-09): an HTTP request bounded by the workflow's 180 s curl limit.
+  "ml_dataset",
+  // Data agents, incremental since 2026-11-09 (20-s budget per call, model-agents.server.ts).
+  "model_agents"] as const;
 export const WORKER_JOB_STALE_MS=3*60_000;
 export const WORKER_STALE_MESSAGE=
   "Interrompida: a execução não registrou conclusão em 3 minutos (worker encerrado antes do fim). Registro preservado; a próxima execução continua o trabalho.";

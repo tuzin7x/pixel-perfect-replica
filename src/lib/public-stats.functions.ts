@@ -17,7 +17,8 @@ export type PublicBotStats = {
 let cache: { at: number; data: PublicBotStats } | null = null;
 
 export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async (): Promise<PublicBotStats> => {
-  if (cache && Date.now() - cache.at < 30_000) return cache.data;
+  // 2 min (was 30 s; DB incident 2026-11-09): the numbers only move when settlement runs (~5 min).
+  if (cache && Date.now() - cache.at < 120_000) return cache.data;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db: any = supabaseAdmin;
   const rows: any[] = [];
