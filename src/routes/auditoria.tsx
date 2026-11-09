@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShieldCheck, CheckCircle2, XCircle, Loader2 } from "lucide-react";
-import { Brand } from "@/components/app-shell";
+import { Brand } from "@/components/brand";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { getPublicLedger, type PublicLedgerDay } from "@/lib/public-ledger.functions";
@@ -64,7 +64,7 @@ function AuditPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
-        <Link to="/" aria-label="Início"><Brand /></Link>
+        <Brand />
         <Link to="/auth" className="text-sm font-semibold text-primary">Entrar</Link>
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-4 pb-16">

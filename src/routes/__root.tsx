@@ -12,7 +12,6 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -134,19 +133,25 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      // Never keep a verified-user cache after a session or identity change.
-      if (event === "SIGNED_OUT") {
-        queryClient.clear();
-      } else {
-        queryClient.removeQueries({ queryKey: ["auth", "verified_user"] });
-        // Avoid refetching every match, ranking and dossier on a routine auth event.
-        void queryClient.invalidateQueries({ queryKey: ["me"] });
-      }
-      void router.invalidate();
+    // Loaded lazily so public pages (landing) don't download Supabase up front.
+    let unsubscribe: (() => void) | null = null, cancelled = false;
+    void import("@/integrations/supabase/client").then(({ supabase }) => {
+      if (cancelled) return;
+      const { data } = supabase.auth.onAuthStateChange((event) => {
+        if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+        // Never keep a verified-user cache after a session or identity change.
+        if (event === "SIGNED_OUT") {
+          queryClient.clear();
+        } else {
+          queryClient.removeQueries({ queryKey: ["auth", "verified_user"] });
+          // Avoid refetching every match, ranking and dossier on a routine auth event.
+          void queryClient.invalidateQueries({ queryKey: ["me"] });
+        }
+        void router.invalidate();
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
     });
-    return () => data.subscription.unsubscribe();
+    return () => { cancelled = true; unsubscribe?.(); };
   }, [router, queryClient]);
 
   return (

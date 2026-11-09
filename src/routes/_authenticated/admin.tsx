@@ -40,6 +40,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
     ],
   }),
   beforeLoad: async ({ context }) => {
+    // Lazy import: beforeLoad is not code-split (keeps Supabase off public pages).
+    const { currentUserQuery } = await import("@/lib/queries");
     const me = await context.queryClient.ensureQueryData(currentUserQuery);
     if (!me?.isAdmin) throw redirect({ to: "/painel" });
   },

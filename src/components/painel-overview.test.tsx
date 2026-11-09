@@ -94,4 +94,10 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByText("Nenhum palpite forte nas próximas horas.")).toBeTruthy();
     expect(screen.queryByText("Qualificado")).toBeNull();
   });
+  it("shows the picked side's odd and flags no value when the model EV is negative", () => {
+    render(<HighlightsCard items={[{ ...items[0]!, matchId: "o1", percent: 74.6, odd: 1.08 }, { ...items[0]!, matchId: "o2", percent: 60, odd: 2 }, { ...items[0]!, matchId: "o3", percent: 60, odd: null }]} />);
+    expect(screen.getByText("@1,08 · sem valor").className).toContain("text-destructive");
+    expect(screen.getByText("@2,00").className).not.toContain("text-destructive");
+    expect(screen.getByText("sem odd")).toBeTruthy();
+  });
 });

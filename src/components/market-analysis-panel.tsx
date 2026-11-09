@@ -13,7 +13,7 @@ export function MarketAnalysisPanel({matchId,status,quote,assessment,team1,team2
       "Comparação histórica x mercado indisponível nesta consulta."}
     {" "}Não presumimos odds nem placar em tempo real.
   </div>;
-  const pct=(n:number)=>(n*100).toFixed(1)+"%";
+  const pct=(n:number)=>(n*100).toFixed(1).replace(".", ",")+"%";
   const team=(v:"team1"|"team2"|null)=>v==="team1"?team1:v==="team2"?team2:null;
   return <section className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
     <div className="flex items-center justify-between gap-2">

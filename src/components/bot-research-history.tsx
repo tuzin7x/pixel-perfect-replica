@@ -47,7 +47,7 @@ export function BotResearchHistory({mode,period,kind="selections"}:{
       <span><strong className="font-mono text-success">{stat.won}</strong> acertos</span>
       <span><strong className="font-mono text-destructive">{stat.lost}</strong> erros</span>
       <span><strong className="font-mono text-foreground">{stat.pending}</strong> aguardando</span>
-      <span>Acurácia: <strong className="font-mono text-foreground">{stat.accuracy===null?"—":(stat.accuracy*100).toFixed(1)+"%"}</strong></span>
+      <span>Acurácia: <strong className="font-mono text-foreground">{stat.accuracy===null?"—":(stat.accuracy*100).toFixed(1).replace(".", ",")+"%"}</strong></span>
     </div>}
     {!result.history.length?<div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground">
       <Telescope className="size-5"/>

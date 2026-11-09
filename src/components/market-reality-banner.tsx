@@ -28,7 +28,12 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             {beats ? "Bot à frente do mercado nestes jogos (ainda precisa de amostra maior)."
               : "Hoje o bot NÃO bate o mercado: acertar favorito não é lucro."}
           </p>
-          <p className="text-muted-foreground">
+          {/* Phones: one line; the detail stays on md+ (first game within one scroll). */}
+          <p className="text-xs text-muted-foreground md:hidden">
+            Bot {pct(r.hitRate)} × mercado esperava {pct(r.marketExpectedRate)} em {r.n} jogos
+            {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi ? " · diferença dentro do acaso." : "."}
+          </p>
+          <p className="hidden text-muted-foreground md:block">
             Em {r.n} palpites com odd da Polymarket: bot acertou <b className="text-foreground">{pct(r.hitRate)}</b>
             {r.hitRateCi && <> (IC95 {pct(r.hitRateCi.lo)}–{pct(r.hitRateCi.hi)})</>}; o mercado já esperava{" "}
             <b className="text-foreground">{pct(r.marketExpectedRate)}</b>.{" "}
@@ -37,7 +42,7 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             Erro (log loss, menor é melhor): bot{" "}
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="hidden text-xs text-muted-foreground md:block">
             Apostas de papel (preço real antes do jogo, nada apostado): {r.paper.n} registradas
             {r.paper.withClv > 0 && <>, CLV médio {pct(r.paper.meanClv)} em {r.paper.withClv}</>}. Vantagem só conta com 150+ apostas e CLV positivo.
           </p>

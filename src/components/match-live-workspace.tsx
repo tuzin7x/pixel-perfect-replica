@@ -22,7 +22,7 @@ import {
 } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
-import { eloReportQuery } from "@/lib/queries";
+import { currentUserQuery, eloReportQuery } from "@/lib/queries";
 import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
@@ -387,10 +387,13 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const stats = useQuery(teamStatisticsQuery(teamIds));
   const recent = useQuery(recentFinishedMatchesQuery);
   const fetchContext = useServerFn(getPandascoreMatchContext);
+  // The live source lookup is admin-only on the server: members never request it
+  // (they used to see "Consulta de fontes restrita ao administrador" as an error).
+  const isAdmin = useQuery(currentUserQuery).data?.isAdmin === true;
   const pandaContext = useQuery({
     queryKey: ["pandascore_match_context", match.id],
     queryFn: () => fetchContext({ data: { matchId: match.id } }),
-    enabled: match.source_id === "pandascore",
+    enabled: match.source_id === "pandascore" && isAdmin,
     staleTime: 15 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,
@@ -555,7 +558,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           team1={match.team1?.name??"Equipe 1"}
           team2={match.team2?.name??"Equipe 2"} />}
 
-      {pandaContext.isPending && match.source_id === "pandascore" && (
+      {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
       )}
       {pandaContext.isError && (

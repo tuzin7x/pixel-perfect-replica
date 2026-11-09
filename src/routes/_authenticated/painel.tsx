@@ -471,8 +471,10 @@ function Dashboard() {
     const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2, okSample),
       ensemblePickView(ins.ensembleP1, t1, t2, ins.agreementGate?.removed === true, okSample));
     if (!v || v.percent === null) return [];
+    const cell = marketCell(oddsByMatch[m.id], m.id, now);
+    const odd = cell.kind === "odds" ? (v.name === t1 ? cell.odds1 : cell.odds2) : null;
     return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
-      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null }];
+      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null, odd }];
   }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
   const scheduleItems = scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);
@@ -490,9 +492,12 @@ function Dashboard() {
 
   return (
     <AppShell wide>
+      {/* On phones the summary (WinRate, highlights) goes below the match list so the
+          first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
+      <div className="flex flex-col md:block">
       <MarketRealityBanner className="mb-4" />
       <BankrollsPanel className="mb-5" />
-      <div className="mb-1 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">
           <BotWinRateRing />
@@ -825,6 +830,7 @@ function Dashboard() {
           <RewardsRail />
           <ArenaRail />
         </aside>
+      </div>
       </div>
     </AppShell>
   );

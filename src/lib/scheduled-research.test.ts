@@ -10,5 +10,8 @@ describe("ML backup dispatch", () => {
     expect(shouldDispatchMl(ago(120), ago(20), now, true)).toBe(false);
     expect(shouldDispatchMl(ago(120), ago(90), now, true)).toBe(true);
     expect(shouldDispatchMl(ago(120), null, now, false)).toBe(false);
+    // Hourly cadence: 56 min old with a 51-min-old dispatch -> dispatch; 50 min old -> wait.
+    expect(shouldDispatchMl(ago(56), ago(51), now, true)).toBe(true);
+    expect(shouldDispatchMl(ago(50), null, now, true)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Brain, Crosshair, Lock, Radar, ShieldCheck, Trophy } from "lucide-react";
 import operatorImg from "@/assets/hero-operator.jpg";
-import { Brand } from "@/components/app-shell";
+import { Brand } from "@/components/brand";
 import { BankrollsPanel } from "@/components/bankrolls-panel";
 import { CountUp, HeroLogo, LiveScoreCard, ResultsTicker, pct, usePublicBotStats } from "@/components/landing/showcase";
 

@@ -200,7 +200,7 @@ export function FaceitAwpyAdminPanel(){
         Brier: {reliability.data.brier?.toFixed(4)??"indisponível"} ·
         Elo: {reliability.data.eloBrier?.toFixed(4)??"indisponível"} ·
         Erro de calibração: {reliability.data.calibrationError===null?
-          "indisponível":(100*reliability.data.calibrationError).toFixed(1)+"%"}.
+          "indisponível":(100*reliability.data.calibrationError).toFixed(1).replace(".", ",")+"%"}.
       </p>}
     </Card>
     {status.data&&<Card className="space-y-2 p-4">
