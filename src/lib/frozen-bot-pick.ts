@@ -21,6 +21,8 @@ export type FrozenBotPick = {
   side: "team1" | "team2";
   /** Frozen recorded-model forecast, NEVER an odds-implied chance. */
   percent: number | null;
+  /** Unrounded picked-side probability frozen in `inputs.probability1` (oriented to the pick). */
+  probability?: number | null;
   source: "model" | "form";
   /** Snapshot is historical, not necessarily validated by the current Elo rubric. */
   validated: false;
@@ -56,6 +58,7 @@ export function frozenBotPickFromOpinion(
   if (!side) return null;
 
   let percent: number | null = null;
+  let probability: number | null = null;
   let elite = false;
   // Numeric probabilities exist only for independently saved model forecasts.
   // Preliminary form or an old hypothesis must not inherit the market price.
@@ -66,6 +69,7 @@ export function frozenBotPickFromOpinion(
       typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
     if (Number.isFinite(p) && p > 0 && p < 1) {
       const chosen = o.picked_team_id === o.team1_id ? p : 1 - p;
+      probability = chosen;
       percent = Math.round(chosen * 1000) / 10;
       const c = (o.inputs as Record<string, unknown>)["consensusP1"];
       elite = o.basis === "consensus" && typeof c === "number" && consensusElite(p, c);
@@ -75,7 +79,7 @@ export function frozenBotPickFromOpinion(
     (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml" || o.basis === "ensemble")
     ? o.basis : null;
   return {
-    side, percent, source: o.kind === "recorded_model" && o.basis === "model" ?
+    side, percent, probability, source: o.kind === "recorded_model" && o.basis === "model" ?
       "model" : "form",
     validated: false, recordedAt: o.recorded_at, basis: ledgerBasis, elite,
   };

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1).replace(".", ",")}%`);
 const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).replace(".", ","));
+const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
 
 /**
  * Always-visible reality check (agents' review 2026-11-09): the bot's hit rate
@@ -14,12 +15,15 @@ const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).repl
  */
 export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
-  const q = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["market_reality_v2"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data.
   if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
   if (r.n === 0) return null;
-  const beats = r.botBeatsMarket;
+  // Verdict from the paired bootstrap IC95 of Δ log loss (bot − market), never the point estimate.
+  const beats = r.verdict === "bot_melhor";
+  const d = r.deltaLogLoss;
+  const signed = (x: number) => (x > 0 ? "+" : "") + num(x);
   return (
     <div role="note" className={cn("rounded-xl border p-3 text-sm",
       beats ? "border-success/40 bg-success/5" : "border-warning/40 bg-warning/5", className)}>
@@ -27,13 +31,14 @@ export function MarketRealityBanner({ className }: { className?: string }) {
         <Scale className={cn("mt-0.5 size-4 shrink-0", beats ? "text-success" : "text-warning")} aria-hidden="true" />
         <div className="space-y-1">
           <p className="font-semibold">
-            {beats ? "Bot à frente do mercado nestes jogos (ainda precisa de amostra maior)."
-              : "Hoje o bot NÃO bate o mercado: acertar favorito não é lucro."}
+            {beats ? "Bot à frente do mercado nestes jogos (IC95 inteiro abaixo de zero; ainda precisa de amostra maior)."
+              : r.verdict === "mercado_melhor" ? "Hoje o bot NÃO bate o mercado: o mercado erra menos (IC95 acima de zero). Acertar favorito não é lucro."
+              : "Hoje não há prova de que o bot bata o mercado: acertar favorito não é lucro."}
           </p>
           {/* Phones: one line; the detail stays on md+ (first game within one scroll). */}
           <p className="text-xs text-muted-foreground md:hidden">
             Bot {pct(r.hitRate)} × mercado esperava {pct(r.marketExpectedRate)} em {r.n} jogos
-            {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi ? " · diferença dentro do acaso." : "."}
+            {d ? <> · erro bot − mercado {signed(d.mean)} (IC95 {signed(d.lower)} a {signed(d.upper)}).</> : "."}
           </p>
           <p className="hidden text-muted-foreground md:block">
             Em {r.n} palpites com odd da Polymarket: bot acertou <b className="text-foreground">{pct(r.hitRate)}</b>
@@ -42,13 +47,26 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi
               && <b className="text-foreground">Diferença dentro do acaso (n={r.n}): não prova vantagem. </b>}
             Erro (log loss, menor é melhor): bot{" "}
-            <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
+            <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>
+            {d && <>; diferença bot − mercado <b className="text-foreground">{signed(d.mean)}</b> (IC95 {signed(d.lower)} a {signed(d.upper)}, bootstrap pareado{d.clustered ? " por dia" : ""}, n={d.n})</>}.
+            {r.verdict === "amostra_insuficiente" && <> Amostra pequena (menos de 30 jogos): nada é concluído.</>}
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
-            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
-            {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}</>}
+            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} {r.paper.n === 1 ? "entrada válida" : "entradas válidas"}, {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "marcada" : "marcadas"} como aposta
+            {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}
+              {r.paper.betsNetMeanClv !== null && <> ({pct(r.paper.betsNetMeanClv)} líquido da taxa da Polymarket)</>}</>}
+            {r.paper.settledUnits !== null && <>; resultado das apostas liquidadas {units(r.paper.settledUnits)} u bruto
+              {r.paper.settledUnitsNet !== null && <> · {units(r.paper.settledUnitsNet)} u líquido da taxa da Polymarket</>}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
-            {" "}Vantagem só conta com 150+ apostas fechadas com CLV positivo ({r.paper.betsWithClv}/150 com CLV; {r.paper.wouldBet} apostas registradas).
+            {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
+            {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
+            <b className="text-foreground">{r.paper.gate === "passou" ? "· PASSOU" : r.paper.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.
+            {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} marcadas como aposta
+              {r.paper.late.betsWithClv > 0 && <>, CLV médio {pct(r.paper.late.betsMeanClv)} em {r.paper.late.betsWithClv}
+                {r.paper.late.betsNetMeanClv !== null && <> ({pct(r.paper.late.betsNetMeanClv)} líquido da taxa)</>}</>}.</>}
+          </p>
+          <p className="text-[11px] font-semibold text-warning">
+            Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.
           </p>
         </div>
       </div>

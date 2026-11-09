@@ -70,7 +70,7 @@ import {
 } from "lucide-react";
 import { TeamLogo } from "@/components/pick-card";
 import { ArenaRail, RewardsRail } from "@/components/painel-rail";
-import { PainelOverview, ValveTopCard } from "@/components/painel-overview";
+import { HighlightsCard, PainelOverview, ValveTopCard } from "@/components/painel-overview";
 import {
   marketCell,
   matchesBoardSearch,
@@ -260,9 +260,13 @@ function Dashboard() {
     queryFn: async () => {
       const groups: string[][] = [];
       for (let i = 0; i < eligibleIds.length; i += 60) groups.push(eligibleIds.slice(i, i + 60));
-      const results = await Promise.all(
+      // One failed group (e.g. a 502 on 1 of 3) must not blank every pick: keep the
+      // groups that answered and fail only when all of them fail (designer review).
+      const settled = await Promise.allSettled(
         groups.map((matchIds) => fetchDossiers({ data: { matchIds } })),
       );
+      const results = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      if (!results.length && settled.length) throw (settled[0] as PromiseRejectedResult).reason;
       return {
         insights: Object.assign({}, ...results.map((r) => r.insights)),
         lastUpdated: results[0]?.updatedAt ?? null,
@@ -274,7 +278,8 @@ function Dashboard() {
     refetchInterval: 3 * 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    retry: 0,
+    retry: 1,
+    retryDelay: 2000,
   });
   // A pick already shown is never blanked by a refetch gap or status change.
   const insightMemory = useRef<Record<string, PregameInsight>>({});
@@ -287,14 +292,17 @@ function Dashboard() {
     );
     return new Map<string, PregameInsight>(Object.entries(insightMemory.current));
   }, [dossierQuery.data, eligibleKey]);
-  // "Palpites com odd 1,60–2,20": the fixture's ONE shown pick (bot, else ML)
-  // and the verified market odd of that same team. Display filter only.
+  // "Palpites com odd 1,60–2,20": the fixture's ONE shown pick, derived exactly like the
+  // card (bot > ML > ensemble, with the sample gate), and the verified market odd of that
+  // same team. Display filter only (designer review 2026-11-09).
   const shownPickSide = (m: MatchRow): "team1" | "team2" | null => {
     const ins = insightByMatchId.get(m.id);
-    const side = pickDisplay(ins?.assessment).side;
-    if (side) return side;
-    const f = ins?.mlForecast;
-    return f && Math.max(f.p1, 1 - f.p1) >= 0.6 ? (f.p1 >= 0.5 ? "team1" : "team2") : null;
+    if (!ins) return null;
+    const t1 = m.team1?.name ?? "?", t2 = m.team2?.name ?? "?";
+    const okSample = fallbackPickSampleOk(ins.form1, ins.form2);
+    const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2, okSample),
+      ensemblePickView(ins.ensembleP1, t1, t2, ins.agreementGate?.removed === true, okSample));
+    return !v ? null : v.name === t1 ? "team1" : v.name === t2 ? "team2" : null;
   };
   const oddsWindowOk = (m: MatchRow) => {
     const side = shownPickSide(m);
@@ -497,6 +505,11 @@ function Dashboard() {
           first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
       <div className="flex flex-col md:block">
       <MarketRealityBanner className="mb-3 md:mb-4" />
+      {/* Phones: the decision list (pick, %, odd, EV) right at the top; the full overview
+          stays below the games (designer review 2026-11-09). */}
+      <div className="mb-3 md:hidden">
+        <HighlightsCard items={highlights} state={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
+      </div>
       <BankrollsPanel className="mb-3 md:mb-5" collapsed />
       <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights}
@@ -520,9 +533,13 @@ function Dashboard() {
         </p>
       )}
       {dossierQuery.isError && (
-        <p className="mb-2 text-xs text-warning">
+        <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-warning">
           Não foi possível atualizar os palpites nesta consulta. O placar e a agenda continuam
           disponíveis.
+          <button type="button" onClick={() => void dossierQuery.refetch()} disabled={dossierQuery.isFetching}
+            className="min-h-11 rounded-md border border-warning/40 px-3 font-semibold hover:bg-warning/10 disabled:opacity-60 sm:min-h-8">
+            {dossierQuery.isFetching ? "Tentando…" : "Tentar de novo"}
+          </button>
         </p>
       )}
       {noSource && (

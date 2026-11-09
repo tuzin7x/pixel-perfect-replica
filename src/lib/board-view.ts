@@ -2,6 +2,8 @@ import type { TransparentAssessment } from "@/lib/engine/transparent-assessment"
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
 import { pickDisplay } from "@/lib/pick-display";
+import type { FrozenBotPick } from "@/lib/frozen-bot-pick";
+import { edgeNet, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
 
 /** Short card labels; the Odds CS2 page keeps the long PRICE_LABEL texts. */
 export const MARKET_SHORT_LABEL: Record<PriceState, string> = {
@@ -81,23 +83,60 @@ export const formatDecimalOdds = (n: number) =>
 /** The user's preferred odds window for a pick (decimal odds, inclusive). */
 export const ODDS_WINDOW = { min: 1.6, max: 2.2 } as const;
 
+export type PickOddsView = {
+  odd: number; inWindow: boolean;
+  /** p × odd − 1 at the ask (gross) and after the Polymarket taker fee (net). */
+  ev: number | null; evNet: number | null;
+  /** Smallest odd with EV >= 3% (the paper rule), gross and net of the fee. */
+  minOdds: number | null; minOddsNet: number | null;
+  /** The paper ledger's guards: when set, the card shows the reason instead of the EV number. */
+  guard: "spread" | "divergence" | null;
+};
+
 /**
- * Odds view of an ALREADY chosen pick (the side comes only from pickDisplay,
- * never from the price). Returns the picked side's fresh tradeable odd,
- * whether it sits in the user's window and the model's expected value
- * (probability × odd − 1). Display only: never changes the pick or ledger.
+ * Odds view of an ALREADY chosen pick (the side comes only from the frozen
+ * ledger pick or pickDisplay, never from the price). Returns the picked side's
+ * fresh tradeable odd, whether it sits in the user's window and the model's
+ * expected value (probability × odd − 1), gross and net of the taker fee, with
+ * the same spread/divergence guards as the paper ledger (`valueGuard`). A pick
+ * already recorded in the ledger (any basis, ML and ensemble included) uses
+ * its frozen `inputs.probability1`, oriented to the picked side.
+ * Display only: never changes the pick or the ledger.
  */
 export function pickOddsView(
   assessment: TransparentAssessment | null | undefined,
   market: MarketCell,
   window: { min: number; max: number } = ODDS_WINDOW,
-): { odd: number; inWindow: boolean; ev: number | null } | null {
-  const pick = pickDisplay(assessment);
-  if (!pick.side || (pick.tier !== "model" && pick.tier !== "consensus" && pick.tier !== "moderate") || market.kind !== "odds") return null;
-  const odd = pick.side === "team1" ? market.odds1 : market.odds2;
+  ctx: { frozen?: FrozenBotPick | null | undefined; quote?: QuoteResult | null | undefined } = {},
+): PickOddsView | null {
+  if (market.kind !== "odds") return null;
+  let side: "team1" | "team2" | null = null;
+  let p = NaN;
+  const frozen = ctx.frozen;
+  if (frozen?.basis) {
+    side = frozen.side;
+    p = typeof frozen.probability === "number" ? frozen.probability : frozen.percent != null ? frozen.percent / 100 : NaN;
+  } else {
+    const pick = pickDisplay(assessment);
+    if (!pick.side || (pick.tier !== "model" && pick.tier !== "consensus" && pick.tier !== "moderate")) return null;
+    side = pick.side;
+    p = assessment?.kind === "recorded_model" ? (side === "team1" ? assessment.probability1 : assessment.probability2) : NaN;
+  }
+  const odd = side === "team1" ? market.odds1 : market.odds2;
   if (!(odd > 1)) return null;
-  const p = assessment?.kind === "recorded_model"
-    ? (pick.side === "team1" ? assessment.probability1 : assessment.probability2) : NaN;
-  const ev = Number.isFinite(p) && p > 0 && p < 1 ? p * odd - 1 : null;
-  return { odd, inWindow: odd >= window.min && odd <= window.max, ev };
+  const inWindow = odd >= window.min && odd <= window.max;
+  if (!(Number.isFinite(p) && p > 0 && p < 1))
+    return { odd, inWindow, ev: null, evNet: null, minOdds: null, minOddsNet: null, guard: null };
+  const q = ctx.quote;
+  const qs = q ? (side === "team1" ? q.team1 : q.team2) : null;
+  const ask = qs && qs.ask > 0 && qs.ask < 1 ? qs.ask : 1 / odd;
+  let guard: PickOddsView["guard"] = null;
+  if (q && q.team1 && q.team2) {
+    const fair1 = marketFair1({ ask: q.team1.ask, bid: q.team1.bid }, { ask: q.team2.ask, bid: q.team2.bid });
+    const fair = fair1 === null ? null : side === "team1" ? fair1 : 1 - fair1;
+    const spread = side === "team1" ? q.spread1 : q.spread2;
+    const g = valueGuard(p, { spread: spread ?? Infinity, marketFair: fair });
+    guard = g === "spread" || g === "divergence" ? g : null;
+  }
+  return { odd, inWindow, ev: p / ask - 1, evNet: edgeNet(p, ask), minOdds: minOddsFor(p), minOddsNet: minOddsNetFor(p), guard };
 }

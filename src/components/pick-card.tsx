@@ -7,6 +7,13 @@ import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
+/** PandaScore also serves a ~200 px `thumb_` copy of each team logo (about 74%
+ * fewer bytes than the original); TeamLogo falls back to the original on error. */
+export function logoThumb(url: string): string {
+  const m = /^(https:\/\/cdn-api\.pandascore\.co\/images\/team\/image\/\d+\/)(?!thumb_)([^/?#]+)$/i.exec(url);
+  return m ? m[1] + "thumb_" + m[2] : url;
+}
+
 export function TeamLogo({
   url,
   name,
@@ -17,7 +24,13 @@ export function TeamLogo({
   size?: string;
 }) {
   return url && /^https:\/\//i.test(url) ? (
-    <img src={url} alt="" loading="lazy" className={size + " shrink-0 object-contain"} />
+    <img
+      src={logoThumb(url)}
+      onError={(e) => { if (e.currentTarget.src !== url) e.currentTarget.src = url; }}
+      alt=""
+      loading="lazy"
+      className={size + " shrink-0 object-contain"}
+    />
   ) : (
     <span
       aria-hidden="true"
@@ -92,6 +105,7 @@ export function PickCardBody({
   highlight,
   layout = "card",
   live,
+  flags,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -114,6 +128,8 @@ export function PickCardBody({
   /** "row" = dense horizontal list line (Painel); "card" = grid card. */
   layout?: "card" | "row";
   live?: boolean | undefined;
+  /** Red-flag chips (display only; never change the pick). */
+  flags?: ReactNode;
 }) {
   const pickedSide =
     pickName === null ? null : pickName === team1.name ? 1 : pickName === team2.name ? 2 : null;
@@ -173,6 +189,7 @@ export function PickCardBody({
         </span>
         <TeamSide name={team2.name} logo={team2.logo} picked={pickedSide === 2} reverse />
       </div>
+      {flags}
       <PickBlock
         pickName={pickName}
         botVisual={botVisual}

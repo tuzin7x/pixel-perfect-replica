@@ -146,3 +146,186 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - stats por mapa dos titulares (sem tabela Cito no banco);
   - LAN/online (`is_lan` nulo).
 - **Incerteza:** n de teste = 21. Para detectar um ganho de 0,01 de log loss seriam necessários cerca de 970 a 1.250 jogos pareados (aproximação normal). 3 testes no total, todos registrados.
+
+## 2026-11-09 (~13h15 UTC): Claude, a partir do Gestor de Banca (reunião de operação)
+- **Regra de evidência calculada:** o livro de papel e as bancas mostram o IC95 do CLV médio (bootstrap com semente fixa) e o status da regra "150+ apostas válidas com CLV e IC95 inteiro acima de zero" (`evidenceGate`). Antes, a regra era descrita, mas não calculada. As bancas mostram também o IC95 do ROI por aposta.
+- **Contador único:** o texto das bancas passa a usar as apostas válidas com CLV para a meta de 150, o mesmo número do banner. Antes, usava as liquidadas das duas bancas somadas, o que contava o mesmo jogo duas vezes.
+- **Regra de parada visível:** uma queda de 20% ou mais desde o pico mostra um aviso, e a leitura daquela banca deixa de valer como evidência até o Auditor revisar. A controlada mostra o "apostado hoje / teto de 6%". Só exibição; as regras das bancas não mudam.
+- **Motivo das recusas:** o painel conta, em 7 dias, por que cada candidata não virou aposta (odd < 1,50, liquidez < US$ 10, spread, divergência, valor < 3%, preço antigo).
+- **Jobs:** o fechamento do papel lê só os últimos 7 dias, do mais novo para o mais antigo, e a colocação nas bancas lê só as últimas 6 h. Assim, entradas que nunca fecham ou nunca podem ser apostadas não enchem a página de 300 e não travam as novas em silêncio.
+- **Correção do ritmo (só acréscimo):** a estimativa anterior de "3 a 8 apostas `would_bet` por dia, de 3 a 7 semanas até 150" está errada. Medido: cerca de 1 por dia, IC muito largo, o que dá meses. Registrado também o CLV retrospectivo de "todo palpite no ask": −5,0% [−7,6%; −2,6%] (n = 38), quase todo explicado pelo meio-spread pago na entrada.
+- **Decisão do dono, não aplicada:** usar EV 0 (β = 0) na controlada. O Gestor recomenda uma banca nova `controlada-v3` que use a probabilidade do mercado, e que na prática não aposta enquanto não houver informação validada. Recomenda também manter o `would_bet` do modelo no livro de papel como hipótese pré-registrada.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Caçador de Bugs e do Auditor (reunião de operação)
+- **Liquidação com kickoff mudado:**
+  - **Regra:** quando o horário mudou além da tolerância, o palpite agora espera também com o jogo `live` e só é anulado (`kickoff_changed`) com o jogo `finished`.
+  - **Antes:** só esperava com `upcoming`/`postponed`.
+  - **Motivo:** um "running" falso da PandaScore anulou para sempre o palpite ML 3a0368d1 (jogo hoje `postponed` para 10/11, nunca começou). Um jogo ao vivo não pode ser liquidado de qualquer forma, então esperar não custa nada.
+  - **Alcance:** vale para palpites, sombras e papel, que usam a mesma função. A dona aprovou de forma permanente seguir os agentes.
+- **Log dos jobs:** o valor `skipped` foi acrescentado ao enum `sync_status` (migração 0047). Antes, a liquidação que perdia a corrida tentava gravar `skipped`, o banco recusava, e a linha virava um falso erro "worker encerrado". O job de pesquisa ganhou a mesma confirmação do lease depois do insert.
+- **Correção do diário (só acréscimo):** a Decisão 5 desta manhã diz que o ML é disparado quando o predict tem mais de 55 min. O código e o AGENTS.md usam 50 min (`ML_STALE_MS`), valor ajustado no mesmo dia sem entrada própria. Vale 50 min.
+- **Voids antigos:** 13 palpites de jogos terminados foram anulados pela regra antiga (deslize de até 3 h só para frente, antes de 08/11 19:55). Pela regra atual seriam 8V–5L. Como o resultado é preenchido uma vez só, eles ficam como estão, e a regra nova vale daqui para frente.
+
+## 2026-11-09 (~13h35 UTC): força-tarefa "empatar ou ganhar do mercado" (Cientista Quantitativo, Analista de Apostas, pesquisa de ferramentas)
+- **Dinâmica de preço (`docs/research/market-dynamics.md`):** pré-registro às 13:05, com 13 testes e Bonferroni. Nenhuma hipótese passou: entrar cedo, viés do fechamento, tendência, maker, liquidez. O preço já está certo de 6 a 12 h antes; quem entra como taker só paga o spread. EV 0 continua.
+- **Pesquisa de ferramentas (resultado verificado nas fontes citadas):**
+  - **Taxa:** a Polymarket cobra de quem toma liquidez em esportes `0,05·p·(1−p)` por share, cerca de 2,5% a p = 0,5. Até hoje o livro de papel e as bancas não descontavam essa taxa; a correção é feita nesta data (exibição líquida; as regras v2 não mudam).
+  - **Acesso no Brasil:** a Polymarket e a Kalshi foram bloqueadas pela Anatel (abril de 2026), e a Polymarket marca o Brasil como "close-only". Daqui elas servem só como preço de referência; execução legal só em casas `.bet.br`.
+  - **Casas como referência:** em CS2 de topo, a Polymarket é tão apertada quanto a Pinnacle ou mais. Comparar casas "sharp" com casas "soft" só rende nas soft, e essas limitam quem ganha.
+- **Decisões da dona (pendentes; recomendação dos agentes):**
+  - banca `controlada-v3` com β = 0, EV líquido da taxa e entrada reavaliada até T-10 min;
+  - `agressiva-v2` reetiquetada como "controle: custo de apostar sem vantagem";
+  - chave grátis da OddsPapi (250 req/mês, CS2 com Pinnacle, Polymarket e bet365) para testar "sharp contra soft" e mapear as casas `.bet.br`;
+  - Kalshi como segunda bolsa, só leitura;
+  - detector de escalação pela Liquipedia (`list=recentchanges`), que exige aprovação porque hoje elenco da Liquipedia é só pesquisa administrativa;
+  - sombra `close-calib-v1/b1.75`.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Analista de Apostas (PRÉ-REGISTRO, antes de qualquer resultado)
+Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profundidade no banco (migrações 0055/0056 ainda não aplicadas). Nada aqui muda palpites, o livro `pregame_opinions` ou as regras das bancas `agressiva-v2`/`controlada-v2`.
+- **H1, entrada tardia (`entry_policy = 'late_window'`):**
+  - **Regra:** cada palpite oficial ganha, além da entrada `first_sight`, no máximo uma entrada de papel gravada na primeira execução do job em que o início real (`matches.scheduled_at`) está entre T−90 e T−30 min. Margem operacional: o gravador só tenta até T−33 min, porque o banco confere a janela na hora do insert.
+  - **Mesmas regras de entrada:** ask executável do livro ao vivo (ou tick de até 30 min), spread ≤ 0,10, EV = p/ask − 1 ≥ 3%, spread ≤ 0,05 e |modelo − justo do mercado| ≤ 15 pp para `would_bet`.
+  - **Hipótese:** entrar mais perto do jogo tem CLV médio maior que `first_sight` (o preço já absorveu a notícia e falta menos tempo até o fechamento).
+  - **Métrica:** diferença pareada de CLV (ask → meio do fechamento) por palpite entre as duas políticas, nas entradas que contam como evidência. IC95 por bootstrap pareado, B = 2.000, semente 20261109.
+  - **Critério:** só se lê com ≥ 150 pares. Melhora se o IC95 inteiro estiver acima de zero; senão, "sem diferença".
+  - **Status:** série de comparação. Nunca entra no contador das 150 (que segue `first_sight`), e as bancas nunca apostam nela (filtro em `placeBankBets` e trigger `bank_bet_not_first_sight`).
+- **H2, trava de movimento de linha:**
+  - **Medida:** `line_move` = meio do livro do lado escolhido na entrada − meio do lado escolhido na gravação do palpite.
+  - **Referência:** o `inputs.referenceQuote` congelado com o palpite, quando executável. Sem ele, o último tick negociável com a mesma orientação até 30 min antes de `recorded_at`. Sem referência, `line_move` fica nulo e a trava não se aplica.
+  - **Limiar:** `line_move ≤ −0,02` (2 pp ou mais contra o palpite) marca `flag = 'line_against'` e `would_bet = false`. Ordem das travas: spread, divergência e depois linha.
+  - **Escopo:** a trava marca só entradas `late_window`. Em `first_sight` o `line_move` é gravado, mas não marca. Marcar ali mudaria quais entradas a `controlada-v2` aposta (ela só aposta `would_bet`), e isso seria mudança de regra de banca, que é decisão do dono e exige id novo.
+  - **Hipótese:** entradas com a linha contra têm CLV médio pior que as demais.
+  - **Leitura:** com ≥ 30 entradas marcadas e IC95 por bootstrap da diferença de médias.
+- **Regra única de valor:** EV = p × odd − 1 ≥ 3% na odd executável, o que equivale a odd ≥ `minOddsFor(p)` = 1,03/p. Aposenta a fórmula de mesa 1/(p − 0,03), que divergia perto do limite (p = 0,60: 1,717 contra 1,754). O livro de papel já usava EV ≥ 3%, então nada muda nele. O card mostra a odd mínima.
+  - **Pendente:** a linha 12 de `.claude/agents/analista-apostas.md` ainda traz a fórmula antiga. É arquivo de configuração de agente, então não foi editado aqui; fica para o dono.
+- **Taxa da Polymarket:**
+  - **Fonte:** mercados de esporte com `feeType: sports_fees_v2` cobram de quem toma liquidez 0,05 × p × (1 − p) por share (docs.polymarket.com/trading/fees), 2,5% do valor em p = 0,5.
+  - **Exibição:** passamos a mostrar, ao lado das versões brutas, o edge líquido `p/(ask + taxa) − 1`, o P&L/ROI líquidos e o CLV líquido `justo/(ask + taxa) − 1`.
+  - **Sem mudança de regra:** o `would_bet` e as bancas v2 seguem brutos.
+  - **Pré-registro:** qualquer banca ou regra de entrada NOVA usa o edge LÍQUIDO da taxa.
+  - **Aviso exibido:** a Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026). Aqui ela é só preço de referência.
+- **Profundidade:** os ticks passam a gravar o tamanho no melhor ask e os shares acumulados até ask + 1 c e + 2 c, nos dois lados (0056). É só medição, sem regra.
+- **Descartado:**
+  - aplicar a trava de linha em `first_sight`: muda a `controlada-v2`;
+  - mudar o `would_bet` para o edge líquido: muda a `controlada-v2` e quebra a série das 150 no meio;
+  - criar banca nova: decisão do dono.
+
+## 2026-11-09 (~14h UTC): Claude, a partir do Auditor (integridade dos registros)
+- **Gatilho dos palpites (migração 0050):** o `guard_pregame_opinion` passa a ler o jogo em `matches` em vez de confiar no que a aplicação manda.
+  - **Inserção:** o horário, o status (`upcoming`/`postponed`) e os times vêm do banco, e o `scheduled_at` gravado é o do banco no instante do registro.
+  - **Liquidação:** `void` só com o jogo cancelado, com os times trocados ou com o jogo terminado e o horário movido além da tolerância de 6 h. É o espelho exato de `pickSettlementDecision` com a regra nova de hoje (espera também com `live`). `won`/`lost` só com o jogo `finished`, com o `winner_team_id` igual ao do jogo, os mesmos times e o horário aceito. Pendente não vira abstenção, e o `settled_at` passa a ser o relógio do servidor.
+  - **Conferência antes da regra:** nenhum dos 19 pendentes atuais seria recusado (todos esperam). Entre os já liquidados (travados, a regra não volta neles), 21 anulações seriam recusadas hoje: 12 de jogos terminados com deslize ≤ 6 h (regra antiga de 3 h só para frente) e 9 de jogos `postponed` (antes do `kickoff_pending`). Todos os 137 V/D batem com o vencedor oficial.
+  - **Código:** uma recusa do gatilho (23514) deixa o palpite pendente para a próxima rodada, sem abortar os outros (`guardRefused`).
+- **Papel e bancas (migração 0057, sobre os corpos da 0055; o rascunho 0051 foi removido):** o gatilho recalcula o CLV (`fechamento/ask − 1`, ±1e-6) e confere a janela do fechamento: estritamente depois da entrada (o código passou de `>=` para `>`), antes do início real e no máximo 30 min antes dele, gravado com o jogo `live`/`finished`. Recalcula também o `unit_pnl` e o P&L das bancas (±0,01, porque o código arredonda os centavos para baixo, e não para o mais próximo), e exige o mesmo resultado do registro ligado. As linhas atuais passam sem exceção.
+- **Segunda cadeia de selos, dos resultados (migração 0052, `ledger_outcome_digests`):** linhas `id|resultado|vencedor|settled_at` dos palpites liquidados em D, seladas em D+2 no `sealLedgerDays`, e exibidas em `/auditoria`. A cadeia dos palpites não muda.
+- **Âncora fora do banco:** o workflow diário `ledger-anchor.yml` recalcula cada selo a partir do texto público e só acrescenta linhas a `ledger/anchor.csv` e a `ledger/outcome-anchor.csv`, na branch `ledger-anchor`, nunca em main. Um selo já ancorado que mude faz a execução falhar. Enquanto `/api/public/ledger-chain` não estiver publicado, ele encadeia sozinho os textos dos palpites; conferido hoje: os 5 elos (03 a 07/11) batem com o banco.
+- **Admin:** o WinRate por regime de regra (`inputs.policyVersion` ≥ p5), com IC95 de Wilson, aparece ao lado do total no painel de calibração. O "Vigia de dados" foi para o topo do painel.
+
+## 2026-11-09 (~13h40 UTC): Cientista Quantitativo (itens da própria avaliação, nota 8/10 em modelos preditivos)
+- **Política p6 (`PICK_POLICY_VERSION = "p6-2026-11-09"`, o mesmo valor da mudança de `inputs.redFlags`):**
+  - **Mudança:** o número Elo dos palpites `model`/`moderate`/`consensus` passa a ser o da linha sombra do campeão `elo-series-v1/k24` gravada antes do palpite, orientada pelos ids dos times. Sem essa linha, vale a previsão registrada mais nova (a fonte antiga). Função pura `engine/champion-elo.ts`, chamada dentro de `computePregameInsights` (Painel e gravador continuam na mesma função). A fonte fica congelada em `inputs.eloSource` (`kind`, versão, `p1` cru, horário).
+  - **Ordem:** `shadow_registro` passou a rodar antes de `registro` em `settleOfficialRecords`. Antes, a sombra era gravada depois do palpite na mesma execução, e em 35 dos 59 palpites `model` com sombra ela veio depois.
+  - **Inalterado:** a validação (`prospectiveEloValidated`, lida da linha `predictions`), os limiares (58% / 60% / consenso 60% + V6 65%), o portão de concordância, a evidência "as-of" (continua na hora da previsão registrada, mais conservadora) e o arredondamento a 3 casas de `assessPregame`. O `probability1` gravado é o número da sombra arredondado a 0,001; o cru fica em `inputs.eloSource.p1`.
+  - **Efeito medido retrospectivamente** (só SELECT; `pregame_opinions` × `shadow_forecasts`, todos os palpites Elo com sombra; consulta no fim desta entrada):
+    - `model`: n = 59; |Δ| médio 1,3 pp, máximo 6,1 pp; 4 cruzariam 58%, 5 cruzariam 60%, e 2 trocariam de lado;
+    - `moderate`: n = 1, que cairia abaixo de 60%;
+    - `consensus`: n = 11, nenhuma mudança de faixa nem de lado.
+    Por isso p6 muda alguns palpites (o lado sai do número). Isso é esperado: o palpite passa a ser exatamente o que o campeão avaliado previu.
+  - **Descartado:** fazer o palpite esperar pela sombra (mais um adiamento). Com a ordem nova, os dois saem na mesma execução, e o fallback cobre jogos `postponed`, que a sombra não grava.
+- **/modelos (`engine/lab-board.ts`):**
+  - só jogos pareados com o Elo oficial (orientação conferida);
+  - acerto com Wilson IC95;
+  - Δ log loss contra o Elo e contra o fechamento do mercado (último `market_kickoff_snapshots` negociável antes do início, sem margem), com bootstrap pareado (semente fixa);
+  - "melhor que o oficial" só com ≥ 150 pares e IC de Bonferroni a 1 − 0,05/k, com k = 7 desafiantes (99,29%).
+  - Retrato de hoje (SQL, ponto): Elo 0,629 contra mercado 0,502 em 98 jogos; nenhum desafiante abaixo do mercado (ensemble 0,586 × 0,491 e glicko 0,578 × 0,491, ambos n = 59).
+  - Ajuste do Designer: versão escondida no celular, "Situação" como 2ª coluna, banner do mercado no topo e linhas de 44 px.
+- **Banner MarketReality:** o booleano `botBeatsMarket` (estimativa pontual) saiu. Entrou Δ log loss bot − mercado com IC95 por bootstrap pareado (`engine/paired-bootstrap.ts`), e o veredito vem do intervalo, com mínimo de 30 jogos. O fechamento agora exige snapshot negociável observado antes do início (antes, valia o último de qualquer tipo).
+  - Achado ao medir: com 43 palpites em só 4 dias, o bootstrap por dia deu um IC mais ESTREITO (+0,091 a +0,158) que o por palpite (+0,040 a +0,213). Poucos grupos subestimam a variância. Por isso o agrupamento por dia só vale com ≥ 10 dias distintos (`MIN_CLUSTERS`), regra declarada antes de qualquer veredito. Abaixo disso, reamostra palpites e mostra `clustered: false`.
+  - Hoje: bot 0,541 × mercado 0,416, Δ +0,126 (IC95 +0,040 a +0,213), n = 43, ou seja, o mercado é melhor. Reprodução: a consulta de `market-reality.functions.ts` em SQL, mais `marketScoreboard` sobre as 43 linhas.
+- **Auditoria de anulações:**
+  - `shadow_forecasts.settle_reason`, que o gatilho já deixa preencher uma vez, passa a gravar `motivo|seen_scheduled_at=…|seen_status=…`; o placar agrupa pelo motivo (`voidReasonKey`).
+  - `pregame_opinions` não tinha campo livre preenchível, então entrou a migração 0065: coluna `void_detail jsonb`, nula no insert, preenchível uma vez e só junto com `outcome = 'void'`, congelada depois. O resto do gatilho ficou igual.
+  - Até a 0065 ser aplicada, o código repete a anulação sem o campo (`void-audit.server.ts`), para a liquidação nunca parar.
+- **Coletor Cito (fila, item 11): não construído.**
+  - A cota FREE tem 79 de 500 restantes, e o próprio app pausa chamadas automáticas abaixo de 100.
+  - Veto e stats por mapa dependem da Cito Pro.
+  - O código diz para não persistir payload da Cito até a licença permitir.
+  - O que falta e a especificação (tabelas, embargo por `fetched_at` + 24 h, veto provável em vez do veto do jogo) foram para `docs/research/queue.md`.
+- **Incerteza:**
+  - p6 não tem efeito medido em acerto: muda poucos palpites, e não há n para medir.
+  - Os IC do /modelos e do banner são de amostras de 22 a 98 jogos, todas inconclusivas contra o Elo e piores que o mercado.
+  - Testes feitos nesta entrada: nenhum teste de hipótese novo de modelo, só reporte.
+- **Impacto no lucro:** nenhum direto. O banner e o /modelos agora não podem declarar vantagem por estimativa pontual, e o palpite Elo passa a ser medido com o mesmo número do campeão.
+- **Consulta do efeito p6:** `pregame_opinions o join shadow_forecasts s on s.match_id=o.match_id and s.model_version='elo-series-v1/k24' where o.basis in ('model','moderate','consensus')`, comparando `inputs->>'probability1'` com `team1_prob` orientado por `team1_id`.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Analista Esportivo e do Engenheiro de Dados
+- **Decisão:** evidência esportiva nova, **só exibição e registro**. Nada muda em qual time é o palpite, nos portões ou nos limiares. A política passa a `p6-2026-11-09` só porque o registro ganhou um campo.
+- **Bandeiras vermelhas** (`engine/red-flags.ts`, `red-flags-v1`, com testes). Calculadas até o momento da gravação (nunca depois do kickoff) e gravadas em `inputs.redFlags`. Aparecem como chips sem números no card (só antes do início) e com fonte e data na página da partida. As regras:
+  - elenco com menos de 5 jogadores na última observação PandaScore (sem observação = "não encontrado", também alerta);
+  - mais de uma escalação distinta (≥ 5 jogadores) em 14 dias, contando a escalação em vigor quando a janela abre;
+  - outro jogo do mesmo time (qualquer status, menos cancelado) mais perto do que dura uma série. Um jogo anterior conta a duração DELE, porque pode estar em andamento; um jogo posterior conta a duração DESTE (BO1 2 h, BO3 5 h, BO5 8 h);
+  - fase decisiva pelo `matchImportance`.
+  Quando o histórico de elenco vem truncado ou a agenda falha, o resultado é "não encontrado", nunca alerta inventado.
+- **Descanso e carga exibidos** (`withRecentAgenda`): somam os jogos AGENDADOS de `matches` (status ≠ cancelado) em [kickoff − 24 h, kickoff), sem placar, ao histórico as-of. Caso Honvéd: o descanso exibido passa de 71,8 h para 1,5 h antes da BO1 das 19:30. Features de modelos registrados (`prediction-jobs.server.ts`, sombras, ML) não mudam.
+- **Cobertura por partida** (`cs2-coverage-v3`):
+  - mapas da Liquipedia por time nos 90 dias até o kickoff (`loadLiquipediaKeyOf`);
+  - observação de elenco por time;
+  - LAN/online por partida (PandaScore `is_lan`, senão o `|type=` do infobox da Liquipedia).
+  Antes eram contagens globais e o rótulo errado "PandaScore (plano atual sem mapas)". `snapshotPregameAnalyses` grava também um retrato em T−3h (`cs2-intel-pregame-v2-t3h`), sem migração. O painel de cobertura do admin ignora essa versão.
+- **Liquipedia, causa confirmada no código e no banco:**
+  - Banco: `liquipedia_map_pages` tinha 243 S, 132 A, 152 B e **0 C**. A última página B foi descoberta em 06/11. Havia 0 páginas não lidas, e só 5 nomes em `liquipedia_tournament_links`.
+  - Código: a descoberta rodava em toda execução (`!dueCount` sempre verdadeiro). As leituras de S e A gastavam 2 de 3 requisições, e a guarda `requests >= max−1` cortava B, C e a busca 1b.
+  - Correção:
+    - a descoberta roda só pelo timer de 6 h, que conta só páginas raiz;
+    - lê uma categoria por execução, em rodízio S → A → B → C pela hora UTC (`discoveryTierIndex`);
+    - a busca 1b cobre S/A/B/C/D com `pickLinkCandidates`. Ordem: nunca buscados primeiro, depois torneios com mercado Polymarket, depois o tier, depois o mais recente. Um C/D sem mercado e sem vínculo é rebuscado depois de 7 dias, não 12 h. A lista de jogos é lida paginada (antes parava em 1.000);
+    - o orçamento sobe de 3 para 4 requisições por execução (+1, o máximo permitido), com o mesmo portão de ≥ 2 s e Retry-After.
+- **Também na Liquipedia:**
+  - o parser `lp-match2-maps-v4` lê o `bestof` do Matchlist/Bracket pai. Se não houver, usa o número de slots de mapa, só quando bate com o placar. Os 5.942 mapas tinham `best_of` nulo, e nada consome esse campo;
+  - `parseMapVeto` aceita variantes de nome e de chave;
+  - a falha ao gravar vetos deixou de ser descartada em silêncio e vira `issue`;
+  - o resultado `liquipediaMaps`, `valveArchive` e `teamAliases` passa a ser gravado em `data_sync_logs.details`, com as amostras cortadas em 600 caracteres, e as falhas viram `issues` (`sync-enrichment-log.ts`).
+- **LAN/online:** a migração `0060_liquipedia_event_type.sql` (coluna `event_type` em `liquipedia_map_pages`) é preenchida a partir de páginas que o coletor já baixa, sem requisição extra. Até o orquestrador aplicar a migração, o coletor registra uma `issue` e segue.
+- **Não feito:**
+  - Veto real pelas páginas `Match:` (fila, item 8). O formato real do veto não foi visto (a amostra `vetoSample` era descartada, e agora fica no log). O ID das páginas `Match:` depende do id do bracket, que não foi verificado. E as 4 requisições já estão divididas entre descoberta, busca e conteúdo. Retomar com a amostra gravada no log.
+- **Incerteza:** nenhuma afirmação de vantagem. É contexto descritivo. Antes de qualquer uso como variável, precisa de hipótese pré-registrada e teste contra o fechamento.
+
+## 2026-11-09 (~13h40 UTC): Engenheiro de Dados (itens da avaliação de integrações, nota 6/10)
+- **Decisão:** seis correções de encanamento de dados, sem mudar nenhuma regra de palpite, modelo, portão ou banca.
+  1. Jogos `postponed` com remarcação confirmada (`scheduleState` "rescheduled", a regra do `schedule-board.ts`, reusada em `pregameMarketFixture`) recebem ticks, snapshot de kickoff (migração 0072 no trigger), entrada de papel e elenco de véspera. A entrada de papel exige que o horário novo esteja dentro da tolerância do palpite (`kickoffDriftAccepted`, 6 h); fora dela o palpite seria anulado de qualquer forma, e uma rodada posterior ainda faz a entrada se o horário voltar.
+  2. Início atrasado: ticks continuam até o horário planejado + 4 h enquanto o jogo segue `upcoming`/`postponed` (migração 0070 no trigger; ticks atrasados entram um a um, para um jogo que virou `live` no meio não derrubar o lote). O fechamento do papel e o CLV do ledger usam só ticks antes do início REAL (`scheduled_at` = `begin_at` quando `live`/`finished`); o CLV do histórico admin ganhou esse filtro.
+  3. Observabilidade: `valveArchive`, `teamAliases` e `polymarketAliases` em `data_sync_logs.details`, falhas viram `issues`; `data_sources.liquipedia.last_sync_at` atualizado quando a coleta de mapas fez requisições; `faceit` passa a `connected` quando a descoberta FACEIT consulta a API.
+  4. Rótulos da Polymarket diferentes dos nossos (ex.: "RoundsGG" = "ROUNDS"): `team_aliases` com source `polymarket` (migração 0073) só por co_match (>= 2 séries coincidentes em ±36 h; ambiguidade nunca vincula), consultado pelo linker antes do rótulo normalizado.
+  5. Elencos de véspera: snapshot < 24 h para quem joga nas próximas 24 h (antes, 5 dias para todos) e espera de 12 h depois de resposta sem elenco válido.
+  6. Histórico de horário: `fixture_schedule_changes` (migração 0071; só admin, append-only, `observed_at` do servidor).
+- **Evidência (SELECT no banco de produção, 2026-11-09 ~13h30 UTC):**
+  - 47 jogos `postponed` futuros, todos com `fetched_at` < 30 min (remarcação confirmada); 17 nas próximas 48 h, 11 com palpite registrado, só 6 com algum tick (gravados antes de virar `postponed`).
+  - Dos 84 jogos com ticks que já começaram: 12 começaram > 30 min depois do planejado e 16 têm o último tick > 30 min antes do início real, ou seja, sem fechamento válido pela regra `CLOSE_MAX_GAP_MS`. Mediana do atraso: 7,8 min.
+  - Rótulos Polymarket de jogos desde 01/11 (Gamma, 200 eventos abertos e fechados): 163 chaves; só "roundsgg" sem time nosso e "xcity" ambígua (2 times). ROUNDS tem 3 séries Polymarket nesta janela (DINERO 05/11, SINQU 09/11, Prestige 10/11), todas com o mesmo par nas nossas partidas.
+  - Consultas: `select ... from matches where status='postponed' and scheduled_at > now()`; `with x as (select match_id, max(scheduled_at) planned, max(observed_at) last_tick from polymarket_odds_ticks group by 1) ...` (ambas no relatório da tarefa).
+- **Incerteza:** a contagem de atrasos usa só jogos que tiveram ticks (n = 84, 4 dias); a fração real pode ser outra. O ganho em fechamentos válidos (até 16/84) só se confirma depois das migrações aplicadas e de alguns dias de dados.
+- **O que pode estar errado:** se a PandaScore demorar a marcar `live`, ticks entre o início real e a marcação existem na tabela; todos os leitores de fechamento os excluem pelo início real, mas um leitor novo que usar só `observed_at < ticks.scheduled_at` ficaria conservador (sem vazamento). Se a PandaScore não preencher `begin_at`, o "início real" volta a ser o planejado e os ticks atrasados não entram no fechamento (conservador).
+- **Como verificar:** depois de aplicar 0070-0073, medir em 7 dias a fração de entradas de papel de jogos iniciados com `closing_fair` preenchido (hoje sem fechamento para atrasos > 30 min) e conferir `team_aliases where source='polymarket'` (esperado: "RoundsGG" -> ROUNDS).
+- **Impacto no lucro:** nenhum direto. Aumenta a amostra válida de CLV (mais fechamentos e jogos remarcados medidos), que é a régua do contador de 150 apostas.
+- **Descartado:** trigger no banco em `matches` para o histórico de horário (pegaria toda escrita, mas a tarefa pede a escrita no upsert e um trigger novo em `matches` arrisca os gatilhos de vencedor); semear aliases Polymarket por nome curto (risco de vincular o time errado).
+- **Não feito:** profundidade do livro nos ticks (agente de apostas) e Liquipedia (agente esportivo).
+
+## 2026-11-09 (~14h15 UTC): Claude, Engenheiro de Desempenho (implementação da avaliação de hoje + alerta de recursos do Lovable)
+- **Contexto:** o Lovable avisou "Cloud instance needs attention" (749 mil requisições/semana). Prioridade: reduzir carga no banco sem mudar nenhum resultado. Medições abaixo; consultas ao banco interrompidas depois do alerta.
+- **Realtime (`use-cs2-database-realtime.ts`):** o canal só fica aberto com a aba visível (solto após 60 s oculta; ao voltar, reassina e atualiza todas as tabelas) e as invalidações saem no máximo 1 vez a cada 15 s (antes: debounce de 700 ms, e a aba oculta recarregava tudo a cada mudança). Publicação do banco intacta. **Não feito:** filtro por status/horário em `matches`, porque o filtro do Supabase vale para a linha nova (um jogo que vira `finished` sairia do filtro e a tela não saberia) e não pude testar a sintaxe de timestamp sem carga extra.
+- **`finishedHistory` com cursor (keyset):** mesmas 20.000 linhas, mesma ordem (conferido na API real: idênticas, 57 grupos de empate). Página 20 da variante V6 (a do Painel, `consensusProbabilities`): 138,6 ms / 7.718 buffers -> 3,4 ms / 362 buffers. Era a consulta de maior tempo total em `pg_stat_statements` (24.186 + 17.936 chamadas, ~37-42 ms de média).
+- **Migração 0080 (índices; não aplicada por mim):** `matches (id) WHERE is_lan IS NOT NULL` (contagem `lanRows`: 2.868 chamadas, 135 ms de média, seq scan) e `data_sync_logs (started_at DESC)` (leitura do status do reconciliador: 953 ms, seq scan + sort). Plano conferido numa réplica local (PGlite, mesma forma de dados): os dois passam a usar os índices, inclusive a contagem por partida.
+- **Dossiê:** cache de 60 s para 180 s (o `refetchInterval` do Painel), em memória e na tabela; notícias continuam fora do cache. A gravação na tabela (upsert de 414 ms de média, 5,4 s no máximo) saiu do caminho da resposta (`waitUntil`; sem contexto de Worker continua com await). O gravador de palpites não usa esse cache, então o ledger não muda; a tela pode mostrar um dossiê até 3 min antigo em vez de 1 min.
+- **Página da partida:** espaço reservado para o card da Polymarket enquanto a cotação carrega (era o deslocamento principal: as abas desciam 252 px). CLS medido antes: 0,06 (desktop) e 0,125 (celular). Depois: as abas ficam na mesma posição desde a primeira amostra; o CLS completo depois não foi medido (sessão local caiu). Se não houver cotação utilizável (~7% dos jogos abertos), o espaço some e há um deslocamento para cima.
+- **Logos:** miniatura `thumb_` da PandaScore (12 logos: 1.035 KB -> 271 KB, todas 200 OK), com volta para a original em erro.
+- **Recharts sob demanda em `/bot-winrate`:** chunk da rota 465,6 KB (121 KB gz) -> 85 KB (22,1 KB gz); JS estático da rota 285 -> 186 KB gz. O gráfico baixa depois (99 KB gz). `ml-ledger-card.tsx` não é importado em lugar nenhum, então não foi mexido.
+- **Não feito:** `ml_runs.started_at` com o início real. `maybeDispatchMl` usa esse campo para decidir se o predict está velho (50 min); antecipá-lo mudaria a cadência de disparo. Precisaria de um campo separado e de mudança no workflow.
+- **Jobs (verificado, sem mudança):** os passos de sombra do job de pesquisa já saem cedo quando não há jogos na janela ou nada novo a gravar. Um atalho global "sem jogos em 48 h" quase nunca valeria (28 jogos nas próximas 24 h na medição) e arriscaria pular fechamento e liquidação.
+
+## 2026-11-09 (~15h UTC): Claude (dona: "faz o que achar melhor"), cache dos dossiês
+- **Decisão:** NÃO pré-aquecer o `pregame_insight_cache` pelo job.
+- **Motivo:**
+  - Hoje cada partida é recalculada sob demanda cerca de 41 vezes por dia (~1,7/h, medido pelo Desempenho).
+  - Um aquecedor no job de 5 min recalcularia cerca de 12 vezes por hora por partida: mais carga num banco free que hoje está saturado ("Cloud instance needs attention").
+  - Com o TTL de 180 s, a gravação do cache via `waitUntil`, a paginação por cursor, os índices da 0080 e o Realtime limitado (aba oculta solta o canal; invalidação no máximo a cada 15 s), o cálculo sob demanda continua mais barato.
+- **Como verificar:** comparar `pg_stat_statements` 24 h depois do deploy (`list_changes`, histórico do V6, `lanRows`) e se o aviso de recursos do Lovable some.

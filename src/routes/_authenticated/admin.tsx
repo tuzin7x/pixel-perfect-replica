@@ -145,9 +145,10 @@ function Admin() {
         <Card className="p-4"><p className="truncate text-base font-semibold" title={latestActive?.name ?? "Aguardando validação"}>{latestActive?.name ?? "Aguardando histórico"}</p><p className="text-xs text-muted-foreground">Modelo registrado · {activeModels.length} ativo(s)</p></Card>
       </div>
 
-      <MembersAdminPanel />
+      {/* What needs action first (designer review 2026-11-09). */}
       <SystemHealthPanel />
       <ModelQualityPanel />
+      <MembersAdminPanel />
       <CoverageAdminPanel />
       <TrainingReadinessPanel />
       <FaceitAwpyAdminPanel />

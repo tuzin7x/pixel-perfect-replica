@@ -26,7 +26,14 @@ export type MarketMatch={
 };
 export type MarketSide={
   ask:number;bid:number|null;askSize:number;decimalOdds:number;
+  /** Shares offered at prices <= ask + 1 c / + 2 c (all ask levels, best one included). */
+  depth1c?:number;depth2c?:number;
 };
+/** Pure: cumulative shares offered up to `ask + cents` (price levels with size > 0). */
+export function askDepth(levels:readonly {price:number;size:number}[],ask:number,cents:number):number{
+  const cap=ask+cents/100+1e-9;
+  return Math.round(levels.reduce((n,l)=>l.price<=cap&&l.size>0?n+l.size:n,0)*100)/100;
+}
 /**
  * tradeable  – both books two-sided, spread <= 12¢, asks within 2–98¢
  * wide_spread – real asks exist on both sides but spread/price fails the gate
@@ -85,6 +92,31 @@ export function normalizedTeam(value:string):string {
     .replace(/[^a-z0-9]/g,"");
   return knownAliases[key]??key;
 }
+/**
+ * Polymarket outcome label -> our team, from `team_aliases` (source polymarket,
+ * co_match rule of engine/team-identity.ts). Keyed by normalizedTeam(label),
+ * value normalizedTeam(our team name). Consulted BEFORE the plain normalized
+ * label, so "RoundsGG" can pair with our "ROUNDS"; without an alias the label
+ * is compared as before. Ambiguous keys are dropped when the map is built.
+ */
+export type LabelAliases=ReadonlyMap<string,string>;
+export function labelKey(label:string,aliases?:LabelAliases):string{
+  const key=normalizedTeam(label);
+  return aliases?.get(key)??key;
+}
+/** Pure: alias rows -> LabelAliases; a label key pointing at two teams links neither. */
+export function buildLabelAliases(rows:readonly {alias:string;teamName:string|null|undefined}[]):Map<string,string>{
+  const seen=new Map<string,Set<string>>();
+  for(const r of rows){
+    if(!r.alias||!r.teamName)continue;
+    const k=normalizedTeam(r.alias),v=normalizedTeam(r.teamName);
+    if(!k||!v)continue;
+    seen.set(k,(seen.get(k)??new Set()).add(v));
+  }
+  const out=new Map<string,string>();
+  for(const [k,v] of seen)if(v.size===1)out.set(k,[...v][0]!);
+  return out;
+}
 function parsePair(raw:unknown):string[]|null {
   let data:unknown=raw;
   if(typeof raw==="string"){
@@ -121,7 +153,7 @@ export type MatchAttempt={match:MarketMatch|null;
  * Date and format guards prevent identical teams playing another fixture.
  * If multiple events qualify, fail closed rather than attribute wrong prices.
  */
-export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture,now:number):MatchAttempt {
+export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture,now:number,aliases?:LabelAliases):MatchAttempt {
   const when=fixture.scheduledAt?Date.parse(fixture.scheduledAt):NaN;
   if(!Number.isFinite(when)||when<now-8*3600_000||
     when>now+4*86400_000||!["upcoming","live"].includes(fixture.status)||
@@ -141,7 +173,7 @@ export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture
         m.acceptingOrders!==true)continue;
       const labels=parsePair(m.outcomes),tokens=parsePair(m.clobTokenIds);
       if(!labels||!tokens||tokens.some(t=>!/^\d{30,95}$/.test(t))||tokens[0]===tokens[1])continue;
-      const [a,b]=labels.map(normalizedTeam);
+      const [a,b]=labels.map(l=>labelKey(l,aliases));
       const t1=normalizedTeam(fixture.team1Name);
       const t2=normalizedTeam(fixture.team2Name);
       if(!((a===t1&&b===t2)||(a===t2&&b===t1)))continue;
@@ -178,10 +210,10 @@ export type LinkReport={
  * Links every fixture independently, then refuses any market claimed by two
  * fixtures (duplicate PandaScore rows, swapped opponents). Fail closed.
  */
-export function linkFixturesToMarkets(events:GammaEvent[],fixtures:LocalFixture[],now:number):LinkReport{
+export function linkFixturesToMarkets(events:GammaEvent[],fixtures:LocalFixture[],now:number,aliases?:LabelAliases):LinkReport{
   const attempts=new Map<string,MatchAttempt>();
   for(const f of new Map(fixtures.map(f=>[f.id,f])).values())
-    attempts.set(f.id,matchGammaEventDetailed(events,f,now));
+    attempts.set(f.id,matchGammaEventDetailed(events,f,now,aliases));
   const claims=new Map<string,string[]>();
   for(const [id,a] of attempts)if(a.match)
     claims.set(a.match.marketId,[...(claims.get(a.match.marketId)??[]),id]);
@@ -216,10 +248,9 @@ export function executableBookSide(book:CLOBBook|null,expectedToken:string,now:n
   // A modification time in the future means a broken clock or a bad payload.
   if(stamp===null||stamp>now+120_000)return null;
   const minSize=Math.max(5,validNumber(book.min_order_size)??5);
-  const asks=(book.asks??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
-    .filter((v):v is {price:number;size:number}=>v.price!==null&&v.size!==null&&
-      v.price>0&&v.price<1&&v.size>=minSize)
-    .sort((a,b)=>a.price-b.price);
+  const allAsks=(book.asks??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
+    .filter((v):v is {price:number;size:number}=>v.price!==null&&v.size!==null&&v.price>0&&v.price<1&&v.size>0);
+  const asks=allAsks.filter(v=>v.size>=minSize).sort((a,b)=>a.price-b.price);
   if(!asks.length)return null;
   const ask=asks[0]!;
   const bids=(book.bids??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
@@ -233,6 +264,7 @@ export function executableBookSide(book:CLOBBook|null,expectedToken:string,now:n
     side:{
       ask:ask.price,bid,askSize:ask.size,
       decimalOdds:Math.round(10000/ask.price)/10000,
+      depth1c:askDepth(allAsks,ask.price,1),depth2c:askDepth(allAsks,ask.price,2),
     },spread,
   };
 }
@@ -280,3 +312,21 @@ export function quoteAgeMs(q:Pick<QuoteResult,"capturedAt"|"feed">,now:number,
   return Math.max(0,now-confirmed);
 }
 export const QUOTE_STALE_MS=120_000;
+
+export type LabelSeries={marketId:string;at:number;a:string;b:string};
+/** Pure: every CS2 series-winner market (open or closed) as (start, label A, label B),
+ * one per market id; input for the Polymarket alias co-match. Never prices. */
+export function seriesFromEvents(events:readonly GammaEvent[]):LabelSeries[]{
+  const out=new Map<string,LabelSeries>();
+  for(const event of events){
+    if(!event.slug||!/^cs2-[a-z0-9-]+$/.test(event.slug)||!event.title||!eligibleTitle(event.title))continue;
+    for(const m of event.markets??[]){
+      if(!isSeriesWinnerMarket(m)||!m.id||out.has(m.id))continue;
+      const labels=parsePair(m.outcomes);
+      const at=m.gameStartTime?Date.parse(m.gameStartTime):NaN;
+      if(!labels||!Number.isFinite(at)||normalizedTeam(labels[0]!)===normalizedTeam(labels[1]!))continue;
+      out.set(m.id,{marketId:m.id,at,a:labels[0]!,b:labels[1]!});
+    }
+  }
+  return [...out.values()];
+}

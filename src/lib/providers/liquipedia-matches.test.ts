@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseLiquipediaMatches, parseLpDate, templateParams } from "./liquipedia-matches";
+import { parseLiquipediaMatches, parseLpDate, parseMapVeto, seriesBestOf, templateParams } from "./liquipedia-matches";
 
 const page = `
 ==Playoffs==
@@ -55,5 +55,27 @@ describe("Liquipedia match parser", () => {
   it("parses dates conservatively", () => {
     expect(parseLpDate("March 3, 2026 - 20:00 {{Abbr/EEST}}")).toBe("2026-03-03T17:00:00.000Z");
     expect(parseLpDate("soon")).toBeNull();
+  });
+  it("reads best-of from the enclosing Matchlist, else from consistent map slots", () => {
+    const x = parseLiquipediaMatches(`{{Matchlist|id=x1|bestof=3
+|M1={{Match|opponent1={{TeamOpponent|a}}|opponent2={{TeamOpponent|b}}|date=2026-11-01
+  |map1={{Map|map=Nuke|score1=13|score2=5}}|map2={{Map|map=Anubis|score1=13|score2=7}}}}
+}}
+{{Matchlist|id=x2
+|M1={{Match|opponent1={{TeamOpponent|c}}|opponent2={{TeamOpponent|d}}|date=2026-11-02
+  |map1={{Map|map=Nuke|score1=13|score2=5}}|map2={{Map|map=Anubis|score1=7|score2=13}}|map3={{Map|map=Inferno|score1=13|score2=11}}}}
+|M2={{Match|opponent1={{TeamOpponent|e}}|opponent2={{TeamOpponent|f}}|date=2026-11-02
+  |map1={{Map|map=Nuke|score1=13|score2=5}}|map2={{Map|map=|finished=skip}}|map3={{Map|map=|finished=skip}}}}
+}}`);
+    expect(x.map(m => [m.team1, m.bestOf])).toEqual([["a", 3], ["c", 3], ["e", null]]);
+    expect(seriesBestOf(null, null, 3, [{ index: 1, name: "Nuke", score1: 13, score2: 2 }, { index: 2, name: "Inferno", score1: 13, score2: 2 }])).toBe(3);
+    expect(seriesBestOf(null, null, 2, [])).toBeNull();
+    expect(seriesBestOf(5, 3, 3, [])).toBe(5);
+  });
+  it("reads veto variants and never the decider", () => {
+    expect(parseMapVeto("{{MapVeto|types=Ban,Pick,decider|map1t1=Nuke|map1t2=Train|t1map2=Mirage|decider=Dust2}}")).toEqual([
+      { team: 1, action: "ban", map: "Nuke", round: 1 }, { team: 2, action: "ban", map: "Train", round: 1 },
+      { team: 1, action: "pick", map: "Mirage", round: 2 }]);
+    expect(parseMapVeto("{{Other|types=ban|t1map1=Nuke}}")).toEqual([]);
   });
 });

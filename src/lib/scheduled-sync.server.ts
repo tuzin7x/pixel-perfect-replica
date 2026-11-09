@@ -139,12 +139,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 5_000 : undefined });
             } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run.
+          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run:
+          // 4 since 2026-11-09 (was 3): <= 1 category read + <= 2 event searches + >= 1 content batch.
           let liquipediaMaps: unknown = null;
           if (deadline && !outOfTime()) {
             try {
               const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
-              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 3 });
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 4 });
             } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
           // One team identity across sources (DB-only, cheap).
@@ -155,7 +156,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               teamAliases = await resolveTeamAliases(supabaseAdmin);
             } catch (e) { teamAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases };
+          // Polymarket labels that differ from our names (co_match, >= 2 series; Gamma read-only).
+          let polymarketAliases: unknown = null;
+          if (!outOfTime() && (!deadline || deadline - Date.now() > 10_000)) {
+            try {
+              const { resolvePolymarketAliases } = await import("@/lib/polymarket-aliases.server");
+              polymarketAliases = await resolvePolymarketAliases(supabaseAdmin);
+            } catch (e) { polymarketAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases, polymarketAliases };
         })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
@@ -245,7 +254,16 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     // A successful independent ledger retry supersedes its earlier issue.
     const botLedgerIssue=independentLedger?.enabled?null:
       independentLedgerIssue??independentLedger?.reason??modelStatus?.botLedgerIssue??null;
+    // Enrichment steps (Liquipedia maps, Valve archive, team aliases, Polymarket aliases)
+    // were run but their results were dropped from the log; keep a compact copy and turn
+    // their failures into issues (2026-11-09).
+    const {enrichmentLog}=await import("@/lib/sync-enrichment-log");
+    const enrichment=enrichmentLog(result as Record<string,unknown>);
+    const {subtaskIssues,liquipediaSourcePatch}=await import("@/lib/engine/sync-observability");
+    const sub=(k:string)=>(k in result?(result as Record<string,unknown>)[k]??null:null) as import("@/integrations/supabase/types").Json;
     const issues=[
+      ...enrichment.issues,
+      ...subtaskIssues([{label:"aliases Polymarket",value:sub("polymarketAliases")}]),
       ...(modelIssue?["Falha no modelo: "+modelIssue]:[]),
       ...(botLedgerIssue?["Falha no histórico do bot: "+botLedgerIssue]:[]),
       ...(catalogIssue?["Falha na pesquisa de mercados: "+catalogIssue]:[]),
@@ -311,6 +329,10 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           durationMs: Date.now()-runStart,
           modelIssue,
           titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
+          liquipediaMaps: enrichment.liquipediaMaps as import("@/integrations/supabase/types").Json,
+          valveArchive: enrichment.valveArchive as import("@/integrations/supabase/types").Json,
+          teamAliases: enrichment.teamAliases as import("@/integrations/supabase/types").Json,
+          polymarketAliases: sub("polymarketAliases"),
         },
       }).eq("id", job.id),
       supabaseAdmin.from("data_sources").update({
@@ -320,6 +342,8 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
         last_error: null,
       }).eq("id", "pandascore"),
     ]);
+    const {applySourcePatch}=await import("@/lib/data-source-status.server");
+    await applySourcePatch(supabaseAdmin,"liquipedia",liquipediaSourcePatch(sub("liquipediaMaps"),finishedAt));
     if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
     return Response.json({
       ...result,status,mode,modelStatus,modelIssue,

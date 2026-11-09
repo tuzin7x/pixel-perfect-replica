@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { isRedFlagsReport, redFlagChips, redFlags, seriesDurationMs, type RedFlagsInput } from "./red-flags";
+
+const H = 3600_000, D = 24 * H;
+const kickoff = Date.parse("2026-11-09T19:30:00Z");
+const asOf = kickoff - 2 * H;
+const five = ["p1", "p2", "p3", "p4", "p5"];
+const base = (over: Partial<RedFlagsInput> = {}): RedFlagsInput => ({
+  matchId: "m", team1Id: "a", team2Id: "b", kickoff, format: "BO1", asOf,
+  observations: [
+    { team_id: "a", observed_at: new Date(asOf - 3 * D).toISOString(), player_ids: five },
+    { team_id: "b", observed_at: new Date(asOf - 3 * D).toISOString(), player_ids: five.map((p) => "b" + p) },
+  ],
+  rosterLoaded: () => true, schedule: [], scheduleLoaded: true,
+  importance: { level: "normal", reasons: ["Fase: Group A"] }, ...over,
+});
+const state = (r: ReturnType<typeof redFlags>, team: "team1" | "team2", id: string) => r[team].checks.find((c) => c.id === id)!.state;
+
+describe("red flags (display only)", () => {
+  it("is clean for complete, stable rosters and a free agenda", () => {
+    const r = redFlags(base());
+    expect(r.count).toBe(0);
+    expect(r.team1.checks.map((c) => c.state)).toEqual(["ok", "ok", "ok"]);
+  });
+  it("flags fewer than 5 players, and a missing roster as not found", () => {
+    const r = redFlags(base({ observations: [{ team_id: "a", observed_at: new Date(asOf - D).toISOString(), player_ids: ["x", "y", "z", "x"] }] }));
+    expect(state(r, "team1", "roster_incomplete")).toBe("flag");
+    expect(r.team1.checks[0]!.detail).toContain("3 jogadores");
+    expect(state(r, "team2", "roster_incomplete")).toBe("flag");
+    expect(r.team2.checks[0]!.detail).toContain("não encontrado");
+  });
+  it("never reads roster observations after asOf", () => {
+    const r = redFlags(base({ observations: [
+      { team_id: "a", observed_at: new Date(asOf - D).toISOString(), player_ids: five },
+      { team_id: "a", observed_at: new Date(asOf + H).toISOString(), player_ids: ["q", "w", "e", "r", "t"] },
+      { team_id: "b", observed_at: new Date(asOf - D).toISOString(), player_ids: five },
+    ] }));
+    expect(state(r, "team1", "roster_changed")).toBe("ok");
+  });
+  it("flags more than one lineup in 14 days, counting the lineup in force when the window opened", () => {
+    const obs = [
+      { team_id: "a", observed_at: new Date(asOf - 20 * D).toISOString(), player_ids: five },
+      { team_id: "a", observed_at: new Date(asOf - 2 * D).toISOString(), player_ids: ["p1", "p2", "p3", "p4", "p9"] },
+      { team_id: "b", observed_at: new Date(asOf - 30 * D).toISOString(), player_ids: five },
+      { team_id: "b", observed_at: new Date(asOf - 16 * D).toISOString(), player_ids: ["p1", "p2", "p3", "p4", "p8"] },
+    ];
+    const r = redFlags(base({ observations: obs }));
+    expect(state(r, "team1", "roster_changed")).toBe("flag");
+    expect(state(r, "team2", "roster_changed")).toBe("ok");
+  });
+  it("reports unknown when the roster history was truncated", () => {
+    const r = redFlags(base({ rosterLoaded: (id) => id !== "a" }));
+    expect(state(r, "team1", "roster_incomplete")).toBe("unknown");
+    expect(r.count).toBe(0);
+  });
+  it("flags a game of the same team within the series duration, before or after; cancelled ignored", () => {
+    const sched = [
+      // Honvéd case: BO3 at 18:00 still running at the 19:30 BO1 (5h > 1,5h).
+      { id: "x", team1Id: "a", team2Id: "z", scheduledAt: "2026-11-09T18:00:00Z", format: "BO3", status: "upcoming" },
+      { id: "y", team1Id: "b", team2Id: "z", scheduledAt: "2026-11-09T21:00:00Z", format: "BO1", status: "cancelled" },
+      { id: "m", team1Id: "a", team2Id: "b", scheduledAt: "2026-11-09T19:30:00Z", format: "BO1", status: "upcoming" },
+    ];
+    const r = redFlags(base({ schedule: sched }));
+    expect(state(r, "team1", "schedule_overlap")).toBe("flag");
+    expect(r.team1.checks[2]!.detail).toBe("Outro jogo BO3 1,5 h antes do início");
+    expect(state(r, "team2", "schedule_overlap")).toBe("ok");
+    // A later game 2,5h after a BO1 (2h) is not an overlap; after a BO3 (5h) it is.
+    const later = [{ id: "w", team1Id: "b", team2Id: "z", scheduledAt: "2026-11-09T22:00:00Z", format: "BO1", status: "upcoming" }];
+    expect(state(redFlags(base({ schedule: later })), "team2", "schedule_overlap")).toBe("ok");
+    expect(state(redFlags(base({ schedule: later, format: "BO3" })), "team2", "schedule_overlap")).toBe("flag");
+    expect(state(redFlags(base({ scheduleLoaded: false })), "team1", "schedule_overlap")).toBe("unknown");
+  });
+  it("flags a decisive stage and builds number-free chips", () => {
+    const r = redFlags(base({ importance: { level: "decisiva", reasons: ["Final do campeonato"] } }));
+    expect(r.count).toBe(1);
+    expect(redFlagChips(r, "A", "B")).toEqual([{ id: "decisive_stage", label: "Fase decisiva", long: "Bandeira vermelha: Fase decisiva. Só alerta; não muda o palpite." }]);
+    expect(redFlagChips(null, "A", "B")).toEqual([]);
+    expect(isRedFlagsReport(r)).toBe(true);
+    expect(isRedFlagsReport({ version: "x" })).toBe(false);
+  });
+  it("uses the shadow-model series durations", () => {
+    expect([seriesDurationMs("BO1"), seriesDurationMs("bo3"), seriesDurationMs("BO5"), seriesDurationMs(null)]).toEqual([2 * H, 5 * H, 8 * H, 2 * H]);
+  });
+});

@@ -3,7 +3,8 @@
  * picked side, plus the factor list with real numbers. Display only; it never
  * chooses or changes a pick. Odds never enter.
  */
-export type ModelVote = { version: string; label: string; p1: number; research: boolean };
+/** `recordedAt` = when the forecast was recorded (before kickoff), shown with the vote. */
+export type ModelVote = { version: string; label: string; p1: number; research: boolean; recordedAt?: string | null };
 export type Agreement = { side: "team1" | "team2"; agree: number; total: number; votes: (ModelVote & { agrees: boolean; pSide: number })[] };
 
 const LABELS: [RegExp, string, boolean][] = [

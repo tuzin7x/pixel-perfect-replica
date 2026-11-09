@@ -4,7 +4,9 @@
  * Read via the official MediaWiki API (revisions content), never HTML.
  * Source: Liquipedia contributors, CC BY-SA 3.0.
  */
-export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v3";
+/** v4 (2026-11-09): best-of from the enclosing Matchlist/Bracket (or the map
+ * slots when consistent with the score), tolerant MapVeto reading. */
+export const LIQUIPEDIA_MAPS_PARSER_VERSION = "lp-match2-maps-v4";
 
 export type LpMap = { index: number; name: string; score1: number; score2: number };
 export type LpVeto = { team: 1 | 2; action: "pick" | "ban"; map: string; round: number };
@@ -122,28 +124,59 @@ function parseMap(v: string, index: number): LpMap | null {
 
 const mapName = (n: string) => n.replace(/^de_/i, "").replace(/_/g, " ").trim().replace(/\b\w/g, c => c.toUpperCase());
 
-/** {{MapVeto|firstpick=1|types=ban,ban,pick,pick,ban,ban,decider|t1map1=..|t2map1=..}} -> per-team actions. */
+const VETO_ACTION: Record<string, "pick" | "ban"> = { pick: "pick", picked: "pick", ban: "ban", banned: "ban", remove: "ban", removed: "ban" };
+
+/** {{MapVeto|firstpick=1|types=ban,ban,pick,pick,ban,ban,decider|t1map1=..|t2map1=..}} -> per-team actions.
+ * Tolerant of the variants seen on Liquipedia: `vetoes`/`veto` as template
+ * names, action words with capitals or past tense, `t1map1` or `map1t1`
+ * keys, and a round where only one team acted. The decider is excluded. */
 export function parseMapVeto(v: string | undefined): LpVeto[] {
   if (!v) return [];
-  const body = inner(stripComments(v), /^MapVeto$/i);
+  const body = inner(stripComments(v), /^(Map ?Veto|Veto|Vetoes)$/i);
   if (body === null) return [];
   const p = templateParams(body).named;
-  const types = (p.get("types") ?? "").split(",").map(x => x.trim().toLowerCase());
+  const types = (p.get("types") ?? p.get("type") ?? "").split(",").map(x => x.trim().toLowerCase());
   const out: LpVeto[] = [];
   types.forEach((t, i) => {
-    if (t !== "pick" && t !== "ban") return;
+    const action = VETO_ACTION[t];
+    if (!action) return;
     for (const team of [1, 2] as const) {
-      const m = (p.get(`t${team}map${i + 1}`) ?? "").trim();
-      if (m && !/^(tbd|tba|)$/i.test(m)) out.push({ team, action: t, map: mapName(m), round: i + 1 });
+      const m = (p.get(`t${team}map${i + 1}`) ?? p.get(`map${i + 1}t${team}`) ?? "").trim();
+      if (m && !/^(tbd|tba|)$/i.test(m) && !/[{}\[\]|]/.test(m)) out.push({ team, action, map: mapName(m), round: i + 1 });
     }
   });
   return out;
+}
+
+const CONTAINER = /\{\{\s*(Matchlist|MatchList|Bracket|SingleMatch)\s*(?=\||\n|\})/g;
+/** [start, end, bestof] of every Matchlist/Bracket container (top-level `bestof=`). */
+function containers(text: string): { start: number; end: number; bestOf: number | null }[] {
+  const out: { start: number; end: number; bestOf: number | null }[] = [];
+  CONTAINER.lastIndex = 0; let m: RegExpExecArray | null;
+  while ((m = CONTAINER.exec(text))) {
+    const end = closeOf(text, m.index);
+    if (end < 0) continue;
+    const bo = int(templateParams(text.slice(m.index + 2, end - 2)).named.get("bestof"));
+    out.push({ start: m.index, end, bestOf: bo && [1, 3, 5].includes(bo) ? bo : null });
+  }
+  return out;
+}
+
+/** Best-of: the Match's own `bestof`, else the innermost container's, else the
+ * number of map slots when it is 1/3/5 AND the winner's map count fits it
+ * (2-0 or 2-1 in 3 slots); otherwise unknown (null), never guessed. */
+export function seriesBestOf(own: number | null, container: number | null, slots: number, maps: readonly LpMap[]): number | null {
+  for (const bo of [own, container]) if (bo && [1, 3, 5].includes(bo)) return bo;
+  if (![1, 3, 5].includes(slots)) return null;
+  const w1 = maps.filter(x => x.score1 > x.score2).length, w2 = maps.length - w1;
+  return Math.max(w1, w2) === (slots + 1) / 2 && Math.min(w1, w2) < (slots + 1) / 2 ? slots : null;
 }
 
 /** Every Match template with two named opponents and at least one finished map. */
 export function parseLiquipediaMatches(wikitext: string): LpMatch[] {
   const text = stripComments(wikitext);
   const out: LpMatch[] = []; const seen = new Map<string, number>();
+  const boxes = containers(text);
   const re = /\{\{\s*Match\s*(?=\||\n)/g; let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const end = closeOf(text, m.index);
@@ -155,12 +188,15 @@ export function parseLiquipediaMatches(wikitext: string): LpMatch[] {
     const maps: LpMap[] = [];
     for (let i = 1; i <= 7; i++) { const v = p.get("map" + i); if (v) { const x = parseMap(v, i); if (x) maps.push(x); } }
     if (!maps.length) continue;
-    const vetoes = parseMapVeto(p.get("mapveto"));
+    const vetoes = parseMapVeto(p.get("mapveto") ?? p.get("veto"));
     const playedAt = parseLpDate(p.get("date"));
-    const bo = int(p.get("bestof"));
+    const own = int(p.get("bestof"));
+    const box = boxes.filter(b => b.start < m!.index && b.end >= end).sort((a, b) => b.start - a.start)[0];
+    let slots = 0; for (let i = 1; i <= 7; i++) if (p.has("map" + i)) slots = i;
+    const bo = seriesBestOf(own, box?.bestOf ?? null, slots, maps);
     const base = `${playedAt?.slice(0, 16) ?? "nodate"}|${team1}|${team2}`;
     const n = (seen.get(base) ?? 0) + 1; seen.set(base, n);
-    out.push({ key: `${base}|${n}`, team1, team2, playedAt, bestOf: bo && [1, 3, 5].includes(bo) ? bo : null, maps, vetoes });
+    out.push({ key: `${base}|${n}`, team1, team2, playedAt, bestOf: bo, maps, vetoes });
   }
   return out;
 }

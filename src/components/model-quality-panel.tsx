@@ -22,9 +22,9 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
       <table className="w-full min-w-[60rem] text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border/60 text-left">
-            <th className="py-1.5">Grupo</th><th className="text-right">n</th><th className="text-right">Prob. média</th><th className="text-right">Acerto real</th>
+            <th className="py-1.5">Grupo</th><th className="pl-2">Situação</th><th className="text-right">n</th><th className="text-right">Prob. média</th><th className="text-right">Acerto real</th>
             <th className="text-right">IC95 do acerto</th><th className="text-right">Brier</th><th className="text-right">ECE</th><th className="pl-3">50–55 · 55–60 · 60–65 · 65–70 · 70–80 · 80+</th>
-            <th className="pl-3">Estudo histórico (retrospectivo)</th><th>Situação</th>
+            <th className="pl-3">Estudo histórico (retrospectivo)</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
@@ -35,6 +35,8 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
                 <td className="py-1.5"><span className="font-semibold">{g.label}</span>
                   {g.versions ? <span className="ml-1 text-[10px] text-muted-foreground">({g.versions} versões)</span> : null}
                   {g.note ? <p className="text-[10px] font-normal text-muted-foreground">{g.note}</p> : null}</td>
+                {/* Verdict right after the group, so it stays on screen on phones (designer review). */}
+                <td className={cn("pl-2 font-semibold", a.cls)}>{r.alert === "insufficient" ? `${a.label}: faltam ${r.missing} jogos` : a.label}</td>
                 <td className="text-right">{r.n}</td>
                 <td className="text-right">{pct(r.meanP)}</td>
                 <td className="text-right font-semibold">{pct(r.hit)}</td>
@@ -47,7 +49,6 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
                 <td className="pl-3 text-[11px]" title={g.retro?.source}>
                   {g.retro ? <span>{pct(g.retro.accuracy)} de acerto em <b>{g.retro.n.toLocaleString("pt-BR")}</b> jogos{g.retro.logLoss != null ? ` · log loss ${g.retro.logLoss.toFixed(3)}` : ""}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
-                <td className={cn("font-semibold", a.cls)}>{r.alert === "insufficient" ? `${a.label}: faltam ${r.missing} jogos` : a.label}</td>
               </tr>
             );
           })}
@@ -72,6 +73,24 @@ export function ModelQualityPanel() {
       {q.isError && <p className="p-5 text-sm text-destructive">{(q.error as Error).message}</p>}
       {d && (
         <div className="space-y-6 p-5">
+          <div>
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <ShieldAlert className="size-3.5" aria-hidden="true" /> Vigia de dados
+            </h3>
+            {d.issues.length === 0 ? (
+              <p className="text-sm text-success">Nenhum problema encontrado.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {d.issues.map((i, k) => (
+                  <li key={k} className="flex flex-wrap gap-2">
+                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold uppercase", i.severity === "alta" ? "bg-destructive/15 text-destructive" : i.severity === "media" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>{i.severity}</span>
+                    <span>{i.message}</span>
+                    {i.ids.length > 0 && <span className="font-mono text-[10px] text-muted-foreground">{i.ids.slice(0, 4).join(", ")}{i.ids.length > 4 ? "…" : ""}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <p className="text-[11px] text-muted-foreground">
             Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão. "IC95 do acerto" mostra a margem real: com poucos jogos ela é larga, e é por isso que ainda não dá para concluir. O "Estudo histórico" vem de testes retrospectivos com milhares de jogos (dados que o modelo não viu); não é resultado ao vivo e não se mistura com ele.
           </p>
@@ -104,24 +123,6 @@ export function ModelQualityPanel() {
           <CalibTable title="Palpites oficiais por tipo" groups={d.official} />
           <CalibTable title="Palpites oficiais por formato" groups={d.byFormat} />
           <CalibTable title="Modelos em teste (sombra)" groups={d.shadow} />
-          <div>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              <ShieldAlert className="size-3.5" aria-hidden="true" /> Vigia de dados
-            </h3>
-            {d.issues.length === 0 ? (
-              <p className="text-sm text-success">Nenhum problema encontrado.</p>
-            ) : (
-              <ul className="space-y-1.5 text-xs">
-                {d.issues.map((i, k) => (
-                  <li key={k} className="flex flex-wrap gap-2">
-                    <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-bold uppercase", i.severity === "alta" ? "bg-destructive/15 text-destructive" : i.severity === "media" ? "bg-warning/15 text-warning" : "bg-muted text-muted-foreground")}>{i.severity}</span>
-                    <span>{i.message}</span>
-                    {i.ids.length > 0 && <span className="font-mono text-[10px] text-muted-foreground">{i.ids.slice(0, 4).join(", ")}{i.ids.length > 4 ? "…" : ""}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </div>
       )}
     </Card>

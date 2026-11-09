@@ -6,13 +6,20 @@
  *     (`live_book`, with the size offered at that ask), else the latest odds
  *     tick of the last 30 min; the quote frozen with the pick is no longer an
  *     entry (it could be many hours old: agents' review 2026-11-09). A bet also
- *     needs a tight book and agreement with the market (`flag` otherwise);
+ *     needs a tight book and agreement with the market (`flag` otherwise).
+ *     Two policies per pick (migration 0055): `first_sight` (official, the one
+ *     the banks read) and one `late_window` entry at T-90..T-30 min (comparison
+ *     only, also refused with the line >= 2 pp against the pick). Both store the
+ *     picked side's mid move since the pick was recorded (`line_move`);
  *  2. close: after kickoff, closing fair price from the last pre-start tick, CLV;
  *  3. settle: copy the official result of the pick (settled elsewhere) + P&L.
  * Nothing is wagered; the stake is a simulated 1/4 Kelly.
  */
 import type { LocalFixture, QuoteResult } from "@/lib/polymarket/market-data";
-import { MAX_QUOTE_AGE_MS, clv, closingFair, executableSide, marketFair1, paperEntry, pickedSideProbability, unitPnl, type BookSide } from "@/lib/engine/value-ledger";
+import { pregameMarketFixture } from "@/lib/schedule-board";
+import { kickoffDriftAccepted } from "@/lib/engine/forecast-integrity";
+import { LATE_WINDOW_SAFETY_MS, MAX_QUOTE_AGE_MS, clv, closingFair, executableSide, inLateWindow, lineGuardApplies, lineMove, marketFair1, paperEntry, pickedSideProbability,
+  policyOf, referenceMid, unitPnl, type BookSide, type EntryPolicy } from "@/lib/engine/value-ledger";
 
 type Db = any;
 const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
@@ -39,9 +46,12 @@ export function bookFromQuote(q: QuoteResult | undefined, kickoff: string): Entr
     size1: Number.isFinite(q.team1.askSize) ? q.team1.askSize : null, size2: Number.isFinite(q.team2.askSize) ? q.team2.askSize : null };
 }
 
-/** Pure: the paper row for one pick from one book, or null when it is not executable. */
+/** Pure: the paper row for one pick from one book, or null when it is not executable.
+ * `ref` = picked-side book midpoint when the pick was recorded (line movement; the line
+ * guard flags only `late_window` entries, see engine `lineGuardApplies`). */
 export function paperRow(o: { id: string; match_id: string; team1_id: string; team2_id: string; picked_team_id: string;
-  basis: string; inputs?: any }, b: EntryBook, now: number) {
+  basis: string; inputs?: any }, b: EntryBook, now: number,
+  opts: { policy?: EntryPolicy; ref?: { mid: number; at: string } | null } = {}) {
   if (now - Date.parse(b.observedAt) > MAX_QUOTE_AGE_MS) return null;
   const p = pickedSideProbability(o);
   if (p === null) return null;
@@ -49,14 +59,42 @@ export function paperRow(o: { id: string; match_id: string; team1_id: string; te
   if (!is1 && o.picked_team_id !== o.team2_id) return null;
   const ex = executableSide(is1 ? b.s1 : b.s2);
   if (!ex) return null;
+  const policy = opts.policy ?? "first_sight";
   const fair1 = marketFair1(b.s1, b.s2);
   const fair = fair1 === null ? null : is1 ? fair1 : 1 - fair1;
-  const e = paperEntry(p, ex.ask, { spread: ex.spread, marketFair: fair });
+  const ref = opts.ref ?? null;
+  const move = ref ? lineMove(ref.mid, (ex.ask + ex.bid) / 2) : null;
+  const e = paperEntry(p, ex.ask, { spread: ex.spread, marketFair: fair, lineMove: move, lineGuard: lineGuardApplies(policy) });
   if (!e) return null;
   return { opinion_id: o.id, match_id: o.match_id, picked_team_id: o.picked_team_id, basis: o.basis, model_p: p,
     market_id: b.marketId, entry_ask: ex.ask, entry_bid: ex.bid, entry_observed_at: b.observedAt,
     entry_source: b.source, entry_ask_size: is1 ? b.size1 : b.size2, market_fair: fair, flag: e.flag ?? null,
-    edge: e.edge, kelly_stake: e.kellyStake, would_bet: e.wouldBet };
+    edge: e.edge, kelly_stake: e.kellyStake, would_bet: e.wouldBet, entry_policy: policy,
+    line_ref_mid: move === null ? null : ref!.mid, line_ref_at: move === null ? null : ref!.at, line_move: move };
+}
+
+/** Pure: picked-side midpoint when the pick was recorded, from the odds ticks: the latest
+ * tradeable, same-orientation tick at most MAX_QUOTE_AGE_MS before the recording (none after it). */
+export function refFromTicks(ticks: readonly Tick[], o: { team1_id: string; team2_id: string; picked_team_id: string; recorded_at: string }) {
+  const rec = Date.parse(o.recorded_at);
+  const ok = ticks.filter((t) => t.tradeable && t.team1_id === o.team1_id && t.team2_id === o.team2_id &&
+    Date.parse(t.observed_at) <= rec && rec - Date.parse(t.observed_at) <= MAX_QUOTE_AGE_MS)
+    .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
+  for (const t of ok) {
+    const side = sideOf(t, o.picked_team_id);
+    const ex = side ? executableSide(side) : null;
+    if (ex) return { mid: (ex.ask + ex.bid) / 2, at: t.observed_at };
+  }
+  return null;
+}
+
+/** Pure: which entry policies an opinion still needs now (first sight always; the late
+ * window once, only while the real kickoff is 30-90 min away). */
+export function policiesDue(have: ReadonlySet<EntryPolicy>, kickoff: number, now: number): EntryPolicy[] {
+  const out: EntryPolicy[] = [];
+  if (!have.has("first_sight")) out.push("first_sight");
+  if (!have.has("late_window") && inLateWindow(kickoff, now, LATE_WINDOW_SAFETY_MS)) out.push("late_window");
+  return out;
 }
 
 export async function recordPaperBets(db: Db, now = Date.now()): Promise<number> {
@@ -67,19 +105,36 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   if (error) throw error;
   if (!ops?.length) return 0;
   const ids = ops.map((o: any) => o.id);
-  const { data: done, error: dErr } = await db.from("value_bets_paper").select("opinion_id").in("opinion_id", ids);
+  const { data: done, error: dErr } = await db.from("value_bets_paper").select("opinion_id,entry_policy").in("opinion_id", ids);
   if (dErr) throw dErr;
-  const have = new Set((done ?? []).map((r: any) => r.opinion_id));
-  const todo = ops.filter((o: any) => !have.has(o.id));
+  const have = new Map<string, Set<EntryPolicy>>();
+  for (const r of done ?? []) {
+    const s = have.get(r.opinion_id) ?? new Set<EntryPolicy>();
+    s.add(policyOf(r));
+    have.set(r.opinion_id, s);
+  }
+  // Opinions still missing a policy (the late window is decided below on the fixture's real kickoff).
+  const todo = ops.filter((o: any) => (have.get(o.id)?.size ?? 0) < 2);
   if (!todo.length) return 0;
   const { data: ms, error: mErr } = await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id", [...new Set(todo.map((o: any) => o.match_id))]);
   if (mErr) throw mErr;
-  const live = new Map<string, any>((ms ?? []).filter((m: any) => m.status === "upcoming" && m.scheduled_at &&
+  // Upcoming or a PandaScore-confirmed reschedule (schedule-board rule), still before kickoff.
+  const live = new Map<string, any>((ms ?? []).filter((m: any) => pregameMarketFixture(m, now) && m.scheduled_at &&
     Date.parse(m.scheduled_at) > now + 60_000).map((m: any) => [m.id, m]));
-  // The pick must describe the same pairing as the fixture (orientation by id).
-  const open = todo.filter((o: any) => { const m = live.get(o.match_id); return m && m.team1_id === o.team1_id && m.team2_id === o.team2_id; });
+  // The pick must describe the same pairing as the fixture (orientation by id), a moved
+  // kickoff must stay inside the pick's drift tolerance (else the pick is void anyway; a
+  // later run still enters it if the time comes back), and it must still need an entry now.
+  const dueOf = new Map<string, EntryPolicy[]>();
+  const open = todo.filter((o: any) => {
+    const m = live.get(o.match_id);
+    if (!m || m.team1_id !== o.team1_id || m.team2_id !== o.team2_id) return false;
+    if (!kickoffDriftAccepted(o.scheduled_at, m.scheduled_at, o.recorded_at)) return false;
+    const due = policiesDue(have.get(o.id) ?? new Set(), Date.parse(m.scheduled_at), now);
+    if (due.length) dueOf.set(o.id, due);
+    return due.length > 0;
+  });
   if (!open.length) return 0;
   const books = new Map<string, EntryBook>();
   const fixtures = [...new Set<string>(open.map((o: any) => o.match_id))].map((id) => live.get(id))
@@ -109,29 +164,66 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
         marketId: t.market_id, source: "odds_tick", size1: null, size2: null });
     }
   }
-  const rows = open.flatMap((o: any) => { const b = books.get(o.match_id); const r = b ? paperRow(o, b, now) : null; return r ? [r] : []; });
+  const rows: any[] = [];
+  for (const o of open) {
+    const b = books.get(o.match_id);
+    if (!b) continue;
+    // Line movement reference: the quote frozen with the pick, else the last tick before the recording.
+    let ref = referenceMid(o.inputs);
+    if (!ref && o.recorded_at) {
+      const rec = Date.parse(o.recorded_at);
+      const { data: rt, error: rErr } = await db.from("polymarket_odds_ticks")
+        .select("match_id,market_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable")
+        .eq("match_id", o.match_id).lte("observed_at", new Date(rec).toISOString())
+        .gte("observed_at", new Date(rec - MAX_QUOTE_AGE_MS).toISOString()).order("observed_at", { ascending: false }).limit(4);
+      if (rErr) throw rErr;
+      ref = refFromTicks((rt ?? []) as Tick[], o);
+    }
+    for (const policy of dueOf.get(o.id) ?? []) {
+      const r = paperRow(o, b, now, { policy, ref });
+      if (r) rows.push(r);
+    }
+  }
   if (!rows.length) return 0;
-  const { data: ins, error: iErr } = await db.from("value_bets_paper")
-    .upsert(rows, { onConflict: "opinion_id", ignoreDuplicates: true }).select("id");
-  if (iErr) throw iErr;
-  return (ins ?? []).length;
+  // Official first-sight rows first; the comparison rows apart, so a late-window refusal by the DB
+  // (window edge, kickoff moved meanwhile) can never cost an official entry.
+  let written = 0;
+  for (const policy of ["first_sight", "late_window"] as const) {
+    const part = rows.filter((r) => r.entry_policy === policy);
+    if (!part.length) continue;
+    const { data: ins, error: iErr } = await db.from("value_bets_paper")
+      .upsert(part, { onConflict: "opinion_id,entry_policy", ignoreDuplicates: true }).select("id");
+    if (iErr) {
+      if (policy === "late_window" && /value_bet_paper_(outside_late_window|after_kickoff|stale_quote)/.test(String(iErr.message))) {
+        console.warn("[apostas_papel] late-window entry refused, retried next run", iErr.message);
+        continue;
+      }
+      throw iErr;
+    }
+    written += (ins ?? []).length;
+  }
+  return written;
 }
 
 /** Closing tick must be at most this long before the real start (auditor review 2026-11-09). */
 export const CLOSE_MAX_GAP_MS = 30 * 60_000;
 
-/** Pure: is this tick a valid close for an entry? After the entry, before the real
- * start and at most CLOSE_MAX_GAP_MS before it. */
+/** Pure: is this tick a valid close for an entry? Strictly after the entry (the
+ * entry's own tick is not a close), before the real start and at most
+ * CLOSE_MAX_GAP_MS before it. Mirrored by `guard_value_bet_paper` (migration 0057). */
 export function validClosingTick(observedAt: string, entryObservedAt: string, kickoff: number): boolean {
   const t = Date.parse(observedAt), e = Date.parse(entryObservedAt);
-  return Number.isFinite(t) && Number.isFinite(e) && t >= e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
+  return Number.isFinite(t) && Number.isFinite(e) && t > e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
 }
 
 /** After kickoff: closing fair price of the picked side from the last valid tick before the
  * real start. Cancelled or postponed fixtures are never closed (they settle void). */
 export async function closePaperBets(db: Db, now = Date.now()): Promise<number> {
+  // Only the last 7 days, newest first: entries that can never close (cancelled, postponed,
+  // no tick near the start) must not pile up and starve new ones (bankroll review 2026-11-09).
   const { data: open, error } = await db.from("value_bets_paper").select("id,match_id,picked_team_id,entry_ask,entry_observed_at")
-    .is("closing_fair", null).limit(300);
+    .is("closing_fair", null).gte("recorded_at", new Date(now - 7 * 86400_000).toISOString())
+    .order("recorded_at", { ascending: false }).limit(300);
   if (error) throw error;
   if (!open?.length) return 0;
   const { data: ms, error: mErr } = await db.from("matches").select("id,status,scheduled_at")

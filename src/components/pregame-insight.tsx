@@ -7,6 +7,9 @@ import type { PregameInsight } from "@/lib/engine/pregame";
 import { CoveragePanel } from "@/components/coverage-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
 import { botPickVisual } from "@/lib/bot-pick-presentation";
+import { RedFlagsDetail } from "@/components/red-flag-chips";
+import { DEFAULT_TZ } from "@/lib/format";
+import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
 
 function FormLine({name,wins,losses,played}:{
   name:string;wins:number;losses:number;played:number;
@@ -20,8 +23,8 @@ function FormLine({name,wins,losses,played}:{
 }
 
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
-export function PregameInsightPanel({insight,team1Name,team2Name}:{
-  insight:PregameInsight;team1Name:string;team2Name:string;
+export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:{
+  insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
 }){
   const qualified=botPickVisual({insight,team1:team1Name,team2:team2Name,live:Boolean(insight.isLiveAnalysis),eligible:true});
   const hasPick=Boolean(qualified);
@@ -116,6 +119,14 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             Isso descreve o calendário, mas não prova cansaço ou vantagem tática.
           </p>
         </div>}
+      {insight.redFlags&&<RedFlagsDetail report={insight.redFlags} team1Name={team1Name} team2Name={team2Name} tz={tz}/>}
+      <div className="rounded-md border border-border/60 p-3">
+        <h4 className="text-xs font-semibold">Local do evento: <span className={insight.venue?.type?"text-foreground":"text-muted-foreground"}>
+          {insight.venue?.type?VENUE_LABEL[insight.venue.type]:"não encontrado"}</span></h4>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          Fonte: {insight.venue?.type?insight.venue.source+(insight.venue.liquipediaTitle?" ("+insight.venue.liquipediaTitle+")":""):"PandaScore e Liquipedia sem informação para este torneio"}. Contexto descritivo: não altera o palpite.
+        </p>
+      </div>
       {insight.matchImportance&&<div className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Importância da partida: <span className={insight.matchImportance.level==="decisiva"?"text-destructive":insight.matchImportance.level==="alta"?"text-warning":"text-muted-foreground"}>{insight.matchImportance.level}</span></h4>
         <p className="mt-1 text-[11px] text-muted-foreground">{insight.matchImportance.reasons.join(" · ")}. Contexto descritivo: ainda não altera a probabilidade.</p>

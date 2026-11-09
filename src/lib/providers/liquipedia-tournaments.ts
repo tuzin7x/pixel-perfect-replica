@@ -47,3 +47,49 @@ export function tournamentSearchQuery(pandascoreName: string): string {
   const words = t.replace(/\b20\d{2}\b/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
   return year ? `intitle:${year} ${words}` : words;
 }
+
+export type EventType = "offline" | "online" | "hybrid";
+/** `|type=` of the page's {{Infobox league}} (Offline / Online / Hybrid), read
+ * from wikitext the collector already downloaded (no extra request). Null when
+ * the page has no infobox or the value is not recognised. */
+export function parseInfoboxEventType(wikitext: string): EventType | null {
+  const text = wikitext.replace(/<!--[\s\S]*?-->/g, "");
+  const at = text.search(/\{\{\s*Infobox[ _]league\b/i);
+  if (at < 0) return null;
+  const close = text.slice(at).search(/\n\s*\}\}/);
+  const box = close < 0 ? text.slice(at, at + 6000) : text.slice(at, at + close);
+  const raw = box.match(/^\s*\|\s*type\s*=\s*([^|\n}]*)/im)?.[1]?.trim().toLowerCase() ?? "";
+  if (!raw) return null;
+  const off = /\b(offline|lan)\b/.test(raw), on = /\bonline\b/.test(raw);
+  if (/\bhybrid\b/.test(raw) || (off && on)) return "hybrid";
+  return off ? "offline" : on ? "online" : null;
+}
+
+/** Category discovery reads ONE tier category per run, rotating S -> A -> B -> C
+ * by run slot (default: the UTC hour), so every tier is refreshed in turn and
+ * no tier starves the others. */
+export function discoveryTierIndex(now: number, tiers: number, slotMs = 3600_000): number {
+  return tiers > 0 ? Math.floor(now / slotMs) % tiers : 0;
+}
+
+export type LinkCandidate = { name: string; tier: string; market: boolean; lastAt: number };
+export type LinkRow = { pandascore_name: string; liquipedia_title: string | null; searched_at: string };
+/** Order of PandaScore tournaments to search on Liquipedia (1 request each):
+ * never-searched first, then unlinked retries (after 12h; 7 days for C/D
+ * events without a Polymarket market). Within each group: events with a
+ * Polymarket market, then S > A > B > C > D, then the most recent fixture. */
+export function pickLinkCandidates(names: readonly LinkCandidate[], linked: readonly LinkRow[], now: number, n: number): LinkCandidate[] {
+  const byName = new Map(linked.map((r) => [r.pandascore_name, r]));
+  const rank: Record<string, number> = { S: 0, A: 1, B: 2, C: 3, D: 4 };
+  const lowTier = (c: LinkCandidate) => c.tier === "C" || c.tier === "D";
+  const groups = names.flatMap((c) => {
+    const row = byName.get(c.name);
+    if (!row) return [{ c, g: 0 }];
+    if (row.liquipedia_title) return [];
+    const wait = lowTier(c) && !c.market ? 7 * 86400_000 : 12 * 3600_000;
+    const at = Date.parse(row.searched_at);
+    return Number.isFinite(at) && now - at <= wait ? [] : [{ c, g: 1 }];
+  });
+  return groups.sort((x, y) => x.g - y.g || Number(y.c.market) - Number(x.c.market) ||
+    (rank[x.c.tier] ?? 9) - (rank[y.c.tier] ?? 9) || y.c.lastAt - x.c.lastAt).slice(0, Math.max(0, n)).map((x) => x.c);
+}

@@ -558,7 +558,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         </div>
       </Card>
 
-      {(match.status==="live"||match.status==="upcoming")&&oddsUsable&&oddsView}
+      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
+        // Space for the Polymarket card while its query loads (CLS review
+        // 2026-11-09: it arrived ~1-5 s late and pushed the tabs down 252 px;
+        // ~93% of open fixtures have a book). Collapses if no usable quote.
+        liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
+          className="min-h-[292px] animate-pulse rounded-lg border border-border/40 bg-muted/10 sm:min-h-[241px]"/>:null)}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
@@ -580,14 +585,14 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             </TabsList>
             <TabsContent value="overview" className="space-y-2 pt-2">
               <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
-                <MatchSummary tz={tz} status={status} live={match.status==="live"} isLan={match.is_lan} format={match.format}
+                <MatchSummary tz={tz} status={status} live={match.status==="live"} isLan={match.is_lan??(pregame?.venue?.type==="offline"?true:pregame?.venue?.type==="online"?false:null)} format={match.format}
                   tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
                   games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
                   marketCellView={marketCell(quote, match.id, Date.now())} />
               </SectionCard>
-              {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
+              {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame} tz={tz}
                 team1Name={match.team1?.name??"Equipe 1"}
                 team2Name={match.team2?.name??"Equipe 2"} />}
               {canPreviewElo&&pregame&&<MarketAnalysisPanel
@@ -597,7 +602,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 team1={match.team1?.name??"Equipe 1"}
                 team2={match.team2?.name??"Equipe 2"}
                 score={{team1:match.team1_score,team2:match.team2_score}}/>}
-              <WhyPickPanel matchId={match.id} insight={pregame} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
+              <WhyPickPanel matchId={match.id} insight={pregame} tz={tz} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 pickName={pregame?unifiedPickVisual(botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
                   live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",fallbackPickSampleOk(pregame.form1,pregame.form2)),
                   ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true,fallbackPickSampleOk(pregame.form1,pregame.form2)))?.name??null:null}/>

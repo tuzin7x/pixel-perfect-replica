@@ -11,7 +11,9 @@ export function fmtHoursBr(h:number|null|undefined):string{
   return (Math.round(h*10)/10).toLocaleString("pt-BR",{maximumFractionDigits:1})+" h";
 }
 
-export const COVERAGE_VERSION="cs2-coverage-v2";
+/** v3 (2026-11-09): maps, roster observation and LAN/online are per fixture
+ * (were global counts / the max over every team), rest includes the 24h agenda. */
+export const COVERAGE_VERSION="cs2-coverage-v3";
 
 export type CoverageResult={
   id:string;scheduledAt:string|null;format?:string|null;
@@ -78,12 +80,18 @@ export type CoverageInput={
   rankOf:(teamId:string)=>number|null;
   rank1:number|null;rank2:number|null;rankingDate:string|null;
   h2h:{total:number;team1Wins:number;team2Wins:number};
-  rosterPlayers1:number;rosterPlayers2:number;rosterObservedAt:string|null;
+  rosterPlayers1:number;rosterPlayers2:number;
+  /** Latest PandaScore roster observation of EACH team up to the analysis time (null = not found). */
+  rosterObservedAt1:string|null;rosterObservedAt2:string|null;
   restHours1:number|null;restHours2:number|null;
   recordedModel:boolean;
-  /** Counts of rows in sources that are not connected yet; 0 = missing. */
-  mapResults:number;playerStatRows:number;lanKnown:boolean;
+  /** Liquipedia maps of each team in the 90 days before kickoff (null = not read). */
+  mapResults1:number|null;mapResults2:number|null;mapsObservedAt:string|null;
+  playerStatRows:number;
+  /** LAN/online of this fixture's event (null = not found) and where it came from. */
+  venue:"offline"|"online"|"hybrid"|null;venueSource:string|null;
 };
+export const VENUE_LABEL={offline:"LAN",online:"Online",hybrid:"Híbrido (LAN e online)"} as const;
 
 export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
   const p1=teamProfile(x.team1Id,x.history,x.kickoff,x.rankOf);
@@ -111,22 +119,27 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     x.h2h.total?x.h2h.team1Wins+" a "+x.h2h.team2Wins+" em "+x.h2h.total+" séries (contexto, não conta duas vezes)":"Sem confronto registrado",
     "PandaScore",lastObs);
   add("rest","Descanso e calendário",x.restHours1!==null&&x.restHours2!==null?"available":"partial",
-    "Última série há "+fmtHoursBr(x.restHours1)+" vs "+fmtHoursBr(x.restHours2)+" (sem inferir viagem ou saúde)",
-    "PandaScore · agenda",lastObs);
-  add("roster","Elenco registrado",x.rosterPlayers1>=5&&x.rosterPlayers2>=5?"available":x.rosterPlayers1||x.rosterPlayers2?"partial":"missing",
-    x.rosterPlayers1+" e "+x.rosterPlayers2+" jogadores com ID verificável; substituições não confirmadas",
-    "PandaScore · elenco",x.rosterObservedAt);
+    "Último jogo (encerrado ou agendado nas 24h antes) há "+fmtHoursBr(x.restHours1)+" vs "+fmtHoursBr(x.restHours2)+" (sem inferir viagem ou saúde)",
+    "PandaScore · resultados + agenda das 24h anteriores",lastObs);
+  const obs=[x.rosterObservedAt1,x.rosterObservedAt2];
+  add("roster","Elenco registrado",x.rosterPlayers1>=5&&x.rosterPlayers2>=5&&obs.every(Boolean)?"available":x.rosterPlayers1||x.rosterPlayers2?"partial":"missing",
+    x.rosterPlayers1+" e "+x.rosterPlayers2+" jogadores com ID verificável; observação de elenco: "+
+      (obs.every(Boolean)?"das duas equipes":obs[0]?"só de "+x.team1Name:obs[1]?"só de "+x.team2Name:"não encontrada")+"; substituições não confirmadas",
+    "PandaScore · observação de elenco por equipe (data = a mais antiga das duas)",
+    obs.every(Boolean)?[...obs].sort()[0]!:obs[0]??obs[1]??null);
   add("model","Modelo validado",x.recordedModel?"available":"missing",
     x.recordedModel?"Previsão gravada antes do jogo":"Nenhum modelo aprovado no holdout para este jogo",
     "7x Intelligence",null);
-  add("maps","Mapas e vetos",x.mapResults>0?"partial":"missing",
-    x.mapResults>0?x.mapResults+" mapas confirmados":"Sem placares por mapa na fonte atual; vetos não são inferidos",
-    "PandaScore (plano atual sem mapas)",null);
+  const m1=x.mapResults1,m2=x.mapResults2;
+  add("maps","Mapas (90 dias antes do jogo)",m1!==null&&m2!==null&&m1>=8&&m2>=8?"available":(m1??0)>0||(m2??0)>0?"partial":"missing",
+    m1===null&&m2===null?"Mapas não encontrados":
+      x.team1Name+" "+(m1===null?"mapas não encontrados":m1+" mapas")+" · "+x.team2Name+" "+(m2===null?"mapas não encontrados":m2+" mapas")+"; vetos não são inferidos",
+    "Liquipedia · API MediaWiki (CC BY-SA 3.0), mapas até o kickoff",x.mapsObservedAt);
   add("players","Estatísticas individuais",x.playerStatRows>0?"partial":"missing",
     x.playerStatRows>0?x.playerStatRows+" registros":"Rating/ADR/KAST exigem demos próprias ou fonte licenciada",
     "Pendente: FACEIT verificado / demos (Awpy)",null);
-  add("lan","LAN vs online",x.lanKnown?"partial":"missing",
-    x.lanKnown?"Local informado":"A fonte atual não informa LAN/online","PandaScore",null);
+  add("lan","LAN vs online",x.venue?"available":"missing",
+    x.venue?VENUE_LABEL[x.venue]:"não encontrado",x.venueSource??"PandaScore / Liquipedia (infobox do torneio)",null);
 
   const score={available:1,partial:.5,missing:0};
   const coveragePct=Math.round(100*F.reduce((a,f)=>a+score[f.status],0)/F.length);

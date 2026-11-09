@@ -53,6 +53,13 @@ export type PregameInsight = {
   newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
   /** Keyword alerts from the news sources (warnings with links; never change the pick). */
   newsAlerts?:import("./news-alerts").NewsAlert[];
+  /** Pre-game red flags (display/audit only; frozen in `inputs.redFlags` with the pick). */
+  redFlags?:import("./red-flags").RedFlagsReport|null;
+  /** LAN / online of the event (null type = "não encontrado"). Context only. */
+  venue?:{type:"offline"|"online"|"hybrid"|null;source:string;liquipediaTitle:string|null};
+  /** Dates and per-team counts behind the displayed evidence ("Por que <time>?"). */
+  evidenceDates?:{formUntil:string;rosterObservedAt1:string|null;rosterObservedAt2:string|null;
+    maps1:number|null;maps2:number|null;mapsLatest:string|null;agendaIncluded:boolean};
   /** Stage/tier/format importance (descriptive context only). */
   matchImportance?:import("./match-importance").MatchImportance;
   type:"model"|"ranking"|"form"|"balanced"|"insufficient";
@@ -67,6 +74,8 @@ export type PregameInsight = {
   consensusP1?:number|null;
   /** Latest prospective ML forecast recorded before kickoff (display-only, own WinRate). */
   mlForecast?:import("./ml-pick").MlForecast|null;
+  /** Source of the Elo number (policy p6, engine/champion-elo.ts): champion shadow row or registered prediction. */
+  eloSource?:import("./champion-elo").EloSource|null;
   /** Calibrated ensemble (shadow) team1 probability recorded before kickoff; null when not recorded yet. */
   ensembleP1?:number|null;
   /** Set when the agreement gate removed an Elo-based pick. */

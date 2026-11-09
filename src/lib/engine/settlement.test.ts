@@ -53,8 +53,11 @@ describe("pickSettlementDecision",()=>{
       .toEqual({action:"wait",reason:"kickoff_pending"});
     expect(pickSettlementDecision(pick,m({status:"postponed",scheduled_at:"2026-11-04T19:30:00Z",team1_score:null,team2_score:null})))
       .toEqual({action:"wait",reason:"kickoff_pending"});
-    // Once it really started that far away, it is a different fixture time: void.
-    expect(pickSettlementDecision(pick,m({status:"live",scheduled_at:"2026-11-03T02:00:00Z"})))
+    // A provider "running" can be false (2026-11-09: live, then back to postponed): still waits.
+    expect(pickSettlementDecision(pick,m({status:"live",scheduled_at:"2026-11-03T02:00:00Z",team1_score:null,team2_score:null})))
+      .toEqual({action:"wait",reason:"kickoff_pending"});
+    // Once it really finished that far away, it is a different fixture time: void.
+    expect(pickSettlementDecision(pick,m({status:"finished",scheduled_at:"2026-11-03T02:00:00Z"})))
       .toEqual({action:"void",reason:"kickoff_changed"});
   });
   it("an earlier start waits for the final result while live",()=>{

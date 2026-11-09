@@ -3,7 +3,8 @@
  * (`ledger_digests`, append-only). Runs inside the research job; at most
  * `maxDays` per run, oldest first, so a backlog catches up in a few runs.
  */
-import { dayText, nextDay, sealDay, sealableUntil, utcDay, type LedgerRow } from "@/lib/engine/ledger-digest";
+import { dayText, nextDay, outcomeDayText, sealDay, sealOutcomeDay, sealableUntil, utcDay, SETTLED_OUTCOMES,
+  type LedgerRow, type OutcomeRow, type PublicChainDay } from "@/lib/engine/ledger-digest";
 
 const COLS = "id,match_id,team1_id,team2_id,picked_team_id,kind,basis,scheduled_at,recorded_at,inputs";
 
@@ -20,15 +21,60 @@ async function rowsOfDay(db: any, day: string): Promise<LedgerRow[]> {
   return out;
 }
 
+async function settledOfDay(db: any, day: string): Promise<OutcomeRow[]> {
+  const out: OutcomeRow[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await db.from("pregame_opinions").select("id,outcome,winner_team_id,settled_at")
+      .in("outcome", [...SETTLED_OUTCOMES])
+      .gte("settled_at", day + "T00:00:00Z").lt("settled_at", nextDay(day) + "T00:00:00Z")
+      .order("settled_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
+    if (error) throw new Error("leitura dos resultados falhou");
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+/** First day of both chains: the UTC day of the first recorded pick (a result can never precede it). */
+async function firstLedgerDay(db: any): Promise<string | null> {
+  const { data: first } = await db.from("pregame_opinions").select("recorded_at").order("recorded_at", { ascending: true }).limit(1);
+  return first?.[0] ? utcDay(first[0].recorded_at) : null;
+}
+
+/** Seals sealable UTC days of RESULTS (settled_at in D) into `ledger_outcome_digests`. */
+export async function sealOutcomeDays(db: any, now = Date.now(), maxDays = 5): Promise<number> {
+  const { data: last, error: lErr } = await db.from("ledger_outcome_digests").select("day,chain").order("day", { ascending: false }).limit(1);
+  if (lErr) throw new Error("leitura dos selos de resultado falhou");
+  let prev: string | null = last?.[0]?.chain ?? null;
+  let day: string | null = last?.[0]?.day ? nextDay(String(last[0].day)) : await firstLedgerDay(db);
+  if (!day) return 0;
+  const until = sealableUntil(now);
+  let sealed = 0;
+  while (day <= until && sealed < maxDays) {
+    const s = await sealOutcomeDay(day, await settledOfDay(db, day), prev);
+    const { error } = await db.from("ledger_outcome_digests").insert({ day, settled_count: s.count, digest: s.digest, prev_chain: s.prevChain, chain: s.chain });
+    if (error) throw new Error("gravação do selo de resultado falhou: " + error.message.slice(0, 60));
+    prev = s.chain; day = nextDay(day); sealed++;
+  }
+  return sealed;
+}
+
+/** Seals both chains: picks (unchanged), then results. Returns "picks/results". */
 export async function sealLedgerDays(db: any, now = Date.now(), maxDays = 5): Promise<string> {
+  const picks = await sealPickDays(db, now, maxDays);
+  const results = await sealOutcomeDays(db, now, maxDays);
+  return `${picks}/${results}`;
+}
+
+async function sealPickDays(db: any, now: number, maxDays: number): Promise<string> {
   const { data: last } = await db.from("ledger_digests").select("day,chain").order("day", { ascending: false }).limit(1);
   let prev: string | null = last?.[0]?.chain ?? null;
   let day: string;
   if (last?.[0]?.day) day = nextDay(String(last[0].day));
   else {
-    const { data: first } = await db.from("pregame_opinions").select("recorded_at").order("recorded_at", { ascending: true }).limit(1);
-    if (!first?.[0]) return "sem_palpites";
-    day = utcDay(first[0].recorded_at);
+    const first = await firstLedgerDay(db);
+    if (!first) return "sem_palpites";
+    day = first;
   }
   const until = sealableUntil(now);
   let sealed = 0;
@@ -52,4 +98,24 @@ export async function publicLedger(db: any, limit = 90) {
 export async function publicLedgerDayText(db: any, day: string, now = Date.now()): Promise<string | null> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > sealableUntil(now)) return null;
   return dayText(await rowsOfDay(db, day));
+}
+
+
+/** Public read of the result chain. */
+export async function publicOutcomeLedger(db: any, limit = 90): Promise<PublicChainDay[]> {
+  const { data } = await db.from("ledger_outcome_digests").select("day,settled_count,digest,prev_chain,chain,sealed_at")
+    .order("day", { ascending: false }).limit(limit);
+  return (data ?? []).map((d: any) => ({ day: d.day, count: d.settled_count, digest: d.digest, prev_chain: d.prev_chain, chain: d.chain, sealed_at: d.sealed_at }));
+}
+
+export async function publicOutcomeDayText(db: any, day: string, now = Date.now()): Promise<string | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > sealableUntil(now)) return null;
+  return outcomeDayText(await settledOfDay(db, day));
+}
+
+/** Both chains, oldest first, for the external anchor (`.github/workflows/ledger-anchor.yml`). */
+export async function publicChains(db: any): Promise<{ picks: PublicChainDay[]; outcomes: PublicChainDay[] }> {
+  const picks = (await publicLedger(db, 2000)).map((d) => ({ day: d.day, count: d.opinions_count, digest: d.digest, prev_chain: d.prev_chain, chain: d.chain, sealed_at: d.sealed_at }));
+  const outcomes = await publicOutcomeLedger(db, 2000);
+  return { picks: picks.reverse(), outcomes: outcomes.reverse() };
 }

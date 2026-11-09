@@ -8,9 +8,16 @@ import {ML_PICK_MIN} from "@/lib/engine/ml-pick";
  */
 import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
+import {voidAudit} from "./engine/void-audit";
+import {updatePendingOpinion} from "./void-audit.server";
 
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
+/** Second analysis snapshot per fixture, taken in the last 3h before kickoff
+ * (same table `pregame_analyses`, unique per (match_id, analysis_version)), so
+ * the evidence coverage at T-3h can be audited against the first snapshot. */
+export const ANALYSIS_T3H_VERSION="cs2-intel-pregame-v2-t3h";
+export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
 /** Version of the pick RULES frozen in every record (`inputs.policyVersion`), so
  * results can be split by rule set instead of by date (quant review 2026-11-09).
  * Bump on any change to tiers, thresholds, gates or recording timing.
@@ -20,8 +27,11 @@ export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
  * kickoff (not the newest version's).
  * p5 (2026-11-09): the ML display family is pre-registered (lgbm_v2, ML_DISPLAY_FAMILY) and
  * ML forecasts are oriented by team ids before use. Earlier rows have
- * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md). */
-export const PICK_POLICY_VERSION="p5-2026-11-09";
+ * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md).
+ * p6 (2026-11-09): Elo tiers use the champion shadow number (engine/champion-elo.ts,
+ * `inputs.eloSource`), and `inputs.redFlags` (engine/red-flags.ts) is frozen with every
+ * record (display/audit only; gates and thresholds unchanged). */
+export const PICK_POLICY_VERSION="p6-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
@@ -125,6 +135,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          eloSource:a.kind==="recorded_model"?insight.eloSource??null:null,
           ...(ens?{ensembleVersion:"ensemble-v1/elo-glicko-ctx",eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
@@ -134,6 +145,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           agreementGateRemoved:insight.agreementGate?.removed===true,
           coveragePct:insight.coverage?.coveragePct??null,
           coverageFactors:insight.coverage?.factors.map(f=>({id:f.id,status:f.status}))??[],
+          // Red flags as of this recording (display/audit only; never chose the side).
+          redFlags:insight.redFlags??null,
           // Pre-kickoff CLOB snapshot of the picked side, frozen with the
           // record for later audit. Reference only: no stake, no edge
           // (prices are not calibrated against the model).
@@ -183,6 +196,11 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   return {recorded,checked:fixtures.length};
 }
 
+/** A row-level refusal by `guard_pregame_opinion` (SQLSTATE 23514 check_violation). */
+export function guardRefused(error:unknown):boolean{
+  return !!error&&typeof error==="object"&&(error as {code?:unknown}).code==="23514";
+}
+
 /** Idempotent: pending rows only, outcome filled once (DB trigger enforces). */
 export async function settlePregameOpinions(db:Db):Promise<number>{
   let settled=0;
@@ -206,8 +224,11 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
         outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
         winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
       };
-      const {data:updated,error:updateError}=await db.from("pregame_opinions").update(patch)
-        .eq("id",o.id).eq("outcome","pending").select("id");
+      const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,patch,d.action==="void"?voidAudit(d.reason,m):null);
+      // The DB guard (migration 0050) re-checks the decision against the fixture
+      // row; a refusal (fixture changed since it was read) leaves the record
+      // pending for the next run instead of aborting every other settlement.
+      if(guardRefused(updateError))continue;
       if(updateError)throw updateError;
       // A concurrent settlement may already have claimed this row.
       settled+=(updated??[]).length;
@@ -241,9 +262,9 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
       scheduled_at:o.scheduled_at,created_at:o.recorded_at,
       team1_id:o.team1_id,team2_id:o.team2_id},m);
     if(d.action!=="void")continue;
-    const {data:updated,error:updateError}=await db.from("pregame_opinions")
-      .update({outcome:"void",settled_at:new Date().toISOString()})
-      .eq("id",o.id).eq("outcome","pending").select("id");
+    const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,
+      {outcome:"void",settled_at:new Date().toISOString()},voidAudit(d.reason,m));
+    if(guardRefused(updateError))continue;
     if(updateError)throw updateError;
     voided+=(updated??[]).length;
   }
@@ -251,14 +272,25 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
 }
 
 /** "Nova análise": versioned snapshot for every not-yet-started fixture in the
- * pick window, once per analysis version. Bounded per run; never post-kickoff. */
+ * pick window, once per analysis version, plus a second snapshot (version
+ * `ANALYSIS_T3H_VERSION`) for fixtures that start within 3h. Bounded per run
+ * (T-3h first: it has the shorter window); never post-kickoff. */
 export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Promise<number>{
   if(!Number.isInteger(budget)||budget<=0)return 0;
+  let saved=0;
+  for(const [version,windowMs] of [[ANALYSIS_T3H_VERSION,ANALYSIS_T3H_WINDOW_MS],[OPINION_ANALYSIS_VERSION,7*24*3600_000]] as const){
+    if(saved>=budget)break;
+    saved+=await snapshotVersion(db,now,budget-saved,version,windowMs);
+  }
+  return saved;
+}
+
+async function snapshotVersion(db:Db,now:number,budget:number,version:string,windowMs:number):Promise<number>{
   const todo:any[]=[];
   const start=new Date(now+60_000).toISOString();
-  const end=new Date(now+7*24*3600_000).toISOString();
+  const end=new Date(now+windowMs).toISOString();
   // A fixed LIMIT 300 starved newer fixtures once the first 300 had
-  // already been analyzed. Walk the complete 7-day window by (time, id),
+  // already been analyzed. Walk the complete window by (time, id),
   // skipping saved snapshots before applying the per-run write budget.
   // Keyset pagination also survives PostgREST server-side row caps.
   for await(const page of pendingLedgerPages<any>(()=>db.from("matches")
@@ -270,7 +302,7 @@ export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Pr
       const slice=page.slice(i,i+200);
       const {data:done,error}=await db.from("pregame_analyses")
         .select("match_id")
-        .eq("analysis_version",OPINION_ANALYSIS_VERSION)
+        .eq("analysis_version",version)
         .in("match_id",slice.map((m:any)=>m.id));
       if(error)throw error;
       const seen=new Set((done??[]).map((x:any)=>x.match_id));
@@ -291,7 +323,7 @@ export async function snapshotPregameAnalyses(db:Db,now=Date.now(),budget=60):Pr
     const rows=slice.flatMap((m:any)=>{
       const x=insights[m.id];const a=x?.assessment;
       if(!x||!a||!x.coverage)return [];
-      return [{match_id:m.id,analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
+      return [{match_id:m.id,analysis_version:version,scheduled_at:m.scheduled_at,
         picked_team_id:x.pickTeamId,kind:a.kind,evidence_level:a.evidenceGrade?.level??0,
         coverage_pct:x.coverage.coveragePct,coverage:x.coverage,summary:a.summary.slice(0,500)}];
     });

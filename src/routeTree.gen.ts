@@ -35,10 +35,12 @@ import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
 import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
+import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
+import { Route as ApiPublicLedgerOutcomesDayRouteImport } from './routes/api/public/ledger-outcomes/$day'
 import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledger/$day'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
@@ -177,6 +179,11 @@ const ApiCronRosterBackfillRoute = ApiCronRosterBackfillRouteImport.update({
   path: '/api/cron/roster-backfill',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicLedgerChainRoute = ApiPublicLedgerChainRouteImport.update({
+  id: '/api/public/ledger-chain',
+  path: '/api/public/ledger-chain',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksFirecrawlRankingRoute =
   ApiWebhooksFirecrawlRankingRouteImport.update({
     id: '/api/webhooks/firecrawl-ranking',
@@ -198,6 +205,12 @@ const ApiPublicJobsSettleRoute = ApiPublicJobsSettleRouteImport.update({
   path: '/api/public/jobs/settle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicLedgerOutcomesDayRoute =
+  ApiPublicLedgerOutcomesDayRouteImport.update({
+    id: '/api/public/ledger-outcomes/$day',
+    path: '/api/public/ledger-outcomes/$day',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicLedgerDayRoute = ApiPublicLedgerDayRouteImport.update({
   id: '/api/public/ledger/$day',
   path: '/api/public/ledger/$day',
@@ -235,10 +248,12 @@ export interface FileRoutesByFullPath {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
@@ -268,10 +283,12 @@ export interface FileRoutesByTo {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
@@ -303,10 +320,12 @@ export interface FileRoutesById {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
@@ -338,10 +357,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   fileRoutesByTo: FileRoutesByTo
@@ -371,10 +392,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   id:
@@ -405,10 +428,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/faceit'
   fileRoutesById: FileRoutesById
@@ -425,10 +450,12 @@ export interface RootRouteChildren {
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
   ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
+  ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
+  ApiPublicLedgerOutcomesDayRoute: typeof ApiPublicLedgerOutcomesDayRoute
   ApiPublicLedgerDayRoute: typeof ApiPublicLedgerDayRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
@@ -617,6 +644,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronRosterBackfillRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/ledger-chain': {
+      id: '/api/public/ledger-chain'
+      path: '/api/public/ledger-chain'
+      fullPath: '/api/public/ledger-chain'
+      preLoaderRoute: typeof ApiPublicLedgerChainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/firecrawl-ranking': {
       id: '/api/webhooks/firecrawl-ranking'
       path: '/api/webhooks/firecrawl-ranking'
@@ -643,6 +677,13 @@ declare module '@tanstack/react-router' {
       path: '/api/public/jobs/settle'
       fullPath: '/api/public/jobs/settle'
       preLoaderRoute: typeof ApiPublicJobsSettleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/ledger-outcomes/$day': {
+      id: '/api/public/ledger-outcomes/$day'
+      path: '/api/public/ledger-outcomes/$day'
+      fullPath: '/api/public/ledger-outcomes/$day'
+      preLoaderRoute: typeof ApiPublicLedgerOutcomesDayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/ledger/$day': {
@@ -714,10 +755,12 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
   ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,
+  ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
+  ApiPublicLedgerOutcomesDayRoute: ApiPublicLedgerOutcomesDayRoute,
   ApiPublicLedgerDayRoute: ApiPublicLedgerDayRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }

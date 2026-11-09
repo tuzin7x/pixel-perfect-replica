@@ -1,0 +1,28 @@
+PRE-REGISTRO market-dynamics-v1 (Cientista Quantitativo), escrito ANTES de exportar resultados.
+Visto ate aqui (sem resultado): 7083 ticks, 129 jogos (81 finished c/ vencedor, 9 cancelled, 6 postponed, 33 upcoming/live),
+ticks 06/11 03:51 -> 09/11 12:57 UTC; 126 snapshots (109 finished). Nenhum vencedor, CLV ou preco por jogo foi olhado.
+
+DEFINICOES COMUNS
+- Universo: matches.status='finished' e winner_team_id nao nulo. K = matches.scheduled_at atual (inicio real). Cancelados/adiados fora (vies de sobrevivencia declarado).
+- Orientacao: lado 1 = tick.team1_id; vencedor comparado aos ids do tick.
+- Livro valido de um lado: 0<bid<=ask<1 e ask-bid<=0,10 (fairPrice). Tick valido: os dois lados validos. Justo sem margem p1 = mid1/(mid1+mid2).
+- So ticks com observed_at < K.
+- Fechamento (CLV, H1/H3/H4): ultimo tick valido com K-60min <= observed_at < K. Sensibilidade (sem decisao): ate 6h.
+- Fechamento (calibracao, H2/H5): ultimo livro valido (tick ou snapshot) com K-6h <= observed_at < K (mesma regra de market-correction).
+- Ancora A (24h,12h,6h): primeiro tick valido com (tick.scheduled_at - observed_at) em [A-1h, A] (usa o horario planejado conhecido na hora; executavel em tempo real). Exige observed_at < tick de fechamento.
+- Favorito = lado com p justo > 0,5 no momento da entrada (empate 0,5 exato: descartado).
+- CLV = justo_fech_lado / preco_entrada - 1 (justo_fech_lado = p justo sem margem do lado no fechamento). ROI stake 1: ganha 1/preco-1, perde -1. Sem taxa (Polymarket esportes assumido sem taxa; declarado como risco).
+
+HIPOTESES E TESTES PRIMARIOS (K=13 testes; Bonferroni alfa=0,05/13=0,00385; IC de decisao = percentil bootstrap 99,615%; IC95 reportado)
+H1 entrada antecipada (taker): compra no ask na ancora A, lado fav e dog. 6 testes: media CLV > 0 (unilateral na direcao).
+H2 vies fav/azarao no fechamento: (a) media(y_fav - p_fav) != 0; (b) ROI comprando o favorito no ask de fechamento > 0; (c) ROI comprando o azarao no ask de fechamento > 0. 3 testes. Fechamento de calibracao (tick|snapshot, 6h). Para ROI, ask do mesmo livro.
+H3 momentum/reversao: D1=logit p1(T-6h)-logit p1(T-24h), D2=logit p1(fech60)-logit p1(T-6h). Inclinacao OLS sem intercepto de D2 em D1 != 0. 1 teste.
+H4 maker: na ancora T-24h, cota q = ask - 0,01 em cada lado; executado se algum tick posterior (antes de K e ate o fechamento) tiver ask do lado <= q. CLV = justo_fech/q - 1 so nos executados. 2 testes (fav, dog): media CLV > 0. Taxa de execucao reportada. ROI dos executados.
+H5 spread/liquidez: wide = spread medio de fechamento (media dos dois lados) > mediana da amostra toda (sem resultado). Logistica sem intercepto y1 ~ b*logit(p1) + c*wide*logit(p1); teste c != 0. 1 teste. Secundario: fracao de ticks nao-negociaveis nas 24h finais (> mediana).
+
+DIVISAO E DECISAO
+- Ordem cronologica por K dos jogos do universo com algum fechamento (tick ou snapshot); cortes 60/20/20 globais. dev = treino+validacao (80%), teste = 20% final, lido uma vez.
+- Nenhum parametro e ajustado (regras fixas), por isso validacao nao escolhe nada; dev serve de descoberta.
+- PASSA somente se: n_dev >= 30 E IC de decisao (99,615%) no dev exclui 0 na direcao prevista E no teste o efeito tem o mesmo sinal com n_teste >= 15. Senao: "nao passou" (efeito do lado errado ou IC cruza 0) ou "inconclusivo" (n insuficiente).
+- Bootstrap: B=10000, semente 20261109, reamostragem por jogo.
+- Secundarios sem decisao: amostra total, fechamento 6h, H1 com bid (maker ideal), calibracao por faixa, poder (n necessario).

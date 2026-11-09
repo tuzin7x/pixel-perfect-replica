@@ -1,0 +1,67 @@
+name: Ledger anchor
+
+# Daily external anchor of the public seal chains (auditor review 2026-11-09).
+# Reads only public, secret-free endpoints of the published site, recomputes
+# every day's SHA-256 from its canonical text, checks the chain links and
+# APPENDS new days to ledger/anchor.csv (picks) and ledger/outcome-anchor.csv
+# (results) on the separate branch `ledger-anchor`. It never commits to main:
+# automatic commits on main race the Lovable sync (see updates-feed.yml).
+# A day already anchored whose published seal changed fails the run.
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ledger-anchor
+  cancel-in-progress: false
+
+jobs:
+  anchor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: https://screenshot-to-story-504.lovable.app
+      LEDGER_START: "2026-11-03"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          persist-credentials: true
+      - uses: oven-sh/setup-bun@v2
+      - name: Prepare the ledger-anchor branch (created if missing)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin ledger-anchor >/dev/null; then
+            git fetch --depth=1 origin ledger-anchor:refs/remotes/origin/ledger-anchor
+            git worktree add anchor origin/ledger-anchor
+            git -C anchor checkout -B ledger-anchor
+          else
+            git worktree add --detach anchor
+            git -C anchor checkout --orphan ledger-anchor
+            git -C anchor rm -rf --quiet .
+            mkdir -p anchor/ledger
+            printf 'Âncora externa das cadeias de selos públicos do 7x (/auditoria).\nSó acrescenta linhas; nunca reescreve.\n' > anchor/README.md
+          fi
+      - name: Verify and append new sealed days
+        run: ANCHOR_DIR="$PWD/anchor" bun scripts/ledger-anchor.ts
+      - name: Commit and push (append only, never force)
+        run: |
+          cd anchor
+          git add -A ledger README.md 2>/dev/null || git add -A ledger
+          if git diff --cached --quiet; then
+            echo "Nada novo para ancorar."
+            exit 0
+          fi
+          # Only additions are allowed on this branch.
+          if git diff --cached --numstat | awk '$2 != 0 {bad=1} END {exit bad ? 0 : 1}'; then
+            echo "::error::A mudança removeria linhas da âncora; recusada."
+            exit 1
+          fi
+          git commit -m "chore(ledger): âncora diária dos selos [skip ci]"
+          git push origin HEAD:refs/heads/ledger-anchor

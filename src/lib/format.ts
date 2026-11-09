@@ -19,6 +19,17 @@ export function formatDateTime(iso: string | null | undefined, tz: string = DEFA
   return f.format(new Date(iso));
 }
 
+/** "dd/mm" of an instant in the user's zone; a bare "AAAA-MM-DD" date is shown as
+ * "dd/mm/aaaa" without zone conversion (it is a calendar date, not an instant). */
+export function formatDay(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
+  if (!iso) return "—";
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (d) return `${d[3]}/${d[2]}/${d[1]}`;
+  const t = new Date(iso);
+  if (!Number.isFinite(t.getTime())) return "—";
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(t);
+}
+
 export function formatPct(p: number | null | undefined, digits = 1): string {
   if (p == null || Number.isNaN(p)) return "—";
   return `${(p * 100).toFixed(digits).replace(".", ",")}%`;

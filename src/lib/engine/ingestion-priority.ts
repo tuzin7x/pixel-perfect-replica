@@ -72,3 +72,34 @@ export function chooseKickoffTeams(
   }
   return out;
 }
+
+/** Kickoff roster freshness (owner review 2026-11-09): teams with a game in the
+ * next 24h need a snapshot from the last 24h; the others keep the 5-day rule.
+ * A team whose last attempt gave no valid roster (no matching team/players or
+ * not 5-10 players) waits 12h before the next PandaScore request. */
+export const ROSTER_FRESH_MS=5*86400_000;
+export const ROSTER_FRESH_SOON_MS=24*3600_000;
+export const ROSTER_SOON_HORIZON_MS=24*3600_000;
+export const ROSTER_EMPTY_RETRY_MS=12*3600_000;
+
+/** Pure: teams the kickoff job must NOT request now (fresh enough or cooling down). */
+export function kickoffRosterSkip(input:{
+  nextKickoff:ReadonlyMap<string,number>;lastSnapshotAt:ReadonlyMap<string,number>;
+  lastEmptyAt:ReadonlyMap<string,number>;now:number;
+}):Set<string>{
+  const skip=new Set<string>();
+  for(const [team,kick] of input.nextKickoff){
+    const fresh=kick-input.now<=ROSTER_SOON_HORIZON_MS?ROSTER_FRESH_SOON_MS:ROSTER_FRESH_MS;
+    const snap=input.lastSnapshotAt.get(team);
+    const empty=input.lastEmptyAt.get(team);
+    if(snap!==undefined&&input.now-snap<fresh)skip.add(team);
+    else if(empty!==undefined&&input.now-empty<ROSTER_EMPTY_RETRY_MS)skip.add(team);
+  }
+  return skip;
+}
+
+/** Pure: an attempt that produced no valid roster and no provider failure (cool-down candidate). */
+export function emptyRosterAttempt(r:{snapshot:boolean;failure:string|null;blocked:boolean;note:string|null;hadPlayers:boolean}):boolean{
+  if(r.snapshot||r.failure||r.blocked)return false;
+  return r.note==="no_matching_team_or_players"||r.hadPlayers;
+}
