@@ -6,6 +6,8 @@
  * challengers, kickoff market snapshot, Polymarket odds series, CitoAPI link /
  * Pro collector, and the ML backup dispatcher. None of them creates or changes a pick.
  */
+import { errorText } from "./error-text";
+
 type Db = any;
 export const RESEARCH_JOB_TYPE = "scheduled_research";
 export const RESEARCH_LEASE_MS = 4 * 60_000;
@@ -43,7 +45,7 @@ export async function maybeDispatchMl(db: Db, now = Date.now()): Promise<string>
   return ok ? "dispatched" : `error_${r.status}`;
 }
 
-export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs?: number } = {}): Promise<{ status: string; steps?: Record<string, string> }> {
+export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs?: number } = {}): Promise<{ status: string; steps?: Record<string, string>; issues?: string[] }> {
   const receivedAt = opts.receivedAt ?? Date.now();
   const deadline = receivedAt + (opts.budgetMs ?? RESEARCH_BUDGET_MS);
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -58,7 +60,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // Fail closed and surface the reason instead of silently bypassing the lease.
   if (error || !job) {
     console.error("scheduled_research lease acquisition failed", error?.message);
-    return { status: "error", steps: { lease: "erro: falha ao registrar execução" } };
+    return { status: "error", steps: { lease: "erro: falha ao registrar execução: " + stepErrorText(error) } };
   }
   // Close the check-then-insert race like settlement does: the oldest running row
   // (then the smallest id) owns the lease; a loser closes its own row and stops.
@@ -87,10 +89,8 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     return { status: "skipped", steps: { fila: queue.reason } };
   }
   const steps: Record<string, string> = {};
-  const step = async (name: string, fn: () => Promise<string>) => {
-    if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
-    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + stepErrorText(e); }
-  };
+  const issues: string[] = [];
+  const step = (name: string, fn: () => Promise<StepOutput>) => runResearchStep(steps, issues, name, fn, deadline);
   const sf = () => import("./shadow-forecasts.server");
   // One clock and one read of the finished history / Liquipedia window for all
   // shadow steps of this run (were up to 3 + 2 identical reads per run).
@@ -111,10 +111,8 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     return `${await v.recordPaperBets(db)}/${await v.closePaperBets(db)}/${await v.settlePaperBets(db)}`;
   });
   // Fictitious US$ 50 bankrolls on the paper entries (engine/bankrolls.ts).
-  await step("bancas", async () => {
-    const b = await import("./bankrolls.server");
-    return `${await b.placeBankBets(db)}/${await b.settleBankBets(db)}`;
-  });
+  // A rule refusal by the DB is a TS/SQL divergence: counted by reason and sent to `issues`.
+  await step("bancas", async () => (await import("./bankrolls.server")).runBankrollsStep(db));
   // CitoAPI (cito-collector.server.ts): the link job reads the schedule at most once a day on the
   // free plan (stores only Cito series ids in external_ids); the Pro collector is idle unless
   // CITO_PRO_ENABLED. Both run inside this job's heavy-queue slot; neither touches a pick.
@@ -122,21 +120,33 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("cito_pro", async () => (await import("./cito-collector.server")).runCitoProCollector(db, Date.now(), deadline));
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
-  const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
-  if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
+  const failed = issues.length > 0 || Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
+  if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(),
+    ...(issues.length ? { error_message: issues.join("; ").slice(0, 500) } : {}), details: issues.length ? { steps, issues } : { steps } })
     .eq("id", job.id).eq("status", "running");
-  return { status: failed ? "partial" : "success", steps };
+  return { status: failed ? "partial" : "success", steps, ...(issues.length ? { issues } : {}) };
+}
+
+/** A step returns its log text, optionally with problems that must reach the job log's `issues`. */
+export type StepOutput = string | { text: string; issues?: readonly string[] };
+
+/** Runs one research step: out of time -> "sem_tempo"; a throw -> "erro: <code message>" (never a
+ * bare "falha": database errors are plain objects, see `stepErrorText`); issues become "name: ...". */
+export async function runResearchStep(steps: Record<string, string>, issues: string[], name: string,
+  fn: () => Promise<StepOutput>, deadline: number, now: () => number = Date.now): Promise<void> {
+  if (now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
+  try {
+    const out = await fn();
+    if (typeof out === "string") { steps[name] = out; return; }
+    steps[name] = out.text;
+    for (const i of out.issues ?? []) issues.push(`${name}: ${i}`);
+  } catch (e) {
+    steps[name] = "erro: " + stepErrorText(e);
+  }
 }
 
 /** Readable cause of a failed step: database errors are plain objects (code, message),
  * not `Error`s, and used to be logged as a bare "falha" (data review 2026-11-09). */
 export function stepErrorText(e: unknown): string {
-  if (e instanceof Error) return e.message.slice(0, 160);
-  if (e && typeof e === "object") {
-    const o = e as Record<string, unknown>;
-    const code = typeof o["code"] === "string" ? o["code"] : null;
-    const msg = typeof o["message"] === "string" ? o["message"] : typeof o["details"] === "string" ? o["details"] : null;
-    if (code || msg) return [code, msg].filter(Boolean).join(" ").slice(0, 160);
-  }
-  return typeof e === "string" && e ? e.slice(0, 160) : "falha sem detalhe";
+  return errorText(e, 160);
 }
