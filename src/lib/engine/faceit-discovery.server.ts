@@ -223,6 +223,11 @@ export async function discoverFaceitPlayerCandidates(db:Db,opts:{
       totalPandaPlayers:count,linkedSkippedFromWindow:regularConsumed-regularRows.length,quotaBlocked,reasons},
   });
   if(logError)throw new Error("Falha ao registrar auditoria de candidatos FACEIT.");
+  // The FACEIT source row showed "Aguardando configuração" while this job ran daily.
+  const {faceitSourcePatch}=await import("./sync-observability");
+  const {applySourcePatch}=await import("../data-source-status.server");
+  await applySourcePatch(db,"faceit",faceitSourcePatch({scanned,failures,quotaBlocked,
+    reason:failures?"Descoberta FACEIT parcial; confira as categorias.":null},new Date().toISOString()));
   return {scanned,candidatesFound,automaticallyVerified,alreadyLinked,
     failures,nextOffset,checkedAt,reason:failures?
       "Descoberta incompleta; consulte auditoria sem credenciais.":null};

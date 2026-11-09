@@ -4,10 +4,13 @@
  * in the last hour. Evaluation only (closing-line value); no model reads it.
  */
 import type { LocalFixture, QuoteResult } from "./polymarket/market-data";
+import { pregameMarketFixture } from "./schedule-board";
 
 type Db = any;
 export const TICK_HORIZON_MS = 48 * 3600_000;
-const COLS = "id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)";
+/** A late start keeps ticking while the provider still says upcoming/postponed (migration 0070). */
+export const LATE_TICK_MS = 4 * 3600_000;
+const COLS = "id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)";
 const price = (x: number | null | undefined) => (typeof x === "number" && Number.isFinite(x) && x > 0 && x < 1 ? x : null);
 
 /** Pure: how long to wait between ticks for a fixture kicking off at `kick`. */
@@ -15,10 +18,17 @@ export function tickInterval(kick: number, now: number): number {
   return kick - now <= 3600_000 ? 5 * 60_000 : 20 * 60_000;
 }
 
-/** Pure: quote -> tick row (open book, observed before kickoff), else null. */
-export function tickDraft(m: { id: string; team1_id: string; team2_id: string; scheduled_at: string }, q: QuoteResult) {
+/** Pure: is a quote observed at `at` still a pre-start tick? Before the planned kickoff, or
+ * (late start) up to LATE_TICK_MS after it while the fixture is still upcoming/postponed. */
+export function tickTimeOk(at: number, kick: number, status?: string): boolean {
+  if (!Number.isFinite(at) || !Number.isFinite(kick)) return false;
+  return at < kick || ((status === "upcoming" || status === "postponed") && at < kick + LATE_TICK_MS);
+}
+
+/** Pure: quote -> tick row (open book, observed before the start), else null. */
+export function tickDraft(m: { id: string; team1_id: string; team2_id: string; scheduled_at: string; status?: string }, q: QuoteResult) {
   if (q.matchId !== m.id || q.status !== "open" || !q.team1 || !q.team2 || q.resolved) return null;
-  if (!(Date.parse(q.capturedAt) < Date.parse(m.scheduled_at))) return null;
+  if (!tickTimeOk(Date.parse(q.capturedAt), Date.parse(m.scheduled_at), m.status)) return null;
   return { match_id: m.id, market_id: q.marketId, observed_at: q.capturedAt, scheduled_at: m.scheduled_at,
     team1_id: m.team1_id, team2_id: m.team2_id, team1_ask: price(q.team1.ask), team1_bid: price(q.team1.bid),
     team2_ask: price(q.team2.ask), team2_bid: price(q.team2.bid), tradeable: q.tradeable, liquidity: q.liquidity,
@@ -32,12 +42,13 @@ const shares = (x: number | null | undefined) => (typeof x === "number" && Numbe
 
 export async function recordOddsTicks(db: Db, now = Date.now()): Promise<{ recorded: number; due: number }> {
   const { data: fixtures, error } = await db.from("matches").select(COLS)
-    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
-    .gt("scheduled_at", new Date(now + 60_000).toISOString())
+    .in("status", ["upcoming", "postponed"]).not("team1_id", "is", null).not("team2_id", "is", null)
+    .gt("scheduled_at", new Date(now - LATE_TICK_MS).toISOString())
     .lte("scheduled_at", new Date(now + TICK_HORIZON_MS).toISOString())
     .order("scheduled_at", { ascending: true }).limit(200);
   if (error) throw error;
-  const valid = (fixtures ?? []).filter((m: any) => m.team1?.name && m.team2?.name);
+  // Confirmed reschedules count; "em verificação" never does (schedule-board rule).
+  const valid = (fixtures ?? []).filter((m: any) => m.team1?.name && m.team2?.name && pregameMarketFixture(m, now));
   if (!valid.length) return { recorded: 0, due: 0 };
   const { data: last, error: lErr } = await db.from("polymarket_odds_ticks").select("match_id,observed_at")
     .in("match_id", valid.map((m: any) => m.id)).gte("observed_at", new Date(now - 3600_000).toISOString());
@@ -51,7 +62,11 @@ export async function recordOddsTicks(db: Db, now = Date.now()): Promise<{ recor
     scheduledAt: m.scheduled_at, format: String(m.format ?? "").toUpperCase(), status: "upcoming" })));
   const rows = due.flatMap((m: any) => { const q = quotes[m.id]; const d = q ? tickDraft(m, q) : null; return d ? [d] : []; });
   if (!rows.length) return { recorded: 0, due: due.length };
-  const { error: insErr } = await db.from("polymarket_odds_ticks").insert(rows);
-  if (insErr) throw insErr;
-  return { recorded: rows.length, due: due.length };
+  // Late ticks go one by one: if the game went live meanwhile, the trigger refuses only that row.
+  const pre = rows.filter((r: any) => Date.parse(r.observed_at) < Date.parse(r.scheduled_at));
+  const late = rows.filter((r: any) => !pre.includes(r));
+  if (pre.length) { const { error: insErr } = await db.from("polymarket_odds_ticks").insert(pre); if (insErr) throw insErr; }
+  let lateOk = 0;
+  for (const r of late) { const { error: e } = await db.from("polymarket_odds_ticks").insert([r]); if (!e) lateOk++; }
+  return { recorded: pre.length + lateOk, due: due.length };
 }

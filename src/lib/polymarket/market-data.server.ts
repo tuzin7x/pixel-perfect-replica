@@ -1,6 +1,6 @@
 import {
-  linkFixturesToMarkets,buildQuoteResult,isSeriesWinnerMarket,marketKind,
-  type CLOBBook,type GammaEvent,type LocalFixture,type QuoteResult,
+  linkFixturesToMarkets,buildQuoteResult,isSeriesWinnerMarket,marketKind,buildLabelAliases,
+  type CLOBBook,type GammaEvent,type LabelAliases,type LocalFixture,type QuoteResult,
 } from "./market-data";
 import {cs2CatalogFromEvents,type PolymarketCatalogGame} from "./market-catalog";
 
@@ -54,6 +54,42 @@ export async function loadMarkets():Promise<GammaEvent[]>{
   })().finally(()=>{marketPromise=null;});
   return marketPromise;
 }
+/** Recently CLOSED CS2 events (newest first), only for the alias co-match history.
+ * Small pages: a closed page of 100 events is ~8 MB, over the response cap. */
+export async function loadClosedEvents(pages=3,limit=40):Promise<GammaEvent[]>{
+  const seen=new Set<string>();const events:GammaEvent[]=[];
+  for(let page=0;page<pages;page++){
+    const result=await getPublicJson(GAMMA+"/events?series_id=10310&closed=true"+
+      "&order=startDate&ascending=false&limit="+limit+"&offset="+page*limit,18000);
+    if(!Array.isArray(result))break;
+    for(const entry of result){
+      const event=entry as GammaEvent;
+      if(!event||typeof event!=="object"||!event.id||seen.has(event.id))continue;
+      seen.add(event.id);events.push(event);
+    }
+    if(result.length<limit)break;
+  }
+  return events;
+}
+
+/** Polymarket label aliases (team_aliases, source polymarket), 10-min cache. Identity
+ * data, identical for every viewer; read with the service role. Any failure = no
+ * aliases (plain normalized labels, the previous behaviour: fails closed). */
+const ALIAS_CACHE_MS=10*60_000;
+let aliasCache:{at:number;data:LabelAliases}|null=null;
+export async function loadPolymarketAliases():Promise<LabelAliases>{
+  if(aliasCache&&Date.now()-aliasCache.at<ALIAS_CACHE_MS)return aliasCache.data;
+  let data:LabelAliases=new Map();
+  try{
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const {data:rows,error}=await (supabaseAdmin as any).from("team_aliases")
+      .select("alias,team:teams(name)").eq("source","polymarket").limit(5000);
+    if(!error)data=buildLabelAliases((rows??[]).map((r:any)=>({alias:r.alias,teamName:r.team?.name})));
+  }catch{/* no aliases */}
+  aliasCache={at:Date.now(),data};
+  return data;
+}
+
 /**
  * Batch POST /books (public, read-only). Tokens absent from the reply have no
  * order book ("no_book"); a failed batch caches null briefly — no stale price
@@ -130,8 +166,8 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[],
   const empty={quotes:{},coverage:{requested:0,matched:0,withBooks:0},unlinked:[],
     diagnostics:null,checkedAt,source:"Polymarket Gamma + CLOB" as const};
   if(!rows.length&&!opts.withUnlinked)return empty;
-  const markets=await loadMarkets();
-  const report=linkFixturesToMarkets(markets,rows,now);
+  const [markets,aliases]=await Promise.all([loadMarkets(),loadPolymarketAliases()]);
+  const report=linkFixturesToMarkets(markets,rows,now,aliases);
   const matches=report.links.slice(0,MAX_OPEN_MARKETS);
   const books=await loadBooks(matches.flatMap(m=>[m.token1,m.token2]));
   const quotes:Record<string,QuoteResult>={};

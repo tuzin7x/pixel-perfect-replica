@@ -16,6 +16,8 @@
  * Nothing is wagered; the stake is a simulated 1/4 Kelly.
  */
 import type { LocalFixture, QuoteResult } from "@/lib/polymarket/market-data";
+import { pregameMarketFixture } from "@/lib/schedule-board";
+import { kickoffDriftAccepted } from "@/lib/engine/forecast-integrity";
 import { LATE_WINDOW_SAFETY_MS, MAX_QUOTE_AGE_MS, clv, closingFair, executableSide, inLateWindow, lineGuardApplies, lineMove, marketFair1, paperEntry, pickedSideProbability,
   policyOf, referenceMid, unitPnl, type BookSide, type EntryPolicy } from "@/lib/engine/value-ledger";
 
@@ -115,16 +117,20 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   const todo = ops.filter((o: any) => (have.get(o.id)?.size ?? 0) < 2);
   if (!todo.length) return 0;
   const { data: ms, error: mErr } = await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id", [...new Set(todo.map((o: any) => o.match_id))]);
   if (mErr) throw mErr;
-  const live = new Map<string, any>((ms ?? []).filter((m: any) => m.status === "upcoming" && m.scheduled_at &&
+  // Upcoming or a PandaScore-confirmed reschedule (schedule-board rule), still before kickoff.
+  const live = new Map<string, any>((ms ?? []).filter((m: any) => pregameMarketFixture(m, now) && m.scheduled_at &&
     Date.parse(m.scheduled_at) > now + 60_000).map((m: any) => [m.id, m]));
-  // The pick must describe the same pairing as the fixture (orientation by id), and still need an entry now.
+  // The pick must describe the same pairing as the fixture (orientation by id), a moved
+  // kickoff must stay inside the pick's drift tolerance (else the pick is void anyway; a
+  // later run still enters it if the time comes back), and it must still need an entry now.
   const dueOf = new Map<string, EntryPolicy[]>();
   const open = todo.filter((o: any) => {
     const m = live.get(o.match_id);
     if (!m || m.team1_id !== o.team1_id || m.team2_id !== o.team2_id) return false;
+    if (!kickoffDriftAccepted(o.scheduled_at, m.scheduled_at, o.recorded_at)) return false;
     const due = policiesDue(have.get(o.id) ?? new Set(), Date.parse(m.scheduled_at), now);
     if (due.length) dueOf.set(o.id, due);
     return due.length > 0;
