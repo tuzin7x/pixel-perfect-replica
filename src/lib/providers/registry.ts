@@ -26,6 +26,13 @@ export const PROVIDERS: Record<string, CS2DataProvider> = {
     capabilities: ["upcoming_matches", "results", "team_stats", "player_stats", "rankings"],
     implemented: false,
   },
+  // CitoAPI: live view (manual), match linking (external_ids only) and, behind
+  // CITO_PRO_ENABLED, the Pro research collector. No manual import from here.
+  cito: {
+    id: "cito",
+    capabilities: ["upcoming_matches", "results", "player_stats", "live"],
+    implemented: false,
+  },
   firecrawl: {
     id: "firecrawl",
     capabilities: ["web_pages"],
@@ -41,4 +48,5 @@ export const PROVIDER_ENV: Record<string, string[]> = {
   hltv: [],
   liquipedia: [], // Public API. Optional LIQUIPEDIA_USER_AGENT overrides the contact-bearing default.
   firecrawl: ["FIRECRAWL_API_KEY"],
+  cito: ["CITO_API_KEY", "CITO_WEBHOOK_SECRET", "CITO_PRO_ENABLED"],
 };

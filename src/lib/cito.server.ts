@@ -2,8 +2,16 @@
  * CitoAPI adapter for PRIVATE, MANUAL CS2 live-data evaluation.
  * Never call from browsers. Never commit a Cito key. No auto polling:
  * the free tier has a small monthly request allowance.
- * Do not persist or redistribute Cito payloads until license allows it.
+ * Never persist or redistribute Cito payloads. The Pro section at the end of
+ * this file (behind CITO_PRO_ENABLED) feeds only the parsed, factual fields of
+ * engine/cito-pro.ts into the admin-only tables of migration 0100
+ * (licence notes in docs/integrations/cito-pro.md).
  */
+import {
+  CITO_AUTOMATIC_RESERVE, minuteBudget, parseCitoProFlag, parseRateHeaders, quotaAllows, retryAfterMs,
+  CITO_MATCH_ID, type CitoRateHeaders,
+} from "./engine/cito-pro";
+
 const CITO_ORIGIN = "https://api.citoapi.com";
 const API_PREFIX = "/api/v1/cs2";
 const MATCH_ID = /^cs2-match-[0-9]{1,16}$/;
@@ -66,7 +74,6 @@ export function hasCitoKey(): boolean {
   return Boolean(process.env["CITO_API_KEY"]?.trim());
 }
 
-const CITO_AUTOMATIC_RESERVE = 100;
 type CitoQuota = {
   tier: string | null;
   remaining: number | null;
@@ -228,3 +235,106 @@ export async function citoMatchDetail(id: string, kind: CitoDetailKind, automati
     : "/live/" + id + "/" + kind;
   return { kind, matchId: id, ...await get(suffix,automatic) };
 }
+
+// ============================================================================
+// Cito Pro client (typed, server-only). Everything below is idle unless
+// CITO_PRO_ENABLED is on, except `citoUpcomingForLinking` (the owner-approved
+// low-frequency link job, also on the free plan). Raw payloads are parsed by
+// engine/cito-pro.ts and never persisted. Limits: https://citoapi.com/docs/rate-limits/
+// ============================================================================
+
+export const citoProEnabled = (): boolean => parseCitoProFlag(process.env["CITO_PRO_ENABLED"]);
+export const hasCitoWebhookSecret = (): boolean => (process.env["CITO_WEBHOOK_SECRET"]?.trim().length ?? 0) >= 16;
+
+export class CitoRequestError extends Error {
+  constructor(public readonly code: string, message: string, public readonly status: number | null = null,
+    public readonly retryAt: string | null = null) { super(message); this.name = "CitoRequestError"; }
+}
+export type CitoProCall = { data: unknown; meta: unknown; sourceUrl: string; fetchedAt: string; quota: CitoRateHeaders };
+type ProDeps = { fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number };
+
+/** Per-isolate state: sent timestamps (minute window), pause after a 429, last quota headers. */
+const pro = { sent: [] as number[], pausedUntil: 0, last: null as (CitoRateHeaders & { at: number }) | null, requests: 0 };
+export function citoProCounters() {
+  return { requests: pro.requests, pausedUntil: pro.pausedUntil ? new Date(pro.pausedUntil).toISOString() : null,
+    lastQuota: pro.last ? { ...pro.last, at: new Date(pro.last.at).toISOString() } : null };
+}
+/** Tests only. */
+export function resetCitoProState() { pro.sent = []; pro.pausedUntil = 0; pro.last = null; pro.requests = 0; quotaCache = null; }
+
+async function monthlyRemaining(now: number): Promise<number | null> {
+  // Headers from our own last call are fresh enough for 10 min; else /health (never counted).
+  if (pro.last && now - pro.last.at < 10 * 60_000 && pro.last.monthlyRemaining !== null) return pro.last.monthlyRemaining;
+  try { return (await citoQuota()).remaining; } catch { return null; }
+}
+
+/**
+ * The only way the Pro collector reaches Cito. Order of checks, all BEFORE any fetch:
+ * flag (unless `requirePro: false`), key, pause after a 429, minute budget (90/min),
+ * monthly reserve (fail closed when unknown). One retry after 1 s on network/5xx;
+ * a 429 pauses this isolate until Retry-After and is never retried in the same run.
+ */
+export async function citoProRequest(path: string, opts: { reserve: number; requirePro?: boolean } & ProDeps): Promise<CitoProCall> {
+  const now = opts.now ?? Date.now;
+  if (opts.requirePro !== false && !citoProEnabled()) throw new CitoRequestError("pro_disabled", "CITO_PRO_ENABLED desligado.");
+  const key = process.env["CITO_API_KEY"]?.trim();
+  if (!key) throw new CitoRequestError("no_key", "CITO_API_KEY ausente.");
+  if (!/^\/cs2\/[A-Za-z0-9/_?&=.:-]+$/.test(path) || path.includes("..")) throw new CitoRequestError("bad_path", "Caminho CitoAPI inválido.");
+  if (now() < pro.pausedUntil) throw new CitoRequestError("paused", "CitoAPI em pausa após limite.", 429, new Date(pro.pausedUntil).toISOString());
+  if (!minuteBudget(pro.sent, now())) throw new CitoRequestError("minute_budget", "Limite local de requisições por minuto.");
+  const remaining = await monthlyRemaining(now());
+  if (!quotaAllows(remaining, opts.reserve))
+    throw new CitoRequestError("quota_reserve", "Pausado para preservar a cota mensal da CitoAPI (restantes: " + (remaining ?? "desconhecido") + ").");
+  // Pro paths carry their game segment ("/cs2/..."), so the prefix stops at /api/v1.
+  const url = new URL("/api/v1" + path, CITO_ORIGIN);
+  const doFetch = opts.fetchImpl ?? fetch;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    pro.sent = pro.sent.filter((t) => now() - t < 60_000);
+    pro.sent.push(now()); pro.requests++;
+    try {
+      response = await doFetch(url, { headers: { "x-api-key": key, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    } catch { response = null; }
+    if (response && response.status < 500) break;
+    if (attempt === 0) await sleep(1_000);
+  }
+  if (!response) throw new CitoRequestError("network", "CitoAPI inacessível.");
+  const quota = parseRateHeaders(response.headers);
+  pro.last = { ...quota, at: now() };
+  let body: unknown = null;
+  try { body = await response.json(); } catch { body = null; }
+  if (response.status === 429) {
+    pro.pausedUntil = now() + retryAfterMs(response.headers, body, now());
+    throw new CitoRequestError("rate_limited", "CitoAPI pediu para esperar (429).", 429, new Date(pro.pausedUntil).toISOString());
+  }
+  const errCode = String(object(object(body)["error"])["code"] ?? "").replace(/[^A-Z_]/g, "").slice(0, 40);
+  if (response.status === 401 || response.status === 403)
+    throw new CitoRequestError(errCode || "forbidden", "CitoAPI recusou a chave ou o plano (" + (errCode || response.status) + ").", response.status);
+  if (!response.ok) throw new CitoRequestError("http_" + response.status, "CitoAPI HTTP " + response.status + ".", response.status);
+  const parsed = object(body);
+  if (parsed["success"] !== true) throw new CitoRequestError("provider_failure", "A CitoAPI retornou falha.");
+  return { data: parsed["data"] ?? null, meta: parsed["meta"] ?? null, sourceUrl: url.toString(), fetchedAt: new Date(now()).toISOString(), quota };
+}
+
+const proId = (id: string) => { if (!CITO_MATCH_ID.test(id)) throw new CitoRequestError("bad_id", "ID CitoAPI inválido."); return id; };
+type ProOpts = { reserve?: number } & ProDeps;
+const R = (o?: ProOpts) => ({ ...o, reserve: o?.reserve ?? CITO_AUTOMATIC_RESERVE });
+
+/** Schedule (odds embedded on Pro keys). The link job calls it on the free plan too. */
+export const citoUpcomingForLinking = (o: ProOpts & { reserve: number }) =>
+  citoProRequest("/cs2/matches/upcoming?limit=100", { ...o, requirePro: false });
+/** Veto in order (ban/pick/decider with the team). */
+export const citoProVeto = async (id: string, o?: ProOpts) => citoProRequest("/cs2/matches/" + proId(id) + "/veto", R(o));
+/** Maps of a series with per-map player lines and map start/end times (1 request per series). */
+export const citoProMaps = async (id: string, o?: ProOpts) => citoProRequest("/cs2/matches/" + proId(id) + "/maps", R(o));
+/** Current prediction-market quotes for a series (Pro). */
+export const citoProOdds = async (id: string, o?: ProOpts) => citoProRequest("/cs2/matches/" + proId(id) + "/odds", R(o));
+/** Line movement of the series-winner market since an ISO time (Pro). */
+export const citoProOddsHistory = async (id: string, sinceIso: string, o?: ProOpts) => {
+  const t = Date.parse(sinceIso);
+  if (!Number.isFinite(t)) throw new CitoRequestError("bad_since", "Data inválida.");
+  return citoProRequest("/cs2/matches/" + proId(id) + "/odds/history?market=h2h&since=" + new Date(t).toISOString(), R(o));
+};
+/** One series (status, start, veto) (Pro or free). */
+export const citoProMatch = async (id: string, o?: ProOpts) => citoProRequest("/cs2/matches/" + proId(id), R(o));
