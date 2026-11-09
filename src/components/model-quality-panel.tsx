@@ -76,7 +76,7 @@ export function ModelQualityPanel() {
             Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão. "IC95 do acerto" mostra a margem real: com poucos jogos ela é larga, e é por isso que ainda não dá para concluir. O "Estudo histórico" vem de testes retrospectivos com milhares de jogos (dados que o modelo não viu); não é resultado ao vivo e não se mistura com ele.
           </p>
           <div>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">CLV (linha de fechamento) · últimos 14 dias</h3>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">CLV do movimento (meio → meio do livro, do registro ao fechamento) · últimos 14 dias</h3>
             <div className="flex flex-wrap gap-2">
               {d.clv.map((g) => (
                 <div key={g.key} className="rounded-md border px-3 py-2 text-xs">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clv, closingFair, executableSide, marketFair1, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
+import { clv, closingFair, executableSide, marketFair1, paperClvSummary, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
 
 describe("value ledger", () => {
   it("accepts only a two-sided book with spread <= 0.10", () => {
@@ -44,5 +44,20 @@ describe("value ledger", () => {
   it("normalises both midpoints into the side-1 fair probability", () => {
     expect(marketFair1({ ask: 0.62, bid: 0.58 }, { ask: 0.42, bid: 0.38 })).toBeCloseTo(0.6);
     expect(marketFair1({ ask: 0.62, bid: 0.58 }, { ask: 0.95, bid: 0.05 })).toBeNull();
+  });
+  it("CLV summary counts only live-book, non-void entries and separates bets", () => {
+    const base = { entry_source: "live_book", market_fair: 0.5, outcome: null, would_bet: true };
+    const r = paperClvSummary([
+      { ...base, clv: 0.1 },
+      { ...base, clv: -0.02, would_bet: false },
+      { ...base, clv: 0.3, entry_source: "pick_quote", market_fair: null },   // stale quote: never evidence
+      { ...base, clv: -0.06, outcome: "void" },                               // cancelled: never evidence
+      { ...base, clv: null },                                                 // not closed yet
+    ]);
+    expect(r.all).toMatchObject({ n: 2 });
+    expect(r.all.mean).toBeCloseTo(0.04);
+    expect(r.bets).toMatchObject({ n: 1, mean: 0.1 });
+    expect(r.entries).toBe(3);
+    expect(r.betEntries).toBe(2);
   });
 });

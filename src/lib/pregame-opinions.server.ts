@@ -11,6 +11,13 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
+/** Version of the pick RULES frozen in every record (`inputs.policyVersion`), so
+ * results can be split by rule set instead of by date (quant review 2026-11-09).
+ * Bump on any change to tiers, thresholds, gates or recording timing.
+ * p3 (2026-11-09): agreement gate, ML/ensemble sample gate 5/2, ML display =
+ * champion else newest LightGBM, abstention frozen from T-3h. Earlier rows have
+ * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md). */
+export const PICK_POLICY_VERSION="p3-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
@@ -110,6 +117,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
         evidence:[...(ens?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml?["PALPITE ML: "+ml.version+" com "+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
+          policyVersion:PICK_POLICY_VERSION,
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,

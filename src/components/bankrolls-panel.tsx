@@ -34,7 +34,7 @@ function BankCard({ b }: { b: BankView }) {
       <p className="text-[11px] text-muted-foreground">{b.rule}</p>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <p className={cn("font-mono text-2xl font-black", tone === "up" ? "text-success" : tone === "down" ? "text-destructive" : "text-foreground")}>{usd(s.balance)}</p>
-        <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pior queda {(s.maxDrawdown * 100).toFixed(0)}%</p>
+        <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pico {usd(s.peak)} · queda atual {(s.drawdown * 100).toFixed(0)}% (pior {(s.maxDrawdown * 100).toFixed(0)}%)</p>
       </div>
       {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
       {!s.broken && exposure > 0.5 && (
@@ -47,7 +47,8 @@ function BankCard({ b }: { b: BankView }) {
           <ul className="mt-1 space-y-0.5 text-xs">
             {b.open.slice(0, 6).map((x) => (
               <li key={x.matchId} className="flex justify-between gap-2">
-                <span className="truncate"><b>{x.picked}</b> <span className="text-muted-foreground">vs {x.opponent} · odd {odd(x.odds)}</span></span>
+                <span className="truncate"><b>{x.picked}</b> <span className="text-muted-foreground">vs {x.opponent} · odd {odd(x.odds)}</span>
+                  {x.oldEntry && <span className="ml-1 rounded bg-warning/15 px-1 text-[9px] font-semibold text-warning" title="Entrada com preço antigo ou sem liquidez conhecida (regras v1)">entrada antiga</span>}</span>
                 <span className="font-mono font-semibold">{usd(x.stake)}</span>
               </li>
             ))}
@@ -68,22 +69,38 @@ function BankCard({ b }: { b: BankView }) {
   );
 }
 
-/** Two fictitious US$ 50 bankrolls side by side (agressiva vs controlada). */
+/** Two active fictitious US$ 50 bankrolls (v2) side by side; archived v1 banks below, collapsed. */
 export function BankrollsPanel({ className }: { className?: string }) {
   const fetch = useServerFn(getBankrolls);
-  const q = useQuery({ queryKey: ["bankrolls_v1"], queryFn: () => fetch(), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ["bankrolls_v2"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   if (!d) return null;
-  const settled = d.banks.reduce((n, b) => n + b.state.won + b.state.lost, 0);
+  const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
+  const settled = active.reduce((n, b) => n + b.state.won + b.state.lost, 0);
   const caveat = (
     <p className="text-[11px] text-muted-foreground">
       Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. {settled < 150
         ? `Com ${settled} apostas liquidadas o resultado ainda é dominado pela sorte; só vale como evidência com 150+ e CLV positivo.`
         : "Compare com o CLV para separar sorte de vantagem."}
-      {d.clvN > 0 && ` CLV médio das entradas: ${pct(d.meanClv)} (n=${d.clvN}).`}
+      {d.clvN > 0 && ` CLV de fechamento (ask → meio do livro) das apostas válidas: ${pct(d.meanClv)} (n=${d.clvN}).`}
     </p>
   );
-  const cards = <div className="grid gap-3 md:grid-cols-2">{d.banks.map((b) => <BankCard key={b.id} b={b} />)}</div>;
+  const cards = (
+    <>
+      <div className="grid gap-3 md:grid-cols-2">{active.map((b) => <BankCard key={b.id} b={b} />)}</div>
+      {archived.length > 0 && (
+        <details className="rounded-xl border border-dashed border-border/70 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+            Regras antigas (v1, sem novas apostas): {archived.map((b) => b.label + " " + usd(b.state.balance)).join(" · ")}
+          </summary>
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Aposentadas em 09/11 porque aceitavam preço antigo, liquidez desconhecida e valor abaixo de 3%. As abertas ainda liquidam; não somam nas bancas atuais.
+          </p>
+          <div className="mt-2 grid gap-3 md:grid-cols-2">{archived.map((b) => <BankCard key={b.id} b={b} />)}</div>
+        </details>
+      )}
+    </>
+  );
   return (
     <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
       {/* Phones: one summary line, tap to open (first game within one scroll). */}
@@ -93,7 +110,7 @@ export function BankrollsPanel({ className }: { className?: string }) {
           <span className="font-bold">Bancas fictícias</span>
           <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
           <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
-            {d.banks.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
+            {active.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
           </span>
         </summary>
         <div className="mt-3 space-y-3">{cards}{caveat}</div>

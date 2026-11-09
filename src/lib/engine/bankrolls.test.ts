@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankPnl, bankStake, bankState } from "./bankrolls";
+import { ACTIVE_BANKS, bankPnl, bankStake, bankState } from "./bankrolls";
 
 describe("bankStake", () => {
   const e = (ask: number, kelly = 0.02, edge = 0.1) => ({ entryAsk: ask, kellyStake: kelly, edge });
@@ -43,5 +43,43 @@ describe("bankState", () => {
     expect(bankStake("agressiva-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 10 })).toBeNull();
     expect(bankStake("controlada-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 1.2 })).toBe(0.6);
     expect(bankStake("agressiva-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: null })).toBe(10);
+  });
+});
+
+describe("v2 banks (bank manager review 2026-11-09)", () => {
+  const now = Date.parse("2026-11-09T12:00:00Z");
+  const live = (over: Record<string, unknown> = {}) => ({ entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 100,
+    source: "live_book", observedAt: "2026-11-09T11:55:00Z", wouldBet: true, ...over });
+  const ctx = (over: Record<string, number> = {}) => ({ now, balance: 50, open: 0, dayStaked: 0, ...over });
+  it("only v2 banks take new bets", () => {
+    expect(ACTIVE_BANKS.map((b) => b.id)).toEqual(["agressiva-v2", "controlada-v2"]);
+  });
+  it("need a live book with known size, at most 30 min old", () => {
+    expect(bankStake("agressiva-v2", 50, live(), ctx())).toBe(10);
+    expect(bankStake("agressiva-v2", 50, live({ source: "pick_quote" }), ctx())).toBeNull();
+    expect(bankStake("agressiva-v2", 50, live({ source: "odds_tick", askSize: null }), ctx())).toBeNull();
+    expect(bankStake("agressiva-v2", 50, live({ askSize: null }), ctx())).toBeNull();
+    expect(bankStake("agressiva-v2", 50, live({ observedAt: "2026-11-09T11:20:00Z" }), ctx())).toBeNull();
+    expect(bankStake("agressiva-v2", 50, live(), undefined)).toBeNull();
+  });
+  it("aggressive: never more than 50% of the balance in play", () => {
+    expect(bankStake("agressiva-v2", 40, live(), ctx({ open: 10 }))).toBe(10);   // 20 in play = 40%
+    expect(bankStake("agressiva-v2", 30, live(), ctx({ open: 20 }))).toBeNull(); // would be 60%
+    expect(bankStake("agressiva-v2", 35, live(), ctx({ open: 15 }))).toBe(10);   // exactly 50%
+  });
+  it("controlled: only would_bet entries, 6% of the balance per kickoff day", () => {
+    expect(bankStake("controlada-v2", 50, live(), ctx())).toBe(1);
+    expect(bankStake("controlada-v2", 50, live({ wouldBet: false }), ctx())).toBeNull();   // edge < 3% or flagged
+    expect(bankStake("controlada-v2", 50, live(), ctx({ dayStaked: 2.5 }))).toBe(0.5);     // 3.00 - 2.50 left today
+    expect(bankStake("controlada-v2", 50, live(), ctx({ dayStaked: 2.8 }))).toBeNull();    // 0.20 < minimum stake
+  });
+  it("drawdown follows settlement order and reports the current drop", () => {
+    const s = bankState("agressiva-v2", [
+      { stake: 10, outcome: "lost", pnl: -10, recordedAt: "2026-11-09T01:00:00Z", settledAt: "2026-11-09T05:00:00Z" },
+      { stake: 10, outcome: "won", pnl: 10, recordedAt: "2026-11-09T02:00:00Z", settledAt: "2026-11-09T03:00:00Z" },
+    ]);
+    expect(s.peak).toBe(60);              // won first (03:00), then lost (05:00)
+    expect(s.maxDrawdown).toBeCloseTo(10 / 60);
+    expect(s.drawdown).toBeCloseTo(10 / 60);
   });
 });
