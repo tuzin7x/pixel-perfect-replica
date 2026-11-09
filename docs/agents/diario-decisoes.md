@@ -165,3 +165,40 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Log dos jobs:** o valor `skipped` foi acrescentado ao enum `sync_status` (migração 0047). Antes, a liquidação que perdia a corrida tentava gravar `skipped`, o banco recusava, e a linha virava um falso erro "worker encerrado". O job de pesquisa ganhou a mesma confirmação do lease depois do insert.
 - **Correção do diário (só acréscimo):** a Decisão 5 desta manhã diz que o ML é disparado quando o predict tem mais de 55 min. O código e o AGENTS.md usam 50 min (`ML_STALE_MS`), valor ajustado no mesmo dia sem entrada própria. Vale 50 min.
 - **Voids antigos:** 13 palpites de jogos terminados foram anulados pela regra antiga (deslize de até 3 h só para frente, antes de 08/11 19:55). Pela regra atual seriam 8V–5L. Como o resultado é preenchido uma vez só, eles ficam como estão, e a regra nova vale daqui para frente.
+
+## 2026-11-09 (~13h40 UTC): Cientista Quantitativo (itens da própria avaliação, nota 8/10 em modelos preditivos)
+- **Política p6 (`PICK_POLICY_VERSION = "p6-2026-11-09"`, o mesmo valor da mudança de `inputs.redFlags`):**
+  - **Mudança:** o número Elo dos palpites `model`/`moderate`/`consensus` passa a ser o da linha sombra do campeão `elo-series-v1/k24` gravada antes do palpite, orientada pelos ids dos times. Sem essa linha, vale a previsão registrada mais nova (a fonte antiga). Função pura `engine/champion-elo.ts`, chamada dentro de `computePregameInsights` (Painel e gravador continuam na mesma função). A fonte fica congelada em `inputs.eloSource` (`kind`, versão, `p1` cru, horário).
+  - **Ordem:** `shadow_registro` passou a rodar antes de `registro` em `settleOfficialRecords`. Antes, a sombra era gravada depois do palpite na mesma execução, e em 35 dos 59 palpites `model` com sombra ela veio depois.
+  - **Inalterado:** a validação (`prospectiveEloValidated`, lida da linha `predictions`), os limiares (58% / 60% / consenso 60% + V6 65%), o portão de concordância, a evidência "as-of" (continua na hora da previsão registrada, mais conservadora) e o arredondamento a 3 casas de `assessPregame`. O `probability1` gravado é o número da sombra arredondado a 0,001; o cru fica em `inputs.eloSource.p1`.
+  - **Efeito medido retrospectivamente** (só SELECT; `pregame_opinions` × `shadow_forecasts`, todos os palpites Elo com sombra; consulta no fim desta entrada):
+    - `model`: n = 59; |Δ| médio 1,3 pp, máximo 6,1 pp; 4 cruzariam 58%, 5 cruzariam 60%, e 2 trocariam de lado;
+    - `moderate`: n = 1, que cairia abaixo de 60%;
+    - `consensus`: n = 11, nenhuma mudança de faixa nem de lado.
+    Por isso p6 muda alguns palpites (o lado sai do número). Isso é esperado: o palpite passa a ser exatamente o que o campeão avaliado previu.
+  - **Descartado:** fazer o palpite esperar pela sombra (mais um adiamento). Com a ordem nova, os dois saem na mesma execução, e o fallback cobre jogos `postponed`, que a sombra não grava.
+- **/modelos (`engine/lab-board.ts`):**
+  - só jogos pareados com o Elo oficial (orientação conferida);
+  - acerto com Wilson IC95;
+  - Δ log loss contra o Elo e contra o fechamento do mercado (último `market_kickoff_snapshots` negociável antes do início, sem margem), com bootstrap pareado (semente fixa);
+  - "melhor que o oficial" só com ≥ 150 pares e IC de Bonferroni a 1 − 0,05/k, com k = 7 desafiantes (99,29%).
+  - Retrato de hoje (SQL, ponto): Elo 0,629 contra mercado 0,502 em 98 jogos; nenhum desafiante abaixo do mercado (ensemble 0,586 × 0,491 e glicko 0,578 × 0,491, ambos n = 59).
+  - Ajuste do Designer: versão escondida no celular, "Situação" como 2ª coluna, banner do mercado no topo e linhas de 44 px.
+- **Banner MarketReality:** o booleano `botBeatsMarket` (estimativa pontual) saiu. Entrou Δ log loss bot − mercado com IC95 por bootstrap pareado (`engine/paired-bootstrap.ts`), e o veredito vem do intervalo, com mínimo de 30 jogos. O fechamento agora exige snapshot negociável observado antes do início (antes, valia o último de qualquer tipo).
+  - Achado ao medir: com 43 palpites em só 4 dias, o bootstrap por dia deu um IC mais ESTREITO (+0,091 a +0,158) que o por palpite (+0,040 a +0,213). Poucos grupos subestimam a variância. Por isso o agrupamento por dia só vale com ≥ 10 dias distintos (`MIN_CLUSTERS`), regra declarada antes de qualquer veredito. Abaixo disso, reamostra palpites e mostra `clustered: false`.
+  - Hoje: bot 0,541 × mercado 0,416, Δ +0,126 (IC95 +0,040 a +0,213), n = 43, ou seja, o mercado é melhor. Reprodução: a consulta de `market-reality.functions.ts` em SQL, mais `marketScoreboard` sobre as 43 linhas.
+- **Auditoria de anulações:**
+  - `shadow_forecasts.settle_reason`, que o gatilho já deixa preencher uma vez, passa a gravar `motivo|seen_scheduled_at=…|seen_status=…`; o placar agrupa pelo motivo (`voidReasonKey`).
+  - `pregame_opinions` não tinha campo livre preenchível, então entrou a migração 0065: coluna `void_detail jsonb`, nula no insert, preenchível uma vez e só junto com `outcome = 'void'`, congelada depois. O resto do gatilho ficou igual.
+  - Até a 0065 ser aplicada, o código repete a anulação sem o campo (`void-audit.server.ts`), para a liquidação nunca parar.
+- **Coletor Cito (fila, item 11): não construído.**
+  - A cota FREE tem 79 de 500 restantes, e o próprio app pausa chamadas automáticas abaixo de 100.
+  - Veto e stats por mapa dependem da Cito Pro.
+  - O código diz para não persistir payload da Cito até a licença permitir.
+  - O que falta e a especificação (tabelas, embargo por `fetched_at` + 24 h, veto provável em vez do veto do jogo) foram para `docs/research/queue.md`.
+- **Incerteza:**
+  - p6 não tem efeito medido em acerto: muda poucos palpites, e não há n para medir.
+  - Os IC do /modelos e do banner são de amostras de 22 a 98 jogos, todas inconclusivas contra o Elo e piores que o mercado.
+  - Testes feitos nesta entrada: nenhum teste de hipótese novo de modelo, só reporte.
+- **Impacto no lucro:** nenhum direto. O banner e o /modelos agora não podem declarar vantagem por estimativa pontual, e o palpite Elo passa a ser medido com o mesmo número do campeão.
+- **Consulta do efeito p6:** `pregame_opinions o join shadow_forecasts s on s.match_id=o.match_id and s.model_version='elo-series-v1/k24' where o.basis in ('model','moderate','consensus')`, comparando `inputs->>'probability1'` com `team1_prob` orientado por `team1_id`.

@@ -91,7 +91,7 @@ function ModelLabPage() {
                 ))}
               </tbody>
             </table>
-            <p className="mt-2 text-[10px] text-muted-foreground">Contam só jogos já liquidados pelo placar oficial; os modelos novos começaram a gravar em 06/11/2026. IC95 por bootstrap pareado por dia (semente fixa); a situação usa o intervalo corrigido de Bonferroni (nível {(100 - 5 / Math.max(1, d.challengers)).toFixed(2).replace(".", ",")}%). Amostra pequena = inconclusivo.</p>
+            <p className="mt-2 text-[10px] text-muted-foreground">Contam só jogos já liquidados pelo placar oficial; os modelos novos começaram a gravar em 06/11/2026. IC95 por bootstrap pareado (por dia quando há 10 dias ou mais; semente fixa); a situação usa o intervalo corrigido de Bonferroni (nível {(100 - 5 / Math.max(1, d.challengers)).toFixed(2).replace(".", ",")}%). Amostra pequena = inconclusivo.</p>
           </Card>
         </div>
       )}

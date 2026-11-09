@@ -47,7 +47,7 @@ export function MarketRealityBanner({ className }: { className?: string }) {
               && <b className="text-foreground">Diferença dentro do acaso (n={r.n}): não prova vantagem. </b>}
             Erro (log loss, menor é melhor): bot{" "}
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>
-            {d && <>; diferença bot − mercado <b className="text-foreground">{signed(d.mean)}</b> (IC95 {signed(d.lower)} a {signed(d.upper)}, bootstrap pareado por dia, n={d.n})</>}.
+            {d && <>; diferença bot − mercado <b className="text-foreground">{signed(d.mean)}</b> (IC95 {signed(d.lower)} a {signed(d.upper)}, bootstrap pareado{d.clustered ? " por dia" : ""}, n={d.n})</>}.
             {r.verdict === "amostra_insuficiente" && <> Amostra pequena (menos de 30 jogos): nada é concluído.</>}
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
