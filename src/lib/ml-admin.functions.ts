@@ -18,5 +18,6 @@ export const getMlOverview = createServerFn({ method: "GET" })
     if (versions.error?.code === "42P01" || versions.error?.code === "PGRST205") return { available: false as const };
     if (versions.error || runs.error) throw new Error("Falha ao ler a plataforma de ML.");
     return { available: true as const, versions: versions.data ?? [], runs: runs.data ?? [],
-      evaluation: evalRun.data?.[0] ? { at: evalRun.data[0].started_at, summary: evalRun.data[0].details?.summary ?? {} } : null };
+      evaluation: evalRun.data?.[0] ? { at: evalRun.data[0].started_at, summary: evalRun.data[0].details?.summary ?? {},
+        familySummary: evalRun.data[0].details?.familySummary ?? {} } : null };
   });

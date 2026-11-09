@@ -21,7 +21,7 @@ export function MlAdminPanel() {
         <h2 className="text-sm font-semibold">Machine Learning · campeão × desafiantes</h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        Treino diário e previsões a cada 3 h no GitHub Actions. O teste retrospectivo só registra desafiantes; a promoção exige previsões
+        Treino diário e previsões de hora em hora no GitHub Actions. O teste retrospectivo só registra desafiantes; a promoção exige previsões
         gravadas antes do jogo (n ≥ 150) com log loss significativamente menor que o Elo registrado. Os palpites do bot continuam no Elo até essa prova.
       </p>
       {q.isPending && <p className="mt-3 text-sm text-muted-foreground">Carregando…</p>}
@@ -55,6 +55,27 @@ export function MlAdminPanel() {
               </tbody>
             </table>
           </div>
+          {d.evaluation?.familySummary && Object.keys(d.evaluation.familySummary).length > 0 && (
+            <div className="mt-4 overflow-x-auto">
+              <h3 className="text-xs font-semibold">Por família (previsão gravada antes do jogo) · contra o Elo e contra o mercado</h3>
+              <p className="text-[10px] text-muted-foreground">Δ log loss (negativo = melhor) com IC95 pareado. "Mercado" = preço sem margem da Polymarket no kickoff: só avaliação, o modelo nunca vê odds.</p>
+              <table className="mt-1 w-full min-w-[560px] text-xs">
+                <thead><tr className="text-left text-muted-foreground"><th className="py-1.5">Família</th><th>n</th><th>vs Elo</th><th>n mercado</th><th>vs mercado</th></tr></thead>
+                <tbody className="divide-y divide-border/50">
+                  {Object.entries(d.evaluation.familySummary as Record<string, any>).map(([fam, s]) => (
+                    <tr key={fam}>
+                      <td className="py-1.5 font-mono">{fam}</td>
+                      <td className="tabular-nums">{s?.n ?? 0}</td>
+                      <td className="tabular-nums">{s?.vsReference?.mean == null ? "—" : `${f(s.vsReference.mean, 4)} (${f(s.vsReference.lo95, 4)}..${f(s.vsReference.hi95, 4)})`}</td>
+                      <td className="tabular-nums">{s?.vsMarket?.n ?? "—"}</td>
+                      <td className={cn("tabular-nums", s?.vsMarket?.lo95 > 0 ? "text-destructive" : s?.vsMarket?.hi95 < 0 ? "text-success" : "")}>
+                        {s?.vsMarket?.mean == null ? "aguardando" : `${f(s.vsMarket.mean, 4)} (${f(s.vsMarket.lo95, 4)}..${f(s.vsMarket.hi95, 4)})`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <h3 className="mt-4 text-xs font-semibold">Execuções recentes</h3>
           <ul className="mt-1 space-y-1 text-[11px]">
             {d.runs.length === 0 && <li className="text-muted-foreground">Nenhuma execução registrada.</li>}

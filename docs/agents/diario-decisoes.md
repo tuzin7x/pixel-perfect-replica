@@ -62,3 +62,12 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - **Reprodução:** `bunx tsx scripts/research/market-correction-study.ts` sobre `scripts/research/fixtures/market-correction-2026-11-09.json` (md5 das linhas 99a4f4b3…). Relatório em `docs/research/market-correction.md`.
 - **Descartado:** usar o β̂ cru, porque é negativo e não significativo, e "apostar contra o modelo" seria ajuste a ruído. Também foi descartado reabrir o teste com outra grade ou outra regra: isso seria uma hipótese nova, a testar em dado posterior a 09/11.
 - **Incerteza:** n de teste = 21 (7 nos modelos de mapa). Para detectar um ganho de 0,01 de log loss seriam necessários cerca de 800 jogos pareados (estimativa normal). O resultado vale para estes modelos de rating. Informação nova (veto, escalação, forma por mapa as-of) precisa do próprio teste contra o fechamento.
+
+## 2026-11-09 (~12h UTC): dono / Claude, a partir do Cientista Quantitativo (rodada 3)
+- **Decisão:** as versões de ML treinadas a partir de agora usam o calibrador fora da amostra (`calib: "oof"`).
+  - **Como funciona:** é uma calibração Platt em janela crescente sobre os últimos 40% do histórico, dividida em 4 blocos. Cada bloco é previsto por um modelo treinado só com os jogos anteriores a ele.
+  - **Antes:** a calibração era ajustada sobre o modelo treinado em 80% e aplicada ao modelo treinado em 100%.
+  - **Versões antigas:** continuam com o calibrador antigo (holdout). A configuração entra no hash, então a versão nova tem nome novo.
+- **Por quê:** o calibrador antigo vinha de outro modelo, não do que faz a previsão, e só usava um corte de 20%. O OOF usa mais pontos, todos fora da amostra e sem informação futura (testado em `ml/tests/test_pipeline.py`).
+- **Como julgar:** é hipótese nova. Será comparada prospectivamente com as versões holdout da mesma família (ECE e log loss) e contra o mercado (`vsMarket`). Não muda nenhum limiar de palpite.
+- **Painel admin:** a tabela por família mostra Δ contra o Elo e Δ contra o mercado, com IC95.
