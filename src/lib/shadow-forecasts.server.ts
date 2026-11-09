@@ -9,6 +9,7 @@ import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha25
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pageByKickoff} from "./kickoff-pages";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
@@ -36,7 +37,6 @@ export async function finishedHistory(
     throw new Error("Configuração inválida do histórico prospectivo.");
   // Keyset pages (cursor on scheduled_at, id): same rows and order as the old
   // offset loop, but each page reads only its own rows (perf review 2026-11-09).
-  const {pageByKickoff}=await import("./kickoff-pages");
   const out=await pageByKickoff(()=>db.from("matches").select(cols)
     .eq("status","finished").lt("scheduled_at",before),
     {ascending:false,max:maxRows,pageSize,check:()=>checkReadBudget(deadline)});
