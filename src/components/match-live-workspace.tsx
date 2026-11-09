@@ -164,7 +164,7 @@ function TeamHistory({ label, teamId, games, before, tz, compact = false }: {
         ))}
       </ul>}
       {!compact && all.length > 5 && <button type="button" onClick={() => setShowTen((v) => !v)}
-        className="text-[11px] font-semibold text-primary hover:underline">
+        className="inline-flex min-h-11 items-center text-[11px] font-semibold text-primary hover:underline sm:min-h-0">
         {showTen ? "Mostrar 5 últimas" : "Ver últimas " + all.length}
       </button>}
     </div>

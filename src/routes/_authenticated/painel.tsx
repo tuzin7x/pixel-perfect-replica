@@ -499,7 +499,8 @@ function Dashboard() {
       <MarketRealityBanner className="mb-3 md:mb-4" />
       <BankrollsPanel className="mb-3 md:mb-5" collapsed />
       <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
+        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights}
+          highlightsState={dossierQuery.isPending ? "loading" : dossierQuery.isError ? "error" : "ready"} />
         {/* The WinRate already leads the hero; the rail keeps only the ranking (designer review 2026-11-09). */}
         <div className="hidden space-y-4 xl:block">
           <ValveTopCard />

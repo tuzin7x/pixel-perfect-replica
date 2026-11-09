@@ -101,3 +101,15 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByText("sem odd")).toBeTruthy();
   });
 });
+
+describe("HighlightsCard empty states", () => {
+  it("never reads a failed or loading dossier as 'no strong pick'", () => {
+    const { rerender } = render(<HighlightsCard items={[]} state="error" />);
+    expect(screen.getByText(/não significa que não haja palpite forte/)).toBeTruthy();
+    expect(screen.queryByText("Nenhum palpite forte nas próximas horas.")).toBeNull();
+    rerender(<HighlightsCard items={[]} state="loading" />);
+    expect(screen.getByText("Carregando palpites…")).toBeTruthy();
+    rerender(<HighlightsCard items={[]} />);
+    expect(screen.getByText("Nenhum palpite forte nas próximas horas.")).toBeTruthy();
+  });
+});

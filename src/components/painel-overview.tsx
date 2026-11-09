@@ -54,7 +54,7 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
 /** `odd`: fresh tradeable decimal odd of the picked side (display only; never chooses the pick). */
 export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null; odd?: number | null };
 
-export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { liveCount: number; upcomingCount: number; highlights?: PickHighlight[] }) {
+export function PainelOverview({ liveCount, upcomingCount, highlights = [], highlightsState = "ready" }: { liveCount: number; upcomingCount: number; highlights?: PickHighlight[]; highlightsState?: HighlightsState }) {
   const nick = useProfileCard().data?.nickname;
   const q = useBotLedger();
   const st = q.data?.ready ? q.data.stats : null;
@@ -75,7 +75,7 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
         <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} rows={(q.data?.ready ? q.data.rows : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
       )}
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <HighlightsCard items={highlights} />
+        <HighlightsCard items={highlights} state={highlightsState} />
         <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} />
       </div>
     </section>
@@ -83,7 +83,10 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { 
 }
 
 /** Strongest pre-game picks. Preserve left-aligned matchup; only center the qualified badge in its column. */
-export function HighlightsCard({ items }: { items: PickHighlight[] }) {
+/** "loading"/"error" never read as "no strong pick" (designer review round 7). */
+export type HighlightsState = "loading" | "error" | "ready";
+
+export function HighlightsCard({ items, state = "ready" }: { items: PickHighlight[]; state?: HighlightsState }) {
   return (
     <div className="relative @container overflow-hidden rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
       <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-primary/20 blur-3xl" />
@@ -93,7 +96,10 @@ export function HighlightsCard({ items }: { items: PickHighlight[] }) {
         <span className="ml-auto text-right text-[11px] text-muted-foreground">mais fortes das próximas horas</span>
       </div>
       {items.length === 0 ? (
-        <p className="relative mt-3 text-sm text-muted-foreground">Nenhum palpite forte nas próximas horas.</p>
+        <p className="relative mt-3 text-sm text-muted-foreground" role={state === "ready" ? undefined : "status"}>
+          {state === "loading" ? "Carregando palpites…"
+            : state === "error" ? "Palpites indisponíveis nesta consulta; não significa que não haja palpite forte."
+              : "Nenhum palpite forte nas próximas horas."}</p>
       ) : (
         <ul className="relative mt-3 divide-y divide-border/50">
           {items.map((h) => (

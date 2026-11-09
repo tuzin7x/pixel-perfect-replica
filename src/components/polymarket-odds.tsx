@@ -107,7 +107,7 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
         </a>
       </div>
       {!compact&&<Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground">
+        <CollapsibleTrigger className="inline-flex min-h-11 items-center gap-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground sm:min-h-0">
           <ChevronDown className={"size-3.5 transition-transform "+(open?"rotate-180":"")}/> Detalhes do mercado
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-2 space-y-1 break-all rounded-md bg-background/40 p-2 font-mono text-[10px] leading-4 text-muted-foreground">
