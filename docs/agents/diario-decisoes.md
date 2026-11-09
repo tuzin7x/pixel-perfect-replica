@@ -155,3 +155,13 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Jobs:** o fechamento do papel lê só os últimos 7 dias, do mais novo para o mais antigo, e a colocação nas bancas lê só as últimas 6 h. Assim, entradas que nunca fecham ou nunca podem ser apostadas não enchem a página de 300 e não travam as novas em silêncio.
 - **Correção do ritmo (só acréscimo):** a estimativa anterior de "3 a 8 apostas `would_bet` por dia, de 3 a 7 semanas até 150" está errada. Medido: cerca de 1 por dia, IC muito largo, o que dá meses. Registrado também o CLV retrospectivo de "todo palpite no ask": −5,0% [−7,6%; −2,6%] (n = 38), quase todo explicado pelo meio-spread pago na entrada.
 - **Decisão do dono, não aplicada:** usar EV 0 (β = 0) na controlada. O Gestor recomenda uma banca nova `controlada-v3` que use a probabilidade do mercado, e que na prática não aposta enquanto não houver informação validada. Recomenda também manter o `would_bet` do modelo no livro de papel como hipótese pré-registrada.
+
+## 2026-11-09 (~13h30 UTC): Claude, a partir do Caçador de Bugs e do Auditor (reunião de operação)
+- **Liquidação com kickoff mudado:**
+  - **Regra:** quando o horário mudou além da tolerância, o palpite agora espera também com o jogo `live` e só é anulado (`kickoff_changed`) com o jogo `finished`.
+  - **Antes:** só esperava com `upcoming`/`postponed`.
+  - **Motivo:** um "running" falso da PandaScore anulou para sempre o palpite ML 3a0368d1 (jogo hoje `postponed` para 10/11, nunca começou). Um jogo ao vivo não pode ser liquidado de qualquer forma, então esperar não custa nada.
+  - **Alcance:** vale para palpites, sombras e papel, que usam a mesma função. A dona aprovou de forma permanente seguir os agentes.
+- **Log dos jobs:** o valor `skipped` foi acrescentado ao enum `sync_status` (migração 0047). Antes, a liquidação que perdia a corrida tentava gravar `skipped`, o banco recusava, e a linha virava um falso erro "worker encerrado". O job de pesquisa ganhou a mesma confirmação do lease depois do insert.
+- **Correção do diário (só acréscimo):** a Decisão 5 desta manhã diz que o ML é disparado quando o predict tem mais de 55 min. O código e o AGENTS.md usam 50 min (`ML_STALE_MS`), valor ajustado no mesmo dia sem entrada própria. Vale 50 min.
+- **Voids antigos:** 13 palpites de jogos terminados foram anulados pela regra antiga (deslize de até 3 h só para frente, antes de 08/11 19:55). Pela regra atual seriam 8V–5L. Como o resultado é preenchido uma vez só, eles ficam como estão, e a regra nova vale daqui para frente.

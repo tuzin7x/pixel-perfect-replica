@@ -22,7 +22,7 @@ function Curve({ points, tone }: { points: number[]; tone: "up" | "down" | "flat
   );
 }
 
-function BankCard({ b }: { b: BankView }) {
+function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
   const s = b.state;
   const tone = s.balance > b.start + 0.005 ? "up" : s.balance < b.start - 0.005 ? "down" : "flat";
   const exposure = s.balance > 0 ? s.open / s.balance : 0;
@@ -43,6 +43,12 @@ function BankCard({ b }: { b: BankView }) {
       {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
       {!s.broken && exposure > 0.5 && (
         <p className="text-xs font-semibold text-warning">Atenção: {(exposure * 100).toFixed(0)}% do saldo está em jogo ao mesmo tempo.</p>
+      )}
+      {b.active && s.bets === 0 && cuts && cuts.total > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          Nenhuma aposta ainda: das {cuts.total} candidatas dos últimos 7 dias, {cuts.shallow} tinham liquidez no melhor preço abaixo de US$ 10
+          e {cuts.oddsBelowMin} odd abaixo de 1,50. Não é falha: as regras recusam o que o livro não sustenta.
+        </p>
       )}
       <Curve points={b.curve} tone={tone} />
       {b.open.length > 0 && (
@@ -84,7 +90,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   const caveat = <Caveat d={d} />;
   const cards = (
     <>
-      <div className="grid gap-3 md:grid-cols-2">{active.map((b) => <BankCard key={b.id} b={b} />)}</div>
+      <div className="grid gap-3 md:grid-cols-2">{active.map((b) => <BankCard key={b.id} b={b} cuts={d.cuts} />)}</div>
       {archived.length > 0 && (
         <details className="rounded-xl border border-dashed border-border/70 p-3">
           <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">

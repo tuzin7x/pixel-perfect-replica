@@ -52,10 +52,12 @@ export function pickSettlementDecision(
     return {action:"wait",reason:"postponed_unknown_kickoff"};
   const same=Date.parse(pick.scheduled_at)===Date.parse(match.scheduled_at??"")||
     kickoffDriftAccepted(pick.scheduled_at,match.scheduled_at,pick.created_at);
-  // A moved kickoff is only final once the fixture has really started: a
-  // temporary provider reschedule must not void a pick for good (fill-once).
-  if(!same)return match.status==="upcoming"||match.status==="postponed"
-    ?{action:"wait",reason:"kickoff_pending"}:{action:"void",reason:"kickoff_changed"};
+  // A moved kickoff is only final once the fixture has really FINISHED: a temporary
+  // provider reschedule, or a false "running" that later goes back to postponed (pick
+  // 3a0368d1, 2026-11-09), must not void a pick for good (fill-once). A live fixture
+  // cannot be settled anyway, so waiting costs nothing (bug review 2026-11-09).
+  if(!same)return match.status==="finished"
+    ?{action:"void",reason:"kickoff_changed"}:{action:"wait",reason:"kickoff_pending"};
   // A postponement alone is never a loss nor a void: the pick waits until the
   // provider confirms a new kickoff (then void) or a final result.
   if(match.status==="postponed")return {action:"wait",reason:"postponed_same_kickoff"};

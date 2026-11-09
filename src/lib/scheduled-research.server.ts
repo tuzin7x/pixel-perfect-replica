@@ -60,6 +60,22 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     console.error("scheduled_research lease acquisition failed", error?.message);
     return { status: "error", steps: { lease: "erro: falha ao registrar execução" } };
   }
+  // Close the check-then-insert race like settlement does: the oldest running row
+  // (then the smallest id) owns the lease; a loser closes its own row and stops.
+  const { data: owners, error: recheckError } = await db.from("data_sync_logs").select("id,started_at")
+    .eq("job_type", RESEARCH_JOB_TYPE).eq("status", "running").gte("started_at", since);
+  if (recheckError) {
+    await db.from("data_sync_logs").update({ status: "error", finished_at: new Date().toISOString(), error_message: "Falha ao confirmar exclusividade da pesquisa." })
+      .eq("id", job.id).eq("status", "running");
+    return { status: "error", steps: { lease: "erro: falha ao confirmar exclusividade" } };
+  }
+  const owner = (owners ?? []).slice().sort((a: any, b: any) =>
+    a.started_at === b.started_at ? String(a.id).localeCompare(String(b.id)) : Date.parse(a.started_at) - Date.parse(b.started_at))[0];
+  if (owner && owner.id !== job.id) {
+    await db.from("data_sync_logs").update({ status: "skipped", finished_at: new Date().toISOString(), error_message: "Outra pesquisa já estava em andamento; nada foi alterado." })
+      .eq("id", job.id).eq("status", "running");
+    return { status: "skipped" };
+  }
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
     if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
