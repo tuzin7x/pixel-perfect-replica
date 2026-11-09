@@ -45,7 +45,7 @@ CREATE TABLE value_bets_paper (id uuid DEFAULT gen_random_uuid() PRIMARY KEY, op
   settled_at timestamptz, entry_ask_size numeric, market_fair numeric, flag text CHECK (flag IS NULL OR flag IN ('spread','divergence','line_against')),
   entry_policy text NOT NULL DEFAULT 'first_sight', line_ref_mid numeric, line_ref_at timestamptz, line_move numeric,
   CONSTRAINT value_bets_paper_flag_no_bet CHECK (flag IS NULL OR would_bet = false));
-CREATE TABLE bank_bets (id serial PRIMARY KEY);
+CREATE TABLE bank_bets (id serial PRIMARY KEY, bank text); -- `bank`: 0130 recreates bank_bets_bank_check
 CREATE TABLE market_kickoff_snapshots (id serial PRIMARY KEY);
 CREATE TABLE polymarket_odds_ticks (id serial PRIMARY KEY);
 CREATE TABLE arena_picks (id serial PRIMARY KEY);
@@ -57,3 +57,9 @@ CREATE TABLE cito_map_player_stats (id serial PRIMARY KEY);
 CREATE TABLE cito_odds_observations (id serial PRIMARY KEY);
 CREATE TABLE ledger_digests (day date PRIMARY KEY);
 CREATE TABLE ledger_outcome_digests (day date PRIMARY KEY);
+-- Write policies that 0140 drops (production pg_policies, 2026-11-09; quals simplified).
+CREATE POLICY "Own arena picks insert" ON arena_picks FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY "Own arena picks select" ON arena_picks FOR SELECT TO authenticated USING (true);
+CREATE POLICY "Admins insert" ON predictions FOR INSERT TO authenticated WITH CHECK (true);
+CREATE POLICY "Admins update" ON predictions FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "Admins delete" ON predictions FOR DELETE TO authenticated USING (true);

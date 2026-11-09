@@ -7,6 +7,7 @@
 import {brierScore,logLoss} from "./engine/metrics";
 import {predictionResolution,staleJobsByType} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
+import {errorText} from "./error-text";
 
 type Db=any;
 export type SettlementRun={
@@ -100,7 +101,7 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
     if(!critical&&opts.deadline!==undefined&&Date.now()>opts.deadline){
       out.issues.push(name+": adiado por limite de tempo; continua na próxima execução");return;
     }
-    try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
+    try{await fn();}catch(e){out.issues.push(name+": "+errorText(e,140));}
   };
   await step("jobs",async()=>{out.staleJobsClosed=await reapStaleSyncJobs(db);},true);
   // Visible picks first: they are what the Bot WinRate counts.
@@ -142,7 +143,7 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   // the second pass made live runs hit the worker limit (~1%, bug hunter review 2026-11-09).
   const out=opts.skipSettle?emptyRun():await settlePendingLedgers(db);
   const step=async(name:string,fn:()=>Promise<void>)=>{
-    try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
+    try{await fn();}catch(e){out.issues.push(name+": "+errorText(e,140));}
   };
   // Champion shadow BEFORE the pick (policy p6): the Elo pick freezes the
   // champion's own T-24h number, so the row must exist when the pick is recorded.

@@ -542,3 +542,33 @@ Escrito ANTES do código e de qualquer aposta da banca nova (dona: "implementar 
   - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
   - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
 - **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.
+
+## 2026-11-09 (~19h UTC): Claude, Auditor v1 — correções
+- **Migrações novas (a aplicar nesta ordem: 0140, 0141; nenhuma aplicada por este agente):**
+  - **0140, privilégios das 17 tabelas só de acréscimo (lista = 0113):**
+    - sem DELETE para `service_role`, `authenticated` e `anon`;
+    - `authenticated` só com SELECT; `anon` sem nenhum privilégio;
+    - sem UPDATE do service role nas 10 tabelas sem coluna de preenchimento único: as três cadeias de selos, snapshots, ticks, `arena_coin_grants`, `fixture_schedule_changes` e 3 `cito_*`.
+  - **Divergência do pedido:** `cito_webhook_events` mantém UPDATE. `processCitoWebhook` preenche uma vez `processing_status`/`linked_match_id`/`error_code` (o gatilho da 0100 guarda). As outras 6 que mantêm UPDATE também têm resultado preenchido depois: palpites, papel, bancas, sombras, previsões e arena.
+  - **Conferência antes (só SELECT, produção):**
+    - grants: o `service_role` tinha DELETE em 16 das 17 tabelas e UPDATE em todas, menos `ledger_digests_v2`;
+    - `authenticated` tinha INSERT em `arena_picks`;
+    - nenhum `.delete()` no código;
+    - todos os `.upsert()` nessas tabelas usam `ignoreDuplicates: true`, ou seja, ON CONFLICT DO NOTHING, que só precisa de INSERT (testado: DO UPDATE é recusado);
+    - `arena_coin_grants` só é escrita por `admin_grant_coins` (SECURITY DEFINER, dono postgres), e nenhuma outra função faz UPDATE/DELETE nelas.
+  - **D3, arena:** nenhum caminho do navegador insere, atualiza ou apaga em `arena_picks`. `placeArenaPick` usa `supabaseAdmin` e a liquidação roda no servidor. Saem o INSERT do `authenticated` e a política "Own arena picks insert". As políticas mortas "Admins insert/update/delete" de `predictions` (0000, sem o privilégio correspondente) saem também.
+  - **0141, D2:** `guard_value_bet_paper_opp` passa a exigir `entry_opp_ask/bid` no INSERT quando há `market_fair`. O resto do corpo é idêntico ao da 0130, o que o teste confere.
+    - Vale para `live_book` e também `odds_tick`. Decisão pelo código: o `paperRow` só tem fair quando os dois lados são executáveis e então grava o outro lado, nas duas fontes.
+    - Em produção, as 25 linhas `live_book` com fair e sem o outro lado são de antes da 0130 (até 18:32 UTC). A regra é só de INSERT.
+- **D1, bancas:** o regex `SKIP` engolia recusas de regra. Agora só três corridas reais ficam em silêncio: chave duplicada, `bank_bet_over_available_balance` e `bank_bet_one_per_fixture`.
+  - Qualquer outra recusa do gatilho ou CHECK (23514) é contada por banca e motivo no passo `bancas` (`0/0 recusas: agressiva-v2 bank_bet_stale_entry=1`). Também vai para `issues` no log da pesquisa, e o job fica `partial`.
+  - A controlada-v3 com beta0 nunca tenta apostar, porque p = m ≤ meio/0,98 ≤ ask/0,98 e o edge líquido fica < 2,1% < 3%. O teste cobre isso numa grade de livros. Se o banco recusar `bank_bet_no_net_value`, é divergência TS/SQL e aparece.
+- **D4, `mercado` "erro: falha":** o log de 14:52 UTC é anterior ao commit 6d6a3e0 (15:40), que já trocou o texto por `stepErrorText`.
+  - Agora o executor de passo é `runResearchStep`, exportado e testado com um erro PostgREST em objeto.
+  - O mesmo "falha" sem causa também saiu das `issues` da liquidação, das subetapas do sync de rosters/live e de `recordScheduleChanges`, via `src/lib/error-text.ts`.
+- **Testes:**
+  - `auditor-v1-migrations.test.ts`: a lista bate com a 0113 e o AGENTS.md, e falha se faltar uma tabela (conferido tirando `cito_odds_observations`). Também varre o código atrás de escritas indevidas e confere que o corpo da 0141 é o da 0130 mais a regra.
+  - `bankrolls-refusals.test.ts`: 6 de 8 falham no código antigo, entre eles "expected 0 to deeply equal {placed: 0, refused: {agressiva-v2 bank_bet_stale_entry: 1}}".
+  - Comportamento em Postgres 16 (PGlite, `scripts/db-guards/run-pglite.ts`, mesmos arquivos do `run.sh` mais `30_grants.sql`): 128 de 128 cenários ok, e `verify-append-only-grants.sql` volta 0 linhas. Sem 0140/0141, 32 cenários falham.
+- **Depois de aplicar:** rodar `scripts/db-guards/verify-append-only-grants.sql` como dono. Tem que voltar 0 linhas; hoje volta 31.
+- **Impacto no lucro:** nenhum direto. Um livro não pode mais ser apagado nem reescrito pelo privilégio, e uma aposta recusada pelo banco deixa de sumir em silêncio.
