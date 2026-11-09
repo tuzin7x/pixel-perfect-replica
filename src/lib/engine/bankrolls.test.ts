@@ -51,8 +51,8 @@ describe("v2 banks (bank manager review 2026-11-09)", () => {
   const live = (over: Record<string, unknown> = {}) => ({ entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 100,
     source: "live_book", observedAt: "2026-11-09T11:55:00Z", wouldBet: true, ...over });
   const ctx = (over: Record<string, number> = {}) => ({ now, balance: 50, open: 0, dayStaked: 0, ...over });
-  it("only v2 banks take new bets", () => {
-    expect(ACTIVE_BANKS.map((b) => b.id)).toEqual(["agressiva-v2", "controlada-v2"]);
+  it("only v2 banks and controlada-v3 take new bets", () => {
+    expect(ACTIVE_BANKS.map((b) => b.id)).toEqual(["agressiva-v2", "controlada-v2", "controlada-v3"]);
   });
   it("need a live book with known size, at most 30 min old", () => {
     expect(bankStake("agressiva-v2", 50, live(), ctx())).toBe(10);

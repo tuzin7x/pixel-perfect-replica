@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Wallet } from "lucide-react";
 import { getBankrolls, type BankView, type Bankrolls } from "@/lib/bankroll.functions";
-import { stopRuleHit } from "@/lib/engine/bankrolls";
+import { stopRuleHit, v3Stopped } from "@/lib/engine/bankrolls";
 import { cn } from "@/lib/utils";
 
 const usd = (x: number) => `US$ ${x.toFixed(2).replace(".", ",")}`;
@@ -30,23 +30,49 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
     <div className="space-y-2 rounded-xl border border-border/70 bg-card/60 p-3">
       <div className="flex items-baseline justify-between gap-2">
         <p className="font-semibold">{b.label}</p>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">fictício</span>
+        <span className="flex shrink-0 flex-wrap justify-end gap-1">
+          {b.tag && <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning">{b.tag}</span>}
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">fictício</span>
+        </span>
       </div>
       <p className="text-[11px] text-muted-foreground">{b.rule}</p>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <p className={cn("font-mono text-2xl font-black", tone === "up" ? "text-success" : tone === "down" ? "text-destructive" : "text-foreground")}>{usd(s.balance)}</p>
-        <p className="text-xs text-muted-foreground">ROI bruto <b className="text-foreground">{pct(s.roi)}</b>
-          {b.roiNet !== null && <> · <span title="Mesmas apostas pagando a taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share). As regras e o saldo da banca continuam brutos.">líquido da taxa da Polymarket <b className="text-foreground">{pct(b.roiNet)}</b></span></>}
+        <p className="text-xs text-muted-foreground">
+          {/* Net ROI first (bank manager round 2): it is what a bettor would really keep. */}
+          <span title={b.id === "controlada-v3" ? "Saldo e resultado desta banca já descontam a taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share)." : "Mesmas apostas pagando a taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share). As regras e o saldo da banca continuam brutos."}>ROI líquido da taxa da Polymarket <b className="text-foreground">{pct(b.roiNet)}</b></span>
+          {b.id !== "controlada-v3" && <> · bruto {pct(s.roi)}</>}
           {" "}· {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pico {usd(s.peak)} · queda atual {(s.drawdown * 100).toFixed(0)}% (pior {(s.maxDrawdown * 100).toFixed(0)}%)</p>
       </div>
-      {b.roi95 && <p className="text-[11px] text-muted-foreground">ROI por aposta: IC95 {pct(b.roi95.lo)} a {pct(b.roi95.hi)} ({s.won + s.lost} liquidadas)</p>}
+      {b.roiNet95 && <p className="text-[11px] text-muted-foreground">ROI líquido (Σ resultado / Σ stake): IC95 {pct(b.roiNet95.lo)} a {pct(b.roiNet95.hi)}
+        {b.roi95 && b.id !== "controlada-v3" && <> · bruto {pct(b.roi95.lo)} a {pct(b.roi95.hi)}</>} ({s.won + s.lost} liquidadas)</p>}
+      {b.active && (
+        <p className="text-[11px] text-muted-foreground">
+          {b.id === "controlada-v3" ? "Contador próprio" : "CLV das próprias apostas"}: {b.clv.netN}{b.id === "controlada-v3" && "/150"} com fechamento
+          {b.clv.netN > 0 && <> · líquido da taxa {pct(b.clv.netMean)}{b.clv.netLo !== null && b.clv.netHi !== null && <> (IC95 {pct(b.clv.netLo)} a {pct(b.clv.netHi)})</>} · bruto {pct(b.clv.mean)}</>}
+          {b.id === "controlada-v3" && <> · regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[b.clv.gate]}</b></>}
+          {b.control && <>. É o custo de apostar sem vantagem: o esperado é negativo.</>}
+        </p>
+      )}
+      {s.open > 0 && (
+        <p className="text-[11px] text-muted-foreground">Se todas as abertas perderem: saldo {usd(s.balance - s.open)}, queda de {(s.worstDrawdown * 100).toFixed(0)}% desde o pico.</p>
+      )}
       {b.today && <p className="text-[11px] text-muted-foreground">Apostado hoje (jogos de hoje, UTC): {usd(b.today.staked)} de {usd(b.today.cap)} (teto de 6% do saldo)</p>}
-      {stopRuleHit(s) && <p className="text-xs font-semibold text-destructive">Queda de {(s.drawdown * 100).toFixed(0)}% desde o pico: regra de parada atingida; o resultado deixa de valer como evidência até o Auditor revisar.</p>}
+      {/* The control (agressiva-v2) has no stop rule; controlada-v3's stop is enforced by the database. */}
+      {b.stopEnforced
+        ? v3Stopped(s) && <p className="text-xs font-semibold text-destructive">Queda de {(s.maxDrawdown * 100).toFixed(0)}% desde o pico: o banco de dados bloqueia novas apostas desta banca de vez; só volta como banca nova, depois do Auditor.</p>
+        : !b.control && stopRuleHit(s) && <p className="text-xs font-semibold text-destructive">Queda de {(s.drawdown * 100).toFixed(0)}% desde o pico: regra de parada atingida; o resultado deixa de valer como evidência até o Auditor revisar.</p>}
       {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
       {!s.broken && exposure > 0.5 && (
         <p className="text-xs font-semibold text-warning">Atenção: {(exposure * 100).toFixed(0)}% do saldo está em jogo ao mesmo tempo.</p>
       )}
-      {b.active && s.bets === 0 && cuts && cuts.total > 0 && (
+      {b.id === "controlada-v3" && s.bets === 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          Nenhuma aposta, como pré-registrado: com β = 0 a probabilidade é o próprio preço justo do mercado, e depois do spread e da taxa
+          o valor nunca chega a 3%. Só aposta quando uma informação nova passar no teste contra o fechamento.
+        </p>
+      )}
+      {b.active && b.id !== "controlada-v3" && s.bets === 0 && cuts && cuts.total > 0 && (
         <p className="text-[11px] text-muted-foreground">
           Nenhuma aposta ainda: das {cuts.total} candidatas dos últimos 7 dias, {cuts.shallow} tinham liquidez no melhor preço abaixo de US$ 10
           e {cuts.oddsBelowMin} odd abaixo de 1,50. Não é falha: as regras recusam o que o livro não sustenta.
@@ -81,10 +107,10 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
   );
 }
 
-/** Two active fictitious US$ 50 bankrolls (v2) side by side; archived v1 banks below, collapsed. */
+/** Active fictitious US$ 50 bankrolls (control agressiva-v2, controlada-v2, controlada-v3) side by side; archived v1 banks below, collapsed. */
 export function BankrollsPanel({ className, collapsed = false }: { className?: string; collapsed?: boolean }) {
   const fetch = useServerFn(getBankrolls);
-  const q = useQuery({ queryKey: ["bankrolls_v4"], queryFn: () => fetch(), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ["bankrolls_v5"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
   if (!d) return q.isError
@@ -94,7 +120,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   const caveat = <Caveat d={d} />;
   const cards = (
     <>
-      <div className="grid gap-3 md:grid-cols-2">{active.map((b) => <BankCard key={b.id} b={b} cuts={d.cuts} />)}</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{active.map((b) => <BankCard key={b.id} b={b} cuts={d.cuts} />)}</div>
       {archived.length > 0 && (
         <details className="rounded-xl border border-dashed border-border/70 p-3">
           <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
@@ -118,7 +144,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
           <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
           {/* Both banks always in full (designer review 2026-11-09): wraps instead of truncating. */}
           <span className="ml-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
-            {active.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
+            {active.map((b) => b.short.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
           </span>
         </summary>
         <div className="mt-3 space-y-3">{cards}{caveat}</div>
@@ -148,11 +174,11 @@ function Caveat({ d }: { d: Bankrolls }) {
         Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. Evidência: {d.clvN}/150 apostas válidas com CLV
         {d.clvN > 0 && <> · CLV médio (ask → meio do livro) {pct(d.meanClv)}{d.clvLo !== null && d.clvHi !== null && <> (IC95 {pct(d.clvLo)} a {pct(d.clvHi)})</>}
           {d.netMeanClv !== null && <>; líquido da taxa da Polymarket {pct(d.netMeanClv)}</>}</>}
-        {" "}· regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[d.gate]}</b>.
+        {" "}· regra 150+ e IC95 acima de zero nesta série bruta: <b className="text-foreground">{GATE_TEXT[d.grossGate]}</b> (não decide).
       </p>
       {d.net && (
         <p title="Mesmas travas de spread e divergência, mas com o valor calculado depois da taxa de quem toma liquidez na Polymarket (0,05 × p × (1 − p) por share). Calculado na leitura, sem mudar nenhuma entrada.">
-          {"Regra líquida da taxa (só referência; as bancas v2 seguem a bruta)"}: {d.net.n}/150 apostas com CLV ({d.net.entries} {d.net.entries === 1 ? "marcada" : "marcadas"})
+          {"Regra líquida da taxa (é a que decide dinheiro real; as bancas v2 seguem a bruta)"}: {d.net.n}/150 apostas com CLV ({d.net.entries} {d.net.entries === 1 ? "marcada" : "marcadas"})
           {d.net.n > 0 && <> · CLV líquido médio {pct(d.net.meanClv)}{d.net.lo !== null && d.net.hi !== null && <> (IC95 {pct(d.net.lo)} a {pct(d.net.hi)})</>}</>}
           {" "}· <b className="text-foreground">{GATE_TEXT[d.net.gate]}</b>.
         </p>
@@ -161,6 +187,7 @@ function Caveat({ d }: { d: Bankrolls }) {
         <p>Comparação (não conta nas 150, as bancas não apostam): entrada tardia T−90 a T−30 min, {d.late.n} apostas com CLV, médio {pct(d.late.meanClv)}
           {d.late.netMeanClv !== null && <> (líquido da taxa {pct(d.late.netMeanClv)})</>}.</p>
       )}
+      <p className="text-foreground">Dinheiro real: só com 150+ apostas com CLV LÍQUIDO da taxa e IC95 inteiro acima de zero (<b>{GATE_TEXT[d.gate]}</b>). Mesmo passando, apostar de verdade exige validar de novo contra uma casa <b>.bet.br</b>.</p>
       <p className="font-semibold text-warning">Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.</p>
       {c.total > 0
         ? <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.
