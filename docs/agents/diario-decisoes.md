@@ -542,3 +542,67 @@ Escrito ANTES do código e de qualquer aposta da banca nova (dona: "implementar 
   - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
   - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
 - **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.
+
+## 2026-11-09 (~19h UTC): Claude — rubrica de avaliação v1 congelada (pedido da dona)
+- A dona pediu ciclo contínuo auditoria → correção → reavaliação com critérios objetivos, fixos e verificáveis definidos antes de cada rodada, proibindo manipular notas, flexibilizar critérios ou mudar a metodologia para chegar a 10; se faltar dado, infraestrutura ou vantagem estatística, a nota fica abaixo de 10 com o impedimento documentado.
+- Correção de metodologia: nas rodadas 1 e 2 eu instruí os revisores que "falta de amostra / não bater o mercado não tira nota se o mecanismo está certo". Isso era um critério mais brando; deixa de valer. As notas das rodadas 1–3 (dadas sob aquela instrução) não são comparáveis com as da v1 e não entram no relatório final como notas válidas.
+- Nova regra: `docs/agents/rubrica-avaliacao.md` v1 — 10 critérios binários por área (nota = soma, evidência reproduzível obrigatória), critérios de resultado reprovam enquanto não cumpridos, avaliador independente de quem implementou, ≥ 3 sondagens novas por rodada, rubrica congelada (mudança só em nova versão registrada aqui, nunca para facilitar critério reprovado).
+- Quant (rodada 3, sob o critério antigo) achou defeito ativo: o palpite ML (`mlForecastsFor`) pega a primeira previsão da família sem filtrar `params.rev`, enquanto a promoção conta só a revisão atual (9 de 15 jogos das próximas 30 h tinham a primeira previsão de versão sem rev). Correção em andamento (nova política de palpite, pré-registrada antes do código).
+
+## 2026-11-09 (~19h30 UTC): Claude — REGRA SUPREMA registrada (pedido da dona)
+- Zero custo + supremacia quantitativa + performance extrema, agora a primeira regra do AGENTS.md para todos os agentes. Remoções destrutivas/irreversíveis e mudanças críticas em produção passam a exigir aprovação da dona (substitui, para esses casos, a permissão geral anterior); deploys e correções não destrutivas seguem autônomos.
+- Ordem pedida pela dona: primeiro terminar a rodada v1 da rubrica e as correções em andamento (ML por revisão, Auditor v1, Designer v1); depois iniciar a nova fase (exploração do ecossistema gratuito, simplificação, latência, modelos), com implementação real, testes e benchmarks.
+## 2026-11-09: política de palpite p7 pré-registrada — palpite ML só da revisão atual
+Quem: Claude, a partir do Cientista Quantitativo (defeito ativo; item (2) de "O que pode estar errado" da rodada 2). Registrado ANTES do código.
+- **Regra (p7, `PICK_POLICY_VERSION = "p7-2026-11-09"`):** a previsão ML usada como palpite é a PRIMEIRA gravada antes do início por uma versão da família exibida cuja `params.rev` é igual à `params.rev` da versão exibida (`currentRevVersions`, espelho de `version_current` em `ml/cs2ml/pipeline.py`). Versão exibida sem `params.rev` = não há palpite ML (falha fechada). Empate de horário continua resolvido pela ordem alfabética da versão.
+- **Versão exibida (`mlDisplayVersion`):** o campeão continua prioritário; sem campeão, só desafiantes da família `lgbm_v2` com `params.rev` preenchida entram, e vale o mais novo deles (a revisão mais nova é a do desafiante mais recente que tem revisão). Sem nenhum, o tier ML se abstém.
+- **Votos de modelos ML na página da partida:** só versões da revisão da versão exibida (pré-r3 não vota).
+- **Append-only:** palpites já gravados em `pregame_opinions` nunca mudam; p7 vale só para registros novos (`inputs.policyVersion`), e o registro passa a guardar `inputs.mlRev`.
+- **Evidência (SELECT leve, `query_database`, ~19h UTC):** dos 15 jogos `upcoming` das próximas 30 h com previsão `lgbm-v2-*`, 9 tinham a primeira previsão vinda de uma versão sem `params.rev` (pré-r3, sem o embargo de 24 h dos mapas/VRS); os 15 têm previsão de `lgbm-v2-20261109-ab89e37c` (r3, o desafiante mais novo). A promoção da família (`_evaluate_families`) já excluía essas previsões; o palpite não.
+- **Efeito esperado:** nos jogos em que a primeira previsão era pré-r3, o palpite ML passa a vir da primeira previsão r3 (pode cruzar ou deixar de cruzar 60%). Sem n para medir acerto; a mudança é de integridade (o palpite usa a mesma população que a avaliação).
+- **Descartado:** manter `firstFamilyForecast` sobre todas as versões da família (palpite e avaliação com populações diferentes); usar a previsão mais nova (reabre chances de cruzar 60%, p4).
+## 2026-11-09 (~19h UTC): Claude, Auditor v1 — correções
+- **Migrações novas (a aplicar nesta ordem: 0140, 0141; nenhuma aplicada por este agente):**
+  - **0140, privilégios das 17 tabelas só de acréscimo (lista = 0113):**
+    - sem DELETE para `service_role`, `authenticated` e `anon`;
+    - `authenticated` só com SELECT; `anon` sem nenhum privilégio;
+    - sem UPDATE do service role nas 10 tabelas sem coluna de preenchimento único: as três cadeias de selos, snapshots, ticks, `arena_coin_grants`, `fixture_schedule_changes` e 3 `cito_*`.
+  - **Divergência do pedido:** `cito_webhook_events` mantém UPDATE. `processCitoWebhook` preenche uma vez `processing_status`/`linked_match_id`/`error_code` (o gatilho da 0100 guarda). As outras 6 que mantêm UPDATE também têm resultado preenchido depois: palpites, papel, bancas, sombras, previsões e arena.
+  - **Conferência antes (só SELECT, produção):**
+    - grants: o `service_role` tinha DELETE em 16 das 17 tabelas e UPDATE em todas, menos `ledger_digests_v2`;
+    - `authenticated` tinha INSERT em `arena_picks`;
+    - nenhum `.delete()` no código;
+    - todos os `.upsert()` nessas tabelas usam `ignoreDuplicates: true`, ou seja, ON CONFLICT DO NOTHING, que só precisa de INSERT (testado: DO UPDATE é recusado);
+    - `arena_coin_grants` só é escrita por `admin_grant_coins` (SECURITY DEFINER, dono postgres), e nenhuma outra função faz UPDATE/DELETE nelas.
+  - **D3, arena:** nenhum caminho do navegador insere, atualiza ou apaga em `arena_picks`. `placeArenaPick` usa `supabaseAdmin` e a liquidação roda no servidor. Saem o INSERT do `authenticated` e a política "Own arena picks insert". As políticas mortas "Admins insert/update/delete" de `predictions` (0000, sem o privilégio correspondente) saem também.
+  - **0141, D2:** `guard_value_bet_paper_opp` passa a exigir `entry_opp_ask/bid` no INSERT quando há `market_fair`. O resto do corpo é idêntico ao da 0130, o que o teste confere.
+    - Vale para `live_book` e também `odds_tick`. Decisão pelo código: o `paperRow` só tem fair quando os dois lados são executáveis e então grava o outro lado, nas duas fontes.
+    - Em produção, as 25 linhas `live_book` com fair e sem o outro lado são de antes da 0130 (até 18:32 UTC). A regra é só de INSERT.
+- **D1, bancas:** o regex `SKIP` engolia recusas de regra. Agora só três corridas reais ficam em silêncio: chave duplicada, `bank_bet_over_available_balance` e `bank_bet_one_per_fixture`.
+  - Qualquer outra recusa do gatilho ou CHECK (23514) é contada por banca e motivo no passo `bancas` (`0/0 recusas: agressiva-v2 bank_bet_stale_entry=1`). Também vai para `issues` no log da pesquisa, e o job fica `partial`.
+  - A controlada-v3 com beta0 nunca tenta apostar, porque p = m ≤ meio/0,98 ≤ ask/0,98 e o edge líquido fica < 2,1% < 3%. O teste cobre isso numa grade de livros. Se o banco recusar `bank_bet_no_net_value`, é divergência TS/SQL e aparece.
+- **D4, `mercado` "erro: falha":** o log de 14:52 UTC é anterior ao commit 6d6a3e0 (15:40), que já trocou o texto por `stepErrorText`.
+  - Agora o executor de passo é `runResearchStep`, exportado e testado com um erro PostgREST em objeto.
+  - O mesmo "falha" sem causa também saiu das `issues` da liquidação, das subetapas do sync de rosters/live e de `recordScheduleChanges`, via `src/lib/error-text.ts`.
+- **Testes:**
+  - `auditor-v1-migrations.test.ts`: a lista bate com a 0113 e o AGENTS.md, e falha se faltar uma tabela (conferido tirando `cito_odds_observations`). Também varre o código atrás de escritas indevidas e confere que o corpo da 0141 é o da 0130 mais a regra.
+  - `bankrolls-refusals.test.ts`: 6 de 8 falham no código antigo, entre eles "expected 0 to deeply equal {placed: 0, refused: {agressiva-v2 bank_bet_stale_entry: 1}}".
+  - Comportamento em Postgres 16 (PGlite, `scripts/db-guards/run-pglite.ts`, mesmos arquivos do `run.sh` mais `30_grants.sql`): 128 de 128 cenários ok, e `verify-append-only-grants.sql` volta 0 linhas. Sem 0140/0141, 32 cenários falham.
+- **Depois de aplicar:** rodar `scripts/db-guards/verify-append-only-grants.sql` como dono. Tem que voltar 0 linhas; hoje volta 31.
+- **Impacto no lucro:** nenhum direto. Um livro não pode mais ser apagado nem reescrito pelo privilégio, e uma aposta recusada pelo banco deixa de sumir em silêncio.
+## 2026-11-09 (~19h15 UTC): Claude, Caçador de Bugs v1 — correções
+- **1. Elencos parados desde 15:07 UTC (média):**
+  - **Bug:** todo `scheduled_rosters` de 16:37 a 18:52 (7 de 7) terminou `skipped` "fila: pesquisa em andamento"; o `scheduled_history_cs2` das 15:37 também.
+  - **Causa:** a rotação gerenciada chama os slots :07/:22/:37/:52, os mesmos minutos em que a pesquisa (a cada 5 min, 1,8-2,8 s nesses slots, prioridade 20) começa; elencos (prioridade 10) chegavam 0,13-0,83 s depois e cediam sempre. A rotação ignora as linhas `skipped` e volta a escolher elencos, que voltavam a colidir.
+  - **Correção:** um job da fila com orçamento, bloqueado SÓ por um job curto de prioridade maior (`SHORT_HEAVY_JOBS` = pesquisa; `queueWaitWorthy`), mantém a linha `running` e reconfere a cada 1,5 s por até 10 s, deixando 12 s para o trabalho (`queueWaitBudgetMs`); atrás de liquidação, completa, mesma prioridade ou grupo do feed nada muda. Sem orçamento (chamada inline do GitHub) não espera. A pesquisa não cede; nenhuma execução simultânea nova (o elenco começa depois que a pesquisa fecha).
+  - **Alternativa descartada:** a pesquisa ceder a vez (aging) — ela tem passos com janela (snapshot de kickoff, ticks de 5 min na última hora) e não sabe quando o slot do elenco chega.
+  - **Testes:** `src/lib/engine/job-queue-wait.test.ts` (as 7 colisões reais) e `src/lib/job-queue-wait.server.test.ts` (sequência real das 18:52); com o código antigo o teste principal sai `run:false`.
+  - **Verificação pós-deploy:** `SELECT status, started_at FROM data_sync_logs WHERE job_type='scheduled_rosters' ORDER BY started_at DESC LIMIT 5` deve mostrar `success` na hora seguinte.
+- **2. Página de partida encerrada mostrava "Skippar" para palpite registrado (média):**
+  - **Bug:** /partidas/1b4bd1c3 (ensemble, won, p1 0,742), 5aedb1bd e a2cbca63 (ensemble, lost) mostravam "7X BOT Skippar" (Playwright, sessão de membro, 390 px).
+  - **Causa:** o dossiê só é pedido com `pregamePickEligible` ou ao vivo; com o jogo `finished`, `insight` fica vazio, o "Analisando…" some e o quadro cai em "Skippar".
+  - **Correção:** para `finished`/`cancelled`, o quadro lê a linha do jogo em `pregame_opinions` (RLS de membro) e mostra o palpite congelado com `frozenBotPickFromOpinion` + `ledgerPickVisual`, a mesma fonte do Painel, com o resultado ("acertou"/"errou"); sem palpite: "Sem palpite registrado", "Palpite anulado" ou "Sem palpite (o bot se absteve)", nunca "Skippar" (`src/lib/closed-match-pick.ts`). Não recalcula nada.
+  - **Painel:** a lista "Encerradas" não mostra palpite (nem "Skippar"), então não tem o mesmo erro.
+  - **Teste:** `src/components/match-live-workspace-closed.test.tsx` renderiza a página real; o código antigo mostra `["7x BotSkippar","7x BotSkippar"]`.
+- **3. Regressão do lease da pesquisa (commit 2de13e9):** `src/lib/scheduled-research-lease.test.ts` (duas linhas running: a mais nova fecha `skipped` sem rodar passo; empate pelo menor id). Falha com o arquivo de `2de13e9^` (`git archive`: 'success' em vez de 'skipped') e passa em 2de13e9 e no atual.
+- **Impacto no lucro:** nenhum direto. Elencos de kickoff e mapas da Liquipedia voltam a ser coletados de hora em hora (evidência e sinais de risco), e a página da partida deixa de esconder o palpite contado depois do jogo.

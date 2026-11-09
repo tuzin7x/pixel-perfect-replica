@@ -301,7 +301,21 @@ def test_family_record_counts_only_the_current_pipeline_revision():
     assert ok["decisions"] and ok["decisions"][0]["family"] == "lgbm" and ok["familySummary"]["lgbm"]["gate"]["look"] == 150
     # A registry without params (legacy payload) never counts: fail closed.
     legacy = evaluate({"settled": rows, "mlVersions": [{k: v for k, v in r.items() if k != "params"} for r in registry], "versions": active})
-    assert legacy["familySummary"] == {} and legacy["decisions"] == []
+    assert legacy["familySummary"] == {"_skipped": "registro sem params.rev"} and legacy["decisions"] == []
+
+
+def test_empty_family_evaluation_records_why():
+    """An evaluation that can count nothing writes the reason instead of `{}` (which looked like
+    "no settled forecasts yet" in the admin panel and in ml_runs)."""
+    rows = [{"model_version": "elo-series-v1/k24", "match_id": "m", "team1_prob": 0.5, "team1_won": True},
+            {"model_version": "lgbm-a", "match_id": "m", "team1_prob": 0.7, "team1_won": True}]
+    no_rev = [{"version": "lgbm-a", "family": "lgbm", "status": "challenger", "params": {}}]
+    assert evaluate({"settled": rows, "mlVersions": no_rev, "versions": no_rev})["familySummary"] == {"_skipped": "registro sem params.rev"}
+    old_rev = [dict(no_rev[0], params={"rev": "r2-old"})]
+    assert evaluate({"settled": rows, "mlVersions": old_rev, "versions": old_rev})["familySummary"] == {"_skipped": f"nenhuma versão da revisão {PIPELINE_REV}"}
+    assert evaluate({"settled": rows, "versions": no_rev})["familySummary"] == {"_skipped": "registro vazio"}
+    cur = [dict(no_rev[0], params={"rev": PIPELINE_REV})]
+    assert "_skipped" not in evaluate({"settled": rows, "mlVersions": cur, "versions": cur})["familySummary"]
 
 
 def test_family_gate_uses_20000_resamples_and_is_stable_across_seeds():

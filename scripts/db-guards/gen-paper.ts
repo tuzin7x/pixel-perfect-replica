@@ -21,12 +21,17 @@ const cases: Case[] = [
   { name: "kelly_below_cap", op: { id: oid(), p1: 0.57, picked: T1, basis: "model" }, b: book(0.55, 0.53, 0.47, 0.45) },
   { name: "divergence_boundary_015", op: { id: oid(), p1: 0.65, picked: T1, basis: "model" }, b: book(0.51, 0.49, 0.51, 0.49) },
   { name: "negative_edge", op: { id: oid(), p1: 0.40, picked: T1, basis: "model" }, b: book(0.55, 0.53, 0.47, 0.45) },
+  // 0141: no market fair (other side not executable) => no other side recorded, accepted.
+  { name: "no_fair_other_side_wide", op: { id: oid(), p1: 0.62, picked: T1, basis: "model" }, b: book(0.55, 0.53, 0.60, 0.45) },
+  { name: "odds_tick_no_fair", op: { id: oid(), p1: 0.62, picked: T1, basis: "model" }, b: book(0.55, 0.53, 0.60, 0.45, "odds_tick") },
+  { name: "team2_with_opp", op: { id: oid(), p1: 0.38, picked: T2, basis: "model" }, b: book(0.47, 0.45, 0.55, 0.53) },
 ];
 const q = (v: unknown) => v === null || v === undefined ? "NULL" : typeof v === "number" ? String(v) : typeof v === "boolean" ? String(v) : `'${String(v)}'`;
 const out: string[] = ["SET ROLE service_role; -- the paper writer is the service role"];
 out.push(`INSERT INTO matches (id, team1_id, team2_id, scheduled_at, format, status) VALUES ('${M}', '${T1}', '${T2}', now() + interval '60 minutes', 'BO3', 'upcoming');`);
 const cols = ["opinion_id", "match_id", "picked_team_id", "basis", "model_p", "market_id", "entry_ask", "entry_bid", "entry_observed_at", "entry_source",
-  "entry_ask_size", "market_fair", "flag", "edge", "kelly_stake", "would_bet", "entry_policy", "line_ref_mid", "line_ref_at", "line_move"] as const;
+  "entry_ask_size", "market_fair", "flag", "edge", "kelly_stake", "would_bet", "entry_policy", "line_ref_mid", "line_ref_at", "line_move",
+  "entry_opp_ask", "entry_opp_bid"] as const; // other side of the book: migration 0130, required with a fair by 0141
 const ins = (label: string, r: Record<string, unknown>, expectOk: boolean) =>
   out.push(`SELECT expect_paper(${q(label)}, $sql$INSERT INTO value_bets_paper (${cols.join(",")}) VALUES (${cols.map((c) => q(r[c])).join(",")})$sql$, ${expectOk});`);
 for (const c of cases) {
@@ -39,12 +44,17 @@ for (const c of cases) {
 }
 // Tampered copies of the bet case (fresh opinions so the unique key never interferes).
 const base = cases[0]!;
-const tamper = (name: string, f: (r: any) => void) => {
+const tamper = (name: string, f: (r: any) => void, b: EntryBook = base.b) => {
   const id = oid();
   out.push(`INSERT INTO pregame_opinions (id, match_id, team1_id, team2_id, picked_team_id, basis, inputs, scheduled_at) VALUES ('${id}', '${M}', '${T1}', '${T2}', '${T1}', 'model', '{"probability1": ${base.op.p1}}', now() + interval '60 minutes');`);
-  const r: any = paperRow({ id, match_id: M, team1_id: T1, team2_id: T2, picked_team_id: T1, basis: "model", inputs: { probability1: base.op.p1 } }, base.b, now);
+  const r: any = paperRow({ id, match_id: M, team1_id: T1, team2_id: T2, picked_team_id: T1, basis: "model", inputs: { probability1: base.op.p1 } }, b, now);
   f(r); ins(name, r, false);
 };
+// 0141: a market fair without the other side of the same book (live book or tick).
+tamper("tamper:opp_missing_live_book", (r) => { r.entry_opp_ask = null; r.entry_opp_bid = null; });
+tamper("tamper:opp_missing_odds_tick", (r) => { r.entry_opp_ask = null; r.entry_opp_bid = null; }, book(0.55, 0.53, 0.47, 0.45, "odds_tick"));
+tamper("tamper:opp_half", (r) => { r.entry_opp_bid = null; });
+tamper("tamper:opp_other_book", (r) => { r.entry_opp_ask = 0.50; r.entry_opp_bid = 0.48; });
 tamper("tamper:edge", (r) => { r.edge = r.edge + 0.01; });
 tamper("tamper:model_p", (r) => { r.model_p = 0.7; r.edge = 0.7 / r.entry_ask - 1; });
 tamper("tamper:kelly_over", (r) => { r.kelly_stake = 0.015; });

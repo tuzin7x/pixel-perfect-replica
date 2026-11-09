@@ -32,10 +32,30 @@ async function oppSides(db: Db, ids: string[]): Promise<Map<string, { ask: numbe
   return new Map((data ?? []).map((r: any) => [r.id, { ask: numOrNull(r.entry_opp_ask), bid: numOrNull(r.entry_opp_bid) }]));
 }
 
-const SKIP = /duplicate key|bank_bet_over_available_balance|bank_bet_exposure|bank_bet_daily_cap|bank_bet_stale_entry|bank_bet_stop_drawdown|bank_bet_one_per_fixture|bank_bet_no_net_value|bank_bet_market_book|bank_bets_bank_check/;
+/** Real races between concurrent runs only (another run placed the same bet, spent the balance or took
+ * the fixture first): skipped silently, the next run recomputes. Auditor v1 (2026-11-09): every other
+ * refusal of `guard_bank_bet` / a CHECK means the TS decided to bet and the SQL disagreed (stale entry,
+ * market book, net value, stop rule, bank check, ...), so it is counted and reported, never swallowed. */
+const RACE = /duplicate key|bank_bet_over_available_balance|bank_bet_one_per_fixture/;
+
+export type BankInsertFailure = { kind: "race" } | { kind: "refused"; reason: string } | { kind: "error" };
+
+/** Pure: what a failed `bank_bets` insert means. */
+export function classifyBankInsertError(e: { code?: unknown; message?: unknown } | null | undefined): BankInsertFailure {
+  const msg = String(e?.message ?? ""), code = String(e?.code ?? "");
+  if (code === "23505" || RACE.test(msg)) return { kind: "race" };
+  const named = /\bbank_bets?_[a-z0-9_]+/.exec(msg)?.[0];
+  if (named) return { kind: "refused", reason: named };
+  if (code === "23514") return { kind: "refused", reason: "23514" };
+  return { kind: "error" };
+}
+
+export type PlaceResult = { placed: number; refused: Record<string, number> };
 
 /** Only active banks place bets; archived v1 bets still settle below. */
-export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
+export async function placeBankBets(db: Db, now = Date.now()): Promise<PlaceResult> {
+  const refused: Record<string, number> = {};
+  const res = (placed: number): PlaceResult => ({ placed, refused });
   const { data: paper, error } = await db.from("value_bets_paper")
     .select("id,match_id,picked_team_id,entry_ask,entry_bid,entry_ask_size,entry_source,entry_observed_at,would_bet,kelly_stake,edge,market_fair,recorded_at").is("outcome", null)
     // The banks read only the official first-sight entries (the late-window series is a comparison;
@@ -46,14 +66,14 @@ export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
     .gte("recorded_at", new Date(now - 6 * 3600_000).toISOString())
     .order("recorded_at", { ascending: true }).limit(300);
   if (error) throw error;
-  if (!paper?.length) return 0;
+  if (!paper?.length) return res(0);
   const { data: ms, error: mErr } = await db.from("matches").select("id,status,scheduled_at")
     .in("id", [...new Set(paper.map((p: any) => p.match_id))]);
   if (mErr) throw mErr;
   const kickOf = new Map<string, string>((ms ?? []).map((m: any) => [m.id, m.scheduled_at]));
   const open = new Set((ms ?? []).filter((m: any) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") > now + 60_000).map((m: any) => m.id));
   const candidates = paper.filter((p: any) => open.has(p.match_id));
-  if (!candidates.length) return 0;
+  if (!candidates.length) return res(0);
   let placed = 0;
   for (const { id: bank } of ACTIVE_BANKS) {
     const v3 = bank === "controlada-v3";
@@ -98,9 +118,15 @@ export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
       if (d) Object.assign(row, { p_used: d.p, market_p: d.m, beta_version: d.betaVersion });
       const { data: ins, error: iErr } = await db.from("bank_bets").insert(row).select("id");
       if (iErr) {
+        const f = classifyBankInsertError(iErr);
         // A concurrent run may have placed it or spent the balance: skip, the next run recomputes.
-        if (SKIP.test(String(iErr.message))) continue;
-        throw iErr;
+        if (f.kind === "race") continue;
+        if (f.kind === "error") throw iErr;
+        // The TS decided to bet and the guard refused: count it (step result + job issues), go on.
+        const key = `${bank} ${f.reason}`;
+        refused[key] = (refused[key] ?? 0) + 1;
+        console.warn("[bancas] recusa do banco (divergência TS/SQL)", key, String(iErr.message).slice(0, 160));
+        continue;
       }
       placed += (ins ?? []).length;
       available = Math.floor((available - stake) * 100) / 100;
@@ -109,7 +135,7 @@ export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
       taken.add(p.match_id);
     }
   }
-  return placed;
+  return res(placed);
 }
 
 export async function settleBankBets(db: Db): Promise<number> {
@@ -131,4 +157,17 @@ export async function settleBankBets(db: Db): Promise<number> {
     settled += (up ?? []).length;
   }
   return settled;
+}
+
+/** Pure: text and issues of the research step `bancas` ("placed/settled", then refusals by reason). */
+export function bankrollsStepOutput(p: PlaceResult, settled: number): { text: string; issues: string[] } {
+  const keys = Object.keys(p.refused).sort();
+  const text = `${p.placed}/${settled}` + (keys.length ? ` recusas: ${keys.map((k) => `${k}=${p.refused[k]}`).join(", ")}` : "");
+  return { text, issues: keys.map((k) => `recusa do banco (divergência TS/SQL) ${k} x${p.refused[k]}`) };
+}
+
+/** Research step `bancas`: place on the fresh paper entries, then settle. */
+export async function runBankrollsStep(db: Db, now = Date.now()): Promise<{ text: string; issues: string[] }> {
+  const p = await placeBankBets(db, now);
+  return bankrollsStepOutput(p, await settleBankBets(db));
 }

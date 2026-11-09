@@ -3,6 +3,7 @@
  * the managed Lovable schedule). Callers MUST authenticate before calling.
  * Overlapping runs are skipped via the "running" log guard.
  */
+import { errorText } from "@/lib/error-text";
 export type ScheduledSyncMode="live"|"full"|"history_daily"|"history_2026"|"history_cs2"|"rosters";
 /** Job types that share the PandaScore feed overlap guard. Settlement has
  * its own lease (scheduled-settlement.server.ts) and never blocks a sync. */
@@ -122,10 +123,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
   // are not atomic, so GitHub + managed calls arriving together both ran. The
   // oldest feed job wins; a heavy mode (full/archives/rosters) also yields to a
   // running settlement (or, for archives/rosters, research/ML). Live is not heavy.
+  // Behind a short higher-priority job only (research, 2-8 s at :x2/:x7, the same
+  // minutes as the managed rotation slots), a budgeted run waits and rechecks for
+  // up to QUEUE_WAIT_MAX_MS, keeping >= 12 s for its own work; otherwise it yields
+  // as before (bug hunt 2026-11-09: rosters lost every slot from 15:07 UTC on).
   {
     const { heavyQueueCheck, markSkipped } = await import("@/lib/job-queue.server");
+    const { queueWaitBudgetMs } = await import("@/lib/engine/job-queue");
     const queue = await heavyQueueCheck(supabaseAdmin, { id: job.id, job_type: jobType, started_at: startedAt },
-      { exclusive: SYNC_JOB_TYPES });
+      { exclusive: SYNC_JOB_TYPES, maxWaitMs: queueWaitBudgetMs(deadline, Date.now()) });
     if (!queue.run) {
       await markSkipped(supabaseAdmin, job.id, queue.reason).catch(() => undefined);
       const sameFeed = queue.blocker && SYNC_JOB_TYPES.includes(queue.blocker.job_type);
@@ -165,7 +171,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
             try {
               const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
               liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 2_000, maxRequests: 2, ongoingOnly: true });
-            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+            } catch (e) { liquipediaMaps = { error: errorText(e, 120) }; }
           }
           return {fetched:live.checked,imported:live.updated,...live,liquipediaMaps};
         })()
@@ -184,7 +190,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
             try {
               const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
               liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 3_000, maxRequests: 4 });
-            } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+            } catch (e) { liquipediaMaps = { error: errorText(e, 120) }; }
           }
           // Then the official monthly Valve VRS archive (as-of rank + roster evidence for past games).
           let valveArchive: unknown = null;
@@ -192,7 +198,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
             try {
               const { importValveArchive } = await import("@/lib/valve-archive.server");
               valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 1_000 : undefined });
-            } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+            } catch (e) { valveArchive = { error: errorText(e, 120) }; }
           }
           // One team identity across sources (DB-only, cheap).
           let teamAliases: unknown = null;
@@ -200,7 +206,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
             try {
               const { resolveTeamAliases } = await import("@/lib/team-identity.server");
               teamAliases = await resolveTeamAliases(supabaseAdmin);
-            } catch (e) { teamAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+            } catch (e) { teamAliases = { error: errorText(e, 120) }; }
           }
           // Polymarket labels that differ from our names (co_match, >= 2 series; Gamma read-only).
           let polymarketAliases: unknown = null;
@@ -208,7 +214,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
             try {
               const { resolvePolymarketAliases } = await import("@/lib/polymarket-aliases.server");
               polymarketAliases = await resolvePolymarketAliases(supabaseAdmin);
-            } catch (e) { polymarketAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+            } catch (e) { polymarketAliases = { error: errorText(e, 120) }; }
           }
           return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases, polymarketAliases };
         })()

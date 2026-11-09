@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Regression for the research lease (commit 2de13e9, insert-then-recheck):
+ * two invocations both pass the "no running row" check, both insert; on the
+ * recheck the OLDEST running row owns the lease and the newer one closes its own
+ * row as `skipped` without running any step.
+ */
+type Call = { table: string; op: "select" | "insert" | "update"; cols?: string | undefined; payload?: any; filters: [string, unknown][] };
+const calls: Call[] = [];
+let selfId = "b";
+let owners: { id: string; started_at: string }[] = [];
+
+function makeDb() {
+  return {
+    from(table: string) {
+      const call: Call = { table, op: "select", filters: [] };
+      const q: any = {
+        select(cols?: string) { if (call.op === "select") call.cols = cols; return q; },
+        insert(payload: unknown) { call.op = "insert"; call.payload = payload; return q; },
+        update(payload: unknown) { call.op = "update"; call.payload = payload; return q; },
+        eq(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        gte(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        order() { return q; }, limit() { return q; }, single() { return q; }, maybeSingle() { return q; },
+        then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+          calls.push(call);
+          let res: unknown = { data: [], error: null };
+          if (table === "data_sync_logs" && call.op === "insert") res = { data: { id: selfId }, error: null };
+          else if (table === "data_sync_logs" && call.op === "select" && call.cols === "id,started_at") res = { data: owners, error: null };
+          else if (call.op === "update") res = { data: null, error: null };
+          return Promise.resolve(res).then(ok, ko);
+        },
+      };
+      return q;
+    },
+  };
+}
+const db = makeDb();
+
+const stepSpy = vi.fn(async () => ({ recorded: 0 }));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
+vi.mock("./shadow-forecasts.server", () => ({
+  shadowRunContext: () => ({ now: Date.now() }),
+  recordShadowV6Forecasts: stepSpy, recordShadowV7Forecasts: stepSpy, recordShadowMapForecasts: stepSpy,
+  recordShadowSeriesLabForecasts: stepSpy, recordShadowMapV2Forecasts: stepSpy, recordShadowMarketCorrectionForecasts: stepSpy,
+}));
+vi.mock("./market-snapshots.server", () => ({ recordMarketSnapshots: stepSpy }));
+vi.mock("./odds-ticks.server", () => ({ recordOddsTicks: stepSpy }));
+vi.mock("./value-ledger.server", () => ({ recordPaperBets: stepSpy, closePaperBets: stepSpy, settlePaperBets: stepSpy }));
+vi.mock("./bankrolls.server", () => ({ placeBankBets: stepSpy, settleBankBets: stepSpy }));
+vi.mock("./cito-collector.server", () => ({ runCitoLink: vi.fn(async () => { await stepSpy(); return "ok"; }), runCitoProCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
+vi.mock("./ledger-digest.server", () => ({ sealLedgerDays: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
+vi.mock("./job-queue.server", () => ({ heavyQueueCheck: vi.fn(async () => ({ run: true })), markSkipped: vi.fn(async () => undefined) }));
+
+import { runScheduledResearch } from "./scheduled-research.server";
+
+const T0 = new Date(Date.now() - 1_000).toISOString();
+const T1 = new Date(Date.now() - 800).toISOString();
+
+describe("research lease: insert-then-recheck", () => {
+  beforeEach(() => {
+    calls.length = 0;
+    stepSpy.mockClear();
+    vi.stubEnv("GITHUB_ACTIONS_TOKEN", "");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("no network in tests"); }));
+  });
+
+  it("with two running rows, the newer one ends skipped and runs no step", async () => {
+    selfId = "b";
+    owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
+    const r = await runScheduledResearch({ budgetMs: 20_000 });
+    expect(r.status).toBe("skipped");
+    const updates = calls.filter((c) => c.table === "data_sync_logs" && c.op === "update");
+    expect(updates).toHaveLength(1);
+    expect(updates[0]!.payload.status).toBe("skipped");
+    expect(updates[0]!.filters).toContainEqual(["id", "b"]);
+    expect(updates[0]!.filters).toContainEqual(["status", "running"]);
+    expect(stepSpy).not.toHaveBeenCalled();
+  });
+
+  it("same started_at: the smaller id owns the lease", async () => {
+    selfId = "b";
+    owners = [{ id: "b", started_at: T0 }, { id: "a", started_at: T0 }];
+    expect((await runScheduledResearch({ budgetMs: 20_000 })).status).toBe("skipped");
+    expect(stepSpy).not.toHaveBeenCalled();
+  });
+
+  it("the oldest row runs its steps and closes its own row", async () => {
+    selfId = "a";
+    owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
+    const r = await runScheduledResearch({ budgetMs: 20_000 });
+    expect(r.status === "success" || r.status === "partial").toBe(true);
+    expect(stepSpy).toHaveBeenCalled();
+    const last = calls.filter((c) => c.op === "update").at(-1)!;
+    expect(last.filters).toContainEqual(["id", "a"]);
+    expect(last.payload.status).not.toBe("skipped");
+  });
+});

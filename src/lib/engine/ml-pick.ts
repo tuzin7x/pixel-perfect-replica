@@ -7,7 +7,30 @@
 export const ML_PICK_MIN = 0.6;
 export const ML_STRONG_MIN = 0.7;
 
-export type MlForecast = { version: string; p1: number; recordedAt: string };
+/** `rev` = `params.rev` of the version that recorded it (policy p7: the pipeline revision). */
+export type MlForecast = { version: string; p1: number; recordedAt: string; rev?: string | null };
+
+export type MlRegistryRow = { version: string; family: string; params?: { rev?: unknown } | null };
+
+/** Pipeline revision a registry row was trained under (`params.rev`), else null. */
+export function mlRevOf(v: { params?: { rev?: unknown } | null } | null | undefined): string | null {
+  const r = v?.params?.rev;
+  return typeof r === "string" && r.length > 0 ? r : null;
+}
+
+/** Policy p7 (pre-registered 2026-11-09): the versions whose forecasts may become the ML pick
+ * for the shown version: same family AND same `params.rev` as the shown one (mirror of
+ * `version_current` in ml/cs2ml/pipeline.py, which keeps only `params.rev == PIPELINE_REV` in
+ * the family record). Shown version unknown or without a rev -> [] (no ML pick: fail closed).
+ * Retired versions of the same revision count (daily rotation), like the Python registry.
+ * `allFamilies`: every ML family of that revision (model votes: one rule per version, any family). */
+export function currentRevVersions(registry: readonly MlRegistryRow[], shown: string | null | undefined,
+  opts: { allFamilies?: boolean } = {}): string[] {
+  const s = shown ? registry.find(v => v.version === shown) : undefined;
+  const rev = mlRevOf(s);
+  if (!s || !rev) return [];
+  return [...new Set(registry.filter(v => (opts.allFamilies || v.family === s.family) && mlRevOf(v) === rev).map(v => v.version))].sort();
+}
 export type MlPickView = { name: string; percent: number; strong: boolean; version: string } | { name: null; percent: number; strong: false; version: string };
 
 /** `sampleOk` = fallbackPickSampleOk (engine/sample-gate.ts): thin samples never become a pick. */

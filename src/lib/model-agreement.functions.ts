@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { modelLabel, type ModelVote } from "@/lib/engine/model-agreement";
+import { isMlVersion, modelLabel, type ModelVote } from "@/lib/engine/model-agreement";
 import { isMarketReference } from "@/lib/engine/market-correction-shadow";
 
 /** Signed-in read of every model forecast recorded BEFORE kickoff for one
@@ -20,10 +20,14 @@ export const getModelVotes = createServerFn({ method: "GET" })
       db.from("shadow_forecasts").select("model_version,team1_prob,team1_id,team2_id,created_at,scheduled_at").eq("match_id", data.matchId).order("created_at", { ascending: true }).limit(50),
     ]);
     if (!m) return [];
+    // Policy p7: an ML version votes only if it shares the shown ML version's `params.rev`
+    // (the revision the family record evaluates); pre-revision ML forecasts never vote.
+    const mlOk = await currentRevMlVersions(db);
     const seen = new Set<string>();
     return (rows ?? []).flatMap((r: any) => {
       // The market reference (odds-based, value track) is not a model vote: odds never explain a pick.
       if (seen.has(r.model_version) || r.created_at >= r.scheduled_at || isMarketReference(r.model_version)) return [];
+      if (isMlVersion(r.model_version) && !mlOk.has(r.model_version)) return [];
       seen.add(r.model_version);
       // Orientation must match the fixture as it is now; swapped slots flip p1.
       const p = Number(r.team1_prob);
@@ -33,3 +37,14 @@ export const getModelVotes = createServerFn({ method: "GET" })
       return [{ version: r.model_version, label: l.label, research: l.research, p1, recordedAt: r.created_at ?? null }];
     });
   });
+
+/** ML versions allowed to vote: every family's versions with the shown ML version's
+ * `params.rev` (`currentRevVersions`, allFamilies). Registry unreadable -> none vote. */
+async function currentRevMlVersions(db: any): Promise<Set<string>> {
+  const { data, error } = await db.from("ml_model_versions").select("version,family,status,created_at,params").limit(2000);
+  if (error || !data) return new Set();
+  const { mlDisplayVersion } = await import("@/lib/ml-platform.server");
+  const { currentRevVersions } = await import("@/lib/engine/ml-pick");
+  const shown = mlDisplayVersion(data.filter((v: any) => v.status === "champion" || v.status === "challenger"));
+  return new Set(currentRevVersions(data, shown, { allFamilies: true }));
+}

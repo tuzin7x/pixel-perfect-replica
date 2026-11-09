@@ -55,7 +55,10 @@ export function MlAdminPanel() {
               </tbody>
             </table>
           </div>
-          {d.evaluation?.familySummary && Object.keys(d.evaluation.familySummary).length > 0 && (
+          {typeof (d.evaluation?.familySummary as any)?._skipped === "string" && (
+            <p className="mt-4 text-[11px] text-warning">Avaliação por família não contou nada: {(d.evaluation!.familySummary as any)._skipped}.</p>
+          )}
+          {d.evaluation?.familySummary && typeof (d.evaluation.familySummary as any)._skipped !== "string" && Object.keys(d.evaluation.familySummary).length > 0 && (
             <div className="mt-4 overflow-x-auto">
               <h3 className="text-xs font-semibold">Por família (previsão gravada antes do jogo) · contra o Elo e contra o mercado</h3>
               <p className="text-[10px] text-muted-foreground">Δ log loss (negativo = melhor) com IC95 pareado. "Mercado" = fechamento sem margem da Polymarket (último tick negociável antes do início real; sem tick, o snapshot T-30 de reserva): só avaliação, o modelo nunca vê odds. Só previsões da revisão atual do pipeline contam; só a família promove.</p>

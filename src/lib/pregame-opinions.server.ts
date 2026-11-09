@@ -30,8 +30,11 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md).
  * p6 (2026-11-09): Elo tiers use the champion shadow number (engine/champion-elo.ts,
  * `inputs.eloSource`), and `inputs.redFlags` (engine/red-flags.ts) is frozen with every
- * record (display/audit only; gates and thresholds unchanged). */
-export const PICK_POLICY_VERSION="p6-2026-11-09";
+ * record (display/audit only; gates and thresholds unchanged).
+ * p7 (2026-11-09, pre-registered in docs/agents/diario-decisoes.md): the ML pick uses only
+ * forecasts of versions with the shown version's `params.rev` (`currentRevVersions`, mirror of
+ * the family record's `version_current`); no rev -> no ML pick; `inputs.mlRev` is frozen. */
+export const PICK_POLICY_VERSION="p7-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
@@ -137,7 +140,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
           eloSource:a.kind==="recorded_model"?insight.eloSource??null:null,
           ...(ens?{ensembleVersion:"ensemble-v1/elo-glicko-ctx",eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
-          ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
+          ...(ml?{mlVersion:ml.version,mlRev:ml.rev??null,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
           consensusP1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
           // Agreement gate input, frozen for audit.
