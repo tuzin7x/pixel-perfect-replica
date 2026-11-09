@@ -12,7 +12,6 @@ export type ModelLab = { official: CalibReport; models: LabModel[]; challengers:
   /** Closing prices used for "vs fechamento": tick close vs labelled T-30 fallback. */
   closeSources: Record<ClosingSource, number>; checkedAt: string };
 
-let cache: { at: number; data: ModelLab } | null = null;
 
 /** Reads pages ordered by a unique key; at the cap it FAILS with a visible error instead of
  * silently scoring a truncated sample (quant review round 2). Exported for tests. */
@@ -29,11 +28,13 @@ export async function pageStrict(q: () => any, max: number, what: string): Promi
 
 /** Members' model lab: calibration of the ONE official bot (all recorded picks
  * combined, no per-tier public scores, no ROI) and the prospective record of
- * every model being tested. Aggregates only; cached 5 min per instance. */
+ * every model being tested. Aggregates only; cached 5 min (per isolate + `shared_cache`). */
 export const getModelLab = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async (): Promise<ModelLab> => {
-    if (cache && Date.now() - cache.at < 5 * 60_000) return cache.data;
+    // Identical for every member (service-role aggregates): shared by every isolate (performance review round 2).
+    const { sharedCached } = await import("@/lib/shared-cache.server");
+    return sharedCached("model_lab:v2", { ttlMs: 5 * 60_000 }, async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
     const ops = await pageStrict(() => db.from("pregame_opinions").select("id,team1_id,picked_team_id,outcome,inputs,settled_at")
@@ -59,6 +60,6 @@ export const getModelLab = createServerFn({ method: "GET" })
     }));
     const data = { official, models, challengers: SHADOW_CHALLENGERS.filter((v) => !isMarketReference(v)).length,
       closeSources: closeSourceCounts(closes.values()), checkedAt: new Date().toISOString() };
-    cache = { at: Date.now(), data };
     return data;
+    });
   });
