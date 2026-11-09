@@ -55,9 +55,12 @@ export async function mlActiveVersions(db: Db) {
 }
 
 export async function mlDataset(db: Db, now = Date.now()) {
-  const finished = await pageAll(() => db.from("matches")
+  // Keyset pages: same rows/order as the old offset loop (cap 40 000), without
+  // re-reading every skipped row on each page (perf review 2026-11-09).
+  const { pageByKickoff } = await import("@/lib/kickoff-pages");
+  const finished = await pageByKickoff(() => db.from("matches")
     .select("id,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,tournament:tournaments(tier)")
-    .eq("status", "finished").not("scheduled_at", "is", null).order("scheduled_at", { ascending: true }).order("id", { ascending: true }));
+    .eq("status", "finished").not("scheduled_at", "is", null), { ascending: true, max: 40_000 });
   const { data: up, error: upErr } = await db.from("matches")
     .select("id,scheduled_at,format,team1_id,team2_id,tournament:tournaments(tier)")
     .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)

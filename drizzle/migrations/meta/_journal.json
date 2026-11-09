@@ -148,6 +148,13 @@
       "when": 1793860659681,
       "tag": "0020_liquipedia_roster_research",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1794233314280,
+      "tag": "0021_perf_indexes_logs_liquipedia",
+      "breakpoints": true
     }
   ]
 }

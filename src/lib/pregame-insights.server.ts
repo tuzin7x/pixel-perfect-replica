@@ -164,11 +164,12 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       if((observations??[]).length>=1000)continue;
       rosterSnapshots.push(...(observations??[]));
     }
-    const [{count:mapRows},{count:playerRows},{count:lanRows}]=await Promise.all([
+    const [{count:mapRows},{count:playerRows},lanKnown]=await Promise.all([
       context.supabase.from("match_maps").select("id",{count:"exact",head:true}).not("winner_team_id","is",null),
       supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true}),
-      context.supabase.from("matches").select("id",{count:"exact",head:true}).not("is_lan","is",null),
+      lanInfoKnown(context.supabase,now),
     ]);
+    const lanRows=lanKnown?1:0;
     // Second, independent rating model for the "Alta confiança" consensus.
     // Any failure just disables consensus picks (never blocks the Painel).
     const v6At=await consensusProbabilities(context.supabase,fixtures,now).catch(()=>null);
@@ -353,6 +354,18 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     }catch{ /* without the gate data the pick stays as computed */ }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
+}
+
+/** Coverage only needs "does the feed report LAN/online at all". An exact count
+ * scanned all of `matches` on every dossier (~135 ms x 2.9k calls); one row is
+ * enough, memoised per worker for 15 min (perf review 2026-11-09). */
+let lanKnownMemo:{at:number;known:boolean}|null=null;
+async function lanInfoKnown(db:Db,now:number):Promise<boolean>{
+  if(lanKnownMemo&&now-lanKnownMemo.at<15*60_000&&lanKnownMemo.at<=now)return lanKnownMemo.known;
+  const {data,error}=await db.from("matches").select("id").not("is_lan","is",null).limit(1);
+  if(error)return false;
+  lanKnownMemo={at:now,known:(data??[]).length>0};
+  return lanKnownMemo.known;
 }
 
 const CONSENSUS_HISTORY_TTL_MS=15*60_000;
