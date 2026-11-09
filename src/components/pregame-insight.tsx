@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CoveragePanel } from "@/components/coverage-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
-import { botPickVisual } from "@/lib/bot-pick-presentation";
+import { botPickVisual, type BotPickVisual } from "@/lib/bot-pick-presentation";
 import { RedFlagsDetail } from "@/components/red-flag-chips";
 import { DEFAULT_TZ } from "@/lib/format";
 import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
@@ -22,6 +22,20 @@ function FormLine({name,wins,losses,played}:{
   </div>;
 }
 
+/** True when the pick box above shows an ML/ensemble % for a side and the recorded
+ * Elo below gives a different % for that same side: the Elo line must then say it is
+ * another model, so two different numbers are never read as the same estimate
+ * (designer review 2026-11-09). Display only; never changes a number or a side. */
+export function eloDiffersFromPick(qualified:BotPickVisual|null,
+  assessment:PregameInsight["assessment"],side:"team1"|"team2"):boolean{
+  if(!qualified||(qualified.kind!=="ml"&&qualified.kind!=="ensemble"))return false;
+  if(!assessment||assessment.kind!=="recorded_model")return false;
+  if(qualified.percent==null||!Number.isFinite(qualified.percent))return false;
+  const p=side==="team1"?assessment.probability1:assessment.probability2;
+  // Compare at the 0.1-point precision both boxes display.
+  return Math.round(qualified.percent*10)!==Math.round(p*1000);
+}
+
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
 export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:{
   insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
@@ -30,6 +44,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
   const hasPick=Boolean(qualified);
   const isModel=insight.type==="model" && insight.probability1!==null;
   const anyForm=insight.form1.played>0||insight.form2.played>0;
+  const pickSide=insight.frozenBotPick?.side??(qualified?.name===team1Name?"team1":"team2");
+  const otherModel=eloDiffersFromPick(qualified,insight.assessment,pickSide);
   return <Card className="overflow-hidden border-primary/25">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2">
       <h2 className="flex items-center gap-2 text-xs font-bold">
@@ -54,7 +70,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
         <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="min-w-0 truncate font-semibold">{team1Name}</span>
-            <span className="font-mono font-bold tabular-nums text-primary">
+            <span data-elo-other-model={otherModel?"":undefined}
+              className={"font-mono font-bold tabular-nums "+(otherModel?"text-muted-foreground":"text-primary")}>
               {insight.assessment.kind==="neutral"?"Sem estimativa":
                 insight.assessment.kind==="preliminary"?"Viés preliminar · sem %":
                 (100*insight.assessment.probability1).toFixed(1).replace(".", ",")+"% / "+
@@ -68,7 +85,9 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
                 style={{width:(insight.assessment.probability1*100)+"%"}}/>
             </div>}
           <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
-            {insight.assessment.kind==="recorded_model"
+            {otherModel
+              ?"Elo registrado: outro modelo, não é o % do palpite acima."
+              :insight.assessment.kind==="recorded_model"
               ?insight.assessment.validatedModel
                 ?"Estimativa de modelo registrada e validada com evidência temporal."
                 :"Estimativa Elo registrada antes do jogo, ainda não validada prospectivamente."
