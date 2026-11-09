@@ -289,15 +289,17 @@ describe("V6 server recorder (fake db)", () => {
       shadow_forecasts: [],
     };
     const db = { from: (table: string) => {
-      let op = "select", value: any, bounds: [number,number] | null = null;
+      let op = "select", value: any, bounds: [number,number] | null = null, afterCursor = false;
       const q: any = {
         select: (c?: string) => { if (c) selects.push(table + ":" + c); return q; },
         eq: () => q, lt: () => q, lte: () => q, gt: () => q, not: () => q, in: () => q, order: () => q, limit: () => q,
+        // Keyset history pages: this fake holds one page, so any cursor page is empty.
+        or: () => { afterCursor = true; return q; },
         range: (a:number,b:number) => { bounds=[a,b]; return q; },
         upsert: (v: any) => { op = "upsert"; value = v; return q; },
         then: (res: (v: unknown) => unknown) => {
           if (op === "upsert") writes.push(...value);
-          const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : tables[table] ?? [];
+          const data = op === "upsert" ? value.map((_: any, i: number) => ({ id: String(i) })) : afterCursor ? [] : tables[table] ?? [];
           return Promise.resolve(res({ data:bounds?data.slice(bounds[0],bounds[1]+1):data, error: null }));
         },
       };

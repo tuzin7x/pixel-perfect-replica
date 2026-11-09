@@ -23,7 +23,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
     // Shared short-lived cache: every signed-in user sees the same board, and the
     // dossier only reads signed-in-readable tables (admin-only plumbing is read
     // with the service role, identical for everyone), so one computation per
-    // id-set per minute serves all viewers. News requests are never cached.
+    // id-set per INSIGHT_CACHE_MS serves all viewers. News requests are never cached.
     if(data.includeNews)return computePregameInsights(context.supabase,data);
     const key=[...data.matchIds].sort().join(",");
     const hit=INSIGHT_CACHE.get(key);
@@ -40,7 +40,14 @@ export const getPregameInsights=createServerFn({method:"POST"})
       const missing=data.matchIds.filter(id=>!cached.rows.has(id));
       if(!missing.length)return mergeInsights(cached,null);
       const value=await computePregameInsights(context.supabase,{...data,matchIds:missing});
-      await writeInsightCache(supabaseAdmin,missing,value);
+      // The table write (upsert of up to 60 payloads: 414 ms mean, 5,4 s max
+      // in pg_stat_statements) is off the response path: the Worker keeps it
+      // alive with waitUntil (src/server.ts runs every request, server
+      // functions included, inside runWithWorkerContext). Without a Worker
+      // context (local dev) it is awaited as before. Best effort either way.
+      const write=writeInsightCache(supabaseAdmin,missing,value);
+      const waitUntil=await responseWaitUntil();
+      if(waitUntil)waitUntil(write);else await write;
       return mergeInsights(cached,value);
     })().then(value=>{
       INSIGHT_CACHE.set(key,{at:Date.now(),value});
@@ -51,7 +58,19 @@ export const getPregameInsights=createServerFn({method:"POST"})
     return run;
   });
 
-const INSIGHT_CACHE_MS=60_000;
+/** Dossier freshness, in memory and in pregame_insight_cache: the Painel's own
+ * refetchInterval (180 s, performance review 2026-11-09). News requests bypass it. */
+export const INSIGHT_CACHE_MS=180_000;
+
+/** waitUntil of the current Worker request (ALS store, else the Nitro request). */
+async function responseWaitUntil(){
+  try{
+    const {currentWaitUntil}=await import("@/lib/worker-context");
+    let request:unknown;
+    try{request=(await import("@tanstack/react-start/server")).getRequest();}catch{request=undefined;}
+    return currentWaitUntil(request);
+  }catch{return null;}
+}
 type InsightsResult=Awaited<ReturnType<typeof import("@/lib/pregame-insights.server").computePregameInsights>>;
 const INSIGHT_CACHE=new Map<string,{at:number;value:InsightsResult}>();
 const INSIGHT_INFLIGHT=new Map<string,Promise<InsightsResult>>();
@@ -83,7 +102,7 @@ async function readInsightCache(db:any,ids:string[],now:number):Promise<CachedRo
   return out;
 }
 
-/** One row per computed fixture (also "no insight" ones, so they are not recomputed for 60 s). */
+/** One row per computed fixture (also "no insight" ones, so they are not recomputed within INSIGHT_CACHE_MS). */
 async function writeInsightCache(db:any,ids:string[],value:InsightsResult):Promise<void>{
   try{
     const insights=(value as any).insights??{};

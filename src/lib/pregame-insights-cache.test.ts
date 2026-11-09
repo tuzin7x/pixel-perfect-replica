@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cacheableJson, mergeInsights } from "./pregame-insights.functions";
+import { cacheableJson, INSIGHT_CACHE_MS, mergeInsights } from "./pregame-insights.functions";
 
 describe("shared dossier cache", () => {
   it("caches only values JSON keeps intact", () => {
@@ -21,5 +21,8 @@ describe("shared dossier cache", () => {
     const onlyCached: any = mergeInsights(cached, null);
     expect(Object.keys(onlyCached.insights)).toEqual(["a"]);
     expect(onlyCached.historicGamesUsed).toBe(900);
+  });
+  it("keeps dossiers as long as the Painel refetch interval (180 s)", () => {
+    expect(INSIGHT_CACHE_MS).toBe(180_000);
   });
 });

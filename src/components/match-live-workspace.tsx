@@ -558,7 +558,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         </div>
       </Card>
 
-      {(match.status==="live"||match.status==="upcoming")&&oddsUsable&&oddsView}
+      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
+        // Space for the Polymarket card while its query loads (CLS review
+        // 2026-11-09: it arrived ~1-5 s late and pushed the tabs down 252 px;
+        // ~93% of open fixtures have a book). Collapses if no usable quote.
+        liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
+          className="min-h-[292px] animate-pulse rounded-lg border border-border/40 bg-muted/10 sm:min-h-[241px]"/>:null)}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>
