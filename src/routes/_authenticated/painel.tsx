@@ -35,7 +35,7 @@ import {
   type ClosedMatchRow,
   type MatchRow,
 } from "@/lib/queries";
-import { DEFAULT_TZ, dayKey, formatDateTime } from "@/lib/format";
+import { DEFAULT_TZ, dayKey, formatDateTime, formatKickoffShort } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
 import { readMatchPreferences } from "@/lib/use-favorites";
 import { visibleOnMatchBoard } from "@/lib/match-status";
@@ -488,7 +488,7 @@ function Dashboard() {
     const odd = cell.kind === "odds" ? (v.name === t1 ? cell.odds1 : cell.odds2) : null;
     // Same value reading as the card and the match page (pickValueView), never an ad-hoc % × odd.
     const value = pickValueView(ins, oddsByMatch[m.id], m.id, now, orientLineOpen(lineOpenings[m.id], m.team1_id, m.team2_id));
-    return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
+    return [{ matchId: m.id, when: formatKickoffShort(m.scheduled_at, now, tz), pick: v.name,
       opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null, odd, value }];
   }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
   const scheduleItems = scheduleAll;

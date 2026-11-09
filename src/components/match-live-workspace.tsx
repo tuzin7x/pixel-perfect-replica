@@ -454,6 +454,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const valueNow=Date.now();
   const valueView=pregamePickEligible(match,valueNow)&&displayMatchStatus(match,valueNow)!=="live"&&!(Number.isFinite(kickoffMs)&&kickoffMs<=valueNow)
     ?pickValueView(pregame,quote,match.id,valueNow,orientLineOpen(lineOpenings[match.id],match.team1_id,match.team2_id)):null;
+  // Same call as MatchSummary's box (live keeps the pick recorded before kickoff).
+  const mobilePick=botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
+    live:match.status==="live",eligible:Boolean(pregame)});
 
   // One H2H rule for summary, tab and evidence: decisive finished series,
   // 24h embargo before kickoff, one entry per real fixture (feeds deduped).
@@ -567,6 +570,13 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
             Atualizado: {formatDateTime(match.fetched_at, tz)}</span>
         </div>
       </Card>
+
+      {/* Phones (< md): the pick box sits above the odds card so the decision is in the
+          first screen (designer review 2026-11-09: it was at y=969 on a 844-px screen).
+          Same component and inputs as the summary box, which is shown from md up. */}
+      <BotPickBox className="md:hidden" botVisual={mobilePick} pending={canPreviewElo && confirmedPregame.isLoading}
+        failed={canPreviewElo && confirmedPregame.isError} team1Name={match.team1?.name ?? "Equipe 1"}
+        cell={marketCell(quote, match.id, Date.now())} value={valueView}/>
 
       {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
         // Space for the Polymarket card while its query loads (CLS review
@@ -888,6 +898,25 @@ function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
 
 /** Concise, verifiable pre-game summary. Missing items say "não disponível"
  * individually; history is strictly before kickoff. */
+/** The "7x Bot" box: the one pick, its % and the picked side's odd. Same content
+ * wherever it is placed (designer review 2026-11-09: on phones it moves above the
+ * odds card so the pick is inside the first screen). */
+function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, className = "" }: {
+  botVisual: ReturnType<typeof botPickVisual>; pending: boolean; failed: boolean; team1Name: string;
+  cell?: ReturnType<typeof marketCell> | undefined; value?: ReturnType<typeof pickValueView> | undefined; className?: string;
+}) {
+  return <div data-bot-pick-box="" className={"rounded-md border px-3 py-2 " +
+    (botVisual?"border-[#39FF88]/35 bg-[#39FF88]/[0.06] ":"border-border/60 bg-muted/10 ") + className}>
+    <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
+    <div className="mt-1">
+      {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
+        failed && !botVisual ? <p className="text-xs text-muted-foreground" role="status">Análise indisponível</p> :
+        <BotPickSignal visual={botVisual}/>}
+    </div>
+    {botVisual && <PickOddLine visual={botVisual} team1={team1Name} cell={cell} value={value} />}
+  </div>;
+}
+
 function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
@@ -924,16 +953,8 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
       (insight?.rankingDate ? " (Valve, " + insight.rankingDate.slice(0, 10).split("-").reverse().join("/") + ")" : "")
     : "não disponível";
   return <div className="space-y-2.5">
-    <div className={"rounded-md border px-3 py-2 " +
-      (botVisual?"border-[#39FF88]/35 bg-[#39FF88]/[0.06]":"border-border/60 bg-muted/10")}>
-      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
-      <div className="mt-1">
-        {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
-          failed && !botVisual ? <p className="text-xs text-muted-foreground" role="status">Análise indisponível</p> :
-          <BotPickSignal visual={botVisual}/>}
-      </div>
-      {botVisual && <PickOddLine visual={botVisual} team1={team1.name} cell={marketCellView} value={valueView} />}
-    </div>
+    {/* md+: the pick box leads the summary; phones get the same box above the odds card. */}
+    <BotPickBox className="hidden md:block" botVisual={botVisual} pending={pending} failed={failed} team1Name={team1.name} cell={marketCellView} value={valueView}/>
     {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
     {pick.side && <EvidenceDetails pick={pick}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
