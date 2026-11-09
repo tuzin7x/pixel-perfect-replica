@@ -321,3 +321,11 @@ Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profund
 - **Recharts sob demanda em `/bot-winrate`:** chunk da rota 465,6 KB (121 KB gz) -> 85 KB (22,1 KB gz); JS estático da rota 285 -> 186 KB gz. O gráfico baixa depois (99 KB gz). `ml-ledger-card.tsx` não é importado em lugar nenhum, então não foi mexido.
 - **Não feito:** `ml_runs.started_at` com o início real. `maybeDispatchMl` usa esse campo para decidir se o predict está velho (50 min); antecipá-lo mudaria a cadência de disparo. Precisaria de um campo separado e de mudança no workflow.
 - **Jobs (verificado, sem mudança):** os passos de sombra do job de pesquisa já saem cedo quando não há jogos na janela ou nada novo a gravar. Um atalho global "sem jogos em 48 h" quase nunca valeria (28 jogos nas próximas 24 h na medição) e arriscaria pular fechamento e liquidação.
+
+## 2026-11-09 (~15h UTC): Claude (dona: "faz o que achar melhor"), cache dos dossiês
+- **Decisão:** NÃO pré-aquecer o `pregame_insight_cache` pelo job.
+- **Motivo:**
+  - Hoje cada partida é recalculada sob demanda cerca de 41 vezes por dia (~1,7/h, medido pelo Desempenho).
+  - Um aquecedor no job de 5 min recalcularia cerca de 12 vezes por hora por partida: mais carga num banco free que hoje está saturado ("Cloud instance needs attention").
+  - Com o TTL de 180 s, a gravação do cache via `waitUntil`, a paginação por cursor, os índices da 0080 e o Realtime limitado (aba oculta solta o canal; invalidação no máximo a cada 15 s), o cálculo sob demanda continua mais barato.
+- **Como verificar:** comparar `pg_stat_statements` 24 h depois do deploy (`list_changes`, histórico do V6, `lanRows`) e se o aviso de recursos do Lovable some.
