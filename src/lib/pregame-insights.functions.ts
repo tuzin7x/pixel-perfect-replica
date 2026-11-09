@@ -24,7 +24,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
     // dossier only reads signed-in-readable tables (admin-only plumbing is read
     // with the service role, identical for everyone), so one computation per
     // id-set per INSIGHT_CACHE_MS serves all viewers. News requests are never cached.
-    if(data.includeNews)return computePregameInsights(context.supabase,data);
+    if(data.includeNews)return computePregameInsights(context.supabase,data,undefined,{readTimeoutMs:DOSSIER_READ_TIMEOUT_MS});
     const key=[...data.matchIds].sort().join(",");
     const hit=INSIGHT_CACHE.get(key);
     if(hit&&Date.now()-hit.at<INSIGHT_CACHE_MS)return hit.value;
@@ -39,7 +39,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
       const cached=await readInsightCache(supabaseAdmin,data.matchIds,Date.now());
       const missing=data.matchIds.filter(id=>!cached.rows.has(id));
       if(!missing.length)return mergeInsights(cached,null);
-      const value=await computePregameInsights(context.supabase,{...data,matchIds:missing});
+      const value=await computePregameInsights(context.supabase,{...data,matchIds:missing},undefined,{readTimeoutMs:DOSSIER_READ_TIMEOUT_MS});
       // The table write (upsert of up to 60 payloads: 414 ms mean, 5,4 s max
       // in pg_stat_statements) is off the response path: the Worker keeps it
       // alive with waitUntil (src/server.ts runs every request, server
@@ -57,6 +57,12 @@ export const getPregameInsights=createServerFn({method:"POST"})
     INSIGHT_INFLIGHT.set(key,run);
     return run;
   });
+
+/** Per-read abort timeout of the Painel dossier (DB incident 2026-11-09). Normal
+ * reads take < 0,5 s; a read stuck behind a saturated pool fails this id-group
+ * instead (the Painel keeps the other group and every pick already shown, and
+ * a failed group is not cached). The pick recorder has no timeout. */
+export const DOSSIER_READ_TIMEOUT_MS=6_000;
 
 /** Dossier freshness, in memory and in pregame_insight_cache: the Painel's own
  * refetchInterval (180 s, performance review 2026-11-09). News requests bypass it. */

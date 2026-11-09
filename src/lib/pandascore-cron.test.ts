@@ -27,15 +27,21 @@ const managedPost=(ManagedRoute as unknown as {server:{handlers:{POST:Handler}}}
 const updates:Array<{table:string;value:Record<string,any>}>=[];
 let active=false;
 let recentRuns:any[]=[];
+/** Running rows seen by the heavy-queue recheck (the only `.limit(50)` read). */
+let queueRows:any[]=[];
+/** Last successful archive row (the only `.eq("status","success")` ordered read). */
+let archiveRow:any=null;
 function database(table:string){
-  let ordered=false;
+  let ordered=false,lim=0,success=false;
   const chain:any={
-    select:()=>chain,eq:()=>chain,in:()=>chain,gte:()=>chain,limit:()=>chain,insert:()=>chain,
+    select:()=>chain,in:()=>chain,gte:()=>chain,insert:()=>chain,
+    eq:(c:string,v:unknown)=>{if(c==="status"&&v==="success")success=true;return chain;},
+    limit:(n:number)=>{lim=n;return chain;},
     order:()=>{ordered=true;return chain;},
     update:(value:Record<string,any>)=>{updates.push({table,value});return chain;},
     single:async()=>({data:{id:"job-1"},error:null}),
     then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({
-      data:ordered?recentRuns:active?[{id:"existing-job"}]:[],error:null})),
+      data:ordered&&success?(archiveRow?[archiveRow]:[]):ordered?recentRuns:lim===50?queueRows:active?[{id:"existing-job"}]:[],error:null})),
   };
   return chain;
 }
@@ -48,7 +54,7 @@ const invoke=(mode:string,entrypoint:"oidc"|"managed")=>entrypoint==="oidc"
 const log=()=>updates.filter(row=>row.table==="data_sync_logs"&&"status" in row.value).at(-1)?.value;
 
 beforeEach(()=>{
-  vi.resetAllMocks();updates.length=0;active=false;recentRuns=[];
+  vi.resetAllMocks();updates.length=0;active=false;recentRuns=[];queueRows=[];archiveRow=null;
   mocks.authorized.mockResolvedValue(true);
   mocks.managedAuth.mockResolvedValue(null);
   mocks.waitUntil.mockReturnValue(null);
@@ -255,5 +261,49 @@ describe("live run stays short; feed guard ignores settlement",()=>{
     await invoke("live","oidc");
     const phases=updates.filter(u=>u.table==="data_sync_logs"&&!("status" in u.value)).map(u=>u.value.details.phase);
     expect(phases).toEqual(expect.arrayContaining(["liquidação inicial","atualização ao vivo"]));
+  });
+});
+
+describe("heavy-job queue and finished archives (DB incident 2026-11-09)",()=>{
+  it("a finished archive returns before any settlement, sync or log row",async()=>{
+    archiveRow={details:{historyExhausted:true,historyPage:57,historyBoundaryConfirmed:true}};
+    for(const mode of ["history_2026","history_cs2"]){
+      const response=await invoke(mode,"oidc");
+      expect(response.status).toBe(202);
+      expect(await response.json()).toEqual({status:"skipped",reason:"archive_exhausted",mode});
+    }
+    expect(mocks.early).not.toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+    expect(mocks.settle).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+  });
+  it("an archive still in progress (or the legacy page-1 recheck) runs normally",async()=>{
+    archiveRow={details:{historyExhausted:false,historyPage:3}};
+    expect((await invoke("history_2026","oidc")).status).toBe(200);
+    archiveRow={details:{historyExhausted:true,historyPage:1,historySourceRows:100}};
+    expect((await invoke("history_cs2","oidc")).status).toBe(200);
+    expect(mocks.sync).toHaveBeenCalledTimes(2);
+  });
+  it("a full sync yields to a running settlement: own row closed as skipped, nothing else runs",async()=>{
+    queueRows=[{id:"settle-1",job_type:"scheduled_settlement",status:"running",started_at:new Date(Date.now()-5_000).toISOString()}];
+    const response=await invoke("full","oidc");
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({status:"skipped",reason:"queued",detail:"fila: liquidação em andamento"});
+    expect(log()).toMatchObject({status:"skipped",error_message:"fila: liquidação em andamento"});
+    expect(mocks.early).not.toHaveBeenCalled();
+    expect(mocks.sync).not.toHaveBeenCalled();
+  });
+  it("the live sync is never held back by a settlement or research run",async()=>{
+    queueRows=[{id:"settle-1",job_type:"scheduled_settlement",status:"running",started_at:new Date(Date.now()-5_000).toISOString()},
+      {id:"res-1",job_type:"scheduled_research",status:"running",started_at:new Date(Date.now()-5_000).toISOString()}];
+    expect((await invoke("live","oidc")).status).toBe(200);
+    expect(mocks.live).toHaveBeenCalledOnce();
+  });
+  it("two feed calls arriving together (GitHub + managed): the newer one skips as already_running",async()=>{
+    queueRows=[{id:"job-0",job_type:"scheduled_live",status:"running",started_at:new Date(Date.now()-60_000).toISOString()}];
+    const response=await invoke("live","managed");
+    expect(response.status).toBe(202); // inline (no waitUntil in this test)
+    expect(await response.json()).toEqual({status:"skipped",reason:"already_running",detail:"fila: sincronização ao vivo em andamento"});
+    expect(mocks.live).not.toHaveBeenCalled();
   });
 });

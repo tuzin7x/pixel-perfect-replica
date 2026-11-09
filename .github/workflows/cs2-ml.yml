@@ -46,9 +46,11 @@ jobs:
               --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
               "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty'
           }
-          call() { # call <json-file> <out-file>
+          call() { # call <json-file> <out-file> [retries]
             local t; t="$(token)"; [[ -n "$t" ]] || { echo "::error::OIDC token missing"; exit 1; }
-            curl --fail-with-body --silent --show-error --connect-timeout 15 --max-time 180 --retry 1 --retry-delay 10 \
+            local retries="${3:-1}" delay=10
+            if [[ "$retries" -gt 1 ]]; then delay=20; fi
+            curl --fail-with-body --silent --show-error --connect-timeout 15 --max-time 180 --retry "$retries" --retry-delay "$delay" \
               --request POST --header "Authorization: Bearer $t" --header "Content-Type: application/json" \
               --data @"$1" "$APP" -o "$2"
           }
@@ -57,19 +59,31 @@ jobs:
             call fail.json /dev/null || true
           }
           trap 'fail "${STAGE:-train}" "etapa ${STAGE:-?} falhou no run ${RUN_ID}"' ERR
-          echo '{"action":"dataset"}' > req.json
+          # ONE full dataset read per run (DB incident 2026-11-09: it was read 2x per
+          # predict run and 3x per train run). The full read takes the app's heavy-job
+          # slot (503 while settlement/sync/research holds it; curl retries every 20 s).
+          # Later stages only refresh what register/evaluate change (versions,
+          # upcoming fixtures, recorded rows) and merge it over the first read.
+          jq -n --arg r "$RUN_ID" '{action:"dataset",runId:$r}' > req.json
+          jq -n --arg r "$RUN_ID" '{action:"dataset",part:"versions",runId:$r}' > refresh.json
+          refresh() {
+            call ../refresh.json ../refresh.out
+            jq -s '.[0] + .[1]' ../dataset.json ../refresh.out > ../dataset.next
+            mv ../dataset.next ../dataset.json
+          }
           cd ml
+          if [[ "$MODE" == "train" ]]; then STAGE=train; else STAGE=evaluate; fi
+          call ../req.json ../dataset.json 6
           if [[ "$MODE" == "train" ]]; then
-            STAGE=train; call ../req.json ../dataset.json
             python -m cs2ml.cli train ../dataset.json ../train.json "${CODE_SHA:0:12}"
             jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '. + {action:"register",codeSha:$s,runId:$r}' ../train.json > ../register.json
             call ../register.json ../register.out; cat ../register.out; echo
+            STAGE=evaluate; refresh
           fi
-          STAGE=evaluate; call ../req.json ../dataset.json
           python -m cs2ml.cli evaluate ../dataset.json ../eval.json
           jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '. + {action:"evaluate",codeSha:$s,runId:$r}' ../eval.json > ../evaluate.json
           call ../evaluate.json ../evaluate.out; cat ../evaluate.out; echo
-          STAGE=predict; call ../req.json ../dataset.json
+          STAGE=predict; refresh
           python -m cs2ml.cli predict ../dataset.json ../pred.json
           jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '{action:"predictions",rows:.rows,dataHash:.dataHash,finishedN:.finishedN,codeSha:$s,runId:$r}' ../pred.json > ../predictions.json
           call ../predictions.json ../predictions.out; cat ../predictions.out; echo

@@ -2,7 +2,7 @@ name: CS2 Intelligence full professional roster import
 
 on:
   schedule:
-    - cron: "11,41 * * * *" # bounded batches every 30m until verified rosters are covered
+    - cron: "11 * * * *" # bounded batches every 60m (was 30; DB incident 2026-11-09) until verified rosters are covered
   workflow_dispatch:
   push:
     branches: [main]

@@ -58,3 +58,37 @@ export async function pageByKickoff(q: () => any, opts: KickoffPageOptions): Pro
   }
   return out;
 }
+
+/**
+ * Same keyset as `pageByKickoff`, on any non-null timestamp column plus `id`
+ * (e.g. `liquipedia_map_results.played_at`). Same rows and order as an OFFSET
+ * loop ordered by (column, id). `q()` must exclude null values of `column`.
+ */
+export async function pageByColumn(q: () => any, opts: KickoffPageOptions & { column: string }): Promise<any[]> {
+  const { ascending, max, column } = opts;
+  const pageSize = opts.pageSize ?? 1000;
+  const out: any[] = [];
+  let cursor: Cursor | null = null;
+  while (out.length < max) {
+    opts.check?.();
+    const take = Math.min(pageSize, max - out.length);
+    let b = q();
+    if (cursor) {
+      const at = quote(cursor.at), id = quote(cursor.id);
+      b = ascending
+        ? b.gte(column, cursor.at).or(`${column}.gt.${at},and(${column}.eq.${at},id.gt.${id})`)
+        : b.lte(column, cursor.at).or(`${column}.lt.${at},and(${column}.eq.${at},id.lt.${id})`);
+    }
+    const { data, error } = await b.order(column, { ascending }).order("id", { ascending }).limit(take);
+    if (error) throw error;
+    opts.check?.();
+    const rows = (data ?? []) as any[];
+    out.push(...rows);
+    if (!rows.length) break;
+    const last = rows[rows.length - 1];
+    if (typeof last?.[column] !== "string" || typeof last?.id !== "string")
+      throw new Error(`Paginação por ${column} exige ${column} e id em cada linha.`);
+    cursor = { at: last[column], id: last.id };
+  }
+  return out;
+}

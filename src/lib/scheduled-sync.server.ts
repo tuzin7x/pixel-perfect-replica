@@ -15,10 +15,11 @@ export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"hist
     const [full,hist,ros]=await Promise.all([
       db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_full")
         .eq("status","success").order("started_at",{ascending:false}).limit(1).maybeSingle(),
+      // `skipped` rows (queue/overlap losers, no work done) say nothing about the archive or the rosters.
       db.from("data_sync_logs").select("started_at,status,details").eq("source_id","pandascore").eq("job_type","scheduled_history_cs2")
-        .order("started_at",{ascending:false}).limit(1).maybeSingle(),
+        .neq("status","skipped").order("started_at",{ascending:false}).limit(1).maybeSingle(),
       db.from("data_sync_logs").select("started_at").eq("source_id","pandascore").eq("job_type","scheduled_rosters")
-        .order("started_at",{ascending:false}).limit(1).maybeSingle(),
+        .neq("status","skipped").order("started_at",{ascending:false}).limit(1).maybeSingle(),
     ]);
     if(full.error||hist.error||ros.error)return "full";
     const {managedFullRotation}=await import("@/lib/engine/sync-rotation");
@@ -33,11 +34,37 @@ export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"hist
 /** Minimum time left in the budget to start the final reconciler (pick recording). */
 export const RECORD_MIN_LEFT_MS=6_000;
 
+/**
+ * True when the 2026 / CS2-era archive already reached its boundary: the SAME
+ * cursor rule `syncPandascoreSchedule` applies (last successful row,
+ * `next2026ArchivePage` = null), which then fetches nothing. One indexed read.
+ * Any doubt (read error, no row, legacy recheck page) = false: the normal run decides.
+ */
+export async function archiveExhausted(db:any,mode:"history_2026"|"history_cs2"):Promise<boolean>{
+  try{
+    const {data,error}=await db.from("data_sync_logs").select("details")
+      .eq("source_id","pandascore").eq("job_type",mode==="history_cs2"?"scheduled_history_cs2":"scheduled_history_2026")
+      .eq("status","success").order("started_at",{ascending:false}).limit(1);
+    if(error)return false;
+    const last=Array.isArray(data)?data[0]??null:null;
+    if(!last)return false;
+    const {next2026ArchivePage}=await import("@/lib/providers/history-2026");
+    const {nextCs2ArchivePage}=await import("@/lib/providers/history-cs2");
+    return (mode==="history_cs2"?nextCs2ArchivePage(last):next2026ArchivePage(last))===null;
+  }catch{return false;}
+}
+
 export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:number}={}):Promise<Response>{
   const runStart=Date.now();
   const deadline=opts.budgetMs?runStart+opts.budgetMs:null;
   const outOfTime=()=>deadline!==null&&Date.now()>deadline;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // A finished archive fetches nothing, but the run around it still did the early
+  // settlement, the bot ledger refresh and pick recording (~14 s each, 4-8 times
+  // an hour from GitHub; DB incident 2026-11-09). Those run in the live/full syncs
+  // and the settlement job anyway. No log row: the cursor and rotation stay as they are.
+  if((mode==="history_2026"||mode==="history_cs2")&&await archiveExhausted(supabaseAdmin,mode))
+    return Response.json({status:"skipped",reason:"archive_exhausted",mode},{status:202});
   // Close orphaned "running" logs first (auditable timeout, row kept).
   try {
     const { reapStaleSyncJobs } = await import("@/lib/settlement.server");
@@ -88,6 +115,20 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     .single();
   if (startError || !job) {
     return Response.json({ error: "Falha ao registrar sincronização." }, { status: 500 });
+  }
+  // Insert-then-recheck (DB incident 2026-11-09): the check above and the insert
+  // are not atomic, so GitHub + managed calls arriving together both ran. The
+  // oldest feed job wins; a heavy mode (full/archives/rosters) also yields to a
+  // running settlement (or, for archives/rosters, research/ML). Live is not heavy.
+  {
+    const { heavyQueueCheck, markSkipped } = await import("@/lib/job-queue.server");
+    const queue = await heavyQueueCheck(supabaseAdmin, { id: job.id, job_type: jobType, started_at: startedAt },
+      { exclusive: SYNC_JOB_TYPES });
+    if (!queue.run) {
+      await markSkipped(supabaseAdmin, job.id, queue.reason).catch(() => undefined);
+      const sameFeed = queue.blocker && SYNC_JOB_TYPES.includes(queue.blocker.job_type);
+      return Response.json({ status: "skipped", reason: sameFeed ? "already_running" : "queued", detail: queue.reason }, { status: 202 });
+    }
   }
 
   // Phase breadcrumb: if the worker is killed, the interrupted row shows

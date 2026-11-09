@@ -103,7 +103,10 @@ jobs:
               echo "::warning::Batch ${ROUND}/${REPEAT} finished partially; continuing."
               continue
             fi
-            if ! jq -e 'type == "object" and (.status == "success" or (.status == "skipped" and .reason == "already_running"))' \
+            # "skipped": overlap (already_running), heavy-job queue (queued) or a
+            # finished archive (archive_exhausted); none of them did any work.
+            if ! jq -e 'type == "object" and (.status == "success" or (.status == "skipped" and
+                (.reason == "already_running" or .reason == "queued" or .reason == "archive_exhausted")))' \
               <<< "${RESPONSE}" >/dev/null 2>&1; then
               echo "::error::CS2 sync incomplete or invalid response; inspect the admin diagnostics."
               exit 1

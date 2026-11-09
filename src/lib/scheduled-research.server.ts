@@ -76,17 +76,30 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
       .eq("id", job.id).eq("status", "running");
     return { status: "skipped" };
   }
+  // Global heavy-job queue (DB incident 2026-11-09): research yields to a running
+  // settlement or full sync; the next 5-min tick does the work (every step is
+  // idempotent and windowed, e.g. the kickoff snapshot has a 30-min window).
+  const { heavyQueueCheck, markSkipped } = await import("./job-queue.server");
+  const mine = (owners ?? []).find((r: any) => r.id === job.id);
+  const queue = await heavyQueueCheck(db, { id: job.id, job_type: RESEARCH_JOB_TYPE, started_at: mine?.started_at ?? new Date().toISOString() });
+  if (!queue.run) {
+    await markSkipped(db, job.id, queue.reason);
+    return { status: "skipped", steps: { fila: queue.reason } };
+  }
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
     if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
     try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + (e instanceof Error ? e.message : "falha").slice(0, 120); }
   };
   const sf = () => import("./shadow-forecasts.server");
-  await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db)).recorded));
-  await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db)).recorded));
-  await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db)).recorded));
-  await step("shadow_glicko_ensemble", async () => String((await (await sf()).recordShadowSeriesLabForecasts(db)).recorded));
-  await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db)).recorded));
+  // One clock and one read of the finished history / Liquipedia window for all
+  // shadow steps of this run (were up to 3 + 2 identical reads per run).
+  const ctx = (await sf()).shadowRunContext(db);
+  await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db, ctx.now, ctx)).recorded));
+  await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db, ctx.now, ctx)).recorded));
+  await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db, ctx.now, ctx)).recorded));
+  await step("shadow_glicko_ensemble", async () => String((await (await sf()).recordShadowSeriesLabForecasts(db, ctx.now, ctx)).recorded));
+  await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db, ctx.now, ctx)).recorded));
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
   // Paper value bets right after the fresh ticks: entry before kickoff, then CLV and result.

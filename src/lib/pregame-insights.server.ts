@@ -20,8 +20,13 @@ import type {Database} from "@/integrations/supabase/types";
 type Db=SupabaseClient<Database>;
 /** Shared pre-game analysis used by the Painel (as the signed-in viewer) and by
  * the cron recorder (service role). Same inputs -> same pick. */
-export async function computePregameInsights(db:Db,data:{matchIds:string[];includeNews:boolean},nowArg?:number){
-  const context={supabase:db};
+export async function computePregameInsights(db:Db,data:{matchIds:string[];includeNews:boolean},nowArg?:number,
+  opts:{readTimeoutMs?:number}={}){
+  // Painel path: every caller-client read gets an abort timeout, so a saturated
+  // database fails this group fast (the Painel keeps the other group and the
+  // picks already shown) instead of holding a PostgREST connection. The
+  // consensus history keeps the raw client: its failure would change a tier.
+  const context={supabase:opts.readTimeoutMs?withReadTimeout(db,opts.readTimeoutMs):db};
     const now=nowArg??Date.now();
     const empty={insights:{} as Record<string,PregameInsight>,
       updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
@@ -134,10 +139,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     const rankByKey=new Map((ranking?.teams??[]).map(t=>[rankingKey(t.name),t.position]));
     const allTeamIds=[...new Set(history.flatMap(h=>[h.team1Id,h.team2Id]).filter((x):x is string=>!!x).concat(teamIds))];
     const teamRank=new Map<string,number|null>();
-    for(let i=0;i<allTeamIds.length;i+=150){
-      const {data:names}=await context.supabase.from("teams").select("id,name").in("id",allTeamIds.slice(i,i+150));
-      for(const t of names??[])teamRank.set(t.id,rankByKey.get(rankingKey(t.name))??null);
-    }
+    // Names are memoised per isolate for 15 min (coverage rank only, perf incident 2026-11-09).
+    const {dossierTeamNames,dossierMapRows,dossierKeyOf,dossierPlayerRows}=await import("@/lib/dossier-memo.server");
+    for(const [id,name] of await dossierTeamNames(context.supabase,allTeamIds))
+      teamRank.set(id,rankByKey.get(rankingKey(name))??null);
     const rankOf=(id:string)=>teamRank.get(id)??null;
     const rosterCount=new Map<string,number>();
     {
@@ -193,23 +198,13 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     const agendaById=[...new Map(agenda.map(a=>[a.id,a])).values()];
     // Liquipedia maps per team up to kickoff (signed-in readable results, one
     // team identity via loadLiquipediaKeyOf). Failure = "não encontrado".
+    // The window and the alias table are read once per isolate every ~12 min and
+    // filtered here (dossier-memo.server.ts; display/coverage only, perf incident
+    // 2026-11-09: this read ran with OFFSET pages on every dossier call).
     let mapRowsLp:{a:string;b:string;at:number}[]|null=null;
-    let keyOf:((name:string)=>string)|null=null;
     if(kicks.length)try{
-      const {loadLiquipediaKeyOf}=await import("@/lib/team-identity.server");
-      keyOf=await loadLiquipediaKeyOf(context.supabase as any);
-      const rows:{a:string;b:string;at:number}[]=[];
-      for(let from=0;from<20_000;from+=1000){
-        const {data:page,error}=await (context.supabase as any).from("liquipedia_map_results")
-          .select("team1_name,team2_name,played_at")
-          .gte("played_at",new Date(minKick-MAP_STATS_DAYS*86400_000).toISOString())
-          .lt("played_at",new Date(Math.min(now,maxKick)).toISOString())
-          .order("played_at",{ascending:false}).range(from,from+999);
-        if(error)throw error;
-        for(const r of page??[])if(r.played_at)rows.push({a:keyOf!(r.team1_name),b:keyOf!(r.team2_name),at:Date.parse(r.played_at)});
-        if(!page||page.length<1000)break;
-      }
-      mapRowsLp=rows;
+      const keyOf=await dossierKeyOf(context.supabase);
+      mapRowsLp=await dossierMapRows(context.supabase,minKick-MAP_STATS_DAYS*86400_000,Math.min(now,maxKick),keyOf);
     }catch{mapRowsLp=null;}
     // LAN / online: PandaScore `is_lan` when set, else the Liquipedia infobox
     // `|type=` of the linked tournament page (admin-only plumbing, service role,
@@ -233,10 +228,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         }
       }
     }catch{ /* venue stays "não encontrado" */ }
-    const {count:playerRows}=await supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true});
+    // Exact count of an admin-only table, memoised 15 min (coverage text only).
+    const playerRows=await dossierPlayerRows(supabaseAdmin);
     // Second, independent rating model for the "Alta confiança" consensus.
     // Any failure just disables consensus picks (never blocks the Painel).
-    const v6At=await consensusProbabilities(context.supabase,fixtures,now).catch(()=>null);
+    const v6At=await consensusProbabilities(db,fixtures,now).catch(()=>null);
     // p6: Elo-based picks use the evaluated champion's own number (shadow
     // elo-series-v1/k24 recorded before the pick), else the registered prediction.
     const championRows=await championShadowFor(fixtures).catch(()=>new Map<string,any>());
@@ -466,16 +462,25 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       historicGamesUsed:history.length};
 }
 
-/** Coverage only needs "does the feed report LAN/online at all". An exact count
- * scanned all of `matches` on every dossier (~135 ms x 2.9k calls); one row is
- * enough, memoised per worker for 15 min (perf review 2026-11-09). */
-let lanKnownMemo:{at:number;known:boolean}|null=null;
-async function lanInfoKnown(db:Db,now:number):Promise<boolean>{
-  if(lanKnownMemo&&now-lanKnownMemo.at<15*60_000&&lanKnownMemo.at<=now)return lanKnownMemo.known;
-  const {data,error}=await db.from("matches").select("id").not("is_lan","is",null).limit(1);
-  if(error)return false;
-  lanKnownMemo={at:now,known:(data??[]).length>0};
-  return lanKnownMemo.known;
+/** Wraps a Supabase client so every `.from(t).select(...)` read carries an abort
+ * timeout (PostgREST queue wait included, which `statement_timeout` does not
+ * cover). Reads only: the dossier never writes through the caller client. */
+export function withReadTimeout<T>(db:T,ms:number):T{
+  return new Proxy(db as any,{get(target,prop,receiver){
+    if(prop!=="from")return Reflect.get(target,prop,receiver);
+    return (table:string)=>{
+      const qb=target.from(table);
+      return new Proxy(qb,{get(t,p){
+        const v=t[p];
+        if(typeof v!=="function")return v;
+        if(p!=="select")return v.bind(t);
+        return (...args:unknown[])=>{
+          const b=v.apply(t,args);
+          return typeof b?.abortSignal==="function"?b.abortSignal(AbortSignal.timeout(ms)):b;
+        };
+      }});
+    };
+  }}) as T;
 }
 
 const CONSENSUS_HISTORY_TTL_MS=15*60_000;
