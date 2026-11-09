@@ -13,8 +13,19 @@ export function WelcomeNotice() {
   const [never, setNever] = useState(false);
   useEffect(() => {
     if (read(window.localStorage, NEVER_KEY) || read(window.sessionStorage, SESSION_KEY)) return;
-    const t = setTimeout(() => setOpen(true), 450);
-    return () => clearTimeout(t);
+    // Open only after the fonts of its text are in (max 3 s): on a phone with 4G the
+    // Google fonts arrived after the pop-up and the text reflow alone scored CLS
+    // 0,11-0,13 on every first page of a visit (performance review round 2, 2026-11-09).
+    let cancelled = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const show = () => { if (!cancelled) t = setTimeout(() => setOpen(true), 450); };
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    if (!fonts?.load) show();
+    else Promise.race([
+      Promise.all(['400 14px "IBM Plex Sans"', '600 14px "IBM Plex Sans"', '800 24px "Exo 2"'].map((f) => fonts.load(f))),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]).then(show, show);
+    return () => { cancelled = true; if (t) clearTimeout(t); };
   }, []);
   useEffect(() => {
     if (!open) return;

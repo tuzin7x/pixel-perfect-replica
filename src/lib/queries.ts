@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { buildEloReport, type EloFixture } from "@/lib/engine/elo";
+import { loadEloReport } from "@/lib/elo-report-view";
 
 /** Leituras do navegador (RLS como o usuário logado). */
 
@@ -220,34 +220,12 @@ export const eloReportQuery = queryOptions({
   queryKey: ["elo_report_v1"],
   // 5 pages of 1 000 fixtures per refetch: results only change when a series
   // finishes (a few per hour), so 10 min instead of 3 (DB incident 2026-11-09).
+  // Admin and /historico only: the match page reads its slice from the server
+  // (getMatchElo, shared cache). Keyset pages, not OFFSET (elo-report-view.ts).
   staleTime: 5 * 60_000,
   refetchInterval: 10 * 60_000,
   refetchIntervalInBackground: false,
-  queryFn: async () => {
-    const all: EloFixture[] = [];
-    // Load the newest 5000 fixtures after 2026 historical backfill.
-    // Elo itself sorts resolved matches chronologically for walk-forward tests.
-    for (let start = 0; start < 5000; start += 1000) {
-      const { data, error } = await supabase
-        .from("matches")
-        .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status")
-        .order("scheduled_at", { ascending: false, nullsFirst: false })
-        .range(start, start + 999);
-      if (error) throw error;
-      for (const m of data ?? [])
-        all.push({
-          id: m.id,
-          team1Id: m.team1_id,
-          team2Id: m.team2_id,
-          team1Score: m.team1_score,
-          team2Score: m.team2_score,
-          scheduledAt: m.scheduled_at,
-          status: m.status,
-        });
-      if (!data || data.length < 1000) break;
-    }
-    return buildEloReport(all);
-  },
+  queryFn: () => loadEloReport(supabase),
 });
 
 /** Registered models and training state, never a hard-coded version string. */

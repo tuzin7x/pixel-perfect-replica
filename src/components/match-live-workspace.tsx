@@ -22,7 +22,8 @@ import {
 } from "@/lib/queries";
 import { formatDateTime, formatPct } from "@/lib/format";
 import { useMatchFavorites } from "@/lib/use-favorites";
-import { currentUserQuery, eloReportQuery } from "@/lib/queries";
+import { currentUserQuery } from "@/lib/queries";
+import { getMatchElo } from "@/lib/match-elo.functions";
 import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
@@ -34,7 +35,7 @@ import { CitoTestPanel } from "@/components/cito-test-panel";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
-import { getPregameInsights } from "@/lib/pregame-insights.functions";
+import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
@@ -354,11 +355,26 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     ? orderLineupsForMatch(liveLineups.lineups,match.team1?.name??"",match.team2?.name??"")
     : null;
   const favorites = useMatchFavorites();
-  const elo = useQuery(eloReportQuery);
-  const eloPrediction = elo.data?.predictions.find((p) => p.matchId === match.id);
+  // The pre-game reading is frozen at kickoff, so reschedules, the wait for
+  // the official start and the live state keep showing it (schedule-board).
+  const canPreviewElo=pregamePickEligible(match,Date.now())||match.status==="live";
+  // Only this fixture's slice of the exploratory Elo report, built once on the
+  // server for everyone (shared cache) instead of 5 REST pages + buildEloReport
+  // in the browser (performance review round 2, 2026-11-09). Same numbers.
+  const fetchElo = useServerFn(getMatchElo);
+  const elo = useQuery({
+    queryKey: ["match_elo_v1", match.id, match.team1_id, match.team2_id],
+    queryFn: () => fetchElo({ data: { matchId: match.id, team1Id: match.team1_id, team2Id: match.team2_id } }),
+    // Shown only before kickoff / live (the "Modelo" tab), like the old report.
+    enabled: canPreviewElo,
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchIntervalInBackground: false,
+  });
+  const eloPrediction = elo.data?.prediction ?? undefined;
   // Ratings as of now (24h embargo) are all pre-kickoff for a future match.
-  const eloTeam1 = elo.data?.teams.find((t) => t.id === match.team1_id);
-  const eloTeam2 = elo.data?.teams.find((t) => t.id === match.team2_id);
+  const eloTeam1 = elo.data?.team1 ?? undefined;
+  const eloTeam2 = elo.data?.team2 ?? undefined;
   const coldStart = elo.data && match.team1_id && match.team2_id ? coldStartElo({
     probability1: eloProbability(eloTeam1?.rating ?? ELO_INITIAL, eloTeam2?.rating ?? ELO_INITIAL),
     games1: eloTeam1?.games ?? 0, games2: eloTeam2?.games ?? 0,
@@ -367,10 +383,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const savedPredictions=useQuery(predictionsQuery);
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
   // Confirmed reschedules count as upcoming (schedule-board rule); unconfirmed
-  // postponements never get a pre-game reading.
-  // The pre-game reading is frozen at kickoff, so reschedules, the wait for
-  // the official start and the live state keep showing it (schedule-board).
-  const canPreviewElo=pregamePickEligible(match,Date.now())||match.status==="live";
+  // postponements never get a pre-game reading (canPreviewElo above).
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const oddsUsable=marketCell(quote,match.id,Date.now()).kind==="odds";
@@ -382,12 +395,25 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const requestPregame=useServerFn(getPregameInsights);
   const confirmedPregame=useQuery({
     queryKey:["match_pregame_2026",match.id],
-    queryFn:()=>requestPregame({data:{matchIds:[match.id],includeNews:true}}),
+    // Without news: served by the shared dossier caches (memory + pregame_insight_cache),
+    // like the Painel. The news context comes from its own request below
+    // (performance review round 2, 2026-11-09: includeNews bypassed both caches).
+    queryFn:()=>requestPregame({data:{matchIds:[match.id]}}),
     enabled:canPreviewElo,
     staleTime:60_000,
     refetchInterval:3*60_000,
     refetchIntervalInBackground:false,
     refetchOnWindowFocus:true,
+    retry:0,
+  });
+  const requestNews=useServerFn(getMatchNews);
+  const matchNews=useQuery({
+    queryKey:["match_news_v1",match.id],
+    queryFn:()=>requestNews({data:{matchId:match.id}}),
+    enabled:canPreviewElo,
+    staleTime:60_000,
+    refetchInterval:3*60_000,
+    refetchIntervalInBackground:false,
     retry:0,
   });
   const isFavorite = favorites.settings.favoriteMatchIds.includes(match.id);
@@ -446,7 +472,12 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   }, [recent.data, pandaContext.data, historyCutoff, match.team1_id, match.team2_id]);
   // The same evidence pipeline powers the dashboard and individual fixtures.
   // It scans 2026 history for THESE teams rather than the last 350 global games.
-  const pregame=confirmedPregame.data?.insights[match.id];
+  const dossier=confirmedPregame.data?.insights[match.id];
+  const news=matchNews.data;
+  // News is display-only context added to the dossier when it arrives; it never
+  // changes the pick, a number or a gate.
+  const pregame=useMemo(()=>dossier&&news?{...dossier,newsContext:news.newsContext,newsAlerts:news.newsAlerts}:dossier,
+    [dossier,news]);
   // The ONE value reading of the pick (same as the Painel card and highlight): EV gross/net with the
   // minimum odd or the paper ledger's guard, plus liquidity and line move. Before kickoff only, like the card.
   const lineOpenings=useLineOpenings(quote?[match.id]:[]);
@@ -771,7 +802,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                     </div>
                     <p className="text-xs text-muted-foreground">
                       Histórico total: {eloPrediction.historicalSamples} séries.
-                      Avaliações cronológicas disponíveis: {elo.data?.evaluation.count ?? 0}.
+                      Avaliações cronológicas disponíveis: {elo.data?.evaluationCount ?? 0}.
                       Não é uma previsão registrada ou um sinal de aposta.
                     </p>
                   </div>
@@ -905,12 +936,18 @@ function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, classN
   botVisual: ReturnType<typeof botPickVisual>; pending: boolean; failed: boolean; team1Name: string;
   cell?: ReturnType<typeof marketCell> | undefined; value?: ReturnType<typeof pickValueView> | undefined; className?: string;
 }) {
-  return <div data-bot-pick-box="" className={"rounded-md border px-3 py-2 " +
+  // While the dossier loads, phones reserve the height of a pick without a value badge
+  // (95 px at 393 px wide; Skippar is 60, a pick with odd and badge 141). 64% of the
+  // fixtures of 2026-11-06..09 had a pick, so this is the smallest expected shift of the
+  // content below (performance review round 2, CLS). md+ is unchanged.
+  const reserve = pending && !botVisual ? "min-h-[95px] md:min-h-0 " : "";
+  return <div data-bot-pick-box="" className={"rounded-md border px-3 py-2 " + reserve +
     (botVisual?"border-[#39FF88]/35 bg-[#39FF88]/[0.06] ":"border-border/60 bg-muted/10 ") + className}>
     <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
     <div className="mt-1">
-      {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
-        failed && !botVisual ? <p className="text-xs text-muted-foreground" role="status">Análise indisponível</p> :
+      {/* Same inline line box as the "Skippar" span (the old block <p> was 8 px shorter). */}
+      {pending && !botVisual ? <span className="text-xs text-muted-foreground">Analisando…</span> :
+        failed && !botVisual ? <span className="text-xs text-muted-foreground" role="status">Análise indisponível</span> :
         <BotPickSignal visual={botVisual}/>}
     </div>
     {botVisual && <PickOddLine visual={botVisual} team1={team1Name} cell={cell} value={value} />}

@@ -68,6 +68,21 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     return {...input,status:input.status??"all"};
   })
   .handler(async({context,data}):Promise<BotWinratePayload>=>{
+    // Identical for every signed-in viewer (bot_picks, bot_pick_reviews, predictions,
+    // bot_catalog_signals and the SECURITY INVOKER bot_winrate_metrics() are readable
+    // by all signed-in users with RLS `true`; nothing depends on the caller), so one
+    // computation per filter set and BOT_WINRATE_CACHE_MS serves everyone, across
+    // isolates (shared-cache.server.ts; performance review round 2, 2026-11-09).
+    const {sharedCached}=await import("@/lib/shared-cache.server");
+    return sharedCached("bot-winrate:v1:"+[data.mode,data.period,data.status,data.page].join(":"),
+      {ttlMs:BOT_WINRATE_CACHE_MS},()=>botWinrateDashboard(context.supabase,data));
+  });
+
+/** Shared-cache freshness of the Bot WinRate ledger tab: its own refetch interval. */
+export const BOT_WINRATE_CACHE_MS=60_000;
+
+async function botWinrateDashboard(supabase:any,data:{mode:BotMode;period:BotPeriod;page:number;status:BotStatusFilter}):Promise<BotWinratePayload>{
+    const context={supabase};
     const now=Date.now();
     const base:BotWinratePayload={
       ready:false,
@@ -216,4 +231,4 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     return {
       ...base,ready:true,reason:null,stats,totalRows:count??0,history,ledger,byFormat,
     };
-  });
+}
