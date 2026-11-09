@@ -114,7 +114,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
     # Fit only on fixtures that started at least EMBARGO before now, so data_cutoff_at
     # (recording time - 24h) is exactly what the model saw (quant review round 4).
-    keep = (times >= SCORED_FROM) & (times <= now - EMBARGO)
+    keep = fit_mask(times, now)
     X, y = X[keep], y[keep]
     done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
     out = []
@@ -129,6 +129,12 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
                         "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
+
+
+def fit_mask(times: np.ndarray, now: float) -> np.ndarray:
+    """Rows a prospective fit may use: scored history that started at least EMBARGO before
+    `now`, so data_cutoff_at (now - 24h) is exactly what the model saw."""
+    return (times >= SCORED_FROM) & (times <= now - EMBARGO)
 
 
 def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarray, folds: int = 4, start: float = 0.6):
@@ -164,20 +170,22 @@ def evaluate(payload: dict) -> dict:
     _evaluate_families), because daily retraining rotates version strings."""
     ref_version = payload.get("referenceVersion", "elo-series-v1/k24")
     rows = payload.get("settled", [])
-    by: dict[str, dict[str, tuple[float, int]]] = {}
+    by_row: dict[str, dict[str, dict]] = {}
     for r in rows:
-        by.setdefault(r["model_version"], {})[r["match_id"]] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
-    ref = by.get(ref_version, {})
+        by_row.setdefault(r["model_version"], {})[r["match_id"]] = r
+    ref_rows = by_row.get(ref_version, {})
+    ref = {k: (float(r["team1_prob"]), 1 if r["team1_won"] else 0) for k, r in ref_rows.items()}
     decisions, summary = [], {}
     for v in payload.get("versions", []):
-        mine = by.get(v["version"], {})
-        common = [k for k in mine if k in ref]
-        if not common:
+        mine_rows = by_row.get(v["version"], {})
+        pairs = paired_rows(mine_rows, ref_rows)
+        if not pairs:
             summary[v["version"]] = {"n": 0}
             continue
-        yv = np.array([mine[k][1] for k in common], dtype=float)
-        pc = np.array([mine[k][0] for k in common])
-        pb = np.array([ref[k][0] for k in common])
+        yv = np.array([y for _, y, _ in pairs], dtype=float)
+        pc = np.array([p for p, _, _ in pairs])
+        pb = np.array([q for _, _, q in pairs])
+        common = pairs
         bs = paired_bootstrap(pb, pc, yv)
         summary[v["version"]] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs}
         if v["status"] == "challenger" and bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
@@ -190,25 +198,55 @@ def evaluate(payload: dict) -> dict:
     return {"referenceVersion": ref_version, "summary": summary, "familySummary": family_summary, "decisions": decisions}
 
 
-def _latest_rows(rows: list[dict], family_of: dict[str, str]) -> dict[tuple[str, str], dict]:
+def _first_rows(rows: list[dict], family_of: dict[str, str]) -> dict[tuple[str, str], dict]:
+    """Per (family, match), the FIRST forecast recorded (the one the ML pick uses, policy p4)."""
     best: dict[tuple[str, str], dict] = {}
     for r in rows:
         fam = family_of.get(r["model_version"])
         if not fam:
             continue
         key = (fam, r["match_id"])
-        if key not in best or str(r.get("created_at") or "") > str(best[key].get("created_at") or ""):
+        at = str(r.get("created_at") or "")
+        cur = str(best[key].get("created_at") or "") if key in best else None
+        if cur is None or at < cur or (at == cur and r["model_version"] < best[key]["model_version"]):
             best[key] = r
     return best
 
 
 def family_series(rows: list[dict], family_of: dict[str, str]) -> dict[str, dict[str, tuple[float, int]]]:
-    """One prospective forecast per (family, match): the most recently recorded
-    one (every row is pre-kickoff, enforced by the shadow_forecasts trigger).
-    Outcome-blind, so a family's record is what it actually showed."""
+    """One prospective forecast per (family, match): the FIRST one recorded before kickoff
+    (every row is pre-kickoff, enforced by the shadow_forecasts trigger), i.e. the same
+    forecast the ML pick uses (policy p4; quant review round 5). Outcome-blind."""
     out: dict[str, dict[str, tuple[float, int]]] = {}
-    for (fam, mid), r in _latest_rows(rows, family_of).items():
+    for (fam, mid), r in _first_rows(rows, family_of).items():
         out.setdefault(fam, {})[mid] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
+    return out
+
+
+def orient_prob(p: float, row_t1, row_t2, t1, t2):
+    """p (for row_t1) re-expressed for team t1; None when the pairings differ.
+    Rows without team ids (legacy payloads) are assumed to share the orientation."""
+    if not row_t1 or not t1:
+        return p
+    if row_t1 == t1 and (not row_t2 or not t2 or row_t2 == t2):
+        return p
+    if row_t1 == t2 and (not row_t2 or not t1 or row_t2 == t1):
+        return 1 - p
+    return None
+
+
+def paired_rows(mine: dict[str, dict], ref: dict[str, dict]) -> list[tuple[float, int, float]]:
+    """(model p, model y, reference p oriented to the model's team1) per common fixture
+    (quant review round 5: the Elo row of one fixture had the teams swapped)."""
+    out = []
+    for k, r in mine.items():
+        rr = ref.get(k)
+        if rr is None:
+            continue
+        q = orient_prob(float(rr["team1_prob"]), rr.get("team1_id"), rr.get("team2_id"), r.get("team1_id"), r.get("team2_id"))
+        if q is None:
+            continue
+        out.append((float(r["team1_prob"]), 1 if r["team1_won"] else 0, q))
     return out
 
 
@@ -242,23 +280,24 @@ def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion:
     registry = payload.get("mlVersions", [])
     family_of = {v["version"]: v["family"] for v in registry}
     series = family_series(rows, family_of)
-    latest = _latest_rows(rows, family_of)
+    latest = _first_rows(rows, family_of)
     market = payload.get("marketClose") or {}
+    ref_rows = {r["match_id"]: r for r in rows if r["model_version"] == payload.get("referenceVersion", "elo-series-v1/k24")}
     summary, decisions = {}, []
     active = sorted((v for v in payload.get("versions", []) if v.get("status") == "challenger"),
                     key=lambda v: str(v.get("created_at") or ""), reverse=True)
     ranked = []
     for fam, mine in sorted(series.items()):
-        common = [k for k in mine if k in ref]
-        if not common:
+        pairs = paired_rows({mid: latest[(fam, mid)] for mid in mine}, ref_rows)
+        if not pairs:
             summary[fam] = {"n": 0}
             continue
-        yv = np.array([mine[k][1] for k in common], dtype=float)
-        pc = np.array([mine[k][0] for k in common])
-        pb = np.array([ref[k][0] for k in common])
+        yv = np.array([y for _, y, _ in pairs], dtype=float)
+        pc = np.array([p for p, _, _ in pairs])
+        pb = np.array([q for _, _, q in pairs])
         bs = paired_bootstrap(pb, pc, yv)
         team1_of = {mid: str(latest[(fam, mid)].get("team1_id") or "") for mid in mine}
-        summary[fam] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
+        summary[fam] = {"n": len(pairs), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
                         "vsMarket": vs_market(mine, team1_of, market)}
         if bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
             ranked.append((bs["mean"], fam, bs))

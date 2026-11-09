@@ -487,7 +487,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         {[match.team1, match.team2].map((team) =>
           team ? <Button key={team.id} type="button" size="sm"
-            className="h-7 px-2 text-[11px]"
+            className="h-11 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
             variant={favorites.settings.favoriteTeamIds.includes(team.id) ? "secondary" : "outline"}
             disabled={favorites.isPending} onClick={() => favorites.toggleTeam(team.id)}
             title={"Seguir " + team.name}>
@@ -496,7 +496,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           </Button> : null
         )}
         <Button type="button" variant={isFavorite ? "secondary" : "outline"} size="sm"
-          className="h-7 px-2 text-[11px]"
+          className="h-11 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
           disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
           {isFavorite ? "★ Nos favoritos" : "☆ Favoritar partida"}
         </Button>
@@ -571,7 +571,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       )}
 
           <Tabs defaultValue="overview" className="min-w-0">
-            <TabsList className="flex h-auto w-full justify-start gap-0.5 overflow-x-auto rounded-md border bg-card p-1 [&_button]:px-2.5 [&_button]:text-xs">
+            <TabsList className="flex h-auto w-full justify-start gap-0.5 overflow-x-auto rounded-md border bg-card p-1 [&_button]:min-h-11 [&_button]:px-2.5 [&_button]:text-xs sm:[&_button]:min-h-0">
               <TabsTrigger value="overview">Resumo</TabsTrigger>
               <TabsTrigger value="maps">Mapas</TabsTrigger>
               <TabsTrigger value="players">Jogadores</TabsTrigger>

@@ -3,7 +3,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { Gauge } from "lucide-react";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { cn } from "@/lib/utils";
-import { getMarketReality } from "@/lib/market-reality.functions";
 import { wilson } from "@/lib/engine/calibration";
 
 const pctBr = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
@@ -25,11 +24,9 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
   const clvTile = q.data?.clv ? [{ k: "CLV médio · só admin", v: q.data.clv.avg == null ? "—" : `${q.data.clv.avg >= 0 ? "+" : ""}${(q.data.clv.avg * 100).toFixed(1).replace(".", ",")}%`,
     c: q.data.clv.avg == null ? "" : q.data.clv.avg >= 0 ? "text-success" : "text-destructive",
     hint: q.data.clv.n ? `${q.data.clv.n} palpites · ${Math.round((q.data.clv.beatShare ?? 0) * 100)}% bateram o fechamento` : "aguardando odds de fechamento" }] : [];
-  // One block (designer review 2026-11-09): W/L/pending/resolved live inside it, with IC95 and the
-  // same-base comparison with the market, instead of four tiles repeating it.
+  // One block (designer review 2026-11-09): W/L/pending/resolved and IC95 live inside it; the
+  // comparison with the market lives only in MarketRealityBanner, never repeated here.
   const ci = wilson(st?.won ?? 0, n);
-  const fetchReality = useServerFn(getMarketReality);
-  const reality = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 }).data;
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -43,9 +40,7 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
               <p className="text-[11px] text-muted-foreground">{t.won}V · {t.lost}D{t.pending ? ` · ${t.pending} pendentes` : ""}</p>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full", t.bar)} style={{ width: `${(wr ?? 0) * 100}%` }} /></div>
               <p className="mt-1.5 truncate text-[10px] text-muted-foreground" title={t.hint}>{n ? `${n} resolvidos · ` : "aguardando resultados · "}{t.hint}</p>
-              {ci && <p className="mt-1 text-[11px] text-muted-foreground">IC95 {pctBr(ci.lo)}–{pctBr(ci.hi)}
-                {reality && reality.n > 0 && reality.marketExpectedRate !== null && <> · nos {reality.n} jogos com odd: bot {pctBr(reality.hitRate)} × mercado esperava {pctBr(reality.marketExpectedRate)}
-                  {reality.hitRateCi && reality.marketExpectedRate >= reality.hitRateCi.lo && reality.marketExpectedRate <= reality.hitRateCi.hi ? " (dentro do acaso)" : ""}</>}</p>}
+              {ci && <p className="mt-1 text-[11px] text-muted-foreground">IC95 {pctBr(ci.lo)}–{pctBr(ci.hi)}</p>}
             </div>
           );
         })}

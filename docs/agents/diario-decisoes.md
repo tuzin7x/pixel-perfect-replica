@@ -80,3 +80,8 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - O portão de registro diário usa a VALIDAÇÃO contra o Elo. O teste só é relatado.
   - O teste relatado usa exatamente o que roda em produção: modelo ajustado em treino + validação, com o calibrador OOF.
 - **Predict:** o ajuste usa só jogos iniciados até 24 h antes. Assim o `data_cutoff_at` (registro − 24 h) é exatamente o que o modelo viu.
+- **Ajuste (Cientista Quantitativo, rodada 5):**
+  - O evaluate passa a parear o modelo com o Elo pelo `team1_id`/`team2_id`: quando os times estão trocados, usa 1 − p; quando o pareamento não bate, descarta.
+  - A família é julgada pela PRIMEIRA previsão antes do início, a mesma que vira palpite ML (p4), e não mais pela mais nova.
+  - `PIPELINE_REV` (r2) entra no hash da versão, para que uma mudança de comportamento gere um nome novo.
+  - O corte de 24h do ajuste (`fit_mask`) ganhou teste.

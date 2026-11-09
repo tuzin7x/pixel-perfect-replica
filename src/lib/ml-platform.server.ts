@@ -78,7 +78,7 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .order("created_at", { ascending: true }).limit(2000);
   const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
-  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team1_prob,team1_won,created_at")
+  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,team1_won,created_at")
     .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
   // EVALUATION ONLY (quant review 2026-11-09): no-margin kickoff price per settled fixture,
   // for evaluate's vsMarket report. The ML CLI drops it before train/predict (odds independence).

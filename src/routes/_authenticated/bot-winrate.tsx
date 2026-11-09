@@ -197,20 +197,20 @@ function BotWinratePage(){
     <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
       {([["opinions","Todos os palpites"],["ledger","Apostas com odds"],["postgame","Pós-jogo e saúde"]] as const).map(([id,label])=>
         <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}
-          className={cn("rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:px-4 sm:text-sm",
+          className={cn("min-h-11 rounded-lg px-2 py-2 text-xs font-bold transition-colors sm:min-h-0 sm:px-4 sm:text-sm",
             view===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
     </div>
     {view==="opinions"&&<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
       <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" role="tablist" aria-label="Formato">
         {(["all","BO1","BO3","BO5"] as const).map(f=><button key={f} type="button" role="tab" aria-selected={format===f}
           onClick={()=>setFormat(f)}
-          className={cn("rounded-md px-3 py-1.5 text-xs font-bold",
+          className={cn("min-h-11 rounded-md px-3 py-1.5 text-xs font-bold sm:min-h-0",
             format===f?"bg-primary text-primary-foreground shadow-[0_0_14px_-4px_var(--primary)]":"text-muted-foreground hover:text-foreground")}>{f==="all"?"Todos":f}</button>)}
       </div>
       <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
         {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
           onClick={()=>setPeriod(id)}
-          className={cn("rounded-md px-2.5 py-1.5 text-xs font-semibold",
+          className={cn("min-h-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0",
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>}
@@ -223,14 +223,14 @@ function BotWinratePage(){
       <div role="tablist" aria-label="Modo do bot" className="inline-flex rounded-lg border border-border bg-card/60 p-0.5">
         {MODES.map(([id,label])=><button key={id} role="tab" aria-selected={mode===id} type="button"
           onClick={()=>{setMode(id);reset();}}
-          className={cn("rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+          className={cn("min-h-11 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-0",
             mode===id?"bg-primary text-primary-foreground":"text-muted-foreground hover:text-foreground")}>
           {label}</button>)}
       </div>
       <div className="ml-auto inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
         {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
           onClick={()=>{setPeriod(id);reset();}}
-          className={cn("rounded-md px-2.5 py-1.5 text-xs font-semibold",
+          className={cn("min-h-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0",
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>

@@ -109,11 +109,12 @@ def test_family_promotion_when_versions_rotate():
     assert all(d.get("family") is None for d in evaluate(champ)["decisions"])
 
 
-def test_family_series_keeps_latest_forecast_per_match():
+def test_family_series_keeps_first_forecast_per_match():
     from cs2ml.pipeline import family_series
     rows = [{"model_version": "a1", "match_id": "m", "team1_prob": 0.4, "team1_won": True, "created_at": "2026-11-01T00:00:00Z"},
             {"model_version": "a2", "match_id": "m", "team1_prob": 0.8, "team1_won": True, "created_at": "2026-11-02T00:00:00Z"}]
-    assert family_series(rows, {"a1": "lgbm", "a2": "lgbm"}) == {"lgbm": {"m": (0.8, 1)}}
+    # The same forecast the ML pick uses (policy p4): the first one recorded.
+    assert family_series(rows, {"a1": "lgbm", "a2": "lgbm"}) == {"lgbm": {"m": (0.4, 1)}}
 
 
 def test_map_features_respect_embargo_and_window():
@@ -175,3 +176,31 @@ def test_train_gate_uses_validation_and_reports_test(monkeypatch):
     assert "vsEloValidation" in c["metrics"] and "vsEloTest" in c["metrics"]
     assert c["eligible"] == (c["metrics"]["vsEloValidation"]["mean"] is not None and c["metrics"]["vsEloValidation"]["mean"] < 0)
     assert c["params"]["calib"] == "oof"
+
+
+def test_evaluate_orients_reference_by_team_ids():
+    from cs2ml.pipeline import paired_rows, orient_prob
+    mine = {"m": {"team1_prob": 0.7, "team1_won": True, "team1_id": "a", "team2_id": "b"},
+            "n": {"team1_prob": 0.6, "team1_won": False, "team1_id": "c", "team2_id": "d"}}
+    ref = {"m": {"team1_prob": 0.4, "team1_won": False, "team1_id": "b", "team2_id": "a"},   # swapped
+           "n": {"team1_prob": 0.5, "team1_won": False, "team1_id": "c", "team2_id": "x"}}   # other pairing
+    assert paired_rows(mine, ref) == [(0.7, 1, 0.6)]
+    assert orient_prob(0.3, None, None, "a", "b") == 0.3                                  # legacy rows
+
+
+def test_fit_mask_drops_fixtures_inside_the_24h_embargo():
+    from cs2ml.pipeline import fit_mask, SCORED_FROM
+    now = SCORED_FROM + 30 * DAY
+    times = np.array([SCORED_FROM - DAY, now - 2 * DAY, now - EMBARGO, now - EMBARGO + 60, now - 3600])
+    assert fit_mask(times, now).tolist() == [False, True, True, False, False]
+
+
+def test_pipeline_revision_changes_new_version_names():
+    from cs2ml import models
+    a = make("logreg", {"C": 0.3, "calib": "oof"}).config_hash()
+    old = models.PIPELINE_REV
+    try:
+        models.PIPELINE_REV = "r-test"
+        assert make("logreg", {"C": 0.3, "calib": "oof"}).config_hash() != a
+    finally:
+        models.PIPELINE_REV = old

@@ -97,6 +97,11 @@ def _swapped(X: np.ndarray) -> np.ndarray:
     return symmetrize(X, np.zeros(len(X)))[0][len(X):]
 
 
+#: Bump whenever fitting/prediction behaviour changes, so the same params never name two
+#: behaviours (quant review round 5). r2 = 24h fit cut in predict + OOF test/validation gate.
+PIPELINE_REV = "r2-2026-11-09"
+
+
 class Calibrator:
     """Platt scaling on the logit (2 params) — robust with few hundred rows."""
 
@@ -145,7 +150,7 @@ class Model:
         return 0.5 * (self.raw(X) + (1 - self.raw(_swapped(X))))
 
     def config_hash(self) -> str:
-        cfg = {"f": self.family, "p": self.params} if self.calib == "holdout" else {"f": self.family, "p": self.params, "c": self.calib}
+        cfg = {"f": self.family, "p": self.params} if self.calib == "holdout" else {"f": self.family, "p": self.params, "c": self.calib, "rev": PIPELINE_REV}
         return hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:8]
 
 
