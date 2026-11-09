@@ -1,4 +1,5 @@
 import {verifiedFinishedResult,type ParsedFaceitEvent} from "./faceit-webhook";
+import {writeWithNewColumns} from "./provenance-write";
 
 const API="https://open.faceit.com/data/v4";
 
@@ -31,13 +32,14 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
       .eq("source_id","faceit").eq("entity_type","match").eq("external_id",ev.entityId).maybeSingle();
     linked=data?.entity_id??null;
   }
-  const {data:inserted,error}=await supabaseAdmin.from("faceit_webhook_events").insert({
+  // source_id: migration 0150 (retried without it while that migration is pending).
+  const {data:inserted,error}=await writeWithNewColumns([{
     dedupe_key:ev.dedupeKey,event:ev.event,faceit_event_id:ev.eventId,
     transaction_id:ev.transactionId,entity_id:ev.entityId,organizer_id:ev.organizerId,
     event_timestamp:ev.timestamp,linked_match_id:linked,
-    demo_urls:ev.demoUrls.length?ev.demoUrls:null,
+    demo_urls:ev.demoUrls.length?ev.demoUrls:null,source_id:"faceit",
     processing_status:ev.event==="match_status_finished"?"received":"recorded",
-  }).select("id").maybeSingle();
+  }],["source_id"],(rows)=>supabaseAdmin.from("faceit_webhook_events").insert(rows[0]!).select("id").maybeSingle());
   let rowId=inserted?.id??null;
   if(error){
     if(error.code!=="23505")throw new Error("store_failed");

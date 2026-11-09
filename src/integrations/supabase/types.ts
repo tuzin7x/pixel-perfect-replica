@@ -989,31 +989,37 @@ export type Database = {
         Row: {
           elo: number | null
           faceit_player_id: string
+          fetched_at: string | null
           id: string
           metrics: Json
           observed_at: string
           player_id: string
           skill_level: number | null
+          source_id: string
           source_url: string
         }
         Insert: {
           elo?: number | null
           faceit_player_id: string
+          fetched_at?: string | null
           id?: string
           metrics?: Json
           observed_at?: string
           player_id: string
           skill_level?: number | null
+          source_id?: string
           source_url: string
         }
         Update: {
           elo?: number | null
           faceit_player_id?: string
+          fetched_at?: string | null
           id?: string
           metrics?: Json
           observed_at?: string
           player_id?: string
           skill_level?: number | null
+          source_id?: string
           source_url?: string
         }
         Relationships: [
@@ -1029,30 +1035,36 @@ export type Database = {
       faceit_team_snapshots: {
         Row: {
           faceit_team_id: string
+          fetched_at: string | null
           id: string
           matches_played: number | null
           metrics: Json
           observed_at: string
+          source_id: string
           source_url: string
           team_id: string
           win_rate: number | null
         }
         Insert: {
           faceit_team_id: string
+          fetched_at?: string | null
           id?: string
           matches_played?: number | null
           metrics?: Json
           observed_at?: string
+          source_id?: string
           source_url: string
           team_id: string
           win_rate?: number | null
         }
         Update: {
           faceit_team_id?: string
+          fetched_at?: string | null
           id?: string
           matches_played?: number | null
           metrics?: Json
           observed_at?: string
+          source_id?: string
           source_url?: string
           team_id?: string
           win_rate?: number | null
@@ -1083,6 +1095,7 @@ export type Database = {
           organizer_id: string | null
           processing_status: string
           received_at: string
+          source_id: string
           source_url: string | null
           transaction_id: string | null
           verified_at: string | null
@@ -1103,6 +1116,7 @@ export type Database = {
           organizer_id?: string | null
           processing_status?: string
           received_at?: string
+          source_id?: string
           source_url?: string | null
           transaction_id?: string | null
           verified_at?: string | null
@@ -1123,6 +1137,7 @@ export type Database = {
           organizer_id?: string | null
           processing_status?: string
           received_at?: string
+          source_id?: string
           source_url?: string | null
           transaction_id?: string | null
           verified_at?: string | null
@@ -1389,6 +1404,7 @@ export type Database = {
       }
       map_pool_periods: {
         Row: {
+          fetched_at: string | null
           id: string
           map_id: string
           source_id: string | null
@@ -1397,6 +1413,7 @@ export type Database = {
           valid_until: string | null
         }
         Insert: {
+          fetched_at?: string | null
           id?: string
           map_id: string
           source_id?: string | null
@@ -1405,6 +1422,7 @@ export type Database = {
           valid_until?: string | null
         }
         Update: {
+          fetched_at?: string | null
           id?: string
           map_id?: string
           source_id?: string | null
@@ -1450,6 +1468,7 @@ export type Database = {
       market_kickoff_snapshots: {
         Row: {
           created_at: string
+          fetched_at: string | null
           format: string
           id: string
           liquidity: string
@@ -1459,6 +1478,8 @@ export type Database = {
           observed_at: string
           scheduled_at: string
           source: string
+          source_id: string
+          source_url: string | null
           team1_ask: number | null
           team1_bid: number | null
           team1_id: string
@@ -1469,6 +1490,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          fetched_at?: string | null
           format: string
           id?: string
           liquidity: string
@@ -1478,6 +1500,8 @@ export type Database = {
           observed_at: string
           scheduled_at: string
           source: string
+          source_id?: string
+          source_url?: string | null
           team1_ask?: number | null
           team1_bid?: number | null
           team1_id: string
@@ -1488,6 +1512,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          fetched_at?: string | null
           format?: string
           id?: string
           liquidity?: string
@@ -1497,6 +1522,8 @@ export type Database = {
           observed_at?: string
           scheduled_at?: string
           source?: string
+          source_id?: string
+          source_url?: string | null
           team1_ask?: number | null
           team1_bid?: number | null
           team1_id?: string
@@ -1538,6 +1565,7 @@ export type Database = {
           match_id: string
           order_index: number
           source_id: string | null
+          source_url: string | null
           team1_score: number | null
           team2_score: number | null
           veto_action: Database["public"]["Enums"]["veto_action"] | null
@@ -1552,6 +1580,7 @@ export type Database = {
           match_id: string
           order_index: number
           source_id?: string | null
+          source_url?: string | null
           team1_score?: number | null
           team2_score?: number | null
           veto_action?: Database["public"]["Enums"]["veto_action"] | null
@@ -1566,6 +1595,7 @@ export type Database = {
           match_id?: string
           order_index?: number
           source_id?: string | null
+          source_url?: string | null
           team1_score?: number | null
           team2_score?: number | null
           veto_action?: Database["public"]["Enums"]["veto_action"] | null
@@ -1820,26 +1850,32 @@ export type Database = {
       }
       pandascore_roster_observations: {
         Row: {
+          fetched_at: string | null
           id: string
           observed_at: string
           pandascore_team_id: string
           player_ids: string[]
+          source_id: string
           source_url: string
           team_id: string
         }
         Insert: {
+          fetched_at?: string | null
           id?: string
           observed_at?: string
           pandascore_team_id: string
           player_ids: string[]
+          source_id?: string
           source_url: string
           team_id: string
         }
         Update: {
+          fetched_at?: string | null
           id?: string
           observed_at?: string
           pandascore_team_id?: string
           player_ids?: string[]
+          source_id?: string
           source_url?: string
           team_id?: string
         }
@@ -2648,6 +2684,7 @@ export type Database = {
           position: number
           published_on: string
           roster: string[]
+          source_id: string
           source_url: string
           team_key: string
           team_name: string
@@ -2658,6 +2695,7 @@ export type Database = {
           position: number
           published_on: string
           roster?: string[]
+          source_id?: string
           source_url: string
           team_key: string
           team_name: string
@@ -2668,6 +2706,7 @@ export type Database = {
           position?: number
           published_on?: string
           roster?: string[]
+          source_id?: string
           source_url?: string
           team_key?: string
           team_name?: string

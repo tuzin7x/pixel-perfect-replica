@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BANKS, BETA_V3, bankClv, bankPnl, bankStake, bankState, bootRatioCi, correctedP, kellyOf, v3MarketFair, v3Stake, v3Stopped,
+  BANKS, BETA_V3, bankClv, bankPnl, bankStake, bankState, bankToday, bootRatioCi, correctedP, kellyOf, v3MarketFair, v3Stake, v3Stopped,
   type BankContext, type PaperEntryLite,
 } from "./bankrolls";
 import { netAsk } from "./value-ledger";
@@ -111,6 +111,30 @@ describe("bank manager round 2: reading", () => {
     expect(ci.lo).toBeLessThan(0);
     expect(bootRatioCi(pnls, stakes)).toEqual(ci);                                         // fixed seed
     expect(bootRatioCi([1], [1])).toBeNull();
+  });
+  it("ROI point Σpnl/Σstake lies inside its IC95 (rubric criterion 3; 30 random wallets, fixed seed)", () => {
+    let s = 7_123_457;
+    const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    for (let w = 0; w < 30; w++) {
+      const n = 10 + Math.floor(rnd() * 90);
+      const pnls: number[] = [], stakes: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const stake = Math.round((0.5 + rnd() * 19.5) * 100) / 100, ask = 0.3 + rnd() * 0.37;   // odds 1,49..3,33
+        const r = rnd();
+        stakes.push(stake);
+        pnls.push(r < 0.05 ? 0 : r < 0.05 + 0.95 * ask ? Math.floor(stake * (1 / ask - 1) * 100) / 100 : -stake); // void / won / lost
+      }
+      const roi = pnls.reduce((a, b) => a + b, 0) / stakes.reduce((a, b) => a + b, 0);
+      const ci = bootRatioCi(pnls, stakes)!;
+      expect(ci.lo).toBeLessThanOrEqual(roi);
+      expect(roi).toBeLessThanOrEqual(ci.hi);
+    }
+  });
+  it("'Apostado hoje' only for banks whose daily cap is declared (D3: never the archived controlada-v1)", () => {
+    expect(BANKS.filter((b) => b.dailyCap).map((b) => b.id).sort()).toEqual(["controlada-v2", "controlada-v3"]);
+    expect(bankToday(BANKS.find((b) => b.id === "controlada-v1")!, 50, 1)).toBeNull();
+    expect(bankToday(BANKS.find((b) => b.id === "agressiva-v2")!, 50, 10)).toBeNull();
+    expect(bankToday(BANKS.find((b) => b.id === "controlada-v3")!, 48.5, 1.234)).toEqual({ staked: 1.23, cap: 2.91 });
   });
   it("a bank's own CLV: gross and net, net decides its 150 gate", () => {
     const row = (clv: number, ask = 0.5) => ({ clv, would_bet: false, outcome: "won", entry_source: "live_book", market_fair: 0.5,

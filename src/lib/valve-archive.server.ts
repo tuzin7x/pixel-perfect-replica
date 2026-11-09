@@ -6,6 +6,7 @@
 import { parseValveRankingDocument } from "@/lib/valve-ranking.server";
 import { editionUrl, newerEditionCandidates, VRS_KNOWN_EDITIONS } from "@/lib/valve-archive";
 import { teamKey } from "@/lib/team-key";
+import { writeWithNewColumns } from "@/lib/provenance-write";
 
 type Db = any;
 
@@ -33,9 +34,11 @@ export async function importValveArchive(db: Db, opts: { maxEditions?: number; d
     const teams = parseValveRankingDocument(text);
     if (teams.length < 20) return false;
     const rows = teams.map((t) => ({ published_on: date, position: t.position, points: t.points, team_name: t.name,
-      team_key: teamKey(t.name), roster: t.roster, source_url: url, fetched_at: new Date().toISOString() }));
+      team_key: teamKey(t.name), roster: t.roster, source_id: "valve", source_url: url, fetched_at: new Date().toISOString() }));
     for (let i = 0; i < rows.length; i += 500) {
-      const { error: insErr } = await db.from("valve_ranking_entries").upsert(rows.slice(i, i + 500), { onConflict: "published_on,position" });
+      // source_id: migration 0150 (retried without it while that migration is pending).
+      const { error: insErr } = await writeWithNewColumns(rows.slice(i, i + 500), ["source_id"],
+        (chunk) => db.from("valve_ranking_entries").upsert(chunk, { onConflict: "published_on,position" }));
       if (insErr) throw new Error("Falha ao gravar edição do ranking Valve.");
     }
     return true;

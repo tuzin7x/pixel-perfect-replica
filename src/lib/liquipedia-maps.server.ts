@@ -12,6 +12,7 @@
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+import { writeWithNewColumns } from "@/lib/provenance-write";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
 import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors,
   tournamentSearchQuery, type EventTypePage, type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
@@ -169,17 +170,21 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         const sourceUrl = `https://liquipedia.net/counterstrike/index.php?curid=${page.pageid}&oldid=${rev.revid}`;
         const rows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.maps.map(x => ({ page_title: page.title, match_key: m.key, played_at: m.playedAt,
           team1_name: canon(m.team1), team2_name: canon(m.team2), best_of: m.bestOf, map_index: x.index, map_name: x.name, score1: x.score1, score2: x.score2,
-          revision_id: String(rev.revid), source_url: sourceUrl, parser_version: LIQUIPEDIA_MAPS_PARSER_VERSION, fetched_at: fetchedAt })));
+          revision_id: String(rev.revid), source_id: "liquipedia", source_url: sourceUrl, parser_version: LIQUIPEDIA_MAPS_PARSER_VERSION, fetched_at: fetchedAt })));
         for (let k = 0; k < rows.length; k += 200) {
-          const { error } = await db.from("liquipedia_map_results").upsert(rows.slice(k, k + 200), { onConflict: "page_title,match_key,map_index" });
+          // source_id: migration 0150 (retried without it while that migration is pending).
+          const { error } = await writeWithNewColumns(rows.slice(k, k + 200), ["source_id"],
+            (chunk) => db.from("liquipedia_map_results").upsert(chunk, { onConflict: "page_title,match_key,map_index" }));
           if (error) throw new Error("Falha ao gravar resultados de mapas.");
         }
         const vetoRows = matches.filter(m => m.playedAt && Date.parse(m.playedAt) > Date.now() - KEEP_DAYS * DAY).flatMap(m => m.vetoes.map(v => ({
           page_title: page.title, match_key: m.key, played_at: m.playedAt, team_name: canon(v.team === 1 ? m.team1 : m.team2),
-          opponent_name: canon(v.team === 1 ? m.team2 : m.team1), action: v.action, map_name: v.map, round: v.round, fetched_at: fetchedAt })));
+          opponent_name: canon(v.team === 1 ? m.team2 : m.team1), action: v.action, map_name: v.map, round: v.round,
+          source_id: "liquipedia", source_url: sourceUrl, fetched_at: fetchedAt })));
         res.vetoes = (res.vetoes ?? 0) + vetoRows.length;
         for (let k = 0; k < vetoRows.length; k += 200) {
-          const { error } = await db.from("liquipedia_map_vetoes").upsert(vetoRows.slice(k, k + 200), { onConflict: "page_title,match_key,team_name,round,action" });
+          const { error } = await writeWithNewColumns(vetoRows.slice(k, k + 200), ["source_id", "source_url"],
+            (chunk) => db.from("liquipedia_map_vetoes").upsert(chunk, { onConflict: "page_title,match_key,team_name,round,action" }));
           // Never silently dropped (vetoes stayed at 0 rows unnoticed): reported as an issue.
           if (error) { res.issues.push("Vetos não gravados (" + page.title.slice(0, 60) + "): " + (error.code ?? "") + " " + String(error.message ?? "").slice(0, 80)); break; }
         }
