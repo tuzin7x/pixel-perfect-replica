@@ -165,3 +165,17 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Log dos jobs:** o valor `skipped` foi acrescentado ao enum `sync_status` (migração 0047). Antes, a liquidação que perdia a corrida tentava gravar `skipped`, o banco recusava, e a linha virava um falso erro "worker encerrado". O job de pesquisa ganhou a mesma confirmação do lease depois do insert.
 - **Correção do diário (só acréscimo):** a Decisão 5 desta manhã diz que o ML é disparado quando o predict tem mais de 55 min. O código e o AGENTS.md usam 50 min (`ML_STALE_MS`), valor ajustado no mesmo dia sem entrada própria. Vale 50 min.
 - **Voids antigos:** 13 palpites de jogos terminados foram anulados pela regra antiga (deslize de até 3 h só para frente, antes de 08/11 19:55). Pela regra atual seriam 8V–5L. Como o resultado é preenchido uma vez só, eles ficam como estão, e a regra nova vale daqui para frente.
+
+## 2026-11-09 (~13h35 UTC): força-tarefa "empatar ou ganhar do mercado" (Cientista Quantitativo, Analista de Apostas, pesquisa de ferramentas)
+- **Dinâmica de preço (`docs/research/market-dynamics.md`):** pré-registro às 13:05, com 13 testes e Bonferroni. Nenhuma hipótese passou: entrar cedo, viés do fechamento, tendência, maker, liquidez. O preço já está certo de 6 a 12 h antes; quem entra como taker só paga o spread. EV 0 continua.
+- **Pesquisa de ferramentas (resultado verificado nas fontes citadas):**
+  - **Taxa:** a Polymarket cobra de quem toma liquidez em esportes `0,05·p·(1−p)` por share, cerca de 2,5% a p = 0,5. Até hoje o livro de papel e as bancas não descontavam essa taxa; a correção é feita nesta data (exibição líquida; as regras v2 não mudam).
+  - **Acesso no Brasil:** a Polymarket e a Kalshi foram bloqueadas pela Anatel (abril de 2026), e a Polymarket marca o Brasil como "close-only". Daqui elas servem só como preço de referência; execução legal só em casas `.bet.br`.
+  - **Casas como referência:** em CS2 de topo, a Polymarket é tão apertada quanto a Pinnacle ou mais. Comparar casas "sharp" com casas "soft" só rende nas soft, e essas limitam quem ganha.
+- **Decisões da dona (pendentes; recomendação dos agentes):**
+  - banca `controlada-v3` com β = 0, EV líquido da taxa e entrada reavaliada até T-10 min;
+  - `agressiva-v2` reetiquetada como "controle: custo de apostar sem vantagem";
+  - chave grátis da OddsPapi (250 req/mês, CS2 com Pinnacle, Polymarket e bet365) para testar "sharp contra soft" e mapear as casas `.bet.br`;
+  - Kalshi como segunda bolsa, só leitura;
+  - detector de escalação pela Liquipedia (`list=recentchanges`), que exige aprovação porque hoje elenco da Liquipedia é só pesquisa administrativa;
+  - sombra `close-calib-v1/b1.75`.
