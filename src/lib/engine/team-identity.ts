@@ -56,3 +56,17 @@ export function coMatchProposals(series: readonly ExtSeries[], fixtures: readonl
   }
   return out;
 }
+
+/**
+ * Polymarket outcome labels (2026-11-09). Seed = labels whose normalised text
+ * equals exactly one of our FULL team names (the rule the market linker
+ * already applies; short names never seed) plus the stored polymarket aliases;
+ * only co_match proposals (>= 2 agreeing series) are new links.
+ */
+export function polymarketAliasProposals(series: readonly ExtSeries[], teams: readonly LocalTeam[], fixtures: readonly LocalFixture[],
+  existing: ReadonlyMap<string, string>, key: (n: string) => string, minAgree = 2): AliasProposal[] {
+  const known = new Map(existing);
+  const labels = [...new Set(series.flatMap((s) => [s.a, s.b]))].filter((n) => !known.has(n));
+  for (const p of nameKeyProposals(labels, teams.map((t) => ({ id: t.id, name: t.name })), key, key)) known.set(p.alias, p.teamId);
+  return coMatchProposals(series, fixtures, known, minAgree);
+}

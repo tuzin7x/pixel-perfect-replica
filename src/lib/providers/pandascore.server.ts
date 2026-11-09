@@ -415,11 +415,14 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   }));
   // A late provider snapshot must never revive a match already confirmed finished.
   const existingIds=matchRows.filter(m=>matchIdByExternal.size>0).map(m=>m.id);
+  // Stored kickoff before this write, for the append-only schedule history (migration 0071).
+  const storedSchedule=new Map<string,{status:string;scheduled_at:string|null}>();
   for (const chunk of batches(existingIds)) {
     const {data,error}=await supabaseAdmin.from("matches")
       .select("id,status,scheduled_at,team1_score,team2_score").in("id",chunk);
     if(error)throw new Error("Falha ao conferir resultados anteriores.");
     const stored=new Map((data??[]).map(m=>[m.id,m]));
+    for(const m of data??[])storedSchedule.set(m.id,{status:m.status,scheduled_at:m.scheduled_at});
     for(const row of matchRows){
       const prev=stored.get(row.id);
       if(!prev)continue;
@@ -441,6 +444,9 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     const { error } = await supabaseAdmin.from("matches").upsert(chunk, { onConflict: "id" });
     if (error) throw new Error("Falha ao salvar partidas em lote.");
   }
+  const {scheduleChangeRows}=await import("@/lib/engine/schedule-changes");
+  const {recordScheduleChanges}=await import("@/lib/schedule-changes.server");
+  const scheduleChanges=await recordScheduleChanges(supabaseAdmin,scheduleChangeRows(storedSchedule,matchRows));
 
   const matchLinks = fixtures.map((m, i) => ({
     source_id: SOURCE, entity_type: "match",
@@ -452,5 +458,5 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
     if (error) throw new Error("Falha ao vincular IDs das partidas.");
   }
   return { fetched: fixtures.length, imported: matchRows.length, historyPage, historyExhausted,
-    ...historyQuality,...archiveMetadata };
+    ...historyQuality,...archiveMetadata,scheduleChanges };
 }

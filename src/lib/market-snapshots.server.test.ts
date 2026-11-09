@@ -55,6 +55,13 @@ describe("recordMarketSnapshots", () => {
     expect((await recordMarketSnapshots(again.db, NOW, async () => { called = true; return { quotes: {} }; })).recorded).toBe(0);
     expect(called).toBe(false);
   });
+  it("a PandaScore-confirmed reschedule is captured; a postponed row \"em verificação\" is not", async () => {
+    const fresh = { ...match, status: "postponed", fetched_at: new Date(NOW - 5 * 60_000).toISOString() };
+    const run = fakeDb({ matches: [fresh], market_kickoff_snapshots: [] });
+    expect(await recordMarketSnapshots(run.db, NOW, async () => ({ quotes: { m1: quote() } }))).toEqual({ recorded: 1, eligible: 1 });
+    const stale = fakeDb({ matches: [{ ...fresh, fetched_at: new Date(NOW - 3 * 3600_000).toISOString() }], market_kickoff_snapshots: [] });
+    expect(await recordMarketSnapshots(stale.db, NOW, async () => ({ quotes: { m1: quote() } }))).toEqual({ recorded: 0, eligible: 0 });
+  });
   it("reports a missing table instead of failing the job", async () => {
     const run = fakeDb({ matches: [match] }, { market_kickoff_snapshots: { code: "PGRST205", message: "Could not find the table 'public.market_kickoff_snapshots'" } });
     expect(await recordMarketSnapshots(run.db, NOW, async () => ({ quotes: {} }))).toEqual({ recorded: 0, eligible: 1, unavailable: true });

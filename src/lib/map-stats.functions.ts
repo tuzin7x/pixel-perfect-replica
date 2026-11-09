@@ -58,5 +58,9 @@ export const runLiquipediaMapCollection = createServerFn({ method: "POST" })
     if (!isAdmin) throw new Error("Acesso restrito a administradores.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
-    return collectLiquipediaMaps(supabaseAdmin, { deadline: Date.now() + 20_000, maxRequests: 8 });
+    const r = await collectLiquipediaMaps(supabaseAdmin, { deadline: Date.now() + 20_000, maxRequests: 8 });
+    const { liquipediaSourcePatch } = await import("@/lib/engine/sync-observability");
+    const { applySourcePatch } = await import("@/lib/data-source-status.server");
+    await applySourcePatch(supabaseAdmin, "liquipedia", liquipediaSourcePatch(r, new Date().toISOString()));
+    return r;
   });

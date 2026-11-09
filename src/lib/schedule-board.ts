@@ -41,6 +41,17 @@ export function scheduleState(m:ScheduleRow,now:number):ScheduleState|null{
     now-checked<=RESCHEDULE_EVIDENCE_FRESH_MS?"rescheduled":"verifying";
 }
 
+/**
+ * Pre-game market/roster jobs (odds ticks, kickoff snapshot, paper entry,
+ * kickoff rosters): an upcoming fixture with an official time, or a
+ * PandaScore-confirmed reschedule (`scheduleState` "rescheduled": postponed,
+ * new time published, row rechecked recently). Never a row "em verificação".
+ */
+export function pregameMarketFixture(m:ScheduleRow,now:number):boolean{
+  const s=scheduleState(m,now);
+  return s==="confirmed"||s==="rescheduled";
+}
+
 /** How long after the planned kickoff a fixture keeps its pre-game pick. */
 export const PREGAME_PICK_WINDOW_MS=8*3600_000;
 

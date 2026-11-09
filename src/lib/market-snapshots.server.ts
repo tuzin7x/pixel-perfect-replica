@@ -6,11 +6,12 @@
  * forecasts after settlement. Never places trades, never touches picks.
  */
 import type { QuoteResult, LocalFixture } from "./polymarket/market-data";
+import { pregameMarketFixture } from "./schedule-board";
 
 type Db = any;
 /** Capture window: kickoff in (now+1min, now+30min]. The settlement job runs every ~5 min. */
 export const MARKET_SNAPSHOT_WINDOW_MS = 30 * 60_000;
-const COLS = "id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)";
+const COLS = "id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)";
 
 export type MarketSnapshotDraft = {
   match_id: string; source: "polymarket"; market_id: string; market_url: string | null;
@@ -41,12 +42,14 @@ export async function recordMarketSnapshots(db: Db, now = Date.now(),
   fetchQuotes?: (f: LocalFixture[]) => Promise<{ quotes: Record<string, QuoteResult> }>,
 ): Promise<{ recorded: number; eligible: number; unavailable?: true }> {
   const { data: fixtures, error } = await db.from("matches").select(COLS)
-    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
+    .in("status", ["upcoming", "postponed"]).not("team1_id", "is", null).not("team2_id", "is", null)
     .gt("scheduled_at", new Date(now + 60_000).toISOString())
     .lte("scheduled_at", new Date(now + MARKET_SNAPSHOT_WINDOW_MS).toISOString())
     .order("scheduled_at", { ascending: true }).limit(100);
   if (error) throw error;
-  const valid = (fixtures ?? []).filter((m: any) => m.team1?.name && m.team2?.name && ["BO1", "BO3", "BO5"].includes(String(m.format ?? "").toUpperCase()));
+  // Upcoming or a PandaScore-confirmed reschedule (schedule-board rule); never "em verificação".
+  const valid = (fixtures ?? []).filter((m: any) => m.team1?.name && m.team2?.name && pregameMarketFixture(m, now) &&
+    ["BO1", "BO3", "BO5"].includes(String(m.format ?? "").toUpperCase()));
   if (!valid.length) return { recorded: 0, eligible: 0 };
   const { data: existing, error: exErr } = await db.from("market_kickoff_snapshots").select("match_id")
     .eq("source", "polymarket").in("match_id", valid.map((m: any) => m.id));

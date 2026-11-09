@@ -12,6 +12,8 @@
  * Nothing is wagered; the stake is a simulated 1/4 Kelly.
  */
 import type { LocalFixture, QuoteResult } from "@/lib/polymarket/market-data";
+import { pregameMarketFixture } from "@/lib/schedule-board";
+import { kickoffDriftAccepted } from "@/lib/engine/forecast-integrity";
 import { MAX_QUOTE_AGE_MS, clv, closingFair, executableSide, marketFair1, paperEntry, pickedSideProbability, unitPnl, type BookSide } from "@/lib/engine/value-ledger";
 
 type Db = any;
@@ -73,13 +75,17 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   const todo = ops.filter((o: any) => !have.has(o.id));
   if (!todo.length) return 0;
   const { data: ms, error: mErr } = await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id", [...new Set(todo.map((o: any) => o.match_id))]);
   if (mErr) throw mErr;
-  const live = new Map<string, any>((ms ?? []).filter((m: any) => m.status === "upcoming" && m.scheduled_at &&
+  // Upcoming or a PandaScore-confirmed reschedule (schedule-board rule), still before kickoff.
+  const live = new Map<string, any>((ms ?? []).filter((m: any) => pregameMarketFixture(m, now) && m.scheduled_at &&
     Date.parse(m.scheduled_at) > now + 60_000).map((m: any) => [m.id, m]));
-  // The pick must describe the same pairing as the fixture (orientation by id).
-  const open = todo.filter((o: any) => { const m = live.get(o.match_id); return m && m.team1_id === o.team1_id && m.team2_id === o.team2_id; });
+  // The pick must describe the same pairing as the fixture (orientation by id), and a moved
+  // kickoff must stay inside the pick's drift tolerance (else the pick is void anyway; a later
+  // run still enters it if the time comes back).
+  const open = todo.filter((o: any) => { const m = live.get(o.match_id); return m && m.team1_id === o.team1_id && m.team2_id === o.team2_id &&
+    kickoffDriftAccepted(o.scheduled_at, m.scheduled_at, o.recorded_at); });
   if (!open.length) return 0;
   const books = new Map<string, EntryBook>();
   const fixtures = [...new Set<string>(open.map((o: any) => o.match_id))].map((id) => live.get(id))

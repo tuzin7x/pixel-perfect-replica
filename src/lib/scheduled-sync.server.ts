@@ -155,7 +155,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               teamAliases = await resolveTeamAliases(supabaseAdmin);
             } catch (e) { teamAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases };
+          // Polymarket labels that differ from our names (co_match, >= 2 series; Gamma read-only).
+          let polymarketAliases: unknown = null;
+          if (!outOfTime() && (!deadline || deadline - Date.now() > 10_000)) {
+            try {
+              const { resolvePolymarketAliases } = await import("@/lib/polymarket-aliases.server");
+              polymarketAliases = await resolvePolymarketAliases(supabaseAdmin);
+            } catch (e) { polymarketAliases = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
+          }
+          return { fetched: r.attempted, imported: r.snapshots, ...r, valveArchive, liquipediaMaps, teamAliases, polymarketAliases };
         })()
       : await (async () => {
           const {syncPandascoreSchedule}=await import("@/lib/providers/pandascore.server");
@@ -245,7 +253,11 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     // A successful independent ledger retry supersedes its earlier issue.
     const botLedgerIssue=independentLedger?.enabled?null:
       independentLedgerIssue??independentLedger?.reason??modelStatus?.botLedgerIssue??null;
+    const {subtaskIssues,liquipediaSourcePatch}=await import("@/lib/engine/sync-observability");
+    const sub=(k:string)=>(k in result?(result as Record<string,unknown>)[k]??null:null) as import("@/integrations/supabase/types").Json;
     const issues=[
+      ...subtaskIssues([{label:"arquivo Valve",value:sub("valveArchive")},{label:"aliases de time",value:sub("teamAliases")},
+        {label:"aliases Polymarket",value:sub("polymarketAliases")}]),
       ...(modelIssue?["Falha no modelo: "+modelIssue]:[]),
       ...(botLedgerIssue?["Falha no histórico do bot: "+botLedgerIssue]:[]),
       ...(catalogIssue?["Falha na pesquisa de mercados: "+catalogIssue]:[]),
@@ -311,6 +323,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           durationMs: Date.now()-runStart,
           modelIssue,
           titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
+          valveArchive: sub("valveArchive"), teamAliases: sub("teamAliases"), polymarketAliases: sub("polymarketAliases"),
         },
       }).eq("id", job.id),
       supabaseAdmin.from("data_sources").update({
@@ -320,6 +333,8 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
         last_error: null,
       }).eq("id", "pandascore"),
     ]);
+    const {applySourcePatch}=await import("@/lib/data-source-status.server");
+    await applySourcePatch(supabaseAdmin,"liquipedia",liquipediaSourcePatch(sub("liquipediaMaps"),finishedAt));
     if (log.error || source.error) throw new Error("Falha ao registrar conclusão.");
     return Response.json({
       ...result,status,mode,modelStatus,modelIssue,

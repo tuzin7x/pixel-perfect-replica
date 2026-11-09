@@ -180,12 +180,18 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       const ids=[...byMatch.keys()].filter(id=>scopedIds.has(id));
       const vals:(number|null)[]=[];
       for(let i=0;i<ids.length;i+=150){
-        const {data:ticks}=await (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask,team1_bid,team2_bid")
-          .in("match_id",ids.slice(i,i+150)).order("observed_at",{ascending:false}).limit(5000);
+        const [{data:ticks},{data:kicks}]=await Promise.all([
+          (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask,team1_bid,team2_bid")
+            .in("match_id",ids.slice(i,i+150)).order("observed_at",{ascending:false}).limit(5000),
+          (supabaseAdmin as any).from("matches").select("id,scheduled_at").in("id",ids.slice(i,i+150))]);
+        // Real start (PandaScore begin_at): ticks of a late start (migration 0070) after it never close.
+        const kickOf=new Map<string,number>((kicks??[]).map((m:any)=>[m.id,Date.parse(m.scheduled_at??"")]));
         // Closing price = last REAL book (midpoint, tight spread); empty books are not prices.
         const close=new Map<string,number>();
         for(const t of ticks??[]){
           if(close.has(t.match_id))continue;
+          const k=kickOf.get(t.match_id);
+          if(!(k!==undefined&&Number.isFinite(k)&&Date.parse(t.observed_at)<k))continue;
           const r=byMatch.get(t.match_id);if(!r)continue;
           const one=r.picked_team_id===t.team1_id;
           const p=fairPrice({at:0,bid:Number(one?t.team1_bid:t.team2_bid),ask:Number(one?t.team1_ask:t.team2_ask)});

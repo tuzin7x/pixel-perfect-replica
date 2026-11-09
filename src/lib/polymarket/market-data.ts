@@ -85,6 +85,31 @@ export function normalizedTeam(value:string):string {
     .replace(/[^a-z0-9]/g,"");
   return knownAliases[key]??key;
 }
+/**
+ * Polymarket outcome label -> our team, from `team_aliases` (source polymarket,
+ * co_match rule of engine/team-identity.ts). Keyed by normalizedTeam(label),
+ * value normalizedTeam(our team name). Consulted BEFORE the plain normalized
+ * label, so "RoundsGG" can pair with our "ROUNDS"; without an alias the label
+ * is compared as before. Ambiguous keys are dropped when the map is built.
+ */
+export type LabelAliases=ReadonlyMap<string,string>;
+export function labelKey(label:string,aliases?:LabelAliases):string{
+  const key=normalizedTeam(label);
+  return aliases?.get(key)??key;
+}
+/** Pure: alias rows -> LabelAliases; a label key pointing at two teams links neither. */
+export function buildLabelAliases(rows:readonly {alias:string;teamName:string|null|undefined}[]):Map<string,string>{
+  const seen=new Map<string,Set<string>>();
+  for(const r of rows){
+    if(!r.alias||!r.teamName)continue;
+    const k=normalizedTeam(r.alias),v=normalizedTeam(r.teamName);
+    if(!k||!v)continue;
+    seen.set(k,(seen.get(k)??new Set()).add(v));
+  }
+  const out=new Map<string,string>();
+  for(const [k,v] of seen)if(v.size===1)out.set(k,[...v][0]!);
+  return out;
+}
 function parsePair(raw:unknown):string[]|null {
   let data:unknown=raw;
   if(typeof raw==="string"){
@@ -121,7 +146,7 @@ export type MatchAttempt={match:MarketMatch|null;
  * Date and format guards prevent identical teams playing another fixture.
  * If multiple events qualify, fail closed rather than attribute wrong prices.
  */
-export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture,now:number):MatchAttempt {
+export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture,now:number,aliases?:LabelAliases):MatchAttempt {
   const when=fixture.scheduledAt?Date.parse(fixture.scheduledAt):NaN;
   if(!Number.isFinite(when)||when<now-8*3600_000||
     when>now+4*86400_000||!["upcoming","live"].includes(fixture.status)||
@@ -141,7 +166,7 @@ export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture
         m.acceptingOrders!==true)continue;
       const labels=parsePair(m.outcomes),tokens=parsePair(m.clobTokenIds);
       if(!labels||!tokens||tokens.some(t=>!/^\d{30,95}$/.test(t))||tokens[0]===tokens[1])continue;
-      const [a,b]=labels.map(normalizedTeam);
+      const [a,b]=labels.map(l=>labelKey(l,aliases));
       const t1=normalizedTeam(fixture.team1Name);
       const t2=normalizedTeam(fixture.team2Name);
       if(!((a===t1&&b===t2)||(a===t2&&b===t1)))continue;
@@ -178,10 +203,10 @@ export type LinkReport={
  * Links every fixture independently, then refuses any market claimed by two
  * fixtures (duplicate PandaScore rows, swapped opponents). Fail closed.
  */
-export function linkFixturesToMarkets(events:GammaEvent[],fixtures:LocalFixture[],now:number):LinkReport{
+export function linkFixturesToMarkets(events:GammaEvent[],fixtures:LocalFixture[],now:number,aliases?:LabelAliases):LinkReport{
   const attempts=new Map<string,MatchAttempt>();
   for(const f of new Map(fixtures.map(f=>[f.id,f])).values())
-    attempts.set(f.id,matchGammaEventDetailed(events,f,now));
+    attempts.set(f.id,matchGammaEventDetailed(events,f,now,aliases));
   const claims=new Map<string,string[]>();
   for(const [id,a] of attempts)if(a.match)
     claims.set(a.match.marketId,[...(claims.get(a.match.marketId)??[]),id]);
@@ -280,3 +305,21 @@ export function quoteAgeMs(q:Pick<QuoteResult,"capturedAt"|"feed">,now:number,
   return Math.max(0,now-confirmed);
 }
 export const QUOTE_STALE_MS=120_000;
+
+export type LabelSeries={marketId:string;at:number;a:string;b:string};
+/** Pure: every CS2 series-winner market (open or closed) as (start, label A, label B),
+ * one per market id; input for the Polymarket alias co-match. Never prices. */
+export function seriesFromEvents(events:readonly GammaEvent[]):LabelSeries[]{
+  const out=new Map<string,LabelSeries>();
+  for(const event of events){
+    if(!event.slug||!/^cs2-[a-z0-9-]+$/.test(event.slug)||!event.title||!eligibleTitle(event.title))continue;
+    for(const m of event.markets??[]){
+      if(!isSeriesWinnerMarket(m)||!m.id||out.has(m.id))continue;
+      const labels=parsePair(m.outcomes);
+      const at=m.gameStartTime?Date.parse(m.gameStartTime):NaN;
+      if(!labels||!Number.isFinite(at)||normalizedTeam(labels[0]!)===normalizedTeam(labels[1]!))continue;
+      out.set(m.id,{marketId:m.id,at,a:labels[0]!,b:labels[1]!});
+    }
+  }
+  return [...out.values()];
+}
