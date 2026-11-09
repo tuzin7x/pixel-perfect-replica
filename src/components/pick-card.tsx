@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { CircleCheck, ChevronRight } from "lucide-react";
-import { BotPickSignal } from "@/components/bot-pick-signal";
+import { BotPickSignal, pendingFallback } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import type { PickTier } from "@/lib/pick-display";
 import type { EvidenceLevel } from "@/lib/engine/evidence-level";
@@ -392,7 +392,7 @@ export function pickClasses(hasPick: boolean) {
 }
 
 export function PickBlock({
-  pickName, botVisual, pickTier, pickLabel,
+  pickName, botVisual, pickTier, pickLabel, pickPending,
 }: {
   pickName: string | null;
   botVisual?: BotPickVisual | null | undefined;
@@ -409,7 +409,7 @@ export function PickBlock({
       className={"flex min-h-[3.25rem] flex-1 min-w-0 flex-col justify-center gap-1 rounded-md border px-2.5 py-2 " +
         (shown ? "border-[#39FF88]/35 bg-[#39FF88]/[0.06]" : "border-border/60 bg-muted/10")}>
       <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">7x Bot</p>
-      <BotPickSignal visual={shown}/>
+      <BotPickSignal visual={shown} fallback={pendingFallback(pickPending)}/>
     </div>
   );
 }

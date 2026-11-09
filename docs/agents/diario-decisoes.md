@@ -80,3 +80,69 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - O portão de registro diário usa a VALIDAÇÃO contra o Elo. O teste só é relatado.
   - O teste relatado usa exatamente o que roda em produção: modelo ajustado em treino + validação, com o calibrador OOF.
 - **Predict:** o ajuste usa só jogos iniciados até 24 h antes. Assim o `data_cutoff_at` (registro − 24 h) é exatamente o que o modelo viu.
+- **Ajuste (Cientista Quantitativo, rodada 5):**
+  - O evaluate passa a parear o modelo com o Elo pelo `team1_id`/`team2_id`: quando os times estão trocados, usa 1 − p; quando o pareamento não bate, descarta.
+  - A família é julgada pela PRIMEIRA previsão antes do início, a mesma que vira palpite ML (p4), e não mais pela mais nova.
+  - `PIPELINE_REV` (r2) entra no hash da versão, para que uma mudança de comportamento gere um nome novo.
+  - O corte de 24h do ajuste (`fit_mask`) ganhou teste.
+
+## 2026-11-09 (~13h UTC): dono (autorização permanente "faça o que os agentes pedirem") / Claude, a partir do Cientista Quantitativo (rodada 6)
+- **Regra de promoção do ML (pré-registro, ANTES de qualquer família ou versão chegar a 150 pares; hoje o máximo é 104):**
+  - A decisão só é tomada nos checkpoints de 150, 300 e 450 jogos pareados com o Elo registrado, sempre sobre exatamente os PRIMEIROS c jogos na ordem em que o resultado ficou conhecido (o maior `settled_at` entre o modelo e o Elo, depois `match_id`). Uma liquidação atrasada entra no fim e nunca refaz um checkpoint.
+  - A promoção exige o limite superior unilateral do bootstrap pareado da diferença de log loss < 0 no nível α = 0,025 / (4 famílias × 3 olhadas) = 0,00208, uma correção de Bonferroni.
+  - Vale para a família (`family_gate`) e para versões isoladas, e é reconferida no servidor (`promotionGatePassed`).
+  - **Antes:** n ≥ 150 e IC95 < 0, avaliado todo dia sobre 4 famílias, sem correção para comparações múltiplas nem para olhadas repetidas.
+  - A regra só fica mais rígida; o rollback por degradação não muda.
+- **PIPELINE_REV r3:**
+  - **Mudança:** as features de mapa (Liquipedia) e VRS dos jogos previstos passam a ter o mesmo embargo de 24 h do Elo, contado a partir do momento da gravação.
+  - **Antes:** mapas jogados entre agora − 24 h e agora entravam na previsão, e com isso o `data_cutoff_at` gravado era falso para essas features.
+  - **Registro do rev:** o rev fica salvo em `params.rev` de cada versão. O `predict` pula versões de outro rev, para que um comportamento novo nunca rode com um nome antigo. As versões atuais param de prever até o próximo treino registrar versões r3.
+- **Dataset:** os liquidados são paginados com desempate por `id` (havia empates de `created_at` de até 24 linhas). Quando o teto de 40 mil linhas é atingido, o processo falha explicitamente em vez de cortar as linhas mais novas.
+
+## 2026-11-09 (~12h45 UTC): Pesquisador semanal (pré-registro, antes de exportar os dados e de ler o teste)
+- **Item da fila:** 10 ("Modelo contra o mercado"), na parte que tem dado no banco hoje: **cansaço**, mais um teste do próprio preço (viés favorito/azarão). As outras partes do item ficam bloqueadas por falta de dado, medido agora só com SELECT:
+  - `liquipedia_map_vetoes` tem 0 linhas (sem veto real);
+  - não há tabela Cito no banco (sem stats por mapa dos titulares);
+  - `is_lan` é nulo em todos os torneios com preço (sem LAN/online);
+  - as trocas de elenco (VRS) já entram em V7 e nas famílias ML v2, que não bateram o fechamento (`market-correction.md`).
+- **Hipótese (`fatigue-market-v1/offset-l2-noint`):** `p = sigmoid(logit(m) + β·x/sd_treino(x))`. `m` é o preço justo sem margem do fechamento, com a mesma definição de `market-correction-study.ts`: último livro negociável, bid e ask nos dois lados, spread ≤ 0,10, até 6 h antes e antes do início real. Um β por variável, sem intercepto e sem centrar.
+- **Variáveis (K = 3, ordem fixa):**
+  - `rest`: `ln(1 + min(h1, 336)) − ln(1 + min(h2, 336))`, em que `h` é o número de horas desde o início da série anterior do time (status `finished`, início antes do kickoff; sem série em 14 dias → 336).
+  - `load48`: nº de séries `finished` do time 1 iniciadas em [kickoff − 48 h, kickoff) menos as do time 2.
+  - `mscale`: `logit(m)`. β > 0 quer dizer favorito subprecificado; β < 0, favorito sobreprecificado.
+- **Parâmetros:**
+  - Probabilidades limitadas a [0,01; 0,99].
+  - Penalidade L2 `(λ/2)·β²`, com λ escolhido na validação na grade {0,25; 1; 4; 16; 64}; empate → λ maior.
+  - Divisão cronológica global 60/20/20 sobre todos os jogos com fechamento até a exportação.
+- **Portão (senão β = 0, que devolve o mercado):** o β só fica se cumprir tudo isto:
+  - n de ajuste ≥ 30 e convergência;
+  - o ajuste do treino melhora o log loss da validação contra o mercado;
+  - no ajuste final (treino + validação), |z| de Wald ≥ 2,394 (Bonferroni bilateral 0,05/3; o sinal é livre).
+- **Teste, lido uma vez:** Δ log loss (corrigido − mercado), com IC95 por bootstrap pareado (B = 10.000, semente 20261109). n de teste < 30 = "inconclusivo".
+- **Secundário, sem poder de decisão:**
+  - o β cru aplicado ao teste;
+  - ROI simulado de 1 unidade comprando no ask quando `p/ask − 1 ≥ 3%` e spread ≤ 0,05 (as regras do `would_bet`).
+- **Aviso:** a janela de teste se sobrepõe à do `market-correction` (08–09/11), que já foi lida para os modelos de rating. As três variáveis daqui nunca foram olhadas nela.
+
+## 2026-11-09 (~13h UTC): Pesquisador semanal (resultado do teste lido uma vez)
+- **Decisão:** sem vantagem. Descanso, carga de 48 h e a escala do próprio preço não corrigem o fechamento da Polymarket. β = 0 nas três, e a faixa de valor continua devolvendo o mercado (EV 0). Nada muda em palpites, portões, modelos ou bancas.
+- **Evidência:**
+  - Amostra: 105 jogos (05–09/11), divisão 63/21/21, md5 das linhas `9a60bddff08e7061c1308d63699379b3`.
+  - **Ajuste em treino + validação:** β̂ e z por variável:
+    - `rest`: +0,261 (z 1,01);
+    - `load48`: −0,315 (z −1,20);
+    - `mscale`: +0,477 (z 1,64).
+    Nenhum chegou ao |z| ≥ 2,394 exigido.
+  - **Teste:** o corrigido é igual ao mercado (0,539). No diagnóstico com o β cru:
+    - `rest`: +0,036 [−0,009; +0,088];
+    - `load48`: +0,031 [−0,013; +0,079];
+    - `mscale`: −0,005 [−0,053; +0,052].
+  - **Reprodução:** `bun scripts/research/fatigue-market-study.ts` sobre `scripts/research/fixtures/fatigue-market-2026-11-09.json`. Relatório em `docs/research/fatigue-market.md`.
+- **Descartado:**
+  - usar os β crus: os de cansaço pioraram o teste, e o ROI cru foi de −29% a −40% em 9 apostas cada, sem significância;
+  - abrir novas variáveis ou outros cortes nesta janela: isso seria hipótese nova, a testar em dado posterior a 09/11 09:06 UTC.
+- **Bloqueado por falta de dado (item 10):**
+  - veto real (`liquipedia_map_vetoes` = 0);
+  - stats por mapa dos titulares (sem tabela Cito no banco);
+  - LAN/online (`is_lan` nulo).
+- **Incerteza:** n de teste = 21. Para detectar um ganho de 0,01 de log loss seriam necessários cerca de 970 a 1.250 jogos pareados (aproximação normal). 3 testes no total, todos registrados.

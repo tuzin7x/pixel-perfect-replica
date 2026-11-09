@@ -16,7 +16,7 @@ import numpy as np
 
 from . import data as D
 from .features import EMBARGO, FEATURE_NAMES, build
-from .models import Calibrator, make, metrics, paired_bootstrap
+from .models import PIPELINE_REV, Calibrator, make, metrics, paired_bootstrap
 
 SCORED_FROM = D.ts("2024-08-07T00:00:00Z")
 FAMILIES_TRAINED = ("logreg", "lgbm", "logreg_v2", "lgbm_v2")
@@ -77,7 +77,7 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
         else:
             best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, (budget_s - (time.time() - t0)) / 2), trials=trials, family=fam)
         # New versions predict with the out-of-fold calibrator (a new config -> a new version string).
-        best = {**best, "calib": "oof"}
+        best = {**best, "calib": "oof", "rev": PIPELINE_REV}
         # Validation: model fit on train, OOF calibrator fit on train only (no validation label used).
         cal_tr = fit_calibrator(fam, best, Xtr, ytr)[0]
         pva = cal_tr(make(fam, best).fit(Xtr, ytr).predict(Xva))
@@ -114,11 +114,16 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
     # Fit only on fixtures that started at least EMBARGO before now, so data_cutoff_at
     # (recording time - 24h) is exactly what the model saw (quant review round 4).
-    keep = (times >= SCORED_FROM) & (times <= now - EMBARGO)
+    keep = fit_mask(times, now)
     X, y = X[keep], y[keep]
     done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
     out = []
     for v in versions:
+        # A version predicts only with the pipeline revision it was trained under: after a
+        # PIPELINE_REV bump older versions stop recording instead of forecasting with new
+        # behaviour under their old name (quant review round 6).
+        if not version_current(v):
+            continue
         todo = [i for i, mid in enumerate(tids) if (mid, v["version"]) not in done]
         if not todo:
             continue
@@ -129,6 +134,38 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
                         "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
+
+
+def version_current(v: dict) -> bool:
+    return (v.get("params") or {}).get("rev") == PIPELINE_REV
+
+
+#: Family promotion gate (pre-registered 2026-11-09, quant review round 6): 4 families are
+#: compared and the record is looked at repeatedly, so a decision is taken only at the
+#: chronological checkpoints below, on exactly the first `c` paired fixtures, and needs the
+#: one-sided bound at alpha 0.025 / (families x checkpoints) below zero (Bonferroni).
+FAMILY_LOOKS = (150, 300, 450)
+FAMILY_COUNT = 4
+FAMILY_ALPHA = 0.025 / (FAMILY_COUNT * len(FAMILY_LOOKS))
+
+
+def family_gate(pairs: list[tuple[float, int, float]]) -> dict | None:
+    """Pairs in chronological order. Returns the passing checkpoint's bootstrap or None."""
+    for c in FAMILY_LOOKS:
+        if len(pairs) < c:
+            break
+        sub = pairs[:c]
+        bs = paired_bootstrap(np.array([q for _, _, q in sub]), np.array([p for p, _, _ in sub]),
+                              np.array([y for _, y, _ in sub], dtype=float), alpha_adj=FAMILY_ALPHA)
+        if bs["hiAdj"] < 0:
+            return {**bs, "look": c, "alpha": FAMILY_ALPHA}
+    return None
+
+
+def fit_mask(times: np.ndarray, now: float) -> np.ndarray:
+    """Rows a prospective fit may use: scored history that started at least EMBARGO before
+    `now`, so data_cutoff_at (now - 24h) is exactly what the model saw."""
+    return (times >= SCORED_FROM) & (times <= now - EMBARGO)
 
 
 def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarray, folds: int = 4, start: float = 0.6):
@@ -156,60 +193,99 @@ def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarra
 
 def evaluate(payload: dict) -> dict:
     """Prospective champion/challenger comparison on settled shadow forecasts.
-    Promotion: same fixtures as the reference, n >= PROMOTE_MIN_N and the
-    bootstrap 95% upper bound of the log-loss difference < 0.
+    Promotion: same fixtures as the reference, decided only at the checkpoints
+    FAMILY_LOOKS on the first c paired fixtures, with the Bonferroni-corrected
+    one-sided bootstrap bound of the log-loss difference < 0 (family_gate).
     Degradation/rollback: a champion whose recent n >= DEGRADE_MIN_N is
     significantly WORSE than the reference (lower bound > 0).
     The same promotion rule is also applied per model family (see
     _evaluate_families), because daily retraining rotates version strings."""
     ref_version = payload.get("referenceVersion", "elo-series-v1/k24")
     rows = payload.get("settled", [])
-    by: dict[str, dict[str, tuple[float, int]]] = {}
+    by_row: dict[str, dict[str, dict]] = {}
     for r in rows:
-        by.setdefault(r["model_version"], {})[r["match_id"]] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
-    ref = by.get(ref_version, {})
+        by_row.setdefault(r["model_version"], {})[r["match_id"]] = r
+    ref_rows = by_row.get(ref_version, {})
     decisions, summary = [], {}
     for v in payload.get("versions", []):
-        mine = by.get(v["version"], {})
-        common = [k for k in mine if k in ref]
-        if not common:
+        mine_rows = by_row.get(v["version"], {})
+        pairs = paired_rows(mine_rows, ref_rows)
+        if not pairs:
             summary[v["version"]] = {"n": 0}
             continue
-        yv = np.array([mine[k][1] for k in common], dtype=float)
-        pc = np.array([mine[k][0] for k in common])
-        pb = np.array([ref[k][0] for k in common])
+        yv = np.array([y for _, y, _ in pairs], dtype=float)
+        pc = np.array([p for p, _, _ in pairs])
+        pb = np.array([q for _, _, q in pairs])
         bs = paired_bootstrap(pb, pc, yv)
-        summary[v["version"]] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs}
-        if v["status"] == "challenger" and bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
-            decisions.append({"version": v["version"], "to": "champion", "reason": f"prospectivo n={bs['n']}, Δlogloss {bs['mean']} (IC95 {bs['lo95']}..{bs['hi95']})"})
+        gate = family_gate(pairs)
+        summary[v["version"]] = {"n": len(pairs), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
+                                 "gate": gate or {"look": None, "alpha": FAMILY_ALPHA, "looks": list(FAMILY_LOOKS)}}
+        # Same corrected, checkpointed rule as the family record (quant review round 6).
+        if v["status"] == "challenger" and gate is not None and version_current(v):
+            decisions.append({"version": v["version"], "to": "champion",
+                              "reason": f"prospectivo n={gate['n']} (checkpoint {gate['look']}), Δlogloss {gate['mean']} (limite corrigido {gate['hiAdj']} < 0)"})
         if v["status"] == "champion" and bs["n"] >= DEGRADE_MIN_N and bs["lo95"] is not None and bs["lo95"] > 0:
             decisions.append({"version": v["version"], "to": "retired", "reason": f"degradação: pior que a referência, n={bs['n']}, Δlogloss {bs['mean']}"})
-    family_summary, family_decisions = _evaluate_families(payload, rows, ref, any(v["status"] == "champion" for v in payload.get("versions", [])))
+    family_summary, family_decisions = _evaluate_families(payload, rows, any(v["status"] == "champion" for v in payload.get("versions", [])))
     if not any(d["to"] == "champion" for d in decisions):
         decisions.extend(family_decisions)
     return {"referenceVersion": ref_version, "summary": summary, "familySummary": family_summary, "decisions": decisions}
 
 
-def _latest_rows(rows: list[dict], family_of: dict[str, str]) -> dict[tuple[str, str], dict]:
+def _first_rows(rows: list[dict], family_of: dict[str, str]) -> dict[tuple[str, str], dict]:
+    """Per (family, match), the FIRST forecast recorded (the one the ML pick uses, policy p4)."""
     best: dict[tuple[str, str], dict] = {}
     for r in rows:
         fam = family_of.get(r["model_version"])
         if not fam:
             continue
         key = (fam, r["match_id"])
-        if key not in best or str(r.get("created_at") or "") > str(best[key].get("created_at") or ""):
+        at = str(r.get("created_at") or "")
+        cur = str(best[key].get("created_at") or "") if key in best else None
+        if cur is None or at < cur or (at == cur and r["model_version"] < best[key]["model_version"]):
             best[key] = r
     return best
 
 
 def family_series(rows: list[dict], family_of: dict[str, str]) -> dict[str, dict[str, tuple[float, int]]]:
-    """One prospective forecast per (family, match): the most recently recorded
-    one (every row is pre-kickoff, enforced by the shadow_forecasts trigger).
-    Outcome-blind, so a family's record is what it actually showed."""
+    """One prospective forecast per (family, match): the FIRST one recorded before kickoff
+    (every row is pre-kickoff, enforced by the shadow_forecasts trigger), i.e. the same
+    forecast the ML pick uses (policy p4; quant review round 5). Outcome-blind."""
     out: dict[str, dict[str, tuple[float, int]]] = {}
-    for (fam, mid), r in _latest_rows(rows, family_of).items():
+    for (fam, mid), r in _first_rows(rows, family_of).items():
         out.setdefault(fam, {})[mid] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
     return out
+
+
+def orient_prob(p: float, row_t1, row_t2, t1, t2):
+    """p (for row_t1) re-expressed for team t1; None when the pairings differ.
+    Rows without team ids (legacy payloads) are assumed to share the orientation."""
+    if not row_t1 or not t1:
+        return p
+    if row_t1 == t1 and (not row_t2 or not t2 or row_t2 == t2):
+        return p
+    if row_t1 == t2 and (not row_t2 or not t1 or row_t2 == t1):
+        return 1 - p
+    return None
+
+
+def paired_rows(mine: dict[str, dict], ref: dict[str, dict]) -> list[tuple[float, int, float]]:
+    """(model p, model y, reference p oriented to the model's team1) per common fixture
+    (quant review round 5: the Elo row of one fixture had the teams swapped).
+    Ordered by when the pair's result became known (the later settled_at of the two rows,
+    then match id), so a late settlement is appended at the end and never changes the
+    "first c pairs" a promotion checkpoint was decided on (quant review round 6)."""
+    out = []
+    for k, r in mine.items():
+        rr = ref.get(k)
+        if rr is None:
+            continue
+        q = orient_prob(float(rr["team1_prob"]), rr.get("team1_id"), rr.get("team2_id"), r.get("team1_id"), r.get("team2_id"))
+        if q is None:
+            continue
+        known = max(str(r.get("settled_at") or ""), str(rr.get("settled_at") or ""))
+        out.append((known, str(k), (float(r["team1_prob"]), 1 if r["team1_won"] else 0, q)))
+    return [x for _, _, x in sorted(out, key=lambda t: (t[0], t[1]))]
 
 
 def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], market: dict) -> dict:
@@ -234,7 +310,7 @@ def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], ma
     return paired_bootstrap(np.array(pm), np.array(pc), np.array(yv, dtype=float))
 
 
-def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion: bool):
+def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
     """Daily retraining rotates version strings (2 challengers kept per family),
     so no single version ever reaches PROMOTE_MIN_N. The same prospective rule
     is applied to the family record instead; the family's newest active
@@ -242,32 +318,35 @@ def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion:
     registry = payload.get("mlVersions", [])
     family_of = {v["version"]: v["family"] for v in registry}
     series = family_series(rows, family_of)
-    latest = _latest_rows(rows, family_of)
+    latest = _first_rows(rows, family_of)
     market = payload.get("marketClose") or {}
+    ref_rows = {r["match_id"]: r for r in rows if r["model_version"] == payload.get("referenceVersion", "elo-series-v1/k24")}
     summary, decisions = {}, []
     active = sorted((v for v in payload.get("versions", []) if v.get("status") == "challenger"),
                     key=lambda v: str(v.get("created_at") or ""), reverse=True)
     ranked = []
     for fam, mine in sorted(series.items()):
-        common = [k for k in mine if k in ref]
-        if not common:
+        pairs = paired_rows({mid: latest[(fam, mid)] for mid in mine}, ref_rows)
+        if not pairs:
             summary[fam] = {"n": 0}
             continue
-        yv = np.array([mine[k][1] for k in common], dtype=float)
-        pc = np.array([mine[k][0] for k in common])
-        pb = np.array([ref[k][0] for k in common])
+        yv = np.array([y for _, y, _ in pairs], dtype=float)
+        pc = np.array([p for p, _, _ in pairs])
+        pb = np.array([q for _, _, q in pairs])
         bs = paired_bootstrap(pb, pc, yv)
         team1_of = {mid: str(latest[(fam, mid)].get("team1_id") or "") for mid in mine}
-        summary[fam] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
+        summary[fam] = {"n": len(pairs), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
                         "vsMarket": vs_market(mine, team1_of, market)}
-        if bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
-            ranked.append((bs["mean"], fam, bs))
+        gate = family_gate(pairs)
+        summary[fam]["gate"] = gate or {"look": None, "alpha": FAMILY_ALPHA, "looks": list(FAMILY_LOOKS)}
+        if gate is not None:
+            ranked.append((gate["mean"], fam, gate))
     if not has_champion and ranked:
-        _, fam, bs = min(ranked)
-        newest = next((v for v in active if v.get("family") == fam), None)
+        _, fam, g = min(ranked)
+        newest = next((v for v in active if v.get("family") == fam and version_current(v)), None)
         if newest:
             decisions.append({"version": newest["version"], "family": fam, "to": "champion",
-                              "reason": f"família {fam}, prospectivo n={bs['n']}, Δlogloss {bs['mean']} (IC95 {bs['lo95']}..{bs['hi95']})"})
+                              "reason": f"família {fam}, prospectivo n={g['n']} (checkpoint {g['look']}), Δlogloss {g['mean']} (limite corrigido {g['hiAdj']} < 0)"})
     return summary, decisions
 
 

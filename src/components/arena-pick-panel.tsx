@@ -208,7 +208,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
                   onClick={() => setStake(s)}
                   disabled={m.isPending || (balance !== null && s > balance)}
                   className={cn(
-                    "h-9 min-w-11 rounded-md border px-2 font-mono text-sm disabled:opacity-40",
+                    "h-11 min-w-11 rounded-md border px-2 font-mono text-sm disabled:opacity-40 sm:h-9",
                     stake === s ? "border-primary bg-primary/15 text-primary" : "border-border/70",
                   )}
                 >
@@ -220,7 +220,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
                 onClick={() => balance !== null && balance > 0 && setStake(Math.min(balance, ARENA_MAX_STAKE))}
                 disabled={m.isPending || !balance}
                 className={cn(
-                  "h-9 rounded-md border px-2 text-xs font-extrabold uppercase tracking-wide disabled:opacity-40",
+                  "h-11 rounded-md border px-2 text-xs font-extrabold uppercase tracking-wide disabled:opacity-40 sm:h-9",
                   balance !== null && stake === balance ? "border-warning bg-warning/15 text-warning" : "border-border/70",
                 )}
               >
@@ -242,7 +242,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
                   setStake(Number.isFinite(v) ? Math.max(1, Math.min(ARENA_MAX_STAKE, v)) : 1);
                 }}
                 aria-label="Quantidade de Coins da aposta"
-                className="h-9 w-24 rounded-md border border-border/70 bg-background px-2 font-mono text-sm text-foreground"
+                className="h-11 w-24 rounded-md border border-border/70 bg-background px-2 font-mono text-sm text-foreground sm:h-9"
               />
             </label>
             {balance !== null && (

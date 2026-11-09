@@ -72,17 +72,11 @@ export function MatchCard({
   const lean = experimental && readingName && !started && !botVisual
     ? { name: readingName, percent: model.kind === "percent" ? model.value : null } : null;
   const market = marketCell(quote, match.id, now);
-  const pickPending = botVisual ? null : !eligible
-    ? "—"
-    : !insight
-      ? insightLoading
-        ? "Analisando histórico…"
-        : "Análise indisponível"
-      : !pick.side
-        ? experimental && readingName
-          ? "Tendência: " + readingName + " · não validada"
-          : "—"
-        : null;
+  const pickPending = pickPendingText({
+    hasPick: Boolean(botVisual), eligible, teamsKnown: Boolean(match.team1_id && match.team2_id),
+    hasInsight: Boolean(insight), insightLoading: Boolean(insightLoading), side: Boolean(pick.side),
+    lean: experimental && readingName ? readingName : null,
+  });
   const ariaLabel =
     "Ver análise de " +
     t1 +
@@ -387,4 +381,16 @@ export function MatchCard({
       />
     </Link>
   );
+}
+
+/** Text shown in the bot cell when there is no pick. A fixture without both teams is never
+ * sent to the dossier, so it is a plain "—", never "loading" or "unavailable" (designer
+ * review round 8); loading is only a request really in flight. */
+export function pickPendingText(x: { hasPick: boolean; eligible: boolean; teamsKnown: boolean; hasInsight: boolean;
+  insightLoading: boolean; side: boolean; lean: string | null }): string | null {
+  if (x.hasPick) return null;
+  if (!x.eligible || !x.teamsKnown) return "—";
+  if (!x.hasInsight) return x.insightLoading ? "Analisando histórico…" : "Análise indisponível";
+  if (!x.side) return x.lean ? "Tendência: " + x.lean + " · não validada" : "—";
+  return null;
 }
