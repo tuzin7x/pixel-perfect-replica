@@ -1,0 +1,145 @@
+/**
+ * Bandeiras vermelhas pré-jogo (pure, deterministic). DISPLAY AND AUDIT ONLY:
+ * they are frozen with the recorded pick (`inputs.redFlags`) and shown on the
+ * card and the match page, but never change the picked side, a gate or a
+ * threshold. Every input is as of `asOf` (the recording moment, never after
+ * kickoff): roster observations later than `asOf` and fixtures inserted later
+ * are not seen. Odds never enter.
+ *
+ * Checks per team:
+ * - roster_incomplete: fewer than 5 distinct players in the latest PandaScore
+ *   roster observation up to `asOf` (no observation = "não encontrado").
+ * - roster_changed: more than one distinct lineup (>= 5 players) among the
+ *   observations of the last 14 days, counting the lineup in force when the
+ *   window opened (the latest observation before it).
+ * - schedule_overlap: another fixture of the same team (any status except
+ *   cancelled) whose start is closer to this kickoff than a series lasts:
+ *   an earlier game closer than ITS duration (it may still be running), a
+ *   later game closer than THIS fixture's duration (BO1 2h, BO3 5h, BO5 8h).
+ * Per fixture:
+ * - decisive_stage: `matchImportance(...).level === "decisiva"`.
+ */
+import type {MatchImportance} from "./match-importance";
+
+export const RED_FLAGS_VERSION="red-flags-v1";
+export const ROSTER_CHANGE_WINDOW_MS=14*86400_000;
+const HOUR=3600_000;
+/** Same result-availability durations the shadow models use. */
+export function seriesDurationMs(format:string|null|undefined):number{
+  const f=(format??"").toUpperCase();
+  return f==="BO5"?8*HOUR:f==="BO3"?5*HOUR:2*HOUR;
+}
+
+export type RedFlagId="roster_incomplete"|"roster_changed"|"schedule_overlap"|"decisive_stage";
+export type CheckState="flag"|"ok"|"unknown";
+export type RedFlagCheck={id:RedFlagId;state:CheckState;detail:string;source:string;observedAt:string|null};
+export type TeamRedFlags={teamId:string;checks:RedFlagCheck[]};
+export type RedFlagsReport={
+  version:string;asOf:string;
+  team1:TeamRedFlags;team2:TeamRedFlags;
+  match:RedFlagCheck[];
+  /** Number of checks in state "flag" (team1 + team2 + match). */
+  count:number;
+};
+export type RosterObservationRow={team_id:string;observed_at:string;player_ids:unknown};
+export type ScheduleRow={id:string;team1Id:string|null;team2Id:string|null;scheduledAt:string|null;format?:string|null;status:string};
+export type RedFlagsInput={
+  matchId:string;team1Id:string;team2Id:string;kickoff:number;format:string|null;asOf:number;
+  observations:readonly RosterObservationRow[];
+  /** Teams whose roster history was fully loaded; others are reported "unknown". */
+  rosterLoaded:(teamId:string)=>boolean;
+  schedule:readonly ScheduleRow[];
+  /** False when the schedule could not be read (overlap reported "unknown"). */
+  scheduleLoaded:boolean;
+  importance:MatchImportance|null;
+};
+
+const ROSTER_SRC="PandaScore · observações de elenco";
+const AGENDA_SRC="PandaScore · agenda (exceto canceladas)";
+const iso=(t:number)=>new Date(t).toISOString();
+const players=(raw:unknown):string[]|null=>Array.isArray(raw)
+  ?[...new Set(raw.filter((v):v is string=>typeof v==="string"&&v.length>0))].sort():null;
+
+function rosterChecks(teamId:string,x:RedFlagsInput):RedFlagCheck[]{
+  if(!x.rosterLoaded(teamId))return [
+    {id:"roster_incomplete",state:"unknown",detail:"Histórico de elenco não verificado (fonte truncada ou indisponível).",source:ROSTER_SRC,observedAt:null},
+    {id:"roster_changed",state:"unknown",detail:"Histórico de elenco não verificado.",source:ROSTER_SRC,observedAt:null},
+  ];
+  const rows=x.observations.filter(r=>r.team_id===teamId)
+    .map(r=>({at:Date.parse(r.observed_at),ids:players(r.player_ids)}))
+    .filter((r):r is {at:number;ids:string[]}=>Number.isFinite(r.at)&&r.at<=x.asOf&&r.ids!==null)
+    .sort((a,b)=>a.at-b.at);
+  const latest=rows.at(-1);
+  const incomplete:RedFlagCheck=!latest
+    ?{id:"roster_incomplete",state:"flag",detail:"Elenco não encontrado: nenhuma observação até a gravação.",source:ROSTER_SRC,observedAt:null}
+    :{id:"roster_incomplete",state:latest.ids.length<5?"flag":"ok",
+      detail:latest.ids.length+" jogadores na última observação",source:ROSTER_SRC,observedAt:iso(latest.at)};
+  const from=x.asOf-ROSTER_CHANGE_WINDOW_MS;
+  const before=rows.filter(r=>r.at<from).at(-1);
+  const windowRows=[...(before?[before]:[]),...rows.filter(r=>r.at>=from)].filter(r=>r.ids.length>=5);
+  const distinct=new Set(windowRows.map(r=>r.ids.join(",")));
+  const changed:RedFlagCheck=!windowRows.length
+    ?{id:"roster_changed",state:"unknown",detail:"Sem escalação completa observada nos últimos 14 dias.",source:ROSTER_SRC,observedAt:null}
+    :{id:"roster_changed",state:distinct.size>1?"flag":"ok",
+      detail:distinct.size+(distinct.size===1?" escalação distinta":" escalações distintas")+" nos últimos 14 dias",
+      source:ROSTER_SRC,observedAt:iso(windowRows.at(-1)!.at)};
+  return [incomplete,changed];
+}
+
+function overlapCheck(teamId:string,x:RedFlagsInput):RedFlagCheck{
+  if(!x.scheduleLoaded)return {id:"schedule_overlap",state:"unknown",detail:"Agenda não consultada.",source:AGENDA_SRC,observedAt:null};
+  const own=seriesDurationMs(x.format);
+  const hits=x.schedule.filter(m=>m.id!==x.matchId&&m.status!=="cancelled"&&
+    (m.team1Id===teamId||m.team2Id===teamId)&&m.team1Id!==m.team2Id)
+    .flatMap(m=>{
+      const at=m.scheduledAt?Date.parse(m.scheduledAt):NaN;
+      if(!Number.isFinite(at))return [];
+      const gap=at-x.kickoff;
+      const close=gap<0?-gap<seriesDurationMs(m.format):gap<own;
+      return close?[{at,gap,format:m.format??null}]:[];
+    }).sort((a,b)=>Math.abs(a.gap)-Math.abs(b.gap));
+  const h=hits[0];
+  if(!h)return {id:"schedule_overlap",state:"ok",detail:"Nenhum outro jogo dentro da duração da série",source:AGENDA_SRC,observedAt:iso(x.asOf)};
+  const hours=Math.round(Math.abs(h.gap)/HOUR*10)/10;
+  return {id:"schedule_overlap",state:"flag",
+    detail:"Outro jogo"+(h.format?" "+h.format:"")+" "+String(hours).replace(".",",")+" h "+(h.gap<0?"antes":"depois")+" do início",
+    source:AGENDA_SRC,observedAt:iso(h.at)};
+}
+
+export function redFlags(x:RedFlagsInput):RedFlagsReport{
+  const team=(id:string):TeamRedFlags=>({teamId:id,checks:[...rosterChecks(id,x),overlapCheck(id,x)]});
+  const t1=team(x.team1Id),t2=team(x.team2Id);
+  const match:RedFlagCheck[]=[x.importance
+    ?{id:"decisive_stage",state:x.importance.level==="decisiva"?"flag":"ok",detail:x.importance.reasons.join(" · "),
+      source:"PandaScore · fase e tier",observedAt:null}
+    :{id:"decisive_stage",state:"unknown",detail:"Fase não encontrada.",source:"PandaScore · fase e tier",observedAt:null}];
+  const count=[...t1.checks,...t2.checks,...match].filter(c=>c.state==="flag").length;
+  return {version:RED_FLAGS_VERSION,asOf:iso(x.asOf),team1:t1,team2:t2,match,count};
+}
+
+export const RED_FLAG_LABELS:Record<RedFlagId,string>={
+  roster_incomplete:"Elenco incompleto",
+  roster_changed:"Escalação mudou",
+  schedule_overlap:"Jogo colado na agenda",
+  decisive_stage:"Fase decisiva",
+};
+
+/** Card chips (no numbers: the card's only numbers are the model/market cells). */
+export function redFlagChips(r:RedFlagsReport|null|undefined,team1:string,team2:string):{id:string;label:string;long:string}[]{
+  if(!r||!r.team1||!r.team2||!Array.isArray(r.match))return [];
+  const out:{id:string;label:string;long:string}[]=[];
+  for(const [t,name] of [[r.team1,team1],[r.team2,team2]] as const)
+    for(const c of t.checks??[])if(c.state==="flag")
+      out.push({id:c.id+":"+t.teamId,label:RED_FLAG_LABELS[c.id]+" · "+name,
+        long:"Bandeira vermelha: "+RED_FLAG_LABELS[c.id]+" ("+name+"). Só alerta; não muda o palpite."});
+  for(const c of r.match)if(c.state==="flag")
+    out.push({id:c.id,label:RED_FLAG_LABELS[c.id],long:"Bandeira vermelha: "+RED_FLAG_LABELS[c.id]+". Só alerta; não muda o palpite."});
+  return out;
+}
+
+/** Shape check for a report read back from `inputs.redFlags` (jsonb). */
+export function isRedFlagsReport(v:unknown):v is RedFlagsReport{
+  const r=v as RedFlagsReport|null;
+  return !!r&&typeof r==="object"&&typeof r.version==="string"&&!!r.team1&&Array.isArray(r.team1.checks)&&
+    !!r.team2&&Array.isArray(r.team2.checks)&&Array.isArray(r.match);
+}

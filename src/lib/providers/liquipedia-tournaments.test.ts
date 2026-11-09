@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inYearWindow, pickTournamentTitle, tournamentSearchQuery } from "./liquipedia-tournaments";
+import { discoveryTierIndex, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, tournamentSearchQuery } from "./liquipedia-tournaments";
 
 describe("liquipedia tournament targeting", () => {
   it("keeps only current/previous-year events", () => {
@@ -22,5 +22,31 @@ describe("liquipedia tournament targeting", () => {
   });
   it("builds a title-restricted search query", () => {
     expect(tournamentSearchQuery("IEM Beijing 2026")).toBe("intitle:2026 intel extreme masters beijing");
+  });
+});
+
+describe("Liquipedia event type, tier rotation and link order", () => {
+  it("reads |type= from the league infobox only", () => {
+    expect(parseInfoboxEventType("{{Infobox league\n|name=X\n|type=Offline\n|tier=1\n}}\n==Groups==")).toBe("offline");
+    expect(parseInfoboxEventType("{{Infobox league\n|type= Online <!-- x -->\n}}")).toBe("online");
+    expect(parseInfoboxEventType("{{Infobox league\n|type=Online/Offline\n}}")).toBe("hybrid");
+    expect(parseInfoboxEventType("{{Infobox league\n|name=X\n}}\n{{Other|type=Offline}}")).toBeNull();
+    expect(parseInfoboxEventType("no infobox |type=Offline")).toBeNull();
+  });
+  it("rotates the discovery tier every slot", () => {
+    const h = 3600_000;
+    expect([0, 1, 2, 3, 4].map((i) => discoveryTierIndex(i * h, 4))).toEqual([0, 1, 2, 3, 0]);
+  });
+  it("searches never-seen names first, market events and higher tiers before others", () => {
+    const now = Date.parse("2026-11-09T12:00:00Z");
+    const c = (name: string, tier: string, market = false, lastAt = 0) => ({ name, tier, market, lastAt });
+    const linked = [
+      { pandascore_name: "old-b", liquipedia_title: null, searched_at: "2026-11-08T00:00:00Z" },
+      { pandascore_name: "fresh-a", liquipedia_title: null, searched_at: "2026-11-09T06:00:00Z" },
+      { pandascore_name: "done", liquipedia_title: "X/2026", searched_at: "2026-11-01T00:00:00Z" },
+      { pandascore_name: "old-d", liquipedia_title: null, searched_at: "2026-11-07T00:00:00Z" },
+    ];
+    const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("done", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
+    expect(out.map((x) => x.name)).toEqual(["new-c-mkt", "new-s", "new-d", "old-b"]);
   });
 });

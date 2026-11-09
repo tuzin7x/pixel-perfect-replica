@@ -139,12 +139,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
               valveArchive = await importValveArchive(supabaseAdmin, { maxEditions: 4, deadline: deadline ? deadline - 5_000 : undefined });
             } catch (e) { valveArchive = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
-          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run.
+          // Then Liquipedia map results (official API, shared 2s gate), a few requests per run:
+          // 4 since 2026-11-09 (was 3): <= 1 category read + <= 2 event searches + >= 1 content batch.
           let liquipediaMaps: unknown = null;
           if (deadline && !outOfTime()) {
             try {
               const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
-              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 3 });
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 1_000, maxRequests: 4 });
             } catch (e) { liquipediaMaps = { error: e instanceof Error ? e.message.slice(0, 120) : "falha" }; }
           }
           // One team identity across sources (DB-only, cheap).
@@ -245,7 +246,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     // A successful independent ledger retry supersedes its earlier issue.
     const botLedgerIssue=independentLedger?.enabled?null:
       independentLedgerIssue??independentLedger?.reason??modelStatus?.botLedgerIssue??null;
+    // Enrichment steps (Liquipedia maps, Valve archive, team aliases) were run
+    // but their results were dropped from the log; keep a compact copy and turn
+    // their failures into issues (2026-11-09).
+    const {enrichmentLog}=await import("@/lib/sync-enrichment-log");
+    const enrichment=enrichmentLog(result as Record<string,unknown>);
     const issues=[
+      ...enrichment.issues,
       ...(modelIssue?["Falha no modelo: "+modelIssue]:[]),
       ...(botLedgerIssue?["Falha no histórico do bot: "+botLedgerIssue]:[]),
       ...(catalogIssue?["Falha na pesquisa de mercados: "+catalogIssue]:[]),
@@ -311,6 +318,9 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           durationMs: Date.now()-runStart,
           modelIssue,
           titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
+          liquipediaMaps: enrichment.liquipediaMaps as import("@/integrations/supabase/types").Json,
+          valveArchive: enrichment.valveArchive as import("@/integrations/supabase/types").Json,
+          teamAliases: enrichment.teamAliases as import("@/integrations/supabase/types").Json,
         },
       }).eq("id", job.id),
       supabaseAdmin.from("data_sources").update({

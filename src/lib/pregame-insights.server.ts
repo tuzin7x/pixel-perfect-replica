@@ -6,7 +6,10 @@ import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
 import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "@/lib/engine/odds-maker-bo3";
 import {verifiedRosterPairAt,type RosterObservation} from "@/lib/engine/verified-roster-evidence";
-import {competitiveContext} from "@/lib/engine/competitive-context";
+import {competitiveContext,withRecentAgenda,AGENDA_WINDOW_MS,type AgendaRow} from "@/lib/engine/competitive-context";
+import {redFlags,isRedFlagsReport,seriesDurationMs} from "@/lib/engine/red-flags";
+import {MAP_STATS_DAYS} from "@/lib/engine/map-stats";
+import {teamKey} from "@/lib/team-key";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
 /** Recorded models that ARE the study's fixed Elo K=24 (consensus needs that exact first model). */
 const CONSENSUS_ELO_VERSIONS=new Set(["elo-series-v1",ODDSMAKER_BO3_VERSION]);
@@ -24,7 +27,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       updatedAt:new Date(now).toISOString(),historicGamesUsed:0};
     if(!data.matchIds.length)return empty;
     const {data:upcoming,error:matchError}=await context.supabase.from("matches")
-      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier),stage")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,format,is_lan,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier,name),stage")
       .in("id",data.matchIds)
       .in("status",["upcoming","live","postponed"]);
     // Live matches can exceed the old 8-hour display window; their stored
@@ -136,13 +139,12 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       for(const t of names??[])teamRank.set(t.id,rankByKey.get(rankingKey(t.name))??null);
     }
     const rankOf=(id:string)=>teamRank.get(id)??null;
-    const rosterCount=new Map<string,number>();let rosterObservedAt:string|null=null;
+    const rosterCount=new Map<string,number>();
     {
       const {data:roster}=await context.supabase.from("rosters").select("team_id,fetched_at")
         .in("team_id",teamIds).is("left_at",null).eq("is_standin",false);
       for(const r of roster??[]){
         rosterCount.set(r.team_id,(rosterCount.get(r.team_id)??0)+1);
-        if(r.fetched_at&&(!rosterObservedAt||r.fetched_at>rosterObservedAt))rosterObservedAt=r.fetched_at;
       }
     }
     // player_statistics rows are admin/server-only (migration 0010_restrict_internal_reads); only the
@@ -150,6 +152,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     // so the Painel and the recorded opinion see the same evidence.
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const rosterSnapshots:RosterObservation[]=[];
+    // Teams whose observation history was read in full (red flags say "unknown" otherwise).
+    const rosterLoaded=new Set<string>();
     // Timestamped source observations are server-side and cannot be substituted
     // by an undated, mutable roster count. Fetch in bounded team chunks.
     for(let i=0;i<teamIds.length;i+=70){
@@ -163,12 +167,73 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       // If source history is truncated, fail closed on roster evidence.
       if((observations??[]).length>=1000)continue;
       rosterSnapshots.push(...(observations??[]));
+      for(const id of teamIds.slice(i,i+70))rosterLoaded.add(id);
     }
-    const [{count:mapRows},{count:playerRows},{count:lanRows}]=await Promise.all([
-      context.supabase.from("match_maps").select("id",{count:"exact",head:true}).not("winner_team_id","is",null),
-      supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true}),
-      context.supabase.from("matches").select("id",{count:"exact",head:true}).not("is_lan","is",null),
-    ]);
+    const kicks=fixtures.map(m=>Date.parse(m.scheduled_at??"")).filter(Number.isFinite);
+    const minKick=Math.min(...kicks),maxKick=Math.max(...kicks);
+    // Agenda (any status except cancelled) around the fixtures: the displayed
+    // rest/load factor counts games SCHEDULED in the 24h before kickoff, and the
+    // red flags look for games closer than a series lasts. A date leaks no result.
+    const agenda:AgendaRow[]=[];let agendaLoaded=kicks.length>0;
+    for(let i=0;i<teams.length&&agendaLoaded;i+=4){
+      const pages=await Promise.all(teams.slice(i,i+4).map(async ids=>{
+        const joined=ids.join(",");
+        const {data:rows,error}=await context.supabase.from("matches")
+          .select("id,status,format,team1_id,team2_id,scheduled_at")
+          .neq("status","cancelled")
+          .gte("scheduled_at",new Date(minKick-AGENDA_WINDOW_MS).toISOString())
+          .lte("scheduled_at",new Date(maxKick+seriesDurationMs("BO5")).toISOString())
+          .or("team1_id.in.("+joined+"),team2_id.in.("+joined+")")
+          .order("scheduled_at",{ascending:true}).limit(1000);
+        if(error||(rows??[]).length>=1000)return null;
+        return (rows??[]).map(r=>({id:r.id,status:r.status,format:r.format,team1Id:r.team1_id,team2Id:r.team2_id,scheduledAt:r.scheduled_at}));
+      }));
+      for(const pg of pages){if(!pg){agendaLoaded=false;break;}agenda.push(...pg);}
+    }
+    const agendaById=[...new Map(agenda.map(a=>[a.id,a])).values()];
+    // Liquipedia maps per team up to kickoff (signed-in readable results, one
+    // team identity via loadLiquipediaKeyOf). Failure = "não encontrado".
+    let mapRowsLp:{a:string;b:string;at:number}[]|null=null;
+    let keyOf:((name:string)=>string)|null=null;
+    if(kicks.length)try{
+      const {loadLiquipediaKeyOf}=await import("@/lib/team-identity.server");
+      keyOf=await loadLiquipediaKeyOf(context.supabase as any);
+      const rows:{a:string;b:string;at:number}[]=[];
+      for(let from=0;from<20_000;from+=1000){
+        const {data:page,error}=await (context.supabase as any).from("liquipedia_map_results")
+          .select("team1_name,team2_name,played_at")
+          .gte("played_at",new Date(minKick-MAP_STATS_DAYS*86400_000).toISOString())
+          .lt("played_at",new Date(Math.min(now,maxKick)).toISOString())
+          .order("played_at",{ascending:false}).range(from,from+999);
+        if(error)throw error;
+        for(const r of page??[])if(r.played_at)rows.push({a:keyOf!(r.team1_name),b:keyOf!(r.team2_name),at:Date.parse(r.played_at)});
+        if(!page||page.length<1000)break;
+      }
+      mapRowsLp=rows;
+    }catch{mapRowsLp=null;}
+    // LAN / online: PandaScore `is_lan` when set, else the Liquipedia infobox
+    // `|type=` of the linked tournament page (admin-only plumbing, service role,
+    // identical for every viewer). Missing = "não encontrado".
+    const venueByTournament=new Map<string,{type:"offline"|"online"|"hybrid";title:string}>();
+    try{
+      const names=[...new Set(fixtures.filter(m=>m.is_lan==null).map(m=>(m as any).tournament?.name).filter((x):x is string=>!!x))];
+      if(names.length){
+        const adm:any=supabaseAdmin;
+        const {data:links}=await adm.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title").in("pandascore_name",names.slice(0,200)).not("liquipedia_title","is",null);
+        const titles=[...new Set((links??[]).map((l:any)=>l.liquipedia_title as string))];
+        if(titles.length){
+          const {data:pages,error}=await adm.from("liquipedia_map_pages").select("title,event_type").in("title",titles);
+          if(!error){
+            const type=new Map<string,string>((pages??[]).filter((p:any)=>p.event_type).map((p:any)=>[p.title,p.event_type]));
+            for(const l of links??[]){
+              const t=type.get(l.liquipedia_title);
+              if(t==="offline"||t==="online"||t==="hybrid")venueByTournament.set(l.pandascore_name,{type:t,title:l.liquipedia_title});
+            }
+          }
+        }
+      }
+    }catch{ /* venue stays "não encontrado" */ }
+    const {count:playerRows}=await supabaseAdmin.from("player_statistics").select("id",{count:"exact",head:true});
     // Second, independent rating model for the "Alta confiança" consensus.
     // Any failure just disables consensus picks (never blocks the Painel).
     const v6At=await consensusProbabilities(context.supabase,fixtures,now).catch(()=>null);
@@ -190,9 +255,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       // after that model was frozen. This also protects live analysis.
       const baselineAt=Math.min(now,kickoff-1,
         Number.isFinite(frozenAt)&&frozenAt<kickoff?frozenAt:Infinity);
-      const historyAsOf=historyBeforeKickoff(history,kickoff,
-        Number.isFinite(frozenAt)&&frozenAt<kickoff
-          ?baselineAt-24*3600_000:baselineAt);
+      const historyCutoff=Number.isFinite(frozenAt)&&frozenAt<kickoff
+          ?baselineAt-24*3600_000:baselineAt;
+      const historyAsOf=historyBeforeKickoff(history,kickoff,historyCutoff);
       const savedInput=(recorded?.inputs_snapshot&&
         typeof recorded.inputs_snapshot==="object"&&
         !Array.isArray(recorded.inputs_snapshot)
@@ -226,11 +291,12 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
           team1Name:match.team1?.name??null,team2Name:match.team2?.name??null},
         history:historyAsOf,ranking,model:prediction,now:baselineAt,
       });
-      const calendar=competitiveContext(historyAsOf.map(h=>({
+      // Displayed rest/load: as-of results + the agenda of the 24h before kickoff.
+      const calendar=competitiveContext(withRecentAgenda(historyAsOf.map(h=>({
         id:h.id,team1Id:h.team1Id,team2Id:h.team2Id,
         scheduledAt:h.scheduledAt,team1Score:h.team1Score,team2Score:h.team2Score,
         status:h.status,
-      })),{
+      })),agendaLoaded?agendaById:[],kickoff),{
         id:match.id,team1Id:match.team1_id??"",team2Id:match.team2_id??"",
         scheduledAt:match.scheduled_at??"",
       });
@@ -240,6 +306,35 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         const {matchImportance}=await import("@/lib/engine/match-importance");
         insight.matchImportance=matchImportance((match as any).stage??null,(match as any).tournament?.tier??null,match.format);
       }
+      // Red flags (display/audit only, never change the pick): as of now, never after kickoff.
+      // A recorded pick shows the flags frozen with it.
+      const frozenFlags=(frozenRows.get(match.id)?.inputs as any)?.redFlags;
+      insight.redFlags=isRedFlagsReport(frozenFlags)?frozenFlags:redFlags({
+        matchId:match.id,team1Id:match.team1_id!,team2Id:match.team2_id!,kickoff,format:match.format,
+        asOf:Math.min(now,kickoff-1),observations:rosterSnapshots,rosterLoaded:id=>rosterLoaded.has(id),
+        schedule:agendaById,scheduleLoaded:agendaLoaded,importance:insight.matchImportance??null,
+      });
+      const latestObs=(teamId:string)=>rosterSnapshots.filter(r=>r.team_id===teamId&&Date.parse(r.observed_at)<=baselineAt)
+        .map(r=>r.observed_at).sort().at(-1)??null;
+      const mapsOf=(name:string|null|undefined)=>{
+        if(!mapRowsLp||!name)return {n:null as number|null,latest:null as number|null};
+        const k=teamKey(name),from=kickoff-MAP_STATS_DAYS*86400_000;
+        const own=mapRowsLp.filter(r=>(r.a===k||r.b===k)&&r.at<baselineAt&&r.at>=from);
+        return {n:own.length,latest:own.length?Math.max(...own.map(r=>r.at)):null};
+      };
+      const maps1=mapsOf(match.team1?.name),maps2=mapsOf(match.team2?.name);
+      const lpVenue=venueByTournament.get((match as any).tournament?.name??"");
+      insight.venue=match.is_lan!=null
+        ?{type:match.is_lan?"offline":"online",source:"PandaScore",liquipediaTitle:null}
+        :lpVenue?{type:lpVenue.type,source:"Liquipedia · infobox do torneio (CC BY-SA 3.0)",liquipediaTitle:lpVenue.title}
+        :{type:null,source:"PandaScore / Liquipedia",liquipediaTitle:null};
+      const mapsLatest=[maps1.latest,maps2.latest].filter((x):x is number=>x!==null);
+      insight.evidenceDates={
+        formUntil:new Date(Math.min(historyCutoff,kickoff)).toISOString(),
+        rosterObservedAt1:latestObs(match.team1_id!),rosterObservedAt2:latestObs(match.team2_id!),
+        maps1:maps1.n,maps2:maps2.n,mapsLatest:mapsLatest.length?new Date(Math.max(...mapsLatest)).toISOString():null,
+        agendaIncluded:agendaLoaded,
+      };
       insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
       insight.coverage=buildCoverageMatrix({
@@ -248,8 +343,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         format:match.format,kickoff,history:historyAsOf,rankOf,
         rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
         h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
-        rosterObservedAt,restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
-        recordedModel:Boolean(prediction),mapResults:mapRows??0,playerStatRows:playerRows??0,lanKnown:(lanRows??0)>0,
+        rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
+        restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
+        recordedModel:Boolean(prediction),mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
+        playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
       });
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;

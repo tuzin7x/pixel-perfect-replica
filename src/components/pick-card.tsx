@@ -92,6 +92,7 @@ export function PickCardBody({
   highlight,
   layout = "card",
   live,
+  flags,
 }: {
   tournament: string;
   stage?: string | null | undefined;
@@ -114,6 +115,8 @@ export function PickCardBody({
   /** "row" = dense horizontal list line (Painel); "card" = grid card. */
   layout?: "card" | "row";
   live?: boolean | undefined;
+  /** Red-flag chips (display only; never change the pick). */
+  flags?: ReactNode;
 }) {
   const pickedSide =
     pickName === null ? null : pickName === team1.name ? 1 : pickName === team2.name ? 2 : null;
@@ -173,6 +176,7 @@ export function PickCardBody({
         </span>
         <TeamSide name={team2.name} logo={team2.logo} picked={pickedSide === 2} reverse />
       </div>
+      {flags}
       <PickBlock
         pickName={pickName}
         botVisual={botVisual}
