@@ -13,6 +13,8 @@ import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Monogram } from "@/components/brand";
+import { ValueBadge } from "@/components/match-row";
+import type { PickOddsView } from "@/lib/board-view";
 
 const fmtPct = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
@@ -51,8 +53,10 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
 }
 
 /** Greeting + 4 KPI cards. Every number is the real ledger (never a placeholder). */
-/** `odd`: fresh tradeable decimal odd of the picked side (display only; never chooses the pick). */
-export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null; odd?: number | null };
+/** `odd`: fresh tradeable decimal odd of the picked side; `value`: the SAME value reading as the
+ * card and the match page (board-view `pickValueView`). Display only; never chooses the pick. */
+export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null;
+  odd?: number | null; value?: PickOddsView | null };
 
 export function PainelOverview({ liveCount, upcomingCount, highlights = [], highlightsState = "ready" }: { liveCount: number; upcomingCount: number; highlights?: PickHighlight[]; highlightsState?: HighlightsState }) {
   const nick = useProfileCard().data?.nickname;
@@ -125,8 +129,9 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
                   <span title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
                     {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
                   </span>
-                  <HighlightOdd percent={h.percent} odd={h.odd ?? null} />
+                  <HighlightOdd odd={h.value?.odd ?? h.odd ?? null} />
                 </span>
+                {h.value && <ValueBadge v={h.value} className="col-span-4 mt-0 justify-end" />}
               </Link>
             </li>
           ))}
@@ -136,15 +141,13 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
   );
 }
 
-/** Odd of the picked side under the %; red when the model's EV at that odd is negative. */
-function HighlightOdd({ percent, odd }: { percent: number | null; odd: number | null }) {
+/** Odd of the picked side under the % (or "sem odd"). The value reading (EV gross/net, guards,
+ * liquidity, line) is the shared `ValueBadge` below the row, never recomputed here. */
+function HighlightOdd({ odd }: { odd: number | null }) {
   if (odd === null || !(odd > 1)) return <span className="text-[10px] font-medium text-muted-foreground" title="Sem odd verificada da Polymarket">sem odd</span>;
-  const ev = percent === null ? null : (percent / 100) * odd - 1;
-  const neg = ev !== null && ev < 0;
   return (
-    <span className={cn("text-[10px] font-medium", neg ? "text-destructive" : "text-muted-foreground")}
-      title={neg ? "Odd baixa demais para a chance do modelo: sem valor (EV " + Math.round(ev! * 100) + "%)" : "Odd da Polymarket para este palpite"}>
-      @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{neg ? " · sem valor" : ev !== null ? " · EV +" + Math.round(ev * 100) + "% não validado" : ""}
+    <span className="text-[10px] font-medium text-muted-foreground" title="Odd da Polymarket para este palpite">
+      @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
     </span>
   );
 }
