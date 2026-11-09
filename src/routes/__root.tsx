@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { errorText } from "../lib/error-text";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -53,7 +54,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Ocorreu um erro. Tente novamente ou volte ao início.
         </p>
         <p className="mt-2 font-mono text-xs text-destructive">
-          {error instanceof Error ? error.message : String(error)}
+          {/* Supabase query errors are plain objects ({ code, message }), not `Error`s:
+              `String(error)` printed "[object Object]" (bug hunt 2026-11-09). */}
+          {errorText(error, 300)}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
