@@ -99,7 +99,31 @@ export function pickedSideProbability(o: { team1_id: string; team2_id: string; p
 }
 
 export type PaperClvRow = { clv: unknown; would_bet: boolean | null; outcome: string | null; entry_source: string | null; market_fair: unknown; unit_pnl?: unknown };
-export type ClvGroup = { n: number; mean: number | null };
+export type ClvGroup = { n: number; mean: number | null; lo: number | null; hi: number | null };
+
+/** Deterministic percentile bootstrap IC95 of a mean (fixed seed, so every reader sees the same interval). */
+export function bootMeanCi(xs: readonly number[], B = 2000, seed = 20261109): { lo: number; hi: number } | null {
+  if (xs.length < 2) return null;
+  let s = seed >>> 0;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const means: number[] = [];
+  for (let b = 0; b < B; b++) {
+    let t = 0;
+    for (let i = 0; i < xs.length; i++) t += xs[Math.floor(rnd() * xs.length)]!;
+    means.push(t / xs.length);
+  }
+  means.sort((a, b) => a - b);
+  return { lo: means[Math.floor(0.025 * B)]!, hi: means[Math.ceil(0.975 * B) - 1]! };
+}
+
+/** The value track's evidence rule (AGENTS.md): >= 150 valid bets with closing CLV AND the
+ * IC95 lower bound of the mean CLV above zero. Computed, never eyeballed (bankroll review). */
+export const EVIDENCE_MIN_N = 150;
+export type EvidenceGate = "amostra" | "passou" | "nao_passou";
+export function evidenceGate(g: ClvGroup): EvidenceGate {
+  if (g.n < EVIDENCE_MIN_N) return "amostra";
+  return g.lo !== null && g.lo > 0 ? "passou" : "nao_passou";
+}
 /** Rows that count as evidence (auditor review 2026-11-09): priced from the live
  * book with the market fair recorded (not a stale pick quote), and not void. */
 export const countsAsEvidence = (r: PaperClvRow) =>
@@ -111,7 +135,8 @@ export function paperClvSummary(rows: readonly PaperClvRow[]): { all: ClvGroup; 
   const ok = rows.filter(countsAsEvidence);
   const group = (xs: readonly PaperClvRow[]): ClvGroup => {
     const v = xs.map((r) => Number(r.clv)).filter(Number.isFinite);
-    return { n: v.length, mean: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+    const ci = bootMeanCi(v);
+    return { n: v.length, mean: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, lo: ci?.lo ?? null, hi: ci?.hi ?? null };
   };
   const withClv = ok.filter((r) => r.clv !== null && r.clv !== undefined);
   return { all: group(withClv), bets: group(withClv.filter((r) => r.would_bet === true)),
@@ -134,4 +159,27 @@ export function paperCoverage(rows: readonly CoverageRow[]): PaperCoverage {
     else missing.noExecutablePrice++;
   }
   return { n: rows.length, covered, share: rows.length ? covered / rows.length : null, missing };
+}
+
+export type CutRow = { entry_source: string | null; entry_ask: unknown; entry_ask_size: unknown; flag: string | null;
+  would_bet: boolean | null; edge: unknown };
+export type CutReasons = { total: number; bets: number; oldEntry: number; oddsBelowMin: number; shallow: number;
+  spread: number; divergence: number; lowEdge: number };
+/** Why each paper candidate did NOT become a bet (bankroll review 2026-11-09), first matching
+ * reason only, in the order the rules are applied, so a bank with 0 bets reads as "refusing
+ * correctly" instead of "stopped". Minimum odds 1,50 and the US$ 10 depth mirror the bank rules. */
+export function paperCutReasons(rows: readonly CutRow[], minOdds = 1.5, minDepthUsd = 10): CutReasons {
+  const out: CutReasons = { total: rows.length, bets: 0, oldEntry: 0, oddsBelowMin: 0, shallow: 0, spread: 0, divergence: 0, lowEdge: 0 };
+  for (const r of rows) {
+    const ask = Number(r.entry_ask), size = r.entry_ask_size === null || r.entry_ask_size === undefined ? null : Number(r.entry_ask_size);
+    if (r.entry_source !== "live_book") out.oldEntry++;
+    else if (!(ask > 0) || 1 / ask < minOdds - 1e-9) out.oddsBelowMin++;
+    else if (size === null || size * ask < minDepthUsd) out.shallow++;
+    else if (r.flag === "spread") out.spread++;
+    else if (r.flag === "divergence") out.divergence++;
+    else if (!(Number(r.edge) >= MIN_EDGE)) out.lowEdge++;
+    else if (r.would_bet) out.bets++;
+    else out.lowEdge++;
+  }
+  return out;
 }

@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Wallet } from "lucide-react";
-import { getBankrolls, type BankView } from "@/lib/bankroll.functions";
+import { getBankrolls, type BankView, type Bankrolls } from "@/lib/bankroll.functions";
+import { stopRuleHit } from "@/lib/engine/bankrolls";
 import { cn } from "@/lib/utils";
 
 const usd = (x: number) => `US$ ${x.toFixed(2).replace(".", ",")}`;
@@ -36,6 +37,9 @@ function BankCard({ b }: { b: BankView }) {
         <p className={cn("font-mono text-2xl font-black", tone === "up" ? "text-success" : tone === "down" ? "text-destructive" : "text-foreground")}>{usd(s.balance)}</p>
         <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pico {usd(s.peak)} · queda atual {(s.drawdown * 100).toFixed(0)}% (pior {(s.maxDrawdown * 100).toFixed(0)}%)</p>
       </div>
+      {b.roi95 && <p className="text-[11px] text-muted-foreground">ROI por aposta: IC95 {pct(b.roi95.lo)} a {pct(b.roi95.hi)} ({s.won + s.lost} liquidadas)</p>}
+      {b.today && <p className="text-[11px] text-muted-foreground">Apostado hoje (jogos de hoje, UTC): {usd(b.today.staked)} de {usd(b.today.cap)} (teto de 6% do saldo)</p>}
+      {stopRuleHit(s) && <p className="text-xs font-semibold text-destructive">Queda de {(s.drawdown * 100).toFixed(0)}% desde o pico: regra de parada atingida; o resultado deixa de valer como evidência até o Auditor revisar.</p>}
       {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
       {!s.broken && exposure > 0.5 && (
         <p className="text-xs font-semibold text-warning">Atenção: {(exposure * 100).toFixed(0)}% do saldo está em jogo ao mesmo tempo.</p>
@@ -77,15 +81,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
   if (!d) return q.isError ? null : <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
   const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
-  const settled = active.reduce((n, b) => n + b.state.won + b.state.lost, 0);
-  const caveat = (
-    <p className="text-[11px] text-muted-foreground">
-      Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. {settled < 150
-        ? `Com ${settled} apostas liquidadas o resultado ainda é dominado pela sorte; só vale como evidência com 150+ e CLV positivo.`
-        : "Compare com o CLV para separar sorte de vantagem."}
-      {d.clvN > 0 && ` CLV de fechamento (ask → meio do livro) das apostas válidas: ${pct(d.meanClv)} (n=${d.clvN}).`}
-    </p>
-  );
+  const caveat = <Caveat d={d} />;
   const cards = (
     <>
       <div className="grid gap-3 md:grid-cols-2">{active.map((b) => <BankCard key={b.id} b={b} />)}</div>
@@ -123,5 +119,27 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
       </div>
       <div className={cn("hidden space-y-3", !collapsed && "md:block")}>{cards}{caveat}</div>
     </section>
+  );
+}
+
+const GATE_TEXT = { amostra: "amostra insuficiente", passou: "PASSOU", nao_passou: "não passou" } as const;
+
+/** One counter only (bankroll review 2026-11-09): valid bets with closing CLV toward the 150, with
+ * the IC95 the rule needs, plus why recent candidates were not bet. */
+function Caveat({ d }: { d: Bankrolls }) {
+  const c = d.cuts;
+  const reasons = [
+    c.oddsBelowMin && `${c.oddsBelowMin} odd < 1,50`, c.shallow && `${c.shallow} liquidez < US$ 10`, c.spread && `${c.spread} spread largo`,
+    c.divergence && `${c.divergence} modelo longe do mercado`, c.lowEdge && `${c.lowEdge} valor < 3%`, c.oldEntry && `${c.oldEntry} preço antigo`,
+  ].filter(Boolean).join(" · ");
+  return (
+    <div className="space-y-1 text-[11px] text-muted-foreground">
+      <p>
+        Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. Evidência: {d.clvN}/150 apostas válidas com CLV
+        {d.clvN > 0 && <> · CLV médio (ask → meio do livro) {pct(d.meanClv)}{d.clvLo !== null && d.clvHi !== null && <> (IC95 {pct(d.clvLo)} a {pct(d.clvHi)})</>}</>}
+        {" "}· regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[d.gate]}</b>.
+      </p>
+      {c.total > 0 && <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.</p>}
+    </div>
   );
 }

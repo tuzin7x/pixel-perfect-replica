@@ -130,8 +130,11 @@ export function validClosingTick(observedAt: string, entryObservedAt: string, ki
 /** After kickoff: closing fair price of the picked side from the last valid tick before the
  * real start. Cancelled or postponed fixtures are never closed (they settle void). */
 export async function closePaperBets(db: Db, now = Date.now()): Promise<number> {
+  // Only the last 7 days, newest first: entries that can never close (cancelled, postponed,
+  // no tick near the start) must not pile up and starve new ones (bankroll review 2026-11-09).
   const { data: open, error } = await db.from("value_bets_paper").select("id,match_id,picked_team_id,entry_ask,entry_observed_at")
-    .is("closing_fair", null).limit(300);
+    .is("closing_fair", null).gte("recorded_at", new Date(now - 7 * 86400_000).toISOString())
+    .order("recorded_at", { ascending: false }).limit(300);
   if (error) throw error;
   if (!open?.length) return 0;
   const { data: ms, error: mErr } = await db.from("matches").select("id,status,scheduled_at")

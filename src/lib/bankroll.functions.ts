@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { BANKS, BANK_START, bankState, entryOdds, type BankId, type BankState } from "@/lib/engine/bankrolls";
-import { paperClvSummary } from "@/lib/engine/value-ledger";
+import { BANKS, BANK_START, CONTROLLED_DAILY_CAP, bankState, entryOdds, kickoffDay, type BankId, type BankState } from "@/lib/engine/bankrolls";
+import { bootMeanCi, evidenceGate, paperClvSummary, paperCutReasons, type CutReasons, type EvidenceGate } from "@/lib/engine/value-ledger";
 
 /** Fictitious bankrolls for the home page and the Painel (owner decision
  * 2026-11-09; the product is private). Aggregates and fixture-level bets
@@ -11,8 +11,13 @@ export type BankBetView = { matchId: string; picked: string; opponent: string; o
   /** Entry not priced from the live book with a known size (v1 only: old quote or unknown depth). */
   oldEntry: boolean };
 export type BankView = { id: BankId; label: string; rule: string; active: boolean; start: number; state: BankState;
-  curve: number[]; open: BankBetView[]; recent: BankBetView[] };
-export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: number; checkedAt: string };
+  curve: number[]; open: BankBetView[]; recent: BankBetView[];
+  /** Bootstrap IC95 of the per-bet return (P&L / stake) of settled won/lost bets. */
+  roi95: { lo: number; hi: number } | null;
+  /** Controlled bank only: stake on fixtures kicking off today (UTC) and the 6% cap. */
+  today: { staked: number; cap: number } | null };
+export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: number; clvLo: number | null; clvHi: number | null;
+  gate: EvidenceGate; cuts: CutReasons; checkedAt: string };
 
 let cache: { at: number; data: Bankrolls } | null = null;
 
@@ -45,15 +50,22 @@ export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): 
     const settled = mine.filter((r: any) => r.outcome !== null).sort((x: any, y: any) => (x.settled_at ?? "").localeCompare(y.settled_at ?? ""));
     const curve = [BANK_START];
     for (const r of settled) curve.push(Math.round((curve[curve.length - 1]! + Number(r.pnl ?? 0)) * 100) / 100);
+    const rets = settled.filter((r: any) => r.outcome === "won" || r.outcome === "lost").map((r: any) => Number(r.pnl ?? 0) / Number(r.stake));
+    const today = new Date().toISOString().slice(0, 10);
+    const stakedToday = mine.filter((r: any) => kickoffDay(byId.get(r.match_id)?.scheduled_at) === today).reduce((n: number, r: any) => n + Number(r.stake), 0);
     return { id: b.id, label: b.label, rule: b.rule, active: b.active, start: BANK_START, state, curve,
       open: mine.filter((r: any) => r.outcome === null).map(view),
-      recent: settled.slice(-6).reverse().map(view) };
+      recent: settled.slice(-6).reverse().map(view), roi95: bootMeanCi(rets),
+      today: b.id.startsWith("controlada") ? { staked: Math.round(stakedToday * 100) / 100, cap: Math.round(state.balance * CONTROLLED_DAILY_CAP * 100) / 100 } : null };
   });
   const { data: clvRows } = await db.from("value_bets_paper").select("clv,would_bet,outcome,entry_source,market_fair").not("clv", "is", null).limit(5000);
   // Only entries that count as evidence (live book, not void), bets only: see paperClvSummary.
   const clv = paperClvSummary(clvRows ?? []).bets;
-  const data: Bankrolls = { banks, clvN: clv.n, meanClv: clv.mean,
-    checkedAt: new Date().toISOString() };
+  // Why recent live candidates did not become bets (last 7 days).
+  const { data: candRows } = await db.from("value_bets_paper").select("entry_source,entry_ask,entry_ask_size,flag,would_bet,edge")
+    .gte("recorded_at", new Date(Date.now() - 7 * 86400_000).toISOString()).limit(2000);
+  const data: Bankrolls = { banks, clvN: clv.n, meanClv: clv.mean, clvLo: clv.lo, clvHi: clv.hi, gate: evidenceGate(clv),
+    cuts: paperCutReasons(candRows ?? []), checkedAt: new Date().toISOString() };
   cache = { at: Date.now(), data };
   return data;
 });

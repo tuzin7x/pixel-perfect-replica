@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
-import { countsAsEvidence, paperClvSummary, pickedSideProbability } from "@/lib/engine/value-ledger";
+import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability, type EvidenceGate } from "@/lib/engine/value-ledger";
 
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
  * that no model beats the market). Aggregates only, read with the service
@@ -9,7 +9,8 @@ import { countsAsEvidence, paperClvSummary, pickedSideProbability } from "@/lib/
  * identical for every viewer; cached 10 min per instance. */
 export type MarketReality = MarketScoreboard & {
   /** Only entries that count as evidence (live book, market fair recorded, not void): see engine/value-ledger `paperClvSummary`. */
-  paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; betsWithClv: number; betsMeanClv: number | null; settledUnits: number | null };
+  paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; betsWithClv: number; betsMeanClv: number | null;
+    betsClvLo: number | null; betsClvHi: number | null; gate: EvidenceGate; settledUnits: number | null };
   checkedAt: string;
 };
 
@@ -63,6 +64,9 @@ export const getMarketReality = createServerFn({ method: "GET" })
         wouldBet: sum.betEntries,
         betsWithClv: sum.bets.n,
         betsMeanClv: sum.bets.mean,
+        betsClvLo: sum.bets.lo,
+        betsClvHi: sum.bets.hi,
+        gate: evidenceGate(sum.bets),
         settledUnits: settledBets.length ? settledBets.reduce((s: number, r: any) => s + Number(r.unit_pnl ?? 0), 0) : null,
       },
       checkedAt: new Date().toISOString(),

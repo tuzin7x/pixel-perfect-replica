@@ -124,5 +124,10 @@ export function bankState(bank: BankId, bets: readonly BankBetLite[]): BankState
     drawdown: peak > 0 ? (peak - balance) / peak : 0, broken: open === 0 && balance < minStake };
 }
 
+/** Stop rule (bankroll review 2026-11-09): a drop of 20% or more from the peak stops the reading
+ * of the bank as evidence and calls the Auditor. Display only; the bank rules do not change. */
+export const STOP_DRAWDOWN = 0.2;
+export const stopRuleHit = (s: BankState) => s.drawdown >= STOP_DRAWDOWN - 1e-9;
+
 /** UTC calendar day of a kickoff (the controlled bank's daily cap key). */
 export const kickoffDay = (iso: string | null | undefined) => (iso ?? "").slice(0, 10);

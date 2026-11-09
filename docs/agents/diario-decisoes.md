@@ -146,3 +146,12 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - stats por mapa dos titulares (sem tabela Cito no banco);
   - LAN/online (`is_lan` nulo).
 - **Incerteza:** n de teste = 21. Para detectar um ganho de 0,01 de log loss seriam necessários cerca de 970 a 1.250 jogos pareados (aproximação normal). 3 testes no total, todos registrados.
+
+## 2026-11-09 (~13h15 UTC): Claude, a partir do Gestor de Banca (reunião de operação)
+- **Regra de evidência calculada:** o livro de papel e as bancas mostram o IC95 do CLV médio (bootstrap com semente fixa) e o status da regra "150+ apostas válidas com CLV e IC95 inteiro acima de zero" (`evidenceGate`). Antes, a regra era descrita, mas não calculada. As bancas mostram também o IC95 do ROI por aposta.
+- **Contador único:** o texto das bancas passa a usar as apostas válidas com CLV para a meta de 150, o mesmo número do banner. Antes, usava as liquidadas das duas bancas somadas, o que contava o mesmo jogo duas vezes.
+- **Regra de parada visível:** uma queda de 20% ou mais desde o pico mostra um aviso, e a leitura daquela banca deixa de valer como evidência até o Auditor revisar. A controlada mostra o "apostado hoje / teto de 6%". Só exibição; as regras das bancas não mudam.
+- **Motivo das recusas:** o painel conta, em 7 dias, por que cada candidata não virou aposta (odd < 1,50, liquidez < US$ 10, spread, divergência, valor < 3%, preço antigo).
+- **Jobs:** o fechamento do papel lê só os últimos 7 dias, do mais novo para o mais antigo, e a colocação nas bancas lê só as últimas 6 h. Assim, entradas que nunca fecham ou nunca podem ser apostadas não enchem a página de 300 e não travam as novas em silêncio.
+- **Correção do ritmo (só acréscimo):** a estimativa anterior de "3 a 8 apostas `would_bet` por dia, de 3 a 7 semanas até 150" está errada. Medido: cerca de 1 por dia, IC muito largo, o que dá meses. Registrado também o CLV retrospectivo de "todo palpite no ask": −5,0% [−7,6%; −2,6%] (n = 38), quase todo explicado pelo meio-spread pago na entrada.
+- **Decisão do dono, não aplicada:** usar EV 0 (β = 0) na controlada. O Gestor recomenda uma banca nova `controlada-v3` que use a probabilidade do mercado, e que na prática não aposta enquanto não houver informação validada. Recomenda também manter o `would_bet` do modelo no livro de papel como hipótese pré-registrada.

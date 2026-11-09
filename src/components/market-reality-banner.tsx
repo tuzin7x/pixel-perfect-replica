@@ -48,7 +48,9 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
             {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
-            {" "}Vantagem só conta com 150+ apostas fechadas com CLV positivo ({r.paper.betsWithClv}/150 com CLV; {r.paper.wouldBet} apostas registradas).
+            {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
+            {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} apostas registradas){" "}
+            <b className="text-foreground">{r.paper.gate === "passou" ? "· PASSOU" : r.paper.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.
           </p>
         </div>
       </div>
