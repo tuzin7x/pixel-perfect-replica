@@ -209,7 +209,7 @@ export function MatchCard({
               aria-label={"Fazer palpite virtual em " + t1 + " contra " + t2}
               className={
                 compact
-                  ? "inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary/15 px-3 font-display text-xs font-bold text-primary ring-1 ring-primary/40 hover:bg-primary hover:text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  ? "inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary/15 px-3 sm:h-8 font-display text-xs font-bold text-primary ring-1 ring-primary/40 hover:bg-primary hover:text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   : "inline-flex min-h-11 flex-col items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-center text-primary-foreground shadow-glow transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               }
             >
@@ -245,7 +245,7 @@ export function MatchCard({
               aria-hidden="true"
               className={
                 compact
-                  ? "inline-flex h-8 items-center rounded-lg px-3 text-xs font-semibold text-muted-foreground"
+                  ? "inline-flex h-11 items-center rounded-lg px-3 text-xs font-semibold text-muted-foreground sm:h-8"
                   : "inline-flex min-h-10 items-center rounded-lg border border-border/70 px-4 text-xs font-semibold text-muted-foreground hover:text-foreground"
               }
             >

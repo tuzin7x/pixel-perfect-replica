@@ -1,4 +1,5 @@
 import {NEWS_ALERT_LABELS} from "@/lib/engine/news-alerts";
+import { fmtHoursBr } from "@/lib/engine/evidence-coverage";
 import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -101,13 +102,13 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
               <p className="truncate font-medium text-foreground">{team1Name}</p>
               <p>24h anteriores: {insight.calendarContext.team1.last24h} jogos</p>
               <p>7 dias: {insight.calendarContext.team1.last7d} jogos</p>
-              <p>Última partida registrada: {insight.calendarContext.team1.hoursSincePrevious??"—"}h atrás</p>
+              <p>Última partida registrada: {insight.calendarContext.team1.hoursSincePrevious==null?"—":fmtHoursBr(insight.calendarContext.team1.hoursSincePrevious)+" atrás"}</p>
             </div>
             <div>
               <p className="truncate font-medium text-foreground">{team2Name}</p>
               <p>24h anteriores: {insight.calendarContext.team2.last24h} jogos</p>
               <p>7 dias: {insight.calendarContext.team2.last7d} jogos</p>
-              <p>Última partida registrada: {insight.calendarContext.team2.hoursSincePrevious??"—"}h atrás</p>
+              <p>Última partida registrada: {insight.calendarContext.team2.hoursSincePrevious==null?"—":fmtHoursBr(insight.calendarContext.team2.hoursSincePrevious)+" atrás"}</p>
             </div>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">

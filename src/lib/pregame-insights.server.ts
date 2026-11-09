@@ -397,13 +397,32 @@ async function mlForecastsFor(matchIds:string[]){
   const {data:all}=family?await db.from("ml_model_versions").select("version").eq("family",family).limit(2000):{data:null};
   const versions=[...new Set<string>([shown,...(all??[]).map((v:any)=>String(v.version))])];
   const rows:any[]=[];
+  const fixtures=new Map<string,{team1_id:string;team2_id:string}>();
   for(let i=0;i<matchIds.length;i+=100){
-    const {data}=await db.from("shadow_forecasts").select("match_id,model_version,team1_prob,created_at")
-      .in("model_version",versions).in("match_id",matchIds.slice(i,i+100));
+    const ids=matchIds.slice(i,i+100);
+    const [{data},{data:ms}]=await Promise.all([
+      db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
+        .in("model_version",versions).in("match_id",ids),
+      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+    ]);
     rows.push(...(data??[]));
+    for(const m of ms??[])fixtures.set(m.id,{team1_id:m.team1_id,team2_id:m.team2_id});
   }
-  for(const [id,f] of firstFamilyForecast(rows))out.set(id,f);
+  for(const [id,f] of firstFamilyForecast(orientToFixture(rows,fixtures)))out.set(id,f);
   return out;
+}
+
+/** Pure: each forecast's probability re-expressed for the fixture's CURRENT team1 (quant review
+ * 2026-11-09: 8 ML rows had the teams swapped). Swapped -> 1 - p; teams that do not match -> dropped. */
+export function orientToFixture<T extends {match_id:string;team1_id?:string|null;team2_id?:string|null;team1_prob:unknown}>(
+  rows:readonly T[],fixtures:ReadonlyMap<string,{team1_id:string;team2_id:string}>):T[]{
+  return rows.flatMap(r=>{
+    const m=fixtures.get(r.match_id),p=Number(r.team1_prob);
+    if(!m||!Number.isFinite(p))return [];
+    if(r.team1_id===m.team1_id&&r.team2_id===m.team2_id)return [r];
+    if(r.team1_id===m.team2_id&&r.team2_id===m.team1_id)return [{...r,team1_prob:1-p}];
+    return [];
+  });
 }
 
 /** Pure: earliest recorded forecast per fixture (ties: lexical version). */

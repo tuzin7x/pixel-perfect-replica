@@ -78,17 +78,24 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
             best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, (budget_s - (time.time() - t0)) / 2), trials=trials, family=fam)
         # New versions predict with the out-of-fold calibrator (a new config -> a new version string).
         best = {**best, "calib": "oof"}
-        m = make(fam, best).fit(Xtr, ytr)
-        cal = Calibrator().fit(m.predict(Xva), yva)
-        pte = cal(m.predict(Xte))
-        entry = {"params": best, "calibration": {"a": cal.a, "b": cal.b}, "validation": metrics(cal(m.predict(Xva)), yva),
+        # Validation: model fit on train, OOF calibrator fit on train only (no validation label used).
+        cal_tr = fit_calibrator(fam, best, Xtr, ytr)[0]
+        pva = cal_tr(make(fam, best).fit(Xtr, ytr).predict(Xva))
+        # Test (read once, reported only): exactly what production does, i.e. a model fit on
+        # train+validation with the OOF calibrator fit on train+validation (quant review round 4).
+        cal = fit_calibrator(fam, best, X[:b], y[:b])[0]
+        pte = cal(make(fam, best).fit(X[:b], y[:b]).predict(Xte))
+        entry = {"params": best, "calibration": {"a": cal.a, "b": cal.b, "mode": "oof"}, "validation": metrics(pva, yva),
+                 "vsEloValidation": paired_bootstrap(elo.predict(Xva), pva, yva),
                  "test": metrics(pte, yte), "vsEloTest": paired_bootstrap(base_te, pte, yte)}
         report["models"][fam] = entry
-        version = f"{fam.replace('_', '-')}-{dt.datetime.now(dt.timezone.utc):%Y%m%d}-{m.config_hash()}"
+        version = f"{fam.replace('_', '-')}-{dt.datetime.now(dt.timezone.utc):%Y%m%d}-{make(fam, best).config_hash()}"
         candidates.append({"version": version, "family": fam, "params": best, "calibration": entry["calibration"],
-                           "metrics": {"validation": entry["validation"], "test": entry["test"], "vsEloTest": entry["vsEloTest"]},
-                           # Registered as challenger only if the retrospective test is not worse than Elo.
-                           "eligible": entry["vsEloTest"]["mean"] is not None and entry["vsEloTest"]["mean"] < 0})
+                           "metrics": {"validation": entry["validation"], "vsEloValidation": entry["vsEloValidation"],
+                                       "test": entry["test"], "vsEloTest": entry["vsEloTest"]},
+                           # Registered as challenger only if it beats Elo on VALIDATION; the test set is
+                           # reported, never used as a gate (it would be reused daily; quant review round 4).
+                           "eligible": entry["vsEloValidation"]["mean"] is not None and entry["vsEloValidation"]["mean"] < 0})
     report["seconds"] = round(time.time() - t0, 1)
     return {"report": report, "candidates": candidates, "codeSha": code_sha, "dataHash": D.data_hash(hist),
             "dataCutoffAt": _iso(max(m.at for m in hist)), "featureNames": FEATURE_NAMES}
@@ -105,7 +112,9 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     vrs = D.vrs(payload)
     X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=vrs, as_of=now, maps=D.maps(payload))
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
-    keep = times >= SCORED_FROM
+    # Fit only on fixtures that started at least EMBARGO before now, so data_cutoff_at
+    # (recording time - 24h) is exactly what the model saw (quant review round 4).
+    keep = (times >= SCORED_FROM) & (times <= now - EMBARGO)
     X, y = X[keep], y[keep]
     done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
     out = []
