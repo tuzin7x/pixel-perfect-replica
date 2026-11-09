@@ -12,7 +12,7 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
   { area:"Big update: modelos em teste (mapas v2, Glicko, ensemble)",stage:4,state:"pending_integration",
     note:"Três desafiantes novos gravam previsões antes de cada jogo (T-24h, sem odds): mapas v2 (margem de rounds), Glicko (incerteza) e ensemble calibrado (Elo + Glicko + descanso/carga/tier). Nos estudos retrospectivos todos erraram menos que o Elo (IC95 < 0). Só viram palpite oficial depois de 150 jogos prospectivos com vantagem e decisão do dono; status em /modelos." },
   { area:"Auditoria pública (selo diário)",stage:4,state:"done",
-    note:"Página /auditoria: cada dia de palpites gravados vira um SHA-256 encadeado ao anterior (tabela append-only), selado depois que todos os jogos do dia começaram; os dados canônicos de cada dia podem ser baixados e conferidos no navegador." },
+    note:"Página /auditoria: cada dia de palpites gravados vira um SHA-256 encadeado ao anterior (tabela append-only), selado depois que todos os jogos do dia começaram; os dados canônicos de cada dia podem ser baixados e conferidos no navegador. Uma segunda cadeia sela os resultados (liquidados em cada dia, selados em D+2), e um workflow diário do GitHub ancora as duas cadeias fora do banco (branch ledger-anchor, só acréscimo)." },
   { area:"Interface, navegação, autenticação e PostgreSQL",stage:1,state:"done",
     note:"Painel, ficha compacta, login, banco com RLS, favoritos e fontes identificadas." },
   { area:"Prediction Arena: perfis e patentes",stage:9,state:"pending_integration",

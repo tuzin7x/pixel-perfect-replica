@@ -17,7 +17,7 @@ const opinion={id:"opinion",match_id:"match",picked_team_id:"A",team1_id:"A",tea
 /** Small read/update fake: no external services or real competitive data. */
 function database(
   rows:Record<string,any[]>,errors:Record<string,Error>={},
-  updatedRows:Record<string,any[]>={},
+  updatedRows:Record<string,any[]>={},updateErrors:Record<string,unknown>={},
 ){
   const updates:Array<{table:string;patch:any}>=[];
   const selections:Array<{table:string;columns:string}>=[];
@@ -33,7 +33,7 @@ function database(
         if(patch)updates.push({table,patch});
         return Promise.resolve(resolve({
           data:advanced?[]:patch?(updatedRows[table]??rows[table]??[]):(rows[table]??[]),
-          error:errors[table]??null,
+          error:(patch?updateErrors[table]:null)??errors[table]??null,
         }));
       },
     };
@@ -84,6 +84,16 @@ describe("official settlement uses immutable fixture identity",()=>{
     expect(await settlePregameOpinions(state.db)).toBe(0);
     expect(state.updates).toHaveLength(1);
     expect(state.selections).toContainEqual({table:"pregame_opinions",columns:"id"});
+  });
+  it("a row refused by the DB guard stays pending without aborting the run",async()=>{
+    const second={...opinion,id:"opinion2"};
+    const state=database({pregame_opinions:[opinion,second],matches:[match]},{},{},
+      {pregame_opinions:{code:"23514",message:"pregame_opinion_result_not_official"}});
+    expect(await settlePregameOpinions(state.db)).toBe(0);
+    expect(state.updates).toHaveLength(2);
+    const other=database({pregame_opinions:[opinion],matches:[match]},{},{},
+      {pregame_opinions:{code:"57014",message:"timeout"}});
+    await expect(settlePregameOpinions(other.db)).rejects.toMatchObject({code:"57014"});
   });
   it("bot settlement counts only rows actually updated when a parallel cron wins first",async()=>{
     // The stale reader sees a pending pick, but its conditional UPDATE returns

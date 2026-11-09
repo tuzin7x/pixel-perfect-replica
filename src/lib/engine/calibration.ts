@@ -65,3 +65,11 @@ export function calibrationReport(rows: readonly CalibRow[], recentN = 30): Cali
 export function chosenSideProbability(p1: number, pickedTeam1: boolean): number {
   return pickedTeam1 ? p1 : 1 - p1;
 }
+
+/** Rule-set rank frozen in a record: `inputs.policyVersion` "p5-2026-11-09" -> 5.
+ * Records from before the field existed (rules up to 2026-11-09) return null. */
+export function policyRank(inputs: unknown): number | null {
+  const v = inputs && typeof inputs === "object" && !Array.isArray(inputs) ? (inputs as Record<string, unknown>)["policyVersion"] : null;
+  const m = typeof v === "string" ? /^p(\d+)(?:-|$)/.exec(v) : null;
+  return m ? Number(m[1]) : null;
+}
