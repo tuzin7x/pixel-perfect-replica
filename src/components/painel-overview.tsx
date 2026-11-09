@@ -7,6 +7,8 @@ import { teamsQuery } from "@/lib/queries";
 import { teamKey } from "@/lib/team-key";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { getMlLedger } from "@/lib/ml-ledger.functions";
+import { getMarketReality } from "@/lib/market-reality.functions";
+import { wilson } from "@/lib/engine/calibration";
 import { formatDateTime } from "@/lib/format";
 import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -297,6 +299,11 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
   const ys = (v: number) => H - ((v - 0.3) / 0.6) * H;
   const line = pts.map((p, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${Math.max(0, Math.min(H, ys(p.winrate))).toFixed(1)}`).join(" ");
   const wr = st?.winrate ?? null;
+  const ci = st ? wilson(st.won ?? 0, (st.won ?? 0) + (st.lost ?? 0)) : null;
+  // Same cache key as MarketRealityBanner: one request feeds both.
+  const fetchReality = useServerFn(getMarketReality);
+  const reality = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 }).data;
+  const mkt = reality && reality.n > 0 ? reality.marketExpectedRate : null;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
@@ -321,17 +328,25 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
                 {bo3 && bo3.won + bo3.lost > 0 && <span className="rounded-full bg-primary/15 px-2.5 py-1 font-bold text-primary-glow ring-1 ring-primary/40">BO3 {fmtPct(bo3.won / (bo3.won + bo3.lost))}</span>}
                 <span className="rounded-full bg-white/5 px-2.5 py-1 text-muted-foreground ring-1 ring-white/10" title="Todos os palpites oficiais registrados antes do jogo">{st?.resolved ?? 0} resolvidos · {st?.pending ?? 0} pendentes</span>
               </div>
+              {ci && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  IC95 {fmtPct(ci.lo)}–{fmtPct(ci.hi)}
+                  {mkt !== null && <> · mercado esperava {fmtPct(mkt)} nos {reality!.n} jogos com odd{reality!.hitRateCi && mkt >= reality!.hitRateCi.lo && mkt <= reality!.hitRateCi.hi ? " (diferença dentro do acaso)" : ""}</>}
+                </p>
+              )}
             </div>
             {pts.length >= 2 && (
               <div className="min-w-[220px] flex-1 md:max-w-[300px]">
                 <svg viewBox={`0 0 ${W} ${H}`} className="h-[84px] w-full overflow-visible" role="img" aria-label="Evolução do WinRate real">
                   <defs><linearGradient id="hudArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgba(232,121,249,0.45)" /><stop offset="100%" stopColor="transparent" /></linearGradient></defs>
-                  <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />
+                  {mkt !== null
+                    ? <line x1="0" x2={W} y1={ys(mkt)} y2={ys(mkt)} stroke="#38bdf8" strokeOpacity="0.6" strokeDasharray="3 4" />
+                    : <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />}
                   <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#hudArea)" />
                   <path d={line} fill="none" stroke="#e879f9" strokeWidth="2.2" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
                   <circle cx={xs(pts.length - 1)} cy={ys(pts[pts.length - 1]!.winrate)} r="3.5" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
                 </svg>
-                <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = 50%</p>
+                <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = {mkt !== null ? "o que o mercado esperava" : "50%"}</p>
               </div>
             )}
           </div>

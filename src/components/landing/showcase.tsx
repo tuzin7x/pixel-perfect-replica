@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { Monogram } from "@/components/brand";
 import { getPublicBotStats, type PublicBotStats } from "@/lib/public-stats.functions";
 import { cn } from "@/lib/utils";
+import { wilson } from "@/lib/engine/calibration";
 
 /** Real, aggregate bot scoreboard; refreshes every 30 s. */
 export function usePublicBotStats() {
@@ -94,6 +95,7 @@ export function ResultsTicker({ items }: { items: PublicBotStats["recent"] }) {
 
 /** Glass scoreboard card with live WinRate, chart and splits. */
 export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | undefined; compact?: boolean }) {
+  const ci = s ? wilson(s.won, s.won + s.lost) : null;
   const bo3n = s ? s.bo3.won + s.bo3.lost : 0, bo1n = s ? s.bo1.won + s.bo1.lost : 0;
   const [ago, setAgo] = useState(0);
   useEffect(() => { setAgo(0); const t = setInterval(() => setAgo((a) => a + 1), 1000); return () => clearInterval(t); }, [s?.updatedAt]);
@@ -110,7 +112,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
         </div>
         <div className="relative mt-2 flex items-end gap-3">
           <CountUp value={s?.winrate ?? null} format={(n) => pct(n)} className={cn("bg-gradient-to-r from-white via-violet-200 to-cyan-200 bg-clip-text font-display font-black tabular-nums text-transparent", compact ? "text-5xl" : "text-6xl sm:text-7xl")} />
-          <span className="mb-2 text-xs text-muted-foreground">{s ? `${s.won + s.lost} palpites resolvidos` : "carregando…"}</span>
+          <span className="mb-2 text-xs text-muted-foreground">{s ? `${s.won + s.lost} palpites resolvidos${ci ? ` · IC95 ${pct(ci.lo)}–${pct(ci.hi)}` : ""}` : "carregando…"}</span>
         </div>
         <div className="relative mt-2 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40"><CountUp value={s?.won ?? null} format={(n) => String(Math.round(n))} /> vitórias</span>
