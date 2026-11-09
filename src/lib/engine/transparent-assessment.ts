@@ -7,6 +7,9 @@ import {consensusSide,CONSENSUS_ELO_MIN,CONSENSUS_V6_MIN} from "./consensus";
  * Historic form is an exploratory INDEX; only registered pregame
  * probability snapshots may be presented as statistical forecasts.
  */
+/** pt-BR percentage number with one decimal (no "%"). */
+const fmtPctBr=(x:number)=>(Math.round(x*1000)/10).toLocaleString("pt-BR",{maximumFractionDigits:1});
+
 export type PublicBotView={
   mode:"ai"|"sniper"|"analyst"|"underdog";
   side:"team1"|"team2"|null;
@@ -166,11 +169,11 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   if(consensus){
     const v6=insight.consensusP1!;const pv6=side==="team1"?v6:1-v6;
     reasons.push("ALTA CONFIANÇA: dois modelos independentes concordam — Elo registrado "+
-      Math.round(Math.max(p,1-p)*1000)/10+"% (mín. "+CONSENSUS_ELO_MIN*100+"%) e Elo V6 por tier "+
-      Math.round(pv6*1000)/10+"% (mín. "+CONSENSUS_V6_MIN*100+"%), com amostra suficiente. "+
+      fmtPctBr(Math.max(p,1-p))+"% (mín. "+CONSENSUS_ELO_MIN*100+"%) e Elo V6 por tier "+
+      fmtPctBr(pv6)+"% (mín. "+CONSENSUS_V6_MIN*100+"%), com amostra suficiente. "+
       "No backtest cronológico esta regra acertou cerca de 71% (teste: 73,9% em 482 séries).");
   }else if(moderate)reasons.push(
-    "PALPITE MODERADO: modelo registrado com "+Math.round(Math.max(p,1-p)*1000)/10+
+    "PALPITE MODERADO: modelo registrado com "+fmtPctBr(Math.max(p,1-p))+
     "% e amostra suficiente, sem fonte independente (ranking/elenco). No backtest histórico esta regra acertou cerca de 65%.");
   else if(!recommended)reasons.push(
     "SEM PALPITE: exige previsão de modelo registrada e validada em holdout temporal, probabilidade >=58% e evidência média ou alta. "+

@@ -55,15 +55,22 @@ export function marketOpinion(
   }];
   const marketNote=status==="live"?"Preço do mercado DURANTE a série, não previsão estatística baseada no placar. "
     :"Preço atual do mercado pré-jogo. ";
+  // Same side but a big gap is not "agreement": say which one is more confident (designer review 2026-11-09).
+  const pickedModel=independentSide===null||historical1===null?null:independentSide==="team1"?historical1:1-historical1;
+  const pickedMarket=independentSide===null?null:independentSide==="team1"?implied1:implied2;
+  const pp=(x:number)=>(Math.round(x*1000)/10).toLocaleString("pt-BR",{maximumFractionDigits:1});
   const headline=relationship==="conflict"?"Modelo e mercado discordam":
-    relationship==="aligned"?"Modelo e mercado concordam":"Mercado indica favoritismo; histórico não confirma";
+    relationship==="aligned"?(pickedModel!==null&&pickedMarket!==null&&Math.abs(pickedMarket-pickedModel)>=0.1
+      ?(pickedMarket>pickedModel?"Mesmo lado; mercado mais confiante (+":"Mesmo lado; modelo mais confiante (+")+pp(Math.abs(pickedMarket-pickedModel))+" pp)"
+      :"Modelo e mercado concordam"):"Mercado indica favoritismo; histórico não confirma";
   return {
     implied1,implied2,historical1,gapPercentagePoints,
     relationship,status,marketFavorite,headline,
     reason:marketNote+
       "Percentuais Polymarket são probabilidades implícitas normalizadas de ofertas ASK, sujeitos a spread, liquidez e taxas. "+
       (gapPercentagePoints!==null&&gapPercentagePoints>=15
-        ?"Divergência de "+gapPercentagePoints.toFixed(1)+" pontos percentuais. Não tratar o modelo quase 50/50 como consenso."
+        ?"Divergência de "+gapPercentagePoints.toLocaleString("pt-BR",{maximumFractionDigits:1})+" pontos percentuais."+
+          (historical1!==null&&Math.max(historical1,1-historical1)<0.55?" Não tratar o modelo quase 50/50 como consenso.":"")
         :"Não considerar a odd como motivo único para escolher um vencedor."),
     bots,
   };

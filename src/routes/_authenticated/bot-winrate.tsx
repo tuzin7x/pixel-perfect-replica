@@ -192,6 +192,8 @@ function BotWinratePage(){
       </Button>
     </header>
 
+    {/* Reality check on top of every tab (designer review 2026-11-09). */}
+    <MarketRealityBanner className="mb-4"/>
     <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
       {([["opinions","Todos os palpites"],["ledger","Apostas com odds"],["postgame","Pós-jogo e saúde"]] as const).map(([id,label])=>
         <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}
@@ -241,7 +243,6 @@ function BotWinratePage(){
     {result&&!result.ready&&<Card className="mb-5 border-warning/30 bg-warning/5 p-4 text-xs text-muted-foreground">{result.reason}</Card>}
 
     {result?.ready&&s&&<div className="space-y-6">
-      <MarketRealityBanner/>
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Kpi label="Winrate (resolvidos)" value={pct(s.winrate)} hint={resolved?resolved+" resolvidos, com ou sem odd":"Nenhum pick resolvido ainda"}/>
         <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">

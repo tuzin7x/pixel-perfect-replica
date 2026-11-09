@@ -104,7 +104,7 @@ function Coverage({d,onSettled}:{d:OpinionDashboard;onSettled:()=>void}){
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider">Conferência de resultados</p>
-          <p className="mt-1 text-foreground">Última conferência concluída: <span className="font-semibold">{fmt(d.lastReconciledAt)}</span></p>
+          <p className="mt-1 text-foreground">Última conferência concluída: <span className="font-semibold">{d.lastReconciledAt ? fmt(d.lastReconciledAt) : "sem conferência registrada"}</span></p>
           {d.recentFailures>0&&<p className="text-warning">{d.recentFailures} das últimas execuções automáticas falharam ou ficaram incompletas; os palpites esperam a próxima.</p>}
         </div>
         {d.isAdmin&&<Button size="sm" variant="outline" disabled={busy} onClick={async()=>{
@@ -250,7 +250,8 @@ export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:B
     {q2.isError&&<Card className="border-destructive/25 p-4 text-sm text-destructive">Não foi possível ler os palpites agora. Nenhum número é substituído por estimativa.
       <Button size="sm" variant="outline" className="ml-2" onClick={()=>void q2.refetch()}>Tentar novamente</Button></Card>}
     {!d&&q2.isPending&&<div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="h-[92px] animate-pulse rounded-xl border border-border/60 bg-card/50"/>)}</div>}
-    {s&&<section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Indicadores dos palpites">
+    {/* Unfiltered totals are already in the WinRate summary above: show these only for a filtered view (designer review 2026-11-09). */}
+    {s&&active&&<section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Indicadores dos palpites">
       <Kpi label="Winrate" value={pctS(s.winrate)} hint={s.resolved?s.resolved+" resolvidos (V+D)":"Nenhum resultado oficial neste filtro"}/>
       <Kpi label="Resultado" value={<><span className="text-success">{s.won}V</span> · <span className="text-destructive">{s.lost}D</span></>} hint={s.voids+" anulados · fora do winrate"}/>
       <Kpi label="Pendentes" value={s.pending} hint="Aguardando resultado oficial"/>
