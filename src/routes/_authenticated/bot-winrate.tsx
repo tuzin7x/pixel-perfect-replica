@@ -168,6 +168,9 @@ function BotWinratePage(){
   const query=useQuery({
     queryKey:["bot_winrate_v3",mode,period,status,page],
     queryFn:()=>fetchDashboard({data:{mode,period,page,status}}),
+    // Only the "Apostas com odds" tab shows it: the default tab no longer waits for it
+    // (performance review round 2, 2026-11-09). "Atualizar" still refetches it.
+    enabled:view==="ledger",
     staleTime:30_000,refetchInterval:60_000,refetchIntervalInBackground:false,
     refetchOnWindowFocus:true,retry:0,
   });

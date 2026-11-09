@@ -428,3 +428,52 @@ Nenhum palpite, regra das bancas v2, `would_bet` gravado ou dado append-only mud
   - usar o veto do placeholder;
   - pôr qualquer dado da Cito no Elo, no ML ou nos portões.
 - **Incerteza:** a semântica exata do `timestamp` do webhook, o formato do decider e a existência de um horário de anúncio do veto precisam ser confirmados com dado real (lista em `docs/integrations/cito-pro.md`, seção 8).
+
+## 2026-11-09 (~18h UTC): Claude, Engenheiro de Desempenho (Desempenho rodada 2)
+- **Decisão:** três mudanças de leitura e de layout. Nenhum número, palpite, portão, limiar ou registro muda.
+- **1. Página da partida:**
+  - O dossiê é pedido sem notícias (`getPregameInsights({matchIds:[id]})`), pelos dois caches. As notícias vêm de `getMatchNews` (`findFreshCS2Context` + `newsAlerts`) numa consulta à parte e só são acrescentadas na tela.
+  - Antes, `includeNews` furava os dois caches e esperava a busca externa.
+  - Espaço reservado (CLS): o "Analisando…" do celular tem 95 px, a altura de um palpite sem selo (Skippar: 60 px; palpite com odd e selo: 141 px). Entre 06 e 09/11, 80 de 125 jogos tiveram palpite.
+  - O aviso bot × mercado reserva 157 px no celular (antes 66 px).
+  - O aviso de boas-vindas só abre depois das fontes (no máximo 3 s). O refluxo do texto dele sozinho dava CLS de 0,11 a 0,14 na primeira página de cada visita.
+- **2. Elo no servidor (`getMatchElo`):**
+  - O navegador baixava 5 páginas OFFSET (5.000 jogos, 346 KB) e rodava `buildEloReport`.
+  - Agora o servidor monta o relatório uma vez a cada 5 min para todos (cache compartilhado) e devolve só a fatia do jogo: 1,4 KB.
+  - `eloReportQuery` (admin e /historico) passa a usar `pageByKickoff`.
+- **3. Cache compartilhado (`shared-cache.server.ts`, migração 0120 `shared_cache`, só service role):**
+  - Níveis: memória por isolate, depois a tabela.
+  - Regras: chamado depois da autenticação; TTL contado da hora do cálculo; dedupe em voo; gravação em `waitUntil`; JSON acima de 512 KB nunca gravado (o banco tem limite de 640 KB); qualquer falha da tabela = calcula direto.
+  - Aplicado a: `getBotWinrateDashboard` (60 s, que agora só carrega na aba "Apostas com odds"), `getPregameOpinionHistory` (30 s; o flag de admin entra na chave; busca e intervalo de datas não usam o cache), `getBankrolls` (60 s), `getValveRanking` (6 h) e o Elo do item 2.
+  - Independência do usuário conferida em `pg_policies`: SELECT `true` para `authenticated` em `pregame_opinions`, `bot_picks`, `bot_pick_reviews`, `predictions`, `bot_catalog_signals`, `matches`, `teams` e `tournaments`. `bot_winrate_metrics` é SECURITY INVOKER e não usa `auth.uid`.
+- **Evidência (scripts em `/tmp/claude-0/-home-user-pixel-perfect-replica/1261eb4d-ade3-5e3c-bace-310eaf985842/scratchpad/r13/`):**
+  - **Dossiê no site no ar** (`dossier-nonews.cjs`): o mesmo pedido da página com e sem `includeNews`, 3 jogos x 2 repetições.
+    - Dossiê: 2,4-6,2 s (mediana 5,4 s) -> 0,18-2,2 s (mediana 0,54 s).
+    - Palpite visível no desktop: mediana 7,3 s -> 2,4 s.
+    - Mesmo texto no quadro do palpite nos 3 jogos (com palpite e Skippar).
+  - **Elo** (`bytes.cjs`, `elo-compare.ts`):
+    - Antes, no ar: 5 pedidos REST, 346 KB, 223-500 ms cada, em série.
+    - Depois, local: 1 função, 1,4 KB; 12-18 ms com cache quente, ~1,0 s a frio.
+    - Conferido no banco real com a sessão de membro: 5.000/5.000 ids iguais e 55/55 previsões idênticas.
+    - O texto da aba Modelo é idêntico no ar e no local em 6 jogos (3 com previsão registrada, 2 preliminares, 1 exploratório: 41,7% x 58,3%, Elo 1399/1457, 4.283 séries, 2.469 avaliações).
+  - **CLS no celular** (`cls-local.cjs`: Pixel 5, CPU 4x, fontes atrasadas 2,5 s, respostas reais do site no ar reproduzidas; mesmo script antes e depois, 3 repetições):
+    - Partida: 0,187-0,270 -> 0,016-0,030.
+    - `/bot-winrate`: 0,168-0,195 -> 0,005.
+    - No ar antes (`mpage.cjs`, 4G): partida 0,144-0,244 e `/bot-winrate` 0,164-0,194.
+  - **Funções no ar antes** (`fntimes.cjs`, n=3 por página): histórico de palpites 0,8-1,6 s, Bot WinRate 0,78-1,7 s (carregado até na aba padrão), bancas 0,1-1,3 s, ranking Valve 0,66-0,79 s.
+  - **Depois, local, cache quente:** histórico de palpites 78-320 ms (inclui o `has_role`), Bot WinRate 8-10 ms, Valve 18-144 ms.
+  - **Referência da leitura de tabela:** o select de `pregame_insight_cache` tem média de 83,5 ms (n=257, `pg_stat_statements`).
+- **Incerteza:**
+  - O nível da tabela não foi exercitado de ponta a ponta: o servidor local não tem a chave de service role. Foi coberto por testes com um banco falso.
+  - Os ganhos entre isolates no ar só aparecem depois do deploy e da migração 0120.
+  - Os tempos locais (dev) não são os de produção.
+- **O que pode estar errado:**
+  - Um dossiê em cache pode ter até 180 s, igual ao Painel.
+  - O histórico de palpites e o Bot WinRate podem mostrar um acerto ou uma liquidação até 30 ou 60 s depois.
+  - O "Skippar" no celular encolhe 35 px depois de carregar (antes, o palpite crescia 43-89 px).
+  - Sem a migração 0120, a tabela falha e tudo cai no cache de memória (comportamento seguro, testado).
+- **Como verificar depois do deploy:**
+  - Rodar de novo `mpage.cjs` (CLS < 0,1 no celular) e `fntimes.cjs`.
+  - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
+  - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
+- **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.

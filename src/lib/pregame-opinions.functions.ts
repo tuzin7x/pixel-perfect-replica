@@ -103,6 +103,29 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     return {period:i.period,status:i.status,page:i.page,format,kind,q,from:isoOrNull(i.from),to:isoOrNull(i.to)};
   })
   .handler(async({context,data}):Promise<OpinionDashboard>=>{
+    // The only viewer-dependent part is the admin flag (run details and CLV are
+    // admin-only), so it is part of the key; everything else reads tables every
+    // signed-in user reads with RLS `true` (pregame_opinions, matches, teams,
+    // tournaments, bot_catalog_signals) or the admin-only log through the service
+    // role. Unfiltered views (no search/date: the Painel, rail, summary and the
+    // default list) go through the shared cache (bounded key space); a search or a
+    // date range is computed directly (performance review round 2, 2026-11-09).
+    const {data:adminFlag}=await context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"});
+    const isAdmin=adminFlag===true;
+    if(data.q||data.from||data.to)return opinionDashboard(context.supabase,data,isAdmin);
+    const {sharedCached}=await import("@/lib/shared-cache.server");
+    return sharedCached("opinions:v1:"+(isAdmin?"admin":"member")+":"+[data.period,data.status,data.page,data.format,data.kind].join(":"),
+      {ttlMs:OPINION_HISTORY_CACHE_MS},()=>opinionDashboard(context.supabase,data,isAdmin));
+  });
+
+/** Shared-cache freshness of the pick ledger views: the list's own refetch interval. */
+export const OPINION_HISTORY_CACHE_MS=30_000;
+
+type HistoryData={period:typeof PERIODS[number];status:OpinionStatus;page:number;
+  format:typeof FORMATS[number];kind:typeof KINDS[number];q:string;from:string|null;to:string|null};
+
+async function opinionDashboard(supabase:any,data:HistoryData,isAdmin:boolean):Promise<OpinionDashboard>{
+    const context={supabase};
     const db=context.supabase as any;
     const now=Date.now();
     const since=data.period==="all"?null:new Date(now-
@@ -150,10 +173,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
       if(since)c=c.gte("scheduled_at",since);
       return c;
     };
-    const [{data:adminFlag},sel,abs]=await Promise.all([
-      context.supabase.rpc("has_role",{_user_id:context.userId,_role:"admin"}),
-      signalCount(false),signalCount(true)]);
-    const isAdmin=adminFlag===true;
+    const [sel,abs]=await Promise.all([signalCount(false),signalCount(true)]);
     const recon=await reconcileStatus(isAdmin);
     const signals=sel.error||abs.error?null:{selections:sel.count??0,abstained:abs.count??0};
     const listed=scoped.filter(r=>statusMatches(r.outcome,data.status))
@@ -219,4 +239,4 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
         referenceOddsSource:r.reference_odds_source,referenceOddsCapturedAt:r.reference_odds_captured_at,
       }];
     })};
-  });
+}

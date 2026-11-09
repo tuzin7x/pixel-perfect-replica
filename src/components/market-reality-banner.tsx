@@ -17,8 +17,9 @@ export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
   const q = useQuery({ queryKey: ["market_reality_v3"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
-  // Reserve the space while loading (CLS); nothing once loaded without data.
-  if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
+  // Reserve the space while loading (CLS); nothing once loaded without data. Phones: the loaded
+  // banner is 157 px at 393 px wide (66 px moved the Bot WinRate tabs 91 px, CLS 0,057; round 2).
+  if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[157px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
   if (r.n === 0) return null;
   // Verdict from the paired bootstrap IC95 of Δ log loss (bot − market), never the point estimate.
   const beats = r.verdict === "bot_melhor";

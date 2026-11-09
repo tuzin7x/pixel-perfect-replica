@@ -30,10 +30,17 @@ export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: numbe
   net: { entries: number; n: number; meanClv: number | null; lo: number | null; hi: number | null; gate: EvidenceGate };
   gate: EvidenceGate; cuts: CutReasons; checkedAt: string };
 
-let cache: { at: number; data: Bankrolls } | null = null;
+/** Freshness of the bankrolls payload (per isolate and in the shared cache). */
+export const BANKROLLS_CACHE_MS = 60_000;
 
+/** Public (landing) and identical for every visitor: service-role aggregates only.
+ * Shared by every isolate through `shared_cache` (performance review round 2, 2026-11-09). */
 export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): Promise<Bankrolls> => {
-  if (cache && Date.now() - cache.at < 60_000) return cache.data;
+  const { sharedCached } = await import("@/lib/shared-cache.server");
+  return sharedCached("bankrolls:v1", { ttlMs: BANKROLLS_CACHE_MS }, loadBankrolls);
+});
+
+async function loadBankrolls(): Promise<Bankrolls> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db: any = supabaseAdmin;
   const { data: rows, error } = await db.from("bank_bets")
@@ -88,6 +95,5 @@ export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): 
     net: { entries: sum.net.entries, n: sum.net.n, meanClv: sum.net.mean, lo: sum.net.lo, hi: sum.net.hi, gate: evidenceGate(sum.net) },
     late: { n: sum.late.bets.n, meanClv: sum.late.bets.mean, netMeanClv: sum.late.bets.netMean ?? null },
     cuts: paperCutReasons(candRows ?? []), checkedAt: new Date().toISOString() };
-  cache = { at: Date.now(), data };
   return data;
-});
+}
