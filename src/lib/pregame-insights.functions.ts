@@ -31,13 +31,17 @@ export const getPregameInsights=createServerFn({method:"POST"})
     const pending=INSIGHT_INFLIGHT.get(key);
     if(pending)return pending;
     const run=(async()=>{
-      // Second level shared by every worker isolate (performance review 2026-11-09):
-      // the in-memory map only helps the isolate that computed it.
-      const edge=await edgeCacheGet(key);
-      if(edge)return edge;
-      const value=await computePregameInsights(context.supabase,data);
-      await edgeCachePut(key,value);
-      return value;
+      // Second level shared by every worker isolate: per-fixture rows in
+      // pregame_insight_cache (service role only, read after the caller is
+      // authenticated). Only fixtures without a fresh row are computed
+      // (performance review 2026-11-09: the Workers Cache API never hit here).
+      const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+      const cached=await readInsightCache(supabaseAdmin,data.matchIds,Date.now());
+      const missing=data.matchIds.filter(id=>!cached.rows.has(id));
+      if(!missing.length)return mergeInsights(cached,null);
+      const value=await computePregameInsights(context.supabase,{...data,matchIds:missing});
+      await writeInsightCache(supabaseAdmin,missing,value);
+      return mergeInsights(cached,value);
     })().then(value=>{
       INSIGHT_CACHE.set(key,{at:Date.now(),value});
       if(INSIGHT_CACHE.size>200){const oldest=[...INSIGHT_CACHE].sort((a,b)=>a[1].at-b[1].at)[0];if(oldest)INSIGHT_CACHE.delete(oldest[0]);}
@@ -52,22 +56,6 @@ type InsightsResult=Awaited<ReturnType<typeof import("@/lib/pregame-insights.ser
 const INSIGHT_CACHE=new Map<string,{at:number;value:InsightsResult}>();
 const INSIGHT_INFLIGHT=new Map<string,Promise<InsightsResult>>();
 
-/** Workers Cache API (`caches.default`), 60 s, keyed by a hash of the id set.
- * Not reachable from outside; best effort: any failure falls back to computing. */
-async function edgeCacheRequest(key:string):Promise<Request|null>{
-  const c=(globalThis as any).caches?.default;
-  if(!c||!globalThis.crypto?.subtle)return null;
-  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("pregame-insights:v1:"+key));
-  const hex=[...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
-  return new Request("https://7x-cache.internal/pregame-insights/v1/"+hex);
-}
-async function edgeCacheGet(key:string):Promise<InsightsResult|null>{
-  try{
-    const req=await edgeCacheRequest(key);if(!req)return null;
-    const res=await (globalThis as any).caches.default.match(req);
-    return res?(await res.json()) as InsightsResult:null;
-  }catch{return null;}
-}
 /** Pure: JSON body of a dossier, or null when JSON would change it (non-finite numbers, Map/Set). */
 export function cacheableJson(value:unknown):string|null{
   let ok=true;
@@ -78,10 +66,41 @@ export function cacheableJson(value:unknown):string|null{
   });
   return ok&&body!==undefined?body:null;
 }
-async function edgeCachePut(key:string,value:InsightsResult):Promise<void>{
+type CachedRows={rows:Map<string,{insight:unknown;historicGamesUsed:number}>;oldest:string|null};
+
+/** Fresh (< INSIGHT_CACHE_MS) per-fixture rows; any failure means "nothing cached". */
+async function readInsightCache(db:any,ids:string[],now:number):Promise<CachedRows>{
+  const out:CachedRows={rows:new Map(),oldest:null};
   try{
-    const req=await edgeCacheRequest(key);if(!req)return;
-    const body=cacheableJson(value);if(body===null)return;
-    await (globalThis as any).caches.default.put(req,new Response(body,{headers:{"content-type":"application/json","cache-control":"max-age="+INSIGHT_CACHE_MS/1000}}));
+    const {data}=await db.from("pregame_insight_cache").select("match_id,payload,computed_at")
+      .in("match_id",ids).gt("computed_at",new Date(now-INSIGHT_CACHE_MS).toISOString());
+    for(const r of data??[]){
+      if(!r?.payload||typeof r.payload!=="object")continue;
+      out.rows.set(r.match_id,{insight:r.payload.insight??null,historicGamesUsed:Number(r.payload.historicGamesUsed)||0});
+      if(!out.oldest||r.computed_at<out.oldest)out.oldest=r.computed_at;
+    }
+  }catch{/* cache is best effort */}
+  return out;
+}
+
+/** One row per computed fixture (also "no insight" ones, so they are not recomputed for 60 s). */
+async function writeInsightCache(db:any,ids:string[],value:InsightsResult):Promise<void>{
+  try{
+    const insights=(value as any).insights??{};
+    const rows=ids.flatMap(id=>{
+      const body=cacheableJson({insight:insights[id]??null,historicGamesUsed:(value as any).historicGamesUsed??0});
+      return body===null?[]:[{match_id:id,payload:JSON.parse(body),computed_at:new Date().toISOString()}];
+    });
+    if(rows.length)await db.from("pregame_insight_cache").upsert(rows,{onConflict:"match_id"});
   }catch{/* best effort */}
+}
+
+/** Pure: cached rows + freshly computed result -> the same shape computePregameInsights returns. */
+export function mergeInsights(cached:CachedRows,computed:InsightsResult|null):InsightsResult{
+  const insights:Record<string,unknown>={};
+  for(const [id,r] of cached.rows)if(r.insight)insights[id]=r.insight;
+  if(computed)Object.assign(insights,(computed as any).insights??{});
+  const hist=Math.max(computed?(computed as any).historicGamesUsed??0:0,...[...cached.rows.values()].map(r=>r.historicGamesUsed));
+  const updatedAt=[cached.oldest,computed?(computed as any).updatedAt:null].filter(Boolean).sort()[0]??new Date().toISOString();
+  return {...(computed??{}),insights,updatedAt,historicGamesUsed:hist} as InsightsResult;
 }

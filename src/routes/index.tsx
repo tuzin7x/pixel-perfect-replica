@@ -1,26 +1,10 @@
-import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useHasLocalSession } from "@/lib/use-local-session";
 import { ArrowRight, Brain, Crosshair, Lock, Radar, ShieldCheck, Trophy } from "lucide-react";
 import operatorImg from "@/assets/hero-operator.jpg";
 import { Brand } from "@/components/brand";
 import { BankrollsPanel } from "@/components/bankrolls-panel";
 import { CountUp, HeroLogo, LiveScoreCard, ResultsTicker, pct, usePublicBotStats } from "@/components/landing/showcase";
-
-/** True when this browser holds a Supabase session (CTA only; every page and
- * server call still verifies the token). Read after mount: SSR shows the
- * signed-out CTAs, and no Supabase code is loaded on the landing. */
-function useHasLocalSession(): boolean {
-  const [has, setHas] = useState(false);
-  useEffect(() => {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i) ?? "";
-        if (/^sb-.+-auth-token$/.test(k) && (localStorage.getItem(k) ?? "").includes("access_token")) { setHas(true); return; }
-      }
-    } catch { /* storage blocked: keep the signed-out CTAs */ }
-  }, []);
-  return has;
-}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -92,16 +76,16 @@ function Landing() {
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
             Sem palpite depois do resultado, sem número inventado. Cada acerto e cada erro é conferido pelo <b className="text-foreground">placar oficial</b>, e o WinRate ao lado é o <b className="text-foreground">real</b>, atualizado ao vivo.
           </p>
-          <div className="lp-up mt-8 flex flex-wrap gap-3" style={{ animationDelay: "0.4s" }}>
+          <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
-              <Link to="/painel" className="group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
+              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
                 Abrir Painel <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
               </Link>
             ) : (<>
-            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
+            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
               Começar agora <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
             </Link>
-            <Link to="/auth" className="inline-flex items-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
+            <Link to="/auth" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
             </>)}
           </div>
           <dl className="lp-up mt-10 grid max-w-xl grid-cols-3 gap-3" style={{ animationDelay: "0.5s" }}>

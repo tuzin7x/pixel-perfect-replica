@@ -30,6 +30,9 @@ export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"hist
   }catch{return "full";}
 }
 
+/** Minimum time left in the budget to start the final reconciler (pick recording). */
+export const RECORD_MIN_LEFT_MS=6_000;
+
 export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:number}={}):Promise<Response>{
   const runStart=Date.now();
   const deadline=opts.budgetMs?runStart+opts.budgetMs:null;
@@ -222,11 +225,13 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     // settles picks/signals as soon as a final official result is saved.
     let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
     let settlementIssue:string|null=null;
-    if (outOfTime()) deferred.push("liquidação final e registro de palpites");
+    // Recording picks needs a few seconds: start it only with >= 6 s left (the next run, a minute
+    // later, records what this one deferred; every record is still made before kickoff).
+    if (outOfTime() || (deadline!==null && deadline-Date.now()<RECORD_MIN_LEFT_MS)) deferred.push("liquidação final e registro de palpites");
     else try {
       await mark("liquidação final e registro de palpites");
       const { settleOfficialRecords } = await import("@/lib/settlement.server");
-      settlement = await settleOfficialRecords(supabaseAdmin);
+      settlement = await settleOfficialRecords(supabaseAdmin,{skipSettle:earlySettlement!==null});
     } catch(error) {
       settlementIssue=error instanceof Error?error.message.slice(0,180):
         "Falha na liquidação dos registros oficiais.";
