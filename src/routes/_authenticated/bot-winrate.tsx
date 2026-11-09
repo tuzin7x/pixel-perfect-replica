@@ -5,7 +5,7 @@ import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
 import {BarChart3,BrainCircuit,ChevronRight,Database,Eye,
   Gavel,RefreshCw,ShieldCheck,TrendingDown,TrendingUp,UserCheck} from "lucide-react";
-import {Area,AreaChart,ResponsiveContainer,CartesianGrid,XAxis,YAxis,Tooltip} from "recharts";
+import {LazyUnitsAreaChart} from "@/components/charts/lazy-winrate-charts";
 import {AppShell} from "@/components/app-shell";
 import {Card} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
@@ -289,18 +289,7 @@ function BotWinratePage(){
               <BarChart3 className="size-5 text-muted-foreground"/>}
           </div>
           {chart.length>1?<div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chart} margin={{top:6,right:8,bottom:0,left:0}}>
-                <defs><linearGradient id="pnl" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.35}/>
-                  <stop offset="100%" stopColor="var(--primary)" stopOpacity={0}/></linearGradient></defs>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3"/>
-                <XAxis dataKey="n" tick={{fontSize:10,fill:"var(--muted-foreground)"}}/>
-                <YAxis width={38} tick={{fontSize:10,fill:"var(--muted-foreground)"}} tickFormatter={v=>v+"u"}/>
-                <Tooltip formatter={v=>units(Number(v))} contentStyle={{background:"var(--card)",border:"1px solid var(--border)",fontSize:12}}/>
-                <Area type="monotone" dataKey="units" stroke="var(--primary)" strokeWidth={2} fill="url(#pnl)"/>
-              </AreaChart>
-            </ResponsiveContainer>
+            <LazyUnitsAreaChart data={chart} formatUnits={v=>units(v)}/>
           </div>:<div className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border text-center">
             <BarChart3 className="size-6 text-muted-foreground"/>
             <p className="max-w-xs text-xs text-muted-foreground">

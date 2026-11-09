@@ -27,6 +27,12 @@ function fakeDb(tables: Record<string, any[]>, failedTable?: string,serverCap=10
       gt: (k: string, v: any) => { filters.push([k, "gt", v]); return q; },
       in: (k: string, v: any) => { filters.push([k, "in", v]); return q; },
       not: (k: string, _op: string, v: any) => { filters.push([k, "not", v]); return q; },
+      // Keyset cursor of finishedHistory: scheduled_at < at OR (scheduled_at = at AND id < id).
+      or: (expr: string) => {
+        const m = /^scheduled_at\.lt\.("[^"]*"),and\(scheduled_at\.eq\.("[^"]*"),id\.lt\.("[^"]*")\)$/.exec(expr);
+        if (!m) throw new Error("unexpected or filter");
+        filters.push(["scheduled_at", "after", { at: JSON.parse(m[2]!), id: JSON.parse(m[3]!) }]); return q;
+      },
       order: (k: string, o: { ascending: boolean }) => { order.push([k, o.ascending]); return q; },
       limit: (n: number) => { cap = n; return q; }, range: (a: number, b: number) => { bounds = [a, b]; return q; },
       upsert: (r: any[], o: any) => { rows = r; options = o; return q; },
@@ -40,7 +46,8 @@ function fakeDb(tables: Record<string, any[]>, failedTable?: string,serverCap=10
         reads.push({ table, filters, range: bounds });
         const picked = (tables[table] ?? []).filter(r => filters.every(([k, op, v]) =>
           op === "eq" ? r[k] === v : op === "lt" ? r[k] < v : op === "lte" ? r[k] <= v :
-            op === "gt" ? r[k] > v : op === "not" ? r[k] !== v : v.includes(r[k]))).sort((a, b) => {
+            op === "gt" ? r[k] > v : op === "not" ? r[k] !== v :
+              op === "after" ? r[k] < v.at || (r[k] === v.at && r.id < v.id) : v.includes(r[k]))).sort((a, b) => {
           for (const [k, asc] of order) { const cmp = a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0; if (cmp) return asc ? cmp : -cmp; }
           return 0;
         }).slice(0, cap);

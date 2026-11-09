@@ -1,5 +1,5 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {Line,LineChart,ResponsiveContainer,CartesianGrid,XAxis,YAxis,Tooltip,ReferenceLine} from "recharts";
+import {LazyWinrateLineChart} from "@/components/charts/lazy-winrate-charts";
 import {Input} from "@/components/ui/input";
 import {KIND_LABEL,moneyCell} from "@/lib/opinion-ledger-view";
 import {toast} from "sonner";
@@ -177,17 +177,7 @@ function WinrateChart({series}:{series:OpinionDashboard["series"]}){
       <BarChart3 className="size-5 text-muted-foreground" aria-hidden/>
     </div>
     {series.length>1?<div className="h-44 w-full" role="img" aria-label={"Winrate acumulado após "+series.length+" resultados: "+pctS(series.at(-1)!.winrate)}>
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={series.map(p=>({...p,pct:Math.round(p.winrate*1000)/10}))} margin={{top:6,right:8,bottom:0,left:0}}>
-          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3"/>
-          <XAxis dataKey="n" tick={{fontSize:10,fill:"var(--muted-foreground)"}}/>
-          <YAxis width={36} domain={[0,100]} tick={{fontSize:10,fill:"var(--muted-foreground)"}} tickFormatter={v=>v+"%"}/>
-          <ReferenceLine y={65} stroke="var(--primary)" strokeDasharray="4 4" strokeOpacity={0.6}/>
-          <Tooltip formatter={(v)=>[String(v).replace(".",",")+"%","Winrate"]} labelFormatter={(n)=>"Após "+n+" resultado(s)"}
-            contentStyle={{background:"var(--card)",border:"1px solid var(--border)",fontSize:12}}/>
-          <Line type="monotone" dataKey="pct" stroke="var(--success)" strokeWidth={2} dot={series.length<40}/>
-        </LineChart>
-      </ResponsiveContainer>
+      <LazyWinrateLineChart series={series}/>
     </div>:<div className="flex h-44 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border text-center">
       <BarChart3 className="size-6 text-muted-foreground"/>
       <p className="max-w-xs text-xs text-muted-foreground">O gráfico aparece com pelo menos 2 palpites resolvidos neste filtro ({series.length} agora).</p>
