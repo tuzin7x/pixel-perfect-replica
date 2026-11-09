@@ -45,11 +45,11 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
-            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
+            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} {r.paper.n === 1 ? "entrada válida" : "entradas válidas"}, {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "marcada" : "marcadas"} como aposta
             {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
             {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
-            {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} apostas registradas){" "}
+            {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
             <b className="text-foreground">{r.paper.gate === "passou" ? "· PASSOU" : r.paper.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.
           </p>
         </div>

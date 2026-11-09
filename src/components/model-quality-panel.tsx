@@ -22,9 +22,9 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
       <table className="w-full min-w-[60rem] text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr className="border-b border-border/60 text-left">
-            <th className="py-1.5">Grupo</th><th className="text-right">n</th><th className="text-right">Prob. média</th><th className="text-right">Acerto real</th>
+            <th className="py-1.5">Grupo</th><th className="pl-2">Situação</th><th className="text-right">n</th><th className="text-right">Prob. média</th><th className="text-right">Acerto real</th>
             <th className="text-right">IC95 do acerto</th><th className="text-right">Brier</th><th className="text-right">ECE</th><th className="pl-3">50–55 · 55–60 · 60–65 · 65–70 · 70–80 · 80+</th>
-            <th className="pl-3">Estudo histórico (retrospectivo)</th><th>Situação</th>
+            <th className="pl-3">Estudo histórico (retrospectivo)</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
@@ -35,6 +35,8 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
                 <td className="py-1.5"><span className="font-semibold">{g.label}</span>
                   {g.versions ? <span className="ml-1 text-[10px] text-muted-foreground">({g.versions} versões)</span> : null}
                   {g.note ? <p className="text-[10px] font-normal text-muted-foreground">{g.note}</p> : null}</td>
+                {/* Verdict right after the group, so it stays on screen on phones (designer review). */}
+                <td className={cn("pl-2 font-semibold", a.cls)}>{r.alert === "insufficient" ? `${a.label}: faltam ${r.missing} jogos` : a.label}</td>
                 <td className="text-right">{r.n}</td>
                 <td className="text-right">{pct(r.meanP)}</td>
                 <td className="text-right font-semibold">{pct(r.hit)}</td>
@@ -47,7 +49,6 @@ function CalibTable({ title, groups }: { title: string; groups: CalibGroup[] }) 
                 <td className="pl-3 text-[11px]" title={g.retro?.source}>
                   {g.retro ? <span>{pct(g.retro.accuracy)} de acerto em <b>{g.retro.n.toLocaleString("pt-BR")}</b> jogos{g.retro.logLoss != null ? ` · log loss ${g.retro.logLoss.toFixed(3)}` : ""}</span> : <span className="text-muted-foreground">—</span>}
                 </td>
-                <td className={cn("font-semibold", a.cls)}>{r.alert === "insufficient" ? `${a.label}: faltam ${r.missing} jogos` : a.label}</td>
               </tr>
             );
           })}

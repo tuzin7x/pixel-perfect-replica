@@ -75,7 +75,8 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [], high
         <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} rows={(q.data?.ready ? q.data.rows : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
       )}
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <HighlightsCard items={highlights} state={highlightsState} />
+        {/* On phones the same card is shown at the top of the Painel instead. */}
+        <div className="hidden md:block"><HighlightsCard items={highlights} state={highlightsState} /></div>
         <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} />
       </div>
     </section>

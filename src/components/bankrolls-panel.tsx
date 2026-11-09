@@ -85,7 +85,9 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   const q = useQuery({ queryKey: ["bankrolls_v2"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
-  if (!d) return q.isError ? null : <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
+  if (!d) return q.isError
+    ? <p className={cn("rounded-xl border border-warning/40 bg-warning/5 p-3 text-xs text-warning", className)} role="status">Bancas fictícias indisponíveis agora; nada foi alterado nelas.</p>
+    : <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
   const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
   const caveat = <Caveat d={d} />;
   const cards = (
@@ -145,7 +147,9 @@ function Caveat({ d }: { d: Bankrolls }) {
         {d.clvN > 0 && <> · CLV médio (ask → meio do livro) {pct(d.meanClv)}{d.clvLo !== null && d.clvHi !== null && <> (IC95 {pct(d.clvLo)} a {pct(d.clvHi)})</>}</>}
         {" "}· regra 150+ e IC95 acima de zero: <b className="text-foreground">{GATE_TEXT[d.gate]}</b>.
       </p>
-      {c.total > 0 && <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.</p>}
+      {c.total > 0
+        ? <p>Candidatas dos últimos 7 dias: {c.total}, {c.bets} viraram aposta{reasons && <>; recusadas: {reasons}</>}.</p>
+        : <p>Nenhuma candidata nos últimos 7 dias (nenhum palpite oficial com livro executável na Polymarket).</p>}
     </div>
   );
 }
