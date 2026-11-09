@@ -16,62 +16,87 @@ const pp = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 1000
 const MIN_BANK_STAKE_USD = 10;
 
 /** Display-only odds/EV chips of the chosen pick (board-view `pickOddsView`/`pickValueView`), the
- * ONE value reading shared by the Painel card, the Painel highlight and the match page: the user's
- * odds window, then the MARKET EV (fair price without margin / (ask + fee) - 1, the main number),
- * the model's EV only as a secondary chip labelled "modelo, não validado (β=0)", or the paper
- * ledger's guard reason (wide spread hides both; model too far from the market hides the model's), then
- * the US$ at the best ask (does a stake fit the book?) and the line move since the market's first
- * executable price. Never chooses a side. */
+ * ONE value reading shared by the Painel card, the Painel highlight and the match page. At most
+ * THREE chips (designer v1: a phone card showed up to 6 chips; the limit is 4 per card counting
+ * the red-flag chip), with the same texts and numbers as before, only grouped:
+ *  1. main: the MARKET EV (fair price without margin / (ask + fee) - 1) or the paper ledger's
+ *     "spread largo" guard, with the user's odds window "odd 1,60–2,20" inside the same chip;
+ *  2. secondary: the model's EV labelled "modelo, não validado (β=0)", or "diverge do mercado"
+ *     (wide spread hides both numbers; model too far from the market hides the model's);
+ *  3. book: the US$ at the best ask (does a stake fit the book?) and the line move since the
+ *     market's first executable price, in one chip.
+ * Never chooses a side. */
 export function ValueBadge({ v, className }: { v: PickOddsView | null | undefined; className?: string }) {
   if (!v) return null;
+  const windowText = v.inWindow ? (
+    <span className="font-normal text-info" title="Odd dentro da sua faixa de 1,60 a 2,20.">odd 1,60–2,20</span>
+  ) : null;
+  const sep = <span aria-hidden="true" className="text-muted-foreground"> · </span>;
+  const lowBook = v.askUsd !== null && v.askUsd < MIN_BANK_STAKE_USD;
+  const lineAgainst = v.lineMove !== null && v.lineMove <= -0.02;
   return (
     <p className={"mt-1 flex flex-wrap gap-1 text-[10px] font-semibold" + (className ? " " + className : "")} data-value-badge="">
-      {v.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
       {v.guard === "spread" ? (
-        <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+        <span data-chip="" className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
           title="Diferença entre compra e venda acima de 5 centavos: o preço não é confiável e o livro de papel não aposta.">
-          spread largo
+          spread largo{windowText && <>{sep}{windowText}</>}
+        </span>
+      ) : v.marketEv !== null ? (
+        // Main number (quant review round 2): the market's own EV at the ask, net of the fee.
+        <span data-chip="" className={"rounded px-1.5 py-0.5 " + (v.marketEv > 0 ? "bg-success/10 text-success" : "bg-muted text-foreground")}
+          title="Preço justo sem margem do mercado (meio do livro dos dois lados, normalizado) dividido por (ask + taxa da Polymarket de 0,05 × p × (1 − p) por share), menos 1. Nenhuma correção do modelo foi validada contra o fechamento (β = 0), então este é o valor esperado honesto da aposta: em geral negativo (meio spread + taxa).">
+          EV de mercado {signedPct(v.marketEv)} (líquido da taxa){windowText && <>{sep}{windowText}</>}
+        </span>
+      ) : windowText ? (
+        <span data-chip="" className="rounded bg-info/10 px-1.5 py-0.5">{windowText}</span>
+      ) : null}
+      {v.guard !== "spread" && v.ev !== null && (v.guard === "divergence" ? (
+        <span data-chip="" className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+          title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV do modelo.">
+          diverge do mercado
         </span>
       ) : (
-        <>
-          {/* Main number (quant review round 2): the market's own EV at the ask, net of the fee. */}
-          {v.marketEv !== null && (
-            <span className={"rounded px-1.5 py-0.5 " + (v.marketEv > 0 ? "bg-success/10 text-success" : "bg-muted text-foreground")}
-              title="Preço justo sem margem do mercado (meio do livro dos dois lados, normalizado) dividido por (ask + taxa da Polymarket de 0,05 × p × (1 − p) por share), menos 1. Nenhuma correção do modelo foi validada contra o fechamento (β = 0), então este é o valor esperado honesto da aposta: em geral negativo (meio spread + taxa).">
-              EV de mercado {signedPct(v.marketEv)} (líquido da taxa)
-            </span>
-          )}
-          {v.ev !== null && (v.guard === "divergence" ? (
-            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
-              title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV do modelo.">
-              diverge do mercado
-            </span>
-          ) : (
-            <span className="rounded bg-muted/60 px-1.5 py-0.5 font-normal text-muted-foreground"
-              title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket. Secundário: o modelo ainda não bate o fechamento do mercado, então a correção validada é β = 0 e este número não vale como valor." +
-                (v.minOdds !== null ? ` Odd mínima para valor ≥ 3% pelo modelo: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
-              modelo, não validado (β=0): EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}
-              {v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
-            </span>
-          ))}
-        </>
-      )}
-      {v.askUsd !== null ? (
-        <span className={"rounded px-1.5 py-0.5 " + (v.askUsd < MIN_BANK_STAKE_USD ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}
-          title={"Valor oferecido no melhor preço do livro ao vivo da Polymarket (shares × ask). Uma stake maior que isso pega preço pior." +
-            (v.askUsd < MIN_BANK_STAKE_USD ? " Abaixo de US$ 10, a stake mínima das bancas fictícias." : "")}>
-          liquidez {usd0(v.askUsd)} no ask
+        <span data-chip="" className="rounded bg-muted/60 px-1.5 py-0.5 font-normal text-muted-foreground"
+          title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket. Secundário: o modelo ainda não bate o fechamento do mercado, então a correção validada é β = 0 e este número não vale como valor." +
+            (v.minOdds !== null ? ` Odd mínima para valor ≥ 3% pelo modelo: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
+          modelo, não validado (β=0): EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}
+          {v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
         </span>
-      ) : (
-        <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground" title="O livro ao vivo não informou o tamanho no melhor preço.">liquidez desconhecida</span>
-      )}
-      {v.lineMove !== null && (
-        <span className={"rounded px-1.5 py-0.5 " + (v.lineMove <= -0.02 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}
-          title="Meio do livro do lado do palpite agora menos o do primeiro preço executável deste mercado (spread ≤ 0,10). Negativo: o mercado se afastou do palpite. Só exibição: nunca muda o palpite.">
-          linha {pp(v.lineMove)} desde a abertura
-        </span>
-      )}
+      ))}
+      {/* Book chip: liquidity at the ask + line move in ONE secondary chip (designer v1). */}
+      <span data-chip="" className={"rounded px-1.5 py-0.5 font-normal " + (lowBook || lineAgainst ? "bg-warning/10" : "bg-muted")}>
+        {v.askUsd !== null ? (
+          <span className={lowBook ? "text-warning" : "text-muted-foreground"}
+            title={"Valor oferecido no melhor preço do livro ao vivo da Polymarket (shares × ask). Uma stake maior que isso pega preço pior." +
+              (lowBook ? " Abaixo de US$ 10, a stake mínima das bancas fictícias." : "")}>
+            liquidez {usd0(v.askUsd)} no ask
+          </span>
+        ) : (
+          <span className="text-muted-foreground" title="O livro ao vivo não informou o tamanho no melhor preço.">liquidez desconhecida</span>
+        )}
+        {v.lineMove !== null && (
+          <>
+            {sep}
+            <span className={lineAgainst ? "text-warning" : "text-muted-foreground"}
+              title="Meio do livro do lado do palpite agora menos o do primeiro preço executável deste mercado (spread ≤ 0,10). Negativo: o mercado se afastou do palpite. Só exibição: nunca muda o palpite.">
+              linha {pp(v.lineMove)} desde a abertura
+            </span>
+          </>
+        )}
+      </span>
     </p>
+  );
+}
+
+/** Fixture status as plain text in the card's metadata line (designer v1: status and format were
+ * two more chips per card). Same labels as before; never a chip. */
+export function StatusText({ tone, title, children }: { tone: "live" | "warning" | "info"; title?: string; children: ReactNode }) {
+  return (
+    <span title={title} className={"inline-flex shrink-0 items-center gap-1 font-bold uppercase " +
+      (tone === "live" ? "text-destructive" : tone === "warning" ? "text-warning" : "text-info")}>
+      {tone === "live" && <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />}
+      {children}
+    </span>
   );
 }
 
@@ -195,15 +220,12 @@ export function MatchRowView({
       <div className="pointer-events-none relative grid min-w-0 grid-cols-1 gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @2xl:items-center @3xl:grid-cols-[minmax(0,1fr)_minmax(0,11.5rem)_minmax(0,9.5rem)_auto] @3xl:gap-3 @5xl:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,11rem)_auto] @5xl:gap-4">
         {/* match */}
         <div className="min-w-0 @2xl:col-span-3 @3xl:col-span-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          {/* Metadata line: status and format are text, not chips (designer v1). */}
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px]">
             {badges}
-            {format && (
-              <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground/90">
-                {format}
-              </span>
-            )}
+            {format && <span className="shrink-0 font-mono font-bold text-foreground/90">{format}</span>}
             <span
-              className="min-w-0 truncate text-[11px] text-muted-foreground"
+              className="min-w-0 truncate text-muted-foreground"
               title={tournament + (stage ? " — " + stage : "")}
             >
               <span className="font-medium text-foreground/85">{tournament}</span>
@@ -215,7 +237,7 @@ export function MatchRowView({
             <div className="flex flex-col items-center">
               <span
                 className={
-                  "min-w-[4.25rem] rounded-lg border px-2.5 py-1 text-center font-mono text-lg font-bold tabular-nums " +
+                  "min-w-[4.25rem] rounded-lg border px-2.5 py-1 text-center font-mono text-base font-bold tabular-nums " +
                   (score
                     ? "border-border/80 bg-background/70 text-foreground"
                     : "border-border/50 bg-background/40 text-sm text-muted-foreground")
@@ -232,7 +254,7 @@ export function MatchRowView({
             {live && (
               <span className="inline-flex items-center gap-1 font-semibold text-success">
                 <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                Live
+                Ao vivo
               </span>
             )}
           </div>
@@ -248,7 +270,7 @@ export function MatchRowView({
             <BotPickSignal visual={shown} compact fallback={pendingFallback(pickPending)}/>
           </div>
           {!shown && lean && (
-            <p className="mt-1 truncate text-[10px] text-amber-400/90"
+            <p className="mt-1 truncate text-[10px] text-warning"
               title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
               tendência: <b className="font-semibold">{lean.name}</b>
               {lean.percent !== null && <span className="font-mono"> {lean.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>}
@@ -347,7 +369,8 @@ export function ScheduleRowView({
       {overlay}
       <div className="pointer-events-none relative grid min-w-0 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 @4xl:grid-cols-[5.25rem_minmax(0,1fr)_minmax(11.5rem,13rem)_minmax(8rem,9rem)_7rem] @4xl:gap-x-3">
         <div className="flex min-w-0 flex-col items-start justify-center">
-          <span className="font-mono text-base font-bold tabular-nums leading-none">{time}</span>
+          {/* 14px/600: the kickoff time stays below the pick (16px/800) in weight (designer v1). */}
+          <span className="font-mono text-sm font-semibold tabular-nums leading-none">{time}</span>
           {timer && (
             <span className="mt-1 block max-w-full truncate whitespace-nowrap text-[10px] [&_*]:whitespace-nowrap">
               {timer}
@@ -357,11 +380,7 @@ export function ScheduleRowView({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
             {badges}
-            {format && (
-              <span className="shrink-0 rounded border border-border/70 px-1 font-mono font-bold text-foreground/80">
-                {format}
-              </span>
-            )}
+            {format && <span className="shrink-0 font-mono font-bold text-foreground/80">{format}</span>}
             <span className="min-w-0 truncate" title={tournament + (stage ? " — " + stage : "")}>
               {tournament}
               {stage ? " — " + stage : ""}
@@ -399,14 +418,14 @@ export function ScheduleRowView({
           {flags && <div className="mt-1">{flags}</div>}
         </div>
         <div data-pick={shown ? "selected" : "none"} data-pick-tone={shown ? "green" : "neutral"}
-          className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1 text-xs @4xl:col-span-1 " +
+          className={"col-span-2 grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 rounded-md border px-2 py-1.5 @4xl:col-span-1 " +
             (shown ? QUALIFIED_PICK_TONE : "border-border/60 bg-background/30")}>
           <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">7x Bot</span>
           <span className="min-w-0">
             <BotPickSignal visual={shown} compact fill fallback={pendingFallback(pickPending)} />
           </span>
           {!shown && lean && (
-            <span className="col-span-2 flex min-w-0 items-baseline gap-1 text-[10px] text-amber-400/90"
+            <span className="col-span-2 flex min-w-0 items-baseline gap-1 text-[10px] text-warning"
               title="Leitura do modelo registrada antes do jogo, com evidência baixa. Não é palpite qualificado e não entra no WinRate.">
               <span className="shrink-0">tendência</span>
               <b className="min-w-0 truncate font-semibold">{lean.name}</b>

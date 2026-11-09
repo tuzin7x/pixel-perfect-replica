@@ -38,3 +38,9 @@ export const missingRelation = (e: unknown) => {
 export function unreadCount(rows: readonly Pick<NotificationRow, "readAt">[]): number {
   return rows.filter((r) => r.readAt === null).length;
 }
+
+/** The ONE unread label shown by the bell and the side menu (designer v1: they showed "9+" and
+ * "14" for the same count). Exact up to 99, then "99+". */
+export function unreadBadgeLabel(n: number): string {
+  return n > 99 ? "99+" : String(Math.max(0, Math.floor(n)));
+}

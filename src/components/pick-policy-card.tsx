@@ -19,7 +19,7 @@ export function PickPolicyCard() {
   return (
     <Card className="mb-7 space-y-4 p-5">
       <div>
-        <p className="text-sm font-semibold">Backtest da política de palpites do 7x Bot</p>
+        <p className="text-sm font-semibold">Teste retroativo da política de palpites do 7x Bot</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
           Para cada partida já encerrada, o bot decide como se fosse antes do jogo: Elo com apenas jogos anteriores (embargo de 24h),
           mínimo de séries, ranking oficial da Valve da edição publicada <b>antes</b> do jogo e probabilidade de 58% ou mais.

@@ -7,16 +7,16 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/_authenticated/arena")({
   head: () => ({
     meta: [
-      { title: "Prediction Arena — Leaderboard | 7x Intelligence" },
+      { title: "Arena de Palpites — Classificação | 7x Intelligence" },
       {
         name: "description",
         content:
-          "Seu perfil na Prediction Arena: apelido, avatar e as patentes de Bronze a Global Elite.",
+          "Seu perfil na Arena de Palpites: apelido, avatar e as patentes de Bronze a Global Elite.",
       },
-      { property: "og:title", content: "Prediction Arena — Leaderboard" },
+      { property: "og:title", content: "Arena de Palpites — Classificação" },
       {
         property: "og:description",
-        content: "Perfil, avatar e patentes originais da Prediction Arena do 7x Intelligence.",
+        content: "Perfil, avatar e patentes originais da Arena de Palpites do 7x Intelligence.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -29,8 +29,8 @@ function ArenaPage() {
   return (
     <AppShell>
       <PageHeader
-        eyebrow="Prediction Arena"
-        title="Leaderboard"
+        eyebrow="Arena de Palpites"
+        title="Classificação"
         description="Você, os outros jogadores e o 7x Bot disputando o mesmo ranking. Cada palpite liquidado dá XP: acertar com odd maior vale mais."
         right={
           <div className="flex flex-wrap gap-2">

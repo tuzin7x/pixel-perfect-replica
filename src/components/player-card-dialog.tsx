@@ -11,6 +11,7 @@ import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 import type { LbEntry } from "@/lib/social/leaderboard";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 const pct = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
 const OUT: Record<string, [string, string]> = {
@@ -61,7 +62,7 @@ export function PlayerCardDialog({ e, avatar, onClose, tz = DEFAULT_TZ }: { e: L
           <div className="space-y-1.5 p-5">
             <h3 className="text-sm font-bold">{e.isBot ? "Últimos palpites do 7x" : "Histórico de apostas"}</h3>
             {q.isPending && <p className="text-xs text-muted-foreground">Carregando…</p>}
-            {q.isError && <p className="text-xs text-destructive">{(q.error as Error).message}</p>}
+            {q.isError && <p className="text-xs text-destructive">Não foi possível carregar o histórico. {friendlyErrorMessage(q.error)}</p>}
             {q.data?.bets.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma aposta de jogo já iniciado.</p>}
             {q.data?.bets.map((b) => {
               const [label, tone] = OUT[b.outcome] ?? OUT.pending!;

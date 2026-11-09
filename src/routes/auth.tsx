@@ -116,7 +116,7 @@ function AuthPage() {
               <HeroLogo size={104} />
               <div>
                 <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-violet-300 to-fuchsia-400 bg-clip-text text-transparent">7x</span> Intelligence</p>
-                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Pro Terminal · CS2</p>
+                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>

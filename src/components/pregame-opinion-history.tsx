@@ -17,6 +17,7 @@ import {EvidenceBars} from "@/components/evidence-bars";
 import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PickConfidenceBreakdown} from "@/components/pick-confidence-breakdown";
 import {cn} from "@/lib/utils";
+import {QueryErrorNotice} from "@/components/query-error";
 import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/pregame-opinions.functions";
 import type {BotPeriod} from "@/lib/bot-winrate.functions";
 
@@ -75,7 +76,7 @@ function Row({r}:{r:OpinionRow}){
       <p>{r.referenceOdds?"Odd de referência "+r.referenceOdds.toFixed(2)+" · "+(r.referenceOddsSource??"")+" · "+fmt(r.referenceOddsCapturedAt)+". Apenas comparação; não definiu o palpite.":
         "Sem cotação pré-jogo: nenhum mercado verificável no momento do registro."}
         {" "}Sem stake fixada antes do jogo, então este palpite não tem lucro/prejuízo em unidades.</p>
-      <Link to="/partidas/$matchId" params={{matchId:r.matchId}} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+      <Link to="/partidas/$matchId" params={{matchId:r.matchId}} className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline sm:min-h-0">
         Abrir ficha da partida <ChevronRight className="size-3"/></Link>
     </div>
   </details></li>;
@@ -155,9 +156,10 @@ function Chips<T extends string>({label,value,onChange,options}:{label:string;va
   return <div role="group" aria-label={label} className="flex flex-wrap items-center gap-1">
     <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
     {options.map(([id,text,n])=><button key={id} type="button" aria-pressed={value===id} onClick={()=>onChange(id)}
-      className={cn("min-h-11 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-0",
+      className={cn("min-h-11 min-w-11 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors sm:min-h-0 sm:min-w-0",
         value===id?"border-primary/70 bg-primary/15 text-primary":"border-border/70 text-muted-foreground hover:text-foreground")}>
-      {text}{n!==undefined&&<span className="ml-1 font-mono opacity-70">{n}</span>}</button>)}
+      {/* No opacity on the count: it failed WCAG AA (3,2:1 on the active chip; designer v1). */}
+      {text}{n!==undefined&&<span className="ml-1 font-mono">{n}</span>}</button>)}
   </div>;
 }
 
@@ -237,8 +239,7 @@ export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:B
         {q2.isFetching?"Atualizando…":d?<><span className="font-semibold text-foreground">{d.totalRows}</span> registro(s) na lista · contadores e gráficos seguem os mesmos filtros</>:"Carregando palpites…"}
       </p>
     </Card>
-    {q2.isError&&<Card className="border-destructive/25 p-4 text-sm text-destructive">Não foi possível ler os palpites agora. Nenhum número é substituído por estimativa.
-      <Button size="sm" variant="outline" className="ml-2" onClick={()=>void q2.refetch()}>Tentar novamente</Button></Card>}
+    {q2.isError&&<QueryErrorNotice what="os palpites" error={q2.error} onRetry={()=>void q2.refetch()} retrying={q2.isFetching}/>}
     {!d&&q2.isPending&&<div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">{Array.from({length:4}).map((_,i)=><div key={i} className="h-[92px] animate-pulse rounded-xl border border-border/60 bg-card/50"/>)}</div>}
     {/* Unfiltered totals are already in the WinRate summary above: show these only for a filtered view (designer review 2026-11-09). */}
     {s&&active&&<section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4" aria-label="Indicadores dos palpites">
@@ -267,7 +268,8 @@ export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:B
       <p className="max-w-sm text-xs text-muted-foreground">{active?"Os filtros só mudam a exibição; nenhum registro foi removido.":"Os registros começam com os jogos das próximas 24 horas; nada é criado depois do início."}</p>
       {active&&<Button size="sm" variant="outline" onClick={reset}>Limpar filtros</Button>}
     </div>}
-    {d&&d.rows.length>0&&<ul className={cn("space-y-2",q2.isFetching&&"opacity-70")}>{d.rows.map(r=><Row key={r.id} r={r}/>)}</ul>}
+    {/* Refetch state is the "Atualizando…" line above (aria-live), not a 70% opacity that broke contrast. */}
+    {d&&d.rows.length>0&&<ul className="space-y-2" aria-busy={q2.isFetching}>{d.rows.map(r=><Row key={r.id} r={r}/>)}</ul>}
     {d&&d.totalRows>30&&<div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-muted-foreground">Página {page+1} de {Math.ceil(d.totalRows/30)}</span>
       <div className="flex gap-2">

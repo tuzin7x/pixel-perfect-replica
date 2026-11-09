@@ -29,24 +29,26 @@ import { cn } from "@/lib/utils";
 import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
 import { useArenaStatus } from "@/lib/use-arena-status";
 import { useNotifications } from "@/lib/use-social";
+import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
-const SIDE_NAV: NavItem[] = [
-  { to: "/painel", label: "Dashboard", icon: LayoutDashboard },
+/** Exported for the pt-BR copy test (designer v1). */
+export const SIDE_NAV: NavItem[] = [
+  { to: "/painel", label: "Painel", icon: LayoutDashboard },
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
   { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
-  { to: "/historico", label: "Histórico & Backtest", icon: FlaskConical },
+  { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
   { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
-  { to: "/arena", label: "Prediction Arena", icon: Trophy, tag: "NOVO" },
+  { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
   { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
   { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
   { to: "/ranking", label: "Rankings", icon: Medal },
   { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
   { to: "/notificacoes", label: "Notificações", icon: Bell },
-  { to: "/updates", label: "Updates", icon: ScrollText },
+  { to: "/updates", label: "Novidades", icon: ScrollText },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
 ];
 
@@ -59,20 +61,21 @@ function CoinsXp() {
   const progress = Math.round((st?.progress ?? 0) * 100);
   return (
     <div className="flex items-center gap-3">
+      {/* No aria-label: the accessible name is the visible text ("50 Coins"; "Coins" is
+          sr-only below xl), so it always contains what is on screen (axe, designer v1). */}
       <Link
         to="/arena"
-        aria-label={st ? `${st.coins} Coins` : "Coins"}
-        className="inline-flex h-10 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-11 min-w-11 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
       >
         <svg viewBox="0 0 24 24" className="size-[18px] drop-shadow-[0_0_4px_#f59e0b]" aria-hidden="true">
           <circle cx="12" cy="12" r="9" fill="#f59e0b" />
           <circle cx="12" cy="12" r="6" fill="#fbbf24" />
           <path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="#92400e" strokeWidth="1.4" fill="none" />
         </svg>
-        <span className="font-bold tabular-nums">{st ? st.coins : "…"}</span>
-        <span className="hidden text-muted-foreground xl:inline">Coins</span>
+        <span className="font-bold tabular-nums">{st ? st.coins : "…"}</span>{" "}
+        <span className="sr-only text-muted-foreground xl:not-sr-only">Coins</span>
       </Link>
-      <div className="hidden w-28 flex-col gap-1 xl:flex" title="Experiência na Prediction Arena">
+      <div className="hidden w-28 flex-col gap-1 xl:flex" title="Experiência na Arena de Palpites">
         <div className="flex justify-between text-[11px] text-muted-foreground">
           <span>XP</span>
           <span className="tabular-nums">{st ? `${st.into} / ${st.need}` : "…"}</span>
@@ -198,7 +201,9 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
                 <Icon className="size-[19px] shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">{label}</span>
                 {to === "/notificacoes" && unread > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-[0_0_8px_var(--primary)]">{unread}</span>
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-[0_0_8px_var(--primary)]">
+                    {unreadBadgeLabel(unread)}<span className="sr-only"> não lidas</span>
+                  </span>
                 )}
                 {tag && (
                   <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">{tag}</span>
@@ -209,7 +214,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
           <div className="mt-auto space-y-3">
             <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-primary/25 via-surface to-surface p-4 [@media(min-height:820px)]:block">
               <div className="pointer-events-none absolute -right-6 -top-6 size-28 rounded-full bg-primary/30 blur-2xl" aria-hidden="true" />
-              <p className="relative text-base font-bold">Prediction Arena</p>
+              <p className="relative text-base font-bold">Arena de Palpites</p>
               <p className="relative mt-1 text-sm text-muted-foreground">Compita, ganhe XP e suba de patente.</p>
               <Link
                 to="/arena"

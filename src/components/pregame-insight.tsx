@@ -17,7 +17,7 @@ function FormLine({name,wins,losses,played}:{
   return <div className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-muted/15 px-2.5 py-2">
     <span className="min-w-0 truncate text-[11px] font-semibold" title={name}>{name}</span>
     <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-      {played? <><span className="text-emerald-400">{wins}V</span> · {losses}D</>:"Sem jogos"}
+      {played? <><span className="text-success">{wins}V</span> · {losses}D</>:"Sem jogos"}
     </span>
   </div>;
 }
@@ -170,7 +170,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
             {insight.newsContext.sources.map(source=><li key={source.url}
               className="text-[11px] leading-4">
               <a href={source.url} target="_blank" rel="noopener noreferrer"
-                className="font-medium text-primary underline-offset-4 hover:underline">
+                className="font-medium text-primary underline underline-offset-4">
                 {source.title}
               </a>
               <span className="ml-2 text-muted-foreground">
@@ -195,21 +195,21 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
         ))}
       </div>}
       <div className="grid gap-2 sm:grid-cols-2">
-        <details open className="rounded-md border border-emerald-500/20 bg-emerald-500/5">
-          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+        <details open className="rounded-md border border-success/20 bg-success/5">
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
             Por que esta equipe pode vencer?
           </summary>
-          <ul className="space-y-1.5 border-t border-emerald-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+          <ul className="space-y-1.5 border-t border-success/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.strengths.length?
               insight.strengths.map((line,i)=><li key={i}>{line}</li>):
               <li>Faltam dados para sustentar uma vantagem estatística.</li>}
           </ul>
         </details>
-        <details open className="rounded-md border border-amber-500/20 bg-amber-500/5">
-          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+        <details open className="rounded-md border border-warning/20 bg-warning/5">
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
             Como a previsão pode falhar?
           </summary>
-          <ul className="space-y-1.5 border-t border-amber-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+          <ul className="space-y-1.5 border-t border-warning/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.risks.map((line,i)=><li key={i}>{line}</li>)}
           </ul>
         </details>
@@ -225,11 +225,11 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
           </span>}
         </div>}
       {insight.rankingSource&&<a href={insight.rankingSource} target="_blank"
-        rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+        rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-[11px] text-primary hover:underline sm:min-h-0">
         <LinkIcon className="size-3"/> Conferir classificação oficial Valve
       </a>}
       <details className="rounded-md border border-border/60 bg-background/30">
-        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium">
+        <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-medium">
           Fundamentos da análise
         </summary>
         <div className="space-y-1.5 border-t px-2.5 py-2">

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { QueryErrorNotice } from "@/components/query-error";
 import { useServerFn } from "@tanstack/react-start";
 import { FlaskConical } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -17,6 +18,9 @@ export function MapOutlookPanel({ matchId, team1, team2, live, score1, score2 }:
   const fetch = useServerFn(getMapOutlook);
   const q = useQuery({ queryKey: ["map_outlook_v1", matchId], queryFn: () => fetch({ data: { matchId } }), staleTime: 10 * 60_000 });
   const o = q.data;
+  // Research display that only exists when the gate passed: no data = no card; a failed read
+  // says so instead of silently hiding it (designer v1).
+  if (q.isError) return <QueryErrorNotice what="o modelo de mapas (em teste)" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
   if (!o || !o.scores.length) return null;
   const need = o.format === "BO1" ? 1 : o.format === "BO5" ? 3 : 2;
   const probs = Object.values(o.mapProbs);

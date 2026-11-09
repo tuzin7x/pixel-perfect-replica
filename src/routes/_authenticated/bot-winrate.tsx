@@ -135,7 +135,7 @@ function PickRow({pick}:{pick:BotHistoryRow}){
       </div>}
       <p className="text-muted-foreground">Stake: {pick.stakeReason}</p>
       <Link to="/partidas/$matchId" params={{matchId:pick.matchId}}
-        className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+        className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline sm:min-h-0">
         Abrir ficha da partida <ChevronRight className="size-3"/></Link>
     </div>
   </details></li>;
@@ -152,7 +152,7 @@ function OddsLedgerNote({priced,onOpen}:{priced:number;onOpen:()=>void}){
     <p className="font-semibold text-foreground">{priced>0?"Operações com odds auditáveis":"Sem odds históricas"}</p>
     <p>{priced>0?"Os valores de P&L e ROI abaixo vêm só de operações com cotação pré-jogo verificável e stake fixada antes do início.":
       "Nenhuma operação tinha cotação pré-jogo auditável e stake fixada antes do jogo, então não há P&L nem ROI. Nada é estimado."}
-      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) e {st!.pending} pendente(s) sem odds continuam no histórico e no winrate da aba <button type="button" className="font-semibold text-primary hover:underline" onClick={onOpen}>Todos os palpites</button>.</>}</p>
+      {counted!==null&&<> {counted} resultado(s) ({st!.won}V · {st!.lost}D) e {st!.pending} pendente(s) sem odds continuam no histórico e no winrate da aba <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={onOpen}>Todos os palpites</button>.</>}</p>
     <p className="mt-1">Para os próximos jogos, o preço da Polymarket do lado escolhido (compra, venda, spread e horário) fica gravado junto com o palpite, só como referência; nenhuma vantagem é calculada sem calibração.</p>
   </Card>;
 }
@@ -215,7 +215,7 @@ function BotWinratePage(){
       <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
         {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
           onClick={()=>setPeriod(id)}
-          className={cn("min-h-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0",
+          className={cn("min-h-11 min-w-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0 sm:min-w-0",
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>}
@@ -235,7 +235,7 @@ function BotWinratePage(){
       <div className="ml-auto inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
         {PERIODS.map(([id,label])=><button key={id} type="button" aria-pressed={period===id}
           onClick={()=>{setPeriod(id);reset();}}
-          className={cn("min-h-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0",
+          className={cn("min-h-11 min-w-11 rounded-md px-2.5 py-1.5 text-xs font-semibold sm:min-h-0 sm:min-w-0",
             period===id?"bg-secondary text-foreground":"text-muted-foreground hover:text-foreground")}>{label}</button>)}
       </div>
     </div>
@@ -318,7 +318,7 @@ function BotWinratePage(){
           <div className="flex flex-wrap gap-1" aria-label="Filtrar por status">
             {STATUS_FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={status===id}
               onClick={()=>{setStatus(id);reset();}}
-              className={cn("rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+              className={cn("min-h-11 min-w-11 rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:min-h-0 sm:min-w-0",
                 status===id?"border-primary/60 bg-primary/15 text-primary":"border-border text-muted-foreground hover:text-foreground")}>{label}</button>)}
           </div>
         </div>
@@ -343,7 +343,7 @@ function BotWinratePage(){
         </div>
         <BotResearchHistory key={mode+":"+period} mode={mode} period={period}/>
         <details className="rounded-xl border border-border/70 bg-card/40" onToggle={e=>setShowAbstained((e.target as HTMLDetailsElement).open)}>
-          <summary className="cursor-pointer p-3 text-xs font-semibold text-muted-foreground">
+          <summary className="min-h-11 cursor-pointer p-3 text-xs font-semibold text-muted-foreground">
             Abstenções {result.ledger?"("+result.ledger.catalog.abstained+")":""} · registros sem lado escolhido
           </summary>
           <div className="border-t border-border/70 p-3">

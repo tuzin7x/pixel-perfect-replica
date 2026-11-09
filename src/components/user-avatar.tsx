@@ -61,9 +61,10 @@ export function ProfileMenu({ email, isAdmin, onSignOut }: { email: string | nul
   return (
     <Popover>
       <PopoverTrigger
-        className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`Abrir perfil de ${nick}`}
+        className="flex min-h-11 items-center gap-2.5 rounded-full py-1 pl-1 pr-2 outline-none transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
       >
+        {/* Name from content (no aria-label), so it always contains the visible level badge (axe, designer v1). */}
+        <span className="sr-only">Abrir perfil de {nick}, nível </span>
         <span className="relative">
           <OwnerFrame owner={owner} size={38}>
             <UserAvatar size={38} avatarId={card?.avatarId ?? "mira"} avatarPath={card?.avatarPath ?? null} rank={rank} />

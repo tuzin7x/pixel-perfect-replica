@@ -8,7 +8,6 @@ import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {getResearchSignalHistory,type ResearchPeriod} from "@/lib/bot-catalog-history.functions";
 import type {BotMode} from "@/lib/engine/bot-winrate";
-import {cn} from "@/lib/utils";
 
 const fmt=(date:string)=>new Intl.DateTimeFormat("pt-BR",{
   timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",
@@ -81,7 +80,7 @@ export function BotResearchHistory({mode,period,kind="selections"}:{
       <div className="flex gap-2">
         <Button size="sm" variant="outline" disabled={page===0||query.isFetching}
           onClick={()=>setPage(v=>Math.max(0,v-1))}>Anterior</Button>
-        <Button size="sm" variant="outline" className={cn(query.isFetching&&"opacity-70")}
+        <Button size="sm" variant="outline"
           disabled={(page+1)*30>=result.totalRows||query.isFetching}
           onClick={()=>setPage(v=>v+1)}>Próxima</Button>
       </div>

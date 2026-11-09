@@ -9,6 +9,7 @@ import { Monogram } from "@/components/brand";
 import { UserAvatar } from "@/components/user-avatar";
 import { LB_MIN_WINRATE_PICKS, type LbEntry, type LbSort } from "@/lib/social/leaderboard";
 import { cn } from "@/lib/utils";
+import { QueryErrorNotice } from "@/components/query-error";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
 import { OWNER_LEVEL_LABEL } from "@/lib/staff";
 import { PlayerCardDialog } from "@/components/player-card-dialog";
@@ -56,17 +57,18 @@ export function ArenaLeaderboard() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" role="tablist" aria-label="Ordenar por">
           {SORTS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={sort === id} onClick={() => setSort(id)}
-            className={cn("rounded-md px-3 py-1.5 text-xs font-bold", sort === id ? "bg-primary text-primary-foreground shadow-[0_0_14px_-4px_var(--primary)]" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}
+            className={cn("min-h-11 rounded-md px-3 py-1.5 text-xs font-bold sm:min-h-0", sort === id ? "bg-primary text-primary-foreground shadow-[0_0_14px_-4px_var(--primary)]" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}
         </div>
         <div className="inline-flex rounded-lg border border-border bg-card/60 p-0.5" aria-label="Período">
           {PERIODS.map(([id, l]) => <button key={id} type="button" aria-pressed={period === id} onClick={() => setPeriod(id)}
-            className={cn("rounded-md px-3 py-1.5 text-xs font-semibold", period === id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}
+            className={cn("min-h-11 min-w-11 rounded-md px-3 py-1.5 text-xs font-semibold sm:min-h-0 sm:min-w-0", period === id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}
         </div>
         <span className="ml-auto text-[11px] text-muted-foreground">Ordem por patente ou por WinRate (exige {LB_MIN_WINRATE_PICKS}+ palpites). Patente sobe com XP: acerto = 20 × odd, erro = 5.</span>
       </div>
 
       {q.isPending && <div className="h-64 animate-pulse rounded-2xl bg-card/60" />}
-      {!q.isPending && podium.length > 0 && (
+      {q.isError && <QueryErrorNotice what="a classificação da Arena" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
+      {q.isSuccess && podium.length > 0 && (
         <div className="relative mb-4 grid grid-cols-3 items-end gap-3 overflow-hidden rounded-2xl border border-primary/30 bg-[radial-gradient(ellipse_at_top,rgba(168,85,247,0.25),transparent_70%)] p-4 pt-6 md:p-6">
           {order.map((idx) => {
             const e = podium[idx];
@@ -91,8 +93,8 @@ export function ArenaLeaderboard() {
         </div>
       )}
 
-      {!q.isPending && (
-        <div className="overflow-x-auto rounded-2xl border border-border/70 bg-card/85 backdrop-blur">
+      {q.isSuccess && (
+        <div tabIndex={0} role="region" aria-label="Tabela de classificação" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded-2xl border border-border/70 bg-card/85 backdrop-blur">
           <table className="w-full min-w-[640px] text-sm">
             <thead><tr className="border-b border-border/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
               <th className="px-4 py-2.5">#</th><th>Jogador</th><th>Patente</th><th>V · D</th><th>WinRate</th><th>Lucro</th><th>Últimos 10</th></tr></thead>

@@ -22,7 +22,7 @@ export function ModelShadowPanel(){
       O Elo atual continua registrando previsões, mas só publica recomendações com validação temporal e evidência suficiente por partida.
       O V5 permanece apenas em avaliação, sem odds. Menor log loss = melhor.
     </p>
-    <div className="overflow-x-auto">
+    <div tabIndex={0} role="region" aria-label="Tabela de modelos em teste" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full min-w-[460px] text-left text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr><th className="py-1.5 pr-2">Formato</th><th className="pr-2">n</th><th className="pr-2">Log loss campeão</th><th className="pr-2">Log loss V5</th>
@@ -41,7 +41,7 @@ export function ModelShadowPanel(){
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">{summary.decision.reason}</p>
     <details className="rounded-lg border border-border/70 bg-card/40">
-      <summary className="cursor-pointer p-2.5 text-[11px] font-semibold text-muted-foreground">Por que a confiança costuma ser baixa</summary>
+      <summary className="min-h-11 sm:min-h-0 cursor-pointer p-2.5 text-[11px] font-semibold text-muted-foreground">Por que a confiança costuma ser baixa</summary>
       <ul className="space-y-1 border-t border-border/70 p-2.5 text-[11px] text-muted-foreground">
         {reasons.map(([r,n])=><li key={r}>• {r} <span className="font-mono">({n} de {testN})</span></li>)}
         <li>• Odd alta (ex.: 4,76) não é oportunidade por si só: só haveria valor se uma probabilidade própria, calibrada e com amostra suficiente, superasse 1/odd.

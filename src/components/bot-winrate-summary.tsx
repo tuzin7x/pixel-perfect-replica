@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Gauge } from "lucide-react";
 import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
 import { cn } from "@/lib/utils";
+import { QueryErrorNotice } from "@/components/query-error";
 import { wilson } from "@/lib/engine/calibration";
 
 const pctBr = (v: number | null) => (v === null ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
@@ -27,9 +28,19 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
   // One block (designer review 2026-11-09): W/L/pending/resolved and IC95 live inside it; the
   // comparison with the market lives only in MarketRealityBanner, never repeated here.
   const ci = wilson(st?.won ?? 0, n);
+  // Designer v1: a failed or not-ready read never shows "0V · 0D" (it read as a real zero).
+  const body = q.isError ? (
+    <QueryErrorNotice what="o WinRate" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
+  ) : q.isPending ? (
+    <div role="status" aria-label="Carregando o WinRate" className="h-[150px] animate-pulse rounded-xl border border-border/60 bg-card/50" />
+  ) : q.data && !q.data.ready ? (
+    <p role="status" className="rounded-xl border border-warning/40 bg-warning/5 p-3.5 text-sm text-muted-foreground">
+      WinRate indisponível agora: o registro de palpites ainda não está pronto neste servidor. Nada foi estimado.
+    </p>
+  ) : null;
   return (
     <section aria-label="Resumo por tipo de palpite" className="mb-5">
-      <div className={cn("grid grid-cols-1 gap-3", clvTile.length > 0 && "sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
+      {body ?? <div className={cn("grid grid-cols-1 gap-3", clvTile.length > 0 && "sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
         {/* main */}
         {tiles.map((t) => {
           const n = t.won + t.lost, wr = n ? t.won / n : null;
@@ -51,7 +62,7 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
             {x.hint && <p className="mt-1 text-[10px] text-muted-foreground">{x.hint}</p>}
           </div>
         ))}
-      </div>
+      </div>}
       <p className="mt-2 text-[11px] text-muted-foreground">Todos os palpites oficiais do 7x registrados antes da partida, com ou sem mercado na Polymarket. WinRate = vitórias ÷ (vitórias + derrotas); anulados e abstenções não contam. Resultados reais, não backtest.</p>
     </section>
   );

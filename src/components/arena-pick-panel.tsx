@@ -157,9 +157,9 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </p>
           <Link
             to="/meus-palpites"
-            className="mt-2 inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline"
+            className="mt-2 inline-flex min-h-11 items-center text-xs font-semibold text-primary underline underline-offset-2 sm:min-h-0"
           >
-            Ver em Meus Palpites (My Bets) →
+            Ver em Meus Palpites →
           </Link>
         </div>
       ) : !win.open ? (
@@ -267,7 +267,8 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
             XP (sem odd de mercado: 2,00×). Resultado só pelo placar oficial; cancelado, remarcado
             ou adversário trocado devolve as Coins.{" "}
             O palpite é seu: não depende do 7x Bot ter palpite nem de haver odd.{" "}
-            <Link to="/meus-palpites" className="text-primary underline-offset-2 hover:underline">
+            {/* Underlined: a link inside text is not told apart by colour alone (axe link-in-text-block). */}
+            <Link to="/meus-palpites" className="inline-flex min-h-11 items-center text-primary underline underline-offset-2 sm:min-h-0">
               Meus Palpites
             </Link>
           </p>

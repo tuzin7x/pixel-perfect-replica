@@ -17,6 +17,7 @@ import {matchesFilter,priceState,sortQuotes,type OddsFilter} from "@/lib/polymar
 import {currentUserQuery} from "@/lib/queries";
 import {DEFAULT_TZ,formatDateTime} from "@/lib/format";
 import {useNow} from "@/lib/use-now";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 export const Route=createFileRoute("/_authenticated/odds-cs2")({
   head:()=>({
@@ -127,7 +128,7 @@ function OddsPage(){
     {query.isError&&<Card role="alert" className="border-warning/30 bg-warning/5 p-5">
       <p className="font-semibold text-warning">Polymarket temporariamente indisponível</p>
       <p className="mt-2 text-xs text-muted-foreground">
-        {query.error instanceof Error?query.error.message:"Falha na consulta."} Nenhuma odd será
+        {friendlyErrorMessage(query.error)} Nenhuma odd será
         inventada; tente atualizar em instantes.
       </p>
     </Card>}
@@ -146,7 +147,7 @@ function OddsPage(){
           oficial ficam em “Não vinculados”.
         </p>
       </Card>}
-      {rows.length>0&&<div className="grid gap-3 lg:grid-cols-2">
+      {rows.length>0&&<div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {rows.map(q=><OddsRow key={q.matchId} quote={q} stream={stream} feedAt={feedAt} tz={tz}
           pick={context.data?.picks[q.matchId]??null}
           tournament={context.data?.fixtureInfo[q.matchId]?.tournament??q.tournament??"Torneio"}/>)}
@@ -180,13 +181,13 @@ const OddsRow=memo(function OddsRow({quote:q,stream,feedAt,tz,pick,tournament}:{
   quote:QuoteResult;stream:OddsStreamStatus;feedAt:number|null;tz:string;
   pick:OddsPickRef|null;tournament:string;
 }){
-  return <div className="space-y-1.5">
+  return <div className="min-w-0 space-y-1.5">
     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
       <span className="min-w-0 truncate text-[11px] text-muted-foreground">
         <Clock3 className="mr-1 inline size-3"/>{formatDateTime(q.gameStartTime,tz)}
       </span>
       <Link to="/partidas/$matchId" params={{matchId:q.matchId}}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+        className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-primary hover:underline sm:min-h-0">
         Analisar partida <ArrowRight className="size-3"/>
       </Link>
     </div>
