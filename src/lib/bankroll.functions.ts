@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
-  BANKS, BANK_START, CONTROLLED_DAILY_CAP, bankClv, bankState, bootRatioCi, entryOdds, kickoffDay,
+  BANKS, BANK_START, bankClv, bankState, bankToday, bootRatioCi, entryOdds, kickoffDay,
   type BankClv, type BankDef, type BankId, type BankState,
 } from "@/lib/engine/bankrolls";
 import { evidenceGate, netAsk, paperClvSummary, paperCutReasons, type CutReasons, type EvidenceGate } from "@/lib/engine/value-ledger";
@@ -23,7 +23,7 @@ export type BankView = { id: BankId; label: string; rule: string; active: boolea
   pnlNet: number | null; roiNet: number | null; roiNet95: { lo: number; hi: number } | null;
   /** CLV of this bank's own bets (gross and net); for controlada-v3 its own 150 counter (net). */
   clv: BankClv;
-  /** Controlled banks only: stake on fixtures kicking off today (UTC) and the 6% cap. */
+  /** Banks with a declared `dailyCap` only: stake on fixtures kicking off today (UTC) and the cap. */
   today: { staked: number; cap: number } | null };
 export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: number; clvLo: number | null; clvHi: number | null;
   /** Mean CLV of the same bets after the taker fee. */
@@ -44,6 +44,31 @@ export type Bankrolls = { banks: BankView[]; meanClv: number | null; clvN: numbe
 export const BANKROLLS_CACHE_MS = 60_000;
 
 const num = (x: unknown) => Number(x ?? 0);
+
+/** Strict paging (Gestor de Banca D4, same rule as `pageStrict` in model-lab): pages of 1000 of a query
+ * ordered by a unique key (the caller ends with `.order("id")`); at the cap it FAILS with a visible
+ * error instead of computing balances, exposure and ROI from a silently truncated history (the
+ * API also returns at most 1000 rows per answer by default, so `.limit(5000)` could never read 5000). Exported for tests. */
+export async function pageBankrolls(q: () => any, max: number, what: string): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    if (from >= max) throw new Error(`Bancas fictícias: ${what} acima do teto de ${max} linhas; saldo e ROI não foram calculados para não cortar o histórico em silêncio.`);
+    const { data, error } = await q().range(from, from + 999);
+    if (error) throw new Error(`Não foi possível ler as bancas fictícias (${what}).`);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+/** `.in("id", ids)` in chunks of 200 ids (each answer < 1000 rows, short URLs); fails on any error. */
+async function byIds(ids: readonly string[], q: (chunk: string[]) => any, what: string): Promise<any[]> {
+  const out: any[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await q(ids.slice(i, i + 200));
+    if (error) throw new Error(`Não foi possível ler as bancas fictícias (${what}).`);
+    out.push(...(data ?? []));
+  }
+  return out;
+}
 /** P&L of one settled bet net of the taker fee (controlada-v3 rows already are). */
 const netPnlOf = (def: BankDef, r: any) => (def.netPnl ? num(r.pnl)
   : r.outcome === "won" ? num(r.stake) * (1 / netAsk(num(r.entry_ask)) - 1) : r.outcome === "lost" ? -num(r.stake) : 0);
@@ -58,20 +83,19 @@ export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): 
 async function loadBankrolls(): Promise<Bankrolls> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db: any = supabaseAdmin;
-  const { data: rows, error } = await db.from("bank_bets")
-    .select("bank,match_id,paper_bet_id,picked_team_id,entry_ask,stake,outcome,pnl,recorded_at,settled_at").order("recorded_at", { ascending: true }).limit(5000);
-  if (error) throw new Error("Não foi possível ler as bancas fictícias.");
-  const matchIds = [...new Set((rows ?? []).map((r: any) => r.match_id))];
-  const { data: ms } = matchIds.length ? await db.from("matches")
-    .select("id,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds)
-    : { data: [] };
-  const byId = new Map<string, any>((ms ?? []).map((m: any) => [m.id, m]));
-  const paperIds = [...new Set((rows ?? []).map((r: any) => r.paper_bet_id))];
+  const rows = await pageBankrolls(() => db.from("bank_bets")
+    .select("id,bank,match_id,paper_bet_id,picked_team_id,entry_ask,stake,outcome,pnl,recorded_at,settled_at")
+    .order("recorded_at", { ascending: true }).order("id", { ascending: true }), 20_000, "apostas das bancas");
+  const matchIds = [...new Set(rows.map((r: any) => String(r.match_id)))];
+  const ms = await byIds(matchIds, (ids) => db.from("matches")
+    .select("id,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", ids), "jogos");
+  const byId = new Map<string, any>(ms.map((m: any) => [m.id, m]));
+  const paperIds = [...new Set(rows.map((r: any) => String(r.paper_bet_id)))];
   // Each bank's own CLV needs its bets' paper entries (close and evidence columns).
-  const { data: ps } = paperIds.length ? await db.from("value_bets_paper")
-    .select("id,entry_source,entry_ask_size,clv,would_bet,outcome,market_fair,entry_policy,entry_ask,closing_fair").in("id", paperIds) : { data: [] };
-  const paperById = new Map<string, any>((ps ?? []).map((p: any) => [p.id, p]));
-  const live = new Set<string>((ps ?? []).filter((p: any) => p.entry_source === "live_book" && p.entry_ask_size !== null).map((p: any) => p.id));
+  const ps = await byIds(paperIds, (ids) => db.from("value_bets_paper")
+    .select("id,entry_source,entry_ask_size,clv,would_bet,outcome,market_fair,entry_policy,entry_ask,closing_fair").in("id", ids), "entradas de papel");
+  const paperById = new Map<string, any>(ps.map((p: any) => [p.id, p]));
+  const live = new Set<string>(ps.filter((p: any) => p.entry_source === "live_book" && p.entry_ask_size !== null).map((p: any) => p.id));
   const view = (r: any): BankBetView => {
     const m = byId.get(r.match_id);
     const pickedIs1 = m && r.picked_team_id === m.team1_id;
@@ -83,7 +107,7 @@ async function loadBankrolls(): Promise<Bankrolls> {
     };
   };
   const banks: BankView[] = BANKS.map((b) => {
-    const mine = (rows ?? []).filter((r: any) => r.bank === b.id);
+    const mine = rows.filter((r: any) => r.bank === b.id);
     const state = bankState(b.id, mine.map((r: any) => ({
       stake: Number(r.stake), outcome: r.outcome, pnl: r.pnl === null ? null : Number(r.pnl), recordedAt: r.recorded_at, settledAt: r.settled_at,
     })));
@@ -105,17 +129,18 @@ async function loadBankrolls(): Promise<Bankrolls> {
       roi95: bootRatioCi(wl.map((r: any) => num(r.pnl)), stakes),
       pnlNet, roiNet: pnlNet !== null && stakedWl > 0 ? pnlNet / stakedWl : null, roiNet95: bootRatioCi(netPnls, stakes),
       clv: bankClv(mine.map((r: any) => paperById.get(r.paper_bet_id)).filter(Boolean)),
-      today: b.id.startsWith("controlada") ? { staked: Math.round(stakedToday * 100) / 100, cap: Math.round(state.balance * CONTROLLED_DAILY_CAP * 100) / 100 } : null,
+      // Only banks whose daily cap the trigger enforces (BANKS.dailyCap), never the archived controlada-v1 (D3).
+      today: bankToday(b, state.balance, stakedToday),
     };
   });
-  const { data: clvRows } = await db.from("value_bets_paper").select("clv,would_bet,outcome,entry_source,market_fair,entry_policy,entry_ask,closing_fair,model_p,entry_bid,flag,line_move")
-    .not("clv", "is", null).limit(5000);
+  const clvRows = await pageBankrolls(() => db.from("value_bets_paper").select("id,clv,would_bet,outcome,entry_source,market_fair,entry_policy,entry_ask,closing_fair,model_p,entry_bid,flag,line_move")
+    .not("clv", "is", null).order("id", { ascending: true }), 20_000, "entradas de papel com fechamento");
   // Only entries that count as evidence (live book, not void), bets only, official first-sight series: see paperClvSummary.
-  const sum = paperClvSummary(clvRows ?? []);
+  const sum = paperClvSummary(clvRows);
   const clv = sum.bets;
   // Why recent live candidates did not become bets (last 7 days).
-  const { data: candRows } = await db.from("value_bets_paper").select("entry_source,entry_ask,entry_ask_size,flag,would_bet,edge,model_p,entry_bid,market_fair,line_move,entry_policy")
-    .eq("entry_policy", "first_sight").gte("recorded_at", new Date(Date.now() - 7 * 86400_000).toISOString()).limit(2000);
+  const candRows = await pageBankrolls(() => db.from("value_bets_paper").select("id,entry_source,entry_ask,entry_ask_size,flag,would_bet,edge,model_p,entry_bid,market_fair,line_move,entry_policy")
+    .eq("entry_policy", "first_sight").gte("recorded_at", new Date(Date.now() - 7 * 86400_000).toISOString()).order("id", { ascending: true }), 10_000, "candidatas dos últimos 7 dias");
   const netGate = evidenceGate(sum.net);
   const data: Bankrolls = {
     banks, clvN: clv.n, meanClv: clv.mean, clvLo: clv.lo, clvHi: clv.hi,
@@ -124,6 +149,6 @@ async function loadBankrolls(): Promise<Bankrolls> {
     netMeanClv: clv.netMean ?? null,
     net: { entries: sum.net.entries, n: sum.net.n, meanClv: sum.net.mean, lo: sum.net.lo, hi: sum.net.hi, gate: netGate },
     late: { n: sum.late.bets.n, meanClv: sum.late.bets.mean, netMeanClv: sum.late.bets.netMean ?? null },
-    cuts: paperCutReasons(candRows ?? []), checkedAt: new Date().toISOString() };
+    cuts: paperCutReasons(candRows), checkedAt: new Date().toISOString() };
   return data;
 }

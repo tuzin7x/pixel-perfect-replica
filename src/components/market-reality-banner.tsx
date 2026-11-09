@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1).replace(".", ",")}%`);
 const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).replace(".", ","));
+/** Evidence-rule verdicts (same words as BankrollsPanel). */
+const GATE_TEXT = { amostra: "· amostra insuficiente", passou: "· PASSOU", nao_passou: "· não passou" } as const;
 const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
 
 /**
@@ -15,7 +17,7 @@ const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).re
  */
 export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
-  const q = useQuery({ queryKey: ["market_reality_v4"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["market_reality_v5"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data. Phones: the loaded
   // banner is 157 px at 393 px wide (66 px moved the Bot WinRate tabs 91 px, CLS 0,057; round 2).
@@ -62,11 +64,11 @@ export function MarketRealityBanner({ className }: { className?: string }) {
               {r.paper.settledUnitsNet !== null && <> · {units(r.paper.settledUnitsNet)} u líquido da taxa da Polymarket</>}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
             {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
-            {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
-            <b className="text-foreground">{r.paper.gate === "passou" ? "· PASSOU" : r.paper.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.
-            {r.paper.net && <>{" "}Ao lado, regra líquida da taxa (só referência; as bancas v2 seguem a bruta): {r.paper.net.n}/150 com CLV ({r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
+            {" "}Regra de evidência (série líquida da taxa da Polymarket; é a que decide): 150+ apostas válidas com CLV líquido e IC95 inteiro acima de zero ({r.paper.net.n}/150; {r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
               {r.paper.net.n > 0 && <>, CLV líquido médio {pct(r.paper.net.meanClv)}{r.paper.net.lo !== null && r.paper.net.hi !== null && <> (IC95 {pct(r.paper.net.lo)} a {pct(r.paper.net.hi)})</>}</>}
-              {" "}<b className="text-foreground">{r.paper.net.gate === "passou" ? "· PASSOU" : r.paper.net.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.</>}
+              {" "}<b className="text-foreground">{GATE_TEXT[r.paper.gate]}</b>.
+            {" "}Mesma regra na série bruta (as bancas v2 seguem a bruta): {r.paper.betsWithClv}/150 ({r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
+            <b className="text-foreground">{GATE_TEXT[r.paper.grossGate]}</b> (não decide).
             {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} marcadas como aposta
               {r.paper.late.betsWithClv > 0 && <>, CLV médio {pct(r.paper.late.betsMeanClv)} em {r.paper.late.betsWithClv}
                 {r.paper.late.betsNetMeanClv !== null && <> ({pct(r.paper.late.betsNetMeanClv)} líquido da taxa)</>}</>}.</>}
