@@ -58,7 +58,7 @@ export function MlAdminPanel() {
           {d.evaluation?.familySummary && Object.keys(d.evaluation.familySummary).length > 0 && (
             <div className="mt-4 overflow-x-auto">
               <h3 className="text-xs font-semibold">Por família (previsão gravada antes do jogo) · contra o Elo e contra o mercado</h3>
-              <p className="text-[10px] text-muted-foreground">Δ log loss (negativo = melhor) com IC95 pareado. "Mercado" = preço sem margem da Polymarket no kickoff: só avaliação, o modelo nunca vê odds.</p>
+              <p className="text-[10px] text-muted-foreground">Δ log loss (negativo = melhor) com IC95 pareado. "Mercado" = fechamento sem margem da Polymarket (último tick negociável antes do início real; sem tick, o snapshot T-30 de reserva): só avaliação, o modelo nunca vê odds. Só previsões da revisão atual do pipeline contam; só a família promove.</p>
               <table className="mt-1 w-full min-w-[560px] text-xs">
                 <thead><tr className="text-left text-muted-foreground"><th className="py-1.5">Família</th><th>n</th><th>vs Elo</th><th>n mercado</th><th>vs mercado</th></tr></thead>
                 <tbody className="divide-y divide-border/50">

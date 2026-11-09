@@ -147,18 +147,23 @@ def version_current(v: dict) -> bool:
 FAMILY_LOOKS = (150, 300, 450)
 FAMILY_COUNT = 4
 FAMILY_ALPHA = 0.025 / (FAMILY_COUNT * len(FAMILY_LOOKS))
+#: Resamples of the corrected bound (quant review round 2): the one-sided quantile sits at
+#: 1 - 0.000521, so 2 000 resamples left ~1 draw beyond it; 20 000 leave ~10 and make the
+#: decision stable across seeds (tested). Mirrored by PROMOTION_MIN_B in ml-platform.server.ts.
+FAMILY_B = 20_000
+FAMILY_SEED = 20261105
 
 
-def family_gate(pairs: list[tuple[float, int, float]]) -> dict | None:
+def family_gate(pairs: list[tuple[float, int, float]], B: int = FAMILY_B, seed: int = FAMILY_SEED) -> dict | None:
     """Pairs in chronological order. Returns the passing checkpoint's bootstrap or None."""
     for c in FAMILY_LOOKS:
         if len(pairs) < c:
             break
         sub = pairs[:c]
         bs = paired_bootstrap(np.array([q for _, _, q in sub]), np.array([p for p, _, _ in sub]),
-                              np.array([y for _, y, _ in sub], dtype=float), alpha_adj=FAMILY_ALPHA)
+                              np.array([y for _, y, _ in sub], dtype=float), B=B, seed=seed, alpha_adj=FAMILY_ALPHA)
         if bs["hiAdj"] < 0:
-            return {**bs, "look": c, "alpha": FAMILY_ALPHA}
+            return {**bs, "look": c, "alpha": FAMILY_ALPHA, "B": B, "seed": seed, "rev": PIPELINE_REV}
     return None
 
 
@@ -193,13 +198,14 @@ def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarra
 
 def evaluate(payload: dict) -> dict:
     """Prospective champion/challenger comparison on settled shadow forecasts.
-    Promotion: same fixtures as the reference, decided only at the checkpoints
-    FAMILY_LOOKS on the first c paired fixtures, with the Bonferroni-corrected
-    one-sided bootstrap bound of the log-loss difference < 0 (family_gate).
-    Degradation/rollback: a champion whose recent n >= DEGRADE_MIN_N is
-    significantly WORSE than the reference (lower bound > 0).
-    The same promotion rule is also applied per model family (see
-    _evaluate_families), because daily retraining rotates version strings."""
+    Promotion happens ONLY per model family (_evaluate_families; quant review round 2):
+    same fixtures as the reference, only forecasts of the current PIPELINE_REV, decided
+    only at the checkpoints FAMILY_LOOKS on the first c paired fixtures, with the
+    Bonferroni-corrected one-sided bootstrap bound of the log-loss difference < 0
+    (family_gate), and only while there is no champion (never champion -> champion).
+    Per-version records are reported, never promote (a second, uncorrected look).
+    Degradation/rollback: a champion whose n >= DEGRADE_MIN_N is significantly WORSE
+    than the reference (lower bound > 0)."""
     ref_version = payload.get("referenceVersion", "elo-series-v1/k24")
     rows = payload.get("settled", [])
     by_row: dict[str, dict[str, dict]] = {}
@@ -217,18 +223,12 @@ def evaluate(payload: dict) -> dict:
         pc = np.array([p for p, _, _ in pairs])
         pb = np.array([q for _, _, q in pairs])
         bs = paired_bootstrap(pb, pc, yv)
-        gate = family_gate(pairs)
         summary[v["version"]] = {"n": len(pairs), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
-                                 "gate": gate or {"look": None, "alpha": FAMILY_ALPHA, "looks": list(FAMILY_LOOKS)}}
-        # Same corrected, checkpointed rule as the family record (quant review round 6).
-        if v["status"] == "challenger" and gate is not None and version_current(v):
-            decisions.append({"version": v["version"], "to": "champion",
-                              "reason": f"prospectivo n={gate['n']} (checkpoint {gate['look']}), Δlogloss {gate['mean']} (limite corrigido {gate['hiAdj']} < 0)"})
+                                 "promotion": "desligada por versão: só a família promove"}
         if v["status"] == "champion" and bs["n"] >= DEGRADE_MIN_N and bs["lo95"] is not None and bs["lo95"] > 0:
             decisions.append({"version": v["version"], "to": "retired", "reason": f"degradação: pior que a referência, n={bs['n']}, Δlogloss {bs['mean']}"})
     family_summary, family_decisions = _evaluate_families(payload, rows, any(v["status"] == "champion" for v in payload.get("versions", [])))
-    if not any(d["to"] == "champion" for d in decisions):
-        decisions.extend(family_decisions)
+    decisions.extend(family_decisions)
     return {"referenceVersion": ref_version, "summary": summary, "familySummary": family_summary, "decisions": decisions}
 
 
@@ -290,9 +290,10 @@ def paired_rows(mine: dict[str, dict], ref: dict[str, dict]) -> list[tuple[float
 
 def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], market: dict) -> dict:
     """EVALUATION ONLY (quant review 2026-11-09): log-loss difference of a model vs the
-    no-margin Polymarket kickoff price on the same settled fixtures (negative = model
+    no-margin Polymarket closing price (`marketClose`, engine/market-close.ts) on the same settled fixtures (negative = model
     better), paired bootstrap IC95. Market prices never reach train or predict."""
     ks, pc, pm, yv = [], [], [], []
+    sources: dict[str, int] = {}
     for mid, (p, y) in series.items():
         mk = market.get(mid)
         t1 = team1_of.get(mid)
@@ -305,9 +306,12 @@ def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], ma
         else:
             continue
         ks.append(mid); pc.append(p); pm.append(min(max(q, 0.01), 0.99)); yv.append(y)
+        src = str(mk.get("source") or "unknown")
+        sources[src] = sources.get(src, 0) + 1
     if not ks:
         return {"n": 0}
-    return paired_bootstrap(np.array(pm), np.array(pc), np.array(yv, dtype=float))
+    # Close = last tradeable tick before the real start; "snapshot_t30" = labelled fallback (engine/market-close.ts).
+    return {**paired_bootstrap(np.array(pm), np.array(pc), np.array(yv, dtype=float)), "sources": sources}
 
 
 def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
@@ -316,11 +320,18 @@ def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
     is applied to the family record instead; the family's newest active
     challenger is the one promoted. Only when there is no champion yet."""
     registry = payload.get("mlVersions", [])
-    family_of = {v["version"]: v["family"] for v in registry}
+    # Only versions of the current pipeline revision (quant review round 2): after a PIPELINE_REV
+    # bump the record, and its checkpoints 150/300/450, restart at the first forecast of the new
+    # revision. A registry row without params (legacy payload) never counts (fail closed).
+    family_of = {v["version"]: v["family"] for v in registry if version_current(v)}
+    other_rev = {v["version"] for v in registry if not version_current(v)}
     series = family_series(rows, family_of)
     latest = _first_rows(rows, family_of)
     market = payload.get("marketClose") or {}
     ref_rows = {r["match_id"]: r for r in rows if r["model_version"] == payload.get("referenceVersion", "elo-series-v1/k24")}
+    fam_versions: dict[str, set] = {}
+    for v in registry:
+        fam_versions.setdefault(v["family"], set()).add(v["version"])
     summary, decisions = {}, []
     active = sorted((v for v in payload.get("versions", []) if v.get("status") == "challenger"),
                     key=lambda v: str(v.get("created_at") or ""), reverse=True)
@@ -336,9 +347,10 @@ def _evaluate_families(payload: dict, rows: list[dict], has_champion: bool):
         bs = paired_bootstrap(pb, pc, yv)
         team1_of = {mid: str(latest[(fam, mid)].get("team1_id") or "") for mid in mine}
         summary[fam] = {"n": len(pairs), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
-                        "vsMarket": vs_market(mine, team1_of, market)}
+                        "vsMarket": vs_market(mine, team1_of, market), "rev": PIPELINE_REV,
+                        "excludedOtherRev": sum(1 for r in rows if r["model_version"] in other_rev and r["model_version"] in fam_versions.get(fam, ()))}
         gate = family_gate(pairs)
-        summary[fam]["gate"] = gate or {"look": None, "alpha": FAMILY_ALPHA, "looks": list(FAMILY_LOOKS)}
+        summary[fam]["gate"] = gate or {"look": None, "alpha": FAMILY_ALPHA, "looks": list(FAMILY_LOOKS), "B": FAMILY_B, "rev": PIPELINE_REV}
         if gate is not None:
             ranked.append((gate["mean"], fam, gate))
     if not has_champion and ranked:

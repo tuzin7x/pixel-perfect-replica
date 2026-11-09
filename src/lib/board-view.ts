@@ -3,7 +3,7 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
 import { pickDisplay } from "@/lib/pick-display";
 import type { FrozenBotPick } from "@/lib/frozen-bot-pick";
-import { edgeNet, executableSide, lineMove, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
+import { BET_MAX_SPREAD, edgeNet, executableSide, lineMove, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { OrientedLineOpen } from "@/lib/line-open";
 
@@ -87,7 +87,11 @@ export const ODDS_WINDOW = { min: 1.6, max: 2.2 } as const;
 
 export type PickOddsView = {
   odd: number; inWindow: boolean;
-  /** p × odd − 1 at the ask (gross) and after the Polymarket taker fee (net). */
+  /** MAIN number (quant review round 2): "EV de mercado" = no-margin fair price of the picked
+   * side (normalised midpoints of the same live book) / (ask + taker fee per share) − 1. With
+   * no validated model correction (β = 0) this is the honest expected value: ~ −spread/2 − fee. */
+  marketEv: number | null;
+  /** Secondary, "modelo, não validado (β=0)": p × odd − 1 at the ask (gross) and after the taker fee (net). */
   ev: number | null; evNet: number | null;
   /** Smallest odd with EV >= 3% (the paper rule), gross and net of the fee. */
   minOdds: number | null; minOddsNet: number | null;
@@ -104,8 +108,9 @@ export type PickOddsView = {
 /**
  * Odds view of an ALREADY chosen pick (the side comes only from the frozen
  * ledger pick or pickDisplay, never from the price). Returns the picked side's
- * fresh tradeable odd, whether it sits in the user's window and the model's
- * expected value (probability × odd − 1), gross and net of the taker fee, with
+ * fresh tradeable odd, whether it sits in the user's window, the market EV
+ * (main number: fair price without margin / (ask + fee) − 1) and, secondary,
+ * the model's expected value (probability × odd − 1), gross and net of the taker fee, with
  * the same spread/divergence guards as the paper ledger (`valueGuard`). A pick
  * already recorded in the ledger (any basis, ML and ensemble included) uses
  * its frozen `inputs.probability1`, oriented to the picked side.
@@ -141,18 +146,21 @@ export function pickOddsView(
   const open = ctx.lineOpen ? (side === "team1" ? ctx.lineOpen.team1 : ctx.lineOpen.team2) : null;
   const move = exNow && open ? lineMove(open.mid, (exNow.ask + exNow.bid) / 2) : null;
   const book = { askUsd, lineMove: move, lineSince: move === null ? null : open!.at };
-  if (!(Number.isFinite(p) && p > 0 && p < 1))
-    return { odd, inWindow, ev: null, evNet: null, minOdds: null, minOddsNet: null, guard: null, ...book };
   const ask = qs && qs.ask > 0 && qs.ask < 1 ? qs.ask : 1 / odd;
+  const fair1 = q && q.team1 && q.team2 ? marketFair1({ ask: q.team1.ask, bid: q.team1.bid }, { ask: q.team2.ask, bid: q.team2.bid }) : null;
+  const fair = fair1 === null ? null : side === "team1" ? fair1 : 1 - fair1;
+  const spread = q && q.team1 && q.team2 ? (side === "team1" ? q.spread1 : q.spread2) : null;
+  const marketEv = fair === null ? null : edgeNet(fair, ask);
+  if (!(Number.isFinite(p) && p > 0 && p < 1)) {
+    const guard: PickOddsView["guard"] = spread !== null && spread !== undefined && spread > BET_MAX_SPREAD + 1e-9 ? "spread" : null;
+    return { odd, inWindow, marketEv, ev: null, evNet: null, minOdds: null, minOddsNet: null, guard, ...book };
+  }
   let guard: PickOddsView["guard"] = null;
   if (q && q.team1 && q.team2) {
-    const fair1 = marketFair1({ ask: q.team1.ask, bid: q.team1.bid }, { ask: q.team2.ask, bid: q.team2.bid });
-    const fair = fair1 === null ? null : side === "team1" ? fair1 : 1 - fair1;
-    const spread = side === "team1" ? q.spread1 : q.spread2;
     const g = valueGuard(p, { spread: spread ?? Infinity, marketFair: fair });
     guard = g === "spread" || g === "divergence" ? g : null;
   }
-  return { odd, inWindow, ev: p / ask - 1, evNet: edgeNet(p, ask), minOdds: minOddsFor(p), minOddsNet: minOddsNetFor(p), guard, ...book };
+  return { odd, inWindow, marketEv, ev: p / ask - 1, evNet: edgeNet(p, ask), minOdds: minOddsFor(p), minOddsNet: minOddsNetFor(p), guard, ...book };
 }
 
 /** The ONE value reading of a fixture's pick, shared by the Painel card, the Painel highlight

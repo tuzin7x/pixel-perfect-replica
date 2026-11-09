@@ -30,7 +30,16 @@ function BankCard({ b, cuts }: { b: BankView; cuts?: Bankrolls["cuts"] }) {
     <div className="space-y-2 rounded-xl border border-border/70 bg-card/60 p-3">
       <div className="flex items-baseline justify-between gap-2">
         <p className="font-semibold">{b.label}</p>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">fictício</span>
+        <span className="flex flex-wrap justify-end gap-1">
+          {/* Quant review round 2: its "valor ≥ 3%" comes from the model, which does not beat the close (β = 0). */}
+          {b.id === "controlada-v2" && (
+            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-warning" data-no-edge=""
+              title="O valor ≥ 3% desta banca vem da probabilidade do modelo, e nenhum modelo bate o preço de fechamento da Polymarket na validação (correção β = 0). Até a regra de 150+ apostas com CLV positivo passar, o resultado é sorte ou azar, não vantagem.">
+              sem vantagem validada
+            </span>
+          )}
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">fictício</span>
+        </span>
       </div>
       <p className="text-[11px] text-muted-foreground">{b.rule}</p>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -118,7 +127,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
           <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
           {/* Both banks always in full (designer review 2026-11-09): wraps instead of truncating. */}
           <span className="ml-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
-            {active.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
+            {active.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance) + (b.id === "controlada-v2" ? " (sem vantagem validada)" : "")).join(" · ")}
           </span>
         </summary>
         <div className="mt-3 space-y-3">{cards}{caveat}</div>

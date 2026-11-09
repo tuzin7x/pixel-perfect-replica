@@ -70,20 +70,21 @@ def test_bootstrap_sign():
     assert bs["hi95"] < 0
 
 
-def test_promotion_needs_prospective_evidence():
+def test_per_version_promotion_is_off():
+    """Only the family record promotes (quant review round 2): a single version with a strong
+    record is reported, never promoted, and a champion is never swapped automatically."""
     settled = []
     for i in range(200):
         y = i % 2 == 0
         settled.append({"model_version": "elo-series-v1/k24", "match_id": str(i), "team1_prob": 0.5, "team1_won": y})
         settled.append({"model_version": "lgbm-x", "match_id": str(i), "team1_prob": 0.7 if y else 0.3, "team1_won": y})
     cur = {"rev": PIPELINE_REV}
-    ok = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur}]})
-    assert ok["decisions"] and ok["decisions"][0]["to"] == "champion"
-    few = evaluate({"settled": settled[:100], "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur}]})
-    assert few["decisions"] == []
-    # A version trained under another pipeline revision is never promoted.
-    old = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": {"rev": "r1"}}]})
-    assert old["decisions"] == []
+    out = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur}]})
+    assert out["summary"]["lgbm-x"]["n"] == 200 and out["summary"]["lgbm-x"]["vsReference"]["hi95"] < 0
+    assert out["decisions"] == []
+    champ = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur},
+                                                         {"version": "old-champ", "status": "champion", "params": cur}]})
+    assert all(d["to"] != "champion" for d in champ["decisions"])
 
 
 def _family_rows(n_matches: int, versions: list[str]):
@@ -98,7 +99,8 @@ def _family_rows(n_matches: int, versions: list[str]):
 
 def test_family_promotion_when_versions_rotate():
     vs = ["lgbm-20261101-a", "lgbm-20261102-b", "lgbm-20261103-c"]
-    registry = [{"version": v, "family": "lgbm", "status": "retired" if j < 2 else "challenger", "created_at": f"2026-11-0{j + 1}T00:00:00Z"} for j, v in enumerate(vs)]
+    registry = [{"version": v, "family": "lgbm", "status": "retired" if j < 2 else "challenger", "created_at": f"2026-11-0{j + 1}T00:00:00Z",
+                 "params": {"rev": PIPELINE_REV}} for j, v in enumerate(vs)]
     payload = {"settled": _family_rows(200, vs), "mlVersions": registry,
                "versions": [{"version": "lgbm-20261103-c", "family": "lgbm", "status": "challenger", "created_at": "2026-11-03T00:00:00Z",
                              "params": {"rev": PIPELINE_REV}}]}
@@ -268,3 +270,57 @@ def test_late_settlement_never_changes_a_decided_checkpoint():
     lref = dict(ref, a000={"team1_prob": 0.5, "team1_won": False, "settled_at": "2026-11-02T00:00:00Z"})
     g2 = family_gate(paired_rows(late, lref))
     assert g1 is not None and g2 is not None and g1["look"] == g2["look"] == 150 and g1["hiAdj"] == g2["hiAdj"]
+
+
+def test_family_record_counts_only_the_current_pipeline_revision():
+    """Mixed revisions (quant review round 2): r2 forecasts never count toward the r3 family
+    record, so the 150/300/450 checkpoints restart at the first r3 forecast."""
+    old_vs, new_vs = ["lgbm-20261101-a", "lgbm-20261102-b"], ["lgbm-20261110-c", "lgbm-20261111-d"]
+    registry = ([{"version": v, "family": "lgbm", "status": "retired", "created_at": "2026-11-01T00:00:00Z", "params": {"rev": "r2-old"}} for v in old_vs]
+                + [{"version": v, "family": "lgbm", "status": "retired" if v.endswith("c") else "challenger", "created_at": "2026-11-10T00:00:00Z",
+                    "params": {"rev": PIPELINE_REV}} for v in new_vs])
+    active = [{"version": "lgbm-20261111-d", "family": "lgbm", "status": "challenger", "created_at": "2026-11-11T00:00:00Z", "params": {"rev": PIPELINE_REV}}]
+    rows = []
+    for i in range(260):
+        y = i % 2 == 0
+        at = f"2026-11-{1 + i // 20:02d}T{i % 20:02d}:00:00Z"
+        rows.append({"model_version": "elo-series-v1/k24", "match_id": f"m{i:03d}", "team1_prob": 0.5, "team1_won": y, "created_at": at, "settled_at": at})
+        # 200 strong r2 forecasts, then only 60 r3 ones
+        v = old_vs[i % 2] if i < 200 else new_vs[i % 2]
+        rows.append({"model_version": v, "match_id": f"m{i:03d}", "team1_prob": 0.7 if y else 0.3, "team1_won": y, "created_at": at, "settled_at": at})
+    out = evaluate({"settled": rows, "mlVersions": registry, "versions": active})
+    fam = out["familySummary"]["lgbm"]
+    assert fam["n"] == 60 and fam["rev"] == PIPELINE_REV and fam["excludedOtherRev"] == 200
+    assert fam["gate"]["look"] is None and out["decisions"] == []
+    # With every forecast under r3 the same record reaches the first checkpoint and promotes.
+    same = [dict(r, params=None) for r in registry]
+    for r in same:
+        r["params"] = {"rev": PIPELINE_REV}
+    ok = evaluate({"settled": rows, "mlVersions": same, "versions": active})
+    assert ok["familySummary"]["lgbm"]["n"] == 260
+    assert ok["decisions"] and ok["decisions"][0]["family"] == "lgbm" and ok["familySummary"]["lgbm"]["gate"]["look"] == 150
+    # A registry without params (legacy payload) never counts: fail closed.
+    legacy = evaluate({"settled": rows, "mlVersions": [{k: v for k, v in r.items() if k != "params"} for r in registry], "versions": active})
+    assert legacy["familySummary"] == {} and legacy["decisions"] == []
+
+
+def test_family_gate_uses_20000_resamples_and_is_stable_across_seeds():
+    import time as _t
+    from cs2ml.pipeline import FAMILY_B, family_gate
+    rng = np.random.default_rng(3)
+    pairs = []
+    for _ in range(150):
+        y = int(rng.random() < 0.5)
+        q = float(np.clip(0.5 + rng.normal(0, 0.12), 0.05, 0.95))
+        edge = 0.07 if y else -0.07
+        pairs.append((float(np.clip(q + edge + rng.normal(0, 0.05), 0.02, 0.98)), y, q))
+    t0 = _t.time()
+    a, b = family_gate(pairs, seed=1), family_gate(pairs, seed=2)
+    assert _t.time() - t0 < 10
+    assert FAMILY_B == 20_000
+    assert a is not None and b is not None and a["B"] == b["B"] == 20_000 and a["look"] == b["look"] == 150
+    # Monte Carlo error of the corrected bound is small next to the interval itself.
+    assert abs(a["hiAdj"] - b["hiAdj"]) < 0.1 * (a["hi95"] - a["lo95"])
+    # Same decision with both seeds on a record that does not pass.
+    flat = [(q, y, q) for _, y, q in pairs]
+    assert family_gate(flat, seed=1) is None and family_gate(flat, seed=2) is None

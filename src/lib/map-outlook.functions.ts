@@ -11,15 +11,25 @@ export type MapOutlook = {
 
 let gateCache: { at: number; gate: DisplayGate } | null = null;
 
-/** map-v2 is shown only once its prospective record beats the registered Elo
- * (`researchDisplayGate`); aggregate read, cached 30 min per instance. */
+/** map-v2 is shown only once its prospective record beats the registered Elo with the paired
+ * bootstrap IC95 below zero on >= 100 fixtures (`researchDisplayGate`); aggregate read, cached
+ * 30 min per instance. */
 async function mapV2Gate(db: any): Promise<DisplayGate> {
   if (gateCache && Date.now() - gateCache.at < 30 * 60_000) return gateCache.gate;
   const read = async (version: string) => {
-    const { data, error } = await db.from("shadow_forecasts").select("match_id,team1_prob,team1_won")
-      .eq("model_version", version).eq("outcome", "settled").not("team1_won", "is", null).limit(5000);
-    if (error) throw error;
-    return (data ?? []).map((r: any) => ({ matchId: r.match_id, p: Number(r.team1_prob), team1Won: r.team1_won === true }));
+    const rows: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      if (from >= 20_000) throw new Error("Placar do map-v2 acima do teto; nada foi cortado em silêncio.");
+      const { data, error } = await db.from("shadow_forecasts").select("id,match_id,team1_id,team2_id,scheduled_at,team1_prob,team1_won")
+        .eq("model_version", version).eq("outcome", "settled").not("team1_won", "is", null)
+        .order("id", { ascending: true }).range(from, from + 999);
+      if (error) throw error;
+      rows.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    // Team ids orient swapped pairs (flipped, not dropped); the day clusters the bootstrap.
+    return rows.map((r: any) => ({ matchId: r.match_id, p: Number(r.team1_prob), team1Won: r.team1_won === true,
+      team1Id: r.team1_id, team2Id: r.team2_id, day: String(r.scheduled_at ?? "").slice(0, 10) || null }));
   };
   const gate = researchDisplayGate(await read(SHADOW_MAP_V2_VERSION), await read(SHADOW_CHAMPION));
   gateCache = { at: Date.now(), gate };

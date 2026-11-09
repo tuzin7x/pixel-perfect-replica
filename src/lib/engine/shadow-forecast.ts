@@ -2,7 +2,9 @@
  * Prospective shadow forecasts: champion Elo vs challenger V5, both computed
  * from the SAME history snapshot strictly before the recording time. Pure
  * functions only; the server module persists, the DB trigger enforces timing.
- * Odds never enter (the input types have no field for them).
+ * Odds never enter these models (the input types have no field for them); the
+ * one exception is the market reference `SHADOW_MARKET_CORRECTION_VERSION`,
+ * built separately in market-correction-shadow.ts for the value track.
  */
 import { walkV4, V4_BASELINE, pairedDelta, wilson, V4_EMBARGO_MS, prepareMatches, type V4Row, type V4Format, type V4Raw } from "./ai-v4-lab";
 import { prepareV5, stageKind, walkV5, v5LowConfidenceReasons, V5_SHADOW_PARAMS, V5_VERSION, type V5Match, type V5Raw } from "./v5-lab";
@@ -28,7 +30,11 @@ export const SHADOW_MAP_VERSION = "map-v1/k20-km16-s8";
 export const SHADOW_MAP_V2_VERSION = "map-v2/k20-km16-s8-mov1-uniform";
 export const SHADOW_GLICKO_VERSION = "glicko-v1/c12-rd350";
 export const SHADOW_ENSEMBLE_VERSION = "ensemble-v1/elo-glicko-ctx";
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION] as const;
+/** Market reference for the value track (engine/market-correction-shadow.ts): the no-margin
+ * price at recording + a frozen correction β (0 today). The ONLY shadow row built from odds;
+ * scored on the automatic paired boards, never promoted, never a pick or a vote. */
+export const SHADOW_MARKET_CORRECTION_VERSION = "market-correction-v1/beta0";
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION, SHADOW_MARKET_CORRECTION_VERSION] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 

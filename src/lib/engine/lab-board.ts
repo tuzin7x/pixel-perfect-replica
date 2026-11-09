@@ -9,22 +9,22 @@
  *   both with a paired day-block bootstrap (fixed seed). Negative = model better.
  * - "melhor que o oficial" uses a Bonferroni-corrected interval over the number
  *   of challengers (k tests at once), plus the 150-pair minimum.
- * The market close is the last tradeable `market_kickoff_snapshots` row
- * observed before kickoff, de-vigged (`marketImplied`); it never feeds a model.
+ * The market close is `engine/market-close.ts` (last tradeable tick before
+ * the REAL start, de-vigged; the T-30 snapshot only as a labelled fallback),
+ * the same price as the members' banner and the ML vsMarket; it never feeds a model.
+ * A market-derived reference (`isMarketReference`) is scored like any other
+ * row but never gets a promotion status: it can never become a pick.
  */
 import { wilson } from "./calibration";
-import { marketImplied, type MarketSnapshot } from "./market-benchmark";
-import { closingSnapshots } from "./market-scoreboard";
+import { closeP1For, type MarketClose } from "./market-close";
 import { logLoss, pairedBootstrap, type PairedInterval } from "./paired-bootstrap";
+import { isMarketReference } from "./market-correction-shadow";
 
 export const LAB_MIN_PAIRS = 150;
 
 export type LabRow = {
   match_id: string; model_version: string; team1_id: string; team2_id: string;
   scheduled_at: string; created_at: string; team1_prob: number | string; outcome: string; team1_won: boolean | null;
-};
-export type LabSnapshot = Pick<MarketSnapshot, "match_id" | "team1_id" | "team2_id" | "observed_at" | "team1_ask" | "team1_bid" | "team2_ask" | "team2_bid"> & {
-  scheduled_at?: string | null; tradeable?: boolean | null;
 };
 
 export type LabSide = { logLoss: number | null; brier: number | null; correct: number; decided: number;
@@ -69,26 +69,16 @@ function side(xs: readonly { p: number; y: 0 | 1 }[]): LabSide {
     accuracy: dec ? ok / dec : null, wilson95: wilson(ok, dec) };
 }
 
-/** Closing market P(team1 of `s`), oriented to (team1, team2); null when teams differ. */
-function marketP1(snap: LabSnapshot | undefined, team1: string, team2: string): number | null {
-  if (!snap) return null;
-  const m = marketImplied(snap);
-  if (m === null) return null;
-  if (snap.team1_id === team1 && snap.team2_id === team2) return m;
-  if (snap.team1_id === team2 && snap.team2_id === team1) return 1 - m;
-  return null;
-}
-
-export function labBoard(rows: readonly LabRow[], snapshots: readonly LabSnapshot[], champion: string,
+export function labBoard(rows: readonly LabRow[], closes: ReadonlyMap<string, MarketClose>, champion: string,
   challengers: readonly string[], opts: { B?: number | undefined; seed?: number | undefined } = {}): LabEntry[] {
-  const k = Math.max(1, challengers.length);
+  // Bonferroni over the challengers that could be promoted (the market reference never is).
+  const k = Math.max(1, challengers.filter((v) => !isMarketReference(v)).length);
   const bonf = 1 - 0.05 / k;
   const B = opts.B ?? 4000;
   const elo = settledByMatch(rows, champion);
-  const close = closingSnapshots(snapshots);
   const pending = (v: string) => rows.filter((r) => r.model_version === v && r.outcome === "pending").length;
   const vsMarket = (xs: readonly Settled[]) => {
-    const pts = xs.flatMap((x) => { const m = marketP1(close.get(x.match), x.team1, x.team2); return m === null ? [] : [{ x, m }]; });
+    const pts = xs.flatMap((x) => { const m = closeP1For(closes.get(x.match), x.team1, x.team2); return m === null ? [] : [{ x, m }]; });
     return pts;
   };
   const boot = (d: number[], days: string[], level = 0.95) => pairedBootstrap(d, { B, seed: opts.seed, level, clusters: days });
@@ -116,12 +106,13 @@ export function labBoard(rows: readonly LabRow[], snapshots: readonly LabSnapsho
     const dElo = pairs.map(({ c, e }) => logLoss(c.p, c.y) - logLoss(e.p, e.y));
     const deltaVsElo = boot(dElo, days);
     const deltaVsEloBonferroni = boot(dElo, days, bonf);
-    const pts = pairs.flatMap(({ c, e }) => { const m = marketP1(close.get(c.match), c.team1, c.team2); return m === null ? [] : [{ c, e, m }]; });
+    const pts = pairs.flatMap(({ c, e }) => { const m = closeP1For(closes.get(c.match), c.team1, c.team2); return m === null ? [] : [{ c, e, m }]; });
     const mDays = pts.map((x) => x.c.day);
     const deltaVsMarket = boot(pts.map(({ c, m }) => logLoss(c.p, c.y) - logLoss(m, c.y)), mDays);
     const eloVsMarket = boot(pts.map(({ e, m }) => logLoss(e.p, e.y) - logLoss(m, e.y)), mDays);
     const n = pairs.length;
-    const status = n < LAB_MIN_PAIRS ? `em teste (${n}/${LAB_MIN_PAIRS} jogos pareados)` :
+    const status = isMarketReference(version) ? `referência de mercado (β = 0): nunca vira palpite (${n} jogos pareados)` :
+      n < LAB_MIN_PAIRS ? `em teste (${n}/${LAB_MIN_PAIRS} jogos pareados)` :
       deltaVsEloBonferroni && deltaVsEloBonferroni.upper < 0 ? "melhor que o oficial (Bonferroni; aguarda decisão do dono)" :
       deltaVsEloBonferroni && deltaVsEloBonferroni.lower > 0 ? "pior que o oficial (Bonferroni)" : "empatado, segue em teste";
     return { version, champion: false, paired: n, pending: pending(version),

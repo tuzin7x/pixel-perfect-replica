@@ -406,3 +406,54 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:S
   }
   return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
 }
+
+/** Market reference `market-correction-v1/beta0` (engine/market-correction-shadow.ts): T-24h until
+ * kickoff, once per fixture, from the latest tradeable tick <= 30 min old observed before now and
+ * before kickoff. Bounded reads: only pending fixtures, minimal columns, ordered pages, explicit
+ * error at the cap. Runs right after `odds_serie` in the research job. Never a pick, gate, stake or vote. */
+export async function recordShadowMarketCorrectionForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+  const {marketCorrectionDraft,MARKET_SHADOW_PARAMS,SHADOW_MARKET_CORRECTION_VERSION}=await import("./engine/market-correction-shadow");
+  const {data:fixtures,error}=await db.from("matches").select("id,status,scheduled_at,format,team1_id,team2_id")
+    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .gt("scheduled_at",new Date(now+60_000).toISOString())
+    .lte("scheduled_at",new Date(now+MARKET_SHADOW_PARAMS.windowMs).toISOString())
+    .order("scheduled_at",{ascending:true}).order("id",{ascending:true}).limit(300);
+  if(error)throw error;
+  const valid=(fixtures??[]).filter((m:any)=>shadowEligible(m,now,MARKET_SHADOW_PARAMS.windowMs));
+  if(!valid.length)return {recorded:0,eligible:0};
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
+    .eq("model_version",SHADOW_MARKET_CORRECTION_VERSION).in("match_id",valid.map((m:any)=>m.id));
+  if(exErr)throw exErr;
+  const have=new Set((existing??[]).map((r:any)=>r.match_id));
+  const todo=valid.filter((m:any)=>!have.has(m.id));
+  if(!todo.length)return {recorded:0,eligible:valid.length};
+  const ticks:any[]=[];
+  const from=new Date(now-MARKET_SHADOW_PARAMS.maxQuoteAgeMs).toISOString(),until=new Date(now).toISOString();
+  for(let i=0;i<todo.length;i+=50){
+    const ids=todo.slice(i,i+50).map((m:any)=>m.id);
+    for(let off=0;;off+=1000){
+      if(off>=20_000)throw new Error("Ticks recentes acima do teto; nada foi cortado em silêncio.");
+      const {data,error:tErr}=await db.from("polymarket_odds_ticks")
+        .select("id,match_id,observed_at,tradeable,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid")
+        .in("match_id",ids).eq("tradeable",true).gte("observed_at",from).lte("observed_at",until)
+        .order("match_id",{ascending:true}).order("observed_at",{ascending:true}).order("id",{ascending:true}).range(off,off+999);
+      if(tErr)throw tErr;
+      ticks.push(...(data??[]));
+      if(!data||data.length<1000)break;
+    }
+  }
+  const byMatch=new Map<string,any[]>();
+  for(const t of ticks){const a=byMatch.get(t.match_id);if(a)a.push(t);else byMatch.set(t.match_id,[t]);}
+  const quoted=todo.filter((m:any)=>byMatch.has(m.id));
+  if(!quoted.length)return {recorded:0,eligible:valid.length};
+  const {data:elo,error:eErr}=await db.from("shadow_forecasts").select("match_id,team1_id,team2_id,team1_prob,created_at")
+    .eq("model_version",MARKET_SHADOW_PARAMS.modelVersion).in("match_id",quoted.map((m:any)=>m.id));
+  if(eErr)throw eErr;
+  const eloBy=new Map<string,any>((elo??[]).map((r:any)=>[r.match_id,r]));
+  const drafts:ShadowForecastDraft[]=[];
+  for(const m of quoted){
+    const d=marketCorrectionDraft(m,byMatch.get(m.id)!,eloBy.get(m.id)??null,now);
+    if(d)drafts.push(d);
+  }
+  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+}

@@ -74,7 +74,12 @@ def paired_bootstrap(base: np.ndarray, cand: np.ndarray, y: np.ndarray, B: int =
     n = len(d)
     if n == 0:
         return {"n": 0, "mean": None, "lo95": None, "hi95": None}
-    means = np.array([d[rng.integers(0, n, n)].mean() for _ in range(B)])
+    # Vectorised in blocks (B can be 20 000 for the promotion gate; quant review round 2).
+    means = np.empty(B)
+    step = max(1, min(B, 2_000_000 // max(1, n)))
+    for lo in range(0, B, step):
+        hi = min(B, lo + step)
+        means[lo:hi] = d[rng.integers(0, n, (hi - lo, n))].mean(axis=1)
     out = {"n": n, "mean": round(float(d.mean()), 6), "lo95": round(float(np.quantile(means, 0.025)), 6),
            "hi95": round(float(np.quantile(means, 0.975)), 6)}
     if alpha_adj is not None:

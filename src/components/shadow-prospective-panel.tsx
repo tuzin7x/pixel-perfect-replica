@@ -4,6 +4,7 @@ import {Radar} from "lucide-react";
 import {Card} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
 import {getShadowScoreboard} from "@/lib/shadow-forecasts.functions";
+import {isMarketReference} from "@/lib/engine/market-correction-shadow";
 
 const pct=(v:number|null)=>v===null?"—":(v*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
 const num=(v:number|null)=>v===null?"—":v.toLocaleString("pt-BR",{minimumFractionDigits:4,maximumFractionDigits:4});
@@ -14,7 +15,9 @@ type Board=Extract<Awaited<ReturnType<typeof getShadowScoreboard>>,{access:"admi
 const ci=(w:{lower:number;upper:number}|null)=>w?` [${pct(w.lower)}–${pct(w.upper)}]`:"";
 
 /** Promotion queue status: n >= 150 paired games with the whole IC95 in favour. */
-function promotion(board:Board):string{
+function promotion(board:Board,version?:string):string{
+  // The market reference is scored but can never be promoted (it is the market, not a model).
+  if(version&&isMarketReference(version))return "referência de mercado: nunca vira palpite";
   const a=board.segments.ALL;
   if(a.pairs<150)return `coletando (${a.pairs}/150)`;
   if(a.deltaLogLoss&&a.deltaLogLoss.lower>0)return "pronto para promoção (decisão do dono)";
@@ -22,7 +25,7 @@ function promotion(board:Board):string{
   return "inconclusivo, segue coletando";
 }
 
-function BoardTable({board,label}:{board:Board;label:string}){
+function BoardTable({board,label,version}:{board:Board;label:string;version?:string}){
   return <div className="space-y-2">
     <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
       <span className="font-semibold text-foreground">Elo vs {label}</span>
@@ -32,7 +35,7 @@ function BoardTable({board,label}:{board:Board;label:string}){
       <span>· {Object.values(board.voided).reduce((a,b)=>a+b,0)} anuladas</span>
       {board.unpaired>0&&<span>· {board.unpaired} sem par (excluídas)</span>}
       {board.firstRecordedAt&&<span>· desde {new Date(board.firstRecordedAt).toLocaleDateString("pt-BR")}</span>}
-      <span>· Fila de promoção: <b className="text-foreground">{promotion(board)}</b></span>
+      <span>· Fila de promoção: <b className="text-foreground">{promotion(board,version)}</b></span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-left text-xs">
@@ -120,7 +123,7 @@ export function ShadowProspectivePanel(){
     {q.isError&&<p className="text-xs text-destructive">Não foi possível carregar o placar prospectivo.</p>}
     {r?.access==="restricted"&&<p className="text-xs text-muted-foreground">Visível apenas para administradores.</p>}
     {r?.access==="admin"&&<>
-      {boards.map(b=><BoardTable key={b.version} board={b.board} label={b.label}/>)}
+      {boards.map(b=><BoardTable key={b.version} board={b.board} label={b.label} version={b.version}/>)}
       {r.market?<MarketTable market={r.market}/>:<p className="text-[11px] text-muted-foreground">
         Comparação com o mercado indisponível: a tabela de cotações ainda não existe neste banco (migração 0021 pendente).</p>}
       <p className="text-[11px] leading-5 text-muted-foreground">

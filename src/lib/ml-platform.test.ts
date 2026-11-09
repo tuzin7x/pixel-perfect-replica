@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { familyPromotionAllowed, PROMOTION_ALPHA, promotionGatePassed } from "./ml-platform.server";
+import { familyPromotionAllowed, planMlDecision, PROMOTION_ALPHA, PROMOTION_MIN_B, promotionGatePassed } from "./ml-platform.server";
 
-const gate = { n: 150, look: 150, mean: -0.03, hiAdj: -0.004, alpha: PROMOTION_ALPHA };
+const REV = "r3-2026-11-09";
+const gate = { n: 150, look: 150, mean: -0.03, hiAdj: -0.004, alpha: PROMOTION_ALPHA, B: 20_000, rev: REV };
 const pass = { lgbm: { n: 160, vsReference: { n: 160, mean: -0.03, lo95: -0.05, hi95: -0.01 }, gate } };
 const active = [
-  { version: "lgbm-20261110-b", family: "lgbm", status: "challenger" },
-  { version: "logreg-20261110-c", family: "logreg", status: "challenger" },
+  { version: "lgbm-20261110-b", family: "lgbm", status: "challenger", params: { rev: REV } },
+  { version: "logreg-20261110-c", family: "logreg", status: "challenger", params: { rev: REV } },
 ];
 const d = { version: "lgbm-20261110-b", family: "lgbm", to: "champion" };
 
@@ -48,6 +49,34 @@ describe("promotionGatePassed", () => {
     expect(promotionGatePassed({ ...gate, look: 200, n: 200 })).toBe(false);
     expect(promotionGatePassed({ ...gate, n: 170 })).toBe(false);
     expect(promotionGatePassed({ ...gate, alpha: 0.025 })).toBe(false);
+    // the corrected bound needs >= 20 000 resamples (quant review round 2)
+    expect(promotionGatePassed({ ...gate, B: 2000 })).toBe(false);
+    expect(promotionGatePassed({ ...gate, B: undefined })).toBe(false);
+    expect(PROMOTION_MIN_B).toBe(20_000);
     expect(PROMOTION_ALPHA).toBeCloseTo(0.025 / 12, 12);
+  });
+});
+
+describe("promotion only by family, only within the current pipeline revision (quant review round 2)", () => {
+  it("rejects a family record of another revision, or a target trained under another revision", () => {
+    expect(familyPromotionAllowed(d, { lgbm: { gate: { ...gate, rev: "r2-old" } } }, active)).toBe(false);
+    expect(familyPromotionAllowed(d, { lgbm: { gate: { ...gate, rev: undefined } } }, active)).toBe(false);
+    const oldTarget = active.map((v) => v.version === d.version ? { ...v, params: { rev: "r2-old" } } : v);
+    expect(familyPromotionAllowed(d, pass, oldTarget)).toBe(false);
+  });
+  it("ignores every per-version promotion, even with a passing gate, and never swaps a champion", () => {
+    const summary = { "lgbm-20261110-b": { vsReference: { n: 400, mean: -0.05, lo95: -0.08, hi95: -0.02 }, gate } };
+    expect(planMlDecision({ version: "lgbm-20261110-b", to: "champion" }, summary, {}, active).action).toBe("ignore");
+    const withChamp = [...active, { version: "logreg-old", family: "logreg", status: "champion", params: { rev: REV } }];
+    expect(planMlDecision({ version: "lgbm-20261110-b", to: "champion" }, summary, {}, withChamp).action).toBe("ignore");
+    expect(planMlDecision(d, {}, pass, withChamp).action).toBe("ignore");
+    expect(planMlDecision(d, {}, pass, active).action).toBe("family_champion");
+  });
+  it("keeps the rollback of a champion significantly worse than the reference", () => {
+    const champ = [...active, { version: "logreg-old", family: "logreg", status: "champion", params: { rev: REV } }];
+    const worse = { "logreg-old": { vsReference: { n: 120, mean: 0.04, lo95: 0.01, hi95: 0.07 } } };
+    expect(planMlDecision({ version: "logreg-old", to: "retired" }, worse, {}, champ).action).toBe("rollback");
+    expect(planMlDecision({ version: "logreg-old", to: "retired" }, { "logreg-old": { vsReference: { n: 80, lo95: 0.01 } } }, {}, champ).action).toBe("ignore");
+    expect(planMlDecision({ version: "lgbm-20261110-b", to: "retired" }, { "lgbm-20261110-b": worse["logreg-old"] }, {}, champ).action).toBe("ignore");
   });
 });

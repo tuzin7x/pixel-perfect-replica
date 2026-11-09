@@ -28,7 +28,7 @@ function Hit({ s }: { s: LabModel["model"] }) {
 
 function ModelLabPage() {
   const fetch = useServerFn(getModelLab);
-  const q = useQuery({ queryKey: ["model_lab_v2"], queryFn: () => fetch(), staleTime: 5 * 60_000 });
+  const q = useQuery({ queryKey: ["model_lab_v3"], queryFn: () => fetch(), staleTime: 5 * 60_000 });
   const d = q.data;
   return (
     <AppShell>
@@ -37,7 +37,7 @@ function ModelLabPage() {
       {/* The yardstick is the market close (designer + quant review 2026-11-09). */}
       <MarketRealityBanner className="mb-6" />
       {q.isPending && <Card className="p-6 text-sm text-muted-foreground">Carregando…</Card>}
-      {q.isError && <Card className="p-6 text-sm text-destructive">Não foi possível carregar o laboratório.</Card>}
+      {q.isError && <Card className="p-6 text-sm text-destructive">Não foi possível carregar o laboratório{q.error instanceof Error && q.error.message ? `: ${q.error.message}` : "."}</Card>}
       {d && (
         <div className="space-y-6">
           <Card className="space-y-3 p-5">
@@ -61,7 +61,7 @@ function ModelLabPage() {
           <Card className="overflow-x-auto p-5">
             <h2 className="mb-1 font-display text-lg font-extrabold">Modelos em teste</h2>
             <p className="mb-3 text-xs text-muted-foreground">
-              Cada modelo grava a previsão antes do jogo, sem odds, e só é medido nos jogos em que ele E o Elo oficial foram liquidados (comparação pareada). Δ log loss = erro do modelo − erro da referência: negativo é melhor. A régua final é o preço de fechamento do mercado (última cotação negociável da Polymarket antes do início, sem margem). Só depois de 150 jogos pareados e com vantagem estatística corrigida por Bonferroni ({d.challengers} modelos testados ao mesmo tempo) um modelo pode virar oficial, por decisão do dono. Nenhum modelo em teste decide palpites.
+              Cada modelo grava a previsão antes do jogo, sem odds (exceto a linha "Mercado (referência, β = 0)", que é o próprio preço da Polymarket na hora da gravação e nunca vira palpite), e só é medido nos jogos em que ele E o Elo oficial foram liquidados (comparação pareada). Δ log loss = erro do modelo − erro da referência: negativo é melhor. A régua final é o preço de fechamento do mercado (último tick negociável da Polymarket antes do início real, sem margem{d.closeSources ? `: ${d.closeSources.tick} jogos com tick${d.closeSources.snapshot_t30 ? `, ${d.closeSources.snapshot_t30} só com o snapshot T-30 de reserva` : ""}` : ""}). Só depois de 150 jogos pareados e com vantagem estatística corrigida por Bonferroni ({d.challengers} modelos testados ao mesmo tempo) um modelo pode virar oficial, por decisão do dono. Nenhum modelo em teste decide palpites.
             </p>
             <p className="mb-2 text-[10px] text-muted-foreground md:hidden">Deslize a tabela para o lado para ver todas as colunas →</p>
             <table className="w-full min-w-[60rem] text-xs">

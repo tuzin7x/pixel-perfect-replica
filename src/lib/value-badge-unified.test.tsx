@@ -83,3 +83,32 @@ describe("one value reading for card, highlight and match page", () => {
       expect(src(p)).not.toMatch(/percent\s*\/\s*100\)\s*\*\s*odd/);
   });
 });
+
+describe("EV de mercado is the main number; the model EV is secondary (quant review round 2)", () => {
+  it("market EV = no-margin fair / (ask + taker fee) − 1, shown before the model's, labelled β=0", () => {
+    const q = quote({ ask: 0.5, bid: 0.49, askSize: 100 }, { ask: 0.51, bid: 0.5, askSize: 100 });
+    const v = pickValueView(insight(0.6), q, "m1", NOW)!;
+    const fair = 0.495 / (0.495 + 0.505);
+    expect(v.marketEv).toBeCloseTo(fair / (0.5 + 0.05 * 0.5 * 0.5) - 1, 12);
+    expect(v.marketEv!).toBeLessThan(0); // no validated correction: the market's own EV is negative
+    const out = html(v);
+    expect(out).toContain("EV de mercado −3,4% (líquido da taxa)");
+    expect(out).toContain("modelo, não validado (β=0)");
+    expect(out.indexOf("EV de mercado")).toBeLessThan(out.indexOf("modelo, não validado"));
+  });
+  it("wide spread hides both numbers; divergence hides only the model's", () => {
+    const wide = pickValueView(insight(0.75), quote({ ask: 0.91, bid: 0.84 }, { ask: 0.16, bid: 0.09 }), "m1", NOW)!;
+    expect(html(wide)).not.toContain("EV de mercado");
+    const div = pickValueView(insight(0.9), quote({ ask: 0.5, bid: 0.49 }, { ask: 0.51, bid: 0.5 }), "m1", NOW)!;
+    expect(div.guard).toBe("divergence");
+    const out = html(div);
+    expect(out).toContain("EV de mercado");
+    expect(out).toContain("diverge do mercado");
+    expect(out).not.toContain("modelo, não validado");
+  });
+  it("the controlled bank is labelled 'sem vantagem validada'", () => {
+    const src = readFileSync("src/components/bankrolls-panel.tsx", "utf8");
+    expect(src).toContain('b.id === "controlada-v2"');
+    expect(src).toContain("sem vantagem validada");
+  });
+});

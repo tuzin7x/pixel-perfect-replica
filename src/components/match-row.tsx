@@ -17,8 +17,9 @@ const MIN_BANK_STAKE_USD = 10;
 
 /** Display-only odds/EV chips of the chosen pick (board-view `pickOddsView`/`pickValueView`), the
  * ONE value reading shared by the Painel card, the Painel highlight and the match page: the user's
- * odds window, then EV gross and after the Polymarket taker fee with the minimum odd, or the paper
- * ledger's guard reason (wide spread / model too far from the market) instead of the number, then
+ * odds window, then the MARKET EV (fair price without margin / (ask + fee) - 1, the main number),
+ * the model's EV only as a secondary chip labelled "modelo, não validado (β=0)", or the paper
+ * ledger's guard reason (wide spread hides both; model too far from the market hides the model's), then
  * the US$ at the best ask (does a stake fit the book?) and the line move since the market's first
  * executable price. Never chooses a side. */
 export function ValueBadge({ v, className }: { v: PickOddsView | null | undefined; className?: string }) {
@@ -26,29 +27,35 @@ export function ValueBadge({ v, className }: { v: PickOddsView | null | undefine
   return (
     <p className={"mt-1 flex flex-wrap gap-1 text-[10px] font-semibold" + (className ? " " + className : "")} data-value-badge="">
       {v.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
-      {v.ev !== null && (v.guard === "divergence" ? (
-        <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
-          title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV.">
-          diverge do mercado
-        </span>
-      ) : v.guard === "spread" ? (
+      {v.guard === "spread" ? (
         <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
           title="Diferença entre compra e venda acima de 5 centavos: o preço não é confiável e o livro de papel não aposta.">
           spread largo
         </span>
-      ) : v.ev > 0 ? (
-        <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
-          title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket (0,05 × p × (1 − p) por share). O modelo ainda erra mais que o mercado, então este valor não está validado." +
-            (v.minOdds !== null ? ` Odd mínima para valor ≥ 3%: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
-          EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>} · não validado
-          {v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
-        </span>
       ) : (
-        <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
-          title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
-          Sem valor na odd · EV {signedPct(v.ev)}{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}{v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
-        </span>
-      ))}
+        <>
+          {/* Main number (quant review round 2): the market's own EV at the ask, net of the fee. */}
+          {v.marketEv !== null && (
+            <span className={"rounded px-1.5 py-0.5 " + (v.marketEv > 0 ? "bg-success/10 text-success" : "bg-muted text-foreground")}
+              title="Preço justo sem margem do mercado (meio do livro dos dois lados, normalizado) dividido por (ask + taxa da Polymarket de 0,05 × p × (1 − p) por share), menos 1. Nenhuma correção do modelo foi validada contra o fechamento (β = 0), então este é o valor esperado honesto da aposta: em geral negativo (meio spread + taxa).">
+              EV de mercado {signedPct(v.marketEv)} (líquido da taxa)
+            </span>
+          )}
+          {v.ev !== null && (v.guard === "divergence" ? (
+            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+              title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV do modelo.">
+              diverge do mercado
+            </span>
+          ) : (
+            <span className="rounded bg-muted/60 px-1.5 py-0.5 font-normal text-muted-foreground"
+              title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket. Secundário: o modelo ainda não bate o fechamento do mercado, então a correção validada é β = 0 e este número não vale como valor." +
+                (v.minOdds !== null ? ` Odd mínima para valor ≥ 3% pelo modelo: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
+              modelo, não validado (β=0): EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}
+              {v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
+            </span>
+          ))}
+        </>
+      )}
       {v.askUsd !== null ? (
         <span className={"rounded px-1.5 py-0.5 " + (v.askUsd < MIN_BANK_STAKE_USD ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}
           title={"Valor oferecido no melhor preço do livro ao vivo da Polymarket (shares × ask). Uma stake maior que isso pega preço pior." +
