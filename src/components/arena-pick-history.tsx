@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMyArenaPicks } from "@/lib/use-my-arena-picks";
@@ -18,6 +17,7 @@ import {
   type ArenaResultFilter,
 } from "@/lib/arena/stats";
 import { formatDateTime } from "@/lib/format";
+import { QueryErrorNotice } from "@/components/query-error";
 
 const RESULTS: ArenaResultFilter[] = ["all", "pending", "won", "lost", "void"];
 const TONE: Record<ArenaOutcome, string> = {
@@ -48,7 +48,7 @@ function Seg<T extends string>({
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
           className={cn(
-            "min-h-8 rounded-md border px-2.5 text-xs",
+            "min-h-11 min-w-11 rounded-md border px-2.5 text-xs sm:min-h-8 sm:min-w-0",
             value === o.id
               ? "border-primary bg-primary/15 text-primary"
               : "border-border/70 text-muted-foreground hover:text-foreground",
@@ -143,16 +143,11 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
           <Skeleton className="h-20" />
         </div>
       ) : q.isError ? (
-        <Card role="alert" className="mt-3 p-4 text-sm text-destructive">
-          Não foi possível carregar seus palpites.
-          <Button size="sm" variant="outline" className="ml-2" onClick={() => void q.refetch()}>
-            Tentar novamente
-          </Button>
-        </Card>
+        <QueryErrorNotice className="mt-3" what="seus palpites" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : all.length === 0 ? (
         <Card className="mt-3 p-4 text-sm text-muted-foreground">
           Nenhum palpite ainda. Abra uma partida agendada no{" "}
-          <Link to="/" className="text-primary hover:underline">
+          <Link to="/painel" className="inline-flex min-h-11 min-w-11 items-center text-primary underline underline-offset-2 sm:min-h-0 sm:min-w-0">
             Painel
           </Link>{" "}
           para registrar o seu.
@@ -199,7 +194,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
             />
           </div>
 
-          <div className="mt-3 overflow-x-auto rounded-lg border border-border/70">
+          <div tabIndex={0} role="region" aria-label="Tabela dos seus palpites" className="mt-3 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded-lg border border-border/70">
             <table className="w-full min-w-[420px] text-xs">
               <caption className="sr-only">Desempenho por formato</caption>
               <thead className="bg-muted/40 text-[10px] uppercase tracking-wider text-muted-foreground">

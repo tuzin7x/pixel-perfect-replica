@@ -2,8 +2,7 @@ import { mlPickView } from "@/lib/engine/ml-pick";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { Link } from "@tanstack/react-router";
-import { Coins, Radio } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Coins } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -12,7 +11,7 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { effectiveFixtureStatus, pregamePickEligible, scheduleState } from "@/lib/schedule-board";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
-import { AdaptiveRow } from "@/components/match-row";
+import { AdaptiveRow, StatusText } from "@/components/match-row";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell, pickValueView } from "@/lib/board-view";
@@ -120,32 +119,12 @@ export function MatchCard({
         highlight={highlight}
         badges={
           <>
-            {isLive && (
-              <Badge variant="danger" className="text-[10px]">
-                <Radio className="mr-1 size-3" />
-                AO VIVO
-              </Badge>
-            )}
-            {effectiveStatus === "unconfirmed" && (
-              <Badge variant="warning" className="text-[10px]">
-                A CONFIRMAR
-              </Badge>
-            )}
-            {schedule === "rescheduled" && (
-              <Badge variant="info" className="text-[10px]">
-                REAGENDADA
-              </Badge>
-            )}
-            {schedule === "verifying" && (
-              <Badge variant="warning" className="text-[10px]">
-                EM VERIFICAÇÃO
-              </Badge>
-            )}
-            {schedule === "tbd" && (
-              <Badge variant="warning" className="text-[10px]">
-                ADIADA
-              </Badge>
-            )}
+            {/* Status is text in the metadata line, never a chip (designer v1). */}
+            {isLive && <StatusText tone="live">AO VIVO</StatusText>}
+            {effectiveStatus === "unconfirmed" && <StatusText tone="warning">A CONFIRMAR</StatusText>}
+            {schedule === "rescheduled" && <StatusText tone="info">REAGENDADA</StatusText>}
+            {schedule === "verifying" && <StatusText tone="warning">EM VERIFICAÇÃO</StatusText>}
+            {schedule === "tbd" && <StatusText tone="warning">ADIADA</StatusText>}
           </>
         }
         team1={{ name: t1, logo: match.team1?.logo_url }}
@@ -208,15 +187,17 @@ export function MatchCard({
               to="/partidas/$matchId"
               params={{ matchId: match.id }}
               hash="arena-pick-title"
-              aria-label={"Fazer palpite virtual em " + t1 + " contra " + t2}
+              // No aria-label: the name is the visible text plus an sr-only suffix, so it always
+              // starts with "Palpitar"/"Fazer palpite" (axe label-content-name-mismatch, designer v1).
               className={
                 compact
                   ? "inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary/15 px-3 sm:h-8 font-display text-xs font-bold text-primary ring-1 ring-primary/40 hover:bg-primary hover:text-primary-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   : "inline-flex min-h-11 flex-col items-center justify-center rounded-lg bg-primary px-4 py-1.5 text-center text-primary-foreground shadow-glow transition-transform hover:-translate-y-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               }
             >
-              <span className="font-display text-sm font-bold leading-tight">
+              <span className="font-display text-sm font-semibold leading-tight">
                 {compact ? "Palpitar" : "Fazer palpite"}
+                <span className="sr-only">{" virtual em " + t1 + " contra " + t2}</span>
               </span>
               {!compact && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-medium opacity-85">
@@ -228,8 +209,7 @@ export function MatchCard({
           ) : arena.kind === "picked" ? (
             <Link
               to="/meus-palpites"
-              aria-label={"Seu palpite: " + arena.teamName + ". Ver em Meus Palpites"}
-              className="inline-flex min-h-9 max-w-[11rem] flex-col items-end justify-center rounded-lg border border-pick/50 bg-pick/10 px-3 py-1 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex min-h-11 max-w-[11rem] flex-col items-end justify-center rounded-lg border border-pick/50 bg-pick/10 px-3 py-1 text-right focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span className="text-[10px] font-semibold uppercase text-muted-foreground">
                 Seu palpite
@@ -237,6 +217,7 @@ export function MatchCard({
               <span className="max-w-full truncate font-display text-xs font-bold text-pick">
                 {arena.teamName}
               </span>
+              <span className="sr-only">. Ver em Meus Palpites</span>
             </Link>
           ) : (
             <span className="flex flex-col items-end gap-0.5">
@@ -248,7 +229,7 @@ export function MatchCard({
               className={
                 compact
                   ? "inline-flex h-11 items-center rounded-lg px-3 text-xs font-semibold text-muted-foreground sm:h-8"
-                  : "inline-flex min-h-10 items-center rounded-lg border border-border/70 px-4 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                  : "inline-flex min-h-11 items-center rounded-lg border border-border/70 px-4 text-xs font-semibold text-muted-foreground hover:text-foreground"
               }
             >
               {isLive ? "Acompanhar" : "Ver ficha"}
@@ -286,32 +267,12 @@ export function MatchCard({
         highlight={highlight}
         badges={
           <>
-            {isLive && (
-              <Badge variant="danger" className="text-[9px]">
-                <Radio className="mr-1 size-3" />
-                AO VIVO
-              </Badge>
-            )}
-            {effectiveStatus === "unconfirmed" && (
-              <Badge variant="warning" className="text-[9px]">
-                A CONFIRMAR
-              </Badge>
-            )}
-            {schedule === "rescheduled" && (
-              <Badge variant="info" className="text-[9px]">
-                REAGENDADA
-              </Badge>
-            )}
-            {schedule === "verifying" && (
-              <Badge variant="warning" className="text-[9px]">
-                EM VERIFICAÇÃO
-              </Badge>
-            )}
-            {schedule === "tbd" && (
-              <Badge variant="warning" className="text-[9px]">
-                ADIADA
-              </Badge>
-            )}
+            {/* Status is text in the metadata line, never a chip (designer v1). */}
+            {isLive && <StatusText tone="live">AO VIVO</StatusText>}
+            {effectiveStatus === "unconfirmed" && <StatusText tone="warning">A CONFIRMAR</StatusText>}
+            {schedule === "rescheduled" && <StatusText tone="info">REAGENDADA</StatusText>}
+            {schedule === "verifying" && <StatusText tone="warning">EM VERIFICAÇÃO</StatusText>}
+            {schedule === "tbd" && <StatusText tone="warning">ADIADA</StatusText>}
           </>
         }
         team1={{ name: t1, logo: match.team1?.logo_url }}

@@ -75,7 +75,7 @@ export function PostgameReportPanel(){
         </div>
         <p className="mt-1">{r.review.headline}</p>
         {r.review.preGameEvidence.length>0&&<details className="mt-1">
-          <summary className="cursor-pointer text-muted-foreground">Evidência gravada antes do jogo</summary>
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer text-muted-foreground">Evidência gravada antes do jogo</summary>
           <ul className="mt-1 list-disc pl-4 text-muted-foreground">{r.review.preGameEvidence.map((e,i)=><li key={i}>{e}</li>)}</ul>
         </details>}
         <p className="mt-1 text-muted-foreground">{r.review.gaps.join(" ")}</p>

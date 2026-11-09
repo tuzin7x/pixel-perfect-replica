@@ -8,13 +8,13 @@ import { DEFAULT_TZ } from "@/lib/format";
 export const Route = createFileRoute("/_authenticated/meus-palpites")({
   head: () => ({
     meta: [
-      { title: "Meus Palpites (My Bets) | 7x Intelligence" },
+      { title: "Meus Palpites | 7x Intelligence" },
       {
         name: "description",
         content:
-          "Seus palpites virtuais na Prediction Arena: pendentes, vitórias, derrotas e anulados, com placar oficial.",
+          "Seus palpites virtuais na Arena de Palpites: pendentes, vitórias, derrotas e anulados, com placar oficial.",
       },
-      { property: "og:title", content: "Meus Palpites (My Bets) | 7x Intelligence" },
+      { property: "og:title", content: "Meus Palpites | 7x Intelligence" },
       {
         property: "og:description",
         content: "Histórico privado dos seus palpites virtuais em Coins no 7x Intelligence.",
@@ -32,7 +32,7 @@ function MyBetsPage() {
   return (
     <AppShell>
       <PageHeader
-        eyebrow="My Bets"
+        eyebrow="Arena de Palpites"
         title="Meus Palpites"
         description="Só você vê esta lista. Palpites são registrados pelo servidor antes do jogo, não podem ser editados e são liquidados pelo placar oficial. Coins são virtuais, sem dinheiro real."
       />

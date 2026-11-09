@@ -71,7 +71,7 @@ export function CitoProPanel() {
         <ul className="space-y-1 text-sm">
           {s.checklist.map((c) => (
             <li key={c.id} className="flex items-start gap-2">
-              {c.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-500" /> : <Circle className="mt-0.5 h-4 w-4 text-muted-foreground" />}
+              {c.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 text-success" /> : <Circle className="mt-0.5 h-4 w-4 text-muted-foreground" />}
               <span>{c.label}</span>
             </li>
           ))}

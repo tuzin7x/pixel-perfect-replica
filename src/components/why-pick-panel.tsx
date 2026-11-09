@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, XCircle, Lightbulb } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { QueryErrorNotice } from "@/components/query-error";
 import { getModelVotes } from "@/lib/model-agreement.functions";
 import { modelAgreement } from "@/lib/engine/model-agreement";
 import { fmtHoursBr } from "@/lib/engine/evidence-coverage";
@@ -87,6 +88,9 @@ export function WhyPickPanel({ matchId, insight, pickName, team1, team2, tz = DE
           <p className="text-[10px] text-muted-foreground">Horário = quando cada previsão foi gravada (antes do jogo). Os modelos "teste" ainda estão sendo provados com jogos reais e não decidem o palpite. Nenhum usa odds.</p>
         </div>
       )}
+      {q.isPending && <p className="text-[11px] text-muted-foreground" role="status">Carregando os modelos gravados antes do jogo…</p>}
+      {q.isError && <QueryErrorNotice what="os votos dos modelos" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
+      {q.isSuccess && ag.total === 0 && <p className="text-[11px] text-muted-foreground">Nenhum modelo gravou previsão para este jogo antes do início.</p>}
     </Card>
   );
 }

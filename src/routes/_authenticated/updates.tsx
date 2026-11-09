@@ -71,9 +71,13 @@ function UpdatesPage(){
     </header>
     <div className="mb-5 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar por tipo">
       {FILTERS.map(([id,label])=><button key={id} type="button" aria-pressed={kind===id} onClick={()=>setKind(id)}
-        className={cn("rounded-full border px-3 py-1 text-xs font-semibold",
+        className={cn("min-h-11 rounded-full border px-3 py-1 text-xs font-semibold sm:min-h-0",
           kind===id?"border-primary/60 bg-primary/15 text-primary":"border-border text-muted-foreground hover:text-foreground")}>{label}</button>)}
     </div>
+    {/* The curated notes still show; the user is told the published feed did not load (designer v1). */}
+    {q.isError&&<p role="status" className="mb-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      Não foi possível carregar o feed publicado; mostrando as notas incluídas no site.
+      <button type="button" onClick={()=>void q.refetch()} className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 sm:min-h-0">Tentar de novo</button></p>}
     {!latest&&<p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhuma nota deste tipo.</p>}
     {latest&&<section className="rounded-2xl border border-primary/30 bg-card/80 p-5 sm:p-7" aria-label="Última versão">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -87,7 +91,7 @@ function UpdatesPage(){
     </section>}
     {older.length>0&&<div className="mt-6">
       <button type="button" onClick={()=>setShowOld(v=>!v)} aria-expanded={showOld}
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground sm:min-h-0">
         <ChevronDown className={cn("size-4 transition-transform",showOld&&"rotate-180")}/>
         {showOld?"Ocultar versões anteriores":"Ver versões anteriores ("+older.length+")"}
       </button>

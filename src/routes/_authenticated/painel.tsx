@@ -81,6 +81,7 @@ import {
   STATUS_FILTER_LABEL,
   type BoardStatusFilter,
 } from "@/lib/board-view";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 export const Route = createFileRoute("/_authenticated/painel")({
   head: () => ({
@@ -104,7 +105,7 @@ export const Route = createFileRoute("/_authenticated/painel")({
       <EmptyState
         title="Não foi possível carregar as partidas"
         description={
-          error instanceof Error ? error.message : "Erro desconhecido ao consultar a agenda."
+          friendlyErrorMessage(error) + " Nada foi estimado."
         }
         action={
           <button
@@ -511,7 +512,7 @@ function Dashboard() {
       {/* On phones the summary (WinRate, highlights) goes below the match list so the
           first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
       <div className="flex flex-col md:block">
-      <MarketRealityBanner className="mb-3 md:mb-4" />
+      <MarketRealityBanner collapsible className="mb-3 md:mb-4" />
       {/* Phones: the decision list (pick, %, odd, EV) right at the top; the full overview
           stays below the games (designer review 2026-11-09). */}
       <div className="mb-3 md:hidden">
@@ -557,7 +558,7 @@ function Dashboard() {
             {me?.isAdmin && (
               <Link
                 to="/admin"
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="font-medium text-primary underline underline-offset-4"
               >
                 Ver integrações
               </Link>
@@ -834,7 +835,7 @@ function Dashboard() {
             />
           )}
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer select-none font-medium text-foreground/80">
+            <summary className="min-h-11 cursor-pointer select-none py-3 font-medium text-foreground/80 sm:min-h-0 sm:py-0">
               Como o painel funciona
             </summary>
             <p className="mt-2">

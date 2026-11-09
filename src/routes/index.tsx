@@ -4,6 +4,7 @@ import { ArrowRight, Brain, Crosshair, Lock, Radar, ShieldCheck, Trophy } from "
 import operatorImg from "@/assets/hero-operator.jpg";
 import { Brand } from "@/components/brand";
 import { BankrollsPanel } from "@/components/bankrolls-panel";
+import { QueryErrorNotice } from "@/components/query-error";
 import { CountUp, HeroLogo, LiveScoreCard, ResultsTicker, pct, usePublicBotStats } from "@/components/landing/showcase";
 
 export const Route = createFileRoute("/")({
@@ -47,10 +48,10 @@ function Landing() {
         <span className="font-display text-lg font-black sm:hidden">7x</span>
         <nav className="flex items-center gap-2 whitespace-nowrap">
           {signedIn ? (
-            <Link to="/painel" className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Abrir Painel</Link>
+            <Link to="/painel" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Abrir Painel</Link>
           ) : (<>
-            <Link to="/auth" className="rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">Entrar</Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Criar conta</Link>
+            <Link to="/auth" className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">Entrar</Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Criar conta</Link>
           </>)}
         </nav>
       </header>
@@ -62,12 +63,12 @@ function Landing() {
             <HeroLogo size={92} />
             <div>
               <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-violet-300 to-fuchsia-400 bg-clip-text text-transparent">7x</span> Intelligence</p>
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Pro Terminal · CS2</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
             </div>
           </div>
           <p className="lp-up mt-8 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300" style={{ animationDelay: "0.1s" }}>
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
-            Bot rodando 24/7 · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : "conectando…"}
+            Bot rodando 24/7 · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
             O bot de CS2 que grava cada palpite{" "}
@@ -107,6 +108,7 @@ function Landing() {
         </div>
         <div className="lp-up" style={{ animationDelay: "0.25s" }}>
           <LiveScoreCard s={s} />
+          {q.isError && !s && <QueryErrorNotice className="mt-3" what="os números ao vivo do bot" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
         </div>
       </section>
 
@@ -182,7 +184,7 @@ function Landing() {
       <footer className="relative z-10 border-t border-white/10 px-4 py-8 text-center text-xs text-muted-foreground">
         <p>Beta fechado. <b className="text-rose-300">Não é recomendação de aposta</b>; palpites não garantem resultado. A Arena usa apenas coins virtuais.</p>
         <p className="mt-1">Dados de partidas: PandaScore, Liquipedia (CC BY-SA 3.0) e Valve VRS.</p>
-        <p className="mt-2"><a href="/auditoria" className="font-semibold text-primary hover:underline">Auditoria pública: selo diário à prova de edição de todos os palpites</a></p>
+        <p className="mt-2"><a href="/auditoria" className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2">Auditoria pública: selo diário à prova de edição de todos os palpites</a></p>
       </footer>
     </div>
   );

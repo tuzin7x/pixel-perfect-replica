@@ -17,6 +17,16 @@ export function PopulationNote({ className }: { className?: string }) {
   const reality = useQuery({ queryKey: ["market_reality_v3"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 });
   const marketN = typeof reality.data?.n === "number" ? reality.data.n : null;
   const text = populationNote(stats.data?.population, marketN);
+  // A failed read says so; it never silently drops the disclosure (designer v1).
+  if (!text && (stats.isError || reality.isError))
+    return (
+      <p role="status" className={cn("flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground", className)}>
+        <Info className="size-3.5 shrink-0" aria-hidden="true" />
+        Não foi possível carregar quantos palpites cada número conta.
+        <button type="button" className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2 sm:min-h-0"
+          onClick={() => { void stats.refetch(); void reality.refetch(); }}>Tentar de novo</button>
+      </p>
+    );
   if (!text) return null;
   return (
     <p role="note" className={cn("flex items-start gap-1.5 text-[11px] text-muted-foreground", className)}>

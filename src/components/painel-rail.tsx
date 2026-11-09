@@ -231,7 +231,7 @@ export function RewardsRail() {
           type="button"
           disabled={!st || st.claimedToday || claim.isPending}
           onClick={() => claim.mutate()}
-          className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary font-display text-sm font-bold text-primary-foreground shadow-glow transition-opacity disabled:opacity-50 disabled:shadow-none"
+          className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary sm:h-10 font-display text-sm font-bold text-primary-foreground shadow-glow transition-opacity disabled:opacity-50 disabled:shadow-none"
         >
           <Coins className="size-4" aria-hidden="true" />
           {st?.claimedToday
@@ -275,7 +275,7 @@ export function ArenaRail() {
       <div className="relative p-4">
         <div className="flex items-center gap-2">
           <Trophy className="size-5 text-primary" aria-hidden="true" />
-          <h2 className="font-display text-base font-bold">Prediction Arena</h2>
+          <h2 className="font-display text-base font-bold">Arena de Palpites</h2>
           <span className="rounded bg-primary px-1 py-px text-[9px] font-bold text-primary-foreground">
             NOVO
           </span>

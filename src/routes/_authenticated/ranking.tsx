@@ -13,6 +13,7 @@ import {getCitoRankings} from "@/lib/cito-rankings.functions";
 import {teamsQuery} from "@/lib/queries";
 import {useMatchFavorites} from "@/lib/use-favorites";
 import type {CitoRankingKind} from "@/lib/cito-rankings";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 export const Route=createFileRoute("/_authenticated/ranking")({
   head:()=>({meta:[{title:"Ranking mundial CS2 e Valve VRS — 7x Intelligence"}]}),
@@ -77,7 +78,7 @@ function RankingsPage(){
           tab==="world"?"https://www.hltv.org/ranking/teams":
             "https://www.hltv.org/valve-ranking/teams"}
           target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+          className="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline sm:min-h-0">
           {active?.source==="ValveSoftware"?"Abrir edição oficial da Valve":"Comparar na HLTV"} <ExternalLink className="size-3"/>
         </a>
       </div>
@@ -85,7 +86,7 @@ function RankingsPage(){
     {isPending&&<Card className="p-6 text-sm text-muted-foreground">Consultando os rankings na CitoAPI…</Card>}
     {isError&&<Card className="space-y-2 p-6">
       <p className="font-semibold text-destructive">Falha na leitura dos rankings.</p>
-      <p className="text-xs text-muted-foreground">{error instanceof Error?error.message:"Erro de conexão."}</p>
+      <p className="text-xs text-muted-foreground">{friendlyErrorMessage(error)}</p>
     </Card>}
     {!isPending&&!isError&&!active&&<Card className="space-y-2 p-6">
       <p className="font-semibold">{labels[tab]} indisponível</p>
@@ -112,7 +113,7 @@ function RankingsPage(){
           <h2 className="text-sm font-semibold">{labels[tab]}</h2>
           <div className="relative ml-auto w-40 sm:w-60">
             <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"/>
-            <Input className="h-8 pl-7 text-xs" value={search}
+            <Input className="h-11 pl-7 text-xs sm:h-8" value={search}
               onChange={e=>setSearch(e.target.value)} placeholder="Buscar equipe"
               aria-label="Buscar equipe no ranking"/>
           </div>
@@ -150,7 +151,7 @@ function RankingsPage(){
                     </span>
                   :team.change===0?<p className="text-[10px] text-muted-foreground">Sem mudança</p>:null}
               </div>
-              {local?<Button className="col-start-2 h-7 justify-self-start text-[11px] sm:col-start-auto sm:justify-self-end"
+              {local?<Button className="col-start-2 h-11 justify-self-start text-[11px] sm:col-start-auto sm:h-7 sm:justify-self-end"
                 variant="outline" size="sm" disabled={favorites.isPending}
                 onClick={()=>favorites.toggleTeam(local.id)}>
                 {favorites.settings.favoriteTeamIds.includes(local.id)?"★ Seguindo":"☆ Seguir"}

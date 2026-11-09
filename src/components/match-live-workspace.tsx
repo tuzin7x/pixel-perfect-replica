@@ -53,6 +53,7 @@ import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
 
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
@@ -286,7 +287,7 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
         </div>
       )}
       <details className="mt-2 rounded-md border border-border/70">
-        <summary className="cursor-pointer px-3 py-2 text-[11px] text-muted-foreground hover:text-foreground">Escolher outra transmissão</summary>
+        <summary className="min-h-11 sm:min-h-0 cursor-pointer px-3 py-2 text-[11px] text-muted-foreground hover:text-foreground">Escolher outra transmissão</summary>
         <div className="space-y-2 border-t p-2">
       <Button
         type="button"
@@ -329,7 +330,7 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
           onChange={(event) => setDraftUrl(event.target.value)}
           placeholder="Link oficial: Twitch, YouTube ou Kick"
           aria-label="Link da transmissão oficial"
-          className="min-w-0 flex-1"
+          className="min-w-0 sm:flex-1"
         />
         <Button type="submit" size="sm" variant="secondary" disabled={!draftUrl.trim()}>
           <Link2 className="mr-1 size-3.5" /> Assistir
@@ -621,8 +622,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       )}
       {pandaContext.isError && (
         <p role="status" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning">
-          Não foi possível carregar os dados complementares: {pandaContext.error instanceof Error
-            ? pandaContext.error.message : "Fonte temporariamente indisponível"}.
+          Não foi possível carregar os dados complementares: {friendlyErrorMessage(pandaContext.error)}
         </p>
       )}
 

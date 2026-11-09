@@ -37,7 +37,7 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
         </p>
       )}
       {d?.available && d.compare.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Tabela de mapas" className="mt-3 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
           <table className="w-full min-w-[420px] text-sm">
             <thead><tr className="text-left text-xs text-muted-foreground">
               <th className="py-1.5 font-medium">Mapa</th><th className="py-1.5 font-medium">{team1}</th><th className="py-1.5 font-medium">{team2}</th><th className="py-1.5 font-medium">Vantagem</th>
@@ -73,7 +73,7 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
             {d.team1.mapsPlayed} mapas de {team1} e {d.team2.mapsPlayed} de {team2} nos 90 dias antes do jogo. "Vantagem" exige 3+ mapas de cada lado.
-            Ainda não entra no cálculo do palpite (aguarda backtest). Fonte: <a className="underline" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.
+            Ainda não entra no cálculo do palpite (aguarda teste retroativo). Fonte: <a className="inline-flex min-h-11 items-center underline sm:min-h-0" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.
           </p>
         </div>
       )}

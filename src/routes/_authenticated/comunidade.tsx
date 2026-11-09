@@ -56,7 +56,7 @@ function CommunityPage() {
   return (
     <AppShell>
       <PageHeader
-        eyebrow="Prediction Arena"
+        eyebrow="Arena de Palpites"
         title="Comunidade"
         description="Converse sobre as partidas e veja quem está no topo da Arena. Seja respeitoso: posts ofensivos são ocultados pela moderação."
       />

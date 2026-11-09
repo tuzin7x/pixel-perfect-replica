@@ -123,7 +123,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{active.map((b) => <BankCard key={b.id} b={b} cuts={d.cuts} />)}</div>
       {archived.length > 0 && (
         <details className="rounded-xl border border-dashed border-border/70 p-3">
-          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+          <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-muted-foreground sm:min-h-0 sm:py-0">
             Regras antigas (v1, sem novas apostas): {archived.map((b) => b.label + " " + usd(b.state.balance)).join(" · ")}
           </summary>
           <p className="mt-2 text-[11px] text-muted-foreground">
@@ -138,13 +138,19 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
     <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
       {/* Phones (and the Painel on any screen): one summary line, tap to open. */}
       <details className={cn("rounded-xl border border-border/70 bg-card/60 p-3", !collapsed && "md:hidden")}>
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 text-sm sm:min-h-0">
           <Wallet className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <span className="font-bold">Bancas fictícias</span>
           <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
-          {/* Both banks always in full (designer review 2026-11-09): wraps instead of truncating. */}
-          <span className="ml-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
-            {active.map((b) => b.short.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
+          {/* Every bank always in full (designer review 2026-11-09). One bank per line on phones:
+              the old single nowrap line was 594 px wide at 360 px (designer v1). */}
+          <span className="flex w-full flex-col font-mono text-xs text-muted-foreground sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:gap-x-2">
+            {active.map((b, i) => (
+              <span key={b.id} className="min-w-0 break-words">
+                {i > 0 && <span className="hidden sm:inline" aria-hidden="true">· </span>}
+                {b.short.replace("Banca ", "") + " " + usd(b.state.balance)}
+              </span>
+            ))}
           </span>
         </summary>
         <div className="mt-3 space-y-3">{cards}{caveat}</div>
