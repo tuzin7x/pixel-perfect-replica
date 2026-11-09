@@ -64,7 +64,8 @@ def metrics(p: np.ndarray, y: np.ndarray) -> dict:
             "reliability": reliability(p, y)}
 
 
-def paired_bootstrap(base: np.ndarray, cand: np.ndarray, y: np.ndarray, B: int = 2000, seed: int = 20261105) -> dict:
+def paired_bootstrap(base: np.ndarray, cand: np.ndarray, y: np.ndarray, B: int = 2000, seed: int = 20261105,
+                     alpha_adj: float | None = None) -> dict:
     """Per-match log-loss difference cand - base; negative = candidate better."""
     lb = -(y * np.log(np.clip(base, EPS, 1 - EPS)) + (1 - y) * np.log(np.clip(1 - base, EPS, 1 - EPS)))
     lc = -(y * np.log(np.clip(cand, EPS, 1 - EPS)) + (1 - y) * np.log(np.clip(1 - cand, EPS, 1 - EPS)))
@@ -74,8 +75,12 @@ def paired_bootstrap(base: np.ndarray, cand: np.ndarray, y: np.ndarray, B: int =
     if n == 0:
         return {"n": 0, "mean": None, "lo95": None, "hi95": None}
     means = np.array([d[rng.integers(0, n, n)].mean() for _ in range(B)])
-    return {"n": n, "mean": round(float(d.mean()), 6), "lo95": round(float(np.quantile(means, 0.025)), 6),
-            "hi95": round(float(np.quantile(means, 0.975)), 6)}
+    out = {"n": n, "mean": round(float(d.mean()), 6), "lo95": round(float(np.quantile(means, 0.025)), 6),
+           "hi95": round(float(np.quantile(means, 0.975)), 6)}
+    if alpha_adj is not None:
+        # One-sided upper bound at the multiplicity-corrected level (families x looks).
+        out["hiAdj"] = round(float(np.quantile(means, 1 - alpha_adj)), 6)
+    return out
 
 
 def symmetrize(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -98,8 +103,10 @@ def _swapped(X: np.ndarray) -> np.ndarray:
 
 
 #: Bump whenever fitting/prediction behaviour changes, so the same params never name two
-#: behaviours (quant review round 5). r2 = 24h fit cut in predict + OOF test/validation gate.
-PIPELINE_REV = "r2-2026-11-09"
+#: behaviours (quant review round 5). r2 = 24h fit cut in predict + OOF test/validation gate;
+#: r3 = map/VRS features of prospective targets embargoed 24h from the recording time.
+#: The rev is stored in the version's params; predict skips versions of another rev.
+PIPELINE_REV = "r3-2026-11-09"
 
 
 class Calibrator:
@@ -134,6 +141,7 @@ class Model:
         # (quant review 2026-11-09): "holdout" = Platt on the last 20% of a model fit
         # on the first 80%; "oof" = Platt on out-of-fold, expanding-window predictions.
         self.calib = str(p.pop("calib", "holdout"))
+        self.rev = p.pop("rev", None)
         self.params = p
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Model":
@@ -150,7 +158,7 @@ class Model:
         return 0.5 * (self.raw(X) + (1 - self.raw(_swapped(X))))
 
     def config_hash(self) -> str:
-        cfg = {"f": self.family, "p": self.params} if self.calib == "holdout" else {"f": self.family, "p": self.params, "c": self.calib, "rev": PIPELINE_REV}
+        cfg = {"f": self.family, "p": self.params} if self.calib == "holdout" else {"f": self.family, "p": self.params, "c": self.calib, "rev": self.rev or PIPELINE_REV}
         return hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:8]
 
 

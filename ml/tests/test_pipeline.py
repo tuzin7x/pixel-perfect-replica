@@ -1,7 +1,7 @@
 import numpy as np
 
 from cs2ml.features import EMBARGO, FEATURE_NAMES, Match, build
-from cs2ml.models import make, paired_bootstrap, symmetrize
+from cs2ml.models import PIPELINE_REV, make, paired_bootstrap, symmetrize
 from cs2ml.pipeline import evaluate
 
 DAY = 86400.0
@@ -76,10 +76,14 @@ def test_promotion_needs_prospective_evidence():
         y = i % 2 == 0
         settled.append({"model_version": "elo-series-v1/k24", "match_id": str(i), "team1_prob": 0.5, "team1_won": y})
         settled.append({"model_version": "lgbm-x", "match_id": str(i), "team1_prob": 0.7 if y else 0.3, "team1_won": y})
-    ok = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger"}]})
+    cur = {"rev": PIPELINE_REV}
+    ok = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur}]})
     assert ok["decisions"] and ok["decisions"][0]["to"] == "champion"
-    few = evaluate({"settled": settled[:100], "versions": [{"version": "lgbm-x", "status": "challenger"}]})
+    few = evaluate({"settled": settled[:100], "versions": [{"version": "lgbm-x", "status": "challenger", "params": cur}]})
     assert few["decisions"] == []
+    # A version trained under another pipeline revision is never promoted.
+    old = evaluate({"settled": settled, "versions": [{"version": "lgbm-x", "status": "challenger", "params": {"rev": "r1"}}]})
+    assert old["decisions"] == []
 
 
 def _family_rows(n_matches: int, versions: list[str]):
@@ -96,7 +100,8 @@ def test_family_promotion_when_versions_rotate():
     vs = ["lgbm-20261101-a", "lgbm-20261102-b", "lgbm-20261103-c"]
     registry = [{"version": v, "family": "lgbm", "status": "retired" if j < 2 else "challenger", "created_at": f"2026-11-0{j + 1}T00:00:00Z"} for j, v in enumerate(vs)]
     payload = {"settled": _family_rows(200, vs), "mlVersions": registry,
-               "versions": [{"version": "lgbm-20261103-c", "family": "lgbm", "status": "challenger", "created_at": "2026-11-03T00:00:00Z"}]}
+               "versions": [{"version": "lgbm-20261103-c", "family": "lgbm", "status": "challenger", "created_at": "2026-11-03T00:00:00Z",
+                             "params": {"rev": PIPELINE_REV}}]}
     out = evaluate(payload)
     assert out["summary"]["lgbm-20261103-c"]["n"] < 150
     assert out["familySummary"]["lgbm"]["n"] == 200
@@ -204,3 +209,46 @@ def test_pipeline_revision_changes_new_version_names():
         assert make("logreg", {"C": 0.3, "calib": "oof"}).config_hash() != a
     finally:
         models.PIPELINE_REV = old
+
+
+def test_target_map_features_embargoed_from_recording_time():
+    from cs2ml.features import MapIndex
+    ms = hist()
+    now = ms[-1].at + DAY
+    tgt = Match("x", now + 20 * 3600, "t1", "t2", "BO3", 0, key_a="t1", key_b="t2")
+    base = [("t1", now - 3 * DAY, "Nuke", True), ("t2", now - 3 * DAY, "Nuke", False)]
+    late = base + [("t1", now - 10 * 3600, "Nuke", False), ("t1", now - 12 * 3600, "Mirage", False)]
+    a = build(ms, targets=[tgt], as_of=now, maps=MapIndex(base))[4][0]
+    b = build(ms, targets=[tgt], as_of=now, maps=MapIndex(late))[4][0]
+    # maps played < 24h before the recording time never change the forecast's features
+    assert a == b
+
+
+def test_family_gate_decides_only_at_checkpoints_on_first_rows():
+    from cs2ml.pipeline import FAMILY_ALPHA, family_gate
+    good = [(0.7 if i % 2 == 0 else 0.3, 1 if i % 2 == 0 else 0, 0.5) for i in range(149)]
+    assert family_gate(good) is None                     # below the first checkpoint
+    g = family_gate(good + [(0.7, 1, 0.5)])
+    assert g is not None and g["look"] == 150 and g["n"] == 150 and g["hiAdj"] < 0
+    assert FAMILY_ALPHA < 0.025 / 10                     # corrected for 4 families x 3 looks
+    # rows after the checkpoint never change the decision taken on the first 150
+    bad_tail = [(0.9, 0, 0.5)] * 100
+    assert family_gate(good + [(0.7, 1, 0.5)] + bad_tail)["look"] == 150
+
+
+def test_predict_skips_versions_of_another_pipeline_revision(monkeypatch):
+    import datetime as _dt
+    import cs2ml.pipeline as P
+    ms = hist(120, seed=7)
+    now = ms[-1].at + 2 * DAY
+    iso = lambda t: _dt.datetime.fromtimestamp(t, _dt.timezone.utc).isoformat()
+    payload = {"finished": [{"id": m.id, "scheduled_at": iso(m.at), "team1_id": m.a, "team2_id": m.b, "format": "BO3",
+                             "team1_score": int(m.sa), "team2_score": int(m.sb)} for m in ms],
+               "upcoming": [{"id": "u1", "scheduled_at": iso(now + 5 * 3600), "team1_id": "t1", "team2_id": "t2", "format": "BO3"}]}
+    monkeypatch.setattr(P.time, "time", lambda: now)
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    vs = [{"version": "a", "family": "logreg", "params": {"C": 0.3, "calib": "oof", "rev": PIPELINE_REV}},
+          {"version": "b", "family": "logreg", "params": {"C": 0.3, "calib": "oof", "rev": "r1-old"}},
+          {"version": "c", "family": "logreg", "params": {"C": 0.3}}]
+    rows = P.predict(payload, vs)
+    assert {r["model_version"] for r in rows} == {"a"}

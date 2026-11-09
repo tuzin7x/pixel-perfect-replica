@@ -136,7 +136,11 @@ def _iso_day(d: str) -> float:
     return dt.datetime.fromisoformat(d + "T00:00:00+00:00").timestamp()
 
 
-def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float, mi: "MapIndex | None" = None) -> list[float]:
+def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float, mi: "MapIndex | None" = None,
+         vis: float | None = None) -> list[float]:
+    """`at` is the time rest/recency are measured to; `vis` (default `at`) is the time the
+    map/VRS embargo is applied to, i.e. the recording time for prospective targets."""
+    vis = at if vis is None else vis
     p = series_from_map(_expect(ta.r, tb.r), m.fmt)
     tpa = ta.tr if ta.tr is not None else 1500 + 50 * (m.tier or 0)
     tpb = tb.tr if tb.tr is not None else 1500 + 50 * (m.tier or 0)
@@ -152,14 +156,14 @@ def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: flo
     def rest(t: _Team) -> float:
         return min(60.0, (at - t.results[-1][0]) / DAY) if t.results else 60.0
 
-    ra = vrs.rank(m.key_a, at) if vrs else None
-    rb = vrs.rank(m.key_b, at) if vrs else None
+    ra = vrs.rank(m.key_a, vis) if vrs else None
+    rb = vrs.rank(m.key_b, vis) if vrs else None
     lr = lambda r: math.log(r) if r else math.log(400)
     return [p, ta.r - tb.r, tp, math.log1p(ta.n), math.log1p(tb.n), recent(ta), recent(tb), form(ta), form(tb),
             h2h, rest(ta), rest(tb), lr(ra), lr(rb), 1.0 if (ra and rb) else 0.0, float(m.tier if m.tier is not None else 0),
             1.0 if m.fmt == "BO1" else 0.0, 1.0 if m.fmt == "BO3" else 0.0, 1.0 if m.fmt == "BO5" else 0.0,
-            *_map_feats(mi, m.key_a, m.key_b, at),
-            vrs.roster_changes(m.key_a, at) if vrs else -1.0, vrs.roster_changes(m.key_b, at) if vrs else -1.0]
+            *_map_feats(mi, m.key_a, m.key_b, vis),
+            vrs.roster_changes(m.key_a, vis) if vrs else -1.0, vrs.roster_changes(m.key_b, vis) if vrs else -1.0]
 
 
 def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsIndex | None = None,
@@ -228,7 +232,10 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
             cutoff = min(m.at, as_of) if as_of is not None else m.at
             advance(cutoff)
             ta, tb = team(m.a, m.tier), team(m.b, m.tier)
-            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps))
+            # Map/VRS results get the same 24h embargo as Elo, counted from the recording time
+            # (`cutoff`), so data_cutoff_at = as_of - 24h is true for every feature (quant round 6).
+            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps,
+                           vis=cutoff))
             tids.append(m.id)
     return X, y, ids, times, tX, tids
 

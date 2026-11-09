@@ -16,14 +16,18 @@ const VERSION_RE = /^[a-z0-9][a-z0-9._/-]{2,80}$/;
 const SHA_RE = /^[0-9a-f]{7,40}$/;
 const MAX_CHALLENGERS_PER_FAMILY = 2;
 
-async function pageAll(q: () => any, max = 40_000) {
+/** Pages a query that MUST be ordered by a unique key (ties at a page edge would skip or
+ * repeat rows; quant review round 6). With `strict`, hitting the cap throws instead of
+ * silently dropping the newest rows. */
+async function pageAll(q: () => any, max = 40_000, strict = false) {
   const out: any[] = [];
   for (let from = 0; from < max; from += 1000) {
     const { data, error } = await q().range(from, from + 999);
     if (error) throw new Error("Falha ao montar o dataset de ML.");
     out.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
+    if (!data || data.length < 1000) return out;
   }
+  if (strict) throw new Error(`Dataset de ML acima do teto de ${max} linhas; aumente o teto antes de avaliar.`);
   return out;
 }
 
@@ -61,9 +65,9 @@ export async function mlDataset(db: Db, now = Date.now()) {
   if (upErr) throw new Error("Falha ao listar próximas partidas.");
   const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
   const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster")
-    .order("published_on", { ascending: true }).order("position", { ascending: true }));
+    .order("published_on", { ascending: true }).order("position", { ascending: true }).order("team_key", { ascending: true }));
   const mapRows = await pageAll(() => db.from("liquipedia_map_results").select("played_at,team1_name,team2_name,map_name,score1,score2")
-    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }), 40_000).catch(() => []);
+    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()).order("played_at", { ascending: true }).order("id", { ascending: true }), 40_000).catch(() => []);
   const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
   const lpKey = await loadLiquipediaKeyOf(db);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
@@ -79,7 +83,7 @@ export async function mlDataset(db: Db, now = Date.now()) {
   const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
   const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,team1_won,created_at")
-    .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
+    .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }).order("id", { ascending: true }), 40_000, true);
   // EVALUATION ONLY (quant review 2026-11-09): no-margin kickoff price per settled fixture,
   // for evaluate's vsMarket report. The ML CLI drops it before train/predict (odds independence).
   // Same close as the market-correction study and the paper ledger (quant review round 4):
@@ -182,10 +186,19 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
 /** Server-side re-check of a family promotion (pure, tested): the family's
  * prospective record passed n >= 150 with IC95 < 0, the target is an active
  * challenger of that family, and there is no champion yet. */
+/** Pre-registered promotion rule (2026-11-09, quant review round 6): decided only at the
+ * chronological checkpoints 150/300/450 paired fixtures, with the one-sided bootstrap bound
+ * at alpha 0.025 / (4 families x 3 checkpoints) below zero. Mirrors `family_gate` in Python. */
+export const PROMOTION_LOOKS = [150, 300, 450] as const;
+export const PROMOTION_ALPHA = 0.025 / (4 * PROMOTION_LOOKS.length);
+export function promotionGatePassed(g: any): boolean {
+  return !!g && (PROMOTION_LOOKS as readonly number[]).includes(Number(g.look)) && Number(g.n) === Number(g.look)
+    && Number(g.hiAdj) < 0 && Math.abs(Number(g.alpha ?? PROMOTION_ALPHA) - PROMOTION_ALPHA) < 1e-12;
+}
+
 export function familyPromotionAllowed(d: any, familySummary: any,
   active: { version: string; family: string; status: string }[]): boolean {
-  const f = familySummary?.[String(d?.family)]?.vsReference;
-  if (d?.to !== "champion" || !f || !(Number(f.n) >= 150 && Number(f.hi95) < 0)) return false;
+  if (d?.to !== "champion" || !promotionGatePassed(familySummary?.[String(d?.family)]?.gate)) return false;
   const target = active.find(r => r.version === d.version);
   return !!target && target.status === "challenger" && target.family === d.family && !active.some(r => r.status === "champion");
 }
@@ -210,7 +223,7 @@ export async function mlApplyDecisions(db: Db, body: any) {
     }
     const s = summary[d?.version]?.vsReference;
     if (!s) continue;
-    if (d.to === "champion" && s.n >= 150 && s.hi95 < 0) {
+    if (d.to === "champion" && promotionGatePassed(summary[d.version]?.gate)) {
       await db.from("ml_model_versions").update({ status: "retired", status_reason: "substituído por novo campeão" }).eq("status", "champion");
       const { error } = await db.from("ml_model_versions").update({ status: "champion", status_reason: String(d.reason).slice(0, 300) }).eq("version", d.version).eq("status", "challenger");
       if (!error) applied.push(`${d.version}→champion`);

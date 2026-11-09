@@ -85,3 +85,16 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
   - A família é julgada pela PRIMEIRA previsão antes do início, a mesma que vira palpite ML (p4), e não mais pela mais nova.
   - `PIPELINE_REV` (r2) entra no hash da versão, para que uma mudança de comportamento gere um nome novo.
   - O corte de 24h do ajuste (`fit_mask`) ganhou teste.
+
+## 2026-11-09 (~13h UTC): dono (autorização permanente "faça o que os agentes pedirem") / Claude, a partir do Cientista Quantitativo (rodada 6)
+- **Regra de promoção do ML (pré-registro, ANTES de qualquer família ou versão chegar a 150 pares; hoje o máximo é 104):**
+  - A decisão só é tomada nos checkpoints de 150, 300 e 450 jogos pareados com o Elo registrado, sempre sobre exatamente os PRIMEIROS c jogos em ordem de gravação. Dados posteriores nunca refazem um checkpoint.
+  - A promoção exige o limite superior unilateral do bootstrap pareado da diferença de log loss < 0 no nível α = 0,025 / (4 famílias × 3 olhadas) = 0,00208, uma correção de Bonferroni.
+  - Vale para a família (`family_gate`) e para versões isoladas, e é reconferida no servidor (`promotionGatePassed`).
+  - **Antes:** n ≥ 150 e IC95 < 0, avaliado todo dia sobre 4 famílias, sem correção para comparações múltiplas nem para olhadas repetidas.
+  - A regra só fica mais rígida; o rollback por degradação não muda.
+- **PIPELINE_REV r3:**
+  - **Mudança:** as features de mapa (Liquipedia) e VRS dos jogos previstos passam a ter o mesmo embargo de 24 h do Elo, contado a partir do momento da gravação.
+  - **Antes:** mapas jogados entre agora − 24 h e agora entravam na previsão, e com isso o `data_cutoff_at` gravado era falso para essas features.
+  - **Registro do rev:** o rev fica salvo em `params.rev` de cada versão. O `predict` pula versões de outro rev, para que um comportamento novo nunca rode com um nome antigo. As versões atuais param de prever até o próximo treino registrar versões r3.
+- **Dataset:** os liquidados são paginados com desempate por `id` (havia empates de `created_at` de até 24 linhas). Quando o teto de 40 mil linhas é atingido, o processo falha explicitamente em vez de cortar as linhas mais novas.
