@@ -25,7 +25,7 @@ export const SETTLEMENT_LEASE_MS=2*60_000;
 /** Inline fallback (no waitUntil): whole request must end before the 5s scheduler cut. */
 export const SETTLEMENT_BUDGET_MS=3_000;
 /** Background run: steps starting after this (from request arrival) are deferred. */
-export const SETTLEMENT_BACKGROUND_BUDGET_MS=8_000;
+export const SETTLEMENT_BACKGROUND_BUDGET_MS=12_000;
 /** Watchdog: stop waiting and record an error well before the ~30s waitUntil limit. */
 export const SETTLEMENT_HARD_STOP_MS=20_000;
 export const SETTLEMENT_WATCHDOG_MESSAGE="Tempo máximo excedido: a liquidação não terminou dentro do limite; o registro foi encerrado como erro. Resultados já gravados são definitivos e a próxima execução retoma só o que ficou pendente.";

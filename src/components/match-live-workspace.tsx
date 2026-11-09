@@ -922,10 +922,12 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
 
 /** Data-based explanation of the evidence bars; level is not a probability. */
 function EvidenceDetails({ pick }: { pick: ReturnType<typeof pickDisplay> }) {
+  // Consensus and moderate picks are also recorded model forecasts: never call them exploratory.
+  const recorded = pick.tier === "model" || pick.tier === "consensus" || pick.tier === "moderate";
   return <div className="mt-1.5 space-y-1 text-[10px] leading-4 text-muted-foreground">
-    <p><strong className="text-foreground">{EVIDENCE_TEXT[pick.level]}</strong> · origem: {pick.tier === "model" ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
+    <p><strong className="text-foreground">{EVIDENCE_TEXT[pick.level]}</strong> · origem: {recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
     {pick.evidence?.reasons.map((r) => <p key={r}>{r}</p>)}
-    {pick.tier !== "model" && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
+    {!recorded && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
   </div>;
 }
 

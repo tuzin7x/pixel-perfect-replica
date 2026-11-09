@@ -18,7 +18,7 @@ async function bankRows(db: Db, bank: BankId): Promise<BankBetLite[]> {
 
 export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
   const { data: paper, error } = await db.from("value_bets_paper")
-    .select("id,match_id,picked_team_id,entry_ask,kelly_stake,edge,recorded_at").is("outcome", null)
+    .select("id,match_id,picked_team_id,entry_ask,entry_ask_size,kelly_stake,edge,recorded_at").is("outcome", null)
     .order("recorded_at", { ascending: true }).limit(300);
   if (error) throw error;
   if (!paper?.length) return 0;
@@ -37,7 +37,8 @@ export async function placeBankBets(db: Db, now = Date.now()): Promise<number> {
     let available = bankState(bank, await bankRows(db, bank)).available;
     for (const p of candidates) {
       if (have.has(p.id)) continue;
-      const stake = bankStake(bank, available, { entryAsk: Number(p.entry_ask), kellyStake: Number(p.kelly_stake), edge: Number(p.edge) });
+      const stake = bankStake(bank, available, { entryAsk: Number(p.entry_ask), kellyStake: Number(p.kelly_stake), edge: Number(p.edge),
+        askSize: p.entry_ask_size === null || p.entry_ask_size === undefined ? null : Number(p.entry_ask_size) });
       if (stake === null) continue;
       const { data: ins, error: iErr } = await db.from("bank_bets").insert({
         bank, paper_bet_id: p.id, match_id: p.match_id, picked_team_id: p.picked_team_id,

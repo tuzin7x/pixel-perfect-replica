@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clv, closingFair, executableSide, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
+import { clv, closingFair, executableSide, marketFair1, paperEntry, pickedSideProbability, unitPnl } from "./value-ledger";
 
 describe("value ledger", () => {
   it("accepts only a two-sided book with spread <= 0.10", () => {
@@ -34,5 +34,15 @@ describe("value ledger", () => {
     expect(pickedSideProbability({ ...o, picked_team_id: "b" })).toBeCloseTo(0.3);
     expect(pickedSideProbability({ ...o, picked_team_id: "x" })).toBeNull();
     expect(pickedSideProbability({ ...o, picked_team_id: null })).toBeNull();
+  });
+  it("live-book guards: wide spread or > 15 pp disagreement with the market never bets", () => {
+    expect(paperEntry(0.6, 0.5, { spread: 0.02, marketFair: 0.52 })).toMatchObject({ wouldBet: true, flag: null });
+    expect(paperEntry(0.6, 0.5, { spread: 0.08, marketFair: 0.52 })).toMatchObject({ wouldBet: false, kellyStake: 0, flag: "spread" });
+    expect(paperEntry(0.62, 0.38, { spread: 0.02, marketFair: 0.40 })).toMatchObject({ wouldBet: false, kellyStake: 0, flag: "divergence" });
+    expect(paperEntry(0.6, 0.5, { spread: 0.02, marketFair: null })).toMatchObject({ wouldBet: false, flag: "divergence" });
+  });
+  it("normalises both midpoints into the side-1 fair probability", () => {
+    expect(marketFair1({ ask: 0.62, bid: 0.58 }, { ask: 0.42, bid: 0.38 })).toBeCloseTo(0.6);
+    expect(marketFair1({ ask: 0.62, bid: 0.58 }, { ask: 0.95, bid: 0.05 })).toBeNull();
   });
 });

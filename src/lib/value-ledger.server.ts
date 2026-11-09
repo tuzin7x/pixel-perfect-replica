@@ -1,18 +1,21 @@
 /**
- * Paper value-betting ledger (`value_bets_paper`, migration 0039; pure rules in
- * engine/value-ledger.ts). Runs in the research job:
+ * Paper value-betting ledger (`value_bets_paper`, migrations 0039/0041; pure
+ * rules in engine/value-ledger.ts). Runs in the research job:
  *  1. record: for each official recorded pick still before kickoff, freeze the
- *     executable ask of the picked side: the quote captured with the pick when
- *     its book was sane, else the latest odds tick of the last 30 min;
+ *     executable ask of the picked side from the Polymarket book read NOW
+ *     (`live_book`, with the size offered at that ask), else the latest odds
+ *     tick of the last 30 min; the quote frozen with the pick is no longer an
+ *     entry (it could be many hours old: agents' review 2026-11-09). A bet also
+ *     needs a tight book and agreement with the market (`flag` otherwise);
  *  2. close: after kickoff, closing fair price from the last pre-start tick, CLV;
  *  3. settle: copy the official result of the pick (settled elsewhere) + P&L.
  * Nothing is wagered; the stake is a simulated 1/4 Kelly.
  */
-import { clv, closingFair, executableSide, paperEntry, pickedSideProbability, unitPnl } from "@/lib/engine/value-ledger";
+import type { LocalFixture, QuoteResult } from "@/lib/polymarket/market-data";
+import { MAX_QUOTE_AGE_MS, clv, closingFair, executableSide, marketFair1, paperEntry, pickedSideProbability, unitPnl, type BookSide } from "@/lib/engine/value-ledger";
 
 type Db = any;
 const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
-const TICK_FRESH_MS = 30 * 60_000;
 
 type Tick = { match_id: string; market_id: string; observed_at: string; team1_id: string; team2_id: string;
   team1_ask: number | null; team1_bid: number | null; team2_ask: number | null; team2_bid: number | null; tradeable: boolean };
@@ -23,6 +26,38 @@ function sideOf(t: Tick, picked: string) {
   return null;
 }
 const num = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+
+export type EntryBook = { s1: BookSide; s2: BookSide; observedAt: string; marketId: string;
+  source: "live_book" | "odds_tick"; size1: number | null; size2: number | null };
+
+/** Pure: a live CLOB quote -> both book sides oriented to the fixture's team1/team2. */
+export function bookFromQuote(q: QuoteResult | undefined, kickoff: string): EntryBook | null {
+  if (!q || q.status !== "open" || q.resolved || !q.tradeable || !q.team1 || !q.team2) return null;
+  if (!(Date.parse(q.capturedAt) < Date.parse(kickoff))) return null;
+  return { s1: { ask: q.team1.ask, bid: q.team1.bid }, s2: { ask: q.team2.ask, bid: q.team2.bid },
+    observedAt: q.capturedAt, marketId: q.marketId, source: "live_book",
+    size1: Number.isFinite(q.team1.askSize) ? q.team1.askSize : null, size2: Number.isFinite(q.team2.askSize) ? q.team2.askSize : null };
+}
+
+/** Pure: the paper row for one pick from one book, or null when it is not executable. */
+export function paperRow(o: { id: string; match_id: string; team1_id: string; team2_id: string; picked_team_id: string;
+  basis: string; inputs?: any }, b: EntryBook, now: number) {
+  if (now - Date.parse(b.observedAt) > MAX_QUOTE_AGE_MS) return null;
+  const p = pickedSideProbability(o);
+  if (p === null) return null;
+  const is1 = o.picked_team_id === o.team1_id;
+  if (!is1 && o.picked_team_id !== o.team2_id) return null;
+  const ex = executableSide(is1 ? b.s1 : b.s2);
+  if (!ex) return null;
+  const fair1 = marketFair1(b.s1, b.s2);
+  const fair = fair1 === null ? null : is1 ? fair1 : 1 - fair1;
+  const e = paperEntry(p, ex.ask, { spread: ex.spread, marketFair: fair });
+  if (!e) return null;
+  return { opinion_id: o.id, match_id: o.match_id, picked_team_id: o.picked_team_id, basis: o.basis, model_p: p,
+    market_id: b.marketId, entry_ask: ex.ask, entry_bid: ex.bid, entry_observed_at: b.observedAt,
+    entry_source: b.source, entry_ask_size: is1 ? b.size1 : b.size2, market_fair: fair, flag: e.flag ?? null,
+    edge: e.edge, kelly_stake: e.kellyStake, would_bet: e.wouldBet };
+}
 
 export async function recordPaperBets(db: Db, now = Date.now()): Promise<number> {
   const { data: ops, error } = await db.from("pregame_opinions")
@@ -37,43 +72,44 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   const have = new Set((done ?? []).map((r: any) => r.opinion_id));
   const todo = ops.filter((o: any) => !have.has(o.id));
   if (!todo.length) return 0;
-  const { data: ms, error: mErr } = await db.from("matches").select("id,status,scheduled_at")
+  const { data: ms, error: mErr } = await db.from("matches")
+    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
     .in("id", [...new Set(todo.map((o: any) => o.match_id))]);
   if (mErr) throw mErr;
   const live = new Map<string, any>((ms ?? []).filter((m: any) => m.status === "upcoming" && m.scheduled_at &&
     Date.parse(m.scheduled_at) > now + 60_000).map((m: any) => [m.id, m]));
-  const open = todo.filter((o: any) => live.has(o.match_id));
+  // The pick must describe the same pairing as the fixture (orientation by id).
+  const open = todo.filter((o: any) => { const m = live.get(o.match_id); return m && m.team1_id === o.team1_id && m.team2_id === o.team2_id; });
   if (!open.length) return 0;
-  const { data: ticks, error: tErr } = await db.from("polymarket_odds_ticks")
-    .select("match_id,market_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable")
-    .in("match_id", open.map((o: any) => o.match_id)).gte("observed_at", new Date(now - TICK_FRESH_MS).toISOString())
-    .order("observed_at", { ascending: false });
-  if (tErr) throw tErr;
-  const latest = new Map<string, Tick>();
-  for (const t of (ticks ?? []) as Tick[]) if (t.tradeable && !latest.has(t.match_id)) latest.set(t.match_id, t);
-  const rows: any[] = [];
-  for (const o of open) {
-    const p = pickedSideProbability(o);
-    if (p === null) continue;
-    let entry: { ask: number; bid: number; observedAt: string; marketId: string; source: "pick_quote" | "odds_tick" } | null = null;
-    const q = o.inputs?.referenceQuote;
-    if (q && q.tradeable && typeof q.capturedAt === "string" && typeof q.marketId === "string") {
-      const ex = executableSide({ ask: num(q.bestAsk), bid: num(q.bestBid) });
-      if (ex) entry = { ask: ex.ask, bid: ex.bid, observedAt: q.capturedAt, marketId: q.marketId, source: "pick_quote" };
+  const books = new Map<string, EntryBook>();
+  const fixtures = [...new Set<string>(open.map((o: any) => o.match_id))].map((id) => live.get(id))
+    .filter((m: any) => m.team1?.name && m.team2?.name);
+  if (fixtures.length) {
+    try {
+      const { getPolymarketQuotesForFixtures } = await import("@/lib/polymarket/market-data.server");
+      const { quotes } = await getPolymarketQuotesForFixtures(fixtures.map((m: any): LocalFixture => ({ id: m.id,
+        team1Name: m.team1.name, team2Name: m.team2.name, scheduledAt: m.scheduled_at,
+        format: String(m.format ?? "").toUpperCase(), status: "upcoming" })));
+      for (const m of fixtures) { const b = bookFromQuote(quotes[m.id], m.scheduled_at); if (b) books.set(m.id, b); }
+    } catch (e) {
+      console.warn("[apostas_papel] live book unavailable, using recent ticks", e instanceof Error ? e.message : e);
     }
-    if (!entry) {
-      const t = latest.get(o.match_id);
-      const side = t ? sideOf(t, o.picked_team_id) : null;
-      const ex = side ? executableSide(side) : null;
-      if (t && ex) entry = { ask: ex.ask, bid: ex.bid, observedAt: t.observed_at, marketId: t.market_id, source: "odds_tick" };
-    }
-    if (!entry) continue;
-    const e = paperEntry(p, entry.ask);
-    if (!e) continue;
-    rows.push({ opinion_id: o.id, match_id: o.match_id, picked_team_id: o.picked_team_id, basis: o.basis, model_p: p,
-      market_id: entry.marketId, entry_ask: entry.ask, entry_bid: entry.bid, entry_observed_at: entry.observedAt,
-      entry_source: entry.source, edge: e.edge, kelly_stake: e.kellyStake, would_bet: e.wouldBet });
   }
+  const missing = open.map((o: any) => o.match_id).filter((id: string) => !books.has(id));
+  if (missing.length) {
+    const { data: ticks, error: tErr } = await db.from("polymarket_odds_ticks")
+      .select("match_id,market_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable")
+      .in("match_id", [...new Set(missing)]).gte("observed_at", new Date(now - MAX_QUOTE_AGE_MS).toISOString())
+      .order("observed_at", { ascending: false });
+    if (tErr) throw tErr;
+    for (const t of (ticks ?? []) as Tick[]) {
+      const m = live.get(t.match_id);
+      if (!t.tradeable || books.has(t.match_id) || !m || t.team1_id !== m.team1_id || t.team2_id !== m.team2_id) continue;
+      books.set(t.match_id, { s1: sideOf(t, t.team1_id)!, s2: sideOf(t, t.team2_id)!, observedAt: t.observed_at,
+        marketId: t.market_id, source: "odds_tick", size1: null, size2: null });
+    }
+  }
+  const rows = open.flatMap((o: any) => { const b = books.get(o.match_id); const r = b ? paperRow(o, b, now) : null; return r ? [r] : []; });
   if (!rows.length) return 0;
   const { data: ins, error: iErr } = await db.from("value_bets_paper")
     .upsert(rows, { onConflict: "opinion_id", ignoreDuplicates: true }).select("id");

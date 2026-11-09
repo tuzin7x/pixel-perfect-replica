@@ -38,4 +38,10 @@ describe("bankState", () => {
     const s = bankState("agressiva-v1", [{ stake: 45, outcome: "lost", pnl: -45, recordedAt: "1" }]);
     expect(s).toMatchObject({ balance: 5, broken: true });
   });
+  it("never stakes more than the best ask could fill", () => {
+    expect(bankStake("agressiva-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 30 })).toBe(10);
+    expect(bankStake("agressiva-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 10 })).toBeNull();
+    expect(bankStake("controlada-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: 1.2 })).toBe(0.6);
+    expect(bankStake("agressiva-v1", 50, { entryAsk: 0.5, kellyStake: 0.02, edge: 0.1, askSize: null })).toBe(10);
+  });
 });
