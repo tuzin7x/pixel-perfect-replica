@@ -2152,6 +2152,7 @@ export type Database = {
           summary: string
           team1_id: string
           team2_id: string
+          void_detail: Json | null
           winner_team_id: string | null
         }
         Insert: {
@@ -2174,6 +2175,7 @@ export type Database = {
           summary: string
           team1_id: string
           team2_id: string
+          void_detail?: Json | null
           winner_team_id?: string | null
         }
         Update: {
@@ -2196,6 +2198,7 @@ export type Database = {
           summary?: string
           team1_id?: string
           team2_id?: string
+          void_detail?: Json | null
           winner_team_id?: string | null
         }
         Relationships: [

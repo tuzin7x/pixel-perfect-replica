@@ -172,6 +172,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     // Second, independent rating model for the "Alta confiança" consensus.
     // Any failure just disables consensus picks (never blocks the Painel).
     const v6At=await consensusProbabilities(context.supabase,fixtures,now).catch(()=>null);
+    // p6: Elo-based picks use the evaluated champion's own number (shadow
+    // elo-series-v1/k24 recorded before the pick), else the registered prediction.
+    const championRows=await championShadowFor(fixtures).catch(()=>new Map<string,any>());
+    const {championEloSource}=await import("@/lib/engine/champion-elo");
     const insights:Record<string,PregameInsight>={};
     for(const match of fixtures){
       const kickoff=match.scheduled_at?Date.parse(match.scheduled_at):NaN;
@@ -200,12 +204,21 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         frozenAt<originalKick&&frozenAt<kickoff&&frozenAt<=now&&
         savedInput["team1Id"]===match.team1_id&&
         savedInput["team2Id"]===match.team2_id);
-      const prediction=pregameIntegrity&&recorded&&
+      const registered=pregameIntegrity&&recorded&&
         Number.isFinite(Number(recorded.team1_win_prob))&&
         Number(recorded.team1_win_prob)>0&&Number(recorded.team1_win_prob)<1
         ?{team1Probability:Number(recorded.team1_win_prob),sufficientData:true,
           modelName:recorded.model_version_id,recordedAt:recorded.created_at}
         :null;
+      // Only the fixed Elo K=24 versions ARE the champion; side and thresholds
+      // are unchanged, only the number's source (policy p6).
+      const eloSource=registered&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")
+        ?championEloSource({p1:registered.team1Probability,version:registered.modelName,recordedAt:registered.recordedAt},
+          championRows.get(match.id),kickoff,now)
+        :null;
+      const prediction=registered&&eloSource
+        ?{...registered,team1Probability:eloSource.p1,recordedAt:eloSource.recordedAt}
+        :registered;
       const insight=buildPregameInsight({
         match:{id:match.id,status:"upcoming",
           scheduledAt:match.scheduled_at,format:match.format,
@@ -222,6 +235,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         scheduledAt:match.scheduled_at??"",
       });
       insight.calendarContext=calendar;
+      insight.eloSource=eloSource;
       {
         const {matchImportance}=await import("@/lib/engine/match-importance");
         insight.matchImportance=matchImportance((match as any).stage??null,(match as any).tournament?.tier??null,match.format);
@@ -375,6 +389,28 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
     if(!m){m=v6ConsensusProbabilities(rows,fixtures,h);byHour.set(h,m);}
     return m.get(matchId)??null;
   };
+}
+
+/** Champion shadow rows (elo-series-v1/k24) per fixture, oriented to the
+ * fixture's current team ids. Service role (shadow_forecasts is admin-only);
+ * identical for every viewer, only the recorded number and time are used. */
+async function championShadowFor(fixtures:readonly {id:string;team1_id:string|null;team2_id:string|null}[]){
+  const out=new Map<string,{model_version:string;team1_prob:unknown;created_at:string}>();
+  if(!fixtures.length)return out;
+  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  const {SHADOW_CHAMPION}=await import("@/lib/engine/shadow-forecast");
+  const db:any=supabaseAdmin;
+  const byId=new Map<string,{team1_id:string;team2_id:string}>();
+  for(const f of fixtures)if(f.team1_id&&f.team2_id)byId.set(f.id,{team1_id:f.team1_id,team2_id:f.team2_id});
+  const ids=[...byId.keys()];
+  for(let i=0;i<ids.length;i+=100){
+    const {data,error}=await db.from("shadow_forecasts")
+      .select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
+      .eq("model_version",SHADOW_CHAMPION).in("match_id",ids.slice(i,i+100));
+    if(error)throw error;
+    for(const r of orientToFixture(data??[],byId))out.set(r.match_id,r as any);
+  }
+  return out;
 }
 
 /** Family = the display version's family (champion if any, else the newest

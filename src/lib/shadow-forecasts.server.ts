@@ -9,6 +9,7 @@ import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha25
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
+import {shadowVoidReason} from "./engine/void-audit";
 
 type Db=any;
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
@@ -202,7 +203,8 @@ export async function settleShadowForecasts(db:Db):Promise<{settled:number;voide
       if(!m)continue;
       const d=shadowSettlementDecision(o,m);
       if(d.action==="wait")continue;
-      const patch=d.action==="void"?{outcome:"void",settle_reason:d.reason}:
+      // Void audit: the kickoff/status seen right now go into settle_reason (fill-once, trigger-allowed).
+      const patch=d.action==="void"?{outcome:"void",settle_reason:shadowVoidReason(d.reason,m)}:
         {outcome:"settled",winner_team_id:d.winnerTeamId,team1_won:d.team1Won,settle_reason:"official_result"};
       // eq outcome=pending: a concurrent run that already settled makes this a no-op.
       const {data,error:upErr}=await db.from("shadow_forecasts").update(patch)

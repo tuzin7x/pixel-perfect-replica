@@ -9,6 +9,7 @@ import { prepareV5, stageKind, walkV5, v5LowConfidenceReasons, V5_SHADOW_PARAMS,
 import { pickSettlementDecision, type SettlementMatch } from "./settlement";
 import { prepareV6, tierIndex, walkV6, V6_SERIES_DURATION_MS, V6_SHADOW_PARAMS, V6_VERSION, type V6Match, type V6Raw } from "./v6-lab";
 import { walkV7, V7_VERSION, V7_SHADOW_PARAMS, type V7RosterEvent } from "./v7-lab";
+import { voidReasonKey } from "./void-audit";
 
 export const SHADOW_CHAMPION = "elo-series-v1/k24";
 export const SHADOW_CHALLENGER = `${V5_VERSION}/hl30-l30`;
@@ -231,7 +232,8 @@ export function shadowScoreboard(allRows: readonly ShadowRow[], challengerVersio
   const rows = allRows.filter(r => r.model_version === SHADOW_CHAMPION || r.model_version === challengerVersion);
   const pending = rows.filter(r => r.outcome === "pending").length;
   const voided: Record<string, number> = {};
-  for (const r of rows) if (r.outcome === "void") voided[r.settle_reason ?? "sem motivo"] = (voided[r.settle_reason ?? "sem motivo"] ?? 0) + 1;
+  // Extended reasons ("kickoff_changed|seen_scheduled_at=...") group by their key.
+  for (const r of rows) if (r.outcome === "void") { const k = voidReasonKey(r.settle_reason); voided[k] = (voided[k] ?? 0) + 1; }
   const settled = rows.filter(r => r.outcome === "settled" && r.team1_won !== null);
   const by = new Map<string, { c?: ShadowRow; v?: ShadowRow }>();
   for (const r of settled) {

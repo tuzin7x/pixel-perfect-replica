@@ -14,12 +14,15 @@ const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).repl
  */
 export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
-  const q = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["market_reality_v2"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data.
   if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
   if (r.n === 0) return null;
-  const beats = r.botBeatsMarket;
+  // Verdict from the paired bootstrap IC95 of Δ log loss (bot − market), never the point estimate.
+  const beats = r.verdict === "bot_melhor";
+  const d = r.deltaLogLoss;
+  const signed = (x: number) => (x > 0 ? "+" : "") + num(x);
   return (
     <div role="note" className={cn("rounded-xl border p-3 text-sm",
       beats ? "border-success/40 bg-success/5" : "border-warning/40 bg-warning/5", className)}>
@@ -27,13 +30,14 @@ export function MarketRealityBanner({ className }: { className?: string }) {
         <Scale className={cn("mt-0.5 size-4 shrink-0", beats ? "text-success" : "text-warning")} aria-hidden="true" />
         <div className="space-y-1">
           <p className="font-semibold">
-            {beats ? "Bot à frente do mercado nestes jogos (ainda precisa de amostra maior)."
-              : "Hoje o bot NÃO bate o mercado: acertar favorito não é lucro."}
+            {beats ? "Bot à frente do mercado nestes jogos (IC95 inteiro abaixo de zero; ainda precisa de amostra maior)."
+              : r.verdict === "mercado_melhor" ? "Hoje o bot NÃO bate o mercado: o mercado erra menos (IC95 acima de zero). Acertar favorito não é lucro."
+              : "Hoje não há prova de que o bot bata o mercado: acertar favorito não é lucro."}
           </p>
           {/* Phones: one line; the detail stays on md+ (first game within one scroll). */}
           <p className="text-xs text-muted-foreground md:hidden">
             Bot {pct(r.hitRate)} × mercado esperava {pct(r.marketExpectedRate)} em {r.n} jogos
-            {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi ? " · diferença dentro do acaso." : "."}
+            {d ? <> · erro bot − mercado {signed(d.mean)} (IC95 {signed(d.lower)} a {signed(d.upper)}).</> : "."}
           </p>
           <p className="hidden text-muted-foreground md:block">
             Em {r.n} palpites com odd da Polymarket: bot acertou <b className="text-foreground">{pct(r.hitRate)}</b>
@@ -42,7 +46,9 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi
               && <b className="text-foreground">Diferença dentro do acaso (n={r.n}): não prova vantagem. </b>}
             Erro (log loss, menor é melhor): bot{" "}
-            <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
+            <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>
+            {d && <>; diferença bot − mercado <b className="text-foreground">{signed(d.mean)}</b> (IC95 {signed(d.lower)} a {signed(d.upper)}, bootstrap pareado por dia, n={d.n})</>}.
+            {r.verdict === "amostra_insuficiente" && <> Amostra pequena (menos de 30 jogos): nada é concluído.</>}
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
             Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
