@@ -25,6 +25,7 @@ import { getRankingIntegrationStatus } from "@/lib/firecrawl-ranking.functions";
 import { get2026ArchiveStatus } from "@/lib/history-2026.functions";
 import { IMPLEMENTATION_STATUS } from "@/lib/implementation-status";
 import { CitoTestPanel } from "@/components/cito-test-panel";
+import { CitoProPanel } from "@/components/cito-pro-panel";
 import { TrainingReadinessPanel } from "@/components/training-readiness-panel";
 import { FaceitAwpyAdminPanel } from "@/components/faceit-awpy-admin-panel";
 import { CoverageAdminPanel } from "@/components/coverage-admin-panel";
@@ -204,6 +205,11 @@ function Admin() {
       <section className="mb-10">
         <SectionTitle eyebrow="Dados em tempo real" title="CitoAPI ao vivo" />
         <CitoTestPanel />
+      </section>
+
+      <section className="mb-10">
+        <SectionTitle eyebrow="Pesquisa e avaliação" title="Cito Pro+" />
+        <CitoProPanel />
       </section>
 
       <section className="mb-10">

@@ -6,7 +6,8 @@ import {join} from "node:path";
 // with service access) can read these tables. Browser code reading them would
 // silently get empty results for regular members.
 const ADMIN_ONLY=["external_ids","map_pool_periods","player_statistics","shadow_forecasts","market_kickoff_snapshots","notifications","community_posts",
-  "liquipedia_roster_snapshots","liquipedia_roster_entries","liquipedia_roster_cache","liquipedia_roster_control","user_presence","arena_coin_grants","member_titles","polymarket_odds_ticks","liquipedia_tournament_links","value_bets_paper","bank_bets","pregame_insight_cache","fixture_schedule_changes"];
+  "liquipedia_roster_snapshots","liquipedia_roster_entries","liquipedia_roster_cache","liquipedia_roster_control","user_presence","arena_coin_grants","member_titles","polymarket_odds_ticks","liquipedia_tournament_links","value_bets_paper","bank_bets","pregame_insight_cache","fixture_schedule_changes",
+  "cito_webhook_events","cito_series_vetoes","cito_map_player_stats","cito_odds_observations"];
 
 function files(dir:string):string[]{
   return readdirSync(dir).flatMap(name=>{
