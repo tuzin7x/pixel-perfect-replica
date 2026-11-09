@@ -108,7 +108,7 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
               <Link
                 to="/partidas/$matchId"
                 params={{ matchId: h.matchId }}
-                className="grid min-w-0 grid-cols-[3.2rem_minmax(0,1fr)_6.25rem_3.5rem] items-center gap-2 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04]"
+                className="grid min-w-0 grid-cols-[4.2rem_minmax(0,1fr)_6.25rem_3.5rem] items-center gap-2 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04]"
               >
                 <span className="text-left text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
                 <span className="min-w-0 text-left">

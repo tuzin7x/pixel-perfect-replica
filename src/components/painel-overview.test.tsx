@@ -61,7 +61,7 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByTitle(items[0]!.tournament!)).toBeTruthy();
 
     const row = container.querySelector('a[href="/partidas/game-1"]');
-    expect(row?.className).toContain("grid-cols-[3.2rem_minmax(0,1fr)_6.25rem_3.5rem]");
+    expect(row?.className).toContain("grid-cols-[4.2rem_minmax(0,1fr)_6.25rem_3.5rem]");
     const badges = container.querySelectorAll('[data-highlight-pick="qualified"]');
     expect(badges).toHaveLength(3);
     for (const badge of badges) {
@@ -99,6 +99,11 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByText("@1,08 · sem valor").className).toContain("text-destructive");
     expect(screen.getByText("@2,00 · EV +20% não validado").className).not.toContain("text-destructive");
     expect(screen.getByText("sem odd")).toBeTruthy();
+  });
+  it("shows the day for a pick that is not today (amanhã / dd/mm) in the widened time column", () => {
+    render(<HighlightsCard items={[{ ...items[0]!, matchId: "t1", when: "amanhã 13:00" }, { ...items[1]!, matchId: "t2", when: "11/11 00:15" }]} />);
+    expect(screen.getByText("amanhã 13:00").className).toContain("tabular-nums");
+    expect(screen.getByText("11/11 00:15")).toBeTruthy();
   });
 });
 
