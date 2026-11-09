@@ -58,6 +58,38 @@ export const getPregameInsights=createServerFn({method:"POST"})
     return run;
   });
 
+/**
+ * News context of ONE fixture, apart from its dossier (performance review round 2,
+ * 2026-11-09): the match page used to request the dossier with `includeNews`,
+ * which bypassed both dossier caches and waited for the external search. The
+ * page now takes the cached dossier and fills `newsContext`/`newsAlerts` when
+ * this answer arrives. Same rule as the dossier: only fixtures that get a
+ * pre-game reading (eligible or live, both teams known). News never feeds a
+ * pick, a tier or a gate; it is display-only context.
+ */
+export const getMatchNews=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .validator((input:{matchId:string})=>{
+    if(typeof input?.matchId!=="string"||!/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(input.matchId))
+      throw new Error("Confronto inválido.");
+    return {matchId:input.matchId};
+  })
+  .handler(async({context,data}):Promise<MatchNews|null>=>{
+    const {data:m,error}=await context.supabase.from("matches")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .eq("id",data.matchId).in("status",["upcoming","live","postponed"]).maybeSingle();
+    if(error)throw new Error("Falha ao identificar o confronto.");
+    const {pregamePickEligible}=await import("@/lib/schedule-board");
+    if(!m||(!pregamePickEligible(m as any,Date.now())&&m.status!=="live")||!m.team1_id||!m.team2_id)return null;
+    const team1=(m as any).team1?.name??"",team2=(m as any).team2?.name??"";
+    const {findFreshCS2Context}=await import("@/lib/news-context.server");
+    const newsContext=await findFreshCS2Context(team1,team2);
+    const {newsAlerts}=await import("@/lib/engine/news-alerts");
+    return {newsContext,newsAlerts:newsAlerts(newsContext.sources,team1,team2)};
+  });
+export type MatchNews={newsContext:NonNullable<import("@/lib/engine/pregame").PregameInsight["newsContext"]>;
+  newsAlerts:NonNullable<import("@/lib/engine/pregame").PregameInsight["newsAlerts"]>};
+
 /** Per-read abort timeout of the Painel dossier (DB incident 2026-11-09). Normal
  * reads take < 0,5 s; a read stuck behind a saturated pool fails this id-group
  * instead (the Painel keeps the other group and every pick already shown, and

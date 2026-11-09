@@ -7,7 +7,7 @@ import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability,
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
  * that no model beats the market). Aggregates only, read with the service
  * role from admin-only tables (polymarket_odds_ticks, market_kickoff_snapshots,
- * value_bets_paper), identical for every viewer; cached 10 min per instance.
+ * value_bets_paper), identical for every viewer; cached 10 min (per isolate + `shared_cache`).
  * Closing price = `engine/market-close.ts` (last tradeable tick before the real
  * start; the T-30 snapshot only as a labelled fallback), same as /modelos and ML. */
 export type MarketReality = MarketScoreboard & {
@@ -27,7 +27,6 @@ export type MarketReality = MarketScoreboard & {
 };
 
 const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
-let cache: { at: number; data: MarketReality } | null = null;
 
 async function pageAll(q: () => any, max = 20_000) {
   const out: any[] = [];
@@ -43,7 +42,9 @@ async function pageAll(q: () => any, max = 20_000) {
 export const getMarketReality = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async (): Promise<MarketReality> => {
-    if (cache && Date.now() - cache.at < 10 * 60_000) return cache.data;
+    // Identical for every member (service-role aggregates): shared by every isolate (performance review round 2).
+    const { sharedCached } = await import("@/lib/shared-cache.server");
+    return sharedCached("market_reality:v2", { ttlMs: 10 * 60_000 }, async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
     const ops = await pageAll(() => db.from("pregame_opinions")
@@ -87,6 +88,6 @@ export const getMarketReality = createServerFn({ method: "GET" })
       },
       checkedAt: new Date().toISOString(),
     };
-    cache = { at: Date.now(), data };
     return data;
+    });
   });
