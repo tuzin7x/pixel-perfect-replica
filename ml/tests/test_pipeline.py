@@ -161,3 +161,17 @@ def test_oof_calibrator_uses_only_past_rows_and_changes_the_version():
     assert len(ph) == n - int(n * 0.8)
     assert make("logreg", {"C": 0.3, "calib": "oof"}).config_hash() != make("logreg", {"C": 0.3}).config_hash()
     assert make("logreg", {"C": 0.3}).params == {"C": 0.3}
+
+
+def test_train_gate_uses_validation_and_reports_test(monkeypatch):
+    import cs2ml.pipeline as P
+    ms = hist(260, seed=5)
+    payload = {"finished": [{"id": m.id, "scheduled_at": __import__("datetime").datetime.fromtimestamp(m.at, __import__("datetime").timezone.utc).isoformat(),
+                             "team1_id": m.a, "team2_id": m.b, "format": "BO3", "team1_score": int(m.sa), "team2_score": int(m.sb)} for m in ms]}
+    monkeypatch.setattr(P, "FAMILIES_TRAINED", ["logreg"])
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    out = P.train(payload, "abcdef1", budget_s=5, trials=1)
+    c = out["candidates"][0]
+    assert "vsEloValidation" in c["metrics"] and "vsEloTest" in c["metrics"]
+    assert c["eligible"] == (c["metrics"]["vsEloValidation"]["mean"] is not None and c["metrics"]["vsEloValidation"]["mean"] < 0)
+    assert c["params"]["calib"] == "oof"

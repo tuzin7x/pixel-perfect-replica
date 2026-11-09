@@ -17,9 +17,11 @@ export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
  * p3 (2026-11-09): agreement gate, ML/ensemble sample gate 5/2, ML display =
  * champion else newest LightGBM, abstention frozen from T-3h.
  * p4 (2026-11-09): the ML tier reads the FIRST forecast its family recorded before
- * kickoff (not the newest version's). Earlier rows have
+ * kickoff (not the newest version's).
+ * p5 (2026-11-09): the ML display family is pre-registered (lgbm_v2, ML_DISPLAY_FAMILY) and
+ * ML forecasts are oriented by team ids before use. Earlier rows have
  * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md). */
-export const PICK_POLICY_VERSION="p4-2026-11-09";
+export const PICK_POLICY_VERSION="p5-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;

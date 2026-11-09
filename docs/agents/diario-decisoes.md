@@ -71,3 +71,12 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Por quê:** o calibrador antigo vinha de outro modelo, não do que faz a previsão, e só usava um corte de 20%. O OOF usa mais pontos, todos fora da amostra e sem informação futura (testado em `ml/tests/test_pipeline.py`).
 - **Como julgar:** é hipótese nova. Será comparada prospectivamente com as versões holdout da mesma família (ECE e log loss) e contra o mercado (`vsMarket`). Não muda nenhum limiar de palpite.
 - **Painel admin:** a tabela por família mostra Δ contra o Elo e Δ contra o mercado, com IC95.
+
+## 2026-11-09 (~12h30 UTC): dono / Claude, a partir do Cientista Quantitativo (rodada 4)
+- **Política p5 (pré-registro):** a família exibida do ML fica fixa em `lgbm_v2` (`ML_DISPLAY_FAMILY`) até existir um campeão. Num dia sem versão registrada dessa família, o tier ML se abstém em vez de trocar de família. Isso fecha outra porta de múltiplas chances de passar dos 60%.
+- **Orientação:** as previsões de ML são reorientadas pelo `team1_id`/`team2_id` atual do jogo antes de qualquer uso. Quando os times estão trocados, usa-se 1 − p; quando o pareamento não bate, a previsão é descartada. Havia 8 linhas com os times trocados num jogo, sem palpite atingido.
+- **Régua contra o mercado no `evaluate`:** usa o mesmo fechamento do estudo e do livro de papel: o último snapshot negociável com bid e ask nos dois lados e spread ≤ 0,10.
+- **Treino:**
+  - O portão de registro diário usa a VALIDAÇÃO contra o Elo. O teste só é relatado.
+  - O teste relatado usa exatamente o que roda em produção: modelo ajustado em treino + validação, com o calibrador OOF.
+- **Predict:** o ajuste usa só jogos iniciados até 24 h antes. Assim o `data_cutoff_at` (registro − 24 h) é exatamente o que o modelo viu.

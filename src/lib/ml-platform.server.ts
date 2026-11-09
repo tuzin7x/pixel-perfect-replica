@@ -31,12 +31,16 @@ async function pageAll(q: () => any, max = 40_000) {
  * NEWEST LightGBM challenger (ties: version string). Owner-approved 2026-11-09
  * after the agents' review: choosing by retrospective test log loss reused the
  * test window across daily retrains and inflated it; recency is outcome-blind. */
+/** Pre-registered display family (quant review 2026-11-09, policy p5): the ML tier only ever
+ * reads this family until a champion exists, so a day without a registered version cannot
+ * switch families and reopen extra chances to cross 60% (the ML tier then abstains). */
+export const ML_DISPLAY_FAMILY = "lgbm_v2";
+
 export function mlDisplayVersion(vs: { version: string; family: string; status: string; created_at?: string | null; metrics?: any }[]): string | null {
   const champ = vs.find(v => v.status === "champion");
   if (champ) return champ.version;
   const newest = (xs: typeof vs) => [...xs].sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")) || b.version.localeCompare(a.version))[0];
-  const lgbm = vs.filter(v => v.status === "challenger" && v.family.startsWith("lgbm"));
-  return (newest(lgbm) ?? newest(vs.filter(v => v.status === "challenger")))?.version ?? null;
+  return newest(vs.filter(v => v.status === "challenger" && v.family === ML_DISPLAY_FAMILY))?.version ?? null;
 }
 
 export async function mlActiveVersions(db: Db) {
@@ -78,15 +82,22 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
   // EVALUATION ONLY (quant review 2026-11-09): no-margin kickoff price per settled fixture,
   // for evaluate's vsMarket report. The ML CLI drops it before train/predict (odds independence).
-  const { marketImplied } = await import("@/lib/engine/market-benchmark");
+  // Same close as the market-correction study and the paper ledger (quant review round 4):
+  // the latest TRADEABLE snapshot whose two sides both have bid and ask with spread <= 0.10.
+  const { fairPrice } = await import("@/lib/engine/clv");
   const settledIds = [...new Set<string>(settled.map((r: any) => r.match_id))];
   const marketClose: Record<string, { team1_id: string; team2_id: string; p1: number }> = {};
   for (let i = 0; i < settledIds.length; i += 500) {
     const { data: snaps } = await db.from("market_kickoff_snapshots")
-      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").in("match_id", settledIds.slice(i, i + 500));
-    const latest = new Map<string, any>();
-    for (const sn of snaps ?? []) { const cur = latest.get(sn.match_id); if (!cur || sn.observed_at > cur.observed_at) latest.set(sn.match_id, sn); }
-    for (const [mid, sn] of latest) { const p1 = marketImplied(sn); if (p1 !== null) marketClose[mid] = { team1_id: sn.team1_id, team2_id: sn.team2_id, p1 }; }
+      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable").in("match_id", settledIds.slice(i, i + 500))
+      .order("observed_at", { ascending: false });
+    for (const sn of snaps ?? []) {
+      if (marketClose[sn.match_id] || !sn.tradeable) continue;
+      const n = (x: unknown) => (x === null || x === undefined ? null : Number(x));
+      const f1 = fairPrice({ bid: n(sn.team1_bid), ask: n(sn.team1_ask) } as any), f2 = fairPrice({ bid: n(sn.team2_bid), ask: n(sn.team2_ask) } as any);
+      if (f1 === null || f2 === null) continue;
+      marketClose[sn.match_id] = { team1_id: sn.team1_id, team2_id: sn.team2_id, p1: f1 / (f1 + f2) };
+    }
   }
   const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
   return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
