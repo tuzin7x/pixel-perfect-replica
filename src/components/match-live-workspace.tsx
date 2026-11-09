@@ -584,7 +584,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
-                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending} failed={canPreviewElo && confirmedPregame.isError}
+                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
                   marketCellView={marketCell(quote, match.id, Date.now())} />
               </SectionCard>
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
@@ -603,7 +603,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true,fallbackPickSampleOk(pregame.form1,pregame.form2)))?.name??null:null}/>
               <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
-              {canPreviewElo&&confirmedPregame.isPending&&
+              {canPreviewElo&&confirmedPregame.isLoading&&
                 <Card className="p-4 text-xs text-muted-foreground">
                   Consultando resultados anteriores de 2026 e jogos recém-finalizados…
                 </Card>}
