@@ -1,0 +1,115 @@
+-- Shadow scenarios: one match + one shadow per case.
+CREATE OR REPLACE FUNCTION mk_case(tag int, OUT mid uuid, OUT sid uuid) LANGUAGE plpgsql AS $$
+DECLARE t1 uuid := ('00000000-0000-0000-0000-' || lpad(tag::text, 12, '1'))::uuid; t2 uuid := ('00000000-0000-0000-0000-' || lpad(tag::text, 12, '2'))::uuid;
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT mid, 'm', 'challenger', t1, t2, 'BO3', scheduled_at, now() - interval '1 day', 0.6, 'h' FROM matches WHERE id = mid;
+  SELECT id INTO sid FROM shadow_forecasts WHERE match_id = mid;
+END $$;
+
+-- a: finished 2-1 team1, settle team1 -> ok
+DO $$ DECLARE c record; BEGIN c := mk_case(1);
+  UPDATE matches SET status='finished', team1_score=2, team2_score=1 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_official', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- b: wrong winner
+DO $$ DECLARE c record; BEGIN c := mk_case(2);
+  UPDATE matches SET status='finished', team1_score=2, team2_score=1 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_wrong_winner', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team2_id, team1_won=false, settle_reason='official_result' WHERE id=%L$q$, c.sid), false);
+END $$;
+-- c: not finished
+DO $$ DECLARE c record; BEGIN c := mk_case(3);
+  UPDATE matches SET status='live', team1_score=1, team2_score=0 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_not_finished', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), false);
+END $$;
+-- d: void without reason (cancelled)
+DO $$ DECLARE c record; BEGIN c := mk_case(4);
+  UPDATE matches SET status='cancelled' WHERE id=c.mid;
+  PERFORM expect_sql('shadow:void_no_reason', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason=' ' WHERE id=%L$q$, c.sid), false);
+  PERFORM expect_sql('shadow:void_cancelled', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='cancelled' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- e: void a regular finished game
+DO $$ DECLARE c record; BEGIN c := mk_case(5);
+  UPDATE matches SET status='finished', team1_score=0, team2_score=2 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:void_finished_same_kick', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='kickoff_changed' WHERE id=%L$q$, c.sid), false);
+  PERFORM expect_sql('shadow:settle_team2', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team2_id, team1_won=false, settle_reason='official_result' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- f: kickoff moved 7h, finished -> void ok, settle refused
+DO $$ DECLARE c record; BEGIN c := mk_case(6);
+  UPDATE matches SET status='finished', team1_score=2, team2_score=0, scheduled_at=scheduled_at + interval '7 hours' WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_kick_moved_7h', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), false);
+  PERFORM expect_sql('shadow:void_kick_moved_7h', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='kickoff_changed' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- g: kickoff moved 2h, finished -> settle ok (drift accepted)
+DO $$ DECLARE c record; BEGIN c := mk_case(7);
+  UPDATE matches SET status='finished', team1_score=2, team2_score=0, scheduled_at=scheduled_at - interval '1 hour' WHERE id=c.mid;
+  PERFORM expect_sql('shadow:void_kick_drift_ok', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='kickoff_changed' WHERE id=%L$q$, c.sid), false);
+  PERFORM expect_sql('shadow:settle_kick_drift_ok', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- h: kickoff moved 7h but still upcoming -> void refused (wait)
+DO $$ DECLARE c record; BEGIN c := mk_case(8);
+  UPDATE matches SET scheduled_at=scheduled_at + interval '7 hours', status='postponed' WHERE id=c.mid;
+  PERFORM expect_sql('shadow:void_kick_moved_not_finished', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='kickoff_changed' WHERE id=%L$q$, c.sid), false);
+END $$;
+-- i: swapped orientation, finished, team1 of the shadow wins
+DO $$ DECLARE c record; s record; BEGIN c := mk_case(9);
+  SELECT * INTO s FROM shadow_forecasts WHERE id=c.sid;
+  UPDATE matches SET team1_id=s.team2_id, team2_id=s.team1_id, status='finished', team1_score=0, team2_score=2 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_swapped', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), true);
+END $$;
+-- j: team reassigned -> void ok, settle refused
+DO $$ DECLARE c record; BEGIN c := mk_case(10);
+  UPDATE matches SET team2_id='99999999-0000-0000-0000-000000000000', status='finished', team1_score=2, team2_score=0 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_reassigned', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), false);
+  PERFORM expect_sql('shadow:void_reassigned', format($q$UPDATE shadow_forecasts SET outcome='void', settle_reason='team_reassigned' WHERE id=%L$q$, c.sid), true);
+  PERFORM expect_sql('shadow:resettle', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='x' WHERE id=%L$q$, c.sid), false);
+END $$;
+-- k: finished but impossible score (no derived winner)
+DO $$ DECLARE c record; BEGIN c := mk_case(11);
+  UPDATE matches SET status='finished', team1_score=1, team2_score=0 WHERE id=c.mid;
+  PERFORM expect_sql('shadow:settle_no_derived_winner', format($q$UPDATE shadow_forecasts SET outcome='settled', winner_team_id=team1_id, team1_won=true, settle_reason='official_result' WHERE id=%L$q$, c.sid), false);
+END $$;
+
+-- Predictions.
+DO $$ DECLARE mid uuid; pid uuid; t1 uuid := '00000000-0000-0000-0000-00000000aaa1'; t2 uuid := '00000000-0000-0000-0000-00000000aaa2'; r record;
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, created_at, is_pre_match, team1_win_prob, team2_win_prob, inputs_snapshot, actual_winner_team_id, brier)
+    SELECT mid, 'elo', '2020-01-01', false, 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"')), t1, 0.5
+    FROM matches WHERE id = mid RETURNING id INTO pid;
+  SELECT * INTO r FROM predictions WHERE id = pid;
+  INSERT INTO test_log VALUES ('pred:insert_stamps_clock', true, true, r.created_at::text || ' pre=' || r.is_pre_match, r.created_at > now() - interval '1 minute' AND r.is_pre_match AND r.actual_winner_team_id IS NULL AND r.brier IS NULL);
+  -- After kickoff insert: is_pre_match derived false.
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, now() - interval '1 hour', 'BO3', 'live') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, is_pre_match) VALUES (mid, 'elo', 0.5, 0.5, true) RETURNING id INTO pid;
+  INSERT INTO test_log SELECT 'pred:insert_after_kickoff_not_pre', true, true, NULL, NOT is_pre_match FROM predictions WHERE id = pid;
+END $$;
+DO $$ DECLARE mid uuid; pid uuid; t1 uuid := '00000000-0000-0000-0000-00000000bbb1'; t2 uuid := '00000000-0000-0000-0000-00000000bbb2';
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, inputs_snapshot)
+    SELECT mid, 'elo', 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) FROM matches WHERE id = mid RETURNING id INTO pid;
+  PERFORM expect_sql('pred:resolve_not_finished', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  UPDATE matches SET status='finished', team1_score=2, team2_score=1 WHERE id = mid;
+  PERFORM expect_sql('pred:resolve_wrong_winner', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t2, pid), false);
+  PERFORM expect_sql('pred:resolve_bad_brier', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.08, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  PERFORM expect_sql('pred:resolve_partial', format($q$UPDATE predictions SET actual_winner_team_id=%L WHERE id=%L$q$, t1, pid), false);
+  PERFORM expect_sql('pred:resolve_official', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at='2000-01-01', brier=0.09000000000000002, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
+  INSERT INTO test_log SELECT 'pred:resolved_at_server_clock', true, true, resolved_at::text, resolved_at > now() - interval '1 minute' FROM predictions WHERE id = pid;
+  PERFORM expect_sql('pred:rewrite_after_resolved', format($q$UPDATE predictions SET brier=0.1 WHERE id=%L$q$, pid), false);
+END $$;
+-- Kickoff moved 7h -> refused; teams swapped -> refused.
+DO $$ DECLARE mid uuid; pid uuid; t1 uuid := '00000000-0000-0000-0000-00000000ccc1'; t2 uuid := '00000000-0000-0000-0000-00000000ccc2';
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, inputs_snapshot)
+    SELECT mid, 'elo', 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', scheduled_at) FROM matches WHERE id = mid RETURNING id INTO pid;
+  UPDATE matches SET status='finished', team1_score=2, team2_score=1, scheduled_at = scheduled_at + interval '7 hours' WHERE id = mid;
+  PERFORM expect_sql('pred:resolve_kick_moved', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  UPDATE matches SET scheduled_at = scheduled_at - interval '5 hours', team1_id = t2, team2_id = t1, team1_score = 1, team2_score = 2 WHERE id = mid;
+  PERFORM expect_sql('pred:resolve_swapped', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  UPDATE matches SET team1_id = t1, team2_id = t2, team1_score = 2, team2_score = 1 WHERE id = mid;
+  PERFORM expect_sql('pred:resolve_drift_2h', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
+  PERFORM expect_sql('pred:delete', format($q$DELETE FROM predictions WHERE id=%L$q$, pid), false);
+END $$;

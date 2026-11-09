@@ -1,5 +1,6 @@
 import {useMemo,useState} from "react";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
+import { PopulationNote } from "@/components/population-note";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -193,7 +194,8 @@ function BotWinratePage(){
     </header>
 
     {/* Reality check on top of every tab (designer review 2026-11-09). */}
-    <MarketRealityBanner className="mb-4"/>
+    <MarketRealityBanner className="mb-2"/>
+    <PopulationNote className="mb-4"/>
     <div role="tablist" aria-label="Visão" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-border bg-card/60 p-1 sm:inline-grid">
       {([["opinions","Todos os palpites"],["ledger","Apostas com odds"],["postgame","Pós-jogo e saúde"]] as const).map(([id,label])=>
         <button key={id} role="tab" type="button" aria-selected={view===id} onClick={()=>setView(id)}

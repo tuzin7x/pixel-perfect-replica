@@ -4,15 +4,17 @@
  *   SITE=https://... ANCHOR_DIR=<checkout of branch ledger-anchor> bun scripts/ledger-anchor.ts
  * Reads the published chains (/api/public/ledger-chain), recomputes every day's
  * SHA-256 from its public canonical text (/api/public/ledger/<day> and
- * /api/public/ledger-outcomes/<day>), checks every link, and APPENDS the new
- * days to ledger/anchor.csv (picks) and ledger/outcome-anchor.csv (results).
+ * /api/public/ledger-outcomes/<day>, and /api/public/ledger/<day>?v=2 for the pick
+ * chain v2), checks every link, and APPENDS the new days to ledger/anchor.csv
+ * (picks), ledger/outcome-anchor.csv (results) and ledger/anchor-v2.csv (picks v2,
+ * which also hashes each pick's frozen inputs; auditor review 2026-11-09, round 2).
  * Never rewrites a line: a day already anchored whose published seal changed
  * fails the run instead. Uses only public, secret-free endpoints.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  anchorAppend, ANCHOR_HEADER, LEDGER_GENESIS, nextDay, OUTCOME_LEDGER_GENESIS, parseAnchorCsv, sealableUntil, sha256,
+  anchorAppend, ANCHOR_HEADER, LEDGER_GENESIS, LEDGER_V2_GENESIS, nextDay, OUTCOME_LEDGER_GENESIS, parseAnchorCsv, sealableUntil, sha256,
   type PublicChainDay, type PublishedDay,
 } from "../src/lib/engine/ledger-digest";
 
@@ -36,11 +38,11 @@ async function get(path: string): Promise<{ status: number; body: string }> {
   }
 }
 
-async function withTexts(days: readonly PublicChainDay[], base: string): Promise<PublishedDay[]> {
+async function withTexts(days: readonly PublicChainDay[], base: string, query = ""): Promise<PublishedDay[]> {
   const out: PublishedDay[] = [];
   for (const d of days) {
-    const r = await get(`${base}/${d.day}`);
-    if (r.status !== 200) throw new Error(`${base}/${d.day}: HTTP ${r.status}`);
+    const r = await get(`${base}/${d.day}${query}`);
+    if (r.status !== 200) throw new Error(`${base}/${d.day}${query}: HTTP ${r.status}`);
     out.push({ day: d.day, digest: d.digest, chain: d.chain, prev_chain: d.prev_chain, recomputedDigest: await sha256(r.body) });
   }
   return out;
@@ -75,9 +77,12 @@ async function anchor(file: string, published: PublishedDay[], genesis: string, 
 
 const chainResp = await get("/api/public/ledger-chain");
 if (chainResp.status === 200) {
-  const chains = JSON.parse(chainResp.body) as { picks: PublicChainDay[]; outcomes: PublicChainDay[] };
+  const chains = JSON.parse(chainResp.body) as { picks: PublicChainDay[]; outcomes: PublicChainDay[]; picksV2?: PublicChainDay[] };
   await anchor("anchor.csv", await withTexts(chains.picks, "/api/public/ledger"), LEDGER_GENESIS, "palpites");
   await anchor("outcome-anchor.csv", await withTexts(chains.outcomes, "/api/public/ledger-outcomes"), OUTCOME_LEDGER_GENESIS, "resultados");
+  // Pick chain v2: absent from older deployments; once published it is anchored and checked like the others.
+  if (chains.picksV2?.length) await anchor("anchor-v2.csv", await withTexts(chains.picksV2, "/api/public/ledger", "?v=2"), LEDGER_V2_GENESIS, "palpites v2");
+  else console.log("palpites v2: nenhum dia publicado ainda");
 } else {
   console.log(`/api/public/ledger-chain: HTTP ${chainResp.status}; ancorando só os palpites a partir dos textos públicos.`);
   await anchor("anchor.csv", await selfChained("/api/public/ledger", LEDGER_START, LEDGER_GENESIS), LEDGER_GENESIS, "palpites");

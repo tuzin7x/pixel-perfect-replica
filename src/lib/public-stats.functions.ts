@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { winrateSeries, type OpinionLite } from "@/lib/opinion-ledger-view";
+import type { PopulationCounts } from "@/lib/population-note";
 
 /** Public, aggregate-only scoreboard for ALL official pregame picks
  * regardless of Polymarket availability, for the landing and login
@@ -11,6 +12,8 @@ export type PublicBotStats = {
   series: { n: number; winrate: number }[];
   recent: { id: string; picked: string; opponent: string; outcome: "won" | "lost"; at: string }[];
   live: number; upcoming24h: number; teams: number; finishedMatches: number;
+  /** Who is inside the WinRate (auditor review 2026-11-09, round 2): preliminary picks vs recorded model. */
+  population: PopulationCounts;
   updatedAt: string;
 };
 
@@ -24,7 +27,7 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
   const rows: any[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
     const { data, error } = await db.from("pregame_opinions")
-      .select("id,outcome,picked_team_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format)")
+      .select("id,outcome,kind,recorded_at,picked_team_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format)")
       .not("picked_team_id", "is", null).order("id").range(from, from + 999);
     if (error) throw new Error("Não foi possível consultar o histórico oficial do bot.");
     rows.push(...(data ?? []));
@@ -45,6 +48,11 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
   const ids = [...new Set(done.flatMap((r) => [r.team1_id, r.team2_id]))];
   const { data: tn } = ids.length ? await db.from("teams").select("id,name").in("id", ids) : { data: [] };
   const name = new Map<string, string>((tn ?? []).map((t: any) => [t.id, t.name]));
+  const decidedRows = rows.filter((r) => r.outcome === "won" || r.outcome === "lost");
+  const prelim = decidedRows.filter((r) => r.kind !== "recorded_model");
+  const population: PopulationCounts = { decided: decidedRows.length, preliminaryDecided: prelim.length,
+    preliminaryDays: [...new Set(prelim.map((r) => String(r.recorded_at ?? "").slice(0, 10)).filter(Boolean))].sort(),
+    modelDecided: decidedRows.length - prelim.length };
   const data: PublicBotStats = {
     won, lost, picks: rows.length, pending: rows.filter((r) => !r.outcome || r.outcome === "pending").length,
     winrate: won + lost ? won / (won + lost) : null, bo1: fmt("BO1"), bo3: fmt("BO3"),
@@ -52,7 +60,7 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
     recent: done.map((r) => ({ id: r.id, picked: name.get(r.picked_team_id) ?? "?", opponent: name.get(r.picked_team_id === r.team1_id ? r.team2_id : r.team1_id) ?? "?",
       outcome: r.outcome, at: r.settled_at ?? r.scheduled_at })),
     live: live ?? 0, upcoming24h: upcoming24h ?? 0, teams: teams ?? 0, finishedMatches: finishedMatches ?? 0,
-    updatedAt: new Date().toISOString(),
+    population, updatedAt: new Date().toISOString(),
   };
   cache = { at: Date.now(), data };
   return data;
