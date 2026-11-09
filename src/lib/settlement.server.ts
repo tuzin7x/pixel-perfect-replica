@@ -90,20 +90,23 @@ const emptyRun=():SettlementRun=>({predictionsResolved:0,predictionsSkipped:{},
  * a failure is reported in `issues` (job becomes "partial"), never hidden. */
 export async function settlePendingLedgers(db:Db,opts:{deadline?:number}={}):Promise<SettlementRun>{
   const out=emptyRun();
-  const step=async(name:string,fn:()=>Promise<void>)=>{
+  const step=async(name:string,fn:()=>Promise<void>,critical=false)=>{
     // Time budget: a step that would start after the deadline is deferred
     // (reported, so the run is "partial") instead of being cut mid-write.
-    if(opts.deadline!==undefined&&Date.now()>opts.deadline){
+    // Critical steps (stale-job reaper, visible picks) always run: a slow cold
+    // start once spent the whole budget before the first step (2026-11-09);
+    // the caller's watchdog still bounds the run.
+    if(!critical&&opts.deadline!==undefined&&Date.now()>opts.deadline){
       out.issues.push(name+": adiado por limite de tempo; continua na próxima execução");return;
     }
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
-  await step("jobs",async()=>{out.staleJobsClosed=await reapStaleSyncJobs(db);});
+  await step("jobs",async()=>{out.staleJobsClosed=await reapStaleSyncJobs(db);},true);
   // Visible picks first: they are what the Bot WinRate counts.
   await step("palpites",async()=>{
     const {settlePregameOpinions}=await import("./pregame-opinions.server");
     out.opinionsSettled=await settlePregameOpinions(db);
-  });
+  },true);
   await step("bot_picks",async()=>{
     const {findMaturedPicks}=await import("./bot-winrate.server");
     out.botPicksSettled=await findMaturedPicks(db);

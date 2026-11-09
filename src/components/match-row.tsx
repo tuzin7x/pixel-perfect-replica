@@ -211,15 +211,20 @@ export function MatchRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
-          {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
+          {valueBadge && (valueBadge.inWindow || valueBadge.ev !== null) && (
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
-              {valueBadge.ev !== null && valueBadge.ev > 0 && (
+              {valueBadge.ev !== null && (valueBadge.ev > 0 ? (
                 <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
                   title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
                   EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
                 </span>
-              )}
+              ) : (
+                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
+                  title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
+                  Sem valor na odd · EV {Math.round(valueBadge.ev * 100)}%
+                </span>
+              ))}
             </p>
           )}
         </div>
@@ -368,15 +373,20 @@ export function ScheduleRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
-          {valueBadge && (valueBadge.inWindow || (valueBadge.ev ?? 0) > 0) && (
+          {valueBadge && (valueBadge.inWindow || valueBadge.ev !== null) && (
             <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
               {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
-              {valueBadge.ev !== null && valueBadge.ev > 0 && (
+              {valueBadge.ev !== null && (valueBadge.ev > 0 ? (
                 <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
                   title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
                   EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
                 </span>
-              )}
+              ) : (
+                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
+                  title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
+                  Sem valor na odd · EV {Math.round(valueBadge.ev * 100)}%
+                </span>
+              ))}
             </p>
           )}
         </div>

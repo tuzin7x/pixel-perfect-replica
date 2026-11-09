@@ -11,6 +11,13 @@
  * The model probability is the one frozen in the pick; odds never change it.
  */
 export const MAX_SPREAD = 0.10;
+/** A bet also needs a tight book and agreement within 15 pp of the market:
+ * when the bot disagreed with the market by more than that it went 7W-7L
+ * (agents' review 2026-11-09), so those entries are recorded but never bet. */
+export const BET_MAX_SPREAD = 0.05;
+export const MAX_DIVERGENCE = 0.15;
+/** Entries must use a book observed at most this long before recording. */
+export const MAX_QUOTE_AGE_MS = 30 * 60_000;
 export const MIN_EDGE = 0.03;
 export const KELLY_FRACTION = 0.25;
 export const MAX_STAKE = 0.02;
@@ -31,17 +38,34 @@ export function executableSide(side: BookSide): { ask: number; bid: number; spre
 export type PaperEntry = {
   edge: number;            // p / ask - 1 (expected return per unit at the ask)
   kellyStake: number;      // fraction of bankroll, 1/4 Kelly capped; 0 when no edge
-  wouldBet: boolean;       // edge >= MIN_EDGE
+  wouldBet: boolean;       // edge >= MIN_EDGE and no guard flag
+  flag?: "spread" | "divergence" | null;
 };
 
-/** p = frozen model probability of the picked side, ask = executable price. */
-export function paperEntry(p: number, ask: number): PaperEntry | null {
+/** p = frozen model probability of the picked side, ask = executable price.
+ * Optional guards (live-book entries): spread of the picked side and the
+ * market's fair probability of that side; a bet needs spread <= BET_MAX_SPREAD
+ * and |p - fair| <= MAX_DIVERGENCE. */
+export function paperEntry(p: number, ask: number, guard?: { spread: number; marketFair: number | null }): PaperEntry | null {
   if (prob(p) === null || prob(ask) === null) return null;
   const odds = 1 / ask;
   const edge = p * odds - 1;
   const fullKelly = edge > 0 ? edge / (odds - 1) : 0;
   const kellyStake = Math.min(MAX_STAKE, Math.max(0, fullKelly * KELLY_FRACTION));
-  return { edge, kellyStake, wouldBet: edge >= MIN_EDGE };
+  let flag: PaperEntry["flag"] = null;
+  if (guard) {
+    if (guard.spread > BET_MAX_SPREAD + 1e-9) flag = "spread";
+    else if (guard.marketFair === null || Math.abs(p - guard.marketFair) > MAX_DIVERGENCE) flag = "divergence";
+  }
+  return { edge, kellyStake: flag ? 0 : kellyStake, wouldBet: edge >= MIN_EDGE && !flag, flag };
+}
+
+/** Market fair probability of side 1 from both executable sides (midpoints normalised). */
+export function marketFair1(s1: BookSide, s2: BookSide): number | null {
+  const a = executableSide(s1), b = executableSide(s2);
+  if (!a || !b) return null;
+  const m1 = (a.ask + a.bid) / 2, m2 = (b.ask + b.bid) / 2;
+  return m1 / (m1 + m2);
 }
 
 /** Closing fair probability of the picked side from its last pre-start book. */

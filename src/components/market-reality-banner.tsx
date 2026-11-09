@@ -31,7 +31,10 @@ export function MarketRealityBanner({ className }: { className?: string }) {
           <p className="text-muted-foreground">
             Em {r.n} palpites com odd da Polymarket: bot acertou <b className="text-foreground">{pct(r.hitRate)}</b>
             {r.hitRateCi && <> (IC95 {pct(r.hitRateCi.lo)}–{pct(r.hitRateCi.hi)})</>}; o mercado já esperava{" "}
-            <b className="text-foreground">{pct(r.marketExpectedRate)}</b>. Erro (log loss, menor é melhor): bot{" "}
+            <b className="text-foreground">{pct(r.marketExpectedRate)}</b>.{" "}
+            {r.hitRateCi && r.marketExpectedRate !== null && r.marketExpectedRate >= r.hitRateCi.lo && r.marketExpectedRate <= r.hitRateCi.hi
+              && <b className="text-foreground">Diferença dentro do acaso (n={r.n}): não prova vantagem. </b>}
+            Erro (log loss, menor é melhor): bot{" "}
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
           </p>
           <p className="text-xs text-muted-foreground">

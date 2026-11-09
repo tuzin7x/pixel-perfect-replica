@@ -25,7 +25,7 @@ export const CONTROLLED_MIN_STAKE = 0.5;
 
 const money = (x: number) => Math.floor(x * 100) / 100;
 
-export type PaperEntryLite = { entryAsk: number; kellyStake: number; edge: number };
+export type PaperEntryLite = { entryAsk: number; kellyStake: number; edge: number; askSize?: number | null };
 
 /** Decimal odds of an entry at the executable ask. */
 export const entryOdds = (ask: number) => 1 / ask;
@@ -34,12 +34,14 @@ export const entryOdds = (ask: number) => 1 / ask;
 export function bankStake(bank: BankId, available: number, e: PaperEntryLite): number | null {
   if (!(e.entryAsk > 0 && e.entryAsk < 1) || entryOdds(e.entryAsk) < MIN_ODDS - 1e-9) return null;
   if (!(available > 0)) return null;
+  const depth = typeof e.askSize === "number" && Number.isFinite(e.askSize) ? e.askSize * e.entryAsk : Infinity;
   if (bank === "agressiva-v1") {
     if (available < AGGRESSIVE_MIN_STAKE) return null;
-    return money(Math.min(available, Math.max(AGGRESSIVE_MIN_STAKE, AGGRESSIVE_FRACTION * available)));
+    const s = money(Math.min(available, depth, Math.max(AGGRESSIVE_MIN_STAKE, AGGRESSIVE_FRACTION * available)));
+    return s >= AGGRESSIVE_MIN_STAKE ? s : null;
   }
   if (!(e.edge > 0) || !(e.kellyStake > 0)) return null;
-  const s = money(e.kellyStake * available);
+  const s = money(Math.min(depth, e.kellyStake * available));
   return s >= CONTROLLED_MIN_STAKE ? s : null;
 }
 

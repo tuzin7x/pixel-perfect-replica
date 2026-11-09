@@ -8,7 +8,7 @@ const usd = (x: number) => `US$ ${x.toFixed(2).replace(".", ",")}`;
 const pct = (x: number | null) => (x === null ? "—" : `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1).replace(".", ",")}%`);
 const odd = (x: number) => x.toFixed(2).replace(".", ",");
 
-function Curve({ points, up }: { points: number[]; up: boolean }) {
+function Curve({ points, tone }: { points: number[]; tone: "up" | "down" | "flat" }) {
   if (points.length < 2) return <p className="text-[11px] text-muted-foreground">A curva aparece depois da primeira aposta liquidada.</p>;
   const W = 220, H = 48, min = Math.min(...points), max = Math.max(...points), span = Math.max(1, max - min);
   const xs = (i: number) => (i / (points.length - 1)) * W, ys = (v: number) => H - ((v - min) / span) * H;
@@ -16,13 +16,15 @@ function Curve({ points, up }: { points: number[]; up: boolean }) {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-12 w-full" role="img" aria-label="Evolução do saldo">
       <line x1="0" x2={W} y1={ys(50)} y2={ys(50)} stroke="currentColor" strokeOpacity="0.2" strokeDasharray="3 4" />
-      <path d={d} fill="none" stroke={up ? "#34d399" : "#f87171"} strokeWidth="2" />
+      <path d={d} fill="none" stroke={tone === "up" ? "#34d399" : tone === "down" ? "#f87171" : "currentColor"} strokeOpacity={tone === "flat" ? 0.6 : 1} strokeWidth="2" />
     </svg>
   );
 }
 
 function BankCard({ b }: { b: BankView }) {
-  const s = b.state, up = s.balance >= b.start;
+  const s = b.state;
+  const tone = s.balance > b.start + 0.005 ? "up" : s.balance < b.start - 0.005 ? "down" : "flat";
+  const exposure = s.balance > 0 ? s.open / s.balance : 0;
   return (
     <div className="space-y-2 rounded-xl border border-border/70 bg-card/60 p-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -31,14 +33,17 @@ function BankCard({ b }: { b: BankView }) {
       </div>
       <p className="text-[11px] text-muted-foreground">{b.rule}</p>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <p className={cn("font-mono text-2xl font-black", up ? "text-success" : "text-destructive")}>{usd(s.balance)}</p>
+        <p className={cn("font-mono text-2xl font-black", tone === "up" ? "text-success" : tone === "down" ? "text-destructive" : "text-foreground")}>{usd(s.balance)}</p>
         <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pior queda {(s.maxDrawdown * 100).toFixed(0)}%</p>
       </div>
       {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
-      <Curve points={b.curve} up={up} />
+      {!s.broken && exposure > 0.5 && (
+        <p className="text-xs font-semibold text-warning">Atenção: {(exposure * 100).toFixed(0)}% do saldo está em jogo ao mesmo tempo.</p>
+      )}
+      <Curve points={b.curve} tone={tone} />
       {b.open.length > 0 && (
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Quanto apostar (abertas)</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Stake simulada (abertas)</p>
           <ul className="mt-1 space-y-0.5 text-xs">
             {b.open.slice(0, 6).map((x) => (
               <li key={x.matchId} className="flex justify-between gap-2">
