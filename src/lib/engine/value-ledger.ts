@@ -37,7 +37,7 @@ export function executableSide(side: BookSide): { ask: number; bid: number; spre
 
 export type PaperEntry = {
   edge: number;            // p / ask - 1 (expected return per unit at the ask)
-  kellyStake: number;      // fraction of bankroll, 1/4 Kelly capped; 0 when no edge
+  kellyStake: number;      // fraction of bankroll, 1/4 Kelly capped; 0 unless wouldBet
   wouldBet: boolean;       // edge >= MIN_EDGE and no guard flag
   flag?: "spread" | "divergence" | null;
 };
@@ -57,7 +57,9 @@ export function paperEntry(p: number, ask: number, guard?: { spread: number; mar
     if (guard.spread > BET_MAX_SPREAD + 1e-9) flag = "spread";
     else if (guard.marketFair === null || Math.abs(p - guard.marketFair) > MAX_DIVERGENCE) flag = "divergence";
   }
-  return { edge, kellyStake: flag ? 0 : kellyStake, wouldBet: edge >= MIN_EDGE && !flag, flag };
+  const wouldBet = edge >= MIN_EDGE && !flag;
+  // Kelly is the simulated stake of a BET: 0 whenever the entry is not one (auditor review 2026-11-09).
+  return { edge, kellyStake: wouldBet ? kellyStake : 0, wouldBet, flag };
 }
 
 /** Market fair probability of side 1 from both executable sides (midpoints normalised). */

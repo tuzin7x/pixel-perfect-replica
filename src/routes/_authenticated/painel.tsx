@@ -496,8 +496,8 @@ function Dashboard() {
       {/* On phones the summary (WinRate, highlights) goes below the match list so the
           first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
       <div className="flex flex-col md:block">
-      <MarketRealityBanner className="mb-4" />
-      <BankrollsPanel className="mb-5" collapsed />
+      <MarketRealityBanner className="mb-3 md:mb-4" />
+      <BankrollsPanel className="mb-3 md:mb-5" collapsed />
       <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">
@@ -1102,11 +1102,14 @@ function UpcomingSchedule({
     );
   return (
     <section aria-label="Próximas partidas" className="space-y-4">
-      <SectionHead
-        title="Próximas partidas"
-        eyebrow="Agenda oficial · horário no seu fuso"
-        count={total}
-      />
+      {/* The active tab already says "Próximas (n)": on phones the header only costs height. */}
+      <div className="hidden md:block">
+        <SectionHead
+          title="Próximas partidas"
+          eyebrow="Agenda oficial · horário no seu fuso"
+          count={total}
+        />
+      </div>
       {[...groups.entries()].map(([k, list]) => (
         <div key={k}>
           <h3 className="mb-1.5 flex items-center gap-2 px-1 font-display text-sm font-bold capitalize">

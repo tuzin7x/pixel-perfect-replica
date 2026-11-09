@@ -75,7 +75,7 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   const q = useQuery({ queryKey: ["bankrolls_v2"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
-  if (!d) return q.isError ? null : <div aria-hidden="true" className={cn("h-[50px] rounded-xl border border-border/40 bg-card/30", !collapsed && "md:h-[420px]", className)} />;
+  if (!d) return q.isError ? null : <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
   const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
   const settled = active.reduce((n, b) => n + b.state.won + b.state.lost, 0);
   const caveat = (
@@ -106,11 +106,12 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
     <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
       {/* Phones (and the Painel on any screen): one summary line, tap to open. */}
       <details className={cn("rounded-xl border border-border/70 bg-card/60 p-3", !collapsed && "md:hidden")}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <Wallet className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <span className="font-bold">Bancas fictícias</span>
           <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
-          <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
+          {/* Both banks always in full (designer review 2026-11-09): wraps instead of truncating. */}
+          <span className="ml-auto whitespace-nowrap font-mono text-xs text-muted-foreground">
             {active.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
           </span>
         </summary>

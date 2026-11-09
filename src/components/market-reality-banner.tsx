@@ -48,7 +48,7 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
             {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
-            {" "}Vantagem só conta com 150+ apostas e CLV positivo ({r.paper.wouldBet}/150).
+            {" "}Vantagem só conta com 150+ apostas fechadas com CLV positivo ({r.paper.betsWithClv}/150 com CLV; {r.paper.wouldBet} apostas registradas).
           </p>
         </div>
       </div>

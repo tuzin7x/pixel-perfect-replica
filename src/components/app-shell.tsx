@@ -170,7 +170,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               key={to}
               to={to}
               preload="intent"
-              className="whitespace-nowrap rounded-lg border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground"
+              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-border/70 px-3 text-xs font-medium text-muted-foreground"
               activeProps={{ className: "border-primary bg-primary text-primary-foreground shadow-[0_0_12px_var(--primary)]" }}
             >
               {label}

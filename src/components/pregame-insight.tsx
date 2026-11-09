@@ -41,10 +41,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             <TriangleAlert className="size-4 text-muted-foreground"/>}
           {hasPick?"Palpite Qualificado por 7x":"Skippar"}
         </h3>
-        {isModel&&hasPick&&<span className="text-sm font-semibold tabular-nums text-primary">
-          {Math.round(100*(insight.pickTeamId ? (insight.pickTeamName===team1Name?
-            insight.probability1!:1-insight.probability1!) : insight.probability1!)*10)/10}%
-        </span>}
+        {/* No % in the header: the pick box below shows the one recorded % (designer review 2026-11-09). */}
       </div>
       {qualified ? <div className="rounded-md border border-[#39FF88]/35 bg-[#39FF88]/[0.06] p-2.5">
         <BotPickSignal visual={qualified}/>
@@ -56,7 +53,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
             <span className="font-mono font-bold tabular-nums text-primary">
               {insight.assessment.kind==="neutral"?"Sem estimativa":
                 insight.assessment.kind==="preliminary"?"Viés preliminar · sem %":
-                (100*insight.assessment.probability1).toFixed(1)+"% / "+
+                (100*insight.assessment.probability1).toFixed(1).replace(".", ",")+"% / "+
                 (100*insight.assessment.probability2).toFixed(1).replace(".", ",")+"%"}
             </span>
             <span className="min-w-0 truncate text-right font-semibold">{team2Name}</span>

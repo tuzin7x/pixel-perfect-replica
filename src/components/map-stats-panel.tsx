@@ -4,7 +4,7 @@ import { Map as MapIcon } from "lucide-react";
 import { getMatchMapStats } from "@/lib/map-stats.functions";
 import { cn } from "@/lib/utils";
 
-const pct = (v: number) => Math.round(v * 1000) / 10 + "%";
+const pct = (v: number) => String(Math.round(v * 1000) / 10).replace(".", ",") + "%";
 function Cell({ s }: { s: { played: number; won: number; winrate: number } | null }) {
   if (!s) return <span className="text-muted-foreground">—</span>;
   return (
