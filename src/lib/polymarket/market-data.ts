@@ -26,7 +26,14 @@ export type MarketMatch={
 };
 export type MarketSide={
   ask:number;bid:number|null;askSize:number;decimalOdds:number;
+  /** Shares offered at prices <= ask + 1 c / + 2 c (all ask levels, best one included). */
+  depth1c?:number;depth2c?:number;
 };
+/** Pure: cumulative shares offered up to `ask + cents` (price levels with size > 0). */
+export function askDepth(levels:readonly {price:number;size:number}[],ask:number,cents:number):number{
+  const cap=ask+cents/100+1e-9;
+  return Math.round(levels.reduce((n,l)=>l.price<=cap&&l.size>0?n+l.size:n,0)*100)/100;
+}
 /**
  * tradeable  – both books two-sided, spread <= 12¢, asks within 2–98¢
  * wide_spread – real asks exist on both sides but spread/price fails the gate
@@ -216,10 +223,9 @@ export function executableBookSide(book:CLOBBook|null,expectedToken:string,now:n
   // A modification time in the future means a broken clock or a bad payload.
   if(stamp===null||stamp>now+120_000)return null;
   const minSize=Math.max(5,validNumber(book.min_order_size)??5);
-  const asks=(book.asks??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
-    .filter((v):v is {price:number;size:number}=>v.price!==null&&v.size!==null&&
-      v.price>0&&v.price<1&&v.size>=minSize)
-    .sort((a,b)=>a.price-b.price);
+  const allAsks=(book.asks??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
+    .filter((v):v is {price:number;size:number}=>v.price!==null&&v.size!==null&&v.price>0&&v.price<1&&v.size>0);
+  const asks=allAsks.filter(v=>v.size>=minSize).sort((a,b)=>a.price-b.price);
   if(!asks.length)return null;
   const ask=asks[0]!;
   const bids=(book.bids??[]).map(v=>({price:validNumber(v.price),size:validNumber(v.size)}))
@@ -233,6 +239,7 @@ export function executableBookSide(book:CLOBBook|null,expectedToken:string,now:n
     side:{
       ask:ask.price,bid,askSize:ask.size,
       decimalOdds:Math.round(10000/ask.price)/10000,
+      depth1c:askDepth(allAsks,ask.price,1),depth2c:askDepth(allAsks,ask.price,2),
     },spread,
   };
 }

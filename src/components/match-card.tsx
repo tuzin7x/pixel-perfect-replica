@@ -96,7 +96,7 @@ export function MatchCard({
     const sc = isLive ? matchSeriesScore(match, now) : null;
     // Same rule as the server/DB trigger; the bot pick, evidence and odds never gate it.
     const arena = arenaCardAction(match, now, myPicks.get(match.id));
-    const valueBadge = eligible && !started ? pickOddsView(insight?.assessment, market) : null;
+    const valueBadge = eligible && !started ? pickOddsView(insight?.assessment, market, undefined, { frozen: insight?.frozenBotPick, quote }) : null;
     const risk = underdogPickNote(
       eligible ? pick.side : null,
       market.kind === "odds" ? market : null,

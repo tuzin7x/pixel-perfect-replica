@@ -5,6 +5,45 @@ import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 import { BotPickSignal, pendingFallback } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
+import type { PickOddsView } from "@/lib/board-view";
+
+const signedPct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 1000) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const odd2 = (x: number) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Display-only odds/EV chips of the chosen pick (board-view `pickOddsView`): the user's odds
+ * window, then EV gross and after the Polymarket taker fee with the minimum odd, or the paper
+ * ledger's guard reason (wide spread / model too far from the market) instead of the number. */
+function ValueBadge({ v }: { v: PickOddsView | null | undefined }) {
+  if (!v || (!v.inWindow && v.ev === null)) return null;
+  return (
+    <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
+      {v.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
+      {v.ev !== null && (v.guard === "divergence" ? (
+        <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+          title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV.">
+          diverge do mercado
+        </span>
+      ) : v.guard === "spread" ? (
+        <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+          title="Diferença entre compra e venda acima de 5 centavos: o preço não é confiável e o livro de papel não aposta.">
+          spread largo
+        </span>
+      ) : v.ev > 0 ? (
+        <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
+          title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket (0,05 × p × (1 − p) por share). O modelo ainda erra mais que o mercado, então este valor não está validado." +
+            (v.minOdds !== null ? ` Odd mínima para valor ≥ 3%: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
+          EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>} · não validado
+          {v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
+        </span>
+      ) : (
+        <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
+          title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
+          Sem valor na odd · EV {signedPct(v.ev)}{v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 /** All qualified 7x picks use one visual tone, independent of the model kind. */
 const QUALIFIED_PICK_TONE = "border-[#39FF88]/35 bg-[#39FF88]/[0.08]";
@@ -80,7 +119,7 @@ export function MatchRowView({
   /** Model lean shown UNDER "Skippar" when the bot abstains (never a pick, never green). */
   lean?: { name: string; percent: number | null } | null | undefined;
   /** Odds view of the chosen pick (display only): user's odds window and model EV. */
-  valueBadge?: { inWindow: boolean; ev: number | null } | null | undefined;
+  valueBadge?: PickOddsView | null | undefined;
   /** ML model forecast recorded before kickoff (own tier/WinRate, never the bot ledger pick). */
   mlPick?: import("@/lib/engine/ml-pick").MlPickView | null | undefined;
 }) {
@@ -211,22 +250,7 @@ export function MatchRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
-          {valueBadge && (valueBadge.inWindow || valueBadge.ev !== null) && (
-            <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
-              {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
-              {valueBadge.ev !== null && (valueBadge.ev > 0 ? (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
-                  title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
-                  EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
-                </span>
-              ) : (
-                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
-                  title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
-                  Sem valor na odd · EV {Math.round(valueBadge.ev * 100)}%
-                </span>
-              ))}
-            </p>
-          )}
+          <ValueBadge v={valueBadge} />
         </div>
 
         {/* action */}
@@ -373,22 +397,7 @@ export function ScheduleRowView({
               <span className="sr-only">. {oddsNote.long}</span>
             </p>
           )}
-          {valueBadge && (valueBadge.inWindow || valueBadge.ev !== null) && (
-            <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
-              {valueBadge.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
-              {valueBadge.ev !== null && (valueBadge.ev > 0 ? (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
-                  title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado, então este valor não está validado.">
-                  EV do modelo +{Math.round(valueBadge.ev * 100)}% · não validado
-                </span>
-              ) : (
-                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
-                  title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
-                  Sem valor na odd · EV {Math.round(valueBadge.ev * 100)}%
-                </span>
-              ))}
-            </p>
-          )}
+          <ValueBadge v={valueBadge} />
         </div>
         <div className="pointer-events-auto relative z-10 col-span-2 flex min-w-0 items-center justify-center @4xl:col-span-1 [&>*]:max-w-full [&>*]:min-w-0">
           {action}

@@ -29,9 +29,10 @@ describe("paperCutReasons", () => {
       { ...base, entry_ask_size: 5 },
       { ...base, flag: "spread", would_bet: false },
       { ...base, flag: "divergence", would_bet: false },
+      { ...base, flag: "line_against", would_bet: false },
       { ...base, edge: 0.01, would_bet: false },
     ]);
-    expect(r).toEqual({ total: 7, bets: 1, oldEntry: 1, oddsBelowMin: 1, shallow: 1, spread: 1, divergence: 1, lowEdge: 1 });
+    expect(r).toEqual({ total: 8, bets: 1, oldEntry: 1, oddsBelowMin: 1, shallow: 1, spread: 1, divergence: 1, lineAgainst: 1, lowEdge: 1 });
   });
 });
 
