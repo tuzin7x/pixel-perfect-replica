@@ -162,7 +162,8 @@ function Dashboard() {
   const [ongoingOnly, setOngoingOnly] = useState(false);
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const [closedView, setClosedView] = useState(false);
-  const [view, setView] = useState<"live" | "upcoming">("live");
+  // Upcoming picks are what you can still act on (designer review 2026-11-09).
+  const [view, setView] = useState<"live" | "upcoming">("upcoming");
   const [showFilters, setShowFilters] = useState(false);
   // Board classification re-evaluates every 15 s on the client only; the
   // per-second countdown lives inside each card. No extra network requests.
@@ -496,7 +497,7 @@ function Dashboard() {
           first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
       <div className="flex flex-col md:block">
       <MarketRealityBanner className="mb-4" />
-      <BankrollsPanel className="mb-5" />
+      <BankrollsPanel className="mb-5" collapsed />
       <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights} />
         <div className="hidden space-y-4 xl:block">

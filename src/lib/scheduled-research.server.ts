@@ -10,9 +10,9 @@ type Db = any;
 export const RESEARCH_JOB_TYPE = "scheduled_research";
 export const RESEARCH_LEASE_MS = 4 * 60_000;
 export const RESEARCH_BUDGET_MS = 25_000;
-/** GitHub skips most hourly schedules, so this backup is what keeps predict hourly (agents 2026-11-09: was ~95 min). */
-export const ML_STALE_MS = 55 * 60_000;
-export const ML_DISPATCH_COOLDOWN_MS = 50 * 60_000;
+/** GitHub skips most hourly schedules, so this backup is what keeps predict hourly (agents 2026-11-09: was ~95 min; 50 min + 5-min research cadence + GitHub queue keeps every gap <= 60 min). */
+export const ML_STALE_MS = 50 * 60_000;
+export const ML_DISPATCH_COOLDOWN_MS = 45 * 60_000;
 
 /** Pure: should the app re-dispatch the ML predict workflow? */
 export function shouldDispatchMl(lastPredictAt: string | null, lastDispatchAt: string | null, now: number, hasToken: boolean): boolean {

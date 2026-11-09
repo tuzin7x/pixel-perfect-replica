@@ -302,7 +302,7 @@ export function buildPregameInsight(args:{
     const favName=pick===1?match.team1Name:match.team2Name;
     if(type==="model" && probability1!==null)
       strengths.push("O modelo pré-jogo indica "+
-        (100*(pick===1?probability1:1-probability1)).toFixed(1)+
+        (100*(pick===1?probability1:1-probability1)).toFixed(1).replace(".",",")+
         "% de vitória para "+favName+" com os dados históricos disponíveis.");
     if(rank1&&rank2 && ((pick===1&&rank1.position<rank2.position)||
         (pick===2&&rank2.position<rank1.position)))

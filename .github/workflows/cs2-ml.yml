@@ -71,5 +71,5 @@ jobs:
           call ../evaluate.json ../evaluate.out; cat ../evaluate.out; echo
           STAGE=predict; call ../req.json ../dataset.json
           python -m cs2ml.cli predict ../dataset.json ../pred.json
-          jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '{action:"predictions",rows:.rows,codeSha:$s,runId:$r}' ../pred.json > ../predictions.json
+          jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '{action:"predictions",rows:.rows,dataHash:.dataHash,finishedN:.finishedN,codeSha:$s,runId:$r}' ../pred.json > ../predictions.json
           call ../predictions.json ../predictions.out; cat ../predictions.out; echo

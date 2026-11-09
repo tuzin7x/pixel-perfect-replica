@@ -70,11 +70,12 @@ function BankCard({ b }: { b: BankView }) {
 }
 
 /** Two active fictitious US$ 50 bankrolls (v2) side by side; archived v1 banks below, collapsed. */
-export function BankrollsPanel({ className }: { className?: string }) {
+export function BankrollsPanel({ className, collapsed = false }: { className?: string; collapsed?: boolean }) {
   const fetch = useServerFn(getBankrolls);
   const q = useQuery({ queryKey: ["bankrolls_v2"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
-  if (!d) return null;
+  // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
+  if (!d) return q.isError ? null : <div aria-hidden="true" className={cn("h-[50px] rounded-xl border border-border/40 bg-card/30", !collapsed && "md:h-[420px]", className)} />;
   const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
   const settled = active.reduce((n, b) => n + b.state.won + b.state.lost, 0);
   const caveat = (
@@ -103,8 +104,8 @@ export function BankrollsPanel({ className }: { className?: string }) {
   );
   return (
     <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
-      {/* Phones: one summary line, tap to open (first game within one scroll). */}
-      <details className="rounded-xl border border-border/70 bg-card/60 p-3 md:hidden">
+      {/* Phones (and the Painel on any screen): one summary line, tap to open. */}
+      <details className={cn("rounded-xl border border-border/70 bg-card/60 p-3", !collapsed && "md:hidden")}>
         <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
           <Wallet className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <span className="font-bold">Bancas fictícias</span>
@@ -115,11 +116,11 @@ export function BankrollsPanel({ className }: { className?: string }) {
         </summary>
         <div className="mt-3 space-y-3">{cards}{caveat}</div>
       </details>
-      <div className="hidden items-center gap-2 md:flex">
+      <div className={cn("hidden items-center gap-2", !collapsed && "md:flex")}>
         <Wallet className="size-4 text-primary" aria-hidden="true" />
         <h3 className="text-sm font-bold">Bancas fictícias · US$ 50 cada</h3>
       </div>
-      <div className="hidden space-y-3 md:block">{cards}{caveat}</div>
+      <div className={cn("hidden space-y-3", !collapsed && "md:block")}>{cards}{caveat}</div>
     </section>
   );
 }

@@ -16,7 +16,9 @@ export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
   const q = useQuery({ queryKey: ["market_reality_v1"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
-  if (!r || r.n === 0) return null;
+  // Reserve the space while loading (CLS); nothing once loaded without data.
+  if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
+  if (r.n === 0) return null;
   const beats = r.botBeatsMarket;
   return (
     <div role="note" className={cn("rounded-xl border p-3 text-sm",

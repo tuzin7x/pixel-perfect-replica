@@ -123,9 +123,11 @@ export const getModelQuality = createServerFn({ method: "GET" })
       const { data } = await db.from(table).select(col).order(col, { ascending: false }).limit(1);
       return (data?.[0]?.[col] as string | undefined) ?? null;
     };
-    const [feed, ticks, maps, shadowLast, opinions] = await Promise.all([
+    const [feed, ticks, maps, shadowLast, opinions, mlPredict] = await Promise.all([
       last("matches", "fetched_at"), last("polymarket_odds_ticks", "observed_at"), last("liquipedia_map_results", "fetched_at"),
       last("shadow_forecasts", "created_at"), last("pregame_opinions", "recorded_at"),
+      db.from("ml_runs").select("started_at").eq("kind", "predict").eq("status", "success").order("started_at", { ascending: false }).limit(1)
+        .then((r: any) => (r.data?.[0]?.started_at as string | undefined) ?? null),
     ]);
     const issues = dataQualityIssues({
       matches: matches ?? [], aliases: aliases ?? [], now,
@@ -135,6 +137,8 @@ export const getModelQuality = createServerFn({ method: "GET" })
         { name: "Mapas (Liquipedia)", last: maps, maxHours: 48 },
         { name: "Previsões sombra", last: shadowLast, maxHours: 12 },
         { name: "Palpites registrados", last: opinions, maxHours: 24 },
+        // Hourly ML predict (backup dispatcher at > 50 min): alert past 70 min.
+        { name: "Previsão ML (predict de hora em hora)", last: mlPredict, maxHours: 70 / 60 },
       ],
     });
     // CLV: chosen side's ask at recording vs the last pre-kickoff ask (14 days).

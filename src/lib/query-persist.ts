@@ -8,10 +8,13 @@
  */
 import { dehydrate, hydrate, type QueryClient } from "@tanstack/react-query";
 
-const KEY = "7x-query-cache-v1";
+const KEY = "7x-query-cache-v2"; // v2 (2026-11-09): drops stores that still hold SSR public queries
 const MAX_AGE_MS = 24 * 3600_000;
 const MAX_ENTRY_CHARS = 350_000;
 const MAX_TOTAL_CHARS = 3_500_000;
+
+/** Query keys used by server-rendered public pages; never persisted (hydration must match the server). */
+export const SSR_PUBLIC_KEYS = new Set(["public_bot_stats_v3", "public_ledger_v1", "bankrolls_v2"]);
 
 export function persistQueryCache(client: QueryClient) {
   if (typeof window === "undefined") return;
@@ -31,6 +34,10 @@ export function persistQueryCache(client: QueryClient) {
       const state = dehydrate(client, {
         shouldDehydrateQuery: (q) => {
           if (q.state.status !== "success" || q.queryKey[0] === "auth") return false;
+          // Queries rendered by server-rendered public pages (landing, /auth, /auditoria) are not
+          // restored before hydration: the server draws "—" and a restored value made React
+          // discard the HTML (error #418 on every repeat visit; bug hunter review 2026-11-09).
+          if (SSR_PUBLIC_KEYS.has(String(q.queryKey[0]))) return false;
           try { return JSON.stringify(q.state.data).length <= MAX_ENTRY_CHARS; } catch { return false; }
         },
       });

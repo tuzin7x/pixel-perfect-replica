@@ -42,6 +42,7 @@ import { mlPickView } from "@/lib/engine/ml-pick";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { WhyPickPanel } from "@/components/why-pick-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
+import { formatDecimalOdds, marketCell } from "@/lib/board-view";
 import { EvidenceBars, EVIDENCE_TEXT } from "@/components/evidence-bars";
 import { PolymarketMatchOddsView } from "@/components/polymarket-odds";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
@@ -582,7 +583,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                   tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
-                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending} />
+                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isPending}
+                  marketCellView={marketCell(quote, match.id, Date.now())} />
               </SectionCard>
               {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame}
                 team1Name={match.team1?.name??"Equipe 1"}
@@ -868,10 +870,12 @@ function SummaryCell({ label, value }: { label: string; value: ReactNode }) {
 
 /** Concise, verifiable pre-game summary. Missing items say "não disponível"
  * individually; history is strictly before kickoff. */
-function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending }: {
+function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, marketCellView }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
+  /** Fresh tradeable Polymarket odds of both sides (display only; never chooses the pick). */
+  marketCellView?: ReturnType<typeof marketCell> | undefined;
 }) {
   const pick = pickDisplay(insight?.assessment);
   const botVisual=botPickVisual({
@@ -906,8 +910,10 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
         {pending && !botVisual ? <p className="text-xs text-muted-foreground">Analisando…</p> :
           <BotPickSignal visual={botVisual}/>}
       </div>
-      {pick.side && <EvidenceDetails pick={pick}/>}
+      {botVisual && <PickOddLine visual={botVisual} team1={team1.name} cell={marketCellView} />}
     </div>
+    {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
+    {pick.side && <EvidenceDetails pick={pick}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
       <SummaryCell label="Formato" value={format ?? "não disponível"} />
@@ -923,12 +929,28 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   </div>;
 }
 
+/** Odd of the shown pick and the model EV at that odd: red "sem valor" when negative, grey "não validado" otherwise. */
+function PickOddLine({ visual, team1, cell }: { visual: { name: string; percent: number | null }; team1: string; cell?: ReturnType<typeof marketCell> | undefined }) {
+  if (!cell || cell.kind !== "odds") return <p className="mt-1 text-[11px] text-muted-foreground">Sem odd verificada da Polymarket agora.</p>;
+  const odd = visual.name === team1 ? cell.odds1 : cell.odds2;
+  const ev = visual.percent === null ? null : (visual.percent / 100) * odd - 1;
+  const evTxt = ev === null ? "" : (ev >= 0 ? "+" : "") + Math.round(ev * 100) + "%";
+  return (
+    <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+      <span className="font-mono font-semibold">@{formatDecimalOdds(odd)}</span>
+      {ev !== null && (ev < 0
+        ? <span className="rounded bg-destructive/10 px-1.5 py-0.5 font-semibold text-destructive" title="Mesmo acertando, esta odd paga menos do que o risco.">Sem valor na odd · EV {evTxt}</span>
+        : <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-muted-foreground" title="Probabilidade do bot × odd − 1. O modelo ainda erra mais que o mercado.">EV do modelo {evTxt} · não validado</span>)}
+    </p>
+  );
+}
+
 /** Data-based explanation of the evidence bars; level is not a probability. */
 function EvidenceDetails({ pick }: { pick: ReturnType<typeof pickDisplay> }) {
   // Consensus and moderate picks are also recorded model forecasts: never call them exploratory.
   const recorded = pick.tier === "model" || pick.tier === "consensus" || pick.tier === "moderate";
-  return <div className="mt-1.5 space-y-1 text-[10px] leading-4 text-muted-foreground">
-    <p><strong className="text-foreground">{EVIDENCE_TEXT[pick.level]}</strong> · origem: {recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
+  return <div className="space-y-1 px-1 text-[10px] leading-4 text-muted-foreground">
+    <p>Cobertura de dados: <strong className="text-foreground">{EVIDENCE_TEXT[pick.level].toLowerCase()}</strong> · origem: {recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
     {pick.evidence?.reasons.map((r) => <p key={r}>{r}</p>)}
     {!recorded && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
   </div>;

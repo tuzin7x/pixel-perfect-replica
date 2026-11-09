@@ -112,9 +112,9 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
         kind:ml||ens?"recorded_model":a.kind,basis:ml?"ml":ens?"ensemble":view?.basis??null,
         evidence_level:a.evidenceGrade?.level??0,
-        summary:(ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+
+        summary:(ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
           "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
-        evidence:[...(ens?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml?["PALPITE ML: "+ml.version+" com "+Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
+        evidence:[...(ens?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           policyVersion:PICK_POLICY_VERSION,

@@ -138,7 +138,7 @@ function HighlightOdd({ percent, odd }: { percent: number | null; odd: number | 
   return (
     <span className={cn("text-[10px] font-medium", neg ? "text-destructive" : "text-muted-foreground")}
       title={neg ? "Odd baixa demais para a chance do modelo: sem valor (EV " + Math.round(ev! * 100) + "%)" : "Odd da Polymarket para este palpite"}>
-      @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{neg ? " · sem valor" : ""}
+      @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{neg ? " · sem valor" : ev !== null ? " · EV +" + Math.round(ev * 100) + "% não validado" : ""}
     </span>
   );
 }
@@ -369,7 +369,7 @@ function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]
     <div className="rounded-2xl bg-gradient-to-br from-emerald-400/60 to-green-700/20 p-px">
       <div className="relative h-full overflow-hidden rounded-2xl bg-[#0b0814]/95 px-4 py-3.5">
         <div aria-hidden="true" className="kpi-scan pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/10 to-transparent" />
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Últimos 10 palpites</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Últimos {items.length || 10} palpites</p>
         <div className="mt-2 flex items-center gap-1.5" aria-label={`${hits} acertos nos últimos ${items.length} palpites`}>
           {items.length === 0 && <span className="text-sm text-muted-foreground">aguardando resultados</span>}
           {items.map((r, i) => (

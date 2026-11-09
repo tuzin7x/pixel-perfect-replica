@@ -35,8 +35,10 @@ function ModelLabPage() {
               {d.official.bands.map((b) => (
                 <div key={b.lo} className="rounded-md border p-2.5 text-center">
                   <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{Math.round(b.lo * 100)}–{Math.min(100, Math.round(b.hi * 100))}%</p>
-                  <p className={cn("font-display text-xl font-extrabold", b.gap == null ? "" : b.gap >= -0.05 ? "text-success" : "text-warning")}>{pct(b.hit)}</p>
+                  {/* Below 30 picks a band is noise: neutral colour and an explicit note (designer review 2026-11-09). */}
+                  <p className={cn("font-display text-xl font-extrabold", b.gap == null || b.n < 30 ? "text-muted-foreground" : b.gap >= -0.05 ? "text-success" : "text-warning")}>{pct(b.hit)}</p>
                   <p className="text-[10px] text-muted-foreground">{b.n} palpites · prometido {pct(b.meanP)}</p>
+                  {b.n < 30 && <p className="text-[9px] font-semibold uppercase text-warning">amostra pequena</p>}
                 </div>
               ))}
             </div>
@@ -47,6 +49,7 @@ function ModelLabPage() {
             <p className="mb-3 text-xs text-muted-foreground">
               Cada modelo grava a previsão antes do jogo, sem odds, e é comparado com o modelo oficial nos mesmos jogos. Só depois de 150 jogos e com vantagem estatística ele pode virar oficial, por decisão do dono. Nenhum modelo em teste decide palpites.
             </p>
+            <p className="mb-2 text-[10px] text-muted-foreground md:hidden">Deslize a tabela para o lado para ver todas as colunas →</p>
             <table className="w-full min-w-[44rem] text-xs">
               <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
                 <tr className="border-b border-border/60 text-left"><th className="py-2">Modelo</th><th className="text-right">Jogos</th><th className="text-right">Aguardando</th>
