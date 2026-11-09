@@ -5,6 +5,7 @@ import { pickOddsView, pickValueView, marketCell } from "./board-view";
 import { firstExecutableMids, orientLineOpen } from "./line-open";
 import { ValueBadge } from "@/components/match-row";
 import type { QuoteResult } from "./polymarket/market-data";
+import { BANKS } from "./engine/bankrolls";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const quote = (t1: { ask: number; bid: number; askSize?: number }, t2: { ask: number; bid: number; askSize?: number }): QuoteResult => ({
@@ -107,8 +108,8 @@ describe("EV de mercado is the main number; the model EV is secondary (quant rev
     expect(out).not.toContain("modelo, não validado");
   });
   it("the controlled bank is labelled 'sem vantagem validada'", () => {
-    const src = readFileSync("src/components/bankrolls-panel.tsx", "utf8");
-    expect(src).toContain('b.id === "controlada-v2"');
-    expect(src).toContain("sem vantagem validada");
+    const ctl = BANKS.find((b) => b.id === "controlada-v2");
+    expect(ctl?.tag).toBe("sem vantagem validada");
+    expect(readFileSync("src/components/bankrolls-panel.tsx", "utf8")).toContain("b.tag");
   });
 });

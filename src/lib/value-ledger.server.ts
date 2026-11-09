@@ -69,12 +69,22 @@ export function paperRow(o: { id: string; match_id: string; team1_id: string; te
   const move = ref ? lineMove(ref.mid, (ex.ask + ex.bid) / 2) : null;
   const e = paperEntry(p, ex.ask, { spread: ex.spread, marketFair: fair, lineMove: move, lineGuard: lineGuardApplies(policy) });
   if (!e) return null;
+  // The other side of the same book (migration 0130, read by controlada-v3), only when it is the
+  // executable side the recorded market_fair came from.
+  const opp = fair === null ? null : executableSide(is1 ? b.s2 : b.s1);
   return { opinion_id: o.id, match_id: o.match_id, picked_team_id: o.picked_team_id, basis: o.basis, model_p: p,
     market_id: b.marketId, entry_ask: ex.ask, entry_bid: ex.bid, entry_observed_at: b.observedAt,
     entry_source: b.source, entry_ask_size: is1 ? b.size1 : b.size2, market_fair: fair, flag: e.flag ?? null,
     edge: e.edge, kelly_stake: e.kellyStake, would_bet: e.wouldBet, entry_policy: policy,
-    line_ref_mid: move === null ? null : ref!.mid, line_ref_at: move === null ? null : ref!.at, line_move: move };
+    line_ref_mid: move === null ? null : ref!.mid, line_ref_at: move === null ? null : ref!.at, line_move: move,
+    entry_opp_ask: opp ? opp.ask : null, entry_opp_bid: opp ? opp.bid : null };
 }
+
+/** Before migration 0130 the `entry_opp_*` columns do not exist (PostgREST PGRST204): retry without them. */
+export const missingOppColumns = (e: { message?: unknown; code?: unknown } | null | undefined) =>
+  !!e && /entry_opp_(ask|bid)/.test(String(e.message ?? "")) && (e.code === "PGRST204" || /column/i.test(String(e.message ?? "")));
+const withoutOpp = (rows: readonly Record<string, unknown>[]) =>
+  rows.map(({ entry_opp_ask: _a, entry_opp_bid: _b, ...rest }) => rest);
 
 /** Pure: line-movement reference of a pick (pre-registered 2026-11-09, round 2): the picked-side
  * midpoint of the latest tradeable, same-orientation, executable (spread <= 0,10) tick at most
@@ -229,8 +239,12 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   for (const policy of ["first_sight", "late_window"] as const) {
     const part = rows.filter((r) => r.entry_policy === policy);
     if (!part.length) continue;
-    const { data: ins, error: iErr } = await db.from("value_bets_paper")
+    let { data: ins, error: iErr } = await db.from("value_bets_paper")
       .upsert(part, { onConflict: "opinion_id,entry_policy", ignoreDuplicates: true }).select("id");
+    if (iErr && missingOppColumns(iErr)) {
+      ({ data: ins, error: iErr } = await db.from("value_bets_paper")
+        .upsert(withoutOpp(part), { onConflict: "opinion_id,entry_policy", ignoreDuplicates: true }).select("id"));
+    }
     if (iErr) {
       if (policy === "late_window" && /value_bet_paper_(outside_late_window|after_kickoff|stale_quote)/.test(String(iErr.message))) {
         console.warn("[apostas_papel] late-window entry refused, retried next run", iErr.message);
