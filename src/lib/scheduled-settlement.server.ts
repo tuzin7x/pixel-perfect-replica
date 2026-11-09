@@ -37,7 +37,7 @@ export type ScheduledSettlementResult=
 
 type Opts={receivedAt?:number;budgetMs?:number;hardStopMs?:number;mode?:"inline"|"background";
   /** Test seam: inject the database and reconciler instead of loading them. */
-  deps?:{db:any;settle:(db:any,o:{deadline?:number})=>Promise<SettlementRun>}};
+  deps?:{db:any;settle:(db:any,o:{deadline?:number;onStep?:(name:string)=>void})=>Promise<SettlementRun>}};
 
 const timeout=(ms:number)=>new Promise<"timeout">(resolve=>setTimeout(()=>resolve("timeout"),ms));
 
@@ -79,8 +79,10 @@ export async function runScheduledSettlement(now=()=>Date.now(),opts:Opts={}):Pr
     await finish({status:"skipped",error_message:"Outra liquidação já estava em andamento; nada foi alterado."});
     return {status:"skipped",reason:"already_running"};
   }
+  // Last step started, written with a watchdog error so a cut run says where it stopped.
+  let phase="inicio";
   try{
-    const work=settlePendingLedgers(supabaseAdmin,{deadline:receivedAt+budgetMs});
+    const work=settlePendingLedgers(supabaseAdmin,{deadline:receivedAt+budgetMs,onStep:(name)=>{phase=name;}});
     work.catch(()=>undefined); // a late rejection after the watchdog must not go unhandled
     const raced=await Promise.race([work,timeout(Math.max(0,receivedAt+hardStopMs-now()))]);
     if(raced==="timeout")throw new Error(SETTLEMENT_WATCHDOG_MESSAGE);
@@ -97,7 +99,7 @@ export async function runScheduledSettlement(now=()=>Date.now(),opts:Opts={}):Pr
   }catch(error){
     const message=error instanceof Error?error.message.slice(0,300):"Erro desconhecido";
     await finish({status:"error",error_message:message,
-      details:{...baseDetails,durationMs:now()-started,totalMs:now()-receivedAt}}).catch(()=>undefined);
+      details:{...baseDetails,durationMs:now()-started,totalMs:now()-receivedAt,phase}}).catch(()=>undefined);
     return {status:"error",message};
   }
 }

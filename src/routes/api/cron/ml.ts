@@ -20,7 +20,9 @@ export const Route = createFileRoute("/api/cron/ml")({
         }
         case "predictions": {
           const r = await ml.mlRecordPredictions(db, body.rows ?? []);
-          await ml.mlLogRun(db, "predict", r.rejected && !r.recorded ? "partial" : "success", r, meta);
+          await ml.mlLogRun(db, "predict", r.rejected && !r.recorded ? "partial" : "success",
+            { ...r, dataHash: typeof body.dataHash === "string" ? body.dataHash.slice(0, 64) : null,
+              finishedN: Number.isFinite(body.finishedN) ? body.finishedN : null }, meta);
           return Response.json({ status: "success", ...r });
         }
         case "evaluate": {

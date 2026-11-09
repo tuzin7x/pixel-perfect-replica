@@ -12,7 +12,10 @@ def main() -> None:
     if cmd == "train":
         out = train(payload, sys.argv[4] if len(sys.argv) > 4 else "0000000")
     elif cmd == "predict":
-        out = {"rows": predict(payload, payload.get("versions", []))}
+        # Hash of the scored history the forecasts were fitted on (quant review 2026-11-09):
+        # two predicts with the same hash saw the same results.
+        hist = D.finished(payload)
+        out = {"rows": predict(payload, payload.get("versions", [])), "dataHash": D.data_hash(hist), "finishedN": len(hist)}
     elif cmd == "evaluate":
         out = evaluate(payload)
     else:

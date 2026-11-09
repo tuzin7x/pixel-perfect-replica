@@ -67,7 +67,8 @@ export function staleSources(sources: readonly { name: string; last: string | nu
   return sources.flatMap((s) => {
     const t = s.last ? Date.parse(s.last) : NaN;
     if (Number.isFinite(t) && now - t <= s.maxHours * 3600_000) return [];
-    return [{ rule: "fonte_parada", severity: "alta" as const, message: `${s.name}: sem dados novos há ${Number.isFinite(t) ? Math.round((now - t) / 3600_000) + "h" : "tempo indeterminado"} (esperado ≤ ${s.maxHours}h).`, ids: [] }];
+    const age = (ms: number) => ms < 3 * 3600_000 ? Math.round(ms / 60_000) + " min" : Math.round(ms / 3600_000) + "h";
+    return [{ rule: "fonte_parada", severity: "alta" as const, message: `${s.name}: sem dados novos há ${Number.isFinite(t) ? age(now - t) : "tempo indeterminado"} (esperado ≤ ${age(s.maxHours * 3600_000)}).`, ids: [] }];
   });
 }
 

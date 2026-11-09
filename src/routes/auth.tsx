@@ -49,6 +49,10 @@ function AuthPage() {
   const target = safeRedirect(redirect);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  // Submit stays disabled until React has hydrated: before that a click made a
+  // native GET with the password in the URL (bug hunter review 2026-11-09).
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -148,10 +152,10 @@ function AuthPage() {
                   <TabsContent value="entrar">
                     <h2 className="mb-1 font-display text-2xl font-black">Bem-vindo de volta</h2>
                     <p className="mb-4 text-sm text-muted-foreground">Entre para ver os palpites de hoje.</p>
-                    <form onSubmit={signIn} className="space-y-3">
+                    <form method="post" action="/auth" onSubmit={signIn} className="space-y-3">
                       <Field id="si-email" name="email" label="E-mail" type="email" />
                       <Field id="si-pass" name="password" label="Senha" type="password" />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Entrando…" : "Entrar"}
                       </Button>
                     </form>
@@ -159,11 +163,11 @@ function AuthPage() {
                   <TabsContent value="criar">
                     <h2 className="mb-1 font-display text-2xl font-black">Crie sua conta</h2>
                     <p className="mb-4 text-sm text-muted-foreground">Grátis. Acompanhe o 7x e dispute o ranking da Arena.</p>
-                    <form onSubmit={signUp} className="space-y-3">
+                    <form method="post" action="/auth" onSubmit={signUp} className="space-y-3">
                       <Field id="su-name" name="name" label="Nome" required={false} />
                       <Field id="su-email" name="email" label="E-mail" type="email" />
                       <Field id="su-pass" name="password" label="Senha (mín. 8 caracteres)" type="password" minLength={8} />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Criando…" : "Criar conta"}
                       </Button>
                     </form>

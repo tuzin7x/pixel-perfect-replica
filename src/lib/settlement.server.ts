@@ -88,9 +88,10 @@ const emptyRun=():SettlementRun=>({predictionsResolved:0,predictionsSkipped:{},
  * at the START of every scheduled sync too, so a run cancelled later by the
  * worker still settles results saved by earlier runs. Each step is isolated:
  * a failure is reported in `issues` (job becomes "partial"), never hidden. */
-export async function settlePendingLedgers(db:Db,opts:{deadline?:number}={}):Promise<SettlementRun>{
+export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:(name:string)=>void}={}):Promise<SettlementRun>{
   const out=emptyRun();
   const step=async(name:string,fn:()=>Promise<void>,critical=false)=>{
+    opts.onStep?.(name);
     // Time budget: a step that would start after the deadline is deferred
     // (reported, so the run is "partial") instead of being cut mid-write.
     // Critical steps (stale-job reaper, visible picks) always run: a slow cold

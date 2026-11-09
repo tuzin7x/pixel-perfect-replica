@@ -85,7 +85,7 @@ describe("independent scheduled settlement",()=>{
     expect(r).toMatchObject({status:"success",settled:4});
     // Production case: the handler reached the insert ~3s after arrival.
     // The deadline must count from arrival, not from the insert.
-    expect(mocks.settle).toHaveBeenCalledWith(expect.anything(),{deadline:T+SETTLEMENT_BUDGET_MS});
+    expect(mocks.settle).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({deadline:T+SETTLEMENT_BUDGET_MS}));
     expect(last()).toMatchObject({job_type:"scheduled_settlement",status:"success",items_upserted:4,error_message:null});
     expect(last().details).toMatchObject({claimDelayMs:3_000,run:"inline"});
     expect(last().finished_at).toBeTruthy();
