@@ -115,3 +115,21 @@ export function paperClvSummary(rows: readonly PaperClvRow[]): { all: ClvGroup; 
   return { all: group(withClv), bets: group(withClv.filter((r) => r.would_bet === true)),
     entries: ok.length, betEntries: ok.filter((r) => r.would_bet === true).length };
 }
+
+export type CoverageRow = { hasPaper: boolean; status: string; ticks: number };
+export type PaperCoverage = { n: number; covered: number; share: number | null;
+  missing: { noMarket: number; postponedOrCancelled: number; noExecutablePrice: number } };
+/** How many official picks got a paper entry, and why the others did not (auditor review 2026-11-09):
+ * no Polymarket market at all, fixture postponed/cancelled, or a market whose book never offered an
+ * executable price (spread <= 0,10, fresh) while the pick was open. */
+export function paperCoverage(rows: readonly CoverageRow[]): PaperCoverage {
+  const missing = { noMarket: 0, postponedOrCancelled: 0, noExecutablePrice: 0 };
+  let covered = 0;
+  for (const r of rows) {
+    if (r.hasPaper) { covered++; continue; }
+    if (r.status === "postponed" || r.status === "cancelled") missing.postponedOrCancelled++;
+    else if (r.ticks === 0) missing.noMarket++;
+    else missing.noExecutablePrice++;
+  }
+  return { n: rows.length, covered, share: rows.length ? covered / rows.length : null, missing };
+}
