@@ -19,3 +19,22 @@ Formato: data, quem decidiu, decisão, evidência (com n e IC95 e onde reproduzi
   - **Palpites:** validado ≥ 58% com 2+ barras; moderado ≥ 60% com 5 séries e 2 em 90 dias; consenso Elo ≥ 60% + V6 ≥ 65%; filtro de concordância ensemble ≥ 55%; ML ≥ 60%; ensemble ≥ 65%; portão de amostra 5/2.
   - **Apostas:** valor ≥ 3% no ask; spread ≤ 0,10; bancas com odd ≥ 1,50, agressiva com máx(US$ 10; 20% do disponível), controlada com 1/4 de Kelly até 2%.
 - **Incerteza:** as regras vêm de amostras pequenas. Serão julgadas prospectivamente por log loss contra o fechamento e por CLV.
+
+## 2026-11-09 (tarde): dono / Claude, a partir das reavaliações dos agentes
+O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de execução chegar a 10.
+- **Decisão 1, entrada do livro de papel:** o preço vem do livro da Polymarket lido no momento do registro (`live_book`, com o tamanho no ask). Se não houver, vale um tick de no máximo 30 min. A cotação congelada junto com o palpite deixa de ser usada. A migração 0041 recusa livro com mais de 30 min.
+  - **Evidência:** Gestor de Banca e Auditor. A cotação congelada tinha de 6 a 17 h quando a entrada foi gravada.
+- **Decisão 2, regras para uma entrada contar como aposta (`would_bet`):** valor ≥ 3% no ask, spread ≤ 0,05 e modelo a no máximo 15 pp do preço justo do mercado. Fora disso, a entrada é registrada com `flag` e Kelly 0.
+  - **HIPÓTESE POST HOC:** os 15 pp foram escolhidos depois de ver que o bot fez 7V–7L quando discordava do mercado por mais que isso (n = 14, sem correção). Também o 0,05 de spread foi fixado sem teste prévio. As duas regras serão julgadas por CLV em dado novo; nenhuma conta como evidência.
+- **Decisão 3, bancas v2 (as v1 ficam arquivadas: sem apostas novas, as abertas liquidam):**
+  - **Regras comuns:** só entrada de livro ao vivo com tamanho conhecido e no máximo 30 min de idade; stake nunca acima de tamanho × ask.
+  - `agressiva-v2`: máx(US$ 10; 20% do disponível), com no máximo 50% do saldo em jogo.
+  - `controlada-v2`: só entradas `would_bet`; 1/4 de Kelly até 2%; teto de 6% do saldo por dia de início (UTC).
+  - **Evidência:** Gestor de Banca. Das 5 apostas de cada banca v1, 4 usavam entradas que as regras atuais recusariam, e a agressiva estava com 100% do saldo em jogo. A migração 0042 bloqueia isso no banco.
+- **Decisão 4, CLV:**
+  - Só conta como evidência a entrada `live_book`, com preço justo registrado e resultado diferente de void. É o mesmo filtro no banner e nas bancas.
+  - O contador das 150 usa as entradas `would_bet` válidas.
+  - O fechamento exige um tick posterior à entrada e no máximo 30 min antes do início real. Jogo cancelado ou adiado nunca fecha.
+  - O CLV do livro de papel é ask → meio do livro (conservador, porque embute meio spread). O do painel admin (`pickClvFromTicks`) é meio → meio (movimento do preço justo). Os rótulos dizem qual é qual.
+- **Decisão 5, versão da regra de palpite:** cada registro novo grava `inputs.policyVersion = "p3-2026-11-09"`. As abstenções passam a ser congeladas a partir de T-3h (antes era T-1h), e o ML passa a ser disparado quando o predict tem mais de 55 min.
+- **Incerteza:** nada disso cria vantagem. As regras só limpam a medição. A nota de resultado depende de 150 apostas válidas com CLV médio e IC95 > 0. No ritmo atual, de cerca de 3 a 8 por dia, isso leva de 3 a 7 semanas.

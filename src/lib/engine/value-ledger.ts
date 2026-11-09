@@ -95,3 +95,23 @@ export function pickedSideProbability(o: { team1_id: string; team2_id: string; p
   if (o.picked_team_id === o.team2_id) return 1 - p1;
   return null;
 }
+
+export type PaperClvRow = { clv: unknown; would_bet: boolean | null; outcome: string | null; entry_source: string | null; market_fair: unknown; unit_pnl?: unknown };
+export type ClvGroup = { n: number; mean: number | null };
+/** Rows that count as evidence (auditor review 2026-11-09): priced from the live
+ * book with the market fair recorded (not a stale pick quote), and not void. */
+export const countsAsEvidence = (r: PaperClvRow) =>
+  r.entry_source === "live_book" && r.market_fair !== null && r.market_fair !== undefined && r.outcome !== "void";
+
+/** Closing-line value (ask -> closing mid) of the counted entries: all of them and
+ * those the ledger marks as bets; `bets.n` is the counter toward the 150. */
+export function paperClvSummary(rows: readonly PaperClvRow[]): { all: ClvGroup; bets: ClvGroup; entries: number; betEntries: number } {
+  const ok = rows.filter(countsAsEvidence);
+  const group = (xs: readonly PaperClvRow[]): ClvGroup => {
+    const v = xs.map((r) => Number(r.clv)).filter(Number.isFinite);
+    return { n: v.length, mean: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+  };
+  const withClv = ok.filter((r) => r.clv !== null && r.clv !== undefined);
+  return { all: group(withClv), bets: group(withClv.filter((r) => r.would_bet === true)),
+    entries: ok.length, betEntries: ok.filter((r) => r.would_bet === true).length };
+}

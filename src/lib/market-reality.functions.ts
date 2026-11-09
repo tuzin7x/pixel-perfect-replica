@@ -1,14 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
-import { pickedSideProbability } from "@/lib/engine/value-ledger";
+import { countsAsEvidence, paperClvSummary, pickedSideProbability } from "@/lib/engine/value-ledger";
 
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
  * that no model beats the market). Aggregates only, read with the service
  * role from admin-only tables (market_kickoff_snapshots, value_bets_paper),
  * identical for every viewer; cached 10 min per instance. */
 export type MarketReality = MarketScoreboard & {
-  paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; settledUnits: number | null };
+  /** Only entries that count as evidence (live book, market fair recorded, not void): see engine/value-ledger `paperClvSummary`. */
+  paper: { n: number; withClv: number; meanClv: number | null; wouldBet: number; betsWithClv: number; betsMeanClv: number | null; settledUnits: number | null };
   checkedAt: string;
 };
 
@@ -50,16 +51,18 @@ export const getMarketReality = createServerFn({ method: "GET" })
       if (botP === null || marketP === null) continue;
       rows.push({ botP, marketP, won: o.outcome === "won" });
     }
-    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake").order("id"));
-    const withClv = paperRows.filter((r: any) => r.clv !== null && Number.isFinite(Number(r.clv)));
-    const settledBets = paperRows.filter((r: any) => r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
+    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair").order("id"));
+    const sum = paperClvSummary(paperRows);
+    const settledBets = paperRows.filter((r: any) => countsAsEvidence(r) && r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
     const data: MarketReality = {
       ...marketScoreboard(rows),
       paper: {
-        n: paperRows.length,
-        withClv: withClv.length,
-        meanClv: withClv.length ? withClv.reduce((s: number, r: any) => s + Number(r.clv), 0) / withClv.length : null,
-        wouldBet: paperRows.filter((r: any) => r.would_bet).length,
+        n: sum.entries,
+        withClv: sum.all.n,
+        meanClv: sum.all.mean,
+        wouldBet: sum.betEntries,
+        betsWithClv: sum.bets.n,
+        betsMeanClv: sum.bets.mean,
         settledUnits: settledBets.length ? settledBets.reduce((s: number, r: any) => s + Number(r.unit_pnl ?? 0), 0) : null,
       },
       checkedAt: new Date().toISOString(),

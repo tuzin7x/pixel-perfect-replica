@@ -117,9 +117,20 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   return (ins ?? []).length;
 }
 
-/** After kickoff: closing fair price of the picked side from the last tick before the real start. */
+/** Closing tick must be at most this long before the real start (auditor review 2026-11-09). */
+export const CLOSE_MAX_GAP_MS = 30 * 60_000;
+
+/** Pure: is this tick a valid close for an entry? After the entry, before the real
+ * start and at most CLOSE_MAX_GAP_MS before it. */
+export function validClosingTick(observedAt: string, entryObservedAt: string, kickoff: number): boolean {
+  const t = Date.parse(observedAt), e = Date.parse(entryObservedAt);
+  return Number.isFinite(t) && Number.isFinite(e) && t >= e && t < kickoff && kickoff - t <= CLOSE_MAX_GAP_MS;
+}
+
+/** After kickoff: closing fair price of the picked side from the last valid tick before the
+ * real start. Cancelled or postponed fixtures are never closed (they settle void). */
 export async function closePaperBets(db: Db, now = Date.now()): Promise<number> {
-  const { data: open, error } = await db.from("value_bets_paper").select("id,match_id,picked_team_id,entry_ask")
+  const { data: open, error } = await db.from("value_bets_paper").select("id,match_id,picked_team_id,entry_ask,entry_observed_at")
     .is("closing_fair", null).limit(300);
   if (error) throw error;
   if (!open?.length) return 0;
@@ -129,7 +140,7 @@ export async function closePaperBets(db: Db, now = Date.now()): Promise<number> 
   const started = new Map<string, number>();
   for (const m of ms ?? []) {
     const k = Date.parse(m.scheduled_at ?? "");
-    if (Number.isFinite(k) && m.status !== "upcoming" && m.status !== "postponed" && k <= now) started.set(m.id, k);
+    if (Number.isFinite(k) && ["live", "finished"].includes(m.status) && k <= now) started.set(m.id, k);
   }
   let closed = 0;
   for (const r of open) {
@@ -141,6 +152,7 @@ export async function closePaperBets(db: Db, now = Date.now()): Promise<number> 
       .order("observed_at", { ascending: false }).limit(12);
     if (tErr) throw tErr;
     for (const t of (ts ?? []) as Tick[]) {
+      if (!validClosingTick(t.observed_at, r.entry_observed_at, kick)) continue;
       const side = t.tradeable ? sideOf(t, r.picked_team_id) : null;
       const fair = side ? closingFair(side) : null;
       if (fair === null) continue;

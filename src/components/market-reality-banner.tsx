@@ -43,8 +43,10 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             <b className="text-foreground">{num(r.botLogLoss)}</b> · mercado <b className="text-foreground">{num(r.marketLogLoss)}</b>.
           </p>
           <p className="hidden text-xs text-muted-foreground md:block">
-            Apostas de papel (preço real antes do jogo, nada apostado): {r.paper.n} registradas
-            {r.paper.withClv > 0 && <>, CLV médio {pct(r.paper.meanClv)} em {r.paper.withClv}</>}. Vantagem só conta com 150+ apostas e CLV positivo.
+            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} entradas válidas, {r.paper.wouldBet} marcadas como aposta
+            {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}</>}
+            {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
+            {" "}Vantagem só conta com 150+ apostas e CLV positivo ({r.paper.wouldBet}/150).
           </p>
         </div>
       </div>
