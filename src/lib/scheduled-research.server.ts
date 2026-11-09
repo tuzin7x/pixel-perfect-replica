@@ -89,7 +89,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
     if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
-    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + (e instanceof Error ? e.message : "falha").slice(0, 120); }
+    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + stepErrorText(e); }
   };
   const sf = () => import("./shadow-forecasts.server");
   // One clock and one read of the finished history / Liquipedia window for all
@@ -118,4 +118,17 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
     .eq("id", job.id).eq("status", "running");
   return { status: failed ? "partial" : "success", steps };
+}
+
+/** Readable cause of a failed step: database errors are plain objects (code, message),
+ * not `Error`s, and used to be logged as a bare "falha" (data review 2026-11-09). */
+export function stepErrorText(e: unknown): string {
+  if (e instanceof Error) return e.message.slice(0, 160);
+  if (e && typeof e === "object") {
+    const o = e as Record<string, unknown>;
+    const code = typeof o["code"] === "string" ? o["code"] : null;
+    const msg = typeof o["message"] === "string" ? o["message"] : typeof o["details"] === "string" ? o["details"] : null;
+    if (code || msg) return [code, msg].filter(Boolean).join(" ").slice(0, 160);
+  }
+  return typeof e === "string" && e ? e.slice(0, 160) : "falha sem detalhe";
 }

@@ -350,3 +350,7 @@ Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profund
 - **O que pode estar errado:** o memo dos mapas só é exato quando cobre a janela pedida (senão lê direto); se o Lovable rodar migrações dentro de transação, o `CREATE INDEX` (sem CONCURRENTLY) é no-op porque o índice já existe; se um usuário tiver leitura legítima de 5-8 s, ela passa a falhar.
 - **Como verificar:** 24 h depois, `pg_stat_statements` (`WHERE total_exec_time > 60000 LIMIT 15`): chamadas a `liquipedia_map_results` e ao select de `matches` com `tournament` devem cair >= 50%; `data_sync_logs` com `error_message like 'fila:%'` mostra quem cedeu; `model_agents` sem `error` de 20 min.
 - **Impacto no lucro:** nenhum direto; protege a liquidação, o registro de palpites e as entradas de papel (CLV) que dependem do banco responder.
+
+## 2026-11-09 (~15h50 UTC): Claude, a partir do Engenheiro de Dados (rodada 2)
+- Os passos do job de pesquisa gravam a causa do erro (`code` + `message`, `stepErrorText`). Antes, o log mostrava só "erro: falha", porque o erro do banco não é um `Error`. A leitura dos selos também passa a incluir o código.
+- Convenção: toda migração que muda colunas termina com `NOTIFY pgrst, 'reload schema';`. Hoje houve `PGRST204` ("coluna event_type não encontrada") até o PostgREST recarregar o cache de schema. O recarregamento também foi feito manualmente no banco às 15h45.
