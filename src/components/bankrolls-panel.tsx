@@ -75,19 +75,34 @@ export function BankrollsPanel({ className }: { className?: string }) {
   const d = q.data;
   if (!d) return null;
   const settled = d.banks.reduce((n, b) => n + b.state.won + b.state.lost, 0);
+  const caveat = (
+    <p className="text-[11px] text-muted-foreground">
+      Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. {settled < 150
+        ? `Com ${settled} apostas liquidadas o resultado ainda é dominado pela sorte; só vale como evidência com 150+ e CLV positivo.`
+        : "Compare com o CLV para separar sorte de vantagem."}
+      {d.clvN > 0 && ` CLV médio das entradas: ${pct(d.meanClv)} (n=${d.clvN}).`}
+    </p>
+  );
+  const cards = <div className="grid gap-3 md:grid-cols-2">{d.banks.map((b) => <BankCard key={b.id} b={b} />)}</div>;
   return (
     <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
-      <div className="flex items-center gap-2">
+      {/* Phones: one summary line, tap to open (first game within one scroll). */}
+      <details className="rounded-xl border border-border/70 bg-card/60 p-3 md:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
+          <Wallet className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="font-bold">Bancas fictícias</span>
+          <span className="rounded bg-muted px-1 py-0.5 text-[9px] font-bold uppercase text-muted-foreground">fictício · amostra pequena</span>
+          <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
+            {d.banks.map((b) => b.label.replace("Banca ", "") + " " + usd(b.state.balance)).join(" · ")}
+          </span>
+        </summary>
+        <div className="mt-3 space-y-3">{cards}{caveat}</div>
+      </details>
+      <div className="hidden items-center gap-2 md:flex">
         <Wallet className="size-4 text-primary" aria-hidden="true" />
         <h3 className="text-sm font-bold">Bancas fictícias · US$ 50 cada</h3>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">{d.banks.map((b) => <BankCard key={b.id} b={b} />)}</div>
-      <p className="text-[11px] text-muted-foreground">
-        Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. {settled < 150
-          ? `Com ${settled} apostas liquidadas o resultado ainda é dominado pela sorte; só vale como evidência com 150+ e CLV positivo.`
-          : "Compare com o CLV para separar sorte de vantagem."}
-        {d.clvN > 0 && ` CLV médio das entradas: ${pct(d.meanClv)} (n=${d.clvN}).`}
-      </p>
+      <div className="hidden space-y-3 md:block">{cards}{caveat}</div>
     </section>
   );
 }
