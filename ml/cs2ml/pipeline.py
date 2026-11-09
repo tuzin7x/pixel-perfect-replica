@@ -76,6 +76,8 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
                        key=lambda p: _ll(make(fam, p).fit(Xtr, ytr).predict(Xva), yva))
         else:
             best = _tune_lgbm(Xtr, ytr, Xva, yva, budget_s=max(30.0, (budget_s - (time.time() - t0)) / 2), trials=trials, family=fam)
+        # New versions predict with the out-of-fold calibrator (a new config -> a new version string).
+        best = {**best, "calib": "oof"}
         m = make(fam, best).fit(Xtr, ytr)
         cal = Calibrator().fit(m.predict(Xva), yva)
         pte = cal(m.predict(Xte))
@@ -105,21 +107,42 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
     keep = times >= SCORED_FROM
     X, y = X[keep], y[keep]
-    cut = int(len(y) * 0.8)
     done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
     out = []
     for v in versions:
         todo = [i for i, mid in enumerate(tids) if (mid, v["version"]) not in done]
         if not todo:
             continue
-        m80 = make(v["family"], v.get("params")).fit(X[:cut], y[:cut])
-        cal = Calibrator().fit(m80.predict(X[cut:]), y[cut:])
+        cal = fit_calibrator(v["family"], v.get("params"), X, y)[0]
         full = make(v["family"], v.get("params")).fit(X, y)
         p = cal(full.predict(tX[todo]))
         for j, i in enumerate(todo):
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
                         "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
+
+
+def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarray, folds: int = 4, start: float = 0.6):
+    """Calibrator for a version, plus the (p, y) it was fitted on. Rows are chronological.
+    holdout: a model fit on the first 80% predicts the last 20% (previous behaviour).
+    oof: expanding window over the last 40% in `folds` blocks; each block is predicted by a
+    model fit only on the rows before it, so every calibration point is out of fold and
+    no future result informs the calibration (quant review 2026-11-09)."""
+    mode = str((params or {}).get("calib", "holdout"))
+    n = len(y)
+    if mode != "oof":
+        cut = int(n * 0.8)
+        p = make(family, params).fit(X[:cut], y[:cut]).predict(X[cut:])
+        return Calibrator().fit(p, y[cut:]), p, y[cut:]
+    edges = [int(n * (start + (1 - start) * k / folds)) for k in range(folds + 1)]
+    ps, ys = [], []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        if hi <= lo or lo < 10:
+            continue
+        ps.append(make(family, params).fit(X[:lo], y[:lo]).predict(X[lo:hi]))
+        ys.append(y[lo:hi])
+    p, yy = np.concatenate(ps), np.concatenate(ys)
+    return Calibrator().fit(p, yy), p, yy
 
 
 def evaluate(payload: dict) -> dict:

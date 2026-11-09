@@ -124,7 +124,12 @@ class Model:
     columns: list[int] | None = None
 
     def __init__(self, params: dict | None = None):
-        self.params = params or {}
+        p = dict(params or {})
+        # Calibration mode is a version property, not a learner hyperparameter
+        # (quant review 2026-11-09): "holdout" = Platt on the last 20% of a model fit
+        # on the first 80%; "oof" = Platt on out-of-fold, expanding-window predictions.
+        self.calib = str(p.pop("calib", "holdout"))
+        self.params = p
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "Model":
         return self
@@ -140,7 +145,8 @@ class Model:
         return 0.5 * (self.raw(X) + (1 - self.raw(_swapped(X))))
 
     def config_hash(self) -> str:
-        return hashlib.sha256(json.dumps({"f": self.family, "p": self.params}, sort_keys=True).encode()).hexdigest()[:8]
+        cfg = {"f": self.family, "p": self.params} if self.calib == "holdout" else {"f": self.family, "p": self.params, "c": self.calib}
+        return hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:8]
 
 
 class EloModel(Model):

@@ -144,3 +144,20 @@ def test_vs_market_orients_by_team_ids_and_never_needs_odds_elsewhere():
               "m3": {"team1_id": "y", "team2_id": "z", "p1": 0.5}}   # unknown teams: skipped
     r = vs_market(series, team1_of, market)
     assert r["n"] == 2
+
+
+def test_oof_calibrator_uses_only_past_rows_and_changes_the_version():
+    from cs2ml.pipeline import fit_calibrator
+    X, y, *_ = build(hist(200, seed=3))
+    X, y = np.array(X, dtype=float), np.array(y, dtype=float)
+    cal, p, yy = fit_calibrator("logreg", {"C": 0.3, "calib": "oof"}, X, y)
+    n = len(y)
+    assert len(p) == len(yy) == n - int(n * 0.6)          # last 40%, every point predicted out of fold
+    # Changing a future label never changes an earlier out-of-fold prediction.
+    y2 = y.copy(); y2[-1] = 1 - y2[-1]
+    _, p2, _ = fit_calibrator("logreg", {"C": 0.3, "calib": "oof"}, X, y2)
+    assert np.allclose(p[:-1], p2[:-1])
+    _, ph, _ = fit_calibrator("logreg", {"C": 0.3}, X, y)  # holdout keeps the old behaviour
+    assert len(ph) == n - int(n * 0.8)
+    assert make("logreg", {"C": 0.3, "calib": "oof"}).config_hash() != make("logreg", {"C": 0.3}).config_hash()
+    assert make("logreg", {"C": 0.3}).params == {"C": 0.3}
