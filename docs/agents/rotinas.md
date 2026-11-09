@@ -50,3 +50,12 @@ Pegue o PRIMEIRO estudo com status "pendente" e faça só ele:
 5. Rode bunx tsc --noEmit e bunx vitest run; abra um PR numa branch research/<slug>-<data>. Nunca faça merge, nunca escreva no banco, nunca altere palpites gravados.
 No fim, resuma em pt-BR o resultado e o link do PR.
 ```
+
+## Agentes do site (pedido do dono, 2026-11-09)
+Definições em `.claude/agents/`. Rodam como rotinas na sessão que tem os conectores; cada rodada lê o arquivo do agente e segue as instruções. Todos entregam PR para `main` e nunca fazem merge.
+
+| Agente | Arquivo | Quando |
+|---|---|---|
+| Caçador de Bugs | `.claude/agents/cacador-bugs.md` | todo dia, 16:23 (Brasília) |
+| Designer | `.claude/agents/designer.md` | quartas, 15:37 |
+| Desempenho | `.claude/agents/desempenho.md` | quintas, 15:12 |
