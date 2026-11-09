@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 from . import data as D
-from .features import FEATURE_NAMES, build
+from .features import EMBARGO, FEATURE_NAMES, build
 from .models import Calibrator, make, metrics, paired_bootstrap
 
 SCORED_FROM = D.ts("2024-08-07T00:00:00Z")
@@ -118,7 +118,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
         p = cal(full.predict(tX[todo]))
         for j, i in enumerate(todo):
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
-                        "data_cutoff_at": _iso(now - 120), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
+                        "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
 
 
