@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 from . import data as D
-from .features import FEATURE_NAMES, build
+from .features import EMBARGO, FEATURE_NAMES, build
 from .models import Calibrator, make, metrics, paired_bootstrap
 
 SCORED_FROM = D.ts("2024-08-07T00:00:00Z")
@@ -118,7 +118,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
         p = cal(full.predict(tX[todo]))
         for j, i in enumerate(todo):
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
-                        "data_cutoff_at": _iso(now - 120), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
+                        "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
 
 
@@ -158,23 +158,48 @@ def evaluate(payload: dict) -> dict:
     return {"referenceVersion": ref_version, "summary": summary, "familySummary": family_summary, "decisions": decisions}
 
 
-def family_series(rows: list[dict], family_of: dict[str, str]) -> dict[str, dict[str, tuple[float, int]]]:
-    """One prospective forecast per (family, match): the most recently recorded
-    one (every row is pre-kickoff, enforced by the shadow_forecasts trigger).
-    Outcome-blind, so a family's record is what it actually showed."""
-    best: dict[tuple[str, str], tuple[str, float, int]] = {}
+def _latest_rows(rows: list[dict], family_of: dict[str, str]) -> dict[tuple[str, str], dict]:
+    best: dict[tuple[str, str], dict] = {}
     for r in rows:
         fam = family_of.get(r["model_version"])
         if not fam:
             continue
         key = (fam, r["match_id"])
-        at = str(r.get("created_at") or "")
-        if key not in best or at > best[key][0]:
-            best[key] = (at, float(r["team1_prob"]), 1 if r["team1_won"] else 0)
+        if key not in best or str(r.get("created_at") or "") > str(best[key].get("created_at") or ""):
+            best[key] = r
+    return best
+
+
+def family_series(rows: list[dict], family_of: dict[str, str]) -> dict[str, dict[str, tuple[float, int]]]:
+    """One prospective forecast per (family, match): the most recently recorded
+    one (every row is pre-kickoff, enforced by the shadow_forecasts trigger).
+    Outcome-blind, so a family's record is what it actually showed."""
     out: dict[str, dict[str, tuple[float, int]]] = {}
-    for (fam, mid), (_, p, y) in best.items():
-        out.setdefault(fam, {})[mid] = (p, y)
+    for (fam, mid), r in _latest_rows(rows, family_of).items():
+        out.setdefault(fam, {})[mid] = (float(r["team1_prob"]), 1 if r["team1_won"] else 0)
     return out
+
+
+def vs_market(series: dict[str, tuple[float, int]], team1_of: dict[str, str], market: dict) -> dict:
+    """EVALUATION ONLY (quant review 2026-11-09): log-loss difference of a model vs the
+    no-margin Polymarket kickoff price on the same settled fixtures (negative = model
+    better), paired bootstrap IC95. Market prices never reach train or predict."""
+    ks, pc, pm, yv = [], [], [], []
+    for mid, (p, y) in series.items():
+        mk = market.get(mid)
+        t1 = team1_of.get(mid)
+        if not mk or not t1 or mk.get("p1") is None:
+            continue
+        if t1 == mk.get("team1_id"):
+            q = float(mk["p1"])
+        elif t1 == mk.get("team2_id"):
+            q = 1 - float(mk["p1"])
+        else:
+            continue
+        ks.append(mid); pc.append(p); pm.append(min(max(q, 0.01), 0.99)); yv.append(y)
+    if not ks:
+        return {"n": 0}
+    return paired_bootstrap(np.array(pm), np.array(pc), np.array(yv, dtype=float))
 
 
 def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion: bool):
@@ -185,6 +210,8 @@ def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion:
     registry = payload.get("mlVersions", [])
     family_of = {v["version"]: v["family"] for v in registry}
     series = family_series(rows, family_of)
+    latest = _latest_rows(rows, family_of)
+    market = payload.get("marketClose") or {}
     summary, decisions = {}, []
     active = sorted((v for v in payload.get("versions", []) if v.get("status") == "challenger"),
                     key=lambda v: str(v.get("created_at") or ""), reverse=True)
@@ -198,7 +225,9 @@ def _evaluate_families(payload: dict, rows: list[dict], ref: dict, has_champion:
         pc = np.array([mine[k][0] for k in common])
         pb = np.array([ref[k][0] for k in common])
         bs = paired_bootstrap(pb, pc, yv)
-        summary[fam] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs}
+        team1_of = {mid: str(latest[(fam, mid)].get("team1_id") or "") for mid in mine}
+        summary[fam] = {"n": len(common), "model": metrics(pc, yv), "reference": metrics(pb, yv), "vsReference": bs,
+                        "vsMarket": vs_market(mine, team1_of, market)}
         if bs["n"] >= PROMOTE_MIN_N and bs["hi95"] is not None and bs["hi95"] < 0:
             ranked.append((bs["mean"], fam, bs))
     if not has_champion and ranked:

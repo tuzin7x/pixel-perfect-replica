@@ -15,9 +15,11 @@ export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
  * results can be split by rule set instead of by date (quant review 2026-11-09).
  * Bump on any change to tiers, thresholds, gates or recording timing.
  * p3 (2026-11-09): agreement gate, ML/ensemble sample gate 5/2, ML display =
- * champion else newest LightGBM, abstention frozen from T-3h. Earlier rows have
+ * champion else newest LightGBM, abstention frozen from T-3h.
+ * p4 (2026-11-09): the ML tier reads the FIRST forecast its family recorded before
+ * kickoff (not the newest version's). Earlier rows have
  * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md). */
-export const PICK_POLICY_VERSION="p3-2026-11-09";
+export const PICK_POLICY_VERSION="p4-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;

@@ -39,3 +39,9 @@ O dono pediu que se fizesse tudo o que os agentes indicassem até a nota de exec
 - **Decisão 5, versão da regra de palpite:** cada registro novo grava `inputs.policyVersion = "p3-2026-11-09"`. As abstenções passam a ser congeladas a partir de T-3h (antes era T-1h), e o ML passa a ser disparado quando o predict tem mais de 55 min.
 - **Incerteza:** nada disso cria vantagem. As regras só limpam a medição. A nota de resultado depende de 150 apostas válidas com CLV médio e IC95 > 0. No ritmo atual, de cerca de 3 a 8 por dia, isso leva de 3 a 7 semanas.
 - **Ajuste (auditor, rodada 3):** `kelly_stake` passa a ser 0 em toda entrada que não é aposta (`would_bet = false`). Antes, entradas com valor entre 0 e 3% gravavam um Kelly positivo, o que confundia a auditoria. A banca controlada v2 já exigia `would_bet`. O contador do banner passa a mostrar apostas com CLV fechado / 150.
+
+## 2026-11-09 (tarde, rodada 3): dono / Claude, a partir do Cientista Quantitativo
+- **Decisão (política p4):** o tier ML passa a usar a PRIMEIRA previsão que a família do ML gravou antes do início, qualquer que seja a versão. Antes usava a da versão exibida, que muda a cada retreino diário. Com isso havia várias chances de passar dos 60%: em 4 de 30 palpites ML, uma previsão LightGBM anterior estava abaixo de 60%.
+  - **Evidência:** auditoria do Cientista Quantitativo. Os 4 de 30 são um limite superior, porque incluem versões de outras famílias.
+  - **Efeito esperado:** menos palpites ML, e a probabilidade congelada deixa de ficar enviesada para cima. Será julgado prospectivamente pela calibração do grupo "Palpite ML".
+- **Avaliação contra o mercado (só avaliação):** o evaluate do ML reporta, por família, `vsMarket`: a diferença de log loss contra o preço sem margem do kickoff, com IC95 pareado. O preço de mercado vai no dataset só para o evaluate; a CLI remove esse dado antes do train e do predict. Odds nunca alimentam o modelo.

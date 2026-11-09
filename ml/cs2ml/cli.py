@@ -9,6 +9,9 @@ from .pipeline import evaluate, predict, train
 def main() -> None:
     cmd, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     payload = D.load(src)
+    # Market prices are for evaluate only: they never reach train or predict (odds independence).
+    if cmd != "evaluate":
+        payload.pop("marketClose", None)
     if cmd == "train":
         out = train(payload, sys.argv[4] if len(sys.argv) > 4 else "0000000")
     elif cmd == "predict":

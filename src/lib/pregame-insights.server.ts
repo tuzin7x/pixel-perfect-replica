@@ -377,9 +377,12 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
   };
 }
 
-/** Display version = ML champion if any, else the newest LightGBM challenger.
- * Read with the service role (shadow_forecasts is admin-only plumbing); only
- * the recorded probability and time leave the server. */
+/** Family = the display version's family (champion if any, else the newest
+ * LightGBM challenger). Per fixture, the FIRST forecast that family recorded
+ * before kickoff, whatever version made it: daily retraining rotates versions,
+ * and taking the newest gave several chances to cross 60% (quant review
+ * 2026-11-09, policy p4). Service role (shadow_forecasts is admin-only); only
+ * the recorded probability, version and time leave the server. */
 async function mlForecastsFor(matchIds:string[]){
   const out=new Map<string,{version:string;p1:number;recordedAt:string}>();
   if(!matchIds.length)return out;
@@ -390,11 +393,28 @@ async function mlForecastsFor(matchIds:string[]){
   const {mlDisplayVersion}=await import("@/lib/ml-platform.server");
   const shown=mlDisplayVersion(vs??[]);
   if(!shown)return out;
-  const pick={version:shown};
+  const family=(vs??[]).find((v:any)=>v.version===shown)?.family;
+  const {data:all}=family?await db.from("ml_model_versions").select("version").eq("family",family).limit(2000):{data:null};
+  const versions=[...new Set<string>([shown,...(all??[]).map((v:any)=>String(v.version))])];
+  const rows:any[]=[];
   for(let i=0;i<matchIds.length;i+=100){
-    const {data}=await db.from("shadow_forecasts").select("match_id,team1_prob,created_at")
-      .eq("model_version",pick.version).in("match_id",matchIds.slice(i,i+100));
-    for(const r of data??[])out.set(r.match_id,{version:pick.version,p1:Number(r.team1_prob),recordedAt:r.created_at});
+    const {data}=await db.from("shadow_forecasts").select("match_id,model_version,team1_prob,created_at")
+      .in("model_version",versions).in("match_id",matchIds.slice(i,i+100));
+    rows.push(...(data??[]));
+  }
+  for(const [id,f] of firstFamilyForecast(rows))out.set(id,f);
+  return out;
+}
+
+/** Pure: earliest recorded forecast per fixture (ties: lexical version). */
+export function firstFamilyForecast(rows:readonly {match_id:string;model_version:string;team1_prob:unknown;created_at:string}[]){
+  const out=new Map<string,{version:string;p1:number;recordedAt:string}>();
+  for(const r of rows){
+    const cur=out.get(r.match_id);
+    if(cur&&(cur.recordedAt<r.created_at||(cur.recordedAt===r.created_at&&cur.version<=r.model_version)))continue;
+    const p1=Number(r.team1_prob);
+    if(!Number.isFinite(p1))continue;
+    out.set(r.match_id,{version:r.model_version,p1,recordedAt:r.created_at});
   }
   return out;
 }
