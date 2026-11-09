@@ -471,8 +471,10 @@ function Dashboard() {
     const v = unifiedPickVisual(botPickVisual({ insight: ins, team1: t1, team2: t2, live: false, eligible: true }), mlPickView(ins.mlForecast, t1, t2, okSample),
       ensemblePickView(ins.ensembleP1, t1, t2, ins.agreementGate?.removed === true, okSample));
     if (!v || v.percent === null) return [];
+    const cell = marketCell(oddsByMatch[m.id], m.id, now);
+    const odd = cell.kind === "odds" ? (v.name === t1 ? cell.odds1 : cell.odds2) : null;
     return [{ matchId: m.id, when: (formatDateTime(m.scheduled_at, tz).split(",").pop() ?? "").trim(), pick: v.name,
-      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null }];
+      opponent: v.name === t1 ? t2 : t1, percent: v.percent, kind: v.kind === "frozen" ? "validated" : v.kind, tournament: (m as any).tournament?.name ?? null, odd }];
   }).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 6);
   const scheduleItems = scheduleAll;
   const visibleSchedule = showAllUpcoming ? scheduleItems : scheduleItems.slice(0, 60);

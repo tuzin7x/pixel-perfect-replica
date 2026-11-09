@@ -34,7 +34,7 @@ export function MlLedgerCard() {
                     <LineChart data={f.evolution} margin={{ top: 4, right: 6, bottom: 0, left: -18 }}>
                       <XAxis dataKey="day" tick={{ fontSize: 9 }} tickFormatter={(d: string) => d.slice(5)} />
                       <YAxis domain={[0.3, 1]} tick={{ fontSize: 9 }} tickFormatter={(v: number) => Math.round(v * 100) + "%"} />
-                      <Tooltip formatter={(v: number) => (v * 100).toFixed(1) + "%"} labelFormatter={(d: string) => "Até " + d} />
+                      <Tooltip formatter={(v: number) => (v * 100).toFixed(1).replace(".", ",") + "%"} labelFormatter={(d: string) => "Até " + d} />
                       <Line type="monotone" dataKey="winrate" stroke="#e879f9" strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>

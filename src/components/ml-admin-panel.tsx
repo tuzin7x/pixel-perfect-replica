@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const f = (v: unknown, d = 3) => (typeof v === "number" && Number.isFinite(v) ? v.toFixed(d) : "—");
-const pc = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? (v * 100).toFixed(1) + "%" : "—");
+const pc = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? (v * 100).toFixed(1).replace(".", ",") + "%" : "—");
 const STATUS: Record<string, string> = { champion: "Campeão", challenger: "Desafiante", retired: "Aposentado", rejected: "Rejeitado" };
 
 /** ML platform: model registry, retrospective test (never promotes) and prospective comparison (promotes). */

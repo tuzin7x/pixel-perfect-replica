@@ -12,13 +12,17 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
-/** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-1h:
- * the ML forecast for a fixture often arrives after it enters the 24h window
- * (predict runs every 2h), and recording the abstention first would block the
- * ML pick forever. Picks are still recorded at first sight; all before kickoff. */
+/** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
+/** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-3h:
+ * the ML forecast for a fixture can arrive after it enters the 24h window, and
+ * recording the abstention first would block the ML pick forever. T-3h, not
+ * T-1h, since 2026-11-09: predict now runs hourly, and fixtures that a provider
+ * started earlier than planned (e.g. 22:08 instead of 23:00+) were left with no
+ * record at all. Picks are still recorded at first sight; all before kickoff. */
+export const OPINION_ABSTENTION_FREEZE_MS=3*3600_000;
 export function deferAbstention(picked:string|null,scheduledAt:string,now:number):boolean{
-  return !picked&&Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
+  return !picked&&Date.parse(scheduledAt)-now>OPINION_ABSTENTION_FREEZE_MS;
 }
 
 /** True while an Elo-based pick still lacks the ensemble forecast and kickoff

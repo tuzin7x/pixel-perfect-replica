@@ -50,7 +50,8 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
 }
 
 /** Greeting + 4 KPI cards. Every number is the real ledger (never a placeholder). */
-export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null };
+/** `odd`: fresh tradeable decimal odd of the picked side (display only; never chooses the pick). */
+export type PickHighlight = { matchId: string; when: string; pick: string; opponent: string; percent: number | null; kind: string; tournament: string | null; odd?: number | null };
 
 export function PainelOverview({ liveCount, upcomingCount, highlights = [] }: { liveCount: number; upcomingCount: number; highlights?: PickHighlight[] }) {
   const nick = useProfileCard().data?.nickname;
@@ -112,8 +113,11 @@ export function HighlightsCard({ items }: { items: PickHighlight[] }) {
                 <span data-highlight-pick="qualified" className="flex min-w-0 items-center justify-center">
                   <span className="shrink-0 whitespace-nowrap rounded border border-[#39FF88]/35 bg-[#39FF88]/[0.09] px-1.5 py-0.5 text-[10px] font-bold text-[#74FFB0]">Qualificado</span>
                 </span>
-                <span className="w-full text-right font-mono text-xs font-bold tabular-nums" title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
-                  {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
+                <span className="flex w-full flex-col items-end text-right font-mono text-xs font-bold tabular-nums">
+                  <span title={h.percent === null ? "Sem probabilidade registrada" : undefined}>
+                    {h.percent === null ? "—" : h.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"}
+                  </span>
+                  <HighlightOdd percent={h.percent} odd={h.odd ?? null} />
                 </span>
               </Link>
             </li>
@@ -121,6 +125,19 @@ export function HighlightsCard({ items }: { items: PickHighlight[] }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Odd of the picked side under the %; red when the model's EV at that odd is negative. */
+function HighlightOdd({ percent, odd }: { percent: number | null; odd: number | null }) {
+  if (odd === null || !(odd > 1)) return <span className="text-[10px] font-medium text-muted-foreground" title="Sem odd verificada da Polymarket">sem odd</span>;
+  const ev = percent === null ? null : (percent / 100) * odd - 1;
+  const neg = ev !== null && ev < 0;
+  return (
+    <span className={cn("text-[10px] font-medium", neg ? "text-destructive" : "text-muted-foreground")}
+      title={neg ? "Odd baixa demais para a chance do modelo: sem valor (EV " + Math.round(ev! * 100) + "%)" : "Odd da Polymarket para este palpite"}>
+      @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{neg ? " · sem valor" : ""}
+    </span>
   );
 }
 
@@ -210,7 +227,7 @@ export function ActiveModelCard({ className }: { className?: string }) {
           {d?.display ? (d.display.family.startsWith("lgbm") ? "LightGBM" : "Logística") + (d.display.family.endsWith("v2") ? " + mapas/elenco" : "") : "ML"}
           <span className="ml-1 rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
           <p className="text-xs text-muted-foreground">
-            {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1)}% · ` : ""}
+            {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1).replace(".", ",")}% · ` : ""}
             {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : "Real: aguardando jogos"}
             {d ? ` · ${d.pending} previsões pendentes` : ""}</p></div>
         <p className="text-xs text-muted-foreground">Em teste nos jogos reais: V5 · V7 · {d?.activeVersions ?? 0} versões de ML. Troca automática quando um modelo provar vantagem.</p>

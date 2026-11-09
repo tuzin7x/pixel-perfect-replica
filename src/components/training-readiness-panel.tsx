@@ -68,8 +68,8 @@ export function TrainingReadinessPanel(){
           {d.model.trainedThrough?" Último resultado considerado: "+date(d.model.trainedThrough)+".":""}
         </p>
         <p className="text-xs text-muted-foreground">
-          Acurácia no teste cronológico: <strong>{d.model.accuracy===null?"—":(d.model.accuracy*100).toFixed(1)+"%"}</strong> ·
-          Elo de referência: <strong>{d.model.baselineAccuracy===null?"—":(d.model.baselineAccuracy*100).toFixed(1)+"%"}</strong>.
+          Acurácia no teste cronológico: <strong>{d.model.accuracy===null?"—":(d.model.accuracy*100).toFixed(1).replace(".", ",")+"%"}</strong> ·
+          Elo de referência: <strong>{d.model.baselineAccuracy===null?"—":(d.model.baselineAccuracy*100).toFixed(1).replace(".", ",")+"%"}</strong>.
           Isso mede o teste estatístico, não o win rate de palpites realmente registrados.
         </p>
         <div className="space-y-3 rounded-lg border p-3">
@@ -90,10 +90,10 @@ export function TrainingReadinessPanel(){
             {" "}· Elo K=24 <strong>{decimal(d.challenger.baselineTestBrier)}</strong>.
             Acurácia: concorrente{" "}
             <strong>{d.challenger.testAccuracy===null?"—":
-              (d.challenger.testAccuracy*100).toFixed(1)+"%"}</strong>
+              (d.challenger.testAccuracy*100).toFixed(1).replace(".", ",")+"%"}</strong>
             {" "}· Elo{" "}
             <strong>{d.challenger.baselineTestAccuracy===null?"—":
-              (d.challenger.baselineTestAccuracy*100).toFixed(1)+"%"}</strong>.
+              (d.challenger.baselineTestAccuracy*100).toFixed(1).replace(".", ",")+"%"}</strong>.
           </p>
           <p className="text-xs text-muted-foreground">{d.challenger.reason}</p>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -103,11 +103,11 @@ export function TrainingReadinessPanel(){
                 <p className="mt-1 text-muted-foreground">{x.count} séries no teste</p>
                 <p className="mt-1 tabular-nums">
                   Concorrente: {x.challengerAccuracy===null?"—":
-                    (x.challengerAccuracy*100).toFixed(1)+"%"}
+                    (x.challengerAccuracy*100).toFixed(1).replace(".", ",")+"%"}
                 </p>
                 <p className="tabular-nums">
                   Elo: {x.baselineAccuracy===null?"—":
-                    (x.baselineAccuracy*100).toFixed(1)+"%"}
+                    (x.baselineAccuracy*100).toFixed(1).replace(".", ",")+"%"}
                 </p>
               </div>)}
           </div>

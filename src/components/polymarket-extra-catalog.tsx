@@ -259,7 +259,7 @@ export function CatalogMatchCard({
               <p className="text-base font-bold">{chosen ?? "Sem vantagem demonstrada"}</p>
               {pick && !pick.exploratory && pick.percent !== null && (
                 <span className="font-mono text-lg font-bold tabular-nums text-primary">
-                  {pick.percent.toFixed(1)}%
+                  {pick.percent.toFixed(1).replace(".", ",")}%
                 </span>
               )}
             </div>
@@ -310,8 +310,8 @@ export function CatalogMatchCard({
               </div>
               {assessment && assessment.kind === "exploratory_form" && (
                 <p className="text-xs font-semibold">
-                  Índice histórico: {game.team1} {(assessment.probability1 * 100).toFixed(1)}% /{" "}
-                  {game.team2} {(assessment.probability2 * 100).toFixed(1)}%
+                  Índice histórico: {game.team1} {(assessment.probability1 * 100).toFixed(1).replace(".", ",")}% /{" "}
+                  {game.team2} {(assessment.probability2 * 100).toFixed(1).replace(".", ",")}%
                 </p>
               )}
               {researchName && (

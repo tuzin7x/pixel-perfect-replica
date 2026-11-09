@@ -57,7 +57,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name}:{
               {insight.assessment.kind==="neutral"?"Sem estimativa":
                 insight.assessment.kind==="preliminary"?"Viés preliminar · sem %":
                 (100*insight.assessment.probability1).toFixed(1)+"% / "+
-                (100*insight.assessment.probability2).toFixed(1)+"%"}
+                (100*insight.assessment.probability2).toFixed(1).replace(".", ",")+"%"}
             </span>
             <span className="min-w-0 truncate text-right font-semibold">{team2Name}</span>
           </div>
