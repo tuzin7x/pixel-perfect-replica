@@ -22,7 +22,7 @@ export function BotPickSignal({
   fill?: boolean;
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground"
-    title={fallback === "Skippar" ? "Nenhuma equipe selecionada antes do jogo" : fallback === "Análise indisponível" ? "Não foi possível carregar a análise agora; não é uma abstenção" : "Carregando a análise"}>{fallback}</span>;
+    title={fallback === "Skippar" ? "Nenhuma equipe selecionada antes do jogo" : fallback === "Análise indisponível" ? "Não foi possível carregar a análise agora; não é uma abstenção" : PENDING_STATES.has(fallback) ? "Carregando a análise" : fallback}>{fallback}</span>;
   // One pick per fixture, one look (owner-requested 2026-11-06): whatever tier
   // or model produced it, the card shows just "the 7x pick" in the same style.
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&

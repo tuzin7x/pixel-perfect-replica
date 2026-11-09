@@ -542,3 +542,20 @@ Escrito ANTES do código e de qualquer aposta da banca nova (dona: "implementar 
   - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
   - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
 - **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.
+
+## 2026-11-09 (~19h15 UTC): Claude, Caçador de Bugs v1 — correções
+- **1. Elencos parados desde 15:07 UTC (média):**
+  - **Bug:** todo `scheduled_rosters` de 16:37 a 18:52 (7 de 7) terminou `skipped` "fila: pesquisa em andamento"; o `scheduled_history_cs2` das 15:37 também.
+  - **Causa:** a rotação gerenciada chama os slots :07/:22/:37/:52, os mesmos minutos em que a pesquisa (a cada 5 min, 1,8-2,8 s nesses slots, prioridade 20) começa; elencos (prioridade 10) chegavam 0,13-0,83 s depois e cediam sempre. A rotação ignora as linhas `skipped` e volta a escolher elencos, que voltavam a colidir.
+  - **Correção:** um job da fila com orçamento, bloqueado SÓ por um job curto de prioridade maior (`SHORT_HEAVY_JOBS` = pesquisa; `queueWaitWorthy`), mantém a linha `running` e reconfere a cada 1,5 s por até 10 s, deixando 12 s para o trabalho (`queueWaitBudgetMs`); atrás de liquidação, completa, mesma prioridade ou grupo do feed nada muda. Sem orçamento (chamada inline do GitHub) não espera. A pesquisa não cede; nenhuma execução simultânea nova (o elenco começa depois que a pesquisa fecha).
+  - **Alternativa descartada:** a pesquisa ceder a vez (aging) — ela tem passos com janela (snapshot de kickoff, ticks de 5 min na última hora) e não sabe quando o slot do elenco chega.
+  - **Testes:** `src/lib/engine/job-queue-wait.test.ts` (as 7 colisões reais) e `src/lib/job-queue-wait.server.test.ts` (sequência real das 18:52); com o código antigo o teste principal sai `run:false`.
+  - **Verificação pós-deploy:** `SELECT status, started_at FROM data_sync_logs WHERE job_type='scheduled_rosters' ORDER BY started_at DESC LIMIT 5` deve mostrar `success` na hora seguinte.
+- **2. Página de partida encerrada mostrava "Skippar" para palpite registrado (média):**
+  - **Bug:** /partidas/1b4bd1c3 (ensemble, won, p1 0,742), 5aedb1bd e a2cbca63 (ensemble, lost) mostravam "7X BOT Skippar" (Playwright, sessão de membro, 390 px).
+  - **Causa:** o dossiê só é pedido com `pregamePickEligible` ou ao vivo; com o jogo `finished`, `insight` fica vazio, o "Analisando…" some e o quadro cai em "Skippar".
+  - **Correção:** para `finished`/`cancelled`, o quadro lê a linha do jogo em `pregame_opinions` (RLS de membro) e mostra o palpite congelado com `frozenBotPickFromOpinion` + `ledgerPickVisual`, a mesma fonte do Painel, com o resultado ("acertou"/"errou"); sem palpite: "Sem palpite registrado", "Palpite anulado" ou "Sem palpite (o bot se absteve)", nunca "Skippar" (`src/lib/closed-match-pick.ts`). Não recalcula nada.
+  - **Painel:** a lista "Encerradas" não mostra palpite (nem "Skippar"), então não tem o mesmo erro.
+  - **Teste:** `src/components/match-live-workspace-closed.test.tsx` renderiza a página real; o código antigo mostra `["7x BotSkippar","7x BotSkippar"]`.
+- **3. Regressão do lease da pesquisa (commit 2de13e9):** `src/lib/scheduled-research-lease.test.ts` (duas linhas running: a mais nova fecha `skipped` sem rodar passo; empate pelo menor id). Falha com o arquivo de `2de13e9^` (`git archive`: 'success' em vez de 'skipped') e passa em 2de13e9 e no atual.
+- **Impacto no lucro:** nenhum direto. Elencos de kickoff e mapas da Liquipedia voltam a ser coletados de hora em hora (evidência e sinais de risco), e a página da partida deixa de esconder o palpite contado depois do jogo.

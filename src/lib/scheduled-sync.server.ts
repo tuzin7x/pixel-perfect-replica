@@ -122,10 +122,15 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
   // are not atomic, so GitHub + managed calls arriving together both ran. The
   // oldest feed job wins; a heavy mode (full/archives/rosters) also yields to a
   // running settlement (or, for archives/rosters, research/ML). Live is not heavy.
+  // Behind a short higher-priority job only (research, 2-8 s at :x2/:x7, the same
+  // minutes as the managed rotation slots), a budgeted run waits and rechecks for
+  // up to QUEUE_WAIT_MAX_MS, keeping >= 12 s for its own work; otherwise it yields
+  // as before (bug hunt 2026-11-09: rosters lost every slot from 15:07 UTC on).
   {
     const { heavyQueueCheck, markSkipped } = await import("@/lib/job-queue.server");
+    const { queueWaitBudgetMs } = await import("@/lib/engine/job-queue");
     const queue = await heavyQueueCheck(supabaseAdmin, { id: job.id, job_type: jobType, started_at: startedAt },
-      { exclusive: SYNC_JOB_TYPES });
+      { exclusive: SYNC_JOB_TYPES, maxWaitMs: queueWaitBudgetMs(deadline, Date.now()) });
     if (!queue.run) {
       await markSkipped(supabaseAdmin, job.id, queue.reason).catch(() => undefined);
       const sameFeed = queue.blocker && SYNC_JOB_TYPES.includes(queue.blocker.job_type);

@@ -67,12 +67,9 @@ export function queueReason(blocker: JobRow): string {
   return `fila: ${JOB_LABEL[blocker.job_type] ?? blocker.job_type} em andamento`;
 }
 
-/**
- * Should `self` (whose own "running" row is already inserted) run now?
- * `rows` = running rows read after the insert (self may be among them).
- */
-export function queueDecision(self: JobRow, rows: readonly JobRow[], now: number,
-  opts: { exclusive?: readonly string[] } = {}): QueueDecision {
+/** Running rows that make `self` yield (see `queueDecision`). */
+export function queueBlockers(self: JobRow, rows: readonly JobRow[], now: number,
+  opts: { exclusive?: readonly string[] } = {}): JobRow[] {
   const live = rows.filter((r) => r.id !== self.id && (r.status == null || r.status === "running") &&
     Number.isFinite(Date.parse(r.started_at)) && now - Date.parse(r.started_at) <= HEAVY_LEASE_MS);
   const blockers: JobRow[] = [];
@@ -85,8 +82,50 @@ export function queueDecision(self: JobRow, rows: readonly JobRow[], now: number
       const pr = prio(r.job_type), ps = prio(self.job_type);
       if (pr > ps || (pr === ps && startedBefore(r, self))) blockers.push(r);
     }
+  return blockers;
+}
+
+/**
+ * Should `self` (whose own "running" row is already inserted) run now?
+ * `rows` = running rows read after the insert (self may be among them).
+ */
+export function queueDecision(self: JobRow, rows: readonly JobRow[], now: number,
+  opts: { exclusive?: readonly string[] } = {}): QueueDecision {
+  const blockers = queueBlockers(self, rows, now, opts);
   if (!blockers.length) return { run: true };
   // Report the most important (then oldest) blocker.
   const blocker = blockers.slice().sort((a, b) => prio(b.job_type) - prio(a.job_type) || (startedBefore(a, b) ? -1 : 1))[0]!;
   return { run: false, blocker, reason: queueReason(blocker) };
+}
+
+/**
+ * Short higher-priority jobs worth waiting for (bug hunt 2026-11-09). Research
+ * starts every 5 min at :x2/:x7 and lasts 2-8 s; the managed rotation calls the
+ * rosters/archive slots at :07/:22/:37/:52, so they always arrived ~0.1-0.8 s
+ * after it and yielded: no `scheduled_rosters` success from 15:07 to 19:00 UTC.
+ */
+export const SHORT_HEAVY_JOBS: readonly string[] = ["scheduled_research"];
+/** Longest a yielding job waits (inside its own budget) for a short blocker to finish. */
+export const QUEUE_WAIT_MAX_MS = 10_000;
+export const QUEUE_WAIT_POLL_MS = 1_500;
+
+/**
+ * Pure: may `self` wait and recheck instead of yielding now? Only when it has to
+ * yield and EVERY blocker is a short job (`SHORT_HEAVY_JOBS`) of strictly higher
+ * priority: never behind settlement, a full sync, a same-priority job or the
+ * feed group (those keep the old yield-and-retry-next-tick rule).
+ */
+export function queueWaitWorthy(self: JobRow, rows: readonly JobRow[], now: number,
+  opts: { exclusive?: readonly string[] } = {}): boolean {
+  const blockers = queueBlockers(self, rows, now, opts);
+  return blockers.length > 0 && blockers.every((b) =>
+    SHORT_HEAVY_JOBS.includes(b.job_type) && prio(b.job_type) > prio(self.job_type) &&
+    !(opts.exclusive ?? []).includes(b.job_type));
+}
+/** Time left for the work itself after waiting (rosters: kickoff rosters + Liquipedia need ~12 s). */
+export const QUEUE_WAIT_RESERVE_MS = 12_000;
+/** Pure: how long a run with this deadline may wait in the queue (0 = no deadline: inline callers never wait). */
+export function queueWaitBudgetMs(deadline: number | null, now: number): number {
+  if (deadline === null || !Number.isFinite(deadline)) return 0;
+  return Math.max(0, Math.min(QUEUE_WAIT_MAX_MS, deadline - now - QUEUE_WAIT_RESERVE_MS));
 }

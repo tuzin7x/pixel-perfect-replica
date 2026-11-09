@@ -81,7 +81,7 @@ const TITLES = {
 } as const;
 
 /** Render the recorded ledger pick exactly as frozen before kickoff. */
-function ledgerPickVisual(frozen: NonNullable<PregameInsight["frozenBotPick"]>, team1: string, team2: string): BotPickVisual {
+export function ledgerPickVisual(frozen: NonNullable<PregameInsight["frozenBotPick"]>, team1: string, team2: string): BotPickVisual {
   const kind = frozen.basis === "consensus" ? "consensus" : frozen.basis === "moderate" ? "moderate"
     : frozen.basis === "ml" ? "ml" : frozen.basis === "ensemble" ? "ensemble" : "validated";
   return {
