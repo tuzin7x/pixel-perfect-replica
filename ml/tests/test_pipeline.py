@@ -133,3 +133,14 @@ def test_v2_symmetry_includes_new_pairs():
     m = make("logreg_v2", {"C": 0.3}).fit(X, y)
     S = symmetrize(X, y)[0][len(X):]
     assert np.allclose(m.predict(X) + m.predict(S), 1.0, atol=1e-9)
+
+
+def test_vs_market_orients_by_team_ids_and_never_needs_odds_elsewhere():
+    from cs2ml.pipeline import vs_market
+    series = {"m1": (0.7, 1), "m2": (0.4, 0), "m3": (0.6, 1)}
+    team1_of = {"m1": "a", "m2": "c", "m3": "x"}
+    market = {"m1": {"team1_id": "a", "team2_id": "b", "p1": 0.6},
+              "m2": {"team1_id": "d", "team2_id": "c", "p1": 0.7},   # swapped: forecast team1 is market team2
+              "m3": {"team1_id": "y", "team2_id": "z", "p1": 0.5}}   # unknown teams: skipped
+    r = vs_market(series, team1_of, market)
+    assert r["n"] == 2

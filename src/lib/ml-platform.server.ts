@@ -74,12 +74,24 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .order("created_at", { ascending: true }).limit(2000);
   const mlVersions = (registry ?? []).filter((v: any) => VERSION_RE.test(String(v.version)));
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
-  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_prob,team1_won,created_at")
+  const settled = await pageAll(() => db.from("shadow_forecasts").select("match_id,model_version,team1_id,team1_prob,team1_won,created_at")
     .in("model_version", settledNames).eq("outcome", "settled").order("created_at", { ascending: true }), 40_000);
+  // EVALUATION ONLY (quant review 2026-11-09): no-margin kickoff price per settled fixture,
+  // for evaluate's vsMarket report. The ML CLI drops it before train/predict (odds independence).
+  const { marketImplied } = await import("@/lib/engine/market-benchmark");
+  const settledIds = [...new Set<string>(settled.map((r: any) => r.match_id))];
+  const marketClose: Record<string, { team1_id: string; team2_id: string; p1: number }> = {};
+  for (let i = 0; i < settledIds.length; i += 500) {
+    const { data: snaps } = await db.from("market_kickoff_snapshots")
+      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").in("match_id", settledIds.slice(i, i + 500));
+    const latest = new Map<string, any>();
+    for (const sn of snaps ?? []) { const cur = latest.get(sn.match_id); if (!cur || sn.observed_at > cur.observed_at) latest.set(sn.match_id, sn); }
+    for (const [mid, sn] of latest) { const p1 = marketImplied(sn); if (p1 !== null) marketClose[mid] = { team1_id: sn.team1_id, team2_id: sn.team2_id, p1 }; }
+  }
   const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: undefined });
   return { generatedAt: new Date(now).toISOString(), finished: finished.map(flat), upcoming: (up ?? []).map(flat), vrs,
     teamKeys: Object.fromEntries(teams.map((t: any) => [t.id, teamKey(t.name)])), maps, versions, recorded, mlVersions,
-    referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })) };
+    referenceVersion: SHADOW_CHAMPION, settled: settled.map((s: any) => ({ ...s, team1_prob: Number(s.team1_prob) })), marketClose };
 }
 
 export async function mlLogRun(db: Db, kind: string, status: string, details: unknown, meta: { codeSha?: string; runId?: string; error?: string } = {}) {
