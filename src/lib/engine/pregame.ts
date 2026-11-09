@@ -67,6 +67,8 @@ export type PregameInsight = {
   consensusP1?:number|null;
   /** Latest prospective ML forecast recorded before kickoff (display-only, own WinRate). */
   mlForecast?:import("./ml-pick").MlForecast|null;
+  /** Source of the Elo number (policy p6, engine/champion-elo.ts): champion shadow row or registered prediction. */
+  eloSource?:import("./champion-elo").EloSource|null;
   /** Calibrated ensemble (shadow) team1 probability recorded before kickoff; null when not recorded yet. */
   ensembleP1?:number|null;
   /** Set when the agreement gate removed an Elo-based pick. */

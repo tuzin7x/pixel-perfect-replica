@@ -8,6 +8,8 @@ import {ML_PICK_MIN} from "@/lib/engine/ml-pick";
  */
 import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
+import {voidAudit} from "./engine/void-audit";
+import {updatePendingOpinion} from "./void-audit.server";
 
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
@@ -20,8 +22,9 @@ export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
  * kickoff (not the newest version's).
  * p5 (2026-11-09): the ML display family is pre-registered (lgbm_v2, ML_DISPLAY_FAMILY) and
  * ML forecasts are oriented by team ids before use. Earlier rows have
- * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md). */
-export const PICK_POLICY_VERSION="p5-2026-11-09";
+ * no policyVersion (rules up to 2026-11-09, see docs/agents/diario-decisoes.md).
+ * p6 (2026-11-09): Elo tiers use the champion shadow number (engine/champion-elo.ts, `inputs.eloSource`). */
+export const PICK_POLICY_VERSION="p6-2026-11-09";
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
@@ -125,6 +128,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          eloSource:a.kind==="recorded_model"?insight.eloSource??null:null,
           ...(ens?{ensembleVersion:"ensemble-v1/elo-glicko-ctx",eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           ...(ml?{mlVersion:ml.version,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           // Second model of the "Alta confiança" consensus, frozen for audit.
@@ -211,8 +215,7 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
         outcome:d.winnerTeamId===o.picked_team_id?"won":"lost",
         winner_team_id:d.winnerTeamId,settled_at:new Date().toISOString(),
       };
-      const {data:updated,error:updateError}=await db.from("pregame_opinions").update(patch)
-        .eq("id",o.id).eq("outcome","pending").select("id");
+      const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,patch,d.action==="void"?voidAudit(d.reason,m):null);
       // The DB guard (migration 0050) re-checks the decision against the fixture
       // row; a refusal (fixture changed since it was read) leaves the record
       // pending for the next run instead of aborting every other settlement.
@@ -250,9 +253,8 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
       scheduled_at:o.scheduled_at,created_at:o.recorded_at,
       team1_id:o.team1_id,team2_id:o.team2_id},m);
     if(d.action!=="void")continue;
-    const {data:updated,error:updateError}=await db.from("pregame_opinions")
-      .update({outcome:"void",settled_at:new Date().toISOString()})
-      .eq("id",o.id).eq("outcome","pending").select("id");
+    const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,
+      {outcome:"void",settled_at:new Date().toISOString()},voidAudit(d.reason,m));
     if(guardRefused(updateError))continue;
     if(updateError)throw updateError;
     voided+=(updated??[]).length;

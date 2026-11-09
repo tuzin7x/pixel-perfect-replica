@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
+import { closingSnapshots, marketFairForPick, marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
 import { countsAsEvidence, evidenceGate, paperClvSummary, pickedSideProbability, policyOf, unitPnlNet, type EvidenceGate } from "@/lib/engine/value-ledger";
 
 /** "Bot vs mercado" for members (agents' review 2026-11-09: no screen said
@@ -39,22 +39,19 @@ export const getMarketReality = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
     const ops = await pageAll(() => db.from("pregame_opinions")
-      .select("id,match_id,team1_id,team2_id,picked_team_id,inputs,outcome")
+      .select("id,match_id,team1_id,team2_id,picked_team_id,inputs,outcome,scheduled_at")
       .eq("kind", "recorded_model").in("basis", OFFICIAL).in("outcome", ["won", "lost"]).order("id"));
     const snaps = await pageAll(() => db.from("market_kickoff_snapshots")
-      .select("match_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").order("match_id"));
-    const latest = new Map<string, any>();
-    for (const s of snaps) {
-      const cur = latest.get(s.match_id);
-      if (!cur || s.observed_at > cur.observed_at) latest.set(s.match_id, s);
-    }
+      .select("match_id,observed_at,scheduled_at,tradeable,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid").order("match_id"));
+    // Closing = last TRADEABLE quote observed before kickoff (same rule as /modelos).
+    const latest = closingSnapshots(snaps);
     const rows = [];
     for (const o of ops) {
       const s = latest.get(o.match_id);
       const botP = pickedSideProbability(o);
       const marketP = s ? marketFairForPick(s, o.picked_team_id) : null;
       if (botP === null || marketP === null) continue;
-      rows.push({ botP, marketP, won: o.outcome === "won" });
+      rows.push({ botP, marketP, won: o.outcome === "won", day: String(o.scheduled_at ?? "").slice(0, 10) });
     }
     const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair,entry_policy,entry_ask,closing_fair").order("id"));
     const sum = paperClvSummary(paperRows);

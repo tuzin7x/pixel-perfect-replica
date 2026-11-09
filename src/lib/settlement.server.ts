@@ -144,6 +144,12 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   const step=async(name:string,fn:()=>Promise<void>)=>{
     try{await fn();}catch(e){out.issues.push(name+": "+(e instanceof Error?e.message:"falha").slice(0,140));}
   };
+  // Champion shadow BEFORE the pick (policy p6): the Elo pick freezes the
+  // champion's own T-24h number, so the row must exist when the pick is recorded.
+  await step("shadow_registro",async()=>{
+    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
+    out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
+  });
   await step("registro",async()=>{
     const {recordPregameOpinions}=await import("./pregame-opinions.server");
     out.opinionsRecorded=(await recordPregameOpinions(db)).recorded;
@@ -151,10 +157,6 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   await step("analises",async()=>{
     const {snapshotPregameAnalyses}=await import("./pregame-opinions.server");
     out.analysesSnapshotted=await snapshotPregameAnalyses(db);
-  });
-  await step("shadow_registro",async()=>{
-    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
   });
   // V6/V7/map challengers, market snapshot and the odds series run in the
   // separate research job (scheduled-research.server.ts), so they can never
