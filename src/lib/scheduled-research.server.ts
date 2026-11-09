@@ -77,6 +77,11 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     const v = await import("./value-ledger.server");
     return `${await v.recordPaperBets(db)}/${await v.closePaperBets(db)}/${await v.settlePaperBets(db)}`;
   });
+  // Fictitious US$ 50 bankrolls on the paper entries (engine/bankrolls.ts).
+  await step("bancas", async () => {
+    const b = await import("./bankrolls.server");
+    return `${await b.placeBankBets(db)}/${await b.settleBankBets(db)}`;
+  });
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");

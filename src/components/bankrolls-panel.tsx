@@ -1,0 +1,88 @@
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Wallet } from "lucide-react";
+import { getBankrolls, type BankView } from "@/lib/bankroll.functions";
+import { cn } from "@/lib/utils";
+
+const usd = (x: number) => `US$ ${x.toFixed(2).replace(".", ",")}`;
+const pct = (x: number | null) => (x === null ? "—" : `${x >= 0 ? "+" : ""}${(x * 100).toFixed(1).replace(".", ",")}%`);
+const odd = (x: number) => x.toFixed(2).replace(".", ",");
+
+function Curve({ points, up }: { points: number[]; up: boolean }) {
+  if (points.length < 2) return <p className="text-[11px] text-muted-foreground">A curva aparece depois da primeira aposta liquidada.</p>;
+  const W = 220, H = 48, min = Math.min(...points), max = Math.max(...points), span = Math.max(1, max - min);
+  const xs = (i: number) => (i / (points.length - 1)) * W, ys = (v: number) => H - ((v - min) / span) * H;
+  const d = points.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-12 w-full" role="img" aria-label="Evolução do saldo">
+      <line x1="0" x2={W} y1={ys(50)} y2={ys(50)} stroke="currentColor" strokeOpacity="0.2" strokeDasharray="3 4" />
+      <path d={d} fill="none" stroke={up ? "#34d399" : "#f87171"} strokeWidth="2" />
+    </svg>
+  );
+}
+
+function BankCard({ b }: { b: BankView }) {
+  const s = b.state, up = s.balance >= b.start;
+  return (
+    <div className="space-y-2 rounded-xl border border-border/70 bg-card/60 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-semibold">{b.label}</p>
+        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase text-muted-foreground">fictício</span>
+      </div>
+      <p className="text-[11px] text-muted-foreground">{b.rule}</p>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <p className={cn("font-mono text-2xl font-black", up ? "text-success" : "text-destructive")}>{usd(s.balance)}</p>
+        <p className="text-xs text-muted-foreground">ROI <b className="text-foreground">{pct(s.roi)}</b> · {s.won}V–{s.lost}D · em jogo {usd(s.open)} · pior queda {(s.maxDrawdown * 100).toFixed(0)}%</p>
+      </div>
+      {s.broken && <p className="text-xs font-semibold text-destructive">Banca quebrada: saldo abaixo do mínimo. Não há recarga.</p>}
+      <Curve points={b.curve} up={up} />
+      {b.open.length > 0 && (
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Quanto apostar (abertas)</p>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {b.open.slice(0, 6).map((x) => (
+              <li key={x.matchId} className="flex justify-between gap-2">
+                <span className="truncate"><b>{x.picked}</b> <span className="text-muted-foreground">vs {x.opponent} · odd {odd(x.odds)}</span></span>
+                <span className="font-mono font-semibold">{usd(x.stake)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {b.recent.length > 0 && (
+        <ul className="space-y-0.5 text-xs text-muted-foreground">
+          {b.recent.slice(0, 4).map((x, i) => (
+            <li key={x.matchId + i} className="flex justify-between gap-2">
+              <span className="truncate">{x.picked} @ {odd(x.odds)}</span>
+              <span className={cn("font-mono", (x.pnl ?? 0) > 0 ? "text-success" : (x.pnl ?? 0) < 0 ? "text-destructive" : "")}>{x.pnl === null ? "—" : `${x.pnl >= 0 ? "+" : ""}${usd(x.pnl)}`}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Two fictitious US$ 50 bankrolls side by side (agressiva vs controlada). */
+export function BankrollsPanel({ className }: { className?: string }) {
+  const fetch = useServerFn(getBankrolls);
+  const q = useQuery({ queryKey: ["bankrolls_v1"], queryFn: () => fetch(), staleTime: 60_000 });
+  const d = q.data;
+  if (!d) return null;
+  const settled = d.banks.reduce((n, b) => n + b.state.won + b.state.lost, 0);
+  return (
+    <section aria-label="Bancas fictícias" className={cn("space-y-3", className)}>
+      <div className="flex items-center gap-2">
+        <Wallet className="size-4 text-primary" aria-hidden="true" />
+        <h3 className="text-sm font-bold">Bancas fictícias · US$ 50 cada</h3>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">{d.banks.map((b) => <BankCard key={b.id} b={b} />)}</div>
+      <p className="text-[11px] text-muted-foreground">
+        Simulação com o preço real da Polymarket gravado antes de cada jogo; nada é apostado. {settled < 150
+          ? `Com ${settled} apostas liquidadas o resultado ainda é dominado pela sorte; só vale como evidência com 150+ e CLV positivo.`
+          : "Compare com o CLV para separar sorte de vantagem."}
+        {d.clvN > 0 && ` CLV médio das entradas: ${pct(d.meanClv)} (n=${d.clvN}).`}
+      </p>
+    </section>
+  );
+}
