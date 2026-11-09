@@ -542,3 +542,9 @@ Escrito ANTES do código e de qualquer aposta da banca nova (dona: "implementar 
   - `SELECT key, computed_at, octet_length(payload::text) FROM shared_cache ORDER BY computed_at DESC LIMIT 20`.
   - `pg_stat_statements` de `matches` com `select=id,team1_id,...` (as páginas do Elo) deve cair.
 - **Impacto no lucro:** nenhum direto. O palpite aparece ~5 s antes na página da partida, que é onde se decide a aposta, e o banco pequeno tem menos carga.
+
+## 2026-11-09 (~19h UTC): Claude — rubrica de avaliação v1 congelada (pedido da dona)
+- A dona pediu ciclo contínuo auditoria → correção → reavaliação com critérios objetivos, fixos e verificáveis definidos antes de cada rodada, proibindo manipular notas, flexibilizar critérios ou mudar a metodologia para chegar a 10; se faltar dado, infraestrutura ou vantagem estatística, a nota fica abaixo de 10 com o impedimento documentado.
+- Correção de metodologia: nas rodadas 1 e 2 eu instruí os revisores que "falta de amostra / não bater o mercado não tira nota se o mecanismo está certo". Isso era um critério mais brando; deixa de valer. As notas das rodadas 1–3 (dadas sob aquela instrução) não são comparáveis com as da v1 e não entram no relatório final como notas válidas.
+- Nova regra: `docs/agents/rubrica-avaliacao.md` v1 — 10 critérios binários por área (nota = soma, evidência reproduzível obrigatória), critérios de resultado reprovam enquanto não cumpridos, avaliador independente de quem implementou, ≥ 3 sondagens novas por rodada, rubrica congelada (mudança só em nova versão registrada aqui, nunca para facilitar critério reprovado).
+- Quant (rodada 3, sob o critério antigo) achou defeito ativo: o palpite ML (`mlForecastsFor`) pega a primeira previsão da família sem filtrar `params.rev`, enquanto a promoção conta só a revisão atual (9 de 15 jogos das próximas 30 h tinham a primeira previsão de versão sem rev). Correção em andamento (nova política de palpite, pré-registrada antes do código).
