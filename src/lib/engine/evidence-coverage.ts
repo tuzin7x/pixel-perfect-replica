@@ -133,7 +133,7 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
   const m1=x.mapResults1,m2=x.mapResults2;
   add("maps","Mapas (90 dias antes do jogo)",m1!==null&&m2!==null&&m1>=8&&m2>=8?"available":(m1??0)>0||(m2??0)>0?"partial":"missing",
     m1===null&&m2===null?"Mapas não encontrados":
-      x.team1Name+" "+(m1===null?"mapas não encontrados":m1+" mapas")+" · "+x.team2Name+" "+(m2===null?"mapas não encontrados":m2+" mapas")+"; vetos não são inferidos",
+      x.team1Name+" "+(m1===null?"mapas não encontrados":m1+" mapas")+" · "+x.team2Name+" "+(m2===null?"mapas não encontrados":m2+" mapas")+"; veto real não encontrado; tendência por frequência",
     "Liquipedia · API MediaWiki (CC BY-SA 3.0), mapas até o kickoff",x.mapsObservedAt);
   add("players","Estatísticas individuais",x.playerStatRows>0?"partial":"missing",
     x.playerStatRows>0?x.playerStatRows+" registros":"Rating/ADR/KAST exigem demos próprias ou fonte licenciada",

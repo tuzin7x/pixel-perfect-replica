@@ -3,21 +3,27 @@ import { RED_FLAG_LABELS, type RedFlagCheck, type RedFlagsReport } from "@/lib/e
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Discreet red-flag chips for cards and rows. Display only: never change the
- * pick. No numbers (the card's only numbers are the model/market cells). */
+/** Discreet red-flag chip for cards and rows. Display only: never changes the
+ * pick. ONE chip (first label + "+N" more, a flag count, never a model/market
+ * number) in the warning tone, so red stays reserved for "Sem valor" on the card;
+ * screen readers and the hover title get every flag, and the match page keeps the
+ * full list with source/date (`RedFlagsDetail`). Designer review 2026-11-09. */
 export function RedFlagChips({ flags, className }: { flags: { id: string; label: string; long: string }[]; className?: string }) {
   if (!flags.length) return null;
+  const [first, ...rest] = flags;
   return (
-    <ul className={cn("flex min-w-0 flex-wrap gap-1", className)} aria-label="Bandeiras vermelhas (só alerta, não mudam o palpite)">
-      {flags.map((f) => (
-        <li key={f.id} title={f.long}
-          className="inline-flex max-w-full items-center gap-1 rounded border border-destructive/30 bg-destructive/10 px-1.5 py-px text-[10px] font-medium text-destructive">
-          <Flag className="size-2.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{f.label}</span>
-          <span className="sr-only">. {f.long}</span>
-        </li>
-      ))}
-    </ul>
+    <div className={cn("flex min-w-0", className)} data-red-flags={flags.length}>
+      <span title={flags.map((f) => f.long).join("\n")}
+        className="inline-flex max-w-full items-center gap-1 rounded border border-warning/35 bg-warning/10 px-1.5 py-px text-[10px] font-medium text-warning">
+        <Flag className="size-2.5 shrink-0" aria-hidden="true" />
+        <span className="truncate" aria-hidden="true">{first!.label}</span>
+        {rest.length > 0 && <span className="shrink-0 font-semibold" aria-hidden="true">+{rest.length}</span>}
+        <span className="sr-only">
+          {(flags.length === 1 ? "Bandeira vermelha (só alerta, não muda o palpite): "
+            : flags.length + " bandeiras vermelhas (só alerta, não mudam o palpite): ") + flags.map((f) => f.label).join("; ") + "."}
+        </span>
+      </span>
+    </div>
   );
 }
 

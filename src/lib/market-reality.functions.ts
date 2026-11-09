@@ -14,7 +14,10 @@ export type MarketReality = MarketScoreboard & {
     /** Same, net of the Polymarket taker fee (display only; the rules stay gross). */
     betsNetMeanClv: number | null; settledUnitsNet: number | null;
     /** Comparison series `late_window` (T-90..T-30 min): never counted toward the 150. */
-    late: { n: number; wouldBet: number; betsWithClv: number; betsMeanClv: number | null; betsNetMeanClv: number | null } };
+    late: { n: number; wouldBet: number; betsWithClv: number; betsMeanClv: number | null; betsNetMeanClv: number | null };
+    /** Display-only NET rule (`wouldBetNet`), official series: marked entries, net counter toward 150
+     * (with close), net CLV and its gate. Reference only: the v2 banks follow the gross rule. */
+    net: { entries: number; n: number; meanClv: number | null; lo: number | null; hi: number | null; gate: EvidenceGate } };
   checkedAt: string;
 };
 
@@ -53,7 +56,7 @@ export const getMarketReality = createServerFn({ method: "GET" })
       if (botP === null || marketP === null) continue;
       rows.push({ botP, marketP, won: o.outcome === "won", day: String(o.scheduled_at ?? "").slice(0, 10) });
     }
-    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair,entry_policy,entry_ask,closing_fair").order("id"));
+    const paperRows = await pageAll(() => db.from("value_bets_paper").select("clv,would_bet,outcome,unit_pnl,kelly_stake,entry_source,market_fair,entry_policy,entry_ask,closing_fair,model_p,entry_bid,flag,line_move").order("id"));
     const sum = paperClvSummary(paperRows);
     // Official series only (first sight): the late-window entries are a comparison series.
     const settledBets = paperRows.filter((r: any) => policyOf(r) === "first_sight" && countsAsEvidence(r) && r.would_bet && (r.outcome === "won" || r.outcome === "lost"));
@@ -74,6 +77,7 @@ export const getMarketReality = createServerFn({ method: "GET" })
         settledUnitsNet: settledBets.length ? settledBets.reduce((s: number, r: any) => s + unitPnlNet(r.outcome, Number(r.entry_ask)), 0) : null,
         late: { n: sum.late.entries, wouldBet: sum.late.betEntries, betsWithClv: sum.late.bets.n, betsMeanClv: sum.late.bets.mean,
           betsNetMeanClv: sum.late.bets.netMean ?? null },
+        net: { entries: sum.net.entries, n: sum.net.n, meanClv: sum.net.mean, lo: sum.net.lo, hi: sum.net.hi, gate: evidenceGate(sum.net) },
       },
       checkedAt: new Date().toISOString(),
     };

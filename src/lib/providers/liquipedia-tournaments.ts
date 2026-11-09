@@ -65,6 +65,74 @@ export function parseInfoboxEventType(wikitext: string): EventType | null {
   return off ? "offline" : on ? "online" : null;
 }
 
+/** Tournament ancestors of a Liquipedia title, nearest first: strip one
+ * "/segment" at a time while the rest still names a year and has >= 2
+ * segments ("BLAST/Premier/2026/Fall/Playoffs" -> "BLAST/Premier/2026/Fall",
+ * "BLAST/Premier/2026"). Liquipedia ROOT titles contain "/" too, so the first
+ * segment alone ("BLAST") is a series hub, never the event. */
+export function titleAncestors(title: string): string[] {
+  const parts = title.split("/"), out: string[] = [];
+  for (let n = parts.length - 1; n >= 2; n--) {
+    const t = parts.slice(0, n).join("/");
+    if (/\b20\d{2}\b/.test(t)) out.push(t);
+  }
+  return out;
+}
+
+export type EventTypePage = { title: string; tier: string; event_type: string | null; parent_title: string | null;
+  last_fetched_at: string | null; last_status: string | null };
+const isEventType = (v: unknown): v is EventType => v === "offline" || v === "online" || v === "hybrid";
+
+/** LAN/online of a linked title: its own infobox type, else the stored parent
+ * page's, else the nearest ancestor's (subpages such as "/Playoffs" have no
+ * infobox). Null = "não encontrado". */
+export function venueTypeOf(title: string, pages: ReadonlyMap<string, Pick<EventTypePage, "event_type" | "parent_title">>): EventType | null {
+  const own = pages.get(title);
+  if (isEventType(own?.event_type)) return own!.event_type as EventType;
+  const chain = [...(own?.parent_title ? [own.parent_title] : []), ...titleAncestors(title)];
+  for (const t of chain) { const v = pages.get(t)?.event_type; if (isEventType(v)) return v; }
+  return null;
+}
+
+export const EVENT_TYPE_RETRY_MS = 12 * 3600_000;
+export const EVENT_TYPE_MISSING_RETRY_MS = 72 * 3600_000;
+/** Pages to read FIRST so linked tournaments get a LAN/online type: for each
+ * linked title without a type (own, parent or ancestor), the title itself and
+ * its stored parent/ancestors, never read or not read in the last 12h (72h
+ * after "missing"). A linked page already read without a type whose nearest
+ * year-bearing ancestor is not stored yet gets that ancestor enqueued (the
+ * event root usually holds the infobox), as does a linked title not stored
+ * as a page; the caller stores `enqueue` and may read it in the same batch.
+ * Order: linked order, nearest first. */
+export function eventTypeQueue(linked: readonly { title: string; tier: string }[], pages: ReadonlyMap<string, EventTypePage>, now: number, n: number):
+  { fetch: string[]; enqueue: { title: string; tier: string; parent_title: null }[] } {
+  const fetch: string[] = [], enqueue: { title: string; tier: string; parent_title: null }[] = [];
+  const seen = new Set<string>();
+  const readable = (p: EventTypePage | undefined) => {
+    if (!p) return false;
+    const at = p.last_fetched_at ? Date.parse(p.last_fetched_at) : NaN;
+    if (!Number.isFinite(at)) return true;
+    return now - at >= (p.last_status === "missing" ? EVENT_TYPE_MISSING_RETRY_MS : EVENT_TYPE_RETRY_MS);
+  };
+  for (const { title, tier } of linked) {
+    if (fetch.length >= n) break;
+    if (venueTypeOf(title, pages)) continue;
+    const own = pages.get(title);
+    // Linked but never stored as a page (e.g. an older link): enqueue it.
+    if (!own) { if (!enqueue.some((e) => e.title === title)) enqueue.push({ title, tier, parent_title: null }); continue; }
+    const chain = [title, ...(own.parent_title ? [own.parent_title] : []), ...titleAncestors(title)];
+    for (const t of chain) {
+      if (seen.has(t) || fetch.length >= n) continue;
+      seen.add(t);
+      if (readable(pages.get(t))) fetch.push(t);
+    }
+    const nearest = own.parent_title ?? titleAncestors(title)[0];
+    if (own.last_fetched_at && nearest && !pages.has(nearest) && !enqueue.some((e) => e.title === nearest))
+      enqueue.push({ title: nearest, tier: own.tier, parent_title: null });
+  }
+  return { fetch, enqueue };
+}
+
 /** Category discovery reads ONE tier category per run, rotating S -> A -> B -> C
  * by run slot (default: the UTC hour), so every tier is refreshed in turn and
  * no tier starves the others. */

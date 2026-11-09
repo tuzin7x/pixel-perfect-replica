@@ -10,13 +10,21 @@ import type { PickOddsView } from "@/lib/board-view";
 const signedPct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 1000) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 const odd2 = (x: number) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Display-only odds/EV chips of the chosen pick (board-view `pickOddsView`): the user's odds
- * window, then EV gross and after the Polymarket taker fee with the minimum odd, or the paper
- * ledger's guard reason (wide spread / model too far from the market) instead of the number. */
-function ValueBadge({ v }: { v: PickOddsView | null | undefined }) {
-  if (!v || (!v.inWindow && v.ev === null)) return null;
+const usd0 = (x: number) => "US$ " + Math.floor(x).toLocaleString("pt-BR");
+const pp = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 1000) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} pp`;
+/** Smallest stake of the active banks (agressiva-v2): a book below it cannot take a bet. */
+const MIN_BANK_STAKE_USD = 10;
+
+/** Display-only odds/EV chips of the chosen pick (board-view `pickOddsView`/`pickValueView`), the
+ * ONE value reading shared by the Painel card, the Painel highlight and the match page: the user's
+ * odds window, then EV gross and after the Polymarket taker fee with the minimum odd, or the paper
+ * ledger's guard reason (wide spread / model too far from the market) instead of the number, then
+ * the US$ at the best ask (does a stake fit the book?) and the line move since the market's first
+ * executable price. Never chooses a side. */
+export function ValueBadge({ v, className }: { v: PickOddsView | null | undefined; className?: string }) {
+  if (!v) return null;
   return (
-    <p className="mt-1 flex flex-wrap gap-1 text-[10px] font-semibold">
+    <p className={"mt-1 flex flex-wrap gap-1 text-[10px] font-semibold" + (className ? " " + className : "")} data-value-badge="">
       {v.inWindow && <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-300">odd 1,60–2,20</span>}
       {v.ev !== null && (v.guard === "divergence" ? (
         <span className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
@@ -38,9 +46,24 @@ function ValueBadge({ v }: { v: PickOddsView | null | undefined }) {
       ) : (
         <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive"
           title="Probabilidade do bot × odd − 1 é negativa: mesmo acertando, esta odd paga menos do que o risco.">
-          Sem valor na odd · EV {signedPct(v.ev)}{v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
+          Sem valor na odd · EV {signedPct(v.ev)}{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}{v.minOdds !== null && <> · odd mín. {odd2(v.minOdds)}</>}
         </span>
       ))}
+      {v.askUsd !== null ? (
+        <span className={"rounded px-1.5 py-0.5 " + (v.askUsd < MIN_BANK_STAKE_USD ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}
+          title={"Valor oferecido no melhor preço do livro ao vivo da Polymarket (shares × ask). Uma stake maior que isso pega preço pior." +
+            (v.askUsd < MIN_BANK_STAKE_USD ? " Abaixo de US$ 10, a stake mínima das bancas fictícias." : "")}>
+          liquidez {usd0(v.askUsd)} no ask
+        </span>
+      ) : (
+        <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground" title="O livro ao vivo não informou o tamanho no melhor preço.">liquidez desconhecida</span>
+      )}
+      {v.lineMove !== null && (
+        <span className={"rounded px-1.5 py-0.5 " + (v.lineMove <= -0.02 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}
+          title="Meio do livro do lado do palpite agora menos o do primeiro preço executável deste mercado (spread ≤ 0,10). Negativo: o mercado se afastou do palpite. Só exibição: nunca muda o palpite.">
+          linha {pp(v.lineMove)} desde a abertura
+        </span>
+      )}
     </p>
   );
 }

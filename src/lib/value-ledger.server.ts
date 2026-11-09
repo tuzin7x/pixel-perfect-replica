@@ -10,7 +10,9 @@
  *     Two policies per pick (migration 0055): `first_sight` (official, the one
  *     the banks read) and one `late_window` entry at T-90..T-30 min (comparison
  *     only, also refused with the line >= 2 pp against the pick). Both store the
- *     picked side's mid move since the pick was recorded (`line_move`);
+ *     picked side's mid move since the pick was recorded (`line_move`; reference:
+ *     last executable book <= 30 min before the pick, else the first one after it
+ *     and before the entry, see `refFromTicks`);
  *  2. close: after kickoff, closing fair price from the last pre-start tick, CLV;
  *  3. settle: copy the official result of the pick (settled elsewhere) + P&L.
  * Nothing is wagered; the stake is a simulated 1/4 Kelly.
@@ -62,7 +64,8 @@ export function paperRow(o: { id: string; match_id: string; team1_id: string; te
   const policy = opts.policy ?? "first_sight";
   const fair1 = marketFair1(b.s1, b.s2);
   const fair = fair1 === null ? null : is1 ? fair1 : 1 - fair1;
-  const ref = opts.ref ?? null;
+  // A reference counts only if observed no later than the entry book (forward refs: strictly before).
+  const ref = opts.ref && Date.parse(opts.ref.at) <= Date.parse(b.observedAt) ? opts.ref : null;
   const move = ref ? lineMove(ref.mid, (ex.ask + ex.bid) / 2) : null;
   const e = paperEntry(p, ex.ask, { spread: ex.spread, marketFair: fair, lineMove: move, lineGuard: lineGuardApplies(policy) });
   if (!e) return null;
@@ -73,19 +76,41 @@ export function paperRow(o: { id: string; match_id: string; team1_id: string; te
     line_ref_mid: move === null ? null : ref!.mid, line_ref_at: move === null ? null : ref!.at, line_move: move };
 }
 
-/** Pure: picked-side midpoint when the pick was recorded, from the odds ticks: the latest
- * tradeable, same-orientation tick at most MAX_QUOTE_AGE_MS before the recording (none after it). */
-export function refFromTicks(ticks: readonly Tick[], o: { team1_id: string; team2_id: string; picked_team_id: string; recorded_at: string }) {
+/** Pure: line-movement reference of a pick (pre-registered 2026-11-09, round 2): the picked-side
+ * midpoint of the latest tradeable, same-orientation, executable (spread <= 0,10) tick at most
+ * MAX_QUOTE_AGE_MS BEFORE the recording; when there is none (the pick is usually recorded in the
+ * same second the market opens, before any executable book), the FIRST executable book AFTER the
+ * recording: the earliest such tick or the pick's own `first_sight` entry (`firstSight`), and only
+ * if it was observed strictly before the entry being recorded (`entryAt`). A reference observed
+ * after the pick is fine as long as it precedes the entry. */
+export function refFromTicks(ticks: readonly Tick[], o: { team1_id: string; team2_id: string; picked_team_id: string; recorded_at: string },
+  opts: { entryAt?: string | null; firstSight?: { mid: number; at: string } | null } = {}) {
   const rec = Date.parse(o.recorded_at);
-  const ok = ticks.filter((t) => t.tradeable && t.team1_id === o.team1_id && t.team2_id === o.team2_id &&
-    Date.parse(t.observed_at) <= rec && rec - Date.parse(t.observed_at) <= MAX_QUOTE_AGE_MS)
-    .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
-  for (const t of ok) {
+  const usable = (t: Tick) => {
+    if (!t.tradeable || t.team1_id !== o.team1_id || t.team2_id !== o.team2_id) return null;
     const side = sideOf(t, o.picked_team_id);
     const ex = side ? executableSide(side) : null;
-    if (ex) return { mid: (ex.ask + ex.bid) / 2, at: t.observed_at };
-  }
-  return null;
+    return ex ? { mid: (ex.ask + ex.bid) / 2, at: t.observed_at } : null;
+  };
+  const before = ticks.filter((t) => Date.parse(t.observed_at) <= rec && rec - Date.parse(t.observed_at) <= MAX_QUOTE_AGE_MS)
+    .sort((x, y) => Date.parse(y.observed_at) - Date.parse(x.observed_at));
+  for (const t of before) { const r = usable(t); if (r) return r; }
+  const entry = opts.entryAt ? Date.parse(opts.entryAt) : NaN;
+  if (!Number.isFinite(entry)) return null;
+  const inForward = (at: string) => { const x = Date.parse(at); return x > rec && x < entry; };
+  const cands: { mid: number; at: string }[] = [];
+  for (const t of ticks) { if (!inForward(t.observed_at)) continue; const r = usable(t); if (r) cands.push(r); }
+  const fs = opts.firstSight;
+  if (fs && inForward(fs.at) && fs.mid > 0 && fs.mid < 1) cands.push(fs);
+  cands.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
+  return cands[0] ?? null;
+}
+
+/** Pure: picked-side midpoint of a recorded `first_sight` entry (executable by construction), or null. */
+export function firstSightRef(r: { entry_ask?: unknown; entry_bid?: unknown; entry_observed_at?: unknown } | null | undefined) {
+  if (!r || typeof r.entry_observed_at !== "string") return null;
+  const ex = executableSide({ ask: num(r.entry_ask), bid: num(r.entry_bid) });
+  return ex ? { mid: (ex.ask + ex.bid) / 2, at: r.entry_observed_at } : null;
 }
 
 /** Pure: which entry policies an opinion still needs now (first sight always; the late
@@ -105,13 +130,16 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   if (error) throw error;
   if (!ops?.length) return 0;
   const ids = ops.map((o: any) => o.id);
-  const { data: done, error: dErr } = await db.from("value_bets_paper").select("opinion_id,entry_policy").in("opinion_id", ids);
+  const { data: done, error: dErr } = await db.from("value_bets_paper").select("opinion_id,entry_policy,entry_ask,entry_bid,entry_observed_at").in("opinion_id", ids);
   if (dErr) throw dErr;
   const have = new Map<string, Set<EntryPolicy>>();
+  const firstSightOf = new Map<string, { mid: number; at: string }>();
   for (const r of done ?? []) {
     const s = have.get(r.opinion_id) ?? new Set<EntryPolicy>();
     s.add(policyOf(r));
     have.set(r.opinion_id, s);
+    const fs = policyOf(r) === "first_sight" ? firstSightRef(r) : null;
+    if (fs) firstSightOf.set(r.opinion_id, fs);
   }
   // Opinions still missing a policy (the late window is decided below on the fixture's real kickoff).
   const todo = ops.filter((o: any) => (have.get(o.id)?.size ?? 0) < 2);
@@ -168,16 +196,26 @@ export async function recordPaperBets(db: Db, now = Date.now()): Promise<number>
   for (const o of open) {
     const b = books.get(o.match_id);
     if (!b) continue;
-    // Line movement reference: the quote frozen with the pick, else the last tick before the recording.
+    // Line movement reference: the quote frozen with the pick, else the last executable tick
+    // <= 30 min before the recording, else the first executable book after it (tick or the
+    // pick's first-sight entry) observed before this entry (refFromTicks).
     let ref = referenceMid(o.inputs);
     if (!ref && o.recorded_at) {
       const rec = Date.parse(o.recorded_at);
-      const { data: rt, error: rErr } = await db.from("polymarket_odds_ticks")
-        .select("match_id,market_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable")
+      const cols = "match_id,market_id,observed_at,team1_id,team2_id,team1_ask,team1_bid,team2_ask,team2_bid,tradeable";
+      const { data: rt, error: rErr } = await db.from("polymarket_odds_ticks").select(cols)
         .eq("match_id", o.match_id).lte("observed_at", new Date(rec).toISOString())
         .gte("observed_at", new Date(rec - MAX_QUOTE_AGE_MS).toISOString()).order("observed_at", { ascending: false }).limit(4);
       if (rErr) throw rErr;
-      ref = refFromTicks((rt ?? []) as Tick[], o);
+      let all = (rt ?? []) as Tick[];
+      if (!refFromTicks(all, o) && Date.parse(b.observedAt) > rec) {
+        const { data: ft, error: fErr } = await db.from("polymarket_odds_ticks").select(cols)
+          .eq("match_id", o.match_id).eq("tradeable", true).gt("observed_at", new Date(rec).toISOString())
+          .lt("observed_at", b.observedAt).order("observed_at", { ascending: true }).limit(8);
+        if (fErr) throw fErr;
+        all = [...all, ...((ft ?? []) as Tick[])];
+      }
+      ref = refFromTicks(all, o, { entryAt: b.observedAt, firstSight: firstSightOf.get(o.id) ?? null });
     }
     for (const policy of dueOf.get(o.id) ?? []) {
       const r = paperRow(o, b, now, { policy, ref });

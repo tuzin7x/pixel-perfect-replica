@@ -46,3 +46,25 @@ export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
   const field = (kind: string) => parts.find(p => p.type === kind)?.value ?? "";
   return `${field("year")}-${field("month")}-${field("day")}`;
 }
+
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+/** Short kickoff label for compact lists: "HH:MM" today, "amanhã HH:MM" tomorrow,
+ * otherwise "dd/mm HH:MM" (days compared in the user's zone, never UTC). */
+export function formatKickoffShort(iso: string | null | undefined, nowMs: number, tz: string = DEFAULT_TZ): string {
+  if (!iso) return "—";
+  const t = new Date(iso);
+  if (!Number.isFinite(t.getTime())) return "—";
+  let f = timeFormatters.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    timeFormatters.set(tz, f);
+  }
+  const time = f.format(t);
+  const day = dayKey(t, tz);
+  const today = dayKey(new Date(nowMs), tz);
+  if (day === today) return time;
+  // Next calendar day of `today` (date arithmetic in UTC on the key, so DST never skips a day).
+  const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + 24 * 3600_000).toISOString().slice(0, 10);
+  if (day === tomorrow) return "amanhã " + time;
+  return day.slice(8, 10) + "/" + day.slice(5, 7) + " " + time;
+}

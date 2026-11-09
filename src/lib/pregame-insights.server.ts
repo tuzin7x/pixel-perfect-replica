@@ -215,14 +215,23 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       if(names.length){
         const adm:any=supabaseAdmin;
         const {data:links}=await adm.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title").in("pandascore_name",names.slice(0,200)).not("liquipedia_title","is",null);
-        const titles=[...new Set((links??[]).map((l:any)=>l.liquipedia_title as string))];
+        const titles:string[]=[...new Set<string>((links??[]).map((l:any)=>String(l.liquipedia_title)))];
         if(titles.length){
-          const {data:pages,error}=await adm.from("liquipedia_map_pages").select("title,event_type").in("title",titles);
+          // A linked subpage ("/Playoffs") has no infobox: fall back to its stored
+          // parent page, else the nearest year-bearing ancestor title (venueTypeOf).
+          const {titleAncestors,venueTypeOf}=await import("@/lib/providers/liquipedia-tournaments");
+          const want=[...new Set(titles.flatMap(t=>[t,...titleAncestors(t)]))].slice(0,400);
+          const {data:pages,error}=await adm.from("liquipedia_map_pages").select("title,event_type,parent_title").in("title",want);
           if(!error){
-            const type=new Map<string,string>((pages??[]).filter((p:any)=>p.event_type).map((p:any)=>[p.title,p.event_type]));
+            const byTitle=new Map<string,{event_type:string|null;parent_title:string|null}>((pages??[]).map((p:any)=>[p.title,p]));
+            const parents=[...new Set([...byTitle.values()].map(p=>p.parent_title).filter((t):t is string=>!!t&&!byTitle.has(t)))];
+            if(parents.length){
+              const {data:more}=await adm.from("liquipedia_map_pages").select("title,event_type,parent_title").in("title",parents.slice(0,200));
+              for(const p of more??[])byTitle.set(p.title,p);
+            }
             for(const l of links??[]){
-              const t=type.get(l.liquipedia_title);
-              if(t==="offline"||t==="online"||t==="hybrid")venueByTournament.set(l.pandascore_name,{type:t,title:l.liquipedia_title});
+              const t=venueTypeOf(l.liquipedia_title,byTitle);
+              if(t)venueByTournament.set(l.pandascore_name,{type:t,title:l.liquipedia_title});
             }
           }
         }

@@ -3,7 +3,9 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
 import { pickDisplay } from "@/lib/pick-display";
 import type { FrozenBotPick } from "@/lib/frozen-bot-pick";
-import { edgeNet, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
+import { edgeNet, executableSide, lineMove, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
+import type { PregameInsight } from "@/lib/engine/pregame";
+import type { OrientedLineOpen } from "@/lib/line-open";
 
 /** Short card labels; the Odds CS2 page keeps the long PRICE_LABEL texts. */
 export const MARKET_SHORT_LABEL: Record<PriceState, string> = {
@@ -91,6 +93,12 @@ export type PickOddsView = {
   minOdds: number | null; minOddsNet: number | null;
   /** The paper ledger's guards: when set, the card shows the reason instead of the EV number. */
   guard: "spread" | "divergence" | null;
+  /** US$ offered at the picked side's best ask of the SAME live book the odd comes from
+   * (shares × ask); null = "liquidez desconhecida". Does a stake fit the book? */
+  askUsd: number | null;
+  /** Picked-side book midpoint now minus at the first executable tick of the market
+   * (`lineSince`); null when either is unknown. Display only. */
+  lineMove: number | null; lineSince: string | null;
 };
 
 /**
@@ -107,7 +115,7 @@ export function pickOddsView(
   assessment: TransparentAssessment | null | undefined,
   market: MarketCell,
   window: { min: number; max: number } = ODDS_WINDOW,
-  ctx: { frozen?: FrozenBotPick | null | undefined; quote?: QuoteResult | null | undefined } = {},
+  ctx: { frozen?: FrozenBotPick | null | undefined; quote?: QuoteResult | null | undefined; lineOpen?: OrientedLineOpen | undefined } = {},
 ): PickOddsView | null {
   if (market.kind !== "odds") return null;
   let side: "team1" | "team2" | null = null;
@@ -125,10 +133,16 @@ export function pickOddsView(
   const odd = side === "team1" ? market.odds1 : market.odds2;
   if (!(odd > 1)) return null;
   const inWindow = odd >= window.min && odd <= window.max;
-  if (!(Number.isFinite(p) && p > 0 && p < 1))
-    return { odd, inWindow, ev: null, evNet: null, minOdds: null, minOddsNet: null, guard: null };
   const q = ctx.quote;
   const qs = q ? (side === "team1" ? q.team1 : q.team2) : null;
+  // Liquidity and line movement come from the same live book as the odd (never choose anything).
+  const askUsd = qs && Number.isFinite(qs.askSize) && qs.askSize > 0 && qs.ask > 0 && qs.ask < 1 ? qs.askSize * qs.ask : null;
+  const exNow = qs ? executableSide({ ask: qs.ask, bid: qs.bid }) : null;
+  const open = ctx.lineOpen ? (side === "team1" ? ctx.lineOpen.team1 : ctx.lineOpen.team2) : null;
+  const move = exNow && open ? lineMove(open.mid, (exNow.ask + exNow.bid) / 2) : null;
+  const book = { askUsd, lineMove: move, lineSince: move === null ? null : open!.at };
+  if (!(Number.isFinite(p) && p > 0 && p < 1))
+    return { odd, inWindow, ev: null, evNet: null, minOdds: null, minOddsNet: null, guard: null, ...book };
   const ask = qs && qs.ask > 0 && qs.ask < 1 ? qs.ask : 1 / odd;
   let guard: PickOddsView["guard"] = null;
   if (q && q.team1 && q.team2) {
@@ -138,5 +152,19 @@ export function pickOddsView(
     const g = valueGuard(p, { spread: spread ?? Infinity, marketFair: fair });
     guard = g === "spread" || g === "divergence" ? g : null;
   }
-  return { odd, inWindow, ev: p / ask - 1, evNet: edgeNet(p, ask), minOdds: minOddsFor(p), minOddsNet: minOddsNetFor(p), guard };
+  return { odd, inWindow, ev: p / ask - 1, evNet: edgeNet(p, ask), minOdds: minOddsFor(p), minOddsNet: minOddsNetFor(p), guard, ...book };
+}
+
+/** The ONE value reading of a fixture's pick, shared by the Painel card, the Painel highlight
+ * and the match page (designer review 2026-11-09: the three disagreed). Same inputs, same
+ * output: `pickOddsView` over the fresh market cell, the frozen pick and the live book. */
+export function pickValueView(
+  insight: Pick<PregameInsight, "assessment" | "frozenBotPick"> | null | undefined,
+  quote: QuoteResult | null | undefined,
+  matchId: string,
+  now: number,
+  lineOpen?: OrientedLineOpen | undefined,
+): PickOddsView | null {
+  return pickOddsView(insight?.assessment, marketCell(quote, matchId, now), undefined,
+    { frozen: insight?.frozenBotPick, quote, lineOpen });
 }

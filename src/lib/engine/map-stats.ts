@@ -3,7 +3,9 @@
  * Pure. Display/research only: no probability and no pick comes from here
  * until a chronological backtest shows a map feature improves the model.
  */
-export type MapResultRow = { played_at: string | null; team1_name: string; team2_name: string; map_name: string; score1: number; score2: number };
+import { MAP_V2_FALLBACK_POOL } from "./map-model-v2";
+
+export type MapResultRow ={ played_at: string | null; team1_name: string; team2_name: string; map_name: string; score1: number; score2: number };
 export type TeamMapStat = { map: string; played: number; won: number; winrate: number; roundDiff: number };
 export type TeamMapSummary = { team: string; sinceDays: number; mapsPlayed: number; series: number; maps: TeamMapStat[] };
 
@@ -55,4 +57,49 @@ export function vetoTendencies(rows: readonly VetoRow[], key: string, keyOf: (n:
   }
   const top = (m: Map<string, number>) => [...m].map(([map, n]) => ({ map, n })).sort((a, b) => b.n - a.n || a.map.localeCompare(b.map)).slice(0, 3);
   return { series: series.size, picks: top(picks), bans: top(bans) };
+}
+
+/** Display only (analyst review 2026-11-09): with no real veto rows, a frequency
+ * TENDENCY per team. Never a real veto, never a model input, never a pick/gate. */
+export const PROBABLE_VETO_MIN_MAPS = 8;
+/** Map pool when the window has too few maps (same list as the map-v2 shadow). */
+export const ACTIVE_POOL_FALLBACK: readonly string[] = MAP_V2_FALLBACK_POOL;
+export type ActivePool = { maps: string[]; source: "dados" | "padrão"; totalMaps: number };
+/** Active pool as of `asOf`: maps with >= 3% of ALL maps played in the window,
+ * top 7 (same rule as `MapModelV2.activePool`); < 200 maps or < 7 maps = fallback. */
+export function activeMapPool(rows: readonly MapResultRow[], asOf: number, days = MAP_STATS_DAYS,
+  fallback: readonly string[] = ACTIVE_POOL_FALLBACK): ActivePool {
+  const from = asOf - days * 86400_000, c = new Map<string, number>();
+  let tot = 0;
+  for (const r of rows) {
+    const at = r.played_at ? Date.parse(r.played_at) : NaN;
+    if (!Number.isFinite(at) || at < from || at >= asOf || !r.map_name) continue;
+    c.set(r.map_name, (c.get(r.map_name) ?? 0) + 1); tot++;
+  }
+  const pool = [...c].filter(([, n]) => n / Math.max(1, tot) >= 0.03)
+    .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([m]) => m);
+  if (tot < 200 || pool.length < 7) return { maps: [...fallback].sort(), source: "padrão", totalMaps: tot };
+  return { maps: pool.slice(0, 7).sort(), source: "dados", totalMaps: tot };
+}
+
+export type ProbableVeto = {
+  team: string; eligible: boolean; mapsPlayed: number; sinceDays: number; from: string; to: string;
+  /** Active-pool maps with 0 games in the window ("provável ban, inferido por frequência"). */
+  likelyBans: string[];
+  /** The 2 most played active-pool maps ("provável escolha"). */
+  likelyPicks: { map: string; n: number }[];
+  pool: string[]; poolSource: ActivePool["source"];
+};
+/** Probable bans/picks by map frequency for a team with >= 8 maps in the
+ * window; below that `eligible: false` with empty lists (no tendency shown). */
+export function probableVeto(s: TeamMapSummary, pool: ActivePool, asOf: number): ProbableVeto {
+  const base = { team: s.team, mapsPlayed: s.mapsPlayed, sinceDays: s.sinceDays,
+    from: new Date(asOf - s.sinceDays * 86400_000).toISOString(), to: new Date(asOf).toISOString(),
+    pool: pool.maps, poolSource: pool.source };
+  if (s.mapsPlayed < PROBABLE_VETO_MIN_MAPS) return { ...base, eligible: false, likelyBans: [], likelyPicks: [] };
+  const played = new Map(s.maps.map((m) => [m.map, m.played]));
+  return { ...base, eligible: true,
+    likelyBans: pool.maps.filter((m) => !(played.get(m) ?? 0)),
+    likelyPicks: pool.maps.filter((m) => (played.get(m) ?? 0) > 0).map((map) => ({ map, n: played.get(map)! }))
+      .sort((a, b) => b.n - a.n || a.map.localeCompare(b.map)).slice(0, 2) };
 }

@@ -14,7 +14,7 @@ async function rowsOfDay(db: any, day: string): Promise<LedgerRow[]> {
     const { data, error } = await db.from("pregame_opinions").select(COLS)
       .gte("recorded_at", day + "T00:00:00Z").lt("recorded_at", nextDay(day) + "T00:00:00Z")
       .order("recorded_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
-    if (error) throw new Error("leitura dos palpites falhou");
+    if (error) throw new Error("leitura dos palpites falhou: " + [error.code, error.message].filter(Boolean).join(" ").slice(0, 100));
     out.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
@@ -28,7 +28,7 @@ async function settledOfDay(db: any, day: string): Promise<OutcomeRow[]> {
       .in("outcome", [...SETTLED_OUTCOMES])
       .gte("settled_at", day + "T00:00:00Z").lt("settled_at", nextDay(day) + "T00:00:00Z")
       .order("settled_at", { ascending: true }).order("id", { ascending: true }).range(from, from + 999);
-    if (error) throw new Error("leitura dos resultados falhou");
+    if (error) throw new Error("leitura dos resultados falhou: " + [error.code, error.message].filter(Boolean).join(" ").slice(0, 100));
     out.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
@@ -44,7 +44,7 @@ async function firstLedgerDay(db: any): Promise<string | null> {
 /** Seals sealable UTC days of RESULTS (settled_at in D) into `ledger_outcome_digests`. */
 export async function sealOutcomeDays(db: any, now = Date.now(), maxDays = 5): Promise<number> {
   const { data: last, error: lErr } = await db.from("ledger_outcome_digests").select("day,chain").order("day", { ascending: false }).limit(1);
-  if (lErr) throw new Error("leitura dos selos de resultado falhou");
+  if (lErr) throw new Error("leitura dos selos de resultado falhou: " + [lErr.code, lErr.message].filter(Boolean).join(" ").slice(0, 100));
   let prev: string | null = last?.[0]?.chain ?? null;
   let day: string | null = last?.[0]?.day ? nextDay(String(last[0].day)) : await firstLedgerDay(db);
   if (!day) return 0;

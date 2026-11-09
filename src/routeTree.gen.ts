@@ -42,6 +42,7 @@ import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/j
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
 import { Route as ApiPublicLedgerOutcomesDayRouteImport } from './routes/api/public/ledger-outcomes/$day'
 import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledger/$day'
+import { Route as ApiPublicWebhooksCitoRouteImport } from './routes/api/public/webhooks/cito'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
 const IndexRoute = IndexRouteImport.update({
@@ -216,6 +217,11 @@ const ApiPublicLedgerDayRoute = ApiPublicLedgerDayRouteImport.update({
   path: '/api/public/ledger/$day',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicWebhooksCitoRoute = ApiPublicWebhooksCitoRouteImport.update({
+  id: '/api/public/webhooks/cito',
+  path: '/api/public/webhooks/cito',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksFaceitRoute = ApiPublicWebhooksFaceitRouteImport.update({
   id: '/api/public/webhooks/faceit',
   path: '/api/public/webhooks/faceit',
@@ -255,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesByTo {
@@ -290,6 +297,7 @@ export interface FileRoutesByTo {
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRoutesById {
@@ -327,6 +335,7 @@ export interface FileRoutesById {
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
 }
 export interface FileRouteTypes {
@@ -364,6 +373,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/settle'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/settle'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
   id:
     | '__root__'
@@ -435,6 +446,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/settle'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
   fileRoutesById: FileRoutesById
 }
@@ -457,6 +469,7 @@ export interface RootRouteChildren {
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
   ApiPublicLedgerOutcomesDayRoute: typeof ApiPublicLedgerOutcomesDayRoute
   ApiPublicLedgerDayRoute: typeof ApiPublicLedgerDayRoute
+  ApiPublicWebhooksCitoRoute: typeof ApiPublicWebhooksCitoRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
 
@@ -693,6 +706,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLedgerDayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/webhooks/cito': {
+      id: '/api/public/webhooks/cito'
+      path: '/api/public/webhooks/cito'
+      fullPath: '/api/public/webhooks/cito'
+      preLoaderRoute: typeof ApiPublicWebhooksCitoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/faceit': {
       id: '/api/public/webhooks/faceit'
       path: '/api/public/webhooks/faceit'
@@ -762,6 +782,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
   ApiPublicLedgerOutcomesDayRoute: ApiPublicLedgerOutcomesDayRoute,
   ApiPublicLedgerDayRoute: ApiPublicLedgerDayRoute,
+  ApiPublicWebhooksCitoRoute: ApiPublicWebhooksCitoRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }
 export const routeTree = rootRouteImport

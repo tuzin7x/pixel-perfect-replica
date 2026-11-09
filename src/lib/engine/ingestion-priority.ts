@@ -57,18 +57,41 @@ export function takeUnlinkedFaceitPage<T extends {id:string}>(
  * Request order only; it never changes evidence rules or probabilities. */
 export function chooseKickoffTeams(
   matches:readonly {team1_id:string|null;team2_id:string|null;scheduled_at:string|null}[],
-  fresh:ReadonlySet<string>, linked:ReadonlySet<string>, max=8,
+  fresh:ReadonlySet<string>, linked:ReadonlySet<string>, max=KICKOFF_MAX_TEAMS,
+  first:ReadonlySet<string>=new Set(),
 ):string[]{
-  const out:string[]=[];const seen=new Set<string>();
+  const order:string[]=[];const seen=new Set<string>();
   const sorted=[...matches].sort((a,b)=>Date.parse(a.scheduled_at??"")-Date.parse(b.scheduled_at??""));
   for(const m of sorted){
     for(const t of [m.team1_id,m.team2_id]){
       if(!t||seen.has(t))continue;
       seen.add(t);
       if(fresh.has(t)||!linked.has(t))continue;
-      out.push(t);
-      if(out.length>=max)return out;
+      order.push(t);
     }
+  }
+  // Teams in `first` (no roster observation at all, game in the next 24h) go
+  // before renewals; kickoff order is kept inside each group.
+  return [...order.filter(t=>first.has(t)),...order.filter(t=>!first.has(t))].slice(0,Math.max(0,max));
+}
+
+/** Teams per kickoff-roster run (data-engineer review 2026-11-09: 8 left a
+ * queue of ~39 teams for ~7h). They are fetched with the PandaScore list
+ * endpoint, 50 teams per request, so 40 teams cost 1 request. */
+export const KICKOFF_MAX_TEAMS=40;
+
+/** Pure: teams with a game in the next 24h and NO roster observation ever
+ * (`everObserved` lists the teams with at least one stored observation; a
+ * team with a recent snapshot is observed by definition). Request order only. */
+export function kickoffNeverObserved(input:{
+  nextKickoff:ReadonlyMap<string,number>;lastSnapshotAt:ReadonlyMap<string,number>;
+  everObserved:ReadonlySet<string>;now:number;
+}):Set<string>{
+  const out=new Set<string>();
+  for(const [team,kick] of input.nextKickoff){
+    if(kick-input.now>ROSTER_SOON_HORIZON_MS)continue;
+    if(input.lastSnapshotAt.has(team)||input.everObserved.has(team))continue;
+    out.add(team);
   }
   return out;
 }

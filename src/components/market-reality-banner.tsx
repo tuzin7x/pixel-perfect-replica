@@ -15,7 +15,7 @@ const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).re
  */
 export function MarketRealityBanner({ className }: { className?: string }) {
   const fetch = useServerFn(getMarketReality);
-  const q = useQuery({ queryKey: ["market_reality_v2"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
+  const q = useQuery({ queryKey: ["market_reality_v3"], queryFn: () => fetch(), staleTime: 10 * 60_000 });
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data.
   if (!r) return q.isPending ? <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 md:h-[118px]", className)} /> : null;
@@ -61,6 +61,9 @@ export function MarketRealityBanner({ className }: { className?: string }) {
             {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
             {" "}Regra de evidência: 150+ apostas válidas com CLV e IC95 inteiro acima de zero ({r.paper.betsWithClv}/150; {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
             <b className="text-foreground">{r.paper.gate === "passou" ? "· PASSOU" : r.paper.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.
+            {r.paper.net && <>{" "}Ao lado, regra líquida da taxa (só referência; as bancas v2 seguem a bruta): {r.paper.net.n}/150 com CLV ({r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
+              {r.paper.net.n > 0 && <>, CLV líquido médio {pct(r.paper.net.meanClv)}{r.paper.net.lo !== null && r.paper.net.hi !== null && <> (IC95 {pct(r.paper.net.lo)} a {pct(r.paper.net.hi)})</>}</>}
+              {" "}<b className="text-foreground">{r.paper.net.gate === "passou" ? "· PASSOU" : r.paper.net.gate === "nao_passou" ? "· não passou" : "· amostra insuficiente"}</b>.</>}
             {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} marcadas como aposta
               {r.paper.late.betsWithClv > 0 && <>, CLV médio {pct(r.paper.late.betsMeanClv)} em {r.paper.late.betsWithClv}
                 {r.paper.late.betsNetMeanClv !== null && <> ({pct(r.paper.late.betsNetMeanClv)} líquido da taxa)</>}</>}.</>}

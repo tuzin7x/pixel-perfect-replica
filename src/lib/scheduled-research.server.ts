@@ -3,8 +3,8 @@
  * a slow research step can never delay recording or settling picks. Runs every
  * 5 min via /api/public/jobs/research (managed cron) with its own lease and log
  * (`data_sync_logs.job_type = scheduled_research`). Steps: V6/V7/map shadow
- * challengers, kickoff market snapshot, Polymarket odds series, and the ML
- * backup dispatcher. None of them creates or changes a pick.
+ * challengers, kickoff market snapshot, Polymarket odds series, CitoAPI link /
+ * Pro collector, and the ML backup dispatcher. None of them creates or changes a pick.
  */
 type Db = any;
 export const RESEARCH_JOB_TYPE = "scheduled_research";
@@ -89,7 +89,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   const steps: Record<string, string> = {};
   const step = async (name: string, fn: () => Promise<string>) => {
     if (Date.now() > deadline - 2_000) { steps[name] = "sem_tempo"; return; }
-    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + (e instanceof Error ? e.message : "falha").slice(0, 120); }
+    try { steps[name] = await fn(); } catch (e) { steps[name] = "erro: " + stepErrorText(e); }
   };
   const sf = () => import("./shadow-forecasts.server");
   // One clock and one read of the finished history / Liquipedia window for all
@@ -112,10 +112,28 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     const b = await import("./bankrolls.server");
     return `${await b.placeBankBets(db)}/${await b.settleBankBets(db)}`;
   });
+  // CitoAPI (cito-collector.server.ts): the link job reads the schedule at most once a day on the
+  // free plan (stores only Cito series ids in external_ids); the Pro collector is idle unless
+  // CITO_PRO_ENABLED. Both run inside this job's heavy-queue slot; neither touches a pick.
+  await step("cito_vinculo", async () => (await import("./cito-collector.server")).runCitoLink(db));
+  await step("cito_pro", async () => (await import("./cito-collector.server")).runCitoProCollector(db, Date.now(), deadline));
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
   if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(), details: { steps } })
     .eq("id", job.id).eq("status", "running");
   return { status: failed ? "partial" : "success", steps };
+}
+
+/** Readable cause of a failed step: database errors are plain objects (code, message),
+ * not `Error`s, and used to be logged as a bare "falha" (data review 2026-11-09). */
+export function stepErrorText(e: unknown): string {
+  if (e instanceof Error) return e.message.slice(0, 160);
+  if (e && typeof e === "object") {
+    const o = e as Record<string, unknown>;
+    const code = typeof o["code"] === "string" ? o["code"] : null;
+    const msg = typeof o["message"] === "string" ? o["message"] : typeof o["details"] === "string" ? o["details"] : null;
+    if (code || msg) return [code, msg].filter(Boolean).join(" ").slice(0, 160);
+  }
+  return typeof e === "string" && e ? e.slice(0, 160) : "falha sem detalhe";
 }

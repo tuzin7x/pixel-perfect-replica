@@ -350,3 +350,81 @@ Escrito antes de existir qualquer linha `late_window`, `line_move` ou de profund
 - **O que pode estar errado:** o memo dos mapas só é exato quando cobre a janela pedida (senão lê direto); se o Lovable rodar migrações dentro de transação, o `CREATE INDEX` (sem CONCURRENTLY) é no-op porque o índice já existe; se um usuário tiver leitura legítima de 5-8 s, ela passa a falhar.
 - **Como verificar:** 24 h depois, `pg_stat_statements` (`WHERE total_exec_time > 60000 LIMIT 15`): chamadas a `liquipedia_map_results` e ao select de `matches` com `tournament` devem cair >= 50%; `data_sync_logs` com `error_message like 'fila:%'` mostra quem cedeu; `model_agents` sem `error` de 20 min.
 - **Impacto no lucro:** nenhum direto; protege a liquidação, o registro de palpites e as entradas de papel (CLV) que dependem do banco responder.
+
+## 2026-11-09 (~15h50 UTC): Claude, a partir do Engenheiro de Dados (rodada 2)
+- Os passos do job de pesquisa gravam a causa do erro (`code` + `message`, `stepErrorText`). Antes, o log mostrava só "erro: falha", porque o erro do banco não é um `Error`. A leitura dos selos também passa a incluir o código.
+- Convenção: toda migração que muda colunas termina com `NOTIFY pgrst, 'reload schema';`. Hoje houve `PGRST204` ("coluna event_type não encontrada") até o PostgREST recarregar o cache de schema. O recarregamento também foi feito manualmente no banco às 15h45.
+
+## 2026-11-09 (~16h45 UTC): Claude, Analista Esportivo rodada 2 (nota 4/10) + extra do Engenheiro de Dados
+- **Decisão:** 4 correções de cobertura, todas só exibição/coleta. Nenhum lado, portão, limiar, modelo ou palpite muda.
+- **Evidência (3 consultas curtas; a 1ª falhou por nome de coluna):**
+  - `scheduled_rosters`, 24 h: 23 execuções, todas `success`, nenhuma `skipped`; só a das 15:07 registrou `liquipediaMaps` (4 requisições, 4 tipos de evento, 1 vínculo); intervalos de 60 a 135 min. Em 24 h: 45 `scheduled_full`, 24 `scheduled_history_cs2`, 23 rosters (rodízio do `full` gerenciado a cada ~15 min). A fila pesada não está pulando a coleta: o gargalo é o rodízio arquivo/elencos, mais o tempo que sobrava depois de elencos e Valve.
+  - `liquipedia_tournament_links`: 4 títulos, todos com "/"; só 1 com `event_type`. Páginas: 331 raízes e 355 subpáginas sem tipo, 5 + 3 com tipo.
+  - Extra: log `roster_kickoff` das 15:07 com `pendingBefore: 39`, `attempted: 8` (limite fixo 8, ~7 h para zerar).
+- **Feito:**
+  1. LAN/online: o 1º pedido de conteúdo de cada coleta (o mesmo `titles=` múltiplo, mesmo gate de 2 s, dentro das 4 requisições) começa pelas páginas vinculadas sem tipo e pelos seus pais/ancestrais com ano (`eventTypeQueue`; nova tentativa 12 h, 72 h após `missing`); completa com a fila normal. Ancestral ou vínculo ainda não guardado entra na fila. O dossiê usa o tipo da própria página, senão do `parent_title`, senão do ancestral com ano mais próximo (`venueTypeOf`). Não usei `title.split("/")[0]`: na Liquipedia a raiz também tem "/" ("BLAST/Premier/2026/Fall"); o 1º segmento ("BLAST") é o hub da série.
+  2. Cadência: elencos (com a coleta Liquipedia) ganham do arquivo quando a última execução que chegou à Liquipedia tem >= 40 min, e ganham também de um `full` com < 40 min quando passa de 55 min (`managedFullRotation`, `lastRostersMapsAt`). Uma execução `skipped` não conta, então o tick seguinte já tenta de novo. A Liquipedia passou a rodar antes do arquivo Valve, e os elencos de véspera param 12 s antes do prazo. O gate e o teto de 4 requisições não mudaram.
+  3. Veto provável por frequência (`probableVeto`, `activeMapPool`): com >= 8 mapas em 90 dias, os mapas do pool ativo com 0 jogos ("provável ban") e os 2 mais jogados ("provável escolha"), com n e período, no `MapStatsPanel`, sempre com "inferido por frequência, não é veto". O pool vem dos dados (>= 3% dos mapas, top 7; mesma regra do map-v2); com menos de 200 mapas, usa a lista padrão. A cobertura agora diz "veto real não encontrado; tendência por frequência".
+  4. Elenco de véspera: primeiro os times que jogam nas próximas 24 h sem NENHUMA observação, depois as renovações (`kickoffNeverObserved`). Padrão de 8 para 40 times por execução, buscados pelo endpoint de lista `/csgo/teams?filter[id]=` (50 por requisição, ou seja, 1 requisição para 40 times; não há contador de cota no código, só a parada em 401/403/429) e gravados 4 por vez. A espera de 12 h após resposta vazia continua; time ausente da resposta conta como vazio, como na importação ativa. Teste: fila de 39 times zera em 1 execução e a seguinte fica com `pendingBefore: 0`.
+- **O que pode estar errado:** se a gravação de 40 times demorar mais do que o prazo (22 s menos 12 s), o resto fica para a execução seguinte (2 execuções no pior caso esperado). A preferência por elencos pode atrasar um `full` em até 15 min (nunca além de 40 min; o sync ao vivo continua a cada minuto). O pool padrão é o mesmo do map-v2 e pode estar defasado quando há poucos dados.
+- **Como verificar:** `roster_kickoff.details`: `pendingBefore` perto de 0, `pandascoreRequests` 1, `neverObservedFirst`; `scheduled_rosters.details->liquipediaMaps->requests` > 0 pelo menos 1 vez por hora; `eventTypeQueued` > 0 até os vínculos terem tipo; a cobertura LAN/online deve sair de 0%.
+
+## 2026-11-09 (~16h50 UTC): Claude, Analista de Apostas (rodada 2) + Designer (selo de valor único)
+Nenhum palpite, regra das bancas v2, `would_bet` gravado ou dado append-only mudou.
+- **Decisão 1, referência do `line_move` (correção pré-registrada ANTES de haver dados):** a referência continua sendo a `referenceQuote` do palpite ou o último tick executável (spread ≤ 0,10) até 30 min ANTES do palpite; quando não existe, passa a ser o PRIMEIRO livro executável DEPOIS do palpite (o tick mais cedo ou, para `late_window`, o meio da entrada `first_sight` do mesmo palpite, o que vier antes), sempre observado estritamente antes da entrada que está sendo gravada (`refFromTicks`, `firstSightRef`). `line_ref_at` posterior ao palpite é aceito; posterior à entrada, nunca (`paperRow` ignora).
+  - **Evidência (1 consulta):** `value_bets_paper` tinha 24 linhas, só 1 com `line_move` (`first_sight`, `live_book`) e 0 de 4 `late_window` com referência. Nos 4 `late_window`, o palpite foi gravado 2 s depois do primeiro tick do mercado (ainda não negociável) e o primeiro tick executável veio 1,5 a 24 h depois. Nenhuma linha existente é reinterpretada (append-only; a mudança vale só para entradas novas).
+  - **Gatilho:** `guard_value_bet_paper` (0057) não restringe `line_ref_at`/`line_ref_mid` no INSERT (só congela no UPDATE) e a trava `line_against` do `late_window` passa a ter referência para disparar, como pré-registrado na 0055. Sem migração.
+  - **Consequência esperada:** a trava de linha do `late_window` (série de comparação) começa a valer de fato; o `first_sight` quase sempre continua sem referência (a entrada costuma ser o primeiro livro executável).
+- **Decisão 2, série líquida só de exibição:** `wouldBetNet` (edge líquido da taxa ≥ 3% + as mesmas travas de spread, divergência e, só no `late_window`, linha) é calculado na leitura a partir das colunas gravadas (sem coluna nova). `paperClvSummary().net` traz o contador líquido rumo a 150 e o CLV líquido com IC95; `paperCutReasons` separa `betsNet`/`lowEdgeNet`. Mostrado no `BankrollsPanel` e no `MarketRealityBanner` com o rótulo "regra líquida da taxa (só referência; as bancas v2 seguem a bruta)".
+  - **Descartado:** trocar a regra das bancas v2 (mudar regra exige banca nova).
+- **Decisão 3, liquidez e linha no selo de valor:** `pickOddsView` passa a trazer `askUsd` (tamanho no melhor ask × ask, do MESMO livro ao vivo de onde vem a odd do card: `QuoteResult.askSize`, que é a origem das colunas `team*_ask_size` dos ticks) e `lineMove` desde o primeiro tick executável do mercado (`getLineOpenings`, leitura com service role de `polymarket_odds_ticks` só do meio de abertura, memo por isolate 6 h / 10 min). Sem tamanho: "liquidez desconhecida"; abaixo de US$ 10 (stake mínima da agressiva) o chip fica amarelo. Só exibição: nunca escolhe lado, tier ou portão.
+- **Decisão 4 (Designer), um selo de valor só:** card do Painel, destaque do Painel e página da partida usam `pickValueView` + `ValueBadge`; o destaque e a página deixam de calcular "% × odd" bruto sem trava (Grêmio x Zetta mostrava "@1,10 · sem valor", "spread largo" e "EV −18%" ao mesmo tempo). Sem palpite gravado com probabilidade (ex.: ML ainda não gravado), o destaque mostra só "@odd"/"sem odd".
+- **O que pode estar errado:** a referência para frente mede movimento desde a abertura negociável, não desde o palpite; se o mercado abriu muito depois do palpite, o `line_move` mistura informação posterior ao palpite (aceito: ainda é anterior à entrada). A leitura de abertura usa só os 12 primeiros ticks negociáveis por jogo.
+- **Como verificar:** depois de 24 h, `SELECT entry_policy, count(*), count(line_move) FROM value_bets_paper WHERE recorded_at > '2026-11-09T17:00Z' GROUP BY 1 LIMIT 5`: `late_window` deve ter `line_move` na maioria.
+
+## 2026-11-09 (noite): dona / Claude, Cito Pro pronta e pré-registro dos testes
+- **Decisão:** a integração CitoAPI Pro fica pronta e desligada (`CITO_PRO_ENABLED`; passo a passo em `docs/integrations/cito-pro.md`).
+  - **Já roda no plano grátis:** o vínculo de séries, autorizado pela dona. Lê o calendário no máximo 1 vez por dia, grava só o id da série em `external_ids` e para abaixo de 20 requisições restantes.
+  - **Guarda de veto (Engenheiro de Dados):** o `/matches/upcoming` traz `vetoStatus: "complete"` dias antes, com só "pick", time nulo e mapa repetido (22 de 22 itens observados hoje). Um veto só entra com:
+    - série ao vivo ou encerrada, ou horário de anúncio explícito;
+    - time em todo ban e pick;
+    - mapas sem repetição;
+    - pelo menos um ban e um pick.
+  - **Data de conhecimento do veto:** é o relógio do servidor no momento em que nós o vimos (`known_at`), nunca o horário declarado pelo provedor.
+- **Nenhum palpite, filtro, limiar ou banca muda.** Os três testes abaixo foram declarados antes de existir qualquer dado e só rodam quando a amostra mínima existir.
+- **Regras comuns aos três testes:**
+  - **Referência:** o fechamento da Polymarket (última cotação negociável antes do início REAL, sem margem, como em `market-scoreboard.ts`).
+  - **Ajuste e janela:** o ajuste é `logit(p) = logit(p_fechamento) + β·x`. O β é estimado em janela crescente só com jogos anteriores (walk-forward); vale 0 nos primeiros 50 jogos, que ficam fora da avaliação.
+  - **Métrica principal:** Δ log loss (ajustado − fechamento), pareado por jogo.
+  - **Intervalo:** IC por bootstrap pareado (`paired-bootstrap.ts`, semente fixa, clusters por dia com 10 ou mais dias). Com Bonferroni para 3 testes, o intervalo é de 98,33% (α = 0,05/3).
+  - **Resultado:** "melhora" só se o intervalo inteiro ficar abaixo de 0.
+  - **Métrica secundária:** CLV da entrada simulada no ask do livro na hora em que o dado ficou conhecido, contra o fechamento, líquido da taxa da Polymarket. Com o mesmo intervalo.
+  - **Olhadas:** uma só, no n mínimo, sem decisões antecipadas.
+  - **Prazo:** se o n mínimo não chegar até 2027-03-01, o resultado é "inconclusivo".
+  - **Dados permitidos:** só o que tinha `known_at`/`fetched_at` antes do instante do ajuste. Estatística por mapa só via `citoLinesAsOf` (24 h de embargo).
+- **(a) Veto conhecido antes do jogo contra o fechamento.**
+  - **Hipótese:** o fechamento não precifica todo o veto conhecido antes do início.
+  - **x:** soma, nos mapas que sobraram (picks e decider), da diferença de força por mapa do time 1 contra o time 2. A força vem do `map-v2` registrado: o offset por mapa, até a data, com embargo de 24 h.
+  - **Amostra:** jogos com veto aceito, `known_at` pelo menos 5 min antes do início real e cotação de fechamento posterior a `known_at`.
+  - **n mínimo:** 150 jogos.
+  - **Se passar:** vira a trilha de papel sombra nova `veto-papel-v1` (entrada no momento do veto). Nunca vira palpite.
+  - **Risco declarado:** a Cito costuma publicar o veto só perto ou depois do início, então o n pode não chegar.
+- **(b) Forma por mapa até a data contra o fechamento.**
+  - **Hipótese:** a forma recente dos jogadores, reconstruída das linhas por mapa da Cito, traz informação que o fechamento não tem.
+  - **x:** média do `rating` dos 5 jogadores da última escalação observada de cada time antes de `t`, contando até 20 mapas por jogador nos 90 dias anteriores; time 1 menos time 2.
+  - **Cobertura exigida:** cada jogador com 5 mapas ou mais, e pelo menos 3 jogadores cobertos por time. Senão, o jogo fica fora.
+  - **n mínimo:** 300 jogos.
+  - **Se passar:** vira a trilha sombra `cito-forma-papel-v1`.
+- **(c) Odds de outras casas: sharp contra soft.**
+  - **Hipótese:** a casa tradicional mais afiada antecipa o fechamento da Polymarket.
+  - **Medidas:**
+    - Δ log loss da casa (sem margem, último preço antes do início) contra o fechamento da Polymarket;
+    - quando a casa difere 3 pp ou mais do meio da Polymarket no instante `t`, o movimento médio da Polymarket até o fechamento na direção da casa.
+  - **n mínimo:** 150 jogos.
+  - **Se passar:** vira a trilha `sharp-linha-papel-v1`.
+  - **Bloqueio declarado:** a Cito documenta as odds de CS2 como `provider: prediction_market` (provavelmente a própria Polymarket). Só contam linhas com `isTraditionalBook(provider)`; sem elas, o teste fica bloqueado e não roda.
+- **Descartado:**
+  - usar `lineup-stats`, porque é agregado na data da consulta;
+  - usar o veto do placeholder;
+  - pôr qualquer dado da Cito no Elo, no ML ou nos portões.
+- **Incerteza:** a semântica exata do `timestamp` do webhook, o formato do decider e a existência de um horário de anúncio do veto precisam ser confirmados com dado real (lista em `docs/integrations/cito-pro.md`, seção 8).

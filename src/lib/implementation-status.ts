@@ -69,6 +69,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Rotinas full/live via GitHub OIDC, status de jogos por ID e importação histórica incremental diária. Uso sujeito ao contrato da fonte." },
   { area:"Campeonatos e fases reais",stage:2,state:"done",
     note:"Separa league/serie de group/playoffs e faz backfill periódico de nomes antigos; nunca inventa competição." },
+  { area:"CitoAPI Pro: veto, estatística por mapa, odds e webhook",stage:3,state:"pending_integration",
+    note:"Pronto, aguardando plano. Cliente tipado com limite por minuto, pausa no 429 e reserva de cota; webhook assinado (HMAC-SHA256, janela contra replay, deduplicação por id) em /api/public/webhooks/cito; tabelas só de admin e só de inserção (migração 0100); coletor no job de pesquisa (veto só quando confiável e datado pela nossa observação, estatística por mapa do próprio jogo com embargo de 24 h, odds antes do início). Tudo desligado até CITO_PRO_ENABLED; o vínculo de séries (só o id da Cito em external_ids) já roda 1 vez por dia no plano grátis. Nada disso muda palpite, filtro ou banca; os testes estão pré-registrados. Passo a passo: docs/integrations/cito-pro.md." },
   { area:"CitoAPI: dados de partida ao vivo",stage:2,state:"done",
     note:"Mapa/rounds, scoreboard, jogadores, vetos e link da transmissão; usuários autenticados, cota e delay exibidos. Exibição sujeita à licença de testes." },
   { area:"Firecrawl: monitor de rankings",stage:2,state:"pending_integration",
