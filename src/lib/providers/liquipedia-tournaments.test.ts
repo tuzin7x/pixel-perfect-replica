@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { discoveryTierIndex, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, tournamentSearchQuery } from "./liquipedia-tournaments";
+import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, venueTypeOf,
+  type EventTypePage } from "./liquipedia-tournaments";
 
 describe("liquipedia tournament targeting", () => {
   it("keeps only current/previous-year events", () => {
@@ -48,5 +49,46 @@ describe("Liquipedia event type, tier rotation and link order", () => {
     ];
     const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("done", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
     expect(out.map((x) => x.name)).toEqual(["new-c-mkt", "new-s", "new-d", "old-b"]);
+  });
+});
+
+describe("LAN/online of linked tournaments", () => {
+  const NOW = Date.parse("2026-11-09T12:00:00Z");
+  const page = (title: string, o: Partial<EventTypePage> = {}): EventTypePage =>
+    ({ title, tier: "A", event_type: null, parent_title: null, last_fetched_at: null, last_status: null, ...o });
+  const map = (...p: EventTypePage[]) => new Map(p.map((x) => [x.title, x]));
+  it("ancestors keep the year and never fall back to the series hub", () => {
+    expect(titleAncestors("BLAST/Premier/2026/Fall/Playoffs")).toEqual(["BLAST/Premier/2026/Fall", "BLAST/Premier/2026"]);
+    expect(titleAncestors("PGL/2026/Masters")).toEqual(["PGL/2026"]);
+    expect(titleAncestors("ESL_Challenger_League/Season_50/Europe")).toEqual([]);
+  });
+  it("a subpage without event type uses its parent, else the nearest ancestor", () => {
+    const sub = "BLAST/Premier/2026/Fall/Playoffs";
+    expect(venueTypeOf(sub, map(page(sub, { event_type: "online" })))).toBe("online");
+    expect(venueTypeOf(sub, map(page(sub, { parent_title: "X/2026/Root" }), page("X/2026/Root", { event_type: "hybrid" })))).toBe("hybrid");
+    expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "offline" })))).toBe("offline");
+    expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "lan" as any })))).toBeNull();
+    expect(venueTypeOf(sub, map())).toBeNull();
+  });
+  it("queues linked pages without a type (and their stored ancestors) first, bounded, with a 12h retry", () => {
+    const a = "Org/2026/Cup/Playoffs", b = "Other/2026/Open", c = "Done/2026/Event";
+    const pages = map(
+      page(a, { last_fetched_at: new Date(NOW - 3600_000).toISOString() }), page("Org/2026/Cup"),
+      page(b), page(c, { event_type: "offline" }));
+    const q = eventTypeQueue([{ title: a, tier: "A" }, { title: b, tier: "S" }, { title: c, tier: "B" }], pages, NOW, 6);
+    // a was read 1h ago (no infobox type): not re-read, but its stored root is.
+    expect(q.fetch).toEqual(["Org/2026/Cup", b]);
+    expect(q.enqueue).toEqual([]);
+    expect(eventTypeQueue([{ title: a, tier: "A" }, { title: b, tier: "S" }], pages, NOW, 1).fetch).toEqual(["Org/2026/Cup"]);
+  });
+  it("enqueues a missing ancestor of an already-read subpage and a linked title never stored", () => {
+    const a = "Org/2026/Cup/Group_Stage";
+    const read = new Date(NOW - 13 * 3600_000).toISOString();
+    const q = eventTypeQueue([{ title: a, tier: "B" }, { title: "New/2026/Event", tier: "C" }], map(page(a, { tier: "B", last_fetched_at: read })), NOW, 6);
+    expect(q.fetch).toEqual([a]);
+    expect(q.enqueue).toEqual([{ title: "Org/2026/Cup", tier: "B", parent_title: null }, { title: "New/2026/Event", tier: "C", parent_title: null }]);
+    // "missing" pages wait 72h.
+    const missing = map(page(a, { last_fetched_at: read, last_status: "missing" }), page("Org/2026/Cup", { last_fetched_at: read, last_status: "missing" }));
+    expect(eventTypeQueue([{ title: a, tier: "B" }], missing, NOW, 6).fetch).toEqual([]);
   });
 });

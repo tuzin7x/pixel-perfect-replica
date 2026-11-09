@@ -5,15 +5,16 @@
  * category per run, in rotation, only when the 6h timer expired), links the
  * PandaScore S/A/B/C/D events of our fixtures by search (Polymarket-backed
  * events first), stores finished maps per series and the event type (LAN /
- * online) read from the infobox of pages it already downloads. Never HTML,
- * never action=parse.
+ * online) read from the infobox of pages it already downloads. Linked event
+ * pages (and their root) still without a type go first in the first
+ * multi-title content request (`eventTypeQueue`). Never HTML, never action=parse.
  * Source attribution: Liquipedia contributors, CC BY-SA 3.0.
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
-import { discoveryTierIndex, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, tournamentSearchQuery,
-  type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
+import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors,
+  tournamentSearchQuery, type EventTypePage, type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
 
 type Db = any;
 const DAY = 86400_000;
@@ -32,6 +33,9 @@ const EMPTY_REFETCH_MS = 72 * 3600_000;
 const ONGOING_DAYS = 3;
 const ONGOING_REFETCH_MS = 45 * 60_000;
 const CONTENT_BATCH = 4;
+/** Linked tournament pages still without a LAN/online type, read first in ONE
+ * multi-title request (analyst review 2026-11-09: LAN/online coverage was 0%). */
+const EVENT_TYPE_BATCH = 6;
 /** PandaScore S/A/B/C/D tournaments searched on Liquipedia per run (1 request each). */
 const LINK_PER_RUN = 3;
 const LINK_LOOKBACK_DAYS = 180;
@@ -40,6 +44,8 @@ export type MapCollectionResult = { requests: number; discovered: number; pagesF
   status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string; vetoSample?: string; vetoes?: number;
   /** Category read by this run's discovery (rotation), or null when the timer had not expired. */
   discoveryTier?: string | null; linked?: number; eventTypes?: number;
+  /** Linked-tournament pages read first for their LAN/online type this run. */
+  eventTypeQueued?: number;
   /** Non-fatal failures (veto or event-type writes); surfaced in the sync log. */
   issues: string[] };
 
@@ -117,9 +123,23 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     const due = [...(ongoing ?? []), ...regular];
     const ready = due.filter((d: any) => !d.last_fetched_at || d.matches_found > 0 ||
       Date.parse(d.last_fetched_at) < now - EMPTY_REFETCH_MS);
+    // 2a) First batch: pages of linked tournaments (liquipedia_tournament_links)
+    //     that still have no LAN/online type (own, parent or ancestor), so the
+    //     per-fixture venue can leave "não encontrado". Same request, same gate.
+    const typeFirst = opts.ongoingOnly ? [] : await eventTypeFirst(db, now, res.issues);
+    const typeSet = new Set(typeFirst.map((t) => t.title));
+    // The rest of that first request is filled with the regular queue (no request wasted).
+    let rest = ready.filter((d: any) => !typeSet.has(d.title));
+    const batches: any[][] = [];
+    if (typeFirst.length) {
+      const fill = Math.max(0, Math.min(CONTENT_BATCH, EVENT_TYPE_BATCH) - typeFirst.length);
+      batches.push([...typeFirst, ...rest.slice(0, fill)]); rest = rest.slice(fill);
+    }
+    for (let i = 0; i < rest.length; i += CONTENT_BATCH) batches.push(rest.slice(i, i + CONTENT_BATCH));
+    res.eventTypeQueued = typeFirst.length;
     let eventTypeIssue = false;
-    for (let i = 0; i < ready.length && lp.requests < max; i += CONTENT_BATCH) {
-      const batch = ready.slice(i, i + CONTENT_BATCH);
+    for (let bi = 0; bi < batches.length && lp.requests < max; bi++) {
+      const batch = batches[bi]!;
       const q = await lp.query({ titles: batch.map((b: any) => b.title).join("|"), prop: "revisions|links", rvprop: "ids|content", rvslots: "main",
         plnamespace: "0", pllimit: "max" });
       for (const page of q.query?.pages ?? []) {
@@ -210,6 +230,45 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
   }
   res.requests = lp.requests;
   return res;
+}
+
+/** Linked tournament pages (and their stored parent / year-bearing ancestor)
+ * still without a LAN/online type, in link order; a missing ancestor or linked
+ * page is stored first so the batch can update it. Failure = [] (reported). */
+async function eventTypeFirst(db: Db, now: number, issues: string[]): Promise<{ title: string; tier: string }[]> {
+  try {
+    const { data: links, error } = await db.from("liquipedia_tournament_links").select("liquipedia_title,tier,searched_at")
+      .not("liquipedia_title", "is", null).order("searched_at", { ascending: false }).limit(300);
+    if (error) throw error;
+    const linked = [...new Map(((links ?? []) as any[]).filter((l) => validTitle(l.liquipedia_title))
+      .map((l) => [l.liquipedia_title as string, { title: l.liquipedia_title as string, tier: String(l.tier ?? "D").toUpperCase() }])).values()];
+    if (!linked.length) return [];
+    const want = [...new Set(linked.flatMap((l) => [l.title, ...titleAncestors(l.title)]))];
+    const pages = new Map<string, EventTypePage>();
+    const cols = "title,tier,event_type,parent_title,last_fetched_at,last_status";
+    for (let i = 0; i < want.length; i += 150) {
+      const { data, error: e } = await db.from("liquipedia_map_pages").select(cols).in("title", want.slice(i, i + 150));
+      if (e) throw e;
+      for (const p of data ?? []) pages.set(p.title, p);
+    }
+    const parents = [...new Set([...pages.values()].map((p) => p.parent_title).filter((t): t is string => !!t && !pages.has(t)))];
+    if (parents.length) {
+      const { data } = await db.from("liquipedia_map_pages").select(cols).in("title", parents.slice(0, 150));
+      for (const p of data ?? []) pages.set(p.title, p);
+    }
+    const q = eventTypeQueue(linked, pages, now, EVENT_TYPE_BATCH);
+    const enqueue = q.enqueue.filter((e) => validTitle(e.title));
+    if (enqueue.length) {
+      const { error: e } = await db.from("liquipedia_map_pages").upsert(enqueue, { onConflict: "title", ignoreDuplicates: true });
+      if (e) throw e;
+    }
+    const tierOf = new Map<string, string>([...enqueue.map((e) => [e.title, e.tier] as const), ...[...pages.values()].map((p) => [p.title, p.tier] as const)]);
+    return [...new Set([...q.fetch, ...enqueue.map((e) => e.title)])].slice(0, EVENT_TYPE_BATCH)
+      .map((title) => ({ title, tier: tierOf.get(title) ?? "D" }));
+  } catch (e: any) {
+    issues.push("Fila LAN/online não lida: " + String(e?.code ?? "") + " " + String(e?.message ?? "").slice(0, 80));
+    return [];
+  }
 }
 
 /** PandaScore tournaments (tier S..D) of the fixtures of the last 180 days, in
