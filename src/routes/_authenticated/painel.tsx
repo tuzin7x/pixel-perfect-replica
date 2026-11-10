@@ -969,7 +969,7 @@ function MatchSection({
       ) : (
         <ul className="space-y-2.5">
           {items.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} className="cv-card">
               <MatchCard
                 match={m}
                 tz={tz}
@@ -1025,7 +1025,7 @@ function BoardSection({
       ) : (
         <ul className="space-y-2.5">
           {items.map((i) => (
-            <li key={i.key}>
+            <li key={i.key} className="cv-card">
               {i.kind === "fixture" ? (
                 <MatchCard
                   match={i.match}
@@ -1149,7 +1149,7 @@ function UpcomingSchedule({
           <Card className="overflow-hidden border-border/70 p-0">
             <ul className="divide-y divide-border/60">
               {list.map((i) => (
-                <li key={i.key}>
+                <li key={i.key} className="cv-card">
                   {i.kind === "fixture" ? (
                     <MatchCard
                       match={i.match}

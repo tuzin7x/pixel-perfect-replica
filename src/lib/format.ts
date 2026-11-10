@@ -33,13 +33,24 @@ export function formatDateTime(iso: string | null | undefined, tz: string = DEFA
 
 /** "dd/mm" of an instant in the user's zone; a bare "AAAA-MM-DD" date is shown as
  * "dd/mm/aaaa" without zone conversion (it is a calendar date, not an instant). */
+/** `Intl.DateTimeFormat` is expensive to build: `dayKey` runs for every row of every list and
+ * built a new one per call (~190 ms of main-thread time on the Painel of a slow phone,
+ * performance v1, 2026-11-10). One formatter per (kind, zone). */
+const FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+function cachedFormat(kind: string, tz: string, make: () => Intl.DateTimeFormat): Intl.DateTimeFormat {
+  const key = kind + "|" + tz;
+  let f = FORMATTERS.get(key);
+  if (!f) { f = make(); FORMATTERS.set(key, f); }
+  return f;
+}
+
 export function formatDay(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
   const d = CIVIL_DATE.exec(iso);
   if (d) return `${d[3]}/${d[2]}/${d[1]}`;
   const t = new Date(iso);
   if (!Number.isFinite(t.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(t);
+  return cachedFormat("day", tz, () => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" })).format(t);
 }
 
 /** "dd/mm/aaaa": a bare "AAAA-MM-DD" date stays the same civil date (never shifted by a
@@ -50,7 +61,7 @@ export function formatDate(iso: string | null | undefined, tz: string = DEFAULT_
   if (d) return `${d[3]}/${d[2]}/${d[1]}`;
   const t = new Date(iso);
   if (!Number.isFinite(t.getTime())) return "—";
-  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" }).format(t);
+  return cachedFormat("date", tz, () => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" })).format(t);
 }
 
 export function formatPct(p: number | null | undefined, digits = 1): string {
@@ -64,10 +75,10 @@ export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
   if (typeof iso === "string" && isCivilDate(iso)) return iso;
   // Locale output can vary between browsers/Workers (YYYY-MM-DD vs M/D/YYYY).
   // The SQL claim_day column always uses ISO dates; assemble from parts.
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = cachedFormat("dayKey", tz, () => new Intl.DateTimeFormat("en-US", {
     timeZone: tz, calendar: "gregory", numberingSystem: "latn",
     year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(typeof iso === "string" ? new Date(iso) : iso);
+  })).formatToParts(typeof iso === "string" ? new Date(iso) : iso);
   const field = (kind: string) => parts.find(p => p.type === kind)?.value ?? "";
   return `${field("year")}-${field("month")}-${field("day")}`;
 }
