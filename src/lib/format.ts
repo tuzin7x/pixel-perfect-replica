@@ -1,10 +1,22 @@
 /** Datas são armazenadas em UTC e exibidas no fuso do usuário. */
 export const DEFAULT_TZ = "America/Sao_Paulo";
 
+const CIVIL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** True for a bare calendar date "AAAA-MM-DD" (no time, no zone), e.g. the Valve VRS
+ * edition `published_on`. It is a civil date, not an instant: converting it to a zone
+ * west of UTC moved it to the previous day (02/11 shown as 01/11, Analista Esportivo v1). */
+export function isCivilDate(s: string | null | undefined): s is string {
+  return typeof s === "string" && CIVIL_DATE.test(s);
+}
+
 // Intl formatters are expensive to build; reuse one per time zone.
 const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const civilShort = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", day: "2-digit", month: "short" });
+/** An instant in the user's zone ("02 de nov., 14:00"); a bare "AAAA-MM-DD" date is a
+ * civil date, shown without time and without zone conversion ("02 de nov."). */
 export function formatDateTime(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
+  if (isCivilDate(iso)) return civilShort.format(new Date(iso + "T12:00:00Z"));
   let f = dateTimeFormatters.get(tz);
   if (!f) {
     f = new Intl.DateTimeFormat("pt-BR", {
@@ -23,11 +35,22 @@ export function formatDateTime(iso: string | null | undefined, tz: string = DEFA
  * "dd/mm/aaaa" without zone conversion (it is a calendar date, not an instant). */
 export function formatDay(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
   if (!iso) return "—";
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const d = CIVIL_DATE.exec(iso);
   if (d) return `${d[3]}/${d[2]}/${d[1]}`;
   const t = new Date(iso);
   if (!Number.isFinite(t.getTime())) return "—";
   return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(t);
+}
+
+/** "dd/mm/aaaa": a bare "AAAA-MM-DD" date stays the same civil date (never shifted by a
+ * zone); an instant becomes its calendar day in the user's zone. "—" when missing. */
+export function formatDate(iso: string | null | undefined, tz: string = DEFAULT_TZ): string {
+  if (!iso) return "—";
+  const d = CIVIL_DATE.exec(iso);
+  if (d) return `${d[3]}/${d[2]}/${d[1]}`;
+  const t = new Date(iso);
+  if (!Number.isFinite(t.getTime())) return "—";
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit", year: "numeric" }).format(t);
 }
 
 export function formatPct(p: number | null | undefined, digits = 1): string {
@@ -37,6 +60,8 @@ export function formatPct(p: number | null | undefined, digits = 1): string {
 
 /** Chave de dia (AAAA-MM-DD) no fuso informado, para agrupar "hoje". */
 export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
+  // A bare civil date is already its own day key (converting it shifted it one day back).
+  if (typeof iso === "string" && isCivilDate(iso)) return iso;
   // Locale output can vary between browsers/Workers (YYYY-MM-DD vs M/D/YYYY).
   // The SQL claim_day column always uses ISO dates; assemble from parts.
   const parts = new Intl.DateTimeFormat("en-US", {

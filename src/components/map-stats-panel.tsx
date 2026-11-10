@@ -81,20 +81,27 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
   );
 }
 
+/** The label every probable-veto card carries, with or without a tendency (AGENTS.md:
+ * "always labelled 'inferido por frequência, não é veto'"; render test in map-stats-panel.test.tsx). */
+export const PROBABLE_VETO_LABEL = "Inferido por frequência, não é veto";
+
 /** Frequency tendency only: "provável ban/escolha" inferred from how often the
  * team played each active-pool map; never a real veto and never a pick input. */
-function ProbableVetoCard({ name, v, tz }: { name: string; v: ProbableVeto | null; tz: string }) {
+export function ProbableVetoCard({ name, v, tz }: { name: string; v: ProbableVeto | null; tz: string }) {
   return (
-    <div className="rounded-lg border border-dashed border-border/60 p-2.5 text-xs">
+    <div data-probable-veto="" className="rounded-lg border border-dashed border-border/60 p-2.5 text-xs">
       <p className="font-semibold">{name} <span className="font-normal text-muted-foreground">· veto provável por frequência</span></p>
       {!v || !v.eligible ? (
-        <p className="mt-1 text-muted-foreground">Amostra pequena ({v?.mapsPlayed ?? 0} mapas; precisa de 8+ em 90 dias). Sem tendência.</p>
+        <>
+          <p className="mt-1 text-muted-foreground">Amostra pequena ({v?.mapsPlayed ?? 0} mapas; precisa de 8+ em 90 dias). Sem tendência.</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{PROBABLE_VETO_LABEL} · Liquipedia (CC BY-SA 3.0){v ? " · " + formatDay(v.from, tz) + " a " + formatDay(v.to, tz) : ""}</p>
+        </>
       ) : (
         <>
           <p className="mt-1"><span className="text-destructive">Provável ban:</span> {v.likelyBans.length ? v.likelyBans.join(", ") + " (0 jogos)" : "nenhum mapa do pool com 0 jogos"}</p>
           <p><span className="text-success">Provável escolha:</span> {v.likelyPicks.length ? v.likelyPicks.map((x) => `${x.map} (${x.n})`).join(", ") : "—"}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Inferido por frequência, não é veto · n = {v.mapsPlayed} mapas · {formatDay(v.from, tz)} a {formatDay(v.to, tz)} ·
+            {PROBABLE_VETO_LABEL} · Liquipedia (CC BY-SA 3.0) · n = {v.mapsPlayed} mapas · {formatDay(v.from, tz)} a {formatDay(v.to, tz)} ·
             pool {v.poolSource === "dados" ? "ativo pelos dados" : "padrão (poucos dados)"}: {v.pool.join(", ")}
           </p>
         </>

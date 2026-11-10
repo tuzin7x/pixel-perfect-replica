@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, venueTypeOf,
-  type EventTypePage } from "./liquipedia-tournaments";
+  venuePageOf, type EventTypePage } from "./liquipedia-tournaments";
 
 describe("liquipedia tournament targeting", () => {
   it("keeps only current/previous-year events", () => {
@@ -69,6 +69,15 @@ describe("LAN/online of linked tournaments", () => {
     expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "offline" })))).toBe("offline");
     expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "lan" as any })))).toBeNull();
     expect(venueTypeOf(sub, map())).toBeNull();
+  });
+  it("names the page that gave the LAN/online type, so its fetch date can be shown (Analista Esportivo v1)", () => {
+    const sub = "BLAST/Premier/2026/Fall/Playoffs";
+    expect(venuePageOf(sub, map(page(sub, { event_type: "online" })))).toEqual({ type: "online", title: sub });
+    expect(venuePageOf(sub, map(page(sub, { parent_title: "X/2026/Root" }), page("X/2026/Root", { event_type: "hybrid" }))))
+      .toEqual({ type: "hybrid", title: "X/2026/Root" });
+    expect(venuePageOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "offline" }))))
+      .toEqual({ type: "offline", title: "BLAST/Premier/2026/Fall" });
+    expect(venuePageOf(sub, map())).toBeNull();
   });
   it("queues linked pages without a type (and their stored ancestors) first, bounded, with a 12h retry", () => {
     const a = "Org/2026/Cup/Playoffs", b = "Other/2026/Open", c = "Done/2026/Event";

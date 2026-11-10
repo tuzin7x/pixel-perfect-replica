@@ -678,3 +678,27 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Fora:** `/configuracoes` (2 chaves de 36×20 px) e `/arena` (rádios `sr-only` de 1×1 px, artefato da sonda) não estão na lista da rubrica e ficaram como estão; páginas de admin não foram medidas (conta de membro).
 - **Como verificar depois do deploy:** `node rub.cjs 360` e `node rub.cjs 1440` contra o site publicado: axe sério/crítico 0, `small` 0 a 360 px, `sw` 360, chips ≤ 4.
 - **Impacto no lucro:** nenhum direto no CLV/ROI. O palpite e a % passam a ser o texto mais forte do card e os erros de leitura deixam de parecer "0 vitórias".
+## 2026-11-09 (~19h45 UTC): Analista Esportivo v1 — fonte e data visíveis em todo fato do dossiê
+- **Decisão:** todo fato do dossiê pré-jogo (Análise pré-jogo, Cobertura, Agenda, Bandeiras, Local, Importância, Notícias, forma, tendências de 30/90 dias, H2H, VRS, Fundamentos e o Resumo da partida) mostra "fonte · data" pelo mesmo componente (`FactSource`, marcado com `data-fact`). Critérios 4, 5 e 6 da rubrica v1 e defeito D3.
+- **Mudanças:**
+  - Carga de 48 h ao lado do descanso: mesma janela do `load48h` do ensemble (`series-lab.ts`). Conta séries encerradas ou agendadas (nunca canceladas) nas 48 h antes do início. A agenda lida passou de 24 h para 48 h; o descanso continua com a agenda de 24 h (`withRecentAgenda(..., LOAD_WINDOW_MS)` só para a carga). A seção "Agenda real" aparece em todo dossiê, não só quando havia jogo nos 30 dias.
+  - "Fase decisiva" e "Importância da partida": "PandaScore · fase e tier · lido em <`matches.fetched_at`>" (`importanceReadAt` em `redFlags`). Bandeiras congeladas antes disto, e checagens sem observação própria, mostram "dados até <asOf>".
+  - "Modelo validado": "7x Intelligence · <versão> · <hora do registro>". Usa a linha sombra campeã quando ela é a fonte do número (p6), senão a previsão registrada. Sem modelo, nenhuma versão ou data é inventada.
+  - LAN/online com a data da leitura: `fetched_at` da partida (PandaScore) ou `last_fetched_at` da página da Liquipedia que deu o tipo (`venuePageOf`).
+  - Resumo "3V-2D nas últimas 5 · última: …" com a data da última série; H2H com o corte de 24 h; VRS com a edição (`dossier-facts.ts`).
+  - Veto provável: o rótulo "Inferido por frequência, não é veto" aparece também quando a amostra é pequena (antes só no ramo elegível).
+- **D3 (causa):** `coverage-panel.tsx` fazia `new Date("2026-11-02").toLocaleDateString(..., {timeZone:"America/Sao_Paulo"})`. A meia-noite UTC virava 21h de 01/11 em BRT. Consulta: `select published_on, count(*) from valve_ranking_entries group by 1 order by 1 desc limit 3` → 2026-11-02 (376 linhas).
+  - O mesmo erro existia em `formatDateTime` ("01 de nov., 21:00") e em `dayKey` (devolvia 2026-11-01).
+  - Agora uma data sem hora é data civil, sem fuso: `isCivilDate`, novo `formatDate` (dd/mm/aaaa), e `formatDateTime`/`dayKey` tratam esse caso.
+  - O dossiê mostrava "Valve VRS: … · 2026-11-02" cru; agora mostra 02/11/2026, também nas linhas de evidência do motor.
+- **Evidência:**
+  - `src/components/pregame-insight-facts.test.tsx` monta um dossiê de exemplo com os motores reais e conta os fatos sem fonte e data: 0.
+  - No código antigo o mesmo teste acha 23 (21 fatos sem fonte/data e 2 ausentes: "Carga 48 h" e "Descanso:"). O teste D3 falha no código antigo com "Valve VRS · 01/11/2026".
+  - Os testes novos de `format`, `dossier-facts`, `competitive-context`, `red-flags`, `evidence-coverage`, `liquipedia-tournaments` e `map-stats-panel` falham todos no código antigo. O teste do veto falha por conteúdo mesmo exportando o componente antigo: sem rótulo no ramo de amostra pequena.
+- **Mantido de propósito:** `COVERAGE_VERSION` continua `cs2-coverage-v3`. As regras de status e o % de cobertura não mudaram; só os textos de fonte/data e o detalhe do descanso. `RED_FLAGS_VERSION` também não mudou: o estado de cada checagem é o mesmo, só a data de `decisive_stage` foi preenchida.
+- **Descartado:** um selo "fonte desconhecida" genérico. Esconderia a data real de leitura que já existe no banco.
+- **Incerteza:**
+  - Por até 180 s depois do deploy, dossiês do cache antigo não trazem `computedAt`/`fixtureReadAt` e usam a hora das bandeiras como "verificado em".
+  - `fetched_at` é a última leitura da partida, não a hora em que a fase mudou.
+  - A carga de 48 h conta séries agendadas que podem ter sido remarcadas.
+- **Impacto no lucro:** nenhum direto (só exibição; nada muda palpite, filtro, limiar ou banca). Deixa auditável de onde veio cada fato antes da aposta.

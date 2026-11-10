@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {competitiveContext,withRecentAgenda} from "./competitive-context";
+import {competitiveContext,withRecentAgenda,LOAD_WINDOW_MS} from "./competitive-context";
 import type {EloFixture} from "./elo";
 const kickoff="2026-11-09T20:00:00Z";
 const game=(id:string,team1Id:string,team2Id:string,schedule:string,a:number,b:number):EloFixture=>({
@@ -48,5 +48,24 @@ describe("verified CS2 schedule congestion and repeat H2H",()=>{
     expect(c.team1.hoursSincePrevious).toBe(1.5);
     expect(c.team1.last24h).toBe(1);
     expect(c.h2h7d.total).toBe(0);
+  });
+  it("counts the 48h load (ensemble window) with the 48h agenda, keeping rest on the 24h agenda",()=>{
+    // Analista Esportivo v1 (C4): an embargoed history misses a BO1 30h before kickoff.
+    const k=Date.parse("2026-11-09T19:30:00Z");
+    const history=[game("old","h","x","2026-11-06T19:42:00Z",2,0)];
+    const agenda=[
+      {id:"d1",team1Id:"h",team2Id:"q",scheduledAt:"2026-11-08T13:30:00Z",status:"finished",format:"BO1"},
+      {id:"d0",team1Id:"h",team2Id:"r",scheduledAt:"2026-11-09T15:30:00Z",status:"upcoming",format:"BO1"},
+      {id:"far",team1Id:"h",team2Id:"r",scheduledAt:"2026-11-07T15:00:00Z",status:"finished",format:"BO1"},
+      {id:"gone",team1Id:"h",team2Id:"s",scheduledAt:"2026-11-08T20:00:00Z",status:"cancelled",format:"BO1"},
+    ];
+    const fixture={id:"m",team1Id:"h",team2Id:"n",scheduledAt:"2026-11-09T19:30:00Z"};
+    const rest=competitiveContext(withRecentAgenda(history,agenda,k),fixture);
+    const load=competitiveContext(withRecentAgenda(history,agenda,k,LOAD_WINDOW_MS),fixture);
+    expect(LOAD_WINDOW_MS).toBe(48*3600_000);
+    expect(rest.team1.last24h).toBe(1);
+    expect(rest.team1.hoursSincePrevious).toBe(4);
+    expect(load.team1.last48h).toBe(2);
+    expect(load.team2.last48h).toBe(0);
   });
 });

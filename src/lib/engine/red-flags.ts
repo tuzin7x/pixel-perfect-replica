@@ -52,6 +52,9 @@ export type RedFlagsInput={
   /** False when the schedule could not be read (overlap reported "unknown"). */
   scheduleLoaded:boolean;
   importance:MatchImportance|null;
+  /** When the stage/tier behind `importance` was read from PandaScore
+   * (`matches.fetched_at`): the date shown next to "Fase decisiva". */
+  importanceReadAt?:string|null;
 };
 
 const ROSTER_SRC="PandaScore · observações de elenco";
@@ -109,10 +112,11 @@ function overlapCheck(teamId:string,x:RedFlagsInput):RedFlagCheck{
 export function redFlags(x:RedFlagsInput):RedFlagsReport{
   const team=(id:string):TeamRedFlags=>({teamId:id,checks:[...rosterChecks(id,x),overlapCheck(id,x)]});
   const t1=team(x.team1Id),t2=team(x.team2Id);
+  const readAt=x.importanceReadAt&&Number.isFinite(Date.parse(x.importanceReadAt))?x.importanceReadAt:null;
   const match:RedFlagCheck[]=[x.importance
     ?{id:"decisive_stage",state:x.importance.level==="decisiva"?"flag":"ok",detail:x.importance.reasons.join(" · "),
-      source:"PandaScore · fase e tier",observedAt:null}
-    :{id:"decisive_stage",state:"unknown",detail:"Fase não encontrada.",source:"PandaScore · fase e tier",observedAt:null}];
+      source:"PandaScore · fase e tier",observedAt:readAt}
+    :{id:"decisive_stage",state:"unknown",detail:"Fase não encontrada.",source:"PandaScore · fase e tier",observedAt:readAt}];
   const count=[...t1.checks,...t2.checks,...match].filter(c=>c.state==="flag").length;
   return {version:RED_FLAGS_VERSION,asOf:iso(x.asOf),team1:t1,team2:t2,match,count};
 }

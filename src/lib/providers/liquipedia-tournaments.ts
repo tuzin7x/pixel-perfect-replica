@@ -87,10 +87,17 @@ const isEventType = (v: unknown): v is EventType => v === "offline" || v === "on
  * page's, else the nearest ancestor's (subpages such as "/Playoffs" have no
  * infobox). Null = "não encontrado". */
 export function venueTypeOf(title: string, pages: ReadonlyMap<string, Pick<EventTypePage, "event_type" | "parent_title">>): EventType | null {
+  return venuePageOf(title, pages)?.type ?? null;
+}
+
+/** Same lookup as `venueTypeOf`, plus WHICH stored page gave the type, so the
+ * dossier can show that page's fetch date next to "LAN/online". */
+export function venuePageOf(title: string, pages: ReadonlyMap<string, Pick<EventTypePage, "event_type" | "parent_title">>):
+  { type: EventType; title: string } | null {
   const own = pages.get(title);
-  if (isEventType(own?.event_type)) return own!.event_type as EventType;
+  if (isEventType(own?.event_type)) return { type: own!.event_type as EventType, title };
   const chain = [...(own?.parent_title ? [own.parent_title] : []), ...titleAncestors(title)];
-  for (const t of chain) { const v = pages.get(t)?.event_type; if (isEventType(v)) return v; }
+  for (const t of chain) { const v = pages.get(t)?.event_type; if (isEventType(v)) return { type: v, title: t }; }
   return null;
 }
 

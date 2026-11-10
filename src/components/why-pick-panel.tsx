@@ -33,13 +33,16 @@ export function WhyPickPanel({ matchId, insight, pickName, team1, team2, tz = DE
   const formUntil = d?.formUntil ? " até " + formatDay(d.formUntil, tz) : "";
   const cal = insight.calendarContext;
   const calMe = cal ? (side === "team1" ? cal.team1 : cal.team2) : null, calOp = cal ? (side === "team1" ? cal.team2 : cal.team1) : null;
-  const rest = (c: typeof calMe) => (c && c.hoursSincePrevious !== null ? fmtHoursBr(c.hoursSincePrevious) + " (" + c.last24h + " jogo(s) em 24h)" : NF);
+  // Rest with the 48h load beside it (same window as the ensemble's load48h; display only).
+  const rest = (c: typeof calMe) => (c && c.hoursSincePrevious !== null
+    ? fmtHoursBr(c.hoursSincePrevious) + " (" + c.last24h + " jogo(s) em 24h" + (c.last48h !== undefined ? ", carga 48 h: " + c.last48h : "") + ")" : NF);
+  const agendaAt = d?.computedAt ? ", agenda lida em " + formatDateTime(d.computedAt, tz) : "";
   const mapsMe = d ? (side === "team1" ? d.maps1 : d.maps2) : null, mapsOp = d ? (side === "team1" ? d.maps2 : d.maps1) : null;
   const obsMe = d ? (side === "team1" ? d.rosterObservedAt1 : d.rosterObservedAt2) : null, obsOp = d ? (side === "team1" ? d.rosterObservedAt2 : d.rosterObservedAt1) : null;
   const factors: { ok: boolean | null; text: string }[] = [
     { ok: me.played && op.played ? me.wins / me.played >= op.wins / op.played : null,
-      text: `Forma (últimas ${Math.max(me.played, op.played) || 10}${formUntil}): ${pickName} ${me.wins}V em ${me.played} séries · ${opp} ${op.wins}V em ${op.played}.` },
-    ...(insight.h2h.total ? [{ ok: h2hMe * 2 >= insight.h2h.total, text: `Confronto direto${formUntil}: ${h2hMe}–${insight.h2h.total - h2hMe} para ${pickName} (${insight.h2h.total} séries).` }] : []),
+      text: `Forma (PandaScore, últimas ${Math.max(me.played, op.played) || 10}${formUntil}): ${pickName} ${me.wins}V em ${me.played} séries · ${opp} ${op.wins}V em ${op.played}.` },
+    ...(insight.h2h.total ? [{ ok: h2hMe * 2 >= insight.h2h.total, text: `Confronto direto (PandaScore${formUntil}): ${h2hMe}–${insight.h2h.total - h2hMe} para ${pickName} (${insight.h2h.total} séries).` }] : []),
     { ok: rMe && rOp ? rMe.position < rOp.position : rMe ? true : null,
       text: rMe || rOp
         ? `Ranking Valve (edição de ${formatDay(insight.rankingDate, tz)}): ${pickName} ${rMe ? "#" + rMe.position : "sem ranking"} · ${opp} ${rOp ? "#" + rOp.position : "sem ranking"}.`
@@ -47,7 +50,7 @@ export function WhyPickPanel({ matchId, insight, pickName, team1, team2, tz = DE
     { ok: null,
       text: `Mapas na Liquipedia (90 dias até o jogo${d?.mapsLatest ? ", último em " + formatDay(d.mapsLatest, tz) : ""}): ${pickName} ${mapsMe ?? NF} · ${opp} ${mapsOp ?? NF}.` },
     { ok: null,
-      text: `Descanso (último jogo encerrado ou agendado nas 24h antes): ${pickName} ${rest(calMe)} · ${opp} ${rest(calOp)}.` },
+      text: `Descanso e carga (PandaScore, último jogo encerrado ou agendado antes do início${agendaAt}): ${pickName} ${rest(calMe)} · ${opp} ${rest(calOp)}.` },
     { ok: null,
       text: `Elenco (observação PandaScore): ${pickName} ${obsMe ? formatDay(obsMe, tz) : NF} · ${opp} ${obsOp ? formatDay(obsOp, tz) : NF}.` },
   ];

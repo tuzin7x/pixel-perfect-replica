@@ -84,12 +84,18 @@ export type CoverageInput={
   /** Latest PandaScore roster observation of EACH team up to the analysis time (null = not found). */
   rosterObservedAt1:string|null;rosterObservedAt2:string|null;
   restHours1:number|null;restHours2:number|null;
+  /** Series started in the 48h before kickoff (finished or scheduled; display only). */
+  load48h1?:number|null;load48h2?:number|null;
   recordedModel:boolean;
+  /** Version and server recording time of the recorded model behind the % (null = none). */
+  modelVersion?:string|null;modelRecordedAt?:string|null;
   /** Liquipedia maps of each team in the 90 days before kickoff (null = not read). */
   mapResults1:number|null;mapResults2:number|null;mapsObservedAt:string|null;
   playerStatRows:number;
   /** LAN/online of this fixture's event (null = not found) and where it came from. */
   venue:"offline"|"online"|"hybrid"|null;venueSource:string|null;
+  /** When the venue was read (PandaScore fixture read or Liquipedia page fetch). */
+  venueObservedAt?:string|null;
 };
 export const VENUE_LABEL={offline:"LAN",online:"Online",hybrid:"Híbrido (LAN e online)"} as const;
 
@@ -118,9 +124,11 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
   add("h2h","Confronto direto",x.h2h.total>=2?"available":x.h2h.total===1?"partial":"missing",
     x.h2h.total?x.h2h.team1Wins+" a "+x.h2h.team2Wins+" em "+x.h2h.total+" séries (contexto, não conta duas vezes)":"Sem confronto registrado",
     "PandaScore",lastObs);
+  const load=(n:number|null|undefined)=>n==null?"—":n+(n===1?" série":" séries");
   add("rest","Descanso e calendário",x.restHours1!==null&&x.restHours2!==null?"available":"partial",
-    "Último jogo (encerrado ou agendado nas 24h antes) há "+fmtHoursBr(x.restHours1)+" vs "+fmtHoursBr(x.restHours2)+" (sem inferir viagem ou saúde)",
-    "PandaScore · resultados + agenda das 24h anteriores",lastObs);
+    "Último jogo (encerrado ou agendado nas 24h antes) há "+fmtHoursBr(x.restHours1)+" vs "+fmtHoursBr(x.restHours2)+
+      "; carga 48 h: "+load(x.load48h1)+" vs "+load(x.load48h2)+" (sem inferir viagem ou saúde)",
+    "PandaScore · resultados + agenda das 48h anteriores",lastObs);
   const obs=[x.rosterObservedAt1,x.rosterObservedAt2];
   add("roster","Elenco registrado",x.rosterPlayers1>=5&&x.rosterPlayers2>=5&&obs.every(Boolean)?"available":x.rosterPlayers1||x.rosterPlayers2?"partial":"missing",
     x.rosterPlayers1+" e "+x.rosterPlayers2+" jogadores com ID verificável; observação de elenco: "+
@@ -129,7 +137,8 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     obs.every(Boolean)?[...obs].sort()[0]!:obs[0]??obs[1]??null);
   add("model","Modelo validado",x.recordedModel?"available":"missing",
     x.recordedModel?"Previsão gravada antes do jogo":"Nenhum modelo aprovado no holdout para este jogo",
-    "7x Intelligence",null);
+    "7x Intelligence"+(x.recordedModel&&x.modelVersion?" · "+x.modelVersion:""),
+    x.recordedModel?x.modelRecordedAt??null:null);
   const m1=x.mapResults1,m2=x.mapResults2;
   add("maps","Mapas (90 dias antes do jogo)",m1!==null&&m2!==null&&m1>=8&&m2>=8?"available":(m1??0)>0||(m2??0)>0?"partial":"missing",
     m1===null&&m2===null?"Mapas não encontrados":
@@ -139,7 +148,8 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     x.playerStatRows>0?x.playerStatRows+" registros":"Rating/ADR/KAST exigem demos próprias ou fonte licenciada",
     "Pendente: FACEIT verificado / demos (Awpy)",null);
   add("lan","LAN vs online",x.venue?"available":"missing",
-    x.venue?VENUE_LABEL[x.venue]:"não encontrado",x.venueSource??"PandaScore / Liquipedia (infobox do torneio)",null);
+    x.venue?VENUE_LABEL[x.venue]:"não encontrado",x.venueSource??"PandaScore / Liquipedia (infobox do torneio)",
+    x.venue?x.venueObservedAt??null:null);
 
   const score={available:1,partial:.5,missing:0};
   const coveragePct=Math.round(100*F.reduce((a,f)=>a+score[f.status],0)/F.length);

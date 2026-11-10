@@ -59,4 +59,16 @@ describe("motor v2 coverage matrix",()=>{
     expect(none.factors.find(x=>x.id==="roster")?.status).toBe("partial");
     expect(none.factors.find(x=>x.id==="roster")?.detail).toContain("só de Alfa");
   });
+  it("dates the model (version + recording time), LAN/online read and shows the 48h load (Analista Esportivo v1)",()=>{
+    const m=buildCoverageMatrix({...base,history:hist,recordedModel:true,modelVersion:"elo-series-v1/k24",
+      modelRecordedAt:"2026-11-02T18:00:00Z",venue:"online",venueSource:"PandaScore",venueObservedAt:"2026-11-03T09:00:00Z",
+      load48h1:2,load48h2:0});
+    const f=(id:string)=>m.factors.find(x=>x.id===id)!;
+    expect(f("model")).toMatchObject({status:"available",source:"7x Intelligence · elo-series-v1/k24",observedAt:"2026-11-02T18:00:00Z"});
+    expect(f("lan")).toMatchObject({detail:"Online",source:"PandaScore",observedAt:"2026-11-03T09:00:00Z"});
+    expect(f("rest").detail).toContain("carga 48 h: 2 séries vs 0 séries");
+    // No model: no version and no recording date are invented.
+    const none=buildCoverageMatrix({...base,history:hist,modelVersion:"x",modelRecordedAt:"2026-11-02T18:00:00Z"});
+    expect(none.factors.find(x=>x.id==="model")).toMatchObject({source:"7x Intelligence",observedAt:null});
+  });
 });
