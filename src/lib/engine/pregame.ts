@@ -1,5 +1,4 @@
 import type {TransparentAssessment} from "./transparent-assessment";
-import type {FirecrawlResult} from "../providers/firecrawl";
 import type {MatchContext} from "./competitive-context";
 
 /**
@@ -50,8 +49,9 @@ export type PregameInsight = {
   recordedPregameModel?:boolean;
   calendarContext?:MatchContext;
   coverage?:import("./evidence-coverage").CoverageMatrix;
-  newsContext?:{sources:FirecrawlResult[];status:string;checkedAt:string;note:string};
-  /** Keyword alerts from the news sources (warnings with links; never change the pick). */
+  /** Dated news of the two teams (Liquipedia media entries; display only, filled by `getMatchNews`). */
+  teamNews?:import("./team-news").TeamNews;
+  /** Keyword alerts from the news titles (warnings with links; never change the pick). */
   newsAlerts?:import("./news-alerts").NewsAlert[];
   /** Pre-game red flags (display/audit only; frozen in `inputs.redFlags` with the pick). */
   redFlags?:import("./red-flags").RedFlagsReport|null;

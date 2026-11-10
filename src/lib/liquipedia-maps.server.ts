@@ -8,24 +8,30 @@
  * online) read from the infobox of pages it already downloads. Linked event
  * pages (and their root) still without a type go first in the first
  * multi-title content request (`eventTypeQueue`). Never HTML, never action=parse.
+ * Since 2026-11-10 the same downloaded wikitext also gives the dated media
+ * entries listed next to a team icon ({{ExternalMediaLink}}: interviews,
+ * articles, videos), stored append-only in `liquipedia_media_links` (migration
+ * 0170) for the news block of the match page: ZERO extra requests, display only.
  * Source attribution: Liquipedia contributors, CC BY-SA 3.0.
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
 import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+import { parseExternalMediaLinks, LIQUIPEDIA_MEDIA_PARSER_VERSION } from "@/lib/providers/liquipedia-media";
 import { writeWithNewColumns } from "@/lib/provenance-write";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
-import { discoveryTierIndex, eventTypeQueue, inYearWindow, linkedForEventType, linkStillValid, localTournamentLinks, parseInfoboxEventType,
-  pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, UPCOMING_LINK_MS,
+import { discoveryTierIndex, eventTypeQueue, inYearWindow, linkedForEventType, linkedTitleRank, linkSearchBudget, linkStillValid, localTournamentLinks,
+  orderContentQueue, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, UPCOMING_LINK_MS,
   type EventTypePage, type LinkCandidate, type LinkRow } from "@/lib/providers/liquipedia-tournaments";
+import { MAP_STATS_DAYS } from "@/lib/engine/map-stats";
 
 type Db = any;
 const DAY = 86400_000;
 /** C-tier added 2026-11-06 (owner-approved big update): most fixtures without a
- * pick are tier C/D, so their teams need map history too. The fetch queue is
- * still ordered S > A > B > C, so top-tier refreshes are never starved. */
+ * pick are tier C/D, so their teams need map history too. Since 2026-11-10 the
+ * fetch queue reads the never-read pages of the tournaments our fixtures come
+ * from first; the others keep S > A > B > C > D (`orderContentQueue`). */
 const TIER_CATEGORIES = [["S", "S-Tier Tournaments"], ["A", "A-Tier Tournaments"], ["B", "B-Tier Tournaments"], ["C", "C-Tier Tournaments"]] as const;
 /** D exists only for PandaScore events linked by search (Liquipedia has no D category). */
-const TIER_RANK: Record<string, number> = { S: 0, A: 1, B: 2, C: 3, D: 4 };
 const LINK_TIERS = ["s", "a", "b", "c", "d"];
 const DISCOVERY_EVERY_MS = 6 * 3600_000;
 const REFETCH_AFTER_MS = 20 * 3600_000;
@@ -56,9 +62,15 @@ export type MapCollectionResult = { requests: number; discovered: number; pagesF
   upcomingUnlinked?: number;
   /** Linked-tournament pages read first for their LAN/online type this run. */
   eventTypeQueued?: number;
+  /** Media entries (interviews / articles / videos per team) found in the pages read this run. */
+  mediaFound?: number;
+  /** True while migration 0170 (`liquipedia_media_links`) is not applied: entries found are not stored. */
+  mediaPending?: boolean;
   /** Non-fatal failures (veto or event-type writes); surfaced in the sync log. */
   issues: string[] };
 
+/** PostgREST / Postgres "relation does not exist" (the table's migration is not applied yet). */
+const mediaTableMissing = (e: any) => e?.code === "PGRST205" || e?.code === "42P01";
 const validTitle = (t: unknown): t is string => typeof t === "string" && t.length > 0 && t.length <= 200 && !/[#<>{}\[\]|\r\n]/.test(t);
 
 export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; maxRequests?: number; ongoingOnly?: boolean }): Promise<MapCollectionResult> {
@@ -101,6 +113,9 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     //     first (pickLinkCandidates); a link that fails the current rules (edition
     //     number, year) is ignored and replaced, the old title kept in `relinked`.
     let nextAtByName = new Map<string, number>();
+    // Reading priority of the linked tournaments and their due pages (see orderContentQueue).
+    let linkRank = new Map<string, number>();
+    let ownDue: any[] = [];
     if (!opts.ongoingOnly) {
       const plan = await linkCandidates(db);
       nextAtByName = plan.nextAtByName;
@@ -122,11 +137,16 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         await db.from("liquipedia_map_pages").upsert([{ title: l.title, tier: l.tier, parent_title: null }], { onConflict: "title", ignoreDuplicates: true });
         linkedRows.set(l.name, row); note(l.name, l.from, l.title); res.linkedLocal += 1;
       }
+      // Pages of the tournaments our fixtures come from that are due: when never-read
+      // ones are waiting, the searches leave TWO requests to the content batches.
+      linkRank = linkedTitleRank(plan.names, [...linkedRows.values()], Date.now());
+      ownDue = await linkedDuePages(db, [...linkRank.keys()], Date.now(), res.issues);
+      const searchCap = linkSearchBudget(max, ownDue.filter((p) => !p.last_fetched_at).length);
       // 1b-ii) Official search, 1 request each, within the run budget.
-      if (lp.requests < max - 1) {
+      if (lp.requests < searchCap) {
         const todo = pickLinkCandidates(plan.names, [...linkedRows.values()], Date.now(), LINK_PER_RUN);
         for (const { name, tier } of todo) {
-          if (lp.requests >= max - 1) break;
+          if (lp.requests >= searchCap) break;
           const q = await lp.query({ list: "search", srsearch: tournamentSearchQuery(name), srnamespace: "0", srlimit: "20", srprop: "" });
           const titles = (q.query?.search ?? []).map((r: any) => r.title).filter(validTitle);
           const title = pickTournamentTitle(name, titles);
@@ -141,6 +161,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         }
       }
       const now0 = Date.now();
+      linkRank = linkedTitleRank(plan.names, [...linkedRows.values()], now0);
       res.upcomingUnlinked = plan.names.filter((c) => typeof c.nextAt === "number" && c.nextAt <= now0 + UPCOMING_LINK_MS &&
         !linkStillValid(c.name, linkedRows.get(c.name)?.liquipedia_title)).length;
     }
@@ -158,10 +179,8 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
       .order("last_fetched_at", { ascending: true, nullsFirst: true }).limit(60);
     if (dueErr) throw new Error("Falha ao ler a fila de páginas.");
     // Pages that had no finished series (future brackets) are re-read every 72h only.
-    const seenT = new Set((ongoing ?? []).map((o: any) => o.title));
-    const regular = ((dueRaw ?? []) as any[]).filter((d: any) => !seenT.has(d.title))
-      .sort((x: any, y: any) => (TIER_RANK[x.tier] ?? 9) - (TIER_RANK[y.tier] ?? 9));
-    const due = [...(ongoing ?? []), ...regular];
+    const ongoingSet = new Set<string>((ongoing ?? []).map((o: any) => o.title));
+    const due = [...(ongoing ?? []), ...ownDue, ...((dueRaw ?? []) as any[])];
     const ready = due.filter((d: any) => !d.last_fetched_at || d.matches_found > 0 ||
       Date.parse(d.last_fetched_at) < now - EMPTY_REFETCH_MS);
     // 2a) First batch: pages of linked tournaments (liquipedia_tournament_links)
@@ -169,8 +188,10 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     //     per-fixture venue can leave "não encontrado". Same request, same gate.
     const typeFirst = opts.ongoingOnly ? [] : await eventTypeFirst(db, now, res.issues, nextAtByName);
     const typeSet = new Set(typeFirst.map((t) => t.title));
-    // The rest of that first request is filled with the regular queue (no request wasted).
-    let rest = ready.filter((d: any) => !typeSet.has(d.title));
+    // The rest of that first request is filled with the regular queue (no request wasted):
+    // never-read pages of our tournaments, ongoing events, the other never-read pages by tier,
+    // our re-reads, then the other re-reads by tier.
+    let rest = orderContentQueue(ready.filter((d: any) => !typeSet.has(d.title)), linkRank, ongoingSet);
     const batches: any[][] = [];
     if (typeFirst.length) {
       const fill = Math.max(0, Math.min(CONTENT_BATCH, EVENT_TYPE_BATCH) - typeFirst.length);
@@ -179,6 +200,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
     for (let i = 0; i < rest.length; i += CONTENT_BATCH) batches.push(rest.slice(i, i + CONTENT_BATCH));
     res.eventTypeQueued = typeFirst.length;
     let eventTypeIssue = false;
+    let mediaStopped = false;
     for (let bi = 0; bi < batches.length && lp.requests < max; bi++) {
       const batch = batches[bi]!;
       const q = await lp.query({ titles: batch.map((b: any) => b.title).join("|"), prop: "revisions|links", rvprop: "ids|content", rvslots: "main",
@@ -227,6 +249,23 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
             (chunk) => db.from("liquipedia_map_vetoes").upsert(chunk, { onConflict: "page_title,match_key,team_name,round,action" }));
           // Never silently dropped (vetoes stayed at 0 rows unnoticed): reported as an issue.
           if (error) { res.issues.push("Vetos não gravados (" + page.title.slice(0, 60) + "): " + (error.code ?? "") + " " + String(error.message ?? "").slice(0, 80)); break; }
+        }
+        // Media entries next to a team icon (same wikitext, no extra request): one row
+        // per team, short names resolved like the map rows. Append-only: an entry
+        // already stored is ignored (ON CONFLICT DO NOTHING), never updated.
+        const mediaSince = new Date(Date.now() - KEEP_DAYS * DAY).toISOString().slice(0, 10);
+        const mediaRows = mediaStopped ? [] : parseExternalMediaLinks(content).filter((x) => x.date >= mediaSince)
+          .flatMap((x) => (x.teams.length ? x.teams : [""]).map((team) => ({ page_title: page.title, team_name: team ? canon(team) : "", published_on: x.date,
+            url: x.url, title: x.title, outlet: x.outlet, author: x.author, player: x.player, kind: x.kind, language: x.language,
+            revision_id: String(rev.revid), parser_version: LIQUIPEDIA_MEDIA_PARSER_VERSION, source_id: "liquipedia", source_url: sourceUrl, fetched_at: fetchedAt })));
+        res.mediaFound = (res.mediaFound ?? 0) + mediaRows.length;
+        for (let k = 0; k < mediaRows.length && !mediaStopped; k += 200) {
+          const { error } = await db.from("liquipedia_media_links").upsert(mediaRows.slice(k, k + 200), { onConflict: "page_title,item_key", ignoreDuplicates: true });
+          if (!error) continue;
+          mediaStopped = true;
+          // Table not created yet (deploy before migration 0170): reported as pending, once.
+          if (mediaTableMissing(error)) res.mediaPending = true;
+          else res.issues.push("Notícias (Liquipedia) não gravadas (" + page.title.slice(0, 60) + "): " + String(error.code ?? "") + " " + String(error.message ?? "").slice(0, 80));
         }
         // Subpages of this tournament (e.g. "/Group_Stage", "/Playoffs") join the queue.
         const subs = (page.links ?? []).map((l: any) => l.title).filter((t: unknown) => validTitle(t) && (t as string).startsWith(page.title + "/"))
@@ -317,6 +356,28 @@ async function eventTypeFirst(db: Db, now: number, issues: string[], nextAtByNam
   }
 }
 
+/** Due pages (never read, or read more than 20h ago) of the linked tournaments:
+ * the linked title itself and the subpages stored under it. The regular window
+ * (60 rows, never read first) did not reach them behind the unread category
+ * pages. Failure = [] and an issue in the sync log (the regular queue still runs). */
+async function linkedDuePages(db: Db, titles: string[], now: number, issues: string[]): Promise<any[]> {
+  const out = new Map<string, any>();
+  try {
+    const dueFilter = `last_fetched_at.is.null,last_fetched_at.lt.${new Date(now - REFETCH_AFTER_MS).toISOString()}`;
+    const keep = new Date(now - KEEP_DAYS * DAY).toISOString();
+    const list = titles.filter(validTitle);
+    for (let i = 0; i < list.length; i += 100) for (const col of ["title", "parent_title"]) {
+      const { data, error } = await db.from("liquipedia_map_pages").select("title,tier,last_fetched_at,matches_found")
+        .in(col, list.slice(i, i + 100)).or(dueFilter).gt("discovered_at", keep).or("last_status.is.null,last_status.neq.old").limit(300);
+      if (error) throw error;
+      for (const p of data ?? []) out.set(p.title, p);
+    }
+  } catch (e: any) {
+    issues.push("Fila dos nossos torneios não lida: " + String(e?.code ?? "") + " " + String(e?.message ?? "").slice(0, 80));
+  }
+  return [...out.values()];
+}
+
 /** Root titles already stored (category discovery and earlier links), for the
  * zero-request links. Failure = [] (the search still runs). */
 async function storedRootTitles(db: Db): Promise<string[]> {
@@ -333,15 +394,16 @@ const OPEN_STATUSES = new Set(["upcoming", "postponed", "live"]);
 async function linkCandidates(db: Db): Promise<{ names: LinkCandidate[]; linked: LinkRow[]; nextAtByName: Map<string, number> }> {
   const now = Date.now();
   const since = new Date(now - LINK_LOOKBACK_DAYS * DAY).toISOString();
-  const fixtures: { id: string; at: number; tid: string; open: boolean }[] = [];
+  const fixtures: { id: string; at: number; tid: string; open: boolean; teams: string[] }[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
-    const { data, error } = await db.from("matches").select("id,scheduled_at,tournament_id,status")
+    const { data, error } = await db.from("matches").select("id,scheduled_at,tournament_id,status,team1_id,team2_id")
       .gte("scheduled_at", since).not("tournament_id", "is", null).order("scheduled_at", { ascending: false }).range(from, from + 999);
     if (error) throw new Error("Falha ao ler os campeonatos recentes.");
     // A live game may have started a few hours ago; finished/cancelled never count as upcoming.
     for (const m of data ?? []) {
       const at = Date.parse(m.scheduled_at);
-      fixtures.push({ id: m.id, at, tid: m.tournament_id, open: OPEN_STATUSES.has(String(m.status)) && at >= now - 6 * 3600_000 });
+      fixtures.push({ id: m.id, at, tid: m.tournament_id, open: OPEN_STATUSES.has(String(m.status)) && at >= now - 6 * 3600_000,
+        teams: [m.team1_id, m.team2_id].filter((t: unknown): t is string => typeof t === "string" && !!t) });
     }
     if (!data || data.length < 1000) break;
   }
@@ -357,14 +419,23 @@ async function linkCandidates(db: Db): Promise<{ names: LinkCandidate[]; linked:
     db.from("polymarket_odds_ticks").select("match_id").gte("scheduled_at", new Date(Date.now() - DAY).toISOString()).limit(1000),
   ]);
   for (const r of [...(snaps ?? []), ...(ticks ?? [])]) if (r?.match_id) market.add(r.match_id);
+  // Teams that play in the next 48h, and the tournaments where they played in the
+  // map-stats window (90 days): those pages hold the maps the next dossiers need.
+  const soonTeams = new Set<string>();
+  for (const f of fixtures) if (f.open && f.at <= now + UPCOMING_LINK_MS) for (const t of f.teams) soonTeams.add(t);
+  const recentTeams = new Map<string, Set<string>>();
   const byName = new Map<string, LinkCandidate>();
   for (const f of fixtures) {
     const t = tour.get(f.tid); if (!t) continue;
+    if (f.at <= now && f.at >= now - MAP_STATS_DAYS * DAY) for (const id of f.teams) if (soonTeams.has(id)) {
+      const set = recentTeams.get(t.name) ?? new Set<string>(); set.add(id); recentTeams.set(t.name, set);
+    }
     const cur: LinkCandidate = byName.get(t.name) ?? { name: t.name, tier: t.tier, market: false, lastAt: f.at, nextAt: null };
     cur.market = cur.market || market.has(f.id); cur.lastAt = Math.max(cur.lastAt, f.at);
     if (f.open && Number.isFinite(f.at)) cur.nextAt = cur.nextAt == null ? f.at : Math.min(cur.nextAt, f.at);
     byName.set(t.name, cur);
   }
+  for (const c of byName.values()) c.upcomingTeams = recentTeams.get(c.name)?.size ?? 0;
   const names = [...byName.keys()];
   const linked: LinkRow[] = [];
   for (let i = 0; i < names.length; i += 100) {

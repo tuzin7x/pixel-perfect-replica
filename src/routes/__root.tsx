@@ -15,6 +15,8 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { errorText } from "../lib/error-text";
 import { Toaster } from "@/components/ui/sonner";
 import { friendlyErrorMessage } from "@/lib/friendly-error";
+import { prepareFirstPaint } from "@/lib/first-paint/prepare";
+import { installSessionMirror } from "@/lib/first-paint/session-mirror";
 
 function NotFoundComponent() {
   return (
@@ -85,6 +87,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Server only (a no-op in the browser): for a document request of /painel or /partidas/<id>
+  // carrying the access-token mirror, prepares the server-rendered first paint from the
+  // visitor's own RLS reads. Returns nothing and never throws or redirects (lib/first-paint).
+  beforeLoad: ({ context, location }) => prepareFirstPaint(context.queryClient, location.pathname),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -144,6 +150,9 @@ function RootComponent() {
     let unsubscribe: (() => void) | null = null, cancelled = false;
     void import("@/integrations/supabase/client").then(({ supabase }) => {
       if (cancelled) return;
+      // The cookie only mirrors the session kept in localStorage (first-paint/cookie.ts): on
+      // every auth event (login, token refresh, logout) and once for the session found at boot.
+      const stopMirror = installSessionMirror(supabase.auth);
       const { data } = supabase.auth.onAuthStateChange((event) => {
         if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
         // Never keep a verified-user cache after a session or identity change.
@@ -156,7 +165,7 @@ function RootComponent() {
         }
         void router.invalidate();
       });
-      unsubscribe = () => data.subscription.unsubscribe();
+      unsubscribe = () => { stopMirror(); data.subscription.unsubscribe(); };
     });
     return () => { cancelled = true; unsubscribe?.(); };
   }, [router, queryClient]);

@@ -3,7 +3,7 @@
  * scheduled_live, browser_live). They only decide OUTCOME columns; recorded
  * probabilities, odds and stakes are never inputs that get rewritten.
  */
-import {kickoffDriftAccepted,verifyForecastIntegrity} from "./forecast-integrity";
+import {kickoffDriftAccepted,snapshotTeam1Outcome,verifyForecastIntegrity} from "./forecast-integrity";
 import {isCompleteSeriesScore} from "./series";
 
 export type SettlementMatch={
@@ -69,7 +69,10 @@ export type PredictionResolution=
   {ok:true;winnerTeamId:string;outcome:0|1}|
   {ok:false;reason:string};
 
-/** Resolve an immutable forecast only for the same fixture it was made for. */
+/** Resolve an immutable forecast only for the same fixture it was made for.
+ * `outcome` is the result of the SNAPSHOT's team 1 (the side of the recorded
+ * probability), not of the fixture's current slot 1: the provider may have
+ * swapped the same two teams. Mirror of `protect_prediction` (migration 0162). */
 export function predictionResolution(
   row:{created_at:string;team1_win_prob:unknown;inputs_snapshot:unknown},
   match:SettlementMatch,
@@ -83,7 +86,10 @@ export function predictionResolution(
   if(!integrity.ok)return {ok:false,reason:integrity.reason};
   const p=Number(row.team1_win_prob);
   if(!Number.isFinite(p)||p<0||p>1)return {ok:false,reason:"invalid_probability"};
-  return {ok:true,winnerTeamId:winner,outcome:winner===match.team1_id?1:0};
+  const outcome=snapshotTeam1Outcome(row.inputs_snapshot,winner);
+  // Unreachable after the integrity check (the winner is one of the pair); never guess a side.
+  if(outcome===null)return {ok:false,reason:"team_reassigned"};
+  return {ok:true,winnerTeamId:winner,outcome};
 }
 
 /** A job still "running" after this long has lost its worker (timeout). */

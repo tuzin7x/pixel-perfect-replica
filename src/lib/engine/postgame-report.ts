@@ -6,6 +6,7 @@
  */
 import {brierScore,logLoss,accuracy} from "./metrics";
 import {normalizeFormat,summarize,SERIES_FORMATS,type FormatSummary} from "./ledger-summary";
+import {snapshotTeam1Outcome} from "./forecast-integrity";
 
 export const POSTGAME_VERSION="postgame-v1";
 export const TARGET_WINRATE=0.65;
@@ -55,6 +56,33 @@ export function forecastMetrics(rows:ForecastRow[],bins=5):ForecastMetrics{
     brier:valid.length?finiteOrNull(brierScore(valid)):null,
     logLoss:valid.length?finiteOrNull(logLoss(valid)):null,
     accuracy:valid.length?finiteOrNull(accuracy(valid)):null,calibration};
+}
+
+/** A resolved pre-game forecast as read from `predictions` with its fixture.
+ * `snapshot_team1_id`/`snapshot_team2_id` are `inputs_snapshot->>team1Id` and
+ * `->>team2Id`: the frozen pair the recorded probability refers to. */
+export type ResolvedForecastRead={
+  created_at:string;team1_win_prob:unknown;actual_winner_team_id:unknown;
+  snapshot_team1_id?:unknown;snapshot_team2_id?:unknown;
+  match?:{format?:string|null;scheduled_at?:string|null}|null;
+};
+/** Forecast rows of the post-game report: only records saved before the
+ * planned kickoff with a known side. The outcome is the result of the
+ * SNAPSHOT's team 1, never of the fixture's current slot 1 (the provider
+ * swaps the same two teams; reading slot 1 inverted those rows). A winner
+ * outside the frozen pair is excluded and counted, never guessed. */
+export function resolvedForecastRows(rows:ResolvedForecastRead[]):{forecasts:ForecastRow[];excluded:number}{
+  let excluded=0;
+  const forecasts=rows.flatMap((p):ForecastRow[]=>{
+    const m=p.match;
+    const p1=Number(p.team1_win_prob);
+    const outcome=snapshotTeam1Outcome({team1Id:p.snapshot_team1_id,team2Id:p.snapshot_team2_id},p.actual_winner_team_id);
+    if(!m||!m.scheduled_at||!(Date.parse(p.created_at)<Date.parse(m.scheduled_at))||!Number.isFinite(p1)||outcome===null){
+      excluded++;return [];
+    }
+    return [{p:p1,outcome,format:m.format??null}];
+  });
+  return {forecasts,excluded};
 }
 
 /** Global + BO1/BO3/BO5 report. Abstentions are shown, never in denominators. */

@@ -258,6 +258,14 @@
   -webkit-mask-image: radial-gradient(ellipse 70% 70% at 70% 45%, #000 30%, transparent 75%);
   filter: saturate(1.2) hue-rotate(10deg);
 }
+/* Portrait phones: the box is tall and narrow, so `cover` scales the 1600x640 art by height and
+   only a strip around the 78% anchor shows (at most 0,46·vw·640 / 0,8·vh = 368 px of it). They
+   get that strip alone, 400x640 cut at x = 936 so its own 78% point is the same x = 1248: the
+   same pixels on screen (render diff: mean 0,03 of 255), 31 KB instead of 94 KB (performance v2,
+   2026-11-10). Wider or landscape screens keep the full picture. */
+@media (max-width: 640px) and (orientation: portrait) {
+  .hud-backdrop::after { background-image: url("./assets/hero-operator-phone.jpg"); }
+}
 @media (prefers-reduced-transparency: reduce) {
   .hud-backdrop::after { display: none; }
 }

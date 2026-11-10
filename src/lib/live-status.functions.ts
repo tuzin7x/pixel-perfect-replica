@@ -55,40 +55,47 @@ export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
       }).select("id").single();
     if (logError || !log) throw new Error("Falha ao registrar atualização ao vivo.");
 
-    try {
-      const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
-      const result = await refreshPandascoreLiveMatches();
-      // Settle immediately when a final official result was just saved.
-      // Only the settlement ledgers run here, under a time budget: recording
-      // picks, analyses and shadow forecasts stays in the scheduled jobs.
-      // Running them inline got this request killed at the 3-min reaper.
-      const { settlePendingLedgers } = await import("@/lib/settlement.server");
-      const settlement = await settlePendingLedgers(supabaseAdmin, {
-        deadline: Date.parse(startedAt) + BROWSER_LIVE_SETTLE_BUDGET_MS,
-      });
-      await Promise.all([
-        supabaseAdmin.from("data_sync_logs").update({
-          status: settlement.issues.length ? "partial" : "success",
-          finished_at: new Date().toISOString(),
-          items_fetched: result.checked,
-          items_upserted: result.updated,
-          error_message: settlement.issues.length
-            ? "Liquidação parcial: " + settlement.issues.join(" | ").slice(0, 250)
-            : "Verificação de partidas em andamento e encerradas.",
-          details: { settlement },
-        }).eq("id", log.id),
-        supabaseAdmin.from("data_sources").update({
-          last_sync_at: new Date().toISOString(),
-          last_error: null,
-          status: "connected",
-        }).eq("id", "pandascore"),
-      ]);
-      return { status: "success" as const, ...result };
-    } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 200) : "Falha ao consultar status.";
-      await supabaseAdmin.from("data_sync_logs").update({
-        status: "error", finished_at: new Date().toISOString(), error_message: message,
-      }).eq("id", log.id);
-      throw new Error(message);
-    }
+    // The work also goes to waitUntil: a closed tab used to cancel this request mid-way and
+    // leave the row `running` until the reaper closed it as an error (keep-alive.ts).
+    const run = async () => {
+      try {
+        const { refreshPandascoreLiveMatches } = await import("@/lib/providers/pandascore-live.server");
+        const result = await refreshPandascoreLiveMatches();
+        // Settle immediately when a final official result was just saved.
+        // Only the settlement ledgers run here, under a time budget: recording
+        // picks, analyses and shadow forecasts stays in the scheduled jobs.
+        // Running them inline got this request killed at the 3-min reaper.
+        const { settlePendingLedgers } = await import("@/lib/settlement.server");
+        const settlement = await settlePendingLedgers(supabaseAdmin, {
+          deadline: Date.parse(startedAt) + BROWSER_LIVE_SETTLE_BUDGET_MS,
+        });
+        await Promise.all([
+          supabaseAdmin.from("data_sync_logs").update({
+            status: settlement.issues.length ? "partial" : "success",
+            finished_at: new Date().toISOString(),
+            items_fetched: result.checked,
+            items_upserted: result.updated,
+            error_message: settlement.issues.length
+              ? "Liquidação parcial: " + settlement.issues.join(" | ").slice(0, 250)
+              : "Verificação de partidas em andamento e encerradas.",
+            details: { settlement },
+          }).eq("id", log.id),
+          supabaseAdmin.from("data_sources").update({
+            last_sync_at: new Date().toISOString(),
+            last_error: null,
+            status: "connected",
+          }).eq("id", "pandascore"),
+        ]);
+        return { status: "success" as const, ...result };
+      } catch (error) {
+        const message = error instanceof Error ? error.message.slice(0, 200) : "Falha ao consultar status.";
+        await supabaseAdmin.from("data_sync_logs").update({
+          status: "error", finished_at: new Date().toISOString(), error_message: message,
+        }).eq("id", log.id);
+        throw new Error(message);
+      }
+    };
+    const { surviveDisconnect } = await import("@/lib/keep-alive");
+    const { currentWaitUntil } = await import("@/lib/worker-context");
+    return surviveDisconnect(run(), currentWaitUntil());
   });

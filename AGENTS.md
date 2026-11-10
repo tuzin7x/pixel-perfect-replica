@@ -30,7 +30,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R13 `updates-feed.yml` runs on a schedule, never on push.
 - R14 Cards and Painel rows take values only from `pickDisplay` / `board-view.ts` / `pickValueView` + `ValueBadge` (<= 3 chips, <= 4 per card at 360 px; pick and % are the heaviest text); never an ad-hoc % x odd.
 - R15 Small samples follow the cold-start tiers; below the threshold only a lean, never a %.
-- R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`).
+- R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`). A forecast whose same two teams swapped slots is still resolved, scored from the snapshot's team 1 (`snapshotTeam1Outcome`); a replaced team never.
 - R17 Red flags are display/audit only; never change side, gate or threshold.
 - R18 Pick visibility comes only from `pregamePickEligible`; a recorded pick is rendered frozen, never re-derived.
 - R19 Settlement goes only through `settlePendingLedgers` / `settleOfficialRecords` (`engine/settlement.ts`).
@@ -44,10 +44,10 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R29 Evidence coverage is per fixture (`buildCoverageMatrix`), "não encontrado" when missing.
 - R30 FACEIT webhooks enter only via `/api/public/webhooks/faceit`, isolated from fixtures/picks/odds; each new match event also stores lineups and picked maps as a dated observation (`faceit_match_observations`, migration 0160, evaluation only), never writing `external_ids`.
 - R31 Jobs: feed via `runScheduledSync`, settlement alone via `runScheduledSettlement` (202 + waitUntil, leases), one heavy-job queue (`engine/job-queue.ts`); stale `running` rows are reaped.
-- R32 Client speed: route preload, persisted query cache (never `auth`), Realtime only while the tab is visible, polling as backup.
+- R32 Client speed: route preload, persisted query cache (never `auth`), Realtime only while the tab is visible, polling as backup. Server-rendered first paint of `/painel` and `/partidas/<id>` only through `src/lib/first-paint` (cookie mirrors the access token only, read-only via RLS, `private, no-store`, any failure = client render).
 - R33 Caches (`pregame_insight_cache`, `sharedCached`) only for viewer-independent payloads read after auth; never memoise an input that chooses a side, tier or gate; research/evaluation steps run in their own job (`runScheduledResearch`).
 - R34, R41, R43, R44 Research models (map-v1, map-v2, glicko, ensemble) are shadow challengers; display "em teste" only behind `research-display-gate`; promotion is the owner's decision. Seal chains (`ledger_digests*`) are append-only and anchored on the `ledger-anchor` branch.
-- R35 Team identity resolves through `team_aliases` (`loadLiquipediaKeyOf`, `loadPolymarketAliases`); ambiguity never links.
+- R35 Team identity resolves through `team_aliases` (`loadLiquipediaKeyOf`, `loadPolymarketAliases`); ambiguity never links; a women's roster name (".fe") never resolves to the main roster (`liquipediaAliasUsable`).
 - R36 `polymarket_odds_ticks` is append-only, pre-kickoff, evaluation only (CLV).
 - R37-R40 Presence, staff cosmetics (admin role only), Arena picks (`arena_picks` append-only, service-role insert, `arenaCardAction`).
 - R42 Shadow `data_cutoff_at`: Elo/V5/ML = recording - 24 h; V6 and series lab = recording - 2 min excluding results until the series could have ended (BO1 2 h, BO3 5 h, BO5 8 h); V7 = recording - 2 min reading only results > 24 h old.

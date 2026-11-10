@@ -453,13 +453,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.type=side?"form":"balanced";
         insight.probability1=null;
       }
-      if(data.includeNews){
-        const {findFreshCS2Context}=await import("@/lib/news-context.server");
-        insight.newsContext=await findFreshCS2Context(
-          match.team1?.name??"",match.team2?.name??"");
-        const {newsAlerts}=await import("@/lib/engine/news-alerts");
-        insight.newsAlerts=newsAlerts(insight.newsContext.sources,match.team1?.name??"",match.team2?.name??"");
-      }
+      // News is NOT part of the dossier: the match page asks `getMatchNews` (free
+      // Liquipedia source, display only). `includeNews` is kept in the signature
+      // for its callers and does nothing here (no paid search, no external request).
       insights[match.id]=insight;
     }
     // ML model forecasts (recorded before kickoff by the GitHub Actions pipeline).

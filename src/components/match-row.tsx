@@ -7,7 +7,10 @@ import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
 import type { PickOddsView } from "@/lib/board-view";
 
-const signedPct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(Math.round(x * 1000) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+// One formatter for the module: `toLocaleString` with options builds a new one on every call
+// (34 ms of the Painel's renders on a phone; performance v2, 2026-11-10). Same text.
+const ONE_DECIMAL = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const signedPct = (x: number) => `${x >= 0 ? "+" : "−"}${ONE_DECIMAL.format(Math.abs(Math.round(x * 1000) / 10))}%`;
 const odd2 = (x: number) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const usd0 = (x: number) => "US$ " + Math.floor(x).toLocaleString("pt-BR");

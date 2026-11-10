@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { loadEloReport } from "@/lib/elo-report-view";
+import { MATCH_SELECT, readBoardMatches, readDataSources, readMatch, readMatchOpinion, readOpenOpinions, readRolesAndProfile } from "@/lib/board-readers";
 
 /** Leituras do navegador (RLS como o usuário logado). */
 
@@ -32,10 +33,7 @@ export const currentUserQuery = queryOptions({
     const { data: sess } = await supabase.auth.getSession();
     const auth = sess.session?.user ? { user: sess.session.user } : (await supabase.auth.getUser()).data;
     if (!auth.user) return null;
-    const [{ data: roles }, { data: profile }] = await Promise.all([
-      supabase.from("user_roles").select("role").eq("user_id", auth.user.id),
-      supabase.from("profiles").select("*").eq("id", auth.user.id).maybeSingle(),
-    ]);
+    const { roles, profile } = await readRolesAndProfile(supabase, auth.user.id);
     return {
       id: auth.user.id,
       email: auth.user.email ?? "",
@@ -53,15 +51,8 @@ export const dataSourcesQuery = queryOptions({
   staleTime: 60_000,
   refetchInterval: 180_000,
   refetchIntervalInBackground: false,
-  queryFn: async () => {
-    const { data, error } = await supabase.from("data_sources").select("*").order("priority");
-    if (error) throw error;
-    return data;
-  },
+  queryFn: () => readDataSources(supabase),
 });
-
-const MATCH_SELECT =
-  "*, tournament:tournaments(id,name,tier,is_lan), team1:teams!matches_team1_id_fkey(id,name,short_name,logo_url), team2:teams!matches_team2_id_fkey(id,name,short_name,logo_url)";
 
 export const matchesQuery = queryOptions({
   queryKey: ["matches"],
@@ -72,17 +63,8 @@ export const matchesQuery = queryOptions({
   refetchInterval: 90_000,
   refetchIntervalInBackground: false,
   refetchOnWindowFocus: true,
-  queryFn: async () => {
-    const { data, error } = await supabase
-      .from("matches")
-      .select(MATCH_SELECT)
-      // Historical imports must NOT crowd live/upcoming fixtures out of the dashboard.
-      .in("status", ["upcoming", "live", "postponed"])
-      .order("scheduled_at", { ascending: true })
-      .limit(500);
-    if (error) throw error;
-    return data;
-  },
+  // Same read as the server-rendered first paint (board-readers.ts).
+  queryFn: () => readBoardMatches(supabase),
 });
 
 export type MatchRow = Awaited<ReturnType<NonNullable<typeof matchesQuery.queryFn>>>[number];
@@ -116,9 +98,7 @@ export const recentlyClosedMatchesQuery = queryOptions({
   },
 });
 
-/** `matches.id` is a uuid; anything else in `/partidas/<id>` is a broken link. */
-export const isMatchId = (id: string): boolean =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+export { isMatchId } from "@/lib/board-readers";
 
 export const matchQuery = (id: string) =>
   queryOptions({
@@ -128,18 +108,32 @@ export const matchQuery = (id: string) =>
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    queryFn: async () => {
-      // A malformed id in the URL can never be a fixture: answer "not found" instead of
-      // sending it to PostgREST (400 / 22P02, which broke the whole page; bug hunt 2026-11-09).
-      if (!isMatchId(id)) return null;
-      const { data, error } = await supabase
-        .from("matches")
-        .select(MATCH_SELECT)
-        .eq("id", id)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    // A malformed id in the URL can never be a fixture: `readMatch` answers "not found" instead
+    // of sending it to PostgREST (400 / 22P02, which broke the whole page; bug hunt 2026-11-09).
+    queryFn: () => readMatch(supabase, id),
+  });
+
+/**
+ * Picks ALREADY recorded in the ledger for the open fixtures (performance v2, 2026-11-10): one
+ * indexed, RLS-readable read, so the Painel shows them with its first screen instead of after
+ * the whole dossier. Display of the frozen row only (R18): `recordedOpenPick` never re-derives.
+ */
+export const openOpinionsQuery = queryOptions({
+  queryKey: ["open_opinions_v1"],
+  staleTime: 60_000,
+  refetchInterval: 3 * 60_000,
+  refetchIntervalInBackground: false,
+  retry: 0,
+  queryFn: () => readOpenOpinions(supabase, Date.now()),
+});
+
+/** The ledger row of ONE fixture (unique per match), shared by the open and the closed pick box. */
+export const matchOpinionQuery = (matchId: string) =>
+  queryOptions({
+    queryKey: ["match_opinion_v1", matchId],
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: () => readMatchOpinion(supabase, matchId),
   });
 
 /** Competitive context: only stored, sourced match data, never guessed numbers. */

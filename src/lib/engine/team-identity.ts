@@ -2,7 +2,9 @@
  * One team identity across sources (pure). External names (Liquipedia today)
  * resolve to our team ids by:
  *  1. name_key: the normalised external name equals exactly one local team's
- *     normalised name or short name;
+ *     normalised name or short name (Liquipedia, since 2026-11-10: a unique
+ *     FULL-name match wins over other teams' short names, and our own name is
+ *     also keyed with the external normalisation; see `NameKeyOptions`);
  *  2. co_match: the external series (date, A vs B) where A is already known
  *     lines up with our own fixture of A within ±36h; if >= 2 such series agree
  *     on the same opponent id and none disagree, B -> that id.
@@ -13,18 +15,33 @@ export type ExtSeries = { at: number; a: string; b: string };
 export type LocalFixture = { at: number; t1: string; t2: string };
 export type AliasProposal = { alias: string; teamId: string; method: "name_key" | "co_match"; evidence: string };
 
+export type NameKeyOptions = {
+  /** A key that is the FULL name of exactly one local team links to it even when
+   * other teams use the same key as their short name ("dnk": the team named DNK,
+   * not the two national sides whose short name is DNK). Two full names with the
+   * same key stay ambiguous; short names are consulted only when no full name matches. */
+  fullNameFirst?: boolean;
+  /** Our full names are ALSO keyed by this function, so both sides drop the same
+   * suffix ("KUUSAMO.gg" -> "kuusamo", like Liquipedia's "kuusamo"). */
+  localNameAlsoBy?: (n: string) => string;
+};
+
+/** Default (no options): one pooled key per name and short name, exactly one team. */
 export function nameKeyProposals(names: readonly string[], teams: readonly LocalTeam[], extKey: (n: string) => string,
-  localKey: (n: string) => string): AliasProposal[] {
-  const byKey = new Map<string, Set<string>>();
-  for (const t of teams) for (const n of [t.name, t.short_name]) {
-    if (!n) continue;
-    const k = localKey(n); if (!k) continue;
-    byKey.set(k, (byKey.get(k) ?? new Set()).add(t.id));
+  localKey: (n: string) => string, opts: NameKeyOptions = {}): AliasProposal[] {
+  const byName = new Map<string, Set<string>>(), byShort = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, k: string, id: string) => { if (k) m.set(k, (m.get(k) ?? new Set()).add(id)); };
+  for (const t of teams) {
+    if (t.name) { add(byName, localKey(t.name), t.id); if (opts.localNameAlsoBy) add(byName, opts.localNameAlsoBy(t.name), t.id); }
+    if (t.short_name) add(opts.fullNameFirst ? byShort : byName, localKey(t.short_name), t.id);
   }
   const out: AliasProposal[] = [];
   for (const n of names) {
-    const ids = byKey.get(extKey(n));
-    if (ids && ids.size === 1) out.push({ alias: n, teamId: [...ids][0]!, method: "name_key", evidence: `nome normalizado "${extKey(n)}"` });
+    const k = extKey(n);
+    const full = byName.get(k);
+    // A full-name match decides: one team links, several never link (short names are not consulted).
+    const ids = full ?? byShort.get(k);
+    if (ids && ids.size === 1) out.push({ alias: n, teamId: [...ids][0]!, method: "name_key", evidence: `nome normalizado "${k}"` });
   }
   return out;
 }

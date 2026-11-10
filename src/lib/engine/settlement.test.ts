@@ -103,9 +103,24 @@ describe("predictionResolution",()=>{
     expect(predictionResolution(row,m({format:"bo1",scheduled_at:"2026-11-02T19:42:28+00:00",team1_score:0,team2_score:1})))
       .toEqual({ok:true,winnerTeamId:"B",outcome:0});
   });
-  it("rejects a record made after kickoff and a team swap",()=>{
+  it("rejects a record made after kickoff and a really replaced team",()=>{
     expect(predictionResolution({...row,created_at:"2026-11-02T19:31:00Z"},m()).ok).toBe(false);
-    expect(predictionResolution(row,m({team1_id:"B",team2_id:"A"}))).toEqual({ok:false,reason:"team_reassigned"});
+    expect(predictionResolution(row,m({team2_id:"C"}))).toEqual({ok:false,reason:"team_reassigned"});
+    expect(predictionResolution(row,m({team1_id:"C",team2_id:"A"}))).toEqual({ok:false,reason:"team_reassigned"});
+  });
+  // Until 2026-11-10 the swapped pair was `team_reassigned` (10 rows never resolved).
+  it("same pair in swapped slots resolves with the outcome of the SNAPSHOT's team 1",()=>{
+    // Slot 1 (B) wins 2-1: the snapshot's team 1 (A, p = 0.55) lost.
+    expect(predictionResolution(row,m({team1_id:"B",team2_id:"A"})))
+      .toEqual({ok:true,winnerTeamId:"B",outcome:0});
+    // Slot 2 (A) wins 1-2: the snapshot's team 1 won.
+    expect(predictionResolution(row,m({team1_id:"B",team2_id:"A",team1_score:1,team2_score:2})))
+      .toEqual({ok:true,winnerTeamId:"A",outcome:1});
+    // The other rules still apply to the swapped pair.
+    expect(predictionResolution(row,m({team1_id:"B",team2_id:"A",scheduled_at:"2026-11-03T19:30:00Z"})))
+      .toEqual({ok:false,reason:"kickoff_changed"});
+    expect(predictionResolution({...row,created_at:"2026-11-02T19:31:00Z"},m({team1_id:"B",team2_id:"A"})))
+      .toEqual({ok:false,reason:"recorded_after_kickoff"});
   });
   it("no official result -> not resolved",()=>{
     expect(predictionResolution(row,m({status:"live"}))).toEqual({ok:false,reason:"no_official_result"});

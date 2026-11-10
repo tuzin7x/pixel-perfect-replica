@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {forecastMetrics,postgameReport,reviewOpinion,targetVerdict,wilson,type ReviewInput} from "./postgame-report";
+import {forecastMetrics,postgameReport,resolvedForecastRows,reviewOpinion,targetVerdict,wilson,type ReviewInput} from "./postgame-report";
 
 describe("Wilson interval and 65% target verdict",()=>{
   it("gives a wide interval for 1/1 and no interval for 0 trials",()=>{
@@ -85,5 +85,33 @@ describe("opinion review uses only frozen pre-game evidence",()=>{
     const r=reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,matchStatus:"finished"})!;
     expect(r.awaitingResult).toBe(false);
     expect(r.headline).toContain("TYLOO 0–2 9z");
+  });
+});
+
+// The report used to read the outcome from the fixture's slot 1
+// (`actual_winner_team_id === match.team1_id`), which inverts a forecast whose
+// two teams the provider swapped after the record.
+describe("resolvedForecastRows follows the snapshot's team 1",()=>{
+  const row={created_at:"2026-11-07T16:52:10Z",team1_win_prob:"0.6311653026761107",
+    actual_winner_team_id:"tlr",snapshot_team1_id:"tlr",snapshot_team2_id:"dnk",
+    match:{format:"BO3",scheduled_at:"2026-11-07T17:58:29Z"}};
+  it("scores by the frozen pair whatever the fixture's current slots are",()=>{
+    const {forecasts,excluded}=resolvedForecastRows([row,{...row,actual_winner_team_id:"dnk"}]);
+    expect(excluded).toBe(0);
+    expect(forecasts).toEqual([{p:0.6311653026761107,outcome:1,format:"BO3"},
+      {p:0.6311653026761107,outcome:0,format:"BO3"}]);
+    expect(forecastMetrics(forecasts).brier).toBeCloseTo((0.13603903395000502+0.39836963930222646)/2,12);
+  });
+  it("excludes and counts what cannot be oriented or was not pre-game",()=>{
+    const {forecasts,excluded}=resolvedForecastRows([
+      {...row,actual_winner_team_id:"third"},
+      {...row,snapshot_team1_id:null},
+      {...row,snapshot_team2_id:undefined},
+      {...row,created_at:"2026-11-07T18:00:00Z"},
+      {...row,match:null},
+      {...row,team1_win_prob:"x"},
+    ]);
+    expect(forecasts).toEqual([]);
+    expect(excluded).toBe(6);
   });
 });

@@ -99,7 +99,7 @@ BEGIN
   INSERT INTO test_log SELECT 'pred:resolved_at_server_clock', true, true, resolved_at::text, resolved_at > now() - interval '1 minute' FROM predictions WHERE id = pid;
   PERFORM expect_sql('pred:rewrite_after_resolved', format($q$UPDATE predictions SET brier=0.1 WHERE id=%L$q$, pid), false);
 END $$;
--- Kickoff moved 7h -> refused; teams swapped -> refused.
+-- Kickoff moved 7h -> refused; swapped pair scored from the fixture's slot 1 (inverted) -> refused.
 DO $$ DECLARE mid uuid; pid uuid; t1 uuid := '00000000-0000-0000-0000-00000000ccc1'; t2 uuid := '00000000-0000-0000-0000-00000000ccc2';
 BEGIN
   INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
@@ -108,8 +108,57 @@ BEGIN
   UPDATE matches SET status='finished', team1_score=2, team2_score=1, scheduled_at = scheduled_at + interval '7 hours' WHERE id = mid;
   PERFORM expect_sql('pred:resolve_kick_moved', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
   UPDATE matches SET scheduled_at = scheduled_at - interval '5 hours', team1_id = t2, team2_id = t1, team1_score = 1, team2_score = 2 WHERE id = mid;
-  PERFORM expect_sql('pred:resolve_swapped', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  -- Until 0162 this case sent the snapshot-oriented score (0.09) and expected a refusal of the swapped pair itself.
+  PERFORM expect_sql('pred:resolve_swapped_slot1_score', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t1, pid), false);
   UPDATE matches SET team1_id = t1, team2_id = t2, team1_score = 2, team2_score = 1 WHERE id = mid;
   PERFORM expect_sql('pred:resolve_drift_2h', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
   PERFORM expect_sql('pred:delete', format($q$DELETE FROM predictions WHERE id=%L$q$, pid), false);
+END $$;
+-- Migration 0162: the provider moved the SAME two teams to the other slots (team 1 <-> team 2).
+-- The forecast resolves, scored from the SNAPSHOT's team 1 (p = 0.7 is its probability); a third team never.
+DO $$ DECLARE mid uuid; pid uuid; r record;
+  t1 uuid := '00000000-0000-0000-0000-00000000ddd1'; t2 uuid := '00000000-0000-0000-0000-00000000ddd2'; t3 uuid := '00000000-0000-0000-0000-00000000ddd3';
+BEGIN
+  -- (a) snapshot team 1 WINS from the fixture's slot 2; real start 45 min after the planned one.
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, inputs_snapshot)
+    SELECT mid, 'elo', 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', scheduled_at) FROM matches WHERE id = mid RETURNING id INTO pid;
+  UPDATE matches SET team1_id = t2, team2_id = t1, status='finished', team1_score=1, team2_score=2, scheduled_at = scheduled_at + interval '45 minutes' WHERE id = mid;
+  PERFORM expect_sql('pred:swap_won_slot1_score_refused', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t1, pid), false);
+  PERFORM expect_sql('pred:swap_won_wrong_winner', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t2, pid), false);
+  PERFORM expect_sql('pred:swap_won_resolves', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at='2000-01-01', brier=0.09000000000000002, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
+  SELECT * INTO r FROM predictions WHERE id = pid;
+  INSERT INTO test_log VALUES ('pred:swap_won_stored_numbers', true, true, r.brier::text || ' / ' || r.log_loss::text,
+    coalesce(r.actual_winner_team_id = t1 AND abs(r.brier - 0.09) < 1e-9 AND abs(r.log_loss - 0.35667494393873245) < 1e-9 AND r.resolved_at > now() - interval '1 minute', false));
+  -- A resolved row never changes, not even back to the slot-1 reading.
+  PERFORM expect_sql('pred:swap_won_rewrite_after_resolved', format($q$UPDATE predictions SET actual_winner_team_id=%L, brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t2, pid), false);
+  INSERT INTO test_log SELECT 'pred:swap_won_resolved_row_unchanged', true, true, x.brier::text,
+    coalesce(x.actual_winner_team_id = r.actual_winner_team_id AND x.brier = r.brier AND x.log_loss = r.log_loss AND x.resolved_at = r.resolved_at, false)
+    FROM predictions x WHERE x.id = pid;
+
+  -- (b) snapshot team 1 LOSES: the fixture's slot 1 (the snapshot's team 2) wins 2-0.
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, inputs_snapshot)
+    SELECT mid, 'elo', 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', scheduled_at) FROM matches WHERE id = mid RETURNING id INTO pid;
+  UPDATE matches SET team1_id = t2, team2_id = t1, status='finished', team1_score=2, team2_score=0 WHERE id = mid;
+  PERFORM expect_sql('pred:swap_lost_slot1_score_refused', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t2, pid), false);
+  PERFORM expect_sql('pred:swap_lost_resolves', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.49, log_loss=1.2039728043259361 WHERE id=%L$q$, t2, pid), true);
+  INSERT INTO test_log SELECT 'pred:swap_lost_stored_numbers', true, true, x.brier::text || ' / ' || x.log_loss::text,
+    coalesce(x.actual_winner_team_id = t2 AND abs(x.brier - 0.49) < 1e-9 AND abs(x.log_loss - 1.2039728043259361) < 1e-9, false)
+    FROM predictions x WHERE x.id = pid;
+
+  -- (c) a team REALLY replaced (one of the pair + a third team) is refused in either slot order.
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  INSERT INTO predictions (match_id, model_version_id, team1_win_prob, team2_win_prob, inputs_snapshot)
+    SELECT mid, 'elo', 0.7, 0.3, jsonb_build_object('team1Id', t1, 'team2Id', t2, 'fixtureScheduledAt', scheduled_at) FROM matches WHERE id = mid RETURNING id INTO pid;
+  UPDATE matches SET team1_id = t3, team2_id = t1, status='finished', team1_score=0, team2_score=2 WHERE id = mid;
+  PERFORM expect_sql('pred:reassigned_third_team_other_slot', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  UPDATE matches SET team1_id = t1, team2_id = t3, team1_score=2, team2_score=0 WHERE id = mid;
+  PERFORM expect_sql('pred:reassigned_third_team_same_slot', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  -- (d) the other rules are untouched: swapped pair with the kickoff moved 7h stays refused,
+  --     and resolves once the same fixture is back inside the accepted drift.
+  UPDATE matches SET team1_id = t2, team2_id = t1, team1_score=0, team2_score=2, scheduled_at = scheduled_at + interval '7 hours' WHERE id = mid;
+  PERFORM expect_sql('pred:swap_kick_moved_7h', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), false);
+  UPDATE matches SET scheduled_at = scheduled_at - interval '2 hours' WHERE id = mid;
+  PERFORM expect_sql('pred:swap_drift_5h_resolves', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
 END $$;

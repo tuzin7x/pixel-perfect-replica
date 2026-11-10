@@ -74,7 +74,8 @@ describe("one value reading for card, highlight and match page", () => {
   it("Painel card, highlight and match page all render the shared ValueBadge from pickValueView", () => {
     const src = (p: string) => readFileSync(p, "utf8");
     expect(src("src/components/match-card.tsx")).toContain("pickValueView(");
-    expect(src("src/routes/_authenticated/painel.tsx")).toContain("pickValueView(");
+    // The Painel page lives in components/painel-dashboard.tsx since performance v2 (2026-11-10).
+    expect(src("src/components/painel-dashboard.tsx")).toContain("pickValueView(");
     expect(src("src/components/painel-overview.tsx")).toContain("<ValueBadge");
     const page = src("src/components/match-live-workspace.tsx");
     expect(page).toContain("pickValueView(");

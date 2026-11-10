@@ -70,6 +70,16 @@ export function formatPct(p: number | null | undefined, digits = 1): string {
 }
 
 /** Chave de dia (AAAA-MM-DD) no fuso informado, para agrupar "hoje". */
+/** "15:00" of an instant in a time zone: the kickoff time of the match rows, with one cached
+ * formatter per zone (each row built its own on every render; performance v2, 2026-11-10). */
+export function formatClockTime(iso: string, tz: string = DEFAULT_TZ): string {
+  return cachedFormat("clock", tz, () => new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: tz,
+  })).format(new Date(iso));
+}
+
 export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
   // A bare civil date is already its own day key (converting it shifted it one day back).
   if (typeof iso === "string" && isCivilDate(iso)) return iso;

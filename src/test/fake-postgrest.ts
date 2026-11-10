@@ -41,8 +41,11 @@ export function fakeDb(tables: Record<string, Row[]>) {
       rows = rows.slice(off, lim === null ? undefined : off + lim);
       if (cols && cols !== "*") {
         // Embeds (`team:teams(name)`) are kept as the pre-joined object stored under the alias.
-        const keys = cols.split(/,(?![^(]*\))/).map((k) => k.trim()).map((k) => (k.includes("(") ? k.split(/[:(]/)[0]! : k));
-        rows = rows.map((r) => Object.fromEntries(keys.filter((k) => k in r).map((k) => [k, r[k]])) as Row);
+        // An aliased column (`p1:inputs->p1`) is likewise the value stored under the alias, and a
+        // `*` next to embeds keeps every stored column.
+        const keys = cols.split(/,(?![^(]*\))/).map((k) => k.trim()).map((k) => (k.includes("(") || k.includes(":") ? k.split(/[:(]/)[0]! : k));
+        rows = keys.includes("*") ? rows
+          : rows.map((r) => Object.fromEntries(keys.filter((k) => k in r).map((k) => [k, r[k]])) as Row);
       }
       if (head) return { data: null, error: null, count: count ? total : null };
       return { data: single ? rows[0] ?? null : rows, error: null, count: count ? total : null };

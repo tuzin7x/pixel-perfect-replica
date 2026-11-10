@@ -10,6 +10,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const requests: Record<string, string>[] = [];
+/** Wikitext served for a title (default: an infobox with `|type=Online`). */
+const pageContent: Record<string, string> = {};
 vi.mock("@/lib/providers/liquipedia.server", () => ({
   LiquipediaProvider: class {
     requests = 0;
@@ -26,7 +28,7 @@ vi.mock("@/lib/providers/liquipedia.server", () => ({
       }
       if (p.titles) {
         return { query: { pages: p.titles.split("|").map((title, i) => ({ title, pageid: 100 + i,
-          revisions: [{ revid: 900 + i, slots: { main: { content: "{{Infobox league\n|name=" + title + "\n|type=Online\n}}\n" } } }], links: [] })) } };
+          revisions: [{ revid: 900 + i, slots: { main: { content: pageContent[title] ?? "{{Infobox league\n|name=" + title + "\n|type=Online\n}}\n" } } }], links: [] })) } };
       }
       return { query: {} };
     }
@@ -34,9 +36,9 @@ vi.mock("@/lib/providers/liquipedia.server", () => ({
 }));
 
 type Row = Record<string, any>;
-function fakeDb(tables: Record<string, Row[]>) {
+function fakeDb(tables: Record<string, Row[]>, opts: { missing?: string[] } = {}) {
   const keyOf: Record<string, string> = { liquipedia_tournament_links: "pandascore_name", liquipedia_map_pages: "title", liquipedia_team_aliases: "short_name" };
-  const upserts: { table: string; rows: Row[] }[] = [];
+  const upserts: { table: string; rows: Row[]; options?: unknown }[] = [];
   const cmp = (a: any, b: any) => (typeof a === "string" && typeof b === "string" && /^\d{4}-/.test(a) && /^\d{4}-/.test(b) ? Date.parse(a) - Date.parse(b) : a < b ? -1 : a > b ? 1 : 0);
   const from = (table: string) => {
     const preds: ((r: Row) => boolean)[] = [];
@@ -67,7 +69,8 @@ function fakeDb(tables: Record<string, Row[]>) {
       update: (v: Row) => { update = v; return b; },
       upsert: (v: Row | Row[], o?: { onConflict?: string; ignoreDuplicates?: boolean }) => {
         const rows = Array.isArray(v) ? v : [v];
-        upserts.push({ table, rows: rows.map((r) => ({ ...r })) });
+        if (opts.missing?.includes(table)) return Promise.resolve({ data: null, error: { code: "PGRST205", message: "Could not find the table in the schema cache" } });
+        upserts.push({ table, rows: rows.map((r) => ({ ...r })), options: o });
         const all = tables[table] ?? (tables[table] = []);
         const key = o?.onConflict ?? keyOf[table];
         for (const r of rows) {
@@ -87,7 +90,7 @@ const NOW = Date.parse("2026-11-09T19:30:00Z"), H = 3600_000, iso = (t: number) 
 const page = (title: string, o: Row = {}): Row => ({ title, tier: "B", parent_title: null, discovered_at: iso(NOW - 4 * 24 * H), last_fetched_at: iso(NOW - 25 * H),
   last_status: "ok", matches_found: 10, event_type: null, latest_match_at: null, ...o });
 
-afterEach(() => { vi.useRealTimers(); requests.length = 0; });
+afterEach(() => { vi.useRealTimers(); requests.length = 0; for (const k of Object.keys(pageContent)) delete pageContent[k]; });
 
 describe("collectLiquipediaMaps: tournament links and LAN/online order", () => {
   it("replaces the wrong #13 link, links stored numbered leagues for free and types the next-48h events first", async () => {
@@ -141,6 +144,105 @@ describe("collectLiquipediaMaps: tournament links and LAN/online order", () => {
     expect(content.slice(0, 3)).toEqual(["NODWIN Gaming/Clutch Series/14", "CCT/2026/Europe/Series 13", "ESEA/Season 59/Advanced/Europe"]);
     const typeOf = (t: string) => tables.liquipedia_map_pages!.find((p) => p.title === t)?.event_type;
     expect(["NODWIN Gaming/Clutch Series/14", "CCT/2026/Europe/Series 13", "ESEA/Season 59/Advanced/Europe"].map(typeOf)).toEqual(["online", "online", "online"]);
+    expect(r.requests).toBe(4);
+    expect(requests).toHaveLength(4);
+  });
+
+  // Analista Esportivo v1 (2026-11-10): the news block of the match page.
+  it("stores the media entries of the pages it already reads, per team, without any extra request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
+    pageContent["Sample/2026/Masters"] = [
+      "{{Infobox league\n|name=Sample Masters\n|type=Offline\n}}",
+      "===Interviews===",
+      '*{{TeamIcon|vit}} {{ExternalMediaLink|date=2026-11-08|link=https://www.hltv.org/news/1/apex|title=apEX: "ready"|by=Striker|of=hltv|player=apEX|type=interview}}',
+      "*{{TeamIcon|falcons}}{{TeamIcon|vit}} {{ExternalMediaLink|date=2026-11-07|link=https://example.org/preview|title=Final preview|type=article}}",
+      "*{{ExternalMediaLink|date=2026-11-06|link=https://example.org/talent|title=Talent announcement}}",
+      "*{{TeamIcon|falcons}} {{ExternalMediaLink|date=2025-01-01|link=https://example.org/old|title=Older than the collection window}}",
+    ].join("\n");
+    const { db, tables, upserts } = fakeDb({
+      liquipedia_team_aliases: [{ short_name: "vit", canonical_name: "vitality" }],
+      liquipedia_map_pages: [page("Sample/2026/Masters", { tier: "S", discovered_at: iso(NOW - 1 * H) })],
+      tournaments: [], matches: [], market_kickoff_snapshots: [], polymarket_odds_ticks: [], liquipedia_tournament_links: [],
+      liquipedia_map_results: [], liquipedia_map_vetoes: [], liquipedia_media_links: [],
+    });
+    const { collectLiquipediaMaps } = await import("./liquipedia-maps.server");
+    const r = await collectLiquipediaMaps(db, { deadline: NOW + 60_000, maxRequests: 4 });
+
+    const rows = tables.liquipedia_media_links!;
+    expect(rows.map((x) => [x.team_name, x.published_on, x.url, x.title])).toEqual([
+      ["vitality", "2026-11-08", "https://www.hltv.org/news/1/apex", 'apEX: "ready"'],
+      ["falcons", "2026-11-07", "https://example.org/preview", "Final preview"],
+      ["vitality", "2026-11-07", "https://example.org/preview", "Final preview"],
+      ["", "2026-11-06", "https://example.org/talent", "Talent announcement"],
+    ]);
+    // Provenance of every row: source, page, revision and when it was read.
+    expect(rows[0]).toMatchObject({ page_title: "Sample/2026/Masters", outlet: "hltv", author: "Striker", player: "apEX", kind: "interview",
+      source_id: "liquipedia", source_url: "https://liquipedia.net/counterstrike/index.php?curid=100&oldid=900", revision_id: "900",
+      parser_version: "lp-media-v1", fetched_at: iso(NOW) });
+    // Append-only writer: duplicates ignored, never DO UPDATE.
+    const write = upserts.find((u) => u.table === "liquipedia_media_links")!;
+    expect(write.options).toEqual({ onConflict: "page_title,item_key", ignoreDuplicates: true });
+    expect(r.mediaFound).toBe(4);
+    expect(r.issues).toEqual([]);
+    // The ONE request of the run is the content batch that was due anyway.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.titles).toBe("Sample/2026/Masters");
+  });
+
+  it("reports a pending migration instead of failing when the media table does not exist yet", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
+    pageContent["Sample/2026/Masters"] = "*{{TeamIcon|vit}} {{ExternalMediaLink|date=2026-11-08|link=https://example.org/a|title=A}}";
+    const { db } = fakeDb({
+      liquipedia_team_aliases: [], liquipedia_map_pages: [page("Sample/2026/Masters", { tier: "S", discovered_at: iso(NOW - 1 * H) })],
+      tournaments: [], matches: [], market_kickoff_snapshots: [], polymarket_odds_ticks: [], liquipedia_tournament_links: [],
+      liquipedia_map_results: [], liquipedia_map_vetoes: [],
+    }, { missing: ["liquipedia_media_links"] });
+    const { collectLiquipediaMaps } = await import("./liquipedia-maps.server");
+    const r = await collectLiquipediaMaps(db, { deadline: NOW + 60_000, maxRequests: 4 });
+    expect(r).toMatchObject({ status: "success", mediaPending: true, pagesFetched: 1, issues: [] });
+  });
+
+  // Map coverage (2026-11-10): the subpages of the tournaments our fixtures come from
+  // waited behind every unread category page, and three searches left one content request.
+  it("reads the never-read pages of our tournaments first and keeps two content requests for them", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
+    const unreadCategory = Array.from({ length: 12 }, (_, i) =>
+      page("Category Cup/2026/" + (i + 1), { tier: "C", last_fetched_at: null, matches_found: 0, last_status: null }));
+    const { db } = fakeDb({
+      liquipedia_team_aliases: [],
+      liquipedia_map_pages: [
+        page("Newest Root/2026", { discovered_at: iso(NOW - 1 * H), last_fetched_at: iso(NOW - 1 * H), event_type: "online" }),
+        ...unreadCategory,
+        // Our D-tier league: root read and typed; its stage pages were never read.
+        page("Elisa/Open Suomi/Season 14", { tier: "D", event_type: "online", last_fetched_at: iso(NOW - 2 * H) }),
+        page("Elisa/Open Suomi/Season 14/Group Stage", { tier: "D", parent_title: "Elisa/Open Suomi/Season 14", last_fetched_at: null, matches_found: 0, last_status: null }),
+        page("Elisa/Open Suomi/Season 14/Playoffs", { tier: "D", parent_title: "Elisa/Open Suomi/Season 14", last_fetched_at: null, matches_found: 0, last_status: null }),
+      ],
+      tournaments: [
+        { id: "t-elisa", name: "Elisa Open Suomi Season 14 2026", tier: "d" },
+        { id: "t-a", name: "Alpha Cup 2026", tier: "c" }, { id: "t-b", name: "Beta Cup 2026", tier: "c" }, { id: "t-c", name: "Gamma Cup 2026", tier: "c" },
+      ],
+      matches: [
+        { id: "m1", tournament_id: "t-elisa", scheduled_at: iso(NOW + 20 * H), status: "upcoming" },
+        { id: "m2", tournament_id: "t-a", scheduled_at: iso(NOW - 5 * 24 * H), status: "finished" },
+        { id: "m3", tournament_id: "t-b", scheduled_at: iso(NOW - 6 * 24 * H), status: "finished" },
+        { id: "m4", tournament_id: "t-c", scheduled_at: iso(NOW - 7 * 24 * H), status: "finished" },
+      ],
+      market_kickoff_snapshots: [], polymarket_odds_ticks: [],
+      liquipedia_tournament_links: [
+        { pandascore_name: "Elisa Open Suomi Season 14 2026", tier: "D", liquipedia_title: "Elisa/Open Suomi/Season 14", searched_at: iso(NOW - 3 * H), candidates: [] },
+      ],
+      liquipedia_map_results: [], liquipedia_map_vetoes: [], liquipedia_media_links: [],
+    });
+    const { collectLiquipediaMaps } = await import("./liquipedia-maps.server");
+    const r = await collectLiquipediaMaps(db, { deadline: NOW + 60_000, maxRequests: 4 });
+
+    // Three tournaments were waiting for a search: two are searched, two requests go to content.
+    expect(requests.filter((p) => p.list === "search")).toHaveLength(2);
+    const content = requests.filter((p) => p.titles).map((p) => p.titles!.split("|"));
+    expect(content).toHaveLength(2);
+    // The stage pages of our league are the first pages read (before the 12 unread category pages).
+    expect(content[0]!.slice(0, 2)).toEqual(["Elisa/Open Suomi/Season 14/Group Stage", "Elisa/Open Suomi/Season 14/Playoffs"]);
     expect(r.requests).toBe(4);
     expect(requests).toHaveLength(4);
   });

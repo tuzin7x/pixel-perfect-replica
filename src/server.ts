@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { runWithWorkerContext } from "./lib/worker-context";
+import { withMemberCacheHeaders } from "./lib/first-paint/snapshot.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -50,7 +51,9 @@ export default {
     try {
       const handler = await getServerEntry();
       const response = await runWithWorkerContext(ctx, () => handler.fetch(request, env, ctx), request);
-      return await normalizeCatastrophicSsrResponse(response);
+      // A document answered to a request that carried the access-token mirror may hold the
+      // member's first screen: private, never stored (lib/first-paint).
+      return withMemberCacheHeaders(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

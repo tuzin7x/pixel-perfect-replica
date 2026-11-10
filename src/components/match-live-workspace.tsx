@@ -27,6 +27,7 @@ import { getMatchElo } from "@/lib/match-elo.functions";
 import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
+import { probabilitiesOnFixtureSlots } from "@/lib/engine/forecast-integrity";
 import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
@@ -36,6 +37,7 @@ import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functions";
+import { newsForDossier } from "@/lib/engine/team-news";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { FactSource } from "@/components/fact-source";
 import { matchSummaryFacts } from "@/lib/dossier-facts";
@@ -386,6 +388,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   }) : null;
   const savedPredictions=useQuery(predictionsQuery);
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
+  // The recorded numbers belong to the snapshot's teams: when the provider
+  // swapped the same pair they go under the right names (never recomputed).
+  const savedOnSlots=savedPreMatch?probabilitiesOnFixtureSlots(savedPreMatch,match):null;
   // Confirmed reschedules count as upcoming (schedule-board rule); unconfirmed
   // postponements never get a pre-game reading (canPreviewElo above).
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
@@ -411,12 +416,14 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     retry:0,
   });
   const requestNews=useServerFn(getMatchNews);
+  // v2 (2026-11-10): Liquipedia media entries of the two teams (was a paid web search).
+  // The source changes when a tournament page is re-read (45 min at best): 15-min refetch.
   const matchNews=useQuery({
-    queryKey:["match_news_v1",match.id],
+    queryKey:["match_news_v2",match.id],
     queryFn:()=>requestNews({data:{matchId:match.id}}),
     enabled:canPreviewElo,
-    staleTime:60_000,
-    refetchInterval:3*60_000,
+    staleTime:5*60_000,
+    refetchInterval:15*60_000,
     refetchIntervalInBackground:false,
     retry:0,
   });
@@ -479,9 +486,13 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const dossier=confirmedPregame.data?.insights[match.id];
   const news=matchNews.data;
   // News is display-only context added to the dossier when it arrives; it never
-  // changes the pick, a number or a gate.
-  const pregame=useMemo(()=>dossier&&news?{...dossier,newsContext:news.newsContext,newsAlerts:news.newsAlerts}:dossier,
-    [dossier,news]);
+  // changes the pick, a number or a gate. While the request is pending or after it
+  // failed the block says so (loading / error), never a silent gap.
+  const teamNews=useMemo(()=>newsForDossier({data:news,isError:matchNews.isError,isPending:matchNews.isPending},
+    match.scheduled_at?Date.parse(match.scheduled_at):NaN,new Date().toISOString()),
+    [news,matchNews.isError,matchNews.isPending,match.scheduled_at]);
+  const pregame=useMemo(()=>dossier&&teamNews?{...dossier,teamNews,newsAlerts:news?.newsAlerts??[]}:dossier,
+    [dossier,teamNews,news]);
   // The ONE value reading of the pick (same as the Painel card and highlight): EV gross/net with the
   // minimum odd or the paper ledger's guard, plus liquidity and line move. Before kickoff only, like the card.
   const lineOpenings=useLineOpenings(quote?[match.id]:[]);
@@ -779,16 +790,16 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
             <TabsContent value="model" className="space-y-4 pt-3">
               <SectionCard title="Projeção quantitativa pré-jogo" icon={<Activity className="size-4" />}>
-                {savedPreMatch ? <div className="space-y-3">
+                {savedPreMatch && savedOnSlots ? <div className="space-y-3">
                   <p className="text-xs font-semibold text-primary">Previsão pré-jogo registrada</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-md bg-muted/20 p-3">
                       <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team1_win_prob),1)}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team1,1)}</p>
                     </div>
                     <div className="rounded-md bg-muted/20 p-3">
                       <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team2_win_prob),1)}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team2,1)}</p>
                     </div>
                   </div>
                   <p className="text-[11px] text-muted-foreground">
