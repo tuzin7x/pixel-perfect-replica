@@ -2,9 +2,43 @@
  * "High" is reserved for historical performance verified on immutable
  * PRE-game forecasts. It never implies guaranteed accuracy or profit.
  */
+import {eloProbability} from "./elo";
+import {snapshotTeam1Outcome,verifyForecastIntegrity} from "./forecast-integrity";
 export type ReliabilityGrade="high"|"developing"|"blocked";
 export type ScoredPrediction={probability:number;outcome:0|1;
   eloProbability:number;createdAt:string;scheduledAt:string};
+/** One resolved pre-game forecast checked against its fixture: the row the
+ * reliability audit scores, or `null` when it breaks an integrity rule (a
+ * history violation). The outcome and the Elo baseline follow the SNAPSHOT's
+ * team 1 (the side of the recorded probability): the provider may have moved
+ * the same two teams to the other slots, and scoring by `matches.team1_id`
+ * would then invert the result. */
+export function auditResolvedForecast(
+  p:{created_at:string;inputs_snapshot:unknown;team1_win_prob:unknown;actual_winner_team_id:unknown},
+  match:{scheduled_at:string;status:string;team1_id:string|null;team2_id:string|null;
+    team1_score:number|null;team2_score:number|null}|null|undefined,
+):ScoredPrediction|null{
+  if(!match)return null;
+  const validity=verifyForecastIntegrity({
+    createdAt:p.created_at,scheduledAt:match.scheduled_at,
+    team1Id:match.team1_id,team2Id:match.team2_id,
+    snapshot:p.inputs_snapshot,
+  });
+  if(!validity.ok)return null;
+  if(match.status!=="finished"||!Number.isInteger(match.team1_score)||
+    !Number.isInteger(match.team2_score)||match.team1_score===match.team2_score)return null;
+  const winId=match.team1_score!>match.team2_score!?match.team1_id:match.team2_id;
+  if(p.actual_winner_team_id!==winId)return null;
+  const outcome=snapshotTeam1Outcome(p.inputs_snapshot,winId);
+  if(outcome===null)return null;
+  const snap=p.inputs_snapshot as Record<string,unknown>;
+  const a=Number(snap["team1Rating"]),b=Number(snap["team2Rating"]);
+  if(!Number.isFinite(a)||!Number.isFinite(b))return null;
+  const prob=Number(p.team1_win_prob);
+  if(!Number.isFinite(prob)||prob<=0||prob>=1)return null;
+  return {probability:prob,eloProbability:eloProbability(a,b),outcome,
+    createdAt:p.created_at,scheduledAt:match.scheduled_at};
+}
 export type ReliabilityInputs={
   now:number;
   lastSyncAt:string|null;lastSyncStatus:string|null;

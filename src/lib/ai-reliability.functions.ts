@@ -1,8 +1,6 @@
 import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
-import {eloProbability} from "@/lib/engine/elo";
-import {verifyForecastIntegrity} from "@/lib/engine/forecast-integrity";
-import {gradeAiReliability,type ReliabilityOverview,type ScoredPrediction} from "@/lib/engine/reliability-grade";
+import {auditResolvedForecast,gradeAiReliability,type ReliabilityOverview,type ScoredPrediction} from "@/lib/engine/reliability-grade";
 const int=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:0;
 export type AiReliabilityDiagnostics=ReliabilityOverview&{
   checkedAt:string;totalPredictions:number;settledPicks:number;
@@ -65,30 +63,10 @@ export const getAiReliabilityDiagnostics=createServerFn({method:"GET"})
   let violations=0,stalePending=0;
   const scored:ScoredPrediction[]=[];
   for(const p of forecasts.data??[]){
-    const match=byMatch.get(p.match_id);
-    if(!match){violations++;continue;}
-    const validity=verifyForecastIntegrity({
-      createdAt:p.created_at,scheduledAt:match.scheduled_at,
-      team1Id:match.team1_id,team2Id:match.team2_id,
-      snapshot:p.inputs_snapshot,
-    });
-    if(!validity.ok){violations++;continue;}
-    if(match.status!=="finished"||!Number.isInteger(match.team1_score)||
-      !Number.isInteger(match.team2_score)||match.team1_score===match.team2_score){
-      violations++;continue;
-    }
-    const winId=match.team1_score>match.team2_score?match.team1_id:match.team2_id;
-    if(p.actual_winner_team_id!==winId){violations++;continue;}
-    const snap=p.inputs_snapshot as any;
-    const a=Number(snap.team1Rating),b=Number(snap.team2Rating);
-    if(!Number.isFinite(a)||!Number.isFinite(b)){violations++;continue;}
-    const prob=Number(p.team1_win_prob);
-    if(!Number.isFinite(prob)||prob<=0||prob>=1){violations++;continue;}
-    scored.push({
-      probability:prob,eloProbability:eloProbability(a,b),
-      outcome:winId===match.team1_id?1:0,
-      createdAt:p.created_at,scheduledAt:match.scheduled_at,
-    });
+    // Same checks as before; the outcome now follows the snapshot's team 1
+    // (a swapped pair used to be a violation and would be inverted by slot 1).
+    const row=auditResolvedForecast(p,byMatch.get(p.match_id));
+    if(row)scored.push(row);else violations++;
   }
   for(const p of picks.data??[]){
     const match=byMatch.get(p.match_id);

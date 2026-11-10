@@ -30,7 +30,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R13 `updates-feed.yml` runs on a schedule, never on push.
 - R14 Cards and Painel rows take values only from `pickDisplay` / `board-view.ts` / `pickValueView` + `ValueBadge` (<= 3 chips, <= 4 per card at 360 px; pick and % are the heaviest text); never an ad-hoc % x odd.
 - R15 Small samples follow the cold-start tiers; below the threshold only a lean, never a %.
-- R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`).
+- R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`). A forecast whose same two teams swapped slots is still resolved, scored from the snapshot's team 1 (`snapshotTeam1Outcome`); a replaced team never.
 - R17 Red flags are display/audit only; never change side, gate or threshold.
 - R18 Pick visibility comes only from `pregamePickEligible`; a recorded pick is rendered frozen, never re-derived.
 - R19 Settlement goes only through `settlePendingLedgers` / `settleOfficialRecords` (`engine/settlement.ts`).

@@ -27,6 +27,7 @@ import { getMatchElo } from "@/lib/match-elo.functions";
 import { teamSeriesHistory, recordOf, headToHeadSeries, historyAnchor } from "@/lib/engine/team-history";
 import { coldStartElo, type ColdStartResult } from "@/lib/engine/cold-start";
 import { eloProbability, ELO_INITIAL } from "@/lib/engine/elo";
+import { probabilitiesOnFixtureSlots } from "@/lib/engine/forecast-integrity";
 import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
@@ -386,6 +387,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   }) : null;
   const savedPredictions=useQuery(predictionsQuery);
   const savedPreMatch=savedPredictions.data?.find(p=>p.match_id===match.id && p.is_pre_match);
+  // The recorded numbers belong to the snapshot's teams: when the provider
+  // swapped the same pair they go under the right names (never recomputed).
+  const savedOnSlots=savedPreMatch?probabilitiesOnFixtureSlots(savedPreMatch,match):null;
   // Confirmed reschedules count as upcoming (schedule-board rule); unconfirmed
   // postponements never get a pre-game reading (canPreviewElo above).
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
@@ -779,16 +783,16 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
             <TabsContent value="model" className="space-y-4 pt-3">
               <SectionCard title="Projeção quantitativa pré-jogo" icon={<Activity className="size-4" />}>
-                {savedPreMatch ? <div className="space-y-3">
+                {savedPreMatch && savedOnSlots ? <div className="space-y-3">
                   <p className="text-xs font-semibold text-primary">Previsão pré-jogo registrada</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="rounded-md bg-muted/20 p-3">
                       <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team1_win_prob),1)}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team1,1)}</p>
                     </div>
                     <div className="rounded-md bg-muted/20 p-3">
                       <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(Number(savedPreMatch.team2_win_prob),1)}</p>
+                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team2,1)}</p>
                     </div>
                   </div>
                   <p className="text-[11px] text-muted-foreground">

@@ -3,7 +3,7 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {assessFaceit,assessFixtureFreshness,assessJob,assessOddsFeed,assessSettlementBacklog,
   worstState,type HealthCheck,type HealthState,type RunRow} from "@/lib/engine/integration-health";
 import {lineupCoverage,type RosterObservation} from "@/lib/engine/lineup-asof";
-import {postgameReport,reviewOpinion,type FormatReport,type OpinionReview} from "@/lib/engine/postgame-report";
+import {postgameReport,resolvedForecastRows,reviewOpinion,type FormatReport,type OpinionReview,type ResolvedForecastRead} from "@/lib/engine/postgame-report";
 
 export type EvidenceCoverage={
   window:string;fixtures:number;lineupBoth:number;lineupOne:number;lineupNone:number;
@@ -131,19 +131,14 @@ export const getPostgameReport=createServerFn({method:"GET"})
         .select("id,match_id,team1_id,team2_id,picked_team_id,kind,evidence_level,evidence,inputs,outcome,recorded_at,scheduled_at,settled_at,match:matches(format,status,team1_score,team2_score)")
         .order("scheduled_at",{ascending:false}).limit(5000),
       db.from("predictions")
-        .select("id,created_at,team1_win_prob,actual_winner_team_id,is_pre_match,match:matches(team1_id,format,scheduled_at,status)")
+        // Only the two frozen team ids of the snapshot (JSON path), not the whole snapshot.
+        .select("id,created_at,team1_win_prob,actual_winner_team_id,is_pre_match,snapshot_team1_id:inputs_snapshot->>team1Id,snapshot_team2_id:inputs_snapshot->>team2Id,match:matches(format,scheduled_at,status)")
         .eq("is_pre_match",true).not("actual_winner_team_id","is",null).limit(5000),
     ]);
     if(ops.error||preds.error)throw new Error("Relatório pós-jogo indisponível no momento.");
     const opinions=(ops.data??[]) as any[];
-    let excluded=0;
-    const forecasts=((preds.data??[]) as any[]).flatMap(p=>{
-      const m=p.match;
-      const p1=Number(p.team1_win_prob);
-      // Only forecasts saved before the planned kickoff with a known side.
-      if(!m||!m.scheduled_at||!(Date.parse(p.created_at)<Date.parse(m.scheduled_at))||!Number.isFinite(p1)){excluded++;return [];}
-      return [{p:p1,outcome:(p.actual_winner_team_id===m.team1_id?1:0) as 0|1,format:m.format??null}];
-    });
+    // Only forecasts saved before the planned kickoff with a known side (of the snapshot).
+    const {forecasts,excluded}=resolvedForecastRows((preds.data??[]) as ResolvedForecastRead[]);
     const report=postgameReport(opinions.map(o=>({outcome:o.outcome,format:o.match?.format??null,kind:o.kind})),forecasts);
     const settled=opinions.filter(o=>o.outcome!=="pending").slice(0,40);
     const teamIds=[...new Set(settled.flatMap(o=>[o.team1_id,o.team2_id]))];

@@ -117,6 +117,56 @@ describe("official settlement uses immutable fixture identity",()=>{
     expect(state.updates).toEqual([]);
     expect(state.selections.find(s=>s.table==="matches")?.columns).toContain("format");
   });
+  // Shapes of the real rows 18f32402 and a8a5efe5 (2026-11-03/05): the provider
+  // swapped team 1 <-> team 2 after the record and every run skipped them as
+  // `team_reassigned` (10 rows, settlement log). Team ids shortened.
+  it("forecast of the same pair in swapped slots resolves, scored from the snapshot's team 1",async()=>{
+    const lost={id:"f-lost",match_id:"m-lost",created_at:"2026-11-03T15:07:04.350129+00:00",
+      team1_win_prob:"0.5323220145654679",
+      inputs_snapshot:{team1Id:"S1",team2Id:"S2",fixtureScheduledAt:"2026-11-03T18:00:00+00:00"}};
+    const won={id:"f-won",match_id:"m-won",created_at:"2026-11-04T20:37:05.423301+00:00",
+      team1_win_prob:"0.4923964010883769",
+      inputs_snapshot:{team1Id:"W1",team2Id:"W2",fixtureScheduledAt:"2026-11-05T15:00:00+00:00"}};
+    const replaced={id:"f-other",match_id:"m-other",created_at:created,team1_win_prob:.6,
+      inputs_snapshot:{team1Id:"A",team2Id:"B",fixtureScheduledAt:kickoff}};
+    const state=database({predictions:[lost,won,replaced],matches:[
+      // slot 1 (the snapshot's team 2) wins 2-1: the snapshot's team 1 lost.
+      {id:"m-lost",status:"finished",format:"BO3",scheduled_at:"2026-11-03T18:45:05+00:00",
+        team1_id:"S2",team2_id:"S1",team1_score:2,team2_score:1},
+      // slot 2 (the snapshot's team 1) wins 1-2, start moved 2h35 earlier.
+      {id:"m-won",status:"finished",format:"BO3",scheduled_at:"2026-11-05T12:25:19+00:00",
+        team1_id:"W2",team2_id:"W1",team1_score:1,team2_score:2},
+      // a team really replaced: still not scored.
+      {...match,id:"m-other",team1_id:"C",team2_id:"A"},
+    ]},{},{predictions:[{id:"one"}]});
+    expect(await resolveFinishedPredictions(state.db)).toEqual({resolved:2,skipped:{team_reassigned:1}});
+    expect(state.updates).toHaveLength(2);
+    const [a,b]=state.updates.map(u=>u.patch);
+    expect(a.actual_winner_team_id).toBe("S2");
+    expect(a.brier).toBeCloseTo(0.2833667271910382,12);     // p^2, not (1-p)^2 = 0.2187
+    expect(a.log_loss).toBeCloseTo(0.7599752852008956,12);  // -ln(1-p)
+    expect(b.actual_winner_team_id).toBe("W1");
+    expect(b.brier).toBeCloseTo(0.2576614136280319,12);     // (1-p)^2, not p^2 = 0.2425
+    expect(b.log_loss).toBeCloseTo(0.708471193617361,12);   // -ln(p)
+    for(const patch of [a,b])
+      expect(Object.keys(patch).sort()).toEqual(["actual_winner_team_id","brier","log_loss","resolved_at"]);
+  });
+  // The page is read oldest first: one refused row used to throw and no newer
+  // forecast was resolved (what this code would do before migration 0162 is applied).
+  it("a forecast refused by the DB guard stays open, is counted and reported, without aborting the others",async()=>{
+    const second={...prediction,id:"forecast2"};
+    const refusal={code:"23514",message:"prediction_fixture_changed"};
+    const state=database({predictions:[prediction,second],matches:[match]},{},{},{predictions:refusal});
+    expect(await resolveFinishedPredictions(state.db)).toEqual({resolved:0,skipped:{guard_refused:2}});
+    expect(state.updates).toHaveLength(2);
+    const {settlePendingLedgers}=await import("./settlement.server");
+    const run=await settlePendingLedgers(database({predictions:[prediction,second],matches:[match]},{},{},{predictions:refusal}).db);
+    expect(run.predictionsSkipped).toEqual({guard_refused:2});
+    expect(run.issues.filter(i=>i.startsWith("previsões: 2 recusada(s) pelo gatilho protect_prediction"))).toHaveLength(1);
+    // Any other write error still stops the step.
+    const other=database({predictions:[prediction],matches:[match]},{},{},{predictions:{code:"57014",message:"timeout"}});
+    await expect(resolveFinishedPredictions(other.db)).rejects.toThrow("Não foi possível avaliar uma previsão concluída.");
+  });
 });
 
 describe("settle-only reconciler and idempotency",()=>{

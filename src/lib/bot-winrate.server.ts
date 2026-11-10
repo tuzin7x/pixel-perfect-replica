@@ -123,11 +123,17 @@ async function addFuturePicks(db:Db):Promise<number>{
   if(!active.size)return 0;
   const valid=approvedForecasts.filter((p:any)=>{
     const match=active.get(p.match_id);
-    return match&&verifyForecastIntegrity({
+    if(!match)return false;
+    const integrity=verifyForecastIntegrity({
       createdAt:p.created_at,scheduledAt:match.scheduled_at,
       team1Id:match.team1_id,team2Id:match.team2_id,
       snapshot:p.inputs_snapshot,
-    }).ok;
+    });
+    // A NEW pick is still created only while the fixture keeps the snapshot's
+    // slot order (rule unchanged; the Painel's recorded model requires the
+    // same, `pregameIntegrity`). The swapped pair is accepted for settlement
+    // and audit only: the probability, side and names below are read by slot.
+    return integrity.ok&&!integrity.swapped;
   });
   const uniqueForecasts=new Map<string,any>();
   for(const f of valid)if(!uniqueForecasts.has(f.match_id))

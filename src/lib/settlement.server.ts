@@ -42,6 +42,8 @@ export async function reapStaleSyncJobs(db:Db,now=Date.now()):Promise<number>{
   return stale.length;
 }
 
+/** `predictionsSkipped` key of a resolution the TS rule accepted and the DB guard refused. */
+export const GUARD_REFUSED="guard_refused";
 export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number;skipped:Record<string,number>}>{
   const skipped:Record<string,number>={};
   let resolved=0;
@@ -74,6 +76,14 @@ export async function resolveFinishedPredictions(db:Db):Promise<{resolved:number
         brier:brierScore([{p,outcome:decision.outcome}]),
         log_loss:logLoss([{p,outcome:decision.outcome}]),
       }).eq("id",row.id).is("resolved_at",null).select("id");
+      // The DB guard (`protect_prediction`) re-checks the fixture. A refusal
+      // (SQLSTATE 23514: the fixture changed since it was read, or TS and SQL
+      // diverge, e.g. this code live before migration 0162) keeps the forecast
+      // open and is counted, instead of aborting every newer resolution (the
+      // page is read oldest first). Never silent: the caller reports it.
+      if(updateError&&(updateError as {code?:unknown}).code==="23514"){
+        skipped[GUARD_REFUSED]=(skipped[GUARD_REFUSED]??0)+1;continue;
+      }
       if(updateError)throw new Error("Não foi possível avaliar uma previsão concluída.");
       resolved+=(updated??[]).length;
     }
@@ -120,6 +130,9 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
   await step("previsões",async()=>{
     const r=await resolveFinishedPredictions(db);
     out.predictionsResolved=r.resolved;out.predictionsSkipped=r.skipped;
+    // A guard refusal is a TS/SQL divergence (or a fixture changed mid-run): job "partial".
+    const refused=r.skipped[GUARD_REFUSED]??0;
+    if(refused)out.issues.push("previsões: "+refused+" recusada(s) pelo gatilho protect_prediction; seguem abertas (as demais foram avaliadas)");
   });
   // Prediction Arena (users' virtual picks): last, cheapest when empty.
   await step("arena",async()=>{
