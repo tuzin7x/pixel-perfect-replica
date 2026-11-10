@@ -68,8 +68,10 @@ function sampleDossier(): PregameInsight {
     rankingDate: "2026-11-02", rankingSource: "https://github.com/ValveSoftware/counter-strike_regional_standings",
     assessment, coverage, calendarContext: calendar, redFlags: flags, matchImportance: importance,
     venue: { type: "offline", source: "PandaScore", liquipediaTitle: null, observedAt: FIXTURE_READ },
-    newsContext: { sources: [{ url: "https://www.hltv.org/news/1/x", title: "Alfa anuncia elenco", description: "" } as any],
-      status: "found", checkedAt: "2026-11-09T11:30:00.000Z", note: "Links de notícias recentes." },
+    teamNews: { status: "found", windowDays: 30, from: "2026-10-10", to: "2026-11-09", total: 1, checkedAt: "2026-11-09T11:30:00.000Z",
+      items: [{ date: "2026-11-08", outlet: "HLTV.org", title: "Alfa anuncia elenco", url: "https://www.hltv.org/news/1/x", teamName: "Alfa",
+        author: null, player: null, kind: "notícia", language: null, pageTitle: "Sample/2026",
+        sourceUrl: "https://liquipedia.net/counterstrike/index.php?curid=1&oldid=2", fetchedAt: "2026-11-09T10:00:00.000Z" }] },
     evidenceDates: { formUntil: COMPUTED, rosterObservedAt1: iso(KICK - 2 * D), rosterObservedAt2: iso(KICK - 3 * D),
       maps1: 14, maps2: 9, mapsLatest: iso(KICK - 3 * D), agendaIncluded: true, computedAt: COMPUTED,
       fixtureReadAt: FIXTURE_READ, modelVersion: "elo-series-v1/k24", modelRecordedAt: "2026-11-08T19:00:00.000Z" },
@@ -82,7 +84,7 @@ const EXPECTED_FACTS = [
   "Importância da partida", "Modelo validado", "Agenda real e confrontos repetidos", "Carga 48 h", "Descanso:",
   "Descanso e calendário", "Fase decisiva", "Elenco incompleto", "Escalação mudou", "Jogo colado na agenda",
   "Local do evento", "LAN vs online", "Ranking Valve oficial", "Valve VRS: #", "H2H:", "30 dias:", "90 dias:",
-  "Últimas 5 / 10 / 20", "Notícias e contexto do cenário CS2", "Fundamentos da análise",
+  "Últimas 5 / 10 / 20", "Notícias e entrevistas dos times", "Fundamentos da análise",
   "Por que esta equipe pode vencer?", "A favor de ", "Estimativa de modelo registrada",
 ];
 

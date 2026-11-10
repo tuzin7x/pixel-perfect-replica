@@ -213,7 +213,10 @@ export function discoveryTierIndex(now: number, tiers: number, slotMs = 3600_000
 
 /** `nextAt`: earliest kickoff of a not-finished fixture of this tournament
  * (upcoming / postponed / live), when there is one. */
-export type LinkCandidate = { name: string; tier: string; market: boolean; lastAt: number; nextAt?: number | null };
+export type LinkCandidate = { name: string; tier: string; market: boolean; lastAt: number; nextAt?: number | null;
+  /** Teams with a fixture in the next 48h that played this tournament in the last 90 days: their
+   * map history (criterion "maps per team, 90 days") lives on this tournament's page. */
+  upcomingTeams?: number };
 export type LinkRow = { pandascore_name: string; liquipedia_title: string | null; searched_at: string; tier?: string | null; candidates?: unknown };
 /** Tournaments with a fixture in the next 48h are searched first (criterion
  * "LAN/online known for the games of the next 24h"): they had waited behind
@@ -229,7 +232,10 @@ const upcoming = (c: LinkCandidate, now: number) => typeof c.nextAt === "number"
  * 1) a fixture in the next 48h and no valid link (never searched, a link that
  *    fails the current rules, or unlinked and searched >= 12h ago), soonest first;
  * 2) never searched or invalid link; 3) unlinked retries (after 12h; 7 days for
- *    C/D events without a Polymarket market). Within 2 and 3: events with a
+ *    C/D events without a Polymarket market). Within 2 and 3: first the events
+ *    where teams playing in the next 48h have series of the last 90 days (most
+ *    teams first; on 2026-11-10, 185 of the 546 recent series of the next-24h
+ *    teams with < 8 maps were in tournaments never searched), then events with a
  *    Polymarket market, then S > A > B > C > D, then the most recent fixture. */
 export function pickLinkCandidates(names: readonly LinkCandidate[], linked: readonly LinkRow[], now: number, n: number): LinkCandidate[] {
   const byName = new Map(linked.map((r) => [r.pandascore_name, r]));
@@ -245,6 +251,7 @@ export function pickLinkCandidates(names: readonly LinkCandidate[], linked: read
   });
   return groups.sort((x, y) => x.g - y.g ||
     (x.g === 0 ? (x.c.nextAt ?? 0) - (y.c.nextAt ?? 0) : 0) ||
+    (y.c.upcomingTeams ?? 0) - (x.c.upcomingTeams ?? 0) ||
     Number(y.c.market) - Number(x.c.market) ||
     (TIER_RANK[x.c.tier] ?? 9) - (TIER_RANK[y.c.tier] ?? 9) || y.c.lastAt - x.c.lastAt).slice(0, Math.max(0, n)).map((x) => x.c);
 }
@@ -286,4 +293,58 @@ export function linkedForEventType(links: readonly LinkedTournament[], nextAtByN
   const out = new Map<string, { title: string; tier: string }>();
   for (const l of valid) if (!out.has(l.liquipedia_title!)) out.set(l.liquipedia_title!, { title: l.liquipedia_title!, tier: String(l.tier ?? "D").toUpperCase() });
   return [...out.values()];
+}
+
+/** Reading priority of every validly linked Liquipedia title (0 = first): the
+ * tournaments with a fixture in the next 48h (soonest first), then the ones
+ * where teams playing in the next 48h have recent series (most teams first),
+ * then the most recent fixture. One entry per title. */
+export function linkedTitleRank(names: readonly LinkCandidate[], linked: readonly LinkRow[], now: number): Map<string, number> {
+  const byName = new Map(linked.map((r) => [r.pandascore_name, r]));
+  const soon = (c: LinkCandidate) => (upcoming(c, now) ? (c.nextAt as number) : Infinity);
+  const valid = names.filter((c) => linkStillValid(c.name, byName.get(c.name)?.liquipedia_title))
+    .sort((a, b) => (soon(a) === soon(b) ? 0 : soon(a) < soon(b) ? -1 : 1) || (b.upcomingTeams ?? 0) - (a.upcomingTeams ?? 0) || b.lastAt - a.lastAt);
+  const out = new Map<string, number>();
+  for (const c of valid) { const t = byName.get(c.name)!.liquipedia_title!; if (!out.has(t)) out.set(t, out.size); }
+  return out;
+}
+
+export type QueuePage = { title: string; tier: string; last_fetched_at: string | null };
+/** Order in which the due pages are read by the content batches (after the
+ * LAN/online-first pages). Before 2026-11-10 the queue was "never read first,
+ * then tier S > A > B > C > D": the subpages of the tournaments our fixtures
+ * come from (where the series often are: "/Group Stage", "/Play-In") waited
+ * behind every unread category page (38 behind 140 that day), tier D last.
+ * 1) never-read pages of OUR tournaments (a linked title or a subpage of it), by `linkedRank`;
+ * 2) ongoing pages (fast refresh), in the given order;
+ * 3) the other never-read pages, by tier (new maps before any re-read);
+ * 4) due re-reads of our tournaments, by `linkedRank`, oldest read first;
+ * 5) the other re-reads, by tier, oldest read first. One entry per title. */
+export function orderContentQueue<T extends QueuePage>(pages: readonly T[], linkedRank: ReadonlyMap<string, number>, ongoing: ReadonlySet<string> = new Set()): T[] {
+  const rankOf = (title: string): number => {
+    const parts = title.split("/");
+    for (let n = parts.length; n >= 1; n--) { const r = linkedRank.get(parts.slice(0, n).join("/")); if (r !== undefined) return r; }
+    return Infinity;
+  };
+  const readAt = (p: QueuePage) => { const t = p.last_fetched_at ? Date.parse(p.last_fetched_at) : NaN; return Number.isFinite(t) ? t : -Infinity; };
+  const seen = new Set<string>();
+  const keyed = pages.filter((p) => (seen.has(p.title) ? false : (seen.add(p.title), true))).map((p, i) => {
+    const rank = rankOf(p.title), unread = readAt(p) === -Infinity;
+    const own = rank !== Infinity;
+    const group = own && unread ? 0 : ongoing.has(p.title) ? 1 : unread ? 2 : own ? 3 : 4;
+    return { p, i, group, rank, unread, at: readAt(p), tier: TIER_RANK[p.tier] ?? 9 };
+  });
+  const num = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
+  return keyed.sort((x, y) => x.group - y.group ||
+    (x.group === 1 ? x.i - y.i : 0) ||
+    (x.group === 2 || x.group === 4 ? x.tier - y.tier : num(x.rank, y.rank)) ||
+    num(x.at, y.at) || x.i - y.i).map((k) => k.p);
+}
+
+/** Liquipedia searches a run may still make. The run keeps one request for the
+ * content batch; when never-read pages of our tournaments are waiting it keeps
+ * two (the first batch is taken by the LAN/online-first pages, so with three
+ * searches those pages were never reached: 0-1 regular pages per run on 2026-11-10). */
+export function linkSearchBudget(maxRequests: number, ownPagesUnread: number): number {
+  return Math.max(0, maxRequests - (ownPagesUnread > 0 ? 2 : 1));
 }

@@ -99,6 +99,18 @@ describe("dossier alias / names / count memos", () => {
     expect(c2["team_aliases"]).toBe(1);
   });
 
+  // Review 2026-11-10: the stored alias "mibr.fe" -> MIBR gave the women's maps to the men's team.
+  it("keyOf ignores a women's roster alias stored on the main roster", async () => {
+    const { db } = fakeDb({ team_aliases: [
+      { alias: "mibr.fe", source: "liquipedia", method: "name_key", team: { name: "MIBR" } },
+      { alias: "mibr", source: "liquipedia", method: "name_key", team: { name: "MIBR" } },
+      { alias: "furia.fe", source: "liquipedia", method: "manual", team: { name: "Queens" } }] });
+    const keyOf = await dossierKeyOf(db);
+    expect(keyOf("mibr")).toBe("mibr");
+    expect(keyOf("mibr.fe")).toBe("mibrfe");
+    expect(keyOf("furia.fe")).toBe("queens");
+  });
+
   it("team names: only ids not cached are read", async () => {
     const { db, calls } = fakeDb({ teams: [{ id: "t1", name: "A" }, { id: "t2", name: "B" }, { id: "t3", name: "C" }] });
     expect([...(await dossierTeamNames(db, ["t1", "t2"]))]).toEqual([["t1", "A"], ["t2", "B"]]);

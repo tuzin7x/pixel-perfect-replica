@@ -21,7 +21,7 @@ export type LpMatch = {
 };
 
 /** Index of the matching "}}" for a "{{" at `start`, or -1. */
-function closeOf(text: string, start: number): number {
+export function closeOf(text: string, start: number): number {
   let depth = 0;
   for (let i = start; i < text.length - 1; i++) {
     if (text[i] === "{" && text[i + 1] === "{") { depth++; i++; }

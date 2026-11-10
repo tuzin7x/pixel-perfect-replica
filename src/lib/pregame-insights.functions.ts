@@ -16,15 +16,16 @@ export const getPregameInsights=createServerFn({method:"POST"})
         !/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(id))) {
       throw new Error("Lista de confrontos inválida.");
     }
-    return {matchIds:[...new Set(ids)],includeNews:input.includeNews===true&&ids.length===1};
+    // `includeNews` is accepted for old clients and ignored: the news block has its
+    // own request (`getMatchNews`, free Liquipedia source) and never bypasses the caches.
+    return {matchIds:[...new Set(ids)],includeNews:false};
   })
   .handler(async({context,data}):Promise<InsightsResult>=>{
     const {computePregameInsights}=await import("@/lib/pregame-insights.server");
     // Shared short-lived cache: every signed-in user sees the same board, and the
     // dossier only reads signed-in-readable tables (admin-only plumbing is read
     // with the service role, identical for everyone), so one computation per
-    // id-set per INSIGHT_CACHE_MS serves all viewers. News requests are never cached.
-    if(data.includeNews)return computePregameInsights(context.supabase,data,undefined,{readTimeoutMs:DOSSIER_READ_TIMEOUT_MS});
+    // id-set per INSIGHT_CACHE_MS serves all viewers.
     const key=[...data.matchIds].sort().join(",");
     const hit=INSIGHT_CACHE.get(key);
     if(hit&&Date.now()-hit.at<INSIGHT_CACHE_MS)return hit.value;
@@ -62,10 +63,15 @@ export const getPregameInsights=createServerFn({method:"POST"})
  * News context of ONE fixture, apart from its dossier (performance review round 2,
  * 2026-11-09): the match page used to request the dossier with `includeNews`,
  * which bypassed both dossier caches and waited for the external search. The
- * page now takes the cached dossier and fills `newsContext`/`newsAlerts` when
+ * page now takes the cached dossier and fills `teamNews`/`newsAlerts` when
  * this answer arrives. Same rule as the dossier: only fixtures that get a
  * pre-game reading (eligible or live, both teams known). News never feeds a
  * pick, a tier or a gate; it is display-only context.
+ *
+ * Source since 2026-11-10 (Analista Esportivo v1): the dated media entries that
+ * Liquipedia tournament pages list next to a team icon (`liquipedia_media_links`,
+ * filled by the map collector with zero new requests). The paid web search is
+ * no longer called: this handler makes NO external request.
  */
 export const getMatchNews=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
@@ -76,19 +82,38 @@ export const getMatchNews=createServerFn({method:"POST"})
   })
   .handler(async({context,data}):Promise<MatchNews|null>=>{
     const {data:m,error}=await context.supabase.from("matches")
-      .select("id,status,scheduled_at,fetched_at,live_updated_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+      .select("id,status,scheduled_at,fetched_at,live_updated_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name,short_name),team2:teams!matches_team2_id_fkey(name,short_name)")
       .eq("id",data.matchId).in("status",["upcoming","live","postponed"]).maybeSingle();
     if(error)throw new Error("Falha ao identificar o confronto.");
     const {pregamePickEligible}=await import("@/lib/schedule-board");
     if(!m||(!pregamePickEligible(m as any,Date.now())&&m.status!=="live")||!m.team1_id||!m.team2_id)return null;
     const team1=(m as any).team1?.name??"",team2=(m as any).team2?.name??"";
-    const {findFreshCS2Context}=await import("@/lib/news-context.server");
-    const newsContext=await findFreshCS2Context(team1,team2);
+    const kickoffMs=m.scheduled_at?Date.parse(m.scheduled_at):NaN;
+    if(!team1||!team2||!Number.isFinite(kickoffMs))return null;
+    // Identical for every viewer (service-role plumbing read after auth): one read
+    // per fixture and kickoff per NEWS_CACHE_MS in this isolate. Failures are not kept.
+    const key=[m.id,m.team1_id,m.team2_id,m.scheduled_at].join("|");
+    const hit=NEWS_CACHE.get(key);
+    if(hit&&Date.now()-hit.at<NEWS_CACHE_MS)return hit.value;
+    const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+    const {loadTeamNews}=await import("@/lib/team-news.server");
+    const {dossierKeyOf}=await import("@/lib/dossier-memo.server");
+    const teamNews=await loadTeamNews(supabaseAdmin,await dossierKeyOf(context.supabase),{
+      team1Id:m.team1_id,team2Id:m.team2_id,team1Name:team1,team2Name:team2,
+      team1Short:(m as any).team1?.short_name??null,team2Short:(m as any).team2?.short_name??null,kickoffMs});
     const {newsAlerts}=await import("@/lib/engine/news-alerts");
-    return {newsContext,newsAlerts:newsAlerts(newsContext.sources,team1,team2)};
+    const value:MatchNews={teamNews,newsAlerts:newsAlerts(teamNews.items.map(i=>({title:i.title,url:i.url})),team1,team2)};
+    if(teamNews.status!=="error"){
+      NEWS_CACHE.set(key,{at:Date.now(),value});
+      if(NEWS_CACHE.size>300)NEWS_CACHE.delete(NEWS_CACHE.keys().next().value!);
+    }
+    return value;
   });
-export type MatchNews={newsContext:NonNullable<import("@/lib/engine/pregame").PregameInsight["newsContext"]>;
+export type MatchNews={teamNews:import("@/lib/engine/team-news").TeamNews;
   newsAlerts:NonNullable<import("@/lib/engine/pregame").PregameInsight["newsAlerts"]>};
+/** Match news freshness per isolate: the collector re-reads a page every 45 min at best. */
+export const NEWS_CACHE_MS=5*60_000;
+const NEWS_CACHE=new Map<string,{at:number;value:MatchNews}>();
 
 /** Per-read abort timeout of the Painel dossier (DB incident 2026-11-09). Normal
  * reads take < 0,5 s; a read stuck behind a saturated pool fails this id-group
@@ -97,7 +122,7 @@ export type MatchNews={newsContext:NonNullable<import("@/lib/engine/pregame").Pr
 export const DOSSIER_READ_TIMEOUT_MS=6_000;
 
 /** Dossier freshness, in memory and in pregame_insight_cache: the Painel's own
- * refetchInterval (180 s, performance review 2026-11-09). News requests bypass it. */
+ * refetchInterval (180 s, performance review 2026-11-09). The news block is not part of it (`getMatchNews`). */
 export const INSIGHT_CACHE_MS=180_000;
 
 /** waitUntil of the current Worker request (ALS store, else the Nitro request). */

@@ -47,7 +47,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R32 Client speed: route preload, persisted query cache (never `auth`), Realtime only while the tab is visible, polling as backup.
 - R33 Caches (`pregame_insight_cache`, `sharedCached`) only for viewer-independent payloads read after auth; never memoise an input that chooses a side, tier or gate; research/evaluation steps run in their own job (`runScheduledResearch`).
 - R34, R41, R43, R44 Research models (map-v1, map-v2, glicko, ensemble) are shadow challengers; display "em teste" only behind `research-display-gate`; promotion is the owner's decision. Seal chains (`ledger_digests*`) are append-only and anchored on the `ledger-anchor` branch.
-- R35 Team identity resolves through `team_aliases` (`loadLiquipediaKeyOf`, `loadPolymarketAliases`); ambiguity never links.
+- R35 Team identity resolves through `team_aliases` (`loadLiquipediaKeyOf`, `loadPolymarketAliases`); ambiguity never links; a women's roster name (".fe") never resolves to the main roster (`liquipediaAliasUsable`).
 - R36 `polymarket_odds_ticks` is append-only, pre-kickoff, evaluation only (CLV).
 - R37-R40 Presence, staff cosmetics (admin role only), Arena picks (`arena_picks` append-only, service-role insert, `arenaCardAction`).
 - R42 Shadow `data_cutoff_at`: Elo/V5/ML = recording - 24 h; V6 and series lab = recording - 2 min excluding results until the series could have ended (BO1 2 h, BO3 5 h, BO5 8 h); V7 = recording - 2 min reading only results > 24 h old.

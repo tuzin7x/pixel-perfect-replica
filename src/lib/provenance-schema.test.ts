@@ -13,7 +13,7 @@ const schema = schemaFromMigrations(files);
 /** Data as received from an external provider (one row per provider object or observation). */
 const ENTITY_TABLES = [
   "teams", "players", "rosters", "tournaments", "matches", "match_maps", "team_statistics", "player_statistics", "map_pool_periods", "external_ids",
-  "liquipedia_roster_snapshots", "liquipedia_roster_entries", "liquipedia_map_results", "liquipedia_map_vetoes",
+  "liquipedia_roster_snapshots", "liquipedia_roster_entries", "liquipedia_map_results", "liquipedia_map_vetoes", "liquipedia_media_links",
   "valve_ranking_entries", "polymarket_odds_ticks", "market_kickoff_snapshots", "fixture_schedule_changes", "pandascore_roster_observations",
   "faceit_player_snapshots", "faceit_team_snapshots", "faceit_webhook_events", "faceit_match_observations",
   "cito_webhook_events", "cito_series_vetoes", "cito_map_player_stats", "cito_odds_observations",
@@ -57,7 +57,7 @@ describe("provenance of entity tables (critério 6)", () => {
   it("before 0150 the eight tables of the audit (and four more) were missing columns", () => {
     const old = schemaFromMigrations(files.filter((f) => f.name < "0150"));
     // Tables created after 0150 did not exist then (they are checked by the test above).
-    const existedThen = ENTITY_TABLES.filter((t) => t !== "faceit_match_observations");
+    const existedThen = ENTITY_TABLES.filter((t) => t !== "faceit_match_observations" && t !== "liquipedia_media_links");
     expect(missingProvenance(old, existedThen)).toEqual({
       liquipedia_map_results: ["source_id"], liquipedia_map_vetoes: ["source_id", "source_url"], valve_ranking_entries: ["source_id"],
       polymarket_odds_ticks: ["source_id"], market_kickoff_snapshots: ["source_id", "source_url", "fetched_at"],

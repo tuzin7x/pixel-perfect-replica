@@ -9,7 +9,7 @@
  * dossier at most ~12 min later).
  */
 import { MAP_STATS_DAYS, type MapResultRow, type VetoRow } from "@/lib/engine/map-stats";
-import { liquipediaTeamKey, teamKey } from "@/lib/team-key";
+import { liquipediaAliasKeys, liquipediaTeamKey, teamKey } from "@/lib/team-key";
 import { pageById } from "@/lib/id-pages";
 import { workerMemo } from "@/lib/worker-memo";
 
@@ -125,9 +125,9 @@ const aliasMemo = workerMemo<Map<string, string>>(DOSSIER_MEMO_TTL_MS);
 export async function dossierKeyOf(db: Db): Promise<(name: string) => string> {
   try {
     const map = await aliasMemo.get(async () => {
-      const { data, error } = await db.from("team_aliases").select("alias,team:teams(name)").eq("source", "liquipedia").limit(20_000);
+      const { data, error } = await db.from("team_aliases").select("alias,method,team:teams(name)").eq("source", "liquipedia").limit(20_000);
       if (error) throw error;
-      return new Map<string, string>((data ?? []).filter((r: any) => r.team?.name).map((r: any) => [r.alias, teamKey(r.team.name)]));
+      return liquipediaAliasKeys(data);
     });
     return (name: string) => map.get(name) ?? liquipediaTeamKey(name);
   } catch { return liquipediaTeamKey; }

@@ -37,6 +37,7 @@ import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functions";
+import { newsForDossier } from "@/lib/engine/team-news";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { FactSource } from "@/components/fact-source";
 import { matchSummaryFacts } from "@/lib/dossier-facts";
@@ -415,12 +416,14 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
     retry:0,
   });
   const requestNews=useServerFn(getMatchNews);
+  // v2 (2026-11-10): Liquipedia media entries of the two teams (was a paid web search).
+  // The source changes when a tournament page is re-read (45 min at best): 15-min refetch.
   const matchNews=useQuery({
-    queryKey:["match_news_v1",match.id],
+    queryKey:["match_news_v2",match.id],
     queryFn:()=>requestNews({data:{matchId:match.id}}),
     enabled:canPreviewElo,
-    staleTime:60_000,
-    refetchInterval:3*60_000,
+    staleTime:5*60_000,
+    refetchInterval:15*60_000,
     refetchIntervalInBackground:false,
     retry:0,
   });
@@ -483,9 +486,13 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const dossier=confirmedPregame.data?.insights[match.id];
   const news=matchNews.data;
   // News is display-only context added to the dossier when it arrives; it never
-  // changes the pick, a number or a gate.
-  const pregame=useMemo(()=>dossier&&news?{...dossier,newsContext:news.newsContext,newsAlerts:news.newsAlerts}:dossier,
-    [dossier,news]);
+  // changes the pick, a number or a gate. While the request is pending or after it
+  // failed the block says so (loading / error), never a silent gap.
+  const teamNews=useMemo(()=>newsForDossier({data:news,isError:matchNews.isError,isPending:matchNews.isPending},
+    match.scheduled_at?Date.parse(match.scheduled_at):NaN,new Date().toISOString()),
+    [news,matchNews.isError,matchNews.isPending,match.scheduled_at]);
+  const pregame=useMemo(()=>dossier&&teamNews?{...dossier,teamNews,newsAlerts:news?.newsAlerts??[]}:dossier,
+    [dossier,teamNews,news]);
   // The ONE value reading of the pick (same as the Painel card and highlight): EV gross/net with the
   // minimum odd or the paper ledger's guard, plus liquidity and line move. Before kickoff only, like the card.
   const lineOpenings=useLineOpenings(quote?[match.id]:[]);

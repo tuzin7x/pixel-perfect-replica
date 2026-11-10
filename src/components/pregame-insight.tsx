@@ -1,4 +1,3 @@
-import {NEWS_ALERT_LABELS} from "@/lib/engine/news-alerts";
 import { fmtHoursBr } from "@/lib/engine/evidence-coverage";
 import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -9,6 +8,7 @@ import { BotPickSignal } from "@/components/bot-pick-signal";
 import { botPickVisual, type BotPickVisual } from "@/lib/bot-pick-presentation";
 import { RedFlagsDetail } from "@/components/red-flag-chips";
 import { FactSource } from "@/components/fact-source";
+import { TeamNewsBlock } from "@/components/team-news-block";
 import { DEFAULT_TZ, formatDate, formatDateTime } from "@/lib/format";
 import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
 
@@ -183,37 +183,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
         <p className="mt-1 text-[11px] text-muted-foreground">{insight.matchImportance.reasons.join(" · ")}. Contexto descritivo: ainda não altera a probabilidade.</p>
         <FactSource source="PandaScore · fase e tier" date={f.fixtureRead}/>
       </div>}
-      {insight.newsContext&&<div data-fact="news" className="rounded-md border border-border/60 p-3">
-        <h4 className="text-xs font-semibold">Notícias e contexto do cenário CS2</h4>
-        <p className="mt-1 text-[10px] text-muted-foreground">
-          {insight.newsContext.note} Manchetes e posts não confirmam alterações de elenco,
-          lesões, escalações ou condições de jogo por si só.
-        </p>
-        <FactSource source="Busca de notícias (Firecrawl) · links abaixo com o site de origem"
-          date={"consultado em "+formatDateTime(insight.newsContext.checkedAt,tz)}/>
-        {(insight.newsAlerts?.length??0)>0&&
-          <ul className="mt-2 space-y-1" aria-label="Alertas das notícias">
-            {insight.newsAlerts!.map(a=><li key={a.url} className={"rounded border px-2 py-1 text-[11px] "+
-              (a.risk?"border-warning/40 bg-warning/10 text-warning":"border-sky-400/30 bg-sky-500/10 text-sky-200")}>
-              <b>{a.risk?"⚠ ":"ℹ "}{NEWS_ALERT_LABELS[a.kind]}{a.team?` · ${a.team}`:""}:</b>{" "}
-              <a href={a.url} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{a.title}</a>
-            </li>)}
-            <li className="text-[10px] text-muted-foreground">Alertas automáticos por palavras-chave da manchete: confira a fonte. Não alteram o palpite registrado; processo de integridade não é acusação.</li>
-          </ul>}
-        {insight.newsContext.sources.length>0&&
-          <ul className="mt-2 space-y-2">
-            {insight.newsContext.sources.map(source=><li key={source.url}
-              className="text-[11px] leading-4">
-              <a href={source.url} target="_blank" rel="noopener noreferrer"
-                className="font-medium text-primary underline underline-offset-4">
-                {source.title}
-              </a>
-              <span className="ml-2 text-muted-foreground">
-                {new URL(source.url).hostname}
-              </span>
-            </li>)}
-          </ul>}
-      </div>}
+      {insight.teamNews&&<TeamNewsBlock news={insight.teamNews} alerts={insight.newsAlerts??[]}
+        team1Name={team1Name} team2Name={team2Name} tz={tz}/>}
       {anyForm&&<div data-fact="form" className="space-y-1">
         <div className="grid grid-cols-2 gap-2">
           <FormLine name={team1Name} {...insight.form1}/>
