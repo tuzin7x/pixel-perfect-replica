@@ -125,3 +125,55 @@ describe("cacheableJson", () => {
     expect(cacheableJson({ n: BigInt(1) })).toBeNull();
   });
 });
+
+describe("sharedCached stale-while-revalidate", () => {
+  it("serves a stale payload at once and refreshes it in the background", async () => {
+    let t = 1_000_000;
+    const db = fakeDb();
+    let n = 0;
+    const compute = vi.fn(async () => ({ n: ++n }));
+    const bg: Promise<unknown>[] = [];
+    const o = { ttlMs: 60_000, staleMs: 600_000, db, now: () => t, waitUntil: (p: Promise<unknown>) => { bg.push(p); } };
+    expect(await sharedCached("k", o, compute)).toEqual({ n: 1 });
+    await Promise.all(bg);
+    t += 120_000; // past the TTL, inside the stale window
+    expect(await sharedCached("k", o, compute)).toEqual({ n: 1 }); // no wait for the computation
+    await Promise.all(bg);
+    expect(compute).toHaveBeenCalledTimes(2);
+    expect(await sharedCached("k", o, compute)).toEqual({ n: 2 }); // the refreshed payload
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
+  it("a cold isolate serves the stale table row and refreshes; past the window it computes", async () => {
+    let t = 1_000_000;
+    const rows: Row[] = [{ key: "k", payload: { n: 7 }, computed_at: new Date(t - 300_000).toISOString() }];
+    const db = fakeDb(rows);
+    const compute = vi.fn(async () => ({ n: 8 }));
+    const bg: Promise<unknown>[] = [];
+    const o = { ttlMs: 60_000, staleMs: 600_000, db, now: () => t, waitUntil: (p: Promise<unknown>) => { bg.push(p); } };
+    expect(await sharedCached("k", o, compute)).toEqual({ n: 7 });
+    await Promise.all(bg);
+    expect(rows[0]!.payload).toEqual({ n: 8 });
+    clearSharedMemoryCache();
+    t += 3_600_000; // older than ttl + stale: never served
+    const fresh = vi.fn(async () => ({ n: 9 }));
+    expect(await sharedCached("k", o, fresh)).toEqual({ n: 9 });
+  });
+
+  it("without staleMs an expired payload is never served, and a failed refresh keeps the stale one", async () => {
+    let t = 1_000_000;
+    const db = fakeDb();
+    const first = vi.fn(async () => ({ n: 1 }));
+    await sharedCached("a", { ttlMs: 60_000, db, now: () => t, waitUntil: null }, first);
+    t += 120_000;
+    expect(await sharedCached("a", { ttlMs: 60_000, db, now: () => t, waitUntil: null }, async () => ({ n: 2 }))).toEqual({ n: 2 });
+    const bg: Promise<unknown>[] = [];
+    const o = { ttlMs: 60_000, staleMs: 600_000, db, now: () => t, waitUntil: (p: Promise<unknown>) => { bg.push(p); } };
+    await sharedCached("b", o, async () => ({ n: 1 }));
+    t += 120_000;
+    expect(await sharedCached("b", o, async () => { throw new Error("db down"); })).toEqual({ n: 1 });
+    await Promise.all(bg);
+    expect(await sharedCached("b", o, async () => ({ n: 3 }))).toEqual({ n: 1 }); // still stale, retried in background
+  });
+});
+

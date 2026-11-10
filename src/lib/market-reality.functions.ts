@@ -38,7 +38,7 @@ export const getMarketReality = createServerFn({ method: "GET" })
   .handler(async (): Promise<MarketReality> => {
     // Identical for every member (service-role aggregates): shared by every isolate (performance review round 2).
     const { sharedCached } = await import("@/lib/shared-cache.server");
-    return sharedCached("market_reality:v3", { ttlMs: 10 * 60_000 }, async () => {
+    return sharedCached("market_reality:v3", { ttlMs: 10 * 60_000, staleMs: 30 * 60_000 }, async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db: any = supabaseAdmin;
     const ops = await pageAll(() => db.from("pregame_opinions")

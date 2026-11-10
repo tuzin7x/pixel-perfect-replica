@@ -115,7 +115,7 @@ export const getPregameOpinionHistory=createServerFn({method:"POST"})
     if(data.q||data.from||data.to)return opinionDashboard(context.supabase,data,isAdmin);
     const {sharedCached}=await import("@/lib/shared-cache.server");
     return sharedCached("opinions:v1:"+(isAdmin?"admin":"member")+":"+[data.period,data.status,data.page,data.format,data.kind].join(":"),
-      {ttlMs:OPINION_HISTORY_CACHE_MS},()=>opinionDashboard(context.supabase,data,isAdmin));
+      {ttlMs:OPINION_HISTORY_CACHE_MS,staleMs:5*60_000},()=>opinionDashboard(context.supabase,data,isAdmin));
   });
 
 /** Shared-cache freshness of the pick ledger views: the list's own refetch interval. */

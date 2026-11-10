@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 export function PopulationNote({ className }: { className?: string }) {
   const stats = usePublicBotStats();
   const fetchReality = useServerFn(getMarketReality);
-  const reality = useQuery({ queryKey: ["market_reality_v3"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 });
+  const reality = useQuery({ queryKey: ["market_reality_v5"], queryFn: () => fetchReality(), staleTime: 10 * 60_000 });
   const marketN = typeof reality.data?.n === "number" ? reality.data.n : null;
   const text = populationNote(stats.data?.population, marketN);
   // A failed read says so; it never silently drops the disclosure (designer v1).

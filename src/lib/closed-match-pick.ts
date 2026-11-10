@@ -49,6 +49,18 @@ export function closedMatchPick(o: FrozenBotOpinion | null | undefined, match: F
   return { visual: ledgerPickVisual(frozen, team1, team2), label: NO_RECORDED_PICK, note: RESULT_NOTE[o.outcome] ?? null };
 }
 
+type OpinionRow = Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown };
+
+/** First ledger row of one fixture (one indexed row, RLS-readable), or null. */
+async function firstOpinion(matchId: string): Promise<FrozenBotOpinion | null> {
+  const { data, error } = await supabase.from("pregame_opinions")
+    .select("match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,probability1:inputs->probability1,consensusP1:inputs->consensusP1")
+    .eq("match_id", matchId).order("recorded_at", { ascending: true }).limit(1);
+  if (error) throw new Error("Falha ao consultar o palpite registrado.");
+  const row = (data ?? [])[0] as OpinionRow | undefined;
+  return row ? { ...row, inputs: { probability1: row.probability1 ?? null, consensusP1: row.consensusP1 ?? null } } : null;
+}
+
 /** The ledger pick of one closed fixture (one indexed row, RLS-readable). */
 export function useClosedMatchPick(match: FrozenFixture & { status: string | null }, team1: string, team2: string) {
   const enabled = isClosedFixture(match.status);
@@ -57,16 +69,29 @@ export function useClosedMatchPick(match: FrozenFixture & { status: string | nul
     enabled,
     staleTime: 5 * 60_000,
     retry: 1,
-    queryFn: async (): Promise<ClosedMatchPick> => {
-      const { data, error } = await supabase.from("pregame_opinions")
-        .select("match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,probability1:inputs->probability1,consensusP1:inputs->consensusP1")
-        .eq("match_id", match.id).order("recorded_at", { ascending: true }).limit(1);
-      if (error) throw new Error("Falha ao consultar o palpite registrado.");
-      const row = (data ?? [])[0] as (Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown }) | undefined;
-      const opinion: FrozenBotOpinion | null = row
-        ? { ...row, inputs: { probability1: row.probability1 ?? null, consensusP1: row.consensusP1 ?? null } }
-        : null;
-      return closedMatchPick(opinion, match, team1, team2, Date.now());
-    },
+    queryFn: async (): Promise<ClosedMatchPick> => closedMatchPick(await firstOpinion(match.id), match, team1, team2, Date.now()),
+  });
+}
+
+/** Pure: the pick already recorded for an OPEN fixture (upcoming, postponed, live), shown
+ * while the dossier loads; null when nothing counted is recorded yet (the box then waits
+ * for the dossier as before). Same frozen rendering as the dossier's own (R18). */
+export function recordedOpenPick(o: FrozenBotOpinion | null | undefined, match: FrozenFixture,
+  team1: string, team2: string, now: number): BotPickVisual | null {
+  if (!o || !o.picked_team_id || (o.outcome && o.outcome !== "pending")) return null;
+  const frozen = frozenBotPickFromOpinion(o, match, now);
+  return frozen?.basis ? ledgerPickVisual(frozen, team1, team2) : null;
+}
+
+/** Performance v1 (2026-11-10): the match page showed its pick only after the whole dossier
+ * (~5 s on a phone). The recorded pick is one indexed ledger row, so it is read at once and
+ * shown until the dossier, which renders the same frozen pick, arrives. */
+export function useRecordedOpenPick(match: FrozenFixture & { status: string | null }, team1: string, team2: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["open_match_pick_v1", match.id, match.team1_id, match.team2_id],
+    enabled: enabled && !isClosedFixture(match.status),
+    staleTime: 60_000,
+    retry: 0,
+    queryFn: async (): Promise<BotPickVisual | null> => recordedOpenPick(await firstOpinion(match.id), match, team1, team2, Date.now()),
   });
 }
