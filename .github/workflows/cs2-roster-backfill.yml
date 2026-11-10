@@ -1,8 +1,8 @@
 name: CS2 Intelligence full professional roster import
 
 on:
-  schedule:
-    - cron: "11 */12 * * *" # bounded batches every 12 h (was 60 min; GitHub Actions budget 2026-11-10) until verified rosters are covered
+  # No schedule since 2026-11-10: the managed scheduler runs the roster backfill (/api/public/jobs/agents),
+  # which costs no GitHub Actions minutes. Manual runs stay available.
   workflow_dispatch:
   push:
     branches: [main]
