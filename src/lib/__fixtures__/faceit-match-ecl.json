@@ -1,0 +1,75 @@
+{
+ "match_id": "1-ef23abf0-60b8-49a9-9ab5-480c4f6d2ae1",
+ "game": "cs2",
+ "competition_id": "bd880a5c-04d3-4435-b646-46d6afb1f25a",
+ "competition_type": "championship",
+ "competition_name": "EU ECL S52 Cup 11 - Playoffs",
+ "organizer_id": "08b06cfc-74d0-454b-9a51-feda4b6b18da",
+ "teams": {
+  "faction1": {
+   "name": "aimclub",
+   "roster": [
+    {
+     "player_id": "7462a554-02d2-4bb8-a319-8033aa25d18c",
+     "nickname": "zewts"
+    },
+    {
+     "player_id": "bb3ba19a-3b91-4d88-9e35-5c5865ed0acf",
+     "nickname": "xellow"
+    },
+    {
+     "player_id": "e4119922-fad1-4da6-9761-0c23cb25c639",
+     "nickname": "ADRON-"
+    },
+    {
+     "player_id": "912b7f2a-dd87-4b05-a5e3-9b4da3c41da3",
+     "nickname": "mhN10"
+    },
+    {
+     "player_id": "da86837b-41af-41ed-ac11-402eda777b9b",
+     "nickname": "ragga-"
+    }
+   ]
+  },
+  "faction2": {
+   "name": "Alliance",
+   "roster": [
+    {
+     "player_id": "6f01bc34-897d-43d5-9b43-c6e49e408dd5",
+     "nickname": "Twist"
+    },
+    {
+     "player_id": "57bf2171-049e-46e6-8e16-131dcb92a415",
+     "nickname": "avid-"
+    },
+    {
+     "player_id": "aa479f4d-cefa-4bee-a1fa-8d2c9ed5d092",
+     "nickname": "eraa-_-"
+    },
+    {
+     "player_id": "4d6756dc-387a-499c-89ad-d7bc558c4c95",
+     "nickname": "bobeksde"
+    },
+    {
+     "player_id": "671a813b-7428-4e2e-8d2b-34065ed57ffb",
+     "nickname": "upE"
+    }
+   ]
+  }
+ },
+ "voting": {
+  "map": {
+   "pick": [
+    "de_inferno",
+    "de_mirage",
+    "de_anubis"
+   ]
+  }
+ },
+ "scheduled_at": 1794246300,
+ "configured_at": 1794249643,
+ "started_at": 1794250627,
+ "finished_at": 1794253058,
+ "best_of": 3,
+ "status": "FINISHED"
+}

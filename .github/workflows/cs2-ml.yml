@@ -21,7 +21,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ml:
-    runs-on: ubuntu-latest
+    # A self-hosted runner can take this job without a code change: set the repository variable
+    # ACTIONS_RUNNER (Settings > Secrets and variables > Actions > Variables) to its label.
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     env:
       APP: https://screenshot-to-story-504.lovable.app/api/cron/ml

@@ -836,3 +836,10 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 ## 2026-11-10 (~13h35 UTC): Claude — resultado: carteiras habilidosas da Polymarket (pré-registro das 13h20)
 - 184.993 negócios pré-jogo; 30 carteiras "habilidosas" de 1.148 elegíveis (2,6%, o que o acaso produz). Primário: n = 125, ganho -0,011, IC95 [-0,074; +0,057] (exigido > 0,0125). **Não passa; nada muda.** Relatório: `docs/research/polymarket-carteiras-habilidosas.md`.
 - Quarto teste negativo do dia com dado público da Polymarket (favorito-azarão, Elo, movimento de preço, carteiras). A fila de pesquisa com preço/resultado público está esgotada; o que resta é informação de última hora (veto e escalação).
+
+## 2026-11-10 (~14h20 UTC): Claude — deixar os 3 passos da dona prontos (pedido: "só chegar em casa e fazer")
+- **FACEIT (migração 0160, aplicada):** `faceit_match_observations` (só admin lê, só o serviço insere, append-only, `observed_at` = relógio do servidor). O webhook, depois de gravar o recibo de um evento novo de partida, lê `/matches/{id}` uma vez (a mesma leitura serve a conferência de resultado) e grava escalações e mapas (`buildFaceitObservation`); o vínculo com o nosso jogo é por nome dos dois times a até 12 h, senão por jogadores (>= 3 identidades FACEIT revisadas de cada lado no elenco atual), e ambiguidade nunca liga (`linkFaceitObservation`). Não escreve em `external_ids` (R30 mantida). Teste com a partida real medida.
+- **OddsPapi:** cliente ocioso sem `ODDSPAPI_API_KEY` e sonda só para admin com caminhos fixos; a chave vai como parâmetro `apiKey`, então a URL nunca é devolvida nem registrada. O coletor fica para depois de ver as respostas reais.
+- **Actions:** `runs-on` do ML e da âncora lê a variável de repositório `ACTIONS_RUNNER` (padrão `ubuntu-latest`).
+- **Guia para a dona:** `docs/guia-3-passos.md`.
+- **Pré-registro do uso (FACEIT):** quando houver >= 150 jogos com escalação/mapas observados ANTES do início real e fechamento da Polymarket, testar pelo protocolo `market-correction-v1` se (a) troca de jogador em relação ao elenco esperado e (b) os mapas escolhidos melhoram o fechamento. Até lá, só coleta.

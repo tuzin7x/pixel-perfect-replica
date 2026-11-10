@@ -22,9 +22,13 @@ export const fetchFaceitMatch:FetchMatch=async(id)=>{
  * external_ids mapping, and re-check finished results with FACEIT's API.
  * Never touches predictions, picks, odds, stakes, matches or pre-game rows.
  */
-export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMatch=fetchFaceitMatch):
+export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMatch=fetchFaceitMatch,
+  defer?:((work:Promise<unknown>)=>void)|null):
   Promise<"duplicate"|"recorded"|"verified"|"verification_failed"|"mismatch">{
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+  // One read of the match per event: the observation and the finished-result check share it.
+  let fetched:Promise<unknown>|null=null;
+  const fetchOnce:FetchMatch=(id)=>(fetched??=fetchMatch(id));
   const isMatch=ev.event!=="tournament_object_updated";
   let linked:string|null=null;
   if(isMatch){
@@ -41,6 +45,14 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
     processing_status:ev.event==="match_status_finished"?"received":"recorded",
   }],["source_id"],(rows)=>supabaseAdmin.from("faceit_webhook_events").insert(rows[0]!).select("id").maybeSingle());
   let rowId=inserted?.id??null;
+  // Lineups and picked maps as a dated observation (migration 0160). Only for a NEW receipt
+  // (a retry of the same event saw nothing new); best effort, after the reply when possible.
+  if(isMatch&&!error){
+    const capture=import("./faceit-observation.server")
+      .then(({captureFaceitObservation})=>captureFaceitObservation(supabaseAdmin,ev.entityId,fetchOnce))
+      .catch(()=>undefined);
+    if(defer)defer(capture);else await capture;
+  }
   if(error){
     if(error.code!=="23505")throw new Error("store_failed");
     if(ev.event!=="match_status_finished")return "duplicate";
@@ -57,7 +69,7 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
   let status:"verified"|"verification_failed"|"mismatch";
   let result=null;let code:string|null=null;
   try{
-    result=verifiedFinishedResult(await fetchMatch(ev.entityId),ev.entityId);
+    result=verifiedFinishedResult(await fetchOnce(ev.entityId),ev.entityId);
     status=result?"verified":"mismatch";
   }catch(e){
     status="verification_failed";

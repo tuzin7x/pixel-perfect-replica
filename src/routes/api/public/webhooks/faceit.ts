@@ -43,7 +43,8 @@ export const Route=createFileRoute("/api/public/webhooks/faceit")({
         }
         try{
           const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
-          const status=await handleFaceitEvent(parsed.value);
+          const {currentWaitUntil}=await import("@/lib/worker-context");
+          const status=await handleFaceitEvent(parsed.value,undefined,currentWaitUntil(request));
           console.info("faceit_webhook",JSON.stringify({event:parsed.value.event,status}));
           return json({status},status==="duplicate"?200:202);
         }catch{
