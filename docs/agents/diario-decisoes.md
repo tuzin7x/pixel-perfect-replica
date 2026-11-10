@@ -819,3 +819,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - Sonda `scripts/rubrica/desempenho-paginas.cjs`, mesmo perfil (celular, 4G, CPU 4x, cache frio, 3 execuções): TBT 919 ms (era 1.198; -23%), LCP 6,9 s (5,7 a 9,6; era 6,1), CLS 0,06 (era 0,02; segue abaixo de 0,1), JS 351 KB.
 - **Critérios 1 e 4 continuam reprovados.** O ganho de TBT é real mas pequeno; o CLS subiu um pouco com o `content-visibility` (dentro do limite). O LCP não mudou: depende de servir a página com dados, o impedimento estrutural já registrado.
 - Agentes gerenciados: primeira execução pelo pg_cron às 12:31 UTC (`faceit_auto_verify_job`, sucesso em 2 s).
+
+## 2026-11-10 (~13h20 UTC): Claude — pré-registro: seguir carteiras habilidosas da Polymarket dá vantagem? (antes de ver qualquer resultado)
+- **Dados:** negócios pré-jogo (até 24 h antes de T, lado tomador, com a carteira) dos mesmos 1.862 mercados resolvidos. Treino = primeiros 70% dos mercados por T; teste = últimos 30%.
+- **Carteira habilidosa (só com o treino):** >= 15 mercados distintos no treino, lucro por dólar > 0 e estatística t do lucro por mercado >= 2. Lucro de um negócio: comprar o resultado o a preço q, tamanho s: aposta q x s, lucro s x (y_o - q); vender = comprar o outro lado a 1 - q.
+- **Sinal no teste:** fluxo líquido F (em dólares apostados a favor do resultado 1) das carteiras habilidosas, só com negócios feitos mais de 60 min antes de T. Com |F| >= US$ 50, seguir o lado de F entrando ao preço de fechamento da última hora (média dos negócios de [T-60, T), >= 3 negócios).
+- **Primário:** ganho médio = resultado do lado seguido menos o preço pago; bootstrap por dia, 20 000, semente fixa. **Passa só se o limite inferior do IC95 for > 0,0125** (maior taxa por ação).
+- **Secundários (só relatados):** quantas carteiras passam, cobertura, limiares de US$ 20 e US$ 200, e o mesmo sinal com o fluxo de TODAS as carteiras (controle).
+- **Decisão pré-definida:** se passar, propor à dona uma política de entrada no livro de PAPEL com ask real; se não, registrar o negativo. Nada muda em palpite ou banca.

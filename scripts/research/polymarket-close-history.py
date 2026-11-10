@@ -6,7 +6,8 @@ events (series 10310) + Data API v2 /trades. Writes one CSV row per market with 
 size-weighted probability of outcome 1 over taker trades in [T-w, T) for w = 30, 60, 180 min.
 No key, no database. Polite: one request at a time with a pause.
 
-usage: python3 -I scripts/research/polymarket-close-history.py <out.csv> [max_events]
+usage: python3 -I scripts/research/polymarket-close-history.py <out.csv> [max_events] [pregame_trades.csv]
+(the optional third file gets one row per pre-game taker trade, with the wallet, for the order-flow study)
 """
 import csv, json, re, sys, time, calendar, urllib.request, urllib.error
 
@@ -76,7 +77,7 @@ def markets(max_events):
     return out
 
 
-def closes(mk):
+def closes(mk, trades_writer=None):
     acc = {c: {w: [0.0, 0.0, 0] for w in WINDOWS} for c in mk}  # sum(p*size), sum(size), n
     buck = {c: {b[0]: [0.0, 0.0, 0] for b in BUCKETS} for c in mk}
     last = {c: None for c in mk}
@@ -101,6 +102,8 @@ def closes(mk):
                 if not (0 < price < 1) or size <= 0:
                     continue
                 p1 = price if t.get("outcome_index") == 0 else 1 - price
+                if trades_writer is not None:
+                    trades_writer.writerow([c, when, int(age), t.get("proxy_wallet") or "", t.get("outcome_index"), t.get("side") or "", price, size])
                 if last[c] is None or when > last[c][0]:
                     last[c] = (when, p1)
                 for w in WINDOWS:
@@ -127,7 +130,13 @@ def main():
     except Exception:
         mk = markets(max_events)
         json.dump(mk, open(cache, "w"))
-    acc, last, buck = closes(mk)
+    trades_file = open(sys.argv[3], "w", newline="") if len(sys.argv) > 3 else None
+    writer = csv.writer(trades_file) if trades_file else None
+    if writer:
+        writer.writerow(["condition_id", "timestamp", "age_s", "wallet", "outcome_index", "side", "price", "size"])
+    acc, last, buck = closes(mk, writer)
+    if trades_file:
+        trades_file.close()
     with open(out_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["condition_id", "slug", "start", "bo", "team1", "team2", "win1", "volume"] +
