@@ -28,9 +28,15 @@ const MIN_BANK_STAKE_USD = 10;
  *     (wide spread hides both numbers; model too far from the market hides the model's);
  *  3. book: the US$ at the best ask (does a stake fit the book?) and the line move since the
  *     market's first executable price, in one chip.
- * Never chooses a side. */
-export function ValueBadge({ v, className }: { v: PickOddsView | null | undefined; className?: string }) {
+ * Never chooses a side.
+ * `compact` (Painel highlights): ONE fixed-height line; below the @md container width only the
+ * main chip shows, so a quote that arrives after the first paint never moves the page (CLS,
+ * performance v3, 2026-11-10). The other chips stay on the fixture's card and match page. */
+export const VALUE_SLOT_CLASS = "h-6";
+export function ValueBadge({ v, className, compact = false }: { v: PickOddsView | null | undefined; className?: string; compact?: boolean }) {
   if (!v) return null;
+  const main = compact ? " min-w-0 truncate" : "";
+  const extra = compact ? " hidden @md:inline" : "";
   const windowText = v.inWindow ? (
     <span className="font-normal text-info" title="Odd dentro da sua faixa de 1,60 a 2,20.">odd 1,60–2,20</span>
   ) : null;
@@ -38,28 +44,28 @@ export function ValueBadge({ v, className }: { v: PickOddsView | null | undefine
   const lowBook = v.askUsd !== null && v.askUsd < MIN_BANK_STAKE_USD;
   const lineAgainst = v.lineMove !== null && v.lineMove <= -0.02;
   return (
-    <p className={"mt-1 flex flex-wrap gap-1 text-[10px] font-semibold" + (className ? " " + className : "")} data-value-badge="">
+    <p className={"mt-1 flex gap-1 text-[10px] font-semibold " + (compact ? VALUE_SLOT_CLASS + " flex-nowrap overflow-hidden @md:h-auto @md:min-h-6 @md:flex-wrap" : "flex-wrap") + (className ? " " + className : "")} data-value-badge="">
       {v.guard === "spread" ? (
-        <span data-chip="" className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+        <span data-chip="" className={"rounded bg-warning/10 px-1.5 py-0.5 text-warning" + main}
           title="Diferença entre compra e venda acima de 5 centavos: o preço não é confiável e o livro de papel não aposta.">
           spread largo{windowText && <>{sep}{windowText}</>}
         </span>
       ) : v.marketEv !== null ? (
         // Main number (quant review round 2): the market's own EV at the ask, net of the fee.
-        <span data-chip="" className={"rounded px-1.5 py-0.5 " + (v.marketEv > 0 ? "bg-success/10 text-success" : "bg-muted text-foreground")}
+        <span data-chip="" className={"rounded px-1.5 py-0.5 " + (v.marketEv > 0 ? "bg-success/10 text-success" : "bg-muted text-foreground") + main}
           title="Preço justo sem margem do mercado (meio do livro dos dois lados, normalizado) dividido por (ask + taxa da Polymarket de 0,05 × p × (1 − p) por share), menos 1. Nenhuma correção do modelo foi validada contra o fechamento (β = 0), então este é o valor esperado honesto da aposta: em geral negativo (meio spread + taxa).">
           EV de mercado {signedPct(v.marketEv)} (líquido da taxa){windowText && <>{sep}{windowText}</>}
         </span>
       ) : windowText ? (
-        <span data-chip="" className="rounded bg-info/10 px-1.5 py-0.5">{windowText}</span>
+        <span data-chip="" className={"rounded bg-info/10 px-1.5 py-0.5" + main}>{windowText}</span>
       ) : null}
       {v.guard !== "spread" && v.ev !== null && (v.guard === "divergence" ? (
-        <span data-chip="" className="rounded bg-warning/10 px-1.5 py-0.5 text-warning"
+        <span data-chip="" className={"rounded bg-warning/10 px-1.5 py-0.5 text-warning" + extra}
           title="O modelo está a mais de 15 pontos do preço justo do mercado. O livro de papel não aposta nesses casos (o bot errou metade deles): sem número de EV do modelo.">
           diverge do mercado
         </span>
       ) : (
-        <span data-chip="" className="rounded bg-muted/60 px-1.5 py-0.5 font-normal text-muted-foreground"
+        <span data-chip="" className={"rounded bg-muted/60 px-1.5 py-0.5 font-normal text-muted-foreground" + extra}
           title={"Probabilidade do bot × odd − 1, bruto e líquido da taxa da Polymarket. Secundário: o modelo ainda não bate o fechamento do mercado, então a correção validada é β = 0 e este número não vale como valor." +
             (v.minOdds !== null ? ` Odd mínima para valor ≥ 3% pelo modelo: ${odd2(v.minOdds)}${v.minOddsNet !== null ? ` (${odd2(v.minOddsNet)} após a taxa)` : ""}.` : "")}>
           modelo, não validado (β=0): EV {signedPct(v.ev)} bruto{v.evNet !== null && <> · {signedPct(v.evNet)} após taxa</>}
@@ -67,7 +73,7 @@ export function ValueBadge({ v, className }: { v: PickOddsView | null | undefine
         </span>
       ))}
       {/* Book chip: liquidity at the ask + line move in ONE secondary chip (designer v1). */}
-      <span data-chip="" className={"rounded px-1.5 py-0.5 font-normal " + (lowBook || lineAgainst ? "bg-warning/10" : "bg-muted")}>
+      <span data-chip="" className={"rounded px-1.5 py-0.5 font-normal " + (lowBook || lineAgainst ? "bg-warning/10" : "bg-muted") + extra}>
         {v.askUsd !== null ? (
           <span className={lowBook ? "text-warning" : "text-muted-foreground"}
             title={"Valor oferecido no melhor preço do livro ao vivo da Polymarket (shares × ask). Uma stake maior que isso pega preço pior." +

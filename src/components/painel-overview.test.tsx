@@ -108,6 +108,25 @@ describe("Palpites em destaque layout", () => {
     expect(screen.getByText(/liquidez US\$ 36 no ask/)).toBeTruthy();
     expect(screen.getByText("sem odd")).toBeTruthy();
   });
+  it("keeps the value line at one fixed height with or without a quote (no layout shift when odds arrive)", () => {
+    const value = { odd: 1.9, inWindow: true, marketEv: -0.02, ev: 0.05, evNet: 0.04, minOdds: 1.7, minOddsNet: 1.72, guard: null,
+      askUsd: 80, lineMove: 0.01, lineSince: "2026-11-08T12:00:00Z" };
+    const { container } = render(<HighlightsCard items={[{ ...items[0]!, matchId: "s1" }, { ...items[0]!, matchId: "s2", value }]} />);
+    const slot = container.querySelector('a[href="/partidas/s1"] [data-value-slot]')!;
+    const badge = container.querySelector('a[href="/partidas/s2"] [data-value-badge]')!;
+    expect(container.querySelector('a[href="/partidas/s2"] [data-value-slot]')).toBeNull();
+    // Same fixed height class on the empty slot and on the badge; the badge never wraps on phones.
+    expect(slot.className).toContain("h-6");
+    expect(badge.className).toContain("h-6");
+    expect(badge.className).toContain("flex-nowrap");
+    expect(badge.className).toContain("overflow-hidden");
+    // Phones show only the main chip; the others come back at the @md container width.
+    const chips = [...badge.querySelectorAll("[data-chip]")];
+    expect(chips).toHaveLength(3);
+    expect(chips[0]!.className).not.toContain("hidden");
+    expect(chips[0]!.className).toContain("truncate");
+    for (const c of chips.slice(1)) expect(c.className).toContain("hidden @md:inline");
+  });
   it("shows the day for a pick that is not today (amanhã / dd/mm) in the widened time column", () => {
     render(<HighlightsCard items={[{ ...items[0]!, matchId: "t1", when: "amanhã 13:00" }, { ...items[1]!, matchId: "t2", when: "11/11 00:15" }]} />);
     expect(screen.getByText("amanhã 13:00").className).toContain("tabular-nums");

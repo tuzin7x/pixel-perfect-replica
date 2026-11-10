@@ -124,6 +124,9 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // Free plan: the veto of a linked fixture, at most twice per fixture, inside the monthly quota.
   await step("cito_veto_gratis", async () => (await import("./cito-collector.server")).runCitoFreeVeto(db, Date.now(), deadline));
   await step("cito_mapas_gratis", async () => (await import("./cito-collector.server")).runCitoFreeStats(db, Date.now(), deadline));
+  // OddsPapi free plan (250 requests a month): price history of finished fixtures for the
+  // closing price of reference books. Evaluation only; idle without ODDSPAPI_API_KEY.
+  await step("oddspapi", async () => (await import("./oddspapi-collector.server")).runOddspapiCollector(db, Date.now(), deadline));
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = issues.length > 0 || Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");

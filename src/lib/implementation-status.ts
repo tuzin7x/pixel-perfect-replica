@@ -71,6 +71,8 @@ export const IMPLEMENTATION_STATUS: ImplItem[] = [
     note:"Separa league/serie de group/playoffs e faz backfill periódico de nomes antigos; nunca inventa competição." },
   { area:"CitoAPI Pro: veto, estatística por mapa, odds e webhook",stage:3,state:"pending_integration",
     note:"Pronto, aguardando plano. Cliente tipado com limite por minuto, pausa no 429 e reserva de cota; webhook assinado (HMAC-SHA256, janela contra replay, deduplicação por id) em /api/public/webhooks/cito; tabelas só de admin e só de inserção (migração 0100); coletor no job de pesquisa (veto só quando confiável e datado pela nossa observação, estatística por mapa do próprio jogo com embargo de 24 h, odds antes do início). Tudo desligado até CITO_PRO_ENABLED; o vínculo de séries (só o id da Cito em external_ids) já roda 1 vez por dia no plano grátis. Nada disso muda palpite, filtro ou banca; os testes estão pré-registrados. Passo a passo: docs/integrations/cito-pro.md." },
+  { area:"OddsPapi: preço de fechamento de casas de referência",stage:3,state:"pending_integration",
+    note:"Coletor no plano gratuito (250 consultas por mês): uma lista de jogos por dia e o histórico do mercado de vencedor (Pinnacle, bet365, Blaze) de cada jogo terminado, priorizando os que têm palpite. Tabelas só de admin e só de inserção (migração 0172). Só avaliação: nenhuma odd entra em modelo ou palpite. Falta a leitura de CLV contra o fechamento da Pinnacle, depois de juntar amostra." },
   { area:"CitoAPI: dados de partida ao vivo",stage:2,state:"done",
     note:"Mapa/rounds, scoreboard, jogadores, vetos e link da transmissão; usuários autenticados, cota e delay exibidos. Exibição sujeita à licença de testes." },
   { area:"Firecrawl: monitor de rankings",stage:2,state:"pending_integration",
