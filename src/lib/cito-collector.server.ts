@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { linkCitoSeries, resolveCitoTeams, type CitoLink, type OurFixture } from "./engine/cito-link";
 import {
   CITO_AUTOMATIC_RESERVE, CITO_LINK_RESERVE, CITO_PRO_TIERS, linkDue, parseCitoMapLines, parseCitoSchedule, parseCitoVeto,
-  statsQueue, vetoAcceptance, vetoCanonical, vetoDue, freeVetoDue, freeVetoDailyBudget, type CitoScheduled, type LinkedFixture,
+  statsQueue, vetoAcceptance, vetoCanonical, vetoDue, freeVetoDue, freeVetoDailyBudget, freeStatsBudget, type CitoScheduled, type LinkedFixture,
 } from "./engine/cito-pro";
 import type { LocalTeam } from "./engine/team-identity";
 
@@ -70,6 +70,20 @@ async function lastRun(db: Db, jobType: string, status?: string, limit = 12) {
   if (status) q = q.eq("status", status);
   const { data } = await q.order("started_at", { ascending: false }).limit(limit);
   return (data ?? []) as Array<{ started_at: string; status: string; details: any }>;
+}
+
+type MapLine = ReturnType<typeof parseCitoMapLines>[number];
+/** Rows of `cito_map_player_stats` for one series (shared by the Pro and the free collector). */
+function mapLineRows(lines: readonly MapLine[], f: LinkedFixture, sourceUrl: string) {
+  const starts = lines.map((l) => Date.parse(l.mapStartedAt ?? "")).filter(Number.isFinite);
+  const seriesStart = new Date(starts.length ? Math.min(...starts) : f.at).toISOString();
+  return lines.map((l) => ({
+    cito_match_id: l.citoMatchId, cito_map_id: l.citoMapId, match_id: f.matchId, map_number: l.mapNumber, map_name: l.mapName,
+    series_started_at: seriesStart, map_started_at: l.mapStartedAt, map_ended_at: l.mapEndedAt, map_winner_cito_team_id: l.winnerTeamId,
+    map_team1_score: l.team1Score, map_team2_score: l.team2Score, cito_player_id: l.playerId, cito_team_id: l.teamId,
+    kills: l.kills, deaths: l.deaths, assists: l.assists, adr: l.adr, kast: l.kast, rating: l.rating, rating_version: l.ratingVersion,
+    headshots: l.headshots, first_kills: l.firstKills, first_deaths: l.firstDeaths, source_url: sourceUrl,
+  }));
 }
 
 const errCode = (e: unknown) => (e && typeof e === "object" && "code" in e ? String((e as { code: unknown }).code) : "erro");
@@ -267,15 +281,7 @@ export async function runCitoProCollector(db: Db, now = Date.now(), deadline = n
     d.remaining = r.quota.monthlyRemaining;
     const lines = parseCitoMapLines(r.data, f.citoId);
     if (!lines.length) continue;
-    const starts = lines.map((l) => Date.parse(l.mapStartedAt ?? "")).filter(Number.isFinite);
-    const seriesStart = new Date(starts.length ? Math.min(...starts) : f.at).toISOString();
-    const rows = lines.map((l) => ({
-      cito_match_id: l.citoMatchId, cito_map_id: l.citoMapId, match_id: f.matchId, map_number: l.mapNumber, map_name: l.mapName,
-      series_started_at: seriesStart, map_started_at: l.mapStartedAt, map_ended_at: l.mapEndedAt, map_winner_cito_team_id: l.winnerTeamId,
-      map_team1_score: l.team1Score, map_team2_score: l.team2Score, cito_player_id: l.playerId, cito_team_id: l.teamId,
-      kills: l.kills, deaths: l.deaths, assists: l.assists, adr: l.adr, kast: l.kast, rating: l.rating, rating_version: l.ratingVersion,
-      headshots: l.headshots, first_kills: l.firstKills, first_deaths: l.firstDeaths, source_url: r.sourceUrl,
-    }));
+    const rows = mapLineRows(lines, f, r.sourceUrl);
     const { error } = await db.from("cito_map_player_stats").upsert(rows, { onConflict: "cito_map_id,cito_player_id", ignoreDuplicates: true });
     if (error) d.errors.push("stats_db_" + (error.code ?? "")); else { d.stats.series++; d.stats.lines += rows.length; d.stored += rows.length; }
   }
@@ -345,5 +351,62 @@ export async function runCitoFreeVeto(db: Db, now = Date.now(), deadline = now +
   }
   await logRun(db, CITO_COLLECT_JOB, d.errors.length ? "partial" : "success", started, d, d.errors.length ? d.errors.slice(0, 5).join(", ") : null);
   return `veto grátis ${d.vetoes.accepted}/${d.requests}` + (d.errors.length ? `; erros ${d.errors.slice(0, 3).join(",")}` : "") + `; restam ${d.remaining ?? "?"}`;
+}
+
+/**
+ * Free-plan post-game collector (2026-11-10): per-map player lines of linked fixtures that
+ * finished in the last 3 days (who really played, on which maps, with which numbers). One
+ * request per series, only with what the veto leaves of the day's budget (`freeStatsBudget`).
+ * Same table and reader as Pro (`cito_map_player_stats`, `citoLinesAsOf`, 24h embargo).
+ */
+export async function runCitoFreeStats(db: Db, now = Date.now(), deadline = now + 10_000): Promise<string> {
+  const c = await import("./cito.server");
+  if (c.citoProEnabled()) return "pro ligado";
+  if (!c.hasCitoKey()) return "aguardando_chave";
+  const recent = (await lastRun(db, CITO_COLLECT_JOB, undefined, 80)).filter((r) => r.details?.mode === "free" && now - Date.parse(r.started_at) < 24 * H);
+  const count = (key: string) => recent.reduce((n, r) => n + (Array.isArray(r.details?.[key]) ? r.details[key].length : 0), 0);
+  const triedStats = new Set<string>(recent.flatMap((r) => (Array.isArray(r.details?.statsTried) ? (r.details.statsTried as string[]) : [])));
+  let quota;
+  try { quota = await c.citoQuota(); } catch { return "erro: cota indisponível"; }
+  const daily = freeVetoDailyBudget(quota.remaining, CITO_FREE_VETO_RESERVE, quota.resetsAt, now);
+  const budget = freeStatsBudget(daily, count("vetoTried"), count("statsTried"), new Date(now).getUTCHours());
+  if (budget <= 0) return "sem sobra de cota hoje";
+  const { data: fixtures, error: fErr } = await db.from("matches").select("id,status,scheduled_at,team1_id,team2_id")
+    .eq("status", "finished").gte("scheduled_at", new Date(now - 3 * DAY).toISOString()).lte("scheduled_at", new Date(now - H).toISOString())
+    .not("team1_id", "is", null).not("team2_id", "is", null).order("scheduled_at", { ascending: false }).limit(400);
+  if (fErr) return "erro: matches " + (fErr.code ?? "");
+  if (!fixtures?.length) return "0 terminados";
+  const ids = fixtures.map((m: any) => m.id);
+  const citoOf = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("external_ids").select("entity_id,external_id").eq("source_id", "cito").eq("entity_type", "match").in("entity_id", ids.slice(i, i + 200));
+    if (error) return "erro: external_ids " + (error.code ?? "");
+    for (const r of data ?? []) citoOf.set(r.entity_id, r.external_id);
+  }
+  const linked: LinkedFixture[] = fixtures.filter((m: any) => citoOf.has(m.id)).map((m: any) => ({
+    matchId: m.id, citoId: citoOf.get(m.id)!, at: Date.parse(m.scheduled_at), status: m.status, team1Id: m.team1_id, team2Id: m.team2_id }));
+  if (!linked.length) return "0 vinculados terminados";
+  const { data: statRows, error: sErr } = await db.from("cito_map_player_stats").select("cito_match_id").in("cito_match_id", linked.map((f) => f.citoId)).limit(5000);
+  if (sErr) return "migração 0100 pendente";
+  const have = new Set<string>((statRows ?? []).map((r: any) => r.cito_match_id));
+  const queue = linked.filter((f) => !have.has(f.citoId) && !triedStats.has(f.citoId) && /^[A-Za-z0-9_-]{3,60}$/.test(f.citoId)).slice(0, Math.min(budget, 2));
+  if (!queue.length) return "nada a pedir";
+  const started = now;
+  const d = { mode: "free", requests: 0, stats: { series: 0, lines: 0 }, statsTried: [] as string[], errors: [] as string[], stored: 0, remaining: quota.remaining as number | null };
+  for (const f of queue) {
+    if (Date.now() > deadline - 3_000) break;
+    d.statsTried.push(f.citoId); d.requests++;
+    let r;
+    try { r = await c.citoProRequest("/cs2/matches/" + f.citoId + "/maps", { reserve: CITO_FREE_VETO_RESERVE, requirePro: false }); }
+    catch (e) { d.errors.push(errCode(e)); if (["rate_limited", "paused", "quota_reserve", "minute_budget"].includes(errCode(e))) break; continue; }
+    d.remaining = r.quota.monthlyRemaining;
+    const lines = parseCitoMapLines(r.data, f.citoId);
+    if (!lines.length) continue;
+    const rows = mapLineRows(lines, f, r.sourceUrl);
+    const { error } = await db.from("cito_map_player_stats").upsert(rows, { onConflict: "cito_map_id,cito_player_id", ignoreDuplicates: true });
+    if (error) d.errors.push("stats_db_" + (error.code ?? "")); else { d.stats.series++; d.stats.lines += rows.length; d.stored += rows.length; }
+  }
+  await logRun(db, CITO_COLLECT_JOB, d.errors.length ? "partial" : "success", started, d, d.errors.length ? d.errors.slice(0, 5).join(", ") : null);
+  return `mapas grátis ${d.stats.series}/${d.requests} (${d.stats.lines} linhas)` + (d.errors.length ? `; erros ${d.errors.slice(0, 3).join(",")}` : "") + `; restam ${d.remaining ?? "?"}`;
 }
 

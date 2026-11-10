@@ -814,3 +814,25 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Pré-registro do uso do veto:** quando houver >= 150 jogos com veto conhecido ANTES do início (`known_at` < início real) e fechamento da Polymarket, testar se o modelo de mapas condicionado aos mapas escolhidos melhora o fechamento, pelo protocolo `market-correction-v1` já registrado. Até lá, só coleta.
 - **FACEIT (sonda admin `/api/admin/faceit-probe`):** partidas oficiais de ESEA/ECL aparecem com escalação exata e mapas ~16 min antes do início, mas a API só as lista depois de terminadas. Tempo real exige assinatura de webhook do organizador ESEA (`08b06cfc-74d0-454b-9a51-feda4b6b18da`) no portal de desenvolvedor da FACEIT, com a conta da dona; a rota de recebimento já existe.
 - Tabela completa dos 25 candidatos: `docs/research/fontes-gratuitas-verificacao-2026-11-10.md`.
+
+## 2026-11-10 (~13h UTC): Claude — medição do Painel depois do cache de formatadores e do `cv-card` (build de #174)
+- Sonda `scripts/rubrica/desempenho-paginas.cjs`, mesmo perfil (celular, 4G, CPU 4x, cache frio, 3 execuções): TBT 919 ms (era 1.198; -23%), LCP 6,9 s (5,7 a 9,6; era 6,1), CLS 0,06 (era 0,02; segue abaixo de 0,1), JS 351 KB.
+- **Critérios 1 e 4 continuam reprovados.** O ganho de TBT é real mas pequeno; o CLS subiu um pouco com o `content-visibility` (dentro do limite). O LCP não mudou: depende de servir a página com dados, o impedimento estrutural já registrado.
+- Agentes gerenciados: primeira execução pelo pg_cron às 12:31 UTC (`faceit_auto_verify_job`, sucesso em 2 s).
+
+## 2026-11-10 (~13h20 UTC): Claude — pré-registro: seguir carteiras habilidosas da Polymarket dá vantagem? (antes de ver qualquer resultado)
+- **Dados:** negócios pré-jogo (até 24 h antes de T, lado tomador, com a carteira) dos mesmos 1.862 mercados resolvidos. Treino = primeiros 70% dos mercados por T; teste = últimos 30%.
+- **Carteira habilidosa (só com o treino):** >= 15 mercados distintos no treino, lucro por dólar > 0 e estatística t do lucro por mercado >= 2. Lucro de um negócio: comprar o resultado o a preço q, tamanho s: aposta q x s, lucro s x (y_o - q); vender = comprar o outro lado a 1 - q.
+- **Sinal no teste:** fluxo líquido F (em dólares apostados a favor do resultado 1) das carteiras habilidosas, só com negócios feitos mais de 60 min antes de T. Com |F| >= US$ 50, seguir o lado de F entrando ao preço de fechamento da última hora (média dos negócios de [T-60, T), >= 3 negócios).
+- **Primário:** ganho médio = resultado do lado seguido menos o preço pago; bootstrap por dia, 20 000, semente fixa. **Passa só se o limite inferior do IC95 for > 0,0125** (maior taxa por ação).
+- **Secundários (só relatados):** quantas carteiras passam, cobertura, limiares de US$ 20 e US$ 200, e o mesmo sinal com o fluxo de TODAS as carteiras (controle).
+- **Decisão pré-definida:** se passar, propor à dona uma política de entrada no livro de PAPEL com ask real; se não, registrar o negativo. Nada muda em palpite ou banca.
+
+## 2026-11-10 (~13h10 UTC): Claude — linhas por mapa pelo plano grátis da CitoAPI (quem jogou)
+- **Medido:** `/cs2/matches/{id}/maps` também responde no plano grátis (200, tier FREE): por mapa, os 10 jogadores com abates, mortes, ADR, KAST e rating, placar e o time que escolheu o mapa. O parser que já existia (`parseCitoMapLines`) leu a resposta real (20 linhas, 2 mapas).
+- **Decisão:** `runCitoFreeStats` (passo `cito_mapas_gratis`), só com o Pro desligado: 1 pedido por série terminada e vinculada dos últimos 3 dias, no máximo 2 por execução, e só com a sobra da cota (`freeStatsBudget`): o veto fica com max(2, dois terços) do orçamento das últimas 24 h; a sobra só é liberada das 04:00 às 08:00 UTC, quando nenhum jogo vinculado começa. Com a cota de hoje (2 por dia) isso dá no máximo a sobra da madrugada; a partir de 02/12 (500 por mês), ~4 séries por dia.
+- Mesma tabela e leitor do Pro (`cito_map_player_stats`, `citoLinesAsOf`, embargo de 24 h). Só avaliação (R50).
+
+## 2026-11-10 (~13h35 UTC): Claude — resultado: carteiras habilidosas da Polymarket (pré-registro das 13h20)
+- 184.993 negócios pré-jogo; 30 carteiras "habilidosas" de 1.148 elegíveis (2,6%, o que o acaso produz). Primário: n = 125, ganho -0,011, IC95 [-0,074; +0,057] (exigido > 0,0125). **Não passa; nada muda.** Relatório: `docs/research/polymarket-carteiras-habilidosas.md`.
+- Quarto teste negativo do dia com dado público da Polymarket (favorito-azarão, Elo, movimento de preço, carteiras). A fila de pesquisa com preço/resultado público está esgotada; o que resta é informação de última hora (veto e escalação).
