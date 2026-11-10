@@ -969,3 +969,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Hipótese registrada antes de ver qualquer resultado (não testar antes de n >= 150 palpites oficiais com fechamento da Pinnacle):** o CLV médio do palpite contra o preço justo de fechamento da Pinnacle é > 0. Leitura única, IC95 por bootstrap; resultado negativo fica registrado.
 - **O que pode estar errado:** o mês da cota do provedor pode não ser o mês do calendário (a reserva de 30 cobre a diferença); nomes que a fonte escreve diferente dos nossos ("Natus Vincere Junior") ficam sem vínculo até existir alias; a casa `.bet.br` com cobertura (Blaze) pode não ter todo jogo.
 - **Como verificar:** `select kind, http_status, items, requested_at from oddspapi_requests order by id desc limit 10`; `select bookmaker, count(*) from oddspapi_price_points group by 1`; passo `oddspapi` em `data_sync_logs.details->steps` do job `scheduled_research`.
+
+## 2026-11-10 (~23h40 UTC): Claude — conferência depois dos deploys dos PRs 178 e 179
+
+- **Painel, site publicado, mesma sonda (mediana de 3):** LCP 1,86 s; TBT 224 ms; **CLS 0,001** (era 0,164 antes da altura fixa da linha de valor). Desempenho 1, 3 (Painel) e 4 passam; uma das 3 execuções teve LCP de 2,9 s (TTFB variável).
+- **Previsões (0162):** previsões presas com o par trocado: 10 -> 2 (3b7de883 e 3585404e, R16, como previsto); 219 resolvidas.
+- **Notícias (0170):** 92 itens em `liquipedia_media_links` depois da primeira hora de coleta.
+- **OddsPapi, primeira rodada em produção (23:32 UTC):** lista com 14 jogos da fonte, 8 vinculados (32 dos nossos jogos da janela não existem na fonte ou têm nome diferente), 59 pontos gravados (Pinnacle 33, Blaze 26) para 1 jogo. O segundo pedido de histórico, 170 ms depois do primeiro, voltou **429**. Correção: um histórico por rodada (o job roda a cada 5 min) e o 429 gasta cota, mas não conta como tentativa do jogo. 10 de 250 consultas usadas no mês (7 manuais + 3).
+- **Jobs:** 0 erros ou parciais nos 90 min depois dos deploys.

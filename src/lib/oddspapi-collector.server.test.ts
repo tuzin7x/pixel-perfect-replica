@@ -62,6 +62,7 @@ describe("runOddspapiCollector", () => {
     ]);
     expect(out).toContain("1 vinculados");
     expect(out).toContain("histórico: 1 jogos, 1 pontos");
+    expect(calls.filter((c) => c.startsWith("/v4/historical"))).toHaveLength(1);
     expect(db.tables["oddspapi_fixture_links"]).toMatchObject([{ match_id: "m1", fixture_ref: "id1704460976485146", swapped: true,
       source_url: "https://api.oddspapi.io/v4/fixtures?sportId=17&from=2026-11-09T20:00:00Z&to=2026-11-10T20:00:00Z" }]);
     // Provider's participant 1 (Sanctum) is our team 2; the point after the real start is dropped.
@@ -88,6 +89,25 @@ describe("runOddspapiCollector", () => {
     const none: string[] = [];
     expect(await runOddspapiCollector(spent, NOW, Date.now() + 60_000, deps(none))).toBe("cota do dia usada");
     expect(none).toEqual([]);
+  });
+
+  it("asks one history per run and does not count a 429 as a try of the fixture", async () => {
+    const two = base();
+    two.matches.push({ id: "m2", status: "finished", scheduled_at: "2026-11-10T15:00:00Z", team1_id: "t3", team2_id: "t4", team1: { name: "Honved" }, team2: { name: "Butterfly" } });
+    const db = fake(two), calls: string[] = [];
+    const list = [...FIXTURES, { fixtureId: "id1705112276639630", participant1Name: "Honved", participant2Name: "Butterfly", startTime: "2026-11-10T15:00:00.000Z", trueStartTime: null, tournamentId: 51122 }];
+    let limited = true;
+    const d = { ...deps(calls), fetchJson: async (path: string) => { calls.push(path);
+      return path.startsWith("/v4/fixtures") ? { status: 200, json: list } : limited ? { status: 429, json: null } : { status: 200, json: HISTORY }; } };
+    expect(await runOddspapiCollector(db, NOW, Date.now() + 60_000, d)).toContain("limite de velocidade da fonte (429)");
+    expect(calls.filter((c) => c.startsWith("/v4/historical"))).toHaveLength(1);
+    await runOddspapiCollector(db, NOW + 5 * 60_000, Date.now() + 60_000, d);
+    await runOddspapiCollector(db, NOW + 10 * 60_000, Date.now() + 60_000, d);
+    limited = false;
+    // Three 429s later the fixture with the pick (m1) is still asked, and stored.
+    await runOddspapiCollector(db, NOW + 15 * 60_000, Date.now() + 60_000, d);
+    expect(calls.filter((c) => c.startsWith("/v4/historical"))).toHaveLength(4);
+    expect(db.tables["oddspapi_price_points"]!.map((r) => r.match_id)).toEqual(["m1"]);
   });
 
   it("does not ask anything when the job has no time left for a request", async () => {
