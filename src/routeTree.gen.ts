@@ -30,6 +30,7 @@ import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_a
 import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
+import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
 import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
 import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
@@ -156,6 +157,11 @@ const AuthenticatedPartidasMatchIdRoute =
     path: '/partidas/$matchId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiAdminFaceitProbeRoute = ApiAdminFaceitProbeRouteImport.update({
+  id: '/api/admin/faceit-probe',
+  path: '/api/admin/faceit-probe',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronFaceitAutoVerifyRoute = ApiCronFaceitAutoVerifyRouteImport.update({
   id: '/api/cron/faceit-auto-verify',
   path: '/api/cron/faceit-auto-verify',
@@ -255,6 +261,7 @@ export interface FileRoutesByFullPath {
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -292,6 +299,7 @@ export interface FileRoutesByTo {
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -331,6 +339,7 @@ export interface FileRoutesById {
   '/_authenticated/ranking': typeof AuthenticatedRankingRoute
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -370,6 +379,7 @@ export interface FileRouteTypes {
     | '/ranking'
     | '/updates'
     | '/partidas/$matchId'
+    | '/api/admin/faceit-probe'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -407,6 +417,7 @@ export interface FileRouteTypes {
     | '/ranking'
     | '/updates'
     | '/partidas/$matchId'
+    | '/api/admin/faceit-probe'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -445,6 +456,7 @@ export interface FileRouteTypes {
     | '/_authenticated/ranking'
     | '/_authenticated/updates'
     | '/_authenticated/partidas/$matchId'
+    | '/api/admin/faceit-probe'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -469,6 +481,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   McpRoute: typeof McpRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiAdminFaceitProbeRoute: typeof ApiAdminFaceitProbeRoute
   ApiCronFaceitAutoVerifyRoute: typeof ApiCronFaceitAutoVerifyRoute
   ApiCronMlRoute: typeof ApiCronMlRoute
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
@@ -635,6 +648,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartidasMatchIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/admin/faceit-probe': {
+      id: '/api/admin/faceit-probe'
+      path: '/api/admin/faceit-probe'
+      fullPath: '/api/admin/faceit-probe'
+      preLoaderRoute: typeof ApiAdminFaceitProbeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/faceit-auto-verify': {
       id: '/api/cron/faceit-auto-verify'
       path: '/api/cron/faceit-auto-verify'
@@ -790,6 +810,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiAdminFaceitProbeRoute: ApiAdminFaceitProbeRoute,
   ApiCronFaceitAutoVerifyRoute: ApiCronFaceitAutoVerifyRoute,
   ApiCronMlRoute: ApiCronMlRoute,
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,

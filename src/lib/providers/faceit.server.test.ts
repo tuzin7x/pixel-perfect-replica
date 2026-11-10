@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {researchFaceit,probeFaceitConnection,lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "./faceit.server";
+import {faceitProbePathAllowed,researchFaceit,probeFaceitConnection,lookupFaceitPlayerCandidate,lookupFaceitPlayerBySteam} from "./faceit.server";
 describe("FACEIT server research security",()=>{
   const old=process.env.FACEIT_API_KEY;
   beforeEach(()=>{process.env.FACEIT_API_KEY="unit-test-key";vi.restoreAllMocks();});
@@ -98,3 +98,17 @@ describe("FACEIT server research security",()=>{
   });
 
 });
+
+describe("faceitProbePathAllowed (admin research probe)",()=>{
+  it("accepts only the fixed read-only path shapes",()=>{
+    for(const ok of ["/organizers?name=ESEA","/matches/1-0a1b2c3d-aaaa-bbbb-cccc-000000000000",
+      "/championships/0a1b2c3d-aaaa-bbbb-cccc-000000000000/matches?type=upcoming&offset=0&limit=20",
+      "/players/0a1b2c3d-aaaa-bbbb-cccc-000000000000/history?game=cs2&offset=0&limit=5",
+      "/organizers/0a1b2c3d-aaaa-bbbb-cccc-000000000000/championships?offset=0&limit=50"])
+      expect(faceitProbePathAllowed(ok)).toBe(true);
+    for(const bad of ["","/players?nickname=x","https://evil.example/x","/matches/../players","/matches/abc?x=1",
+      "/championships/0a1b2c3d-aaaa/matches?type=upcoming&offset=0&limit=20&x=1","/organizers?name=ESEA&offset=1","/users/me"])
+      expect(faceitProbePathAllowed(bad)).toBe(false);
+  });
+});
+
