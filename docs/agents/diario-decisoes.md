@@ -788,3 +788,15 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - Os três workflows do GitHub ficaram sem agenda (só execução manual): -240 min/mês no pior caso.
 - **Como verificar:** `SELECT job_type, status, max(started_at) FROM data_sync_logs WHERE job_type IN ('faceit_auto_verify_job','roster_backfill_job','model_agents') AND started_at > now() - interval '6 hours' GROUP BY 1,2`.
 - **O que pode estar errado:** se um agente passar da janela pós-resposta do Worker, a linha fica `running` até ser recolhida; a importação de elencos foi limitada por isso, a verificação FACEIT (6 checagens) e os agentes de modelo (20 s) já cabiam.
+
+## 2026-11-10 (~12h40 UTC): Claude — pré-registro: o Elo acrescenta algo ao fechamento da Polymarket? (antes de ver qualquer resultado)
+- **Por quê:** com ~90 jogos, misturar modelo no preço só piorou. O histórico público dá ~1.400 fechamentos; cruzados com os nossos jogos, dá poder para ver se sobra informação do Elo que o mercado não usou.
+- **Dados:** fechamentos por negócios (janela de 60 min, >= 3 negócios; arquivo de `docs/research/data/`) ligados aos nossos jogos terminados por nome normalizado dos dois times (qualquer ordem) e início a até 6 h, só quando a ligação é única; mercado cujo vencedor diverge do nosso placar é contado e excluído. Modelo: Elo de série K24 walk-forward com embargo de 24 h (`walkV4`, `V4_BASELINE`, o mesmo do Elo oficial), previsão do instante do início.
+- **Protocolo:** o já registrado em `market-correction-v1/beta-l2-noint` (`engine/market-correction.ts`), sem mudar nada: divisão cronológica 60/20/20, lambda escolhido na validação, beta refeito em treino + validação, gate (ganho na validação, n >= 30, beta > 0, z >= 3,03), teste lido uma vez com bootstrap pareado.
+- **Passa só se** o gate mantiver beta > 0 E o delta de log loss (corrigido - mercado) no teste tiver IC95 inteiro abaixo de 0.
+- **Decisão pré-definida:** se passar, propor à dona uma nova versão sombra prospectiva com esse beta (nunca palpite nem banca por conta própria). Se não passar, registrar o negativo; nada muda.
+- **Limitações de antemão:** Elo retrospectivo (não é a previsão gravada); preço de negócio, não livro; ligação por nome perde jogos com nome diferente.
+
+## 2026-11-10 (~12h50 UTC): Claude — resultado: o Elo não acrescenta nada ao fechamento (pré-registro das 12h40)
+- 1.345 mercados ligados aos nossos jogos (0 divergências de vencedor). Gate: beta = 0 (z = 0,06; não melhorou na validação). Teste (269): mercado 0,5755, Elo 0,6314 (delta +0,056, IC95 [+0,025; +0,087]), corrigido +0,0001 [-0,0001; +0,0002]. **Não passa; nada muda.**
+- Conclusão para a fila de pesquisa: rating só de resultados não bate o fechamento, com amostra 15 vezes maior que a prospectiva. Prioridade passa a ser informação que o mercado demora a usar e o momento da entrada (abertura x fechamento). Relatório: `docs/research/elo-vs-fechamento-polymarket.md`.
