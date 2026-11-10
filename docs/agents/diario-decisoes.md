@@ -741,3 +741,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Pendente de decisão da dona:** como voltar a ter Actions antes da virada do mês (tornar o repositório público = minutos ilimitados; runner próprio no PC dela; pagar; ou esperar). Sem isso o ML e a âncora ficam parados.
 - **Como verificar:** `bunx vitest run src/lib/actions-budget.test.ts src/lib/scheduled-research.test.ts`; em GitHub → Settings → Billing, o uso de Actions do mês.
 - **Impacto no lucro:** indireto. Sem ML não há palpite de ML novo nem pontos novos para a comparação das famílias; a medição de CLV das bancas segue.
+
+## 2026-11-10 (~03h10 UTC): Claude — Designer v1 medido por script no site publicado (build de #169)
+- Sonda `scripts/rubrica/designer.cjs` (360 e 1440 px, conta de membro), sem agente: axe sério/crítico 0 nas 6 páginas (critérios 1 e 2); alvos < 44 px a 360 px: 0 (3); largura de rolagem 360 px (4); nos 19 cards com palpite, time e % são o texto mais pesado, 16px/800 contra hora 14px/600 (7); no máximo 3 chips por card a 360 px, 4 a 1440 px (8); 0 erros de console/5xx.
+- **Critério 6 reprova na leitura estrita:** a sonda ainda encontra "Bot" e "Coins" (nomes do produto definidos pela dona) e "ROUNDS" (nome de time). Só passa se a dona quiser traduzir os nomes; não mudei o critério.
+- Critérios 5 e 9 foram implementados com teste, mas ainda sem conferência independente; 10 depende dela. Nota medida até aqui: 6 critérios aprovados de 10 (era 1).
+- Também corrigido: `PopulationNote` usava a chave `market_reality_v3` e o banner `v5`, o que chamava `getMarketReality` duas vezes por visita ao Bot WinRate (achado D5 do Desempenho).
