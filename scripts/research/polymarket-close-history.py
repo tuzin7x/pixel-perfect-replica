@@ -43,7 +43,13 @@ def ts(s):
 def markets(max_events):
     out, offset = {}, 0
     while len(out) < max_events:
-        page = get(f"{GAMMA}/events?series_id=10310&closed=true&order=startDate&ascending=false&limit=40&offset={offset}")
+        try:
+            page = get(f"{GAMMA}/events?series_id=10310&closed=true&order=startDate&ascending=false&limit=40&offset={offset}")
+        except urllib.error.HTTPError as e:
+            if e.code == 422:  # Gamma refuses offsets past ~2000: that is the end of what it serves
+                print(f"events: offset {offset} refused (422), stopping", file=sys.stderr, flush=True)
+                break
+            raise
         if not isinstance(page, list) or not page:
             break
         for e in page:
@@ -107,7 +113,12 @@ def closes(mk):
 def main():
     out_path = sys.argv[1]
     max_events = int(sys.argv[2]) if len(sys.argv) > 2 else 1500
-    mk = markets(max_events)
+    cache = out_path + ".markets.json"  # the event pages are ~4 MB each: never download them twice
+    try:
+        mk = json.load(open(cache))
+    except Exception:
+        mk = markets(max_events)
+        json.dump(mk, open(cache, "w"))
     acc, last = closes(mk)
     with open(out_path, "w", newline="") as f:
         w = csv.writer(f)
