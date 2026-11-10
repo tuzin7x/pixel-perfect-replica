@@ -48,7 +48,7 @@ vi.mock("./market-snapshots.server", () => ({ recordMarketSnapshots: stepSpy }))
 vi.mock("./odds-ticks.server", () => ({ recordOddsTicks: stepSpy }));
 vi.mock("./value-ledger.server", () => ({ recordPaperBets: stepSpy, closePaperBets: stepSpy, settlePaperBets: stepSpy }));
 vi.mock("./bankrolls.server", () => ({ placeBankBets: stepSpy, settleBankBets: stepSpy }));
-vi.mock("./cito-collector.server", () => ({ runCitoLink: vi.fn(async () => { await stepSpy(); return "ok"; }), runCitoProCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
+vi.mock("./cito-collector.server", () => ({ runCitoFreeVeto: vi.fn(async () => "nada a pedir"), runCitoLink: vi.fn(async () => { await stepSpy(); return "ok"; }), runCitoProCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
 vi.mock("./ledger-digest.server", () => ({ sealLedgerDays: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
 vi.mock("./job-queue.server", () => ({ heavyQueueCheck: vi.fn(async () => ({ run: true })), markSkipped: vi.fn(async () => undefined) }));
 
