@@ -42,7 +42,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R27 ML (`ml/`, `cs2-ml.yml`, `/api/cron/ml`): 24 h embargo; promotion only by family at pre-registered checkpoints (150/300/450, B >= 20 000) for versions of the current `PIPELINE_REV`; champion never swapped automatically; ML pick = first family forecast >= 60 % (policy p7).
 - R28 Release notes come only from the curated `src/lib/release-notes.json`.
 - R29 Evidence coverage is per fixture (`buildCoverageMatrix`), "não encontrado" when missing.
-- R30 FACEIT webhooks enter only via `/api/public/webhooks/faceit`, isolated from fixtures/picks/odds.
+- R30 FACEIT webhooks enter only via `/api/public/webhooks/faceit`, isolated from fixtures/picks/odds; each new match event also stores lineups and picked maps as a dated observation (`faceit_match_observations`, migration 0160, evaluation only), never writing `external_ids`.
 - R31 Jobs: feed via `runScheduledSync`, settlement alone via `runScheduledSettlement` (202 + waitUntil, leases), one heavy-job queue (`engine/job-queue.ts`); stale `running` rows are reaped.
 - R32 Client speed: route preload, persisted query cache (never `auth`), Realtime only while the tab is visible, polling as backup.
 - R33 Caches (`pregame_insight_cache`, `sharedCached`) only for viewer-independent payloads read after auth; never memoise an input that chooses a side, tier or gate; research/evaluation steps run in their own job (`runScheduledResearch`).
