@@ -14,6 +14,9 @@ GAMMA = "https://gamma-api.polymarket.com"
 DATA = "https://data-api.polymarket.com/v2"
 PAUSE = 0.3
 WINDOWS = (30, 60, 180)
+# Disjoint pre-game buckets in minutes before kickoff (line-move study): [from, to)
+BUCKETS = (("early", 1440, 360), ("mid", 360, 60), ("late", 60, 0))
+HORIZON = max(max(WINDOWS), max(b[1] for b in BUCKETS))
 
 
 def get(url, tries=4):
@@ -75,13 +78,14 @@ def markets(max_events):
 
 def closes(mk):
     acc = {c: {w: [0.0, 0.0, 0] for w in WINDOWS} for c in mk}  # sum(p*size), sum(size), n
+    buck = {c: {b[0]: [0.0, 0.0, 0] for b in BUCKETS} for c in mk}
     last = {c: None for c in mk}
     ids = sorted(mk, key=lambda c: -mk[c]["start"])
     for i in range(0, len(ids), 20):
         batch = ids[i:i + 20]
-        floor = min(mk[c]["start"] for c in batch) - max(WINDOWS) * 60
+        floor = min(mk[c]["start"] for c in batch) - HORIZON * 60
         cursor, pages = None, 0
-        while pages < 60:
+        while pages < 120:
             url = f"{DATA}/trades?condition={','.join(batch)}&limit=1000" + (f"&cursor={cursor}" if cursor else "")
             r = get(url)
             rows = r.get("data") or []
@@ -91,7 +95,7 @@ def closes(mk):
                 if c not in mk or not isinstance(when, (int, float)):
                     continue
                 age = mk[c]["start"] - when
-                if age <= 0 or age > max(WINDOWS) * 60:
+                if age <= 0 or age > HORIZON * 60:
                     continue
                 price, size = float(t.get("price") or 0), float(t.get("size") or 0)
                 if not (0 < price < 1) or size <= 0:
@@ -103,11 +107,15 @@ def closes(mk):
                     if age <= w * 60:
                         a = acc[c][w]
                         a[0] += p1 * size; a[1] += size; a[2] += 1
+                for name, far, near in BUCKETS:
+                    if near * 60 < age <= far * 60:
+                        a = buck[c][name]
+                        a[0] += p1 * size; a[1] += size; a[2] += 1
             cursor = (r.get("pagination") or {}).get("next_cursor")
             if not cursor or not rows or min(t.get("timestamp") or 0 for t in rows) < floor:
                 break
         print(f"trades batch {i // 20 + 1}/{(len(ids) + 19) // 20} ({pages} pages)", file=sys.stderr, flush=True)
-    return acc, last
+    return acc, last, buck
 
 
 def main():
@@ -119,11 +127,12 @@ def main():
     except Exception:
         mk = markets(max_events)
         json.dump(mk, open(cache, "w"))
-    acc, last = closes(mk)
+    acc, last, buck = closes(mk)
     with open(out_path, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["condition_id", "slug", "start", "bo", "team1", "team2", "win1", "volume"] +
-                   [f"{k}{x}" for x in WINDOWS for k in ("p", "size", "n")] + ["last_p", "last_age_s"])
+                   [f"{k}{x}" for x in WINDOWS for k in ("p", "size", "n")] + ["last_p", "last_age_s"] +
+                   [f"{b[0]}_{k}" for b in BUCKETS for k in ("p", "size", "n")])
         for c in sorted(mk, key=lambda c: mk[c]["start"]):
             m = mk[c]
             row = [c, m["slug"], m["start"], m["bo"], m["team1"], m["team2"], m["win1"], round(m["volume"], 2)]
@@ -131,6 +140,9 @@ def main():
                 s, z, n = acc[c][x]
                 row += [round(s / z, 5) if z > 0 else "", round(z, 2), n]
             row += [round(last[c][1], 5), m["start"] - last[c][0]] if last[c] else ["", ""]
+            for b in BUCKETS:
+                s, z, n = buck[c][b[0]]
+                row += [round(s / z, 5) if z > 0 else "", round(z, 2), n]
             w.writerow(row)
     print(f"wrote {len(mk)} markets to {out_path}", file=sys.stderr)
 
