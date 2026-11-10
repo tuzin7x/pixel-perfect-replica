@@ -814,3 +814,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Pré-registro do uso do veto:** quando houver >= 150 jogos com veto conhecido ANTES do início (`known_at` < início real) e fechamento da Polymarket, testar se o modelo de mapas condicionado aos mapas escolhidos melhora o fechamento, pelo protocolo `market-correction-v1` já registrado. Até lá, só coleta.
 - **FACEIT (sonda admin `/api/admin/faceit-probe`):** partidas oficiais de ESEA/ECL aparecem com escalação exata e mapas ~16 min antes do início, mas a API só as lista depois de terminadas. Tempo real exige assinatura de webhook do organizador ESEA (`08b06cfc-74d0-454b-9a51-feda4b6b18da`) no portal de desenvolvedor da FACEIT, com a conta da dona; a rota de recebimento já existe.
 - Tabela completa dos 25 candidatos: `docs/research/fontes-gratuitas-verificacao-2026-11-10.md`.
+
+## 2026-11-10 (~13h UTC): Claude — medição do Painel depois do cache de formatadores e do `cv-card` (build de #174)
+- Sonda `scripts/rubrica/desempenho-paginas.cjs`, mesmo perfil (celular, 4G, CPU 4x, cache frio, 3 execuções): TBT 919 ms (era 1.198; -23%), LCP 6,9 s (5,7 a 9,6; era 6,1), CLS 0,06 (era 0,02; segue abaixo de 0,1), JS 351 KB.
+- **Critérios 1 e 4 continuam reprovados.** O ganho de TBT é real mas pequeno; o CLS subiu um pouco com o `content-visibility` (dentro do limite). O LCP não mudou: depende de servir a página com dados, o impedimento estrutural já registrado.
+- Agentes gerenciados: primeira execução pelo pg_cron às 12:31 UTC (`faceit_auto_verify_job`, sucesso em 2 s).
