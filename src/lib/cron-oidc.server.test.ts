@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from "vitest";
+import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   authorizedCronRequest, matchesGithubCronClaims, verifyGithubCronJwt, CRON_AUDIENCE,
@@ -24,6 +24,13 @@ function jwt(override:Record<string,unknown> = {}) {
   const signed=sign("RSA-SHA256",Buffer.from(head+"."+body),privateKey).toString("base64url");
   return head+"."+body+"."+signed;
 }
+// Every test gets the test JWKS. Without it, "rejects ..." fetched the REAL GitHub JWKS
+// (network in a unit test), the module cached those keys for an hour and, whenever that
+// test ran first (vitest --sequence.shuffle, seeds 3 and 2026), "accepts ..." failed: its
+// "test-key" was not in the cached set. Offline, the tampered token was refused only because
+// the fetch failed, so the signature check was never exercised (bug hunt 2026-11-09).
+const jwksFetch=vi.fn(async(..._args:unknown[])=>Response.json({keys:[{...publicKey.export({format:"jwk"}),kid:"test-key",alg:"RS256",use:"sig"}]}));
+beforeEach(()=>{jwksFetch.mockClear();vi.stubGlobal("fetch",jwksFetch);});
 afterEach(()=>vi.unstubAllGlobals());
 
 describe("GitHub Actions OIDC cron authorization",()=>{
@@ -48,8 +55,6 @@ describe("GitHub Actions OIDC cron authorization",()=>{
     expect(matchesGithubCronClaims({...claims,aud:"other"})).toBe(false);
   });
   it("accepts valid correctly signed GitHub-shaped JWTs",async()=>{
-    const jwk=publicKey.export({format:"jwk"});
-    vi.stubGlobal("fetch",vi.fn(async()=>Response.json({keys:[{...jwk,kid:"test-key",alg:"RS256",use:"sig"}]})));
     expect(await verifyGithubCronJwt(jwt())).toBe(true);
     expect(await authorizedCronRequest(new Request("https://example.test/api/cron/pandascore",{
       headers:{Authorization:"Bearer "+jwt()},
@@ -57,11 +62,25 @@ describe("GitHub Actions OIDC cron authorization",()=>{
   });
   it("rejects mismatched signature and claims",async()=>{
     expect(await verifyGithubCronJwt(jwt({ref:"refs/heads/other"}))).toBe(false);
+    // The key is available (a good token passes), so the refusal below is the signature check.
+    expect(await verifyGithubCronJwt(jwt())).toBe(true);
     const signed=jwt().split(".");
     const tamperedPayload=Buffer.from(JSON.stringify({...claims,extra:"modified"})).toString("base64url");
     expect(await verifyGithubCronJwt([signed[0],tamperedPayload,signed[2]].join("."))).toBe(false);
     expect(await verifyGithubCronJwt("untrusted")).toBe(false);
     expect(await authorizedCronRequest(new Request("https://example.test/api/cron/pandascore")))
       .toBe(false);
+  });
+  it("never reaches the real GitHub JWKS: only the stubbed fetch is used, in any test order",async()=>{
+    vi.resetModules();
+    const fresh=await import("./cron-oidc.server");
+    const signed=jwt().split(".");
+    const tampered=[signed[0],Buffer.from(JSON.stringify({...claims,extra:"modified"})).toString("base64url"),signed[2]].join(".");
+    expect(await fresh.verifyGithubCronJwt(tampered)).toBe(false);
+    expect(jwksFetch).toHaveBeenCalledTimes(1);
+    expect(String(jwksFetch.mock.calls[0]?.[0])).toBe("https://token.actions.githubusercontent.com/.well-known/jwks");
+    // Same module instance: the cached test key verifies a good token without another fetch.
+    expect(await fresh.verifyGithubCronJwt(jwt())).toBe(true);
+    expect(jwksFetch).toHaveBeenCalledTimes(1);
   });
 });

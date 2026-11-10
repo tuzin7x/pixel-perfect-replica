@@ -11,9 +11,9 @@ import { PickPolicyCard } from "@/components/pick-policy-card";
 export const Route = createFileRoute("/_authenticated/historico")({
   head: () => ({
     meta: [
-      { title: "Histórico e backtest — 7x Intelligence" },
+      { title: "Histórico e teste retroativo — 7x Intelligence" },
       { name: "description", content: "Avaliação real das previsões: Brier Score, Log Loss, taxa de acerto e calibração." },
-      { property: "og:title", content: "Histórico e backtest — 7x Intelligence" },
+      { property: "og:title", content: "Histórico e teste retroativo — 7x Intelligence" },
       { property: "og:description", content: "Avaliação real das previsões do modelo." },
     ],
   }),
@@ -39,7 +39,7 @@ function History() {
     <AppShell>
       <PageHeader
         eyebrow="Avaliação"
-        title="Histórico e backtest"
+        title="Histórico e teste retroativo"
         description="Cada previsão é registrada antes da partida e não pode ser alterada. Treino e teste são separados cronologicamente."
       />
 
@@ -53,7 +53,7 @@ function History() {
           ano e não altera as previsões já registradas.
         </p>
         <Link to="/partidas-anteriores"
-          className="inline-block text-sm font-semibold text-primary hover:underline">
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline sm:min-h-0">
           Ver resultados de 2026
         </Link>
       </Card>
@@ -68,11 +68,11 @@ function History() {
       </div>
 
       <section className="mb-8">
-        <SectionTitle eyebrow="Walk-forward · Elo v1" title="Validação cronológica do ranking"/>
+        <SectionTitle eyebrow="Validação em janela móvel · Elo v1" title="Validação cronológica do ranking"/>
         <Card className="p-5">
           <p className="mb-4 text-xs leading-5 text-muted-foreground">
             Cada resultado é previsto antes de atualizar o Elo com ele. Somente partidas encerradas, sem odds e sem utilizar resultados futuros.
-            Esta avaliação corresponde ao Elo de referência. Modelos aprendidos, quando aprovados na validação cronológica, aparecem separadamente nos backtests registrados.
+            Esta avaliação corresponde ao Elo de referência. Modelos aprendidos, quando aprovados na validação cronológica, aparecem separadamente nos testes retroativos registrados.
           </p>
           <div className="grid gap-3 sm:grid-cols-4">
             <div><p className="text-xl font-bold tabular-nums">{elo.evaluation.count}</p><p className="text-xs text-muted-foreground">Partidas avaliadas</p></div>
@@ -98,9 +98,9 @@ function History() {
       </section>
 
       <section className="mb-8">
-        <SectionTitle title="Resultados de backtest" />
+        <SectionTitle title="Resultados do teste retroativo" />
         {backtests.length === 0 ? (
-          <EmptyState title="Nenhum backtest executado" description="Não há previsões comparadas com resultados reais ainda. Nenhuma taxa de acerto é exibida sem amostra." />
+          <EmptyState title="Nenhum teste retroativo executado" description="Não há previsões comparadas com resultados reais ainda. Nenhuma taxa de acerto é exibida sem amostra." />
         ) : (
           <Card>
             <Table>
@@ -136,7 +136,7 @@ function History() {
         {predictions.length === 0
           ? <EmptyState title="Nenhuma previsão pré-jogo registrada"
               description="O motor só salva previsões futuras com pelo menos 50 resultados históricos e 5 jogos por equipe. Resultados não são inventados." />
-          : <Card className="overflow-x-auto">
+          : <Card tabIndex={0} role="region" aria-label="Tabela do histórico" className="overflow-x-auto">
               <Table>
                 <TableHeader><TableRow>
                   <TableHead>Registrada em</TableHead>
@@ -151,7 +151,7 @@ function History() {
                   <TableRow key={p.id}>
                     <TableCell className="whitespace-nowrap text-xs">{formatDateTime(p.created_at)}</TableCell>
                     <TableCell><Link to="/partidas/$matchId" params={{matchId:p.match_id}}
-                      className="text-xs font-semibold text-primary hover:underline">Ver confronto</Link></TableCell>
+                      className="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline sm:min-h-0">Ver confronto</Link></TableCell>
                     <TableCell className="whitespace-nowrap text-xs">{p.model_version_id}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatPct(p.team1_win_prob,1)}</TableCell>
                     <TableCell className="text-right tabular-nums">{formatPct(p.team2_win_prob,1)}</TableCell>

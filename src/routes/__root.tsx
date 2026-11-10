@@ -12,7 +12,9 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { errorText } from "../lib/error-text";
 import { Toaster } from "@/components/ui/sonner";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 function NotFoundComponent() {
   return (
@@ -52,9 +54,14 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <p className="mt-2 text-sm text-muted-foreground">
           Ocorreu um erro. Tente novamente ou volte ao início.
         </p>
-        <p className="mt-2 font-mono text-xs text-destructive">
-          {error instanceof Error ? error.message : String(error)}
-        </p>
+        <p className="mt-2 text-xs text-destructive">{friendlyErrorMessage(error)}</p>
+        {/* Supabase query errors are plain objects ({ code, message }), not `Error`s:
+            `String(error)` printed "[object Object]" (bug hunt 2026-11-09). The technical
+            cause stays available, collapsed, under the pt-BR message (designer v1). */}
+        <details className="mt-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Detalhe técnico</summary>
+          <p className="mt-1 break-words font-mono">{errorText(error, 300)}</p>
+        </details>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {

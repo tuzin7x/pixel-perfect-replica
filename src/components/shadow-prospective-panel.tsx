@@ -37,7 +37,7 @@ function BoardTable({board,label,version}:{board:Board;label:string;version?:str
       {board.firstRecordedAt&&<span>· desde {new Date(board.firstRecordedAt).toLocaleDateString("pt-BR")}</span>}
       <span>· Fila de promoção: <b className="text-foreground">{promotion(board,version)}</b></span>
     </div>
-    <div className="overflow-x-auto">
+    <div tabIndex={0} role="region" aria-label="Tabela de modelos em teste" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full min-w-[520px] text-left text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr><th className="py-1.5 pr-2">Formato</th><th className="pr-2">n</th><th className="pr-2">Acerto Elo</th><th className="pr-2">Acerto {label}</th>
@@ -72,7 +72,7 @@ function MarketTable({market}:{market:Market}){
       <span className="font-semibold text-foreground">Modelos vs mercado (Polymarket, cotação antes do início)</span>
       <span>· {market.snapshots} cotações registradas</span>
     </div>
-    <div className="overflow-x-auto">
+    <div tabIndex={0} role="region" aria-label="Tabela de modelos em teste" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full min-w-[560px] text-left text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr><th className="py-1.5 pr-2">Modelo</th><th className="pr-2">n</th><th className="pr-2">Acerto modelo / mercado</th>

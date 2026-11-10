@@ -29,7 +29,9 @@ export function Monogram({ className }: { className?: string }) {
 
 export function Brand({ className, compact }: { className?: string; compact?: boolean }) {
   return (
-    <Link to="/" className={cn("flex min-w-0 items-center gap-2.5", className)} aria-label="7x Intelligence — início">
+    // Accessible name = visible text + sr-only "início" (axe label-content-name-mismatch);
+    // min-h-11: 44 px touch target on phones (designer v1).
+    <Link to="/" className={cn("flex min-h-11 min-w-0 items-center gap-2.5", className)}>
       <Monogram className={cn("shrink-0 drop-shadow-[0_0_8px_#8b5cf6]", compact ? "size-8" : "size-10")} />
       <span className="min-w-0 leading-tight">
         <span className={cn("block truncate font-extrabold tracking-tight", compact ? "text-base" : "text-lg")}>
@@ -37,9 +39,10 @@ export function Brand({ className, compact }: { className?: string; compact?: bo
         </span>
         {!compact && (
           <span className="block text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-            Pro Terminal · Arena
+            Terminal Pro · Arena
           </span>
         )}
+        <span className="sr-only"> — início</span>
       </span>
     </Link>
   );

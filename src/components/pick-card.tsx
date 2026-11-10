@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleCheck, ChevronRight } from "lucide-react";
+import { CircleCheck, ChevronRight, Shield } from "lucide-react";
 import { BotPickSignal, pendingFallback } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import type { PickTier } from "@/lib/pick-display";
@@ -32,14 +32,14 @@ export function TeamLogo({
       className={size + " shrink-0 object-contain"}
     />
   ) : (
+    // No logo: a neutral shield, not two initials in a box (designer v1: the initials read as
+    // one more chip per team on the card and said nothing the team name beside it does not).
     <span
       aria-hidden="true"
-      className={
-        size +
-        " flex shrink-0 items-center justify-center rounded-md border border-border/60 bg-muted font-display text-[10px] font-bold text-muted-foreground"
-      }
+      data-team={name}
+      className={size + " flex shrink-0 items-center justify-center text-muted-foreground"}
     >
-      {name === "A definir" ? "?" : name.slice(0, 2).toUpperCase()}
+      <Shield className="size-[70%]" strokeWidth={1.75} />
     </span>
   );
 }
@@ -168,11 +168,7 @@ export function PickCardBody({
       }
     >
       <div className="flex min-w-0 items-center gap-2">
-        {format && (
-          <span className="shrink-0 rounded border border-border/70 bg-background/60 px-1.5 py-0.5 font-mono text-[9px] font-bold text-foreground/90">
-            {format}
-          </span>
-        )}
+        {format && <span className="shrink-0 font-mono text-[10px] font-bold text-foreground/90">{format}</span>}
         <span
           className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground"
           title={tournament + (stage ? " · " + stage : "")}
@@ -269,11 +265,7 @@ function PickRowBody({
   const score = center !== undefined && center !== null && center !== "vs" ? center : null;
   const meta = (
     <span className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-      {format && (
-        <span className="shrink-0 rounded border border-border/70 bg-background/60 px-1 py-px font-mono text-[9px] font-bold text-foreground/90">
-          {format}
-        </span>
-      )}
+      {format && <span className="shrink-0 font-mono text-[10px] font-bold text-foreground/90">{format}</span>}
       <span className="min-w-0 truncate" title={tournament + (stage ? " · " + stage : "")}>
         <span className="font-medium text-foreground/80">{tournament}</span>
         {stage ? " · " + stage : ""}

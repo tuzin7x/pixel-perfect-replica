@@ -16,7 +16,7 @@ function ErrorBreakdown({ title, values }: {
 }) {
   return <div className="min-w-0 space-y-1.5">
     <h4 className="text-xs font-semibold">{title}</h4>
-    <div className="overflow-x-auto rounded-lg border border-border/60">
+    <div tabIndex={0} role="region" aria-label="Tabela do Elo prospectivo" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded-lg border border-border/60">
       <table className="w-full min-w-[290px] text-[11px]">
         <thead className="text-muted-foreground">
           <tr className="border-b border-border/60">
@@ -107,7 +107,7 @@ export function EloProspectivePanel() {
           Mesmo se passar, cada partida ainda precisa de evidência própria; isso não promete 62% de acerto.
         </p>
         <details className="rounded-lg border border-border/70 bg-card/40">
-          <summary className="cursor-pointer p-3 text-xs font-semibold">
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer p-3 text-xs font-semibold">
             Investigar erros: formato, probabilidade, Elo e forma recente
           </summary>
           <div className="space-y-3 border-t border-border/60 p-3">

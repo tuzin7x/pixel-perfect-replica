@@ -8,7 +8,8 @@ import { CoveragePanel } from "@/components/coverage-panel";
 import { BotPickSignal } from "@/components/bot-pick-signal";
 import { botPickVisual, type BotPickVisual } from "@/lib/bot-pick-presentation";
 import { RedFlagsDetail } from "@/components/red-flag-chips";
-import { DEFAULT_TZ } from "@/lib/format";
+import { FactSource } from "@/components/fact-source";
+import { DEFAULT_TZ, formatDate, formatDateTime } from "@/lib/format";
 import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
 
 function FormLine({name,wins,losses,played}:{
@@ -17,7 +18,7 @@ function FormLine({name,wins,losses,played}:{
   return <div className="flex min-w-0 items-center justify-between gap-2 rounded-md bg-muted/15 px-2.5 py-2">
     <span className="min-w-0 truncate text-[11px] font-semibold" title={name}>{name}</span>
     <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-      {played? <><span className="text-emerald-400">{wins}V</span> · {losses}D</>:"Sem jogos"}
+      {played? <><span className="text-success">{wins}V</span> · {losses}D</>:"Sem jogos"}
     </span>
   </div>;
 }
@@ -36,16 +37,43 @@ export function eloDiffersFromPick(qualified:BotPickVisual|null,
   return Math.round(qualified.percent*10)!==Math.round(p*1000);
 }
 
+const PS="PandaScore · resultados oficiais";
+const loadText=(n:number|undefined)=>n===undefined?"—":n+(n===1?" série":" séries");
+
+/** Source and date of every dossier fact (Analista Esportivo v1). `computedAt` is the
+ * server clock of the dossier: the date of checks that found nothing and of the agenda
+ * read. Dossiers cached before the change lack it and fall back to the red flags' as-of. */
+export function dossierFactDates(insight:PregameInsight,tz:string){
+  const d=insight.evidenceDates;
+  const checkedAt=d?.computedAt??insight.redFlags?.asOf??null;
+  const at=(iso:string|null|undefined)=>formatDateTime(iso,tz);
+  const checked=checkedAt?"verificado em "+at(checkedAt):"data da verificação não gravada";
+  return {
+    checkedAt,checked,
+    computed:checkedAt?"calculado em "+at(checkedAt):checked,
+    resultsUntil:d?.formUntil?"resultados até "+at(d.formUntil):checked,
+    fixtureRead:d?.fixtureReadAt?"lido em "+at(d.fixtureReadAt):checked,
+    vrs:insight.rankingDate?"edição de "+formatDate(insight.rankingDate,tz):null,
+    model:{source:"7x Intelligence · "+(d?.modelVersion??"modelo registrado"),
+      date:d?.modelRecordedAt?"gravado em "+at(d.modelRecordedAt):checked},
+  };
+}
+
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
 export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:{
   insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
 }){
   const qualified=botPickVisual({insight,team1:team1Name,team2:team2Name,live:Boolean(insight.isLiveAnalysis),eligible:true});
   const hasPick=Boolean(qualified);
-  const isModel=insight.type==="model" && insight.probability1!==null;
   const anyForm=insight.form1.played>0||insight.form2.played>0;
   const pickSide=insight.frozenBotPick?.side??(qualified?.name===team1Name?"team1":"team2");
   const otherModel=eloDiffersFromPick(qualified,insight.assessment,pickSide);
+  const f=dossierFactDates(insight,tz);
+  const cal=insight.calendarContext;
+  const agendaRead=insight.evidenceDates?.agendaIncluded!==false;
+  const assessmentFact=!insight.assessment?null:insight.assessment.kind==="recorded_model"?f.model
+    :insight.assessment.kind==="neutral"?{source:PS,date:f.resultsUntil}
+    :{source:"7x · índice de forma sobre "+PS,date:f.resultsUntil};
   return <Card className="overflow-hidden border-primary/25">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-primary/5 px-3 py-2">
       <h2 className="flex items-center gap-2 text-xs font-bold">
@@ -63,11 +91,16 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
         </h3>
         {/* No % in the header: the pick box below shows the one recorded % (designer review 2026-11-09). */}
       </div>
-      {qualified ? <div className="rounded-md border border-[#39FF88]/35 bg-[#39FF88]/[0.06] p-2.5">
+      {qualified ? <div data-fact="pick" className="rounded-md border border-[#39FF88]/35 bg-[#39FF88]/[0.06] p-2.5">
         <BotPickSignal visual={qualified}/>
-      </div> : <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>}
+        <FactSource className="mt-1" source="7x · palpite pré-jogo"
+          date={insight.frozenBotPick?.recordedAt?"gravado em "+formatDateTime(insight.frozenBotPick.recordedAt,tz):f.computed}/>
+      </div> : <div data-fact="pick">
+        <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
+        <FactSource source="7x · regras do palpite" date={f.computed}/>
+      </div>}
       {insight.assessment&&<>
-        <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
+        <div data-fact="assessment" className="rounded-md border border-primary/25 bg-primary/5 p-3">
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="min-w-0 truncate font-semibold">{team1Name}</span>
             <span data-elo-other-model={otherModel?"":undefined}
@@ -97,10 +130,11 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
               ?"Estimativa preliminar (1–2 séries por equipe): só indica um viés, sem percentual; não validada nem calibrada."
               :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
           </p>
+          {assessmentFact&&<FactSource source={assessmentFact.source} date={assessmentFact.date}/>}
         </div>
         {!hasPick && <div className="grid gap-2">
           {insight.assessment.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
-            className="rounded-md border bg-muted/10 p-2.5">
+            data-fact="bot_view" className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
             <p className="mt-1 text-xs font-medium">
               {bot.side?"PALPITE: ":""}
@@ -112,50 +146,51 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}
             </p>
+            <FactSource source="7x · regras do palpite" date={f.computed}/>
           </div>)}
         </div>}
       </>}
-      {insight.coverage&&<CoveragePanel m={insight.coverage} team1Name={team1Name} team2Name={team2Name}/>}
-      {insight.calendarContext?.hasScheduleEvidence&&
-        <div className="rounded-md border border-primary/20 bg-primary/5 p-3">
+      {insight.coverage&&<CoveragePanel m={insight.coverage} team1Name={team1Name} team2Name={team2Name}
+        tz={tz} checkedAt={f.checkedAt} rankingDate={insight.rankingDate}/>}
+      {cal&&
+        <div data-fact="agenda" className="rounded-md border border-primary/20 bg-primary/5 p-3">
           <p className="mb-2 text-xs font-semibold">Agenda real e confrontos repetidos</p>
           <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
-            <div>
-              <p className="truncate font-medium text-foreground">{team1Name}</p>
-              <p>24h anteriores: {insight.calendarContext.team1.last24h} jogos</p>
-              <p>7 dias: {insight.calendarContext.team1.last7d} jogos</p>
-              <p>Última partida registrada: {insight.calendarContext.team1.hoursSincePrevious==null?"—":fmtHoursBr(insight.calendarContext.team1.hoursSincePrevious)+" atrás"}</p>
-            </div>
-            <div>
-              <p className="truncate font-medium text-foreground">{team2Name}</p>
-              <p>24h anteriores: {insight.calendarContext.team2.last24h} jogos</p>
-              <p>7 dias: {insight.calendarContext.team2.last7d} jogos</p>
-              <p>Última partida registrada: {insight.calendarContext.team2.hoursSincePrevious==null?"—":fmtHoursBr(insight.calendarContext.team2.hoursSincePrevious)+" atrás"}</p>
-            </div>
+            {[{n:team1Name,t:cal.team1},{n:team2Name,t:cal.team2}].map(({n,t})=><div key={n}>
+              <p className="truncate font-medium text-foreground">{n}</p>
+              <p>Descanso: {t.hoursSincePrevious==null?"sem partida nos 30 dias anteriores":fmtHoursBr(t.hoursSincePrevious)+" desde a última partida registrada"}</p>
+              <p>Carga 48 h: {loadText(t.last48h)}</p>
+              <p>24h anteriores: {t.last24h} jogos · 7 dias: {t.last7d} jogos</p>
+            </div>)}
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            Encontros na última semana: {insight.calendarContext.meetings7d}.
+            Encontros na última semana: {cal.meetings7d}.
             Isso descreve o calendário, mas não prova cansaço ou vantagem tática.
           </p>
+          <FactSource className="mt-1" source={agendaRead?"PandaScore · resultados + agenda das 48h anteriores (exceto canceladas)":PS}
+            date={agendaRead&&f.checkedAt?"agenda lida em "+formatDateTime(f.checkedAt,tz)+" · "+f.resultsUntil:f.resultsUntil}/>
         </div>}
       {insight.redFlags&&<RedFlagsDetail report={insight.redFlags} team1Name={team1Name} team2Name={team2Name} tz={tz}/>}
-      <div className="rounded-md border border-border/60 p-3">
+      <div data-fact="venue" className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Local do evento: <span className={insight.venue?.type?"text-foreground":"text-muted-foreground"}>
           {insight.venue?.type?VENUE_LABEL[insight.venue.type]:"não encontrado"}</span></h4>
-        <p className="mt-1 text-[11px] text-muted-foreground">
-          Fonte: {insight.venue?.type?insight.venue.source+(insight.venue.liquipediaTitle?" ("+insight.venue.liquipediaTitle+")":""):"PandaScore e Liquipedia sem informação para este torneio"}. Contexto descritivo: não altera o palpite.
-        </p>
+        <p className="mt-1 text-[11px] text-muted-foreground">Contexto descritivo: não altera o palpite.</p>
+        <FactSource source={insight.venue?.type?insight.venue.source+(insight.venue.liquipediaTitle?" ("+insight.venue.liquipediaTitle+")":""):"PandaScore e Liquipedia sem informação para este torneio"}
+          date={insight.venue?.observedAt?"lido em "+formatDateTime(insight.venue.observedAt,tz):f.checked}/>
       </div>
-      {insight.matchImportance&&<div className="rounded-md border border-border/60 p-3">
+      {insight.matchImportance&&<div data-fact="importance" className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Importância da partida: <span className={insight.matchImportance.level==="decisiva"?"text-destructive":insight.matchImportance.level==="alta"?"text-warning":"text-muted-foreground"}>{insight.matchImportance.level}</span></h4>
         <p className="mt-1 text-[11px] text-muted-foreground">{insight.matchImportance.reasons.join(" · ")}. Contexto descritivo: ainda não altera a probabilidade.</p>
+        <FactSource source="PandaScore · fase e tier" date={f.fixtureRead}/>
       </div>}
-      {insight.newsContext&&<div className="rounded-md border border-border/60 p-3">
+      {insight.newsContext&&<div data-fact="news" className="rounded-md border border-border/60 p-3">
         <h4 className="text-xs font-semibold">Notícias e contexto do cenário CS2</h4>
         <p className="mt-1 text-[10px] text-muted-foreground">
           {insight.newsContext.note} Manchetes e posts não confirmam alterações de elenco,
           lesões, escalações ou condições de jogo por si só.
         </p>
+        <FactSource source="Busca de notícias (Firecrawl) · links abaixo com o site de origem"
+          date={"consultado em "+formatDateTime(insight.newsContext.checkedAt,tz)}/>
         {(insight.newsAlerts?.length??0)>0&&
           <ul className="mt-2 space-y-1" aria-label="Alertas das notícias">
             {insight.newsAlerts!.map(a=><li key={a.url} className={"rounded border px-2 py-1 text-[11px] "+
@@ -170,7 +205,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
             {insight.newsContext.sources.map(source=><li key={source.url}
               className="text-[11px] leading-4">
               <a href={source.url} target="_blank" rel="noopener noreferrer"
-                className="font-medium text-primary underline-offset-4 hover:underline">
+                className="font-medium text-primary underline underline-offset-4">
                 {source.title}
               </a>
               <span className="ml-2 text-muted-foreground">
@@ -179,63 +214,71 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
             </li>)}
           </ul>}
       </div>}
-      {anyForm&&<div className="grid grid-cols-2 gap-2">
-        <FormLine name={team1Name} {...insight.form1}/>
-        <FormLine name={team2Name} {...insight.form2}/>
+      {anyForm&&<div data-fact="form" className="space-y-1">
+        <div className="grid grid-cols-2 gap-2">
+          <FormLine name={team1Name} {...insight.form1}/>
+          <FormLine name={team2Name} {...insight.form2}/>
+        </div>
+        <FactSource source={PS+" · últimas 10 séries"} date={f.resultsUntil}/>
       </div>}
       {anyForm&&<div className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground">
         {[{name:team1Name,form:insight.form1},{name:team2Name,form:insight.form2}].map(({name,form})=>(
-          <div key={name} className="space-y-1 rounded-md border border-border/60 px-2.5 py-2">
+          <div key={name} data-fact="trend" className="space-y-1 rounded-md border border-border/60 px-2.5 py-2">
             <p className="truncate font-medium text-foreground">{name}</p>
             <p>30 dias: {form.last30Days.wins}V em {form.last30Days.played} jogos</p>
             <p>90 dias: {form.last90Days.wins}V em {form.last90Days.played} jogos</p>
             <p>Tendência: {form.trend==="up"?"Melhora":form.trend==="down"?"Queda":
               form.trend==="stable"?"Estável":"Amostra insuficiente"}</p>
+            <FactSource source={PS} date={f.resultsUntil}/>
           </div>
         ))}
       </div>}
       <div className="grid gap-2 sm:grid-cols-2">
-        <details open className="rounded-md border border-emerald-500/20 bg-emerald-500/5">
-          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+        <details open data-fact="strengths" className="rounded-md border border-success/20 bg-success/5">
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
             Por que esta equipe pode vencer?
           </summary>
-          <ul className="space-y-1.5 border-t border-emerald-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+          <ul className="space-y-1.5 border-t border-success/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.strengths.length?
               insight.strengths.map((line,i)=><li key={i}>{line}</li>):
               <li>Faltam dados para sustentar uma vantagem estatística.</li>}
           </ul>
+          <FactSource className="px-3 pb-2" source={PS} date={f.resultsUntil}/>
         </details>
-        <details open className="rounded-md border border-amber-500/20 bg-amber-500/5">
-          <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
+        <details open className="rounded-md border border-warning/20 bg-warning/5">
+          <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-semibold">
             Como a previsão pode falhar?
           </summary>
-          <ul className="space-y-1.5 border-t border-amber-500/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+          <ul className="space-y-1.5 border-t border-warning/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.risks.map((line,i)=><li key={i}>{line}</li>)}
           </ul>
         </details>
       </div>
       {(insight.rank1||insight.rank2||insight.h2h.total>0)&&
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-          {insight.rank1&&insight.rank2&&<span>
+          {insight.rank1&&insight.rank2&&<span data-fact="vrs">
             Valve VRS: #{insight.rank1.position} x #{insight.rank2.position}
-            {insight.rankingDate?" · "+insight.rankingDate:""}
+            <FactSource source="Valve VRS" date={f.vrs??f.checked}/>
           </span>}
-          {insight.h2h.total>0&&<span>
+          {insight.h2h.total>0&&<span data-fact="h2h">
             H2H: {insight.h2h.team1Wins}–{insight.h2h.team2Wins} ({insight.h2h.total} jogos)
+            <FactSource source="PandaScore · confrontos diretos" date={f.resultsUntil}/>
           </span>}
         </div>}
       {insight.rankingSource&&<a href={insight.rankingSource} target="_blank"
-        rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+        rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-[11px] text-primary hover:underline sm:min-h-0">
         <LinkIcon className="size-3"/> Conferir classificação oficial Valve
       </a>}
-      <details className="rounded-md border border-border/60 bg-background/30">
-        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium">
+      <details data-fact="evidence" className="rounded-md border border-border/60 bg-background/30">
+        <summary className="min-h-11 sm:min-h-0 cursor-pointer px-2.5 py-2 text-[11px] font-medium">
           Fundamentos da análise
         </summary>
         <div className="space-y-1.5 border-t px-2.5 py-2">
           {insight.evidence.length
             ?insight.evidence.map((line,i)=><p key={i} className="text-[11px] leading-5 text-muted-foreground">{line}</p>)
             :<p className="text-[11px] text-muted-foreground">Ainda não existem indicadores suficientes confirmados nas fontes conectadas.</p>}
+          <FactSource source={PS+(f.vrs?" + Valve VRS":"")+(cal?" + agenda":"")}
+            date={f.resultsUntil+(f.vrs?" · VRS "+f.vrs:"")}/>
         </div>
       </details>
       <p className="text-[10px] leading-4 text-muted-foreground">

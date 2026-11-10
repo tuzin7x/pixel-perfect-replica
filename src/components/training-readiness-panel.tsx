@@ -44,7 +44,7 @@ export function TrainingReadinessPanel(){
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
             ["Resultados válidos",String(d.validResults)],
-            ["Backtest cronológico",String(d.walkForwardSamples)],
+            ["Teste retroativo cronológico",String(d.walkForwardSamples)],
             ["Mercados verificados",String(d.candidates.filter(m=>m.marketVerified).length)],
             ["Palpites do bot",String(d.botPicksRegistered)],
           ].map(([label,value])=><div key={label} className="rounded-lg border bg-muted/20 p-3">
@@ -125,7 +125,7 @@ export function TrainingReadinessPanel(){
         </p>
         {d.candidates.length===0?<p className="text-sm text-muted-foreground">
           Nenhum confronto futuro na janela de quatro dias.
-        </p>:<div className="overflow-x-auto">
+        </p>:<div tabIndex={0} role="region" aria-label="Tabela de prontidão do treino" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
           <table className="w-full text-left text-xs">
             <thead className="border-b text-muted-foreground">
               <tr><th className="py-2 pr-3">Partida</th>

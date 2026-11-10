@@ -20,10 +20,11 @@ const buttonVariants = cva(
           "bg-signal text-primary-foreground font-semibold shadow-glow hover:brightness-110 transition-[filter]",
       },
       size: {
-        default: "h-9 px-4 py-2",
+        // Phones: 44 px touch targets; desktop keeps the compact sizes (designer v1).
+        default: "h-11 px-4 py-2 sm:h-9",
         sm: "h-11 rounded-md px-3 text-xs sm:h-8",
-        lg: "h-10 rounded-md px-8",
-        icon: "h-9 w-9",
+        lg: "h-11 rounded-md px-8 sm:h-10",
+        icon: "h-11 w-11 sm:h-9 sm:w-9",
       },
     },
     defaultVariants: {

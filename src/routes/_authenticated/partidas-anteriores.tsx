@@ -8,6 +8,7 @@ import {Input} from "@/components/ui/input";
 import {Badge} from "@/components/ui/badge";
 import {supabase} from "@/integrations/supabase/client";
 import {formatDateTime} from "@/lib/format";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 const PAGE_SIZE=50;
 const FROM="2026-01-01T00:00:00.000Z";
@@ -103,7 +104,7 @@ function PastMatches2026(){
       </div>
     </Card>
     {isError&&<Card className="p-5 text-sm text-destructive">
-      Não foi possível consultar o histórico: {error instanceof Error?error.message:"Erro desconhecido."}
+      Não foi possível consultar o histórico: {friendlyErrorMessage(error)}
     </Card>}
     {isPending&&!isError&&<Card className="p-6 text-sm text-muted-foreground">
       Consultando resultados de 2026…

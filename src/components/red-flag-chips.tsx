@@ -2,6 +2,7 @@ import { Flag } from "lucide-react";
 import { RED_FLAG_LABELS, type RedFlagCheck, type RedFlagsReport } from "@/lib/engine/red-flags";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { FactSource } from "@/components/fact-source";
 
 /** Discreet red-flag chip for cards and rows. Display only: never changes the
  * pick. ONE chip (first label + "+N" more, a flag count, never a model/market
@@ -28,16 +29,18 @@ export function RedFlagChips({ flags, className }: { flags: { id: string; label:
 }
 
 const STATE = { flag: "Alerta", ok: "ok", unknown: "não encontrado" } as const;
-function CheckLine({ c, tz }: { c: RedFlagCheck; tz: string }) {
+/** A check without an observation of its own (not found, or frozen before the read
+ * date was recorded) shows the report's as-of time, so no line lacks a date. */
+function CheckLine({ c, tz, asOf }: { c: RedFlagCheck; tz: string; asOf: string }) {
   return (
-    <li className="flex gap-1.5 text-[11px] leading-4">
+    <li data-fact={"red_flag:" + c.id} className="flex gap-1.5 text-[11px] leading-4">
       <span className={cn("mt-px shrink-0 font-semibold", c.state === "flag" ? "text-destructive" : c.state === "ok" ? "text-success" : "text-muted-foreground")}>
         {c.state === "flag" ? "⚑" : c.state === "ok" ? "✓" : "?"}<span className="sr-only"> {STATE[c.state]}</span>
       </span>
       <span className="min-w-0">
         <span className="font-medium">{RED_FLAG_LABELS[c.id]}:</span>{" "}
         <span className="text-muted-foreground">{c.detail}</span>
-        <span className="block text-[10px] text-muted-foreground/80">{c.source}{c.observedAt ? " · " + formatDateTime(c.observedAt, tz) : ""}</span>
+        <FactSource source={c.source} date={c.observedAt ? formatDateTime(c.observedAt, tz) : "dados até " + formatDateTime(asOf, tz)} />
       </span>
     </li>
   );
@@ -55,11 +58,11 @@ export function RedFlagsDetail({ report, team1Name, team2Name, tz }: { report: R
         {[{ n: team1Name, t: report.team1 }, { n: team2Name, t: report.team2 }].map(({ n, t }) => (
           <div key={t.teamId} className="min-w-0">
             <p className="mb-1 truncate text-[11px] font-semibold">{n}</p>
-            <ul className="space-y-1">{t.checks.map((c) => <CheckLine key={c.id} c={c} tz={tz} />)}</ul>
+            <ul className="space-y-1">{t.checks.map((c) => <CheckLine key={c.id} c={c} tz={tz} asOf={report.asOf} />)}</ul>
           </div>
         ))}
       </div>
-      <ul className="mt-2 space-y-1">{report.match.map((c) => <CheckLine key={c.id} c={c} tz={tz} />)}</ul>
+      <ul className="mt-2 space-y-1">{report.match.map((c) => <CheckLine key={c.id} c={c} tz={tz} asOf={report.asOf} />)}</ul>
       <p className="mt-2 text-[10px] text-muted-foreground">
         Calculadas com dados até {formatDateTime(report.asOf, tz)}. Só alerta: não mudam o palpite, o filtro nem os limiares.
       </p>

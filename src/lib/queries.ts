@@ -116,6 +116,10 @@ export const recentlyClosedMatchesQuery = queryOptions({
   },
 });
 
+/** `matches.id` is a uuid; anything else in `/partidas/<id>` is a broken link. */
+export const isMatchId = (id: string): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
 export const matchQuery = (id: string) =>
   queryOptions({
     queryKey: ["match", id],
@@ -125,6 +129,9 @@ export const matchQuery = (id: string) =>
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     queryFn: async () => {
+      // A malformed id in the URL can never be a fixture: answer "not found" instead of
+      // sending it to PostgREST (400 / 22P02, which broke the whole page; bug hunt 2026-11-09).
+      if (!isMatchId(id)) return null;
       const { data, error } = await supabase
         .from("matches")
         .select(MATCH_SELECT)

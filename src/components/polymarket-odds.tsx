@@ -101,7 +101,7 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
           {stream==="connecting"?"Conectando ao feed…":"Feed ao vivo interrompido"}
         </span>}
         <a href={quote.marketUrl} target="_blank" rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+          className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline sm:min-h-0"
           onClick={e=>e.stopPropagation()}>
           Polymarket <ExternalLink className="size-3"/>
         </a>

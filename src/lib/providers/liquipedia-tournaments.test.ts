@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { discoveryTierIndex, eventTypeQueue, inYearWindow, parseInfoboxEventType, pickLinkCandidates, pickTournamentTitle, titleAncestors, tournamentSearchQuery, venueTypeOf,
-  type EventTypePage } from "./liquipedia-tournaments";
+  venuePageOf, type EventTypePage } from "./liquipedia-tournaments";
 
 describe("liquipedia tournament targeting", () => {
   it("keeps only current/previous-year events", () => {
@@ -44,10 +44,11 @@ describe("Liquipedia event type, tier rotation and link order", () => {
     const linked = [
       { pandascore_name: "old-b", liquipedia_title: null, searched_at: "2026-11-08T00:00:00Z" },
       { pandascore_name: "fresh-a", liquipedia_title: null, searched_at: "2026-11-09T06:00:00Z" },
-      { pandascore_name: "done", liquipedia_title: "X/2026", searched_at: "2026-11-01T00:00:00Z" },
+      // A valid link is never searched again (an invalid one is: liquipedia-tournament-links.test.ts).
+      { pandascore_name: "IEM Beijing 2026", liquipedia_title: "Intel Extreme Masters/2026/Beijing", searched_at: "2026-11-01T00:00:00Z" },
       { pandascore_name: "old-d", liquipedia_title: null, searched_at: "2026-11-07T00:00:00Z" },
     ];
-    const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("done", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
+    const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("IEM Beijing 2026", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
     expect(out.map((x) => x.name)).toEqual(["new-c-mkt", "new-s", "new-d", "old-b"]);
   });
 });
@@ -69,6 +70,15 @@ describe("LAN/online of linked tournaments", () => {
     expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "offline" })))).toBe("offline");
     expect(venueTypeOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "lan" as any })))).toBeNull();
     expect(venueTypeOf(sub, map())).toBeNull();
+  });
+  it("names the page that gave the LAN/online type, so its fetch date can be shown (Analista Esportivo v1)", () => {
+    const sub = "BLAST/Premier/2026/Fall/Playoffs";
+    expect(venuePageOf(sub, map(page(sub, { event_type: "online" })))).toEqual({ type: "online", title: sub });
+    expect(venuePageOf(sub, map(page(sub, { parent_title: "X/2026/Root" }), page("X/2026/Root", { event_type: "hybrid" }))))
+      .toEqual({ type: "hybrid", title: "X/2026/Root" });
+    expect(venuePageOf(sub, map(page(sub), page("BLAST/Premier/2026/Fall", { event_type: "offline" }))))
+      .toEqual({ type: "offline", title: "BLAST/Premier/2026/Fall" });
+    expect(venuePageOf(sub, map())).toBeNull();
   });
   it("queues linked pages without a type (and their stored ancestors) first, bounded, with a 12h retry", () => {
     const a = "Org/2026/Cup/Playoffs", b = "Other/2026/Open", c = "Done/2026/Event";

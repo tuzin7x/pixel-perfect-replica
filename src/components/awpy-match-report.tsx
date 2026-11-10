@@ -32,7 +32,7 @@ export function AwpyMatchReport({matchId}:{matchId:string}){
               {report.round_count} rounds · {report.kill_count} kills
             </span>
           </div>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Tabela do relatório da partida" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
             <table className="w-full text-left text-[11px]">
               <thead className="border-b text-muted-foreground">
                 <tr><th className="py-2 pr-3">Jogador</th>

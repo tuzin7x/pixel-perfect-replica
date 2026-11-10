@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { QueryErrorNotice } from "@/components/query-error";
 import { useServerFn } from "@tanstack/react-start";
 import { BrainCircuit } from "lucide-react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -20,7 +21,8 @@ export function MlLedgerCard() {
       <p className="mt-1 text-xs text-muted-foreground">
         Previsões do modelo de Machine Learning gravadas antes de cada jogo e conferidas pelo placar oficial. Palpite = 60% ou mais para um time. Separado do WinRate do bot.
       </p>
-      {q.isPending && <p className="mt-3 text-sm text-muted-foreground">Carregando…</p>}
+      {q.isPending && <p className="mt-3 text-sm text-muted-foreground" role="status">Carregando…</p>}
+      {q.isError && <QueryErrorNotice className="mt-3" what="os palpites ML" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
       {d?.available && (
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {d.families.map((f) => (

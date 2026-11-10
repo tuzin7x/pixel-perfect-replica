@@ -39,7 +39,7 @@ function TeamPlayers({title,players,compact=false}:{title:string;players:CitoPla
   return <div className="min-w-0 space-y-1.5">
     <h4 className="text-xs font-semibold">{title}</h4>
     {!players.length?<Empty message="Sem estatísticas de jogadores nesta partida."/>:
-      <div className="min-w-0 overflow-x-auto rounded-md border">
+      <div tabIndex={0} role="region" aria-label="Tabela de dados ao vivo" className="min-w-0 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded-md border">
         <table className={compact?"w-full text-[11px]":"w-full min-w-[530px] text-xs"}>
           <thead className="border-b bg-muted/20 text-muted-foreground">
             <tr><th className="px-2 py-1.5 text-left">Jogador</th><th>K</th><th>D</th><th>A</th>

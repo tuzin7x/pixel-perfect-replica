@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Monogram } from "@/components/brand";
 import { ValueBadge } from "@/components/match-row";
+import { QueryErrorNotice } from "@/components/query-error";
 import type { PickOddsView } from "@/lib/board-view";
 
 const fmtPct = (v: number | null | undefined) =>
@@ -75,13 +76,15 @@ export function PainelOverview({ liveCount, upcomingCount, highlights = [], high
       </p>
       {q.isPending ? (
         <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"><Skeleton className="h-[230px] rounded-2xl" /><Skeleton className="h-[230px] rounded-2xl" /></div>
+      ) : q.isError ? (
+        <QueryErrorNotice className="mt-4" what="o WinRate do 7x" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : (
         <HeroStats st={st} bo3={bo3} hc={hc} el={el} series={(q.data?.ready ? q.data.series : []) as any[]} rows={(q.data?.ready ? q.data.rows : []) as any[]} liveCount={liveCount} upcomingCount={upcomingCount} />
       )}
       <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* On phones the same card is shown at the top of the Painel instead. */}
         <div className="hidden md:block"><HighlightsCard items={highlights} state={highlightsState} /></div>
-        <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} />
+        <RecentResultsCard rows={(q.data?.ready ? q.data.rows : []) as any[]} state={q.isPending ? "loading" : q.isError ? "error" : "ready"} />
       </div>
     </section>
   );
@@ -112,7 +115,7 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
               <Link
                 to="/partidas/$matchId"
                 params={{ matchId: h.matchId }}
-                className="grid min-w-0 grid-cols-[4.2rem_minmax(0,1fr)_6.25rem_3.5rem] items-center gap-2 rounded-md py-2.5 text-sm transition-colors hover:bg-[#39FF88]/[0.04]"
+                className="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)_3.5rem] items-center gap-2 rounded-md py-2.5 @md:grid-cols-[4.2rem_minmax(0,1fr)_6.25rem_3.5rem] text-sm transition-colors hover:bg-[#39FF88]/[0.04]"
               >
                 <span className="text-left text-[11px] tabular-nums text-muted-foreground">{h.when}</span>
                 <span className="min-w-0 text-left">
@@ -122,7 +125,9 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
                   </span>
                   {h.tournament && <span className="block min-w-0 truncate text-[10px] text-muted-foreground" title={h.tournament}>{h.tournament}</span>}
                 </span>
-                <span data-highlight-pick="qualified" className="flex min-w-0 items-center justify-center">
+                {/* Phones: every highlight is qualified, so the badge column gives its width to the
+                    team name, which was cut to 5 letters at 360 px (designer v1). */}
+                <span data-highlight-pick="qualified" className="hidden min-w-0 items-center justify-center @md:flex">
                   <span className="shrink-0 whitespace-nowrap rounded border border-[#39FF88]/35 bg-[#39FF88]/[0.09] px-1.5 py-0.5 text-[10px] font-bold text-[#74FFB0]">Qualificado</span>
                 </span>
                 <span className="flex w-full flex-col items-end text-right font-mono text-xs font-bold tabular-nums">
@@ -131,7 +136,7 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
                   </span>
                   <HighlightOdd odd={h.value?.odd ?? h.odd ?? null} />
                 </span>
-                {h.value && <ValueBadge v={h.value} className="col-span-4 mt-0 justify-end" />}
+                {h.value && <ValueBadge v={h.value} className="col-span-full mt-0 justify-end" />}
               </Link>
             </li>
           ))}
@@ -153,13 +158,14 @@ function HighlightOdd({ odd }: { odd: number | null }) {
 }
 
 /** Last settled bot picks (official results). */
-function RecentResultsCard({ rows }: { rows: { id: string; matchId: string; pickedTeamName: string | null; team1Name: string; team2Name: string; outcome: string; settledAt: string | null; score: string | null }[] }) {
+function RecentResultsCard({ rows, state = "ready" }: { rows: { id: string; matchId: string; pickedTeamName: string | null; team1Name: string; team2Name: string; outcome: string; settledAt: string | null; score: string | null }[]; state?: HighlightsState }) {
   const done = rows.filter((r) => r.outcome === "won" || r.outcome === "lost").sort((a, b) => (b.settledAt ?? "").localeCompare(a.settledAt ?? "")).slice(0, 6);
   return (
     <div className="rounded-xl border border-border/70 bg-card/85 p-4 backdrop-blur">
       <div className="flex items-center gap-2"><CheckCircle2 className="size-5 text-success" aria-hidden="true" /><h2 className="text-[15px] font-bold">Últimos resultados do bot</h2>
         <Link to="/bot-winrate" className="ml-auto inline-flex min-h-11 items-center px-1 text-xs text-primary hover:underline sm:min-h-0">ver tudo</Link></div>
-      {done.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">Nenhum palpite liquidado ainda.</p> : (
+      {done.length === 0 ? <p className="mt-3 text-sm text-muted-foreground" role={state === "ready" ? undefined : "status"}>
+        {state === "loading" ? "Carregando resultados…" : state === "error" ? "Resultados indisponíveis agora (erro ao carregar); não significa que não haja resultado." : "Nenhum palpite liquidado ainda."}</p> : (
         <ul className="mt-2 space-y-1.5 text-sm">
           {done.map((r) => (
             <li key={r.id} className="flex items-center gap-2">
@@ -185,12 +191,14 @@ export function BotWinRateRing({ className }: { className?: string }) {
       <div className="flex items-center gap-2">
         <CalendarDays className="size-5 text-primary-glow" aria-hidden="true" />
         <h2 className="text-[15px] font-bold">Bot WinRate <span className="font-normal text-muted-foreground">(geral)</span></h2>
-        <Link to="/bot-winrate" aria-label="Abrir Bot WinRate" className="ml-auto text-muted-foreground hover:text-foreground">
+        <Link to="/bot-winrate" aria-label="Abrir Bot WinRate" className="-my-2 -mr-2 ml-auto inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground sm:m-0 sm:size-auto">
           <ChevronRight className="size-5" />
         </Link>
       </div>
       {q.isPending ? (
         <Skeleton className="mt-4 h-32" />
+      ) : q.isError ? (
+        <QueryErrorNotice className="mt-4" what="o WinRate" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : !st ? (
         <p className="mt-4 text-sm text-muted-foreground">Desempenho indisponível agora.</p>
       ) : (
@@ -229,8 +237,9 @@ export function ActiveModelCard({ className }: { className?: string }) {
       <div className="flex items-center gap-2">
         <Layers className="size-5 text-primary-glow" aria-hidden="true" />
         <h2 className="text-[15px] font-bold">Modelos ativos</h2>
-        <Link to="/bot-winrate" aria-label="Ver desempenho" className="ml-auto text-muted-foreground hover:text-foreground"><ChevronRight className="size-5" /></Link>
+        <Link to="/bot-winrate" aria-label="Ver desempenho" className="-my-2 -mr-2 ml-auto inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground sm:m-0 sm:size-auto"><ChevronRight className="size-5" /></Link>
       </div>
+      {ml.isError && <QueryErrorNotice className="mt-3" what="o resultado dos modelos de ML" error={ml.error} onRetry={() => void ml.refetch()} retrying={ml.isFetching} />}
       <div className="mt-3 space-y-2.5 text-sm">
         <div><p className="font-semibold">Elo K=24 <span className="ml-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success">Palpite principal</span></p>
           <p className="text-xs text-muted-foreground">+ Elo V6 por tier para Alta confiança e Elite (2 modelos concordando)</p></div>
@@ -239,7 +248,7 @@ export function ActiveModelCard({ className }: { className?: string }) {
           <span className="ml-1 rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
           <p className="text-xs text-muted-foreground">
             {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1).replace(".", ",")}% · ` : ""}
-            {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : "Real: aguardando jogos"}
+            {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : ml.isError ? "Real: indisponível" : ml.isPending ? "Real: carregando…" : "Real: aguardando jogos"}
             {d ? ` · ${d.pending} previsões pendentes` : ""}</p></div>
         <p className="text-xs text-muted-foreground">Em teste nos jogos reais: V5 · V7 · {d?.activeVersions ?? 0} versões de ML. Troca automática quando um modelo provar vantagem.</p>
       </div>
@@ -260,12 +269,14 @@ export function ValveTopCard({ className }: { className?: string }) {
       <div className="flex items-center gap-2">
         <Trophy className="size-5 text-primary-glow" aria-hidden="true" />
         <h2 className="text-[15px] font-bold">Rankings Valve (VRS)</h2>
-        <Link to="/ranking" aria-label="Abrir rankings" className="ml-auto text-muted-foreground hover:text-foreground">
+        <Link to="/ranking" aria-label="Abrir rankings" className="-my-2 -mr-2 ml-auto inline-flex size-11 items-center justify-center text-muted-foreground hover:text-foreground sm:m-0 sm:size-auto">
           <ChevronRight className="size-5" />
         </Link>
       </div>
       {q.isPending ? (
         <Skeleton className="mt-3 h-40" />
+      ) : q.isError ? (
+        <QueryErrorNotice className="mt-3" what="o ranking da Valve" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />
       ) : teams.length === 0 ? (
         <p className="mt-3 text-sm text-muted-foreground">Ranking indisponível no momento.</p>
       ) : (
@@ -286,7 +297,7 @@ export function ValveTopCard({ className }: { className?: string }) {
           ))}
         </ol>
       )}
-      <Link to="/ranking" className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+      <Link to="/ranking" className="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline sm:min-h-0">
         Ver ranking completo <ChevronRight className="size-4" aria-hidden="true" />
       </Link>
     </section>

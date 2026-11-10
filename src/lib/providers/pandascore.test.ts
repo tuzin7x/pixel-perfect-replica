@@ -33,6 +33,24 @@ describe("PandaScore fixture adapter", () => {
     expect(tierOf({ tournament: {id: 1, name: "Playoffs", tier: "unranked"} })).toBeNull();
     expect(tierOf({ tournament: {id: 1, name: "Playoffs", tier: 3} })).toBeNull();
   });
+  it("reads LAN/online from the tournament's official `type` (matches have no is_lan field)", () => {
+    // Shape of the tournament object embedded in the PandaScore match lists (REST 2.58.0+).
+    const lanOf = (tournament: Record<string, unknown>, extra: Record<string, unknown> = {}) => normalizePandascoreMatches([{
+      id: 103, number_of_games: 3, status: "not_started", scheduled_at: "2026-11-10T09:00:00Z",
+      league: { id: 4854, name: "CCT Europe" }, serie: { id: 9, full_name: "Series #14 2026" },
+      tournament: { id: 1, name: "Group A", tier: "c", region: "WEU", country: null, ...tournament }, ...extra,
+    }], at)[0]?.isLan;
+    expect(lanOf({ type: "online" })).toBe(false);
+    expect(lanOf({ type: "offline" })).toBe(true);
+    // Hybrid, unknown, missing or malformed: never guessed.
+    expect(lanOf({ type: "online/offline" })).toBeNull();
+    expect(lanOf({ type: null })).toBeNull();
+    expect(lanOf({})).toBeNull();
+    expect(lanOf({ type: "Offline" })).toBeNull();
+    expect(lanOf({ type: true })).toBeNull();
+    // A match-level flag is not a PandaScore field and is ignored.
+    expect(lanOf({}, { is_lan: true })).toBeNull();
+  });
   it("avoids duplicating the league when serie name is already complete", () => {
     const [m] = normalizePandascoreMatches([{
       id: 101, league: {id: 9,name: "IEM"}, serie: {id: 33,full_name: "IEM Beijing 2026"},

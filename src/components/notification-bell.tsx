@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Bell, CheckCircle2, Info, MessageSquare, TrendingUp, XCircle, Undo2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMarkNotificationsRead, useNotifications } from "@/lib/use-social";
-import type { NotificationKind, NotificationRow } from "@/lib/social/notifications";
+import { unreadBadgeLabel, type NotificationKind, type NotificationRow } from "@/lib/social/notifications";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -41,22 +41,26 @@ export function NotificationBell() {
   return (
     <Popover>
       <PopoverTrigger
-        className="relative flex size-10 items-center justify-center rounded-xl border border-border/70 bg-surface outline-none transition-colors hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={q.unread ? `Notificações, ${q.unread} não lidas` : "Notificações"}
+        className="relative flex size-11 items-center justify-center rounded-xl border border-border/70 bg-surface outline-none transition-colors hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring sm:size-10"
+        data-unread={q.unread}
       >
         <Bell className="size-5" aria-hidden="true" />
+        {/* Accessible name = visible text (axe label-content-name-mismatch): "Notificações" is
+            sr-only and the badge number is the same one the side menu shows. */}
+        <span className="sr-only">Notificações{q.unread > 0 ? ", " : ""}</span>
         {q.unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground shadow-[0_0_10px_var(--primary)]">
-            {q.unread > 9 ? "9+" : q.unread}
+            {unreadBadgeLabel(q.unread)}
           </span>
         )}
+        {q.unread > 0 && <span className="sr-only"> não lidas</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[360px] overflow-hidden border-primary/30 p-0 shadow-[0_0_40px_-10px_var(--primary)]">
         <div className="flex items-center gap-2 border-b border-border/70 px-4 py-3">
           <p className="font-display text-base font-extrabold">Notificações</p>
-          {q.unread > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{q.unread} novas</span>}
+          {q.unread > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{unreadBadgeLabel(q.unread)} novas</span>}
           {q.unread > 0 && (
-            <button type="button" onClick={() => mark.mutate("all")} className="ml-auto text-xs text-primary hover:underline">
+            <button type="button" onClick={() => mark.mutate("all")} className="ml-auto inline-flex min-h-11 items-center text-xs text-primary hover:underline sm:min-h-0">
               Marcar todas como lidas
             </button>
           )}

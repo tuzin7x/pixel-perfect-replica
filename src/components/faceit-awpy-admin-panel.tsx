@@ -225,7 +225,7 @@ export function FaceitAwpyAdminPanel(){
       </div>
       {status.data.challengerBrier!==null&&<p className="text-xs">Brier da V2: {status.data.challengerBrier.toFixed(4)} · Elo: {status.data.eloBrier?.toFixed(4)??"—"} · Elo + forma: {status.data.formBrier?.toFixed(4)??"—"} · Equipes distintas: {status.data.distinctTeams??"—"}</p>}
       <p className="text-xs text-muted-foreground">{status.data.reason}</p>
-      {status.data.apiAuthenticated&&<p className="text-xs text-emerald-500">
+      {status.data.apiAuthenticated&&<p className="text-xs text-success">
         A chave foi validada por consulta autenticada à FACEIT CS2.
         A identidade de cada jogador ainda requer confirmação separada.
       </p>}

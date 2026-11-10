@@ -37,6 +37,8 @@ import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
 import { getMatchNews, getPregameInsights } from "@/lib/pregame-insights.functions";
 import { PregameInsightPanel } from "@/components/pregame-insight";
+import { FactSource } from "@/components/fact-source";
+import { matchSummaryFacts } from "@/lib/dossier-facts";
 import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { isClosedFixture, useClosedMatchPick, type ClosedMatchPick } from "@/lib/closed-match-pick";
@@ -54,6 +56,7 @@ import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MarketAnalysisPanel } from "@/components/market-analysis-panel";
 
 import { orderLineupsForMatch, type ConfirmedLiveLineups } from "@/lib/live-lineup";
+import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 type Match = MatchRow;
 type Team = NonNullable<Match["team1"]>;
@@ -287,7 +290,7 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
         </div>
       )}
       <details className="mt-2 rounded-md border border-border/70">
-        <summary className="cursor-pointer px-3 py-2 text-[11px] text-muted-foreground hover:text-foreground">Escolher outra transmissão</summary>
+        <summary className="min-h-11 sm:min-h-0 cursor-pointer px-3 py-2 text-[11px] text-muted-foreground hover:text-foreground">Escolher outra transmissão</summary>
         <div className="space-y-2 border-t p-2">
       <Button
         type="button"
@@ -330,7 +333,7 @@ function StreamPanel({ matchId, officialUrl }: { matchId: string; officialUrl?: 
           onChange={(event) => setDraftUrl(event.target.value)}
           placeholder="Link oficial: Twitch, YouTube ou Kick"
           aria-label="Link da transmissão oficial"
-          className="min-w-0 flex-1"
+          className="min-w-0 sm:flex-1"
         />
         <Button type="submit" size="sm" variant="secondary" disabled={!draftUrl.trim()}>
           <Link2 className="mr-1 size-3.5" /> Assistir
@@ -628,8 +631,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
       )}
       {pandaContext.isError && (
         <p role="status" className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning">
-          Não foi possível carregar os dados complementares: {pandaContext.error instanceof Error
-            ? pandaContext.error.message : "Fonte temporariamente indisponível"}.
+          Não foi possível carregar os dados complementares: {friendlyErrorMessage(pandaContext.error)}
         </p>
       )}
 
@@ -985,23 +987,13 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   });
   const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
   const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
-  const fmt = (items: typeof last1) => {
-    if (!items.length) return "não disponível";
-    const r = recordOf(items);
-    const latest = items[0]!;
-    return r.wins + "V-" + r.losses + "D nas últimas " + items.length +
-      (latest.opponentName ? " · última: " + (latest.result === "W" ? "venceu " : "perdeu para ") + latest.opponentName +
-        " " + latest.scoreFor + "-" + latest.scoreAgainst : "");
-  };
   // The engine's count (verified base, 24h embargo) is canonical whenever the
   // pre-game analysis exists, so the summary never disagrees with the bars.
   const local = headToHeadSeries(h2h, team1.id, team2.id, kickoff);
-  const h2hTotal = insight ? insight.h2h.total : local.total;
-  const h2hWins1 = insight ? insight.h2h.team1Wins : local.team1Wins;
-  const rank = insight?.rank1 || insight?.rank2
-    ? (insight?.rank1 ? "#" + insight.rank1.position : "sem ranking") + " × " + (insight?.rank2 ? "#" + insight.rank2.position : "sem ranking") +
-      (insight?.rankingDate ? " (Valve, " + insight.rankingDate.slice(0, 10).split("-").reverse().join("/") + ")" : "")
-    : "não disponível";
+  // Every line carries its source and date (Analista Esportivo v1, dossier-facts.ts).
+  const facts = matchSummaryFacts({ team1: team1.name, team2: team2.name, last1, last2, kickoff, tz,
+    h2h: insight ? insight.h2h : local,
+    rank: insight ? { team1: insight.rank1?.position ?? null, team2: insight.rank2?.position ?? null, date: insight.rankingDate } : null });
   return <div className="space-y-2.5">
     {/* md+: the pick box leads the summary; phones get the same box above the odds card. */}
     <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:botVisual} pending={closedPick?closedPick.pending:pending}
@@ -1015,10 +1007,10 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
       <SummaryCell label="Status" value={status + (isLan === null ? "" : isLan ? " · LAN" : " · Online")} />
     </div>
     <ul className="space-y-1 text-[11px] leading-5 text-muted-foreground">
-      <li><strong className="text-foreground">{team1.name}:</strong> {fmt(last1)}</li>
-      <li><strong className="text-foreground">{team2.name}:</strong> {fmt(last2)}</li>
-      <li><strong className="text-foreground">Confronto direto:</strong> {h2hTotal ? h2hWins1 + "-" + (h2hTotal - h2hWins1) + " em " + h2hTotal + (h2hTotal === 1 ? " série" : " séries") + " (base verificada, até 24h antes)" : "não disponível"}</li>
-      <li><strong className="text-foreground">Ranking Valve:</strong> {rank}</li>
+      {facts.map((x) => <li key={x.id} data-fact={"summary:" + x.id}>
+        <strong className="text-foreground">{x.label}:</strong> {x.text}
+        <FactSource source={x.source} date={x.date} />
+      </li>)}
     </ul>
   </div>;
 }

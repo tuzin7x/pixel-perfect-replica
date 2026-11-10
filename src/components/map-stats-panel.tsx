@@ -37,7 +37,7 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
         </p>
       )}
       {d?.available && d.compare.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Tabela de mapas" className="mt-3 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
           <table className="w-full min-w-[420px] text-sm">
             <thead><tr className="text-left text-xs text-muted-foreground">
               <th className="py-1.5 font-medium">Mapa</th><th className="py-1.5 font-medium">{team1}</th><th className="py-1.5 font-medium">{team2}</th><th className="py-1.5 font-medium">Vantagem</th>
@@ -73,7 +73,7 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
             {d.team1.mapsPlayed} mapas de {team1} e {d.team2.mapsPlayed} de {team2} nos 90 dias antes do jogo. "Vantagem" exige 3+ mapas de cada lado.
-            Ainda não entra no cálculo do palpite (aguarda backtest). Fonte: <a className="underline" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.
+            Ainda não entra no cálculo do palpite (aguarda teste retroativo). Fonte: <a className="inline-flex min-h-11 items-center underline sm:min-h-0" href="https://liquipedia.net/counterstrike/" target="_blank" rel="noreferrer">Liquipedia</a>, CC BY-SA 3.0; times ligados pelo nome.
           </p>
         </div>
       )}
@@ -81,20 +81,27 @@ export function MapStatsPanel({ matchId, team1, team2, tz = DEFAULT_TZ }: { matc
   );
 }
 
+/** The label every probable-veto card carries, with or without a tendency (AGENTS.md:
+ * "always labelled 'inferido por frequência, não é veto'"; render test in map-stats-panel.test.tsx). */
+export const PROBABLE_VETO_LABEL = "Inferido por frequência, não é veto";
+
 /** Frequency tendency only: "provável ban/escolha" inferred from how often the
  * team played each active-pool map; never a real veto and never a pick input. */
-function ProbableVetoCard({ name, v, tz }: { name: string; v: ProbableVeto | null; tz: string }) {
+export function ProbableVetoCard({ name, v, tz }: { name: string; v: ProbableVeto | null; tz: string }) {
   return (
-    <div className="rounded-lg border border-dashed border-border/60 p-2.5 text-xs">
+    <div data-probable-veto="" className="rounded-lg border border-dashed border-border/60 p-2.5 text-xs">
       <p className="font-semibold">{name} <span className="font-normal text-muted-foreground">· veto provável por frequência</span></p>
       {!v || !v.eligible ? (
-        <p className="mt-1 text-muted-foreground">Amostra pequena ({v?.mapsPlayed ?? 0} mapas; precisa de 8+ em 90 dias). Sem tendência.</p>
+        <>
+          <p className="mt-1 text-muted-foreground">Amostra pequena ({v?.mapsPlayed ?? 0} mapas; precisa de 8+ em 90 dias). Sem tendência.</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{PROBABLE_VETO_LABEL} · Liquipedia (CC BY-SA 3.0){v ? " · " + formatDay(v.from, tz) + " a " + formatDay(v.to, tz) : ""}</p>
+        </>
       ) : (
         <>
           <p className="mt-1"><span className="text-destructive">Provável ban:</span> {v.likelyBans.length ? v.likelyBans.join(", ") + " (0 jogos)" : "nenhum mapa do pool com 0 jogos"}</p>
           <p><span className="text-success">Provável escolha:</span> {v.likelyPicks.length ? v.likelyPicks.map((x) => `${x.map} (${x.n})`).join(", ") : "—"}</p>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            Inferido por frequência, não é veto · n = {v.mapsPlayed} mapas · {formatDay(v.from, tz)} a {formatDay(v.to, tz)} ·
+            {PROBABLE_VETO_LABEL} · Liquipedia (CC BY-SA 3.0) · n = {v.mapsPlayed} mapas · {formatDay(v.from, tz)} a {formatDay(v.to, tz)} ·
             pool {v.poolSource === "dados" ? "ativo pelos dados" : "padrão (poucos dados)"}: {v.pool.join(", ")}
           </p>
         </>

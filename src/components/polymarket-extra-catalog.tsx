@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { SectionTitle } from "@/components/status";
 import {
   Dialog,
@@ -18,7 +17,7 @@ import { getCatalogPrimaryPick } from "@/lib/polymarket/catalog-primary-pick";
 import { dayKey, formatDateTime } from "@/lib/format";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
-import { AdaptiveRow } from "@/components/match-row";
+import { AdaptiveRow, StatusText } from "@/components/match-row";
 import { modelCell } from "@/lib/board-view";
 import { pickDisplay } from "@/lib/pick-display";
 import { EvidenceBars } from "@/components/evidence-bars";
@@ -85,13 +84,7 @@ export function CatalogMatchCard({
           tournament={game.tournament}
           format={game.format}
           badges={
-            <Badge
-              variant="warning"
-              className="text-[10px]"
-              title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial"
-            >
-              SÓ POLYMARKET
-            </Badge>
+            <StatusText tone="warning" title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial">SÓ POLYMARKET</StatusText>
           }
           team1={{ name: game.team1 }}
           team2={{ name: game.team2 }}
@@ -174,13 +167,7 @@ export function CatalogMatchCard({
               tournament={game.tournament}
               format={game.format}
               badges={
-                <Badge
-                  variant="warning"
-                  className="text-[9px]"
-                  title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial"
-                >
-                  SÓ POLYMARKET
-                </Badge>
+                <StatusText tone="warning" title="Jogo listado só no catálogo Gamma da Polymarket, sem fixture confirmado pela fonte oficial">SÓ POLYMARKET</StatusText>
               }
               team1={{ name: game.team1 }}
               team2={{ name: game.team2 }}

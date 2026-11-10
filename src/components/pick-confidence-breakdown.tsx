@@ -7,7 +7,7 @@ export function PickConfidenceBreakdown({bands}:{bands:readonly ProbabilityBandS
       <h3 className="text-sm font-bold">Winrate por faixa de probabilidade</h3>
       <p className="text-[11px] text-muted-foreground">Probabilidade pré-jogo gravada do lado escolhido, sem arredondar para definir a faixa. Não é nível de evidência nem garantia de acerto.</p>
     </div>
-    <div className="overflow-x-auto">
+    <div tabIndex={0} role="region" aria-label="Tabela por faixa de confiança" className="overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
       <table className="w-full min-w-[34rem] text-xs" aria-label="Winrate por faixa de probabilidade">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground"><tr className="border-b border-border/60">
           <th scope="col" className="px-4 py-2 text-left">Faixa</th>

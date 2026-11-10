@@ -6,7 +6,7 @@ import {modelPassedHoldout} from "@/lib/engine/evidence-level";
 import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
 import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "@/lib/engine/odds-maker-bo3";
 import {verifiedRosterPairAt,type RosterObservation} from "@/lib/engine/verified-roster-evidence";
-import {competitiveContext,withRecentAgenda,AGENDA_WINDOW_MS,type AgendaRow} from "@/lib/engine/competitive-context";
+import {competitiveContext,withRecentAgenda,LOAD_WINDOW_MS,type AgendaRow} from "@/lib/engine/competitive-context";
 import {redFlags,isRedFlagsReport,seriesDurationMs} from "@/lib/engine/red-flags";
 import {MAP_STATS_DAYS} from "@/lib/engine/map-stats";
 import {teamKey} from "@/lib/team-key";
@@ -177,8 +177,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     const kicks=fixtures.map(m=>Date.parse(m.scheduled_at??"")).filter(Number.isFinite);
     const minKick=Math.min(...kicks),maxKick=Math.max(...kicks);
     // Agenda (any status except cancelled) around the fixtures: the displayed
-    // rest/load factor counts games SCHEDULED in the 24h before kickoff, and the
-    // red flags look for games closer than a series lasts. A date leaks no result.
+    // rest factor counts games SCHEDULED in the 24h before kickoff, the displayed
+    // 48h load those of the 48h before it, and the red flags look for games
+    // closer than a series lasts. A date leaks no result.
     const agenda:AgendaRow[]=[];let agendaLoaded=kicks.length>0;
     for(let i=0;i<teams.length&&agendaLoaded;i+=4){
       const pages=await Promise.all(teams.slice(i,i+4).map(async ids=>{
@@ -186,7 +187,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         const {data:rows,error}=await context.supabase.from("matches")
           .select("id,status,format,team1_id,team2_id,scheduled_at")
           .neq("status","cancelled")
-          .gte("scheduled_at",new Date(minKick-AGENDA_WINDOW_MS).toISOString())
+          .gte("scheduled_at",new Date(minKick-LOAD_WINDOW_MS).toISOString())
           .lte("scheduled_at",new Date(maxKick+seriesDurationMs("BO5")).toISOString())
           .or("team1_id.in.("+joined+"),team2_id.in.("+joined+")")
           .order("scheduled_at",{ascending:true}).limit(1000);
@@ -209,29 +210,35 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     // LAN / online: PandaScore `is_lan` when set, else the Liquipedia infobox
     // `|type=` of the linked tournament page (admin-only plumbing, service role,
     // identical for every viewer). Missing = "não encontrado".
-    const venueByTournament=new Map<string,{type:"offline"|"online"|"hybrid";title:string}>();
+    const venueByTournament=new Map<string,{type:"offline"|"online"|"hybrid";title:string;readAt:string|null}>();
     try{
       const names=[...new Set(fixtures.filter(m=>m.is_lan==null).map(m=>(m as any).tournament?.name).filter((x):x is string=>!!x))];
       if(names.length){
         const adm:any=supabaseAdmin;
-        const {data:links}=await adm.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title").in("pandascore_name",names.slice(0,200)).not("liquipedia_title","is",null);
-        const titles:string[]=[...new Set<string>((links??[]).map((l:any)=>String(l.liquipedia_title)))];
+        const {data:rawLinks}=await adm.from("liquipedia_tournament_links").select("pandascore_name,liquipedia_title").in("pandascore_name",names.slice(0,200)).not("liquipedia_title","is",null);
+        // A link written by an older rule that fails the current one (edition
+        // number, e.g. "#13" -> "Series 2") is ignored: "não encontrado", never another event's venue.
+        const {titleAncestors,venuePageOf,linkStillValid}=await import("@/lib/providers/liquipedia-tournaments");
+        const links=((rawLinks??[]) as any[]).filter((l)=>linkStillValid(l.pandascore_name,l.liquipedia_title));
+        const titles:string[]=[...new Set<string>(links.map((l:any)=>String(l.liquipedia_title)))];
         if(titles.length){
           // A linked subpage ("/Playoffs") has no infobox: fall back to its stored
           // parent page, else the nearest year-bearing ancestor title (venueTypeOf).
-          const {titleAncestors,venueTypeOf}=await import("@/lib/providers/liquipedia-tournaments");
           const want=[...new Set(titles.flatMap(t=>[t,...titleAncestors(t)]))].slice(0,400);
-          const {data:pages,error}=await adm.from("liquipedia_map_pages").select("title,event_type,parent_title").in("title",want);
+          const cols="title,event_type,parent_title,last_fetched_at";
+          const {data:pages,error}=await adm.from("liquipedia_map_pages").select(cols).in("title",want);
           if(!error){
-            const byTitle=new Map<string,{event_type:string|null;parent_title:string|null}>((pages??[]).map((p:any)=>[p.title,p]));
+            const byTitle=new Map<string,{event_type:string|null;parent_title:string|null;last_fetched_at:string|null}>((pages??[]).map((p:any)=>[p.title,p]));
             const parents=[...new Set([...byTitle.values()].map(p=>p.parent_title).filter((t):t is string=>!!t&&!byTitle.has(t)))];
             if(parents.length){
-              const {data:more}=await adm.from("liquipedia_map_pages").select("title,event_type,parent_title").in("title",parents.slice(0,200));
+              const {data:more}=await adm.from("liquipedia_map_pages").select(cols).in("title",parents.slice(0,200));
               for(const p of more??[])byTitle.set(p.title,p);
             }
-            for(const l of links??[]){
-              const t=venueTypeOf(l.liquipedia_title,byTitle);
-              if(t)venueByTournament.set(l.pandascore_name,{type:t,title:l.liquipedia_title});
+            for(const l of links){
+              // The page that gave the type also gives the date shown next to it.
+              const v=venuePageOf(l.liquipedia_title,byTitle);
+              if(v)venueByTournament.set(l.pandascore_name,{type:v.type,title:l.liquipedia_title,
+                readAt:byTitle.get(v.title)?.last_fetched_at??null});
             }
           }
         }
@@ -297,14 +304,22 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         history:historyAsOf,ranking,model:prediction,now:baselineAt,
       });
       // Displayed rest/load: as-of results + the agenda of the 24h before kickoff.
-      const calendar=competitiveContext(withRecentAgenda(historyAsOf.map(h=>({
+      const calendarHistory=historyAsOf.map(h=>({
         id:h.id,team1Id:h.team1Id,team2Id:h.team2Id,
         scheduledAt:h.scheduledAt,team1Score:h.team1Score,team2Score:h.team2Score,
         status:h.status,
-      })),agendaLoaded?agendaById:[],kickoff),{
+      }));
+      const calendarFixture={
         id:match.id,team1Id:match.team1_id??"",team2Id:match.team2_id??"",
         scheduledAt:match.scheduled_at??"",
-      });
+      };
+      const calendar=competitiveContext(withRecentAgenda(calendarHistory,agendaLoaded?agendaById:[],kickoff),calendarFixture);
+      // 48h load next to rest (the ensemble's load48h window): the 24h-embargoed
+      // results miss the 24-48h band next to a recorded model, so the agenda of
+      // the 48h before kickoff fills it (dates only, never a score). Display only.
+      const load48=competitiveContext(withRecentAgenda(calendarHistory,agendaLoaded?agendaById:[],kickoff,LOAD_WINDOW_MS),calendarFixture);
+      calendar.team1.last48h=load48.team1.last48h??0;
+      calendar.team2.last48h=load48.team2.last48h??0;
       insight.calendarContext=calendar;
       insight.eloSource=eloSource;
       {
@@ -318,6 +333,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         matchId:match.id,team1Id:match.team1_id!,team2Id:match.team2_id!,kickoff,format:match.format,
         asOf:Math.min(now,kickoff-1),observations:rosterSnapshots,rosterLoaded:id=>rosterLoaded.has(id),
         schedule:agendaById,scheduleLoaded:agendaLoaded,importance:insight.matchImportance??null,
+        importanceReadAt:match.fetched_at??null,
       });
       const latestObs=(teamId:string)=>rosterSnapshots.filter(r=>r.team_id===teamId&&Date.parse(r.observed_at)<=baselineAt)
         .map(r=>r.observed_at).sort().at(-1)??null;
@@ -330,15 +346,20 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       const maps1=mapsOf(match.team1?.name),maps2=mapsOf(match.team2?.name);
       const lpVenue=venueByTournament.get((match as any).tournament?.name??"");
       insight.venue=match.is_lan!=null
-        ?{type:match.is_lan?"offline":"online",source:"PandaScore",liquipediaTitle:null}
-        :lpVenue?{type:lpVenue.type,source:"Liquipedia · infobox do torneio (CC BY-SA 3.0)",liquipediaTitle:lpVenue.title}
-        :{type:null,source:"PandaScore / Liquipedia",liquipediaTitle:null};
+        ?{type:match.is_lan?"offline":"online",source:"PandaScore",liquipediaTitle:null,observedAt:match.fetched_at??null}
+        :lpVenue?{type:lpVenue.type,source:"Liquipedia · infobox do torneio (CC BY-SA 3.0)",liquipediaTitle:lpVenue.title,observedAt:lpVenue.readAt}
+        :{type:null,source:"PandaScore / Liquipedia",liquipediaTitle:null,observedAt:null};
       const mapsLatest=[maps1.latest,maps2.latest].filter((x):x is number=>x!==null);
+      // Recorded model behind the % (p6: the champion shadow row when it is the source).
+      const modelRecord=prediction?{version:eloSource?.version??prediction.modelName,
+        recordedAt:eloSource?.recordedAt??prediction.recordedAt??null}:null;
       insight.evidenceDates={
         formUntil:new Date(Math.min(historyCutoff,kickoff)).toISOString(),
         rosterObservedAt1:latestObs(match.team1_id!),rosterObservedAt2:latestObs(match.team2_id!),
         maps1:maps1.n,maps2:maps2.n,mapsLatest:mapsLatest.length?new Date(Math.max(...mapsLatest)).toISOString():null,
         agendaIncluded:agendaLoaded,
+        computedAt:new Date(now).toISOString(),fixtureReadAt:match.fetched_at??null,
+        modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
       };
       insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
@@ -350,8 +371,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
         rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
         restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
-        recordedModel:Boolean(prediction),mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
+        load48h1:agendaLoaded?calendar.team1.last48h??null:null,load48h2:agendaLoaded?calendar.team2.last48h??null:null,
+        recordedModel:Boolean(prediction),modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
+        mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
         playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
+        venueObservedAt:insight.venue.observedAt??null,
       });
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;

@@ -5,6 +5,7 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
 import { getModelLab, type LabModel } from "@/lib/model-lab.functions";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
+import { QueryErrorNotice } from "@/components/query-error";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/modelos")({
@@ -37,7 +38,7 @@ function ModelLabPage() {
       {/* The yardstick is the market close (designer + quant review 2026-11-09). */}
       <MarketRealityBanner className="mb-6" />
       {q.isPending && <Card className="p-6 text-sm text-muted-foreground">Carregando…</Card>}
-      {q.isError && <Card className="p-6 text-sm text-destructive">Não foi possível carregar o laboratório{q.error instanceof Error && q.error.message ? `: ${q.error.message}` : "."}</Card>}
+      {q.isError && <QueryErrorNotice what="o laboratório" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
       {d && (
         <div className="space-y-6">
           <Card className="space-y-3 p-5">
@@ -58,7 +59,7 @@ function ModelLabPage() {
             </div>
             <p className="text-xs text-muted-foreground">Média prometida {pct(d.official.meanP)} · acerto real {pct(d.official.hit)} · Brier {n3(d.official.brier)} (menor é melhor).</p>
           </Card>
-          <Card className="overflow-x-auto p-5">
+          <Card tabIndex={0} role="region" aria-label="Tabela de calibração" className="overflow-x-auto p-5">
             <h2 className="mb-1 font-display text-lg font-extrabold">Modelos em teste</h2>
             <p className="mb-3 text-xs text-muted-foreground">
               Cada modelo grava a previsão antes do jogo, sem odds (exceto a linha "Mercado (referência, β = 0)", que é o próprio preço da Polymarket na hora da gravação e nunca vira palpite), e só é medido nos jogos em que ele E o Elo oficial foram liquidados (comparação pareada). Δ log loss = erro do modelo − erro da referência: negativo é melhor. A régua final é o preço de fechamento do mercado (último tick negociável da Polymarket antes do início real, sem margem{d.closeSources ? `: ${d.closeSources.tick} jogos com tick${d.closeSources.snapshot_t30 ? `, ${d.closeSources.snapshot_t30} só com o snapshot T-30 de reserva` : ""}` : ""}). Só depois de 150 jogos pareados e com vantagem estatística corrigida por Bonferroni ({d.challengers} modelos testados ao mesmo tempo) um modelo pode virar oficial, por decisão do dono. Nenhum modelo em teste decide palpites.
