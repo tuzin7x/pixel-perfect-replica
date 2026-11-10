@@ -1,7 +1,7 @@
 name: CS2 Intelligence AI evidence agents
 on:
-  schedule:
-    - cron: "17 */12 * * *" # Scheduled background checks every 12 h (was 4 h + on push; GitHub Actions budget 2026-11-10).
+  # No schedule since 2026-11-10: the managed scheduler runs the model agents (/api/public/jobs/agents),
+  # which costs no GitHub Actions minutes. Manual runs stay available.
   workflow_dispatch:
 permissions:
   contents: read

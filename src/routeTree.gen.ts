@@ -37,6 +37,7 @@ import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandasc
 import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
 import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
+import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
@@ -191,6 +192,11 @@ const ApiWebhooksFirecrawlRankingRoute =
     path: '/api/webhooks/firecrawl-ranking',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsAgentsRoute = ApiPublicJobsAgentsRouteImport.update({
+  id: '/api/public/jobs/agents',
+  path: '/api/public/jobs/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsCs2SyncRoute = ApiPublicJobsCs2SyncRouteImport.update({
   id: '/api/public/jobs/cs2-sync',
   path: '/api/public/jobs/cs2-sync',
@@ -256,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -292,6 +299,7 @@ export interface FileRoutesByTo {
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -330,6 +338,7 @@ export interface FileRoutesById {
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
@@ -368,6 +377,7 @@ export interface FileRouteTypes {
     | '/api/cron/roster-backfill'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
@@ -404,6 +414,7 @@ export interface FileRouteTypes {
     | '/api/cron/roster-backfill'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
@@ -441,6 +452,7 @@ export interface FileRouteTypes {
     | '/api/cron/roster-backfill'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
   ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
+  ApiPublicJobsAgentsRoute: typeof ApiPublicJobsAgentsRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
@@ -671,6 +684,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksFirecrawlRankingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/agents': {
+      id: '/api/public/jobs/agents'
+      path: '/api/public/jobs/agents'
+      fullPath: '/api/public/jobs/agents'
+      preLoaderRoute: typeof ApiPublicJobsAgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/cs2-sync': {
       id: '/api/public/jobs/cs2-sync'
       path: '/api/public/jobs/cs2-sync'
@@ -777,6 +797,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,
   ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
+  ApiPublicJobsAgentsRoute: ApiPublicJobsAgentsRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
