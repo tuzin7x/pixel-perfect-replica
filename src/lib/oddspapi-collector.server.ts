@@ -3,7 +3,7 @@
  * the research job, idle without ODDSPAPI_API_KEY. Inside 250 requests a month:
  *   1. once a day, ONE fixtures list of the last 24 h links the provider's fixtures to ours
  *      (same two teams, start within 3 h; ambiguity never links);
- *   2. each run, at most two finished linked fixtures get ONE `/v4/historical-odds` request
+ *   2. each run, ONE finished linked fixture gets ONE `/v4/historical-odds` request
  *      (Pinnacle, bet365, one .bet.br book): the whole pre-kickoff history of the winner price.
  * Every request is logged in `oddspapi_requests`, where the monthly quota is counted.
  * Evaluation only (closing price / CLV): odds never feed a pick model (R04).
@@ -16,7 +16,9 @@ import {
 type Db = any;
 const H = 3600_000;
 const secondIso = (t: number) => new Date(Math.floor(t / 1000) * 1000).toISOString().replace(".000Z", "Z");
-const MAX_HISTORY_PER_RUN = 2;
+/** One history request per run (the job runs every 5 min): two in a row got HTTP 429 from the
+ * provider on the first production run (2026-11-10). */
+const MAX_HISTORY_PER_RUN = 1;
 
 export async function runOddspapiCollector(db: Db, now = Date.now(), deadline = now + 20_000,
   deps?: { fetchJson?: (path: string) => Promise<{ status: number; json: unknown | null }>; hasKey?: () => boolean; keyOf?: (name: string) => string; ourKey?: (name: string) => string }): Promise<string> {
@@ -93,7 +95,8 @@ export async function runOddspapiCollector(db: Db, now = Date.now(), deadline = 
   const picked = new Set<string>((ops ?? []).map((o: any) => o.match_id));
   const histOf = (ref: string) => requests.filter((r) => r.kind === "historical" && r.fixture_ref === ref);
   const pending: PendingHistory[] = links.map((l: any) => {
-    const m = matchOf.get(l.match_id), tries = histOf(l.fixture_ref);
+    // A 429 (asked too fast) says nothing about the fixture: it spends quota, not one of its tries.
+    const m = matchOf.get(l.match_id), tries = histOf(l.fixture_ref).filter((t) => t.http_status !== 429);
     return { matchId: l.match_id, fixtureRef: l.fixture_ref, finished: m?.status === "finished", hasPick: picked.has(l.match_id),
       startedAt: Date.parse(m?.scheduled_at ?? l.start_time), tries: tries.length, done: tries.some((t) => t.http_status === 200) };
   });
@@ -109,6 +112,7 @@ export async function runOddspapiCollector(db: Db, now = Date.now(), deadline = 
     const cutoff = Math.min(Date.parse(m.scheduled_at), Date.parse(link.true_start_time ?? link.start_time));
     const parsed = r.status === 200 && r.json !== null ? parseOddspapiHistory(r.json, link.swapped === true, cutoff) : { points: [], dropped: 0 };
     await log("historical", r.status === 200 && r.json === null ? 0 : r.status, parsed.points.length, q.fixtureRef, q.matchId);
+    if (r.status === 429) { out.push("limite de velocidade da fonte (429)"); break; }
     if (!parsed.points.length) continue;
     for (let i = 0; i < parsed.points.length; i += 500) {
       const { error } = await db.from("oddspapi_price_points").upsert(parsed.points.slice(i, i + 500).map((p) => ({
