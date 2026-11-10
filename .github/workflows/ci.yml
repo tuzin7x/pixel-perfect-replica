@@ -1,8 +1,9 @@
 name: CS2 Intelligence checks
 
+# GitHub Actions budget (2026-11-10): the repository is private (2 000 free minutes a
+# month, spent in 8 days: 840 CI runs). One run per merge (push to main) instead of
+# two (pull_request + push); the same checks run locally before every PR.
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
     paths:

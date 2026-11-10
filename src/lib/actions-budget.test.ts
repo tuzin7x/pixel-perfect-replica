@@ -1,0 +1,62 @@
+/**
+ * GitHub Actions budget (2026-11-10). The repository is private: 2 000 free minutes a month.
+ * They ran out on 2026-11-09 (840 CI runs in 8 days plus 5-minute schedules) and every
+ * workflow, ML predict and the ledger anchor included, stopped until the monthly reset.
+ * This test adds up the worst case of every scheduled workflow (each run bills whole
+ * minutes) and keeps it under a ceiling that leaves room for CI.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const DIR = ".github/workflows";
+/** Billed minutes of one scheduled run (measured: predict 73 s = 2 min; the rest are one HTTP call). */
+const MINUTES: Record<string, (cron: string) => number> = {
+  "cs2-ml.yml": (cron) => (cron === "41 4 * * *" ? 8 : 2),
+  "cs2-ai-agents.yml": () => 2,
+};
+const SCHEDULED_CEILING = 1_450; // of 2 000; the rest is CI (one ~4-minute run per merge, ~4 merges a day)
+
+/** How many values of [0, max) a cron field selects ("*", "a", "a-b", "a,b", with "/step"). */
+function fieldCount(field: string, max: number): number {
+  const hit = new Set<number>();
+  for (const part of field.split(",")) {
+    const [range, stepText] = part.split("/");
+    const step = stepText ? Number(stepText) : 1;
+    const [from, to] = range === "*" ? [0, max - 1] : range!.includes("-") ? range!.split("-").map(Number) : [Number(range), stepText ? max - 1 : Number(range)];
+    for (let v = from!; v <= to!; v += step) hit.add(v);
+  }
+  return hit.size;
+}
+function runsPerMonth(cron: string): number {
+  const [minute, hour, dom, , dow] = cron.split(/\s+/);
+  const perDay = fieldCount(minute!, 60) * fieldCount(hour!, 24);
+  const days = dom !== "*" ? fieldCount(dom!, 31) : dow !== "*" ? (fieldCount(dow!, 7) * 30) / 7 : 30;
+  return perDay * days;
+}
+const workflows = readdirSync(DIR).filter((f) => f.endsWith(".yml")).map((f) => ({ file: f, text: readFileSync(path.join(DIR, f), "utf8") }));
+const crons = workflows.flatMap(({ file, text }) => [...text.matchAll(/^\s*- cron:\s*"([^"]+)"/gm)].map((m) => ({ file, cron: m[1]! })));
+
+describe("GitHub Actions budget", () => {
+  it("counts cron runs", () => {
+    expect(runsPerMonth("7 */2 * * *")).toBe(360);
+    expect(runsPerMonth("2-59/5 * * * *")).toBe(12 * 24 * 30);
+    expect(runsPerMonth("0,15,30,45 * * * *")).toBe(4 * 24 * 30);
+    expect(runsPerMonth("37 4 * * *")).toBe(30);
+  });
+
+  it("the scheduled workflows fit the free minutes with room for CI", () => {
+    expect(crons.length).toBeGreaterThan(5);
+    const total = crons.reduce((sum, { file, cron }) => sum + runsPerMonth(cron) * (MINUTES[file]?.(cron) ?? 1), 0);
+    expect(total).toBeLessThanOrEqual(SCHEDULED_CEILING);
+  });
+
+  it("CI runs once per merge and no data workflow runs on push", () => {
+    const ci = workflows.find((w) => w.file === "ci.yml")!.text;
+    expect(ci).not.toMatch(/^\s*pull_request:/m);
+    for (const f of ["cs2-sync.yml", "cs2-ai-agents.yml"]) {
+      const on = workflows.find((w) => w.file === f)!.text.split(/^permissions:/m)[0]!;
+      expect(on).not.toMatch(/^\s*push:/m);
+    }
+  });
+});

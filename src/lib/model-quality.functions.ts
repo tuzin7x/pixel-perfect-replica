@@ -148,8 +148,8 @@ export const getModelQuality = createServerFn({ method: "GET" })
         { name: "Mapas (Liquipedia)", last: maps, maxHours: 48 },
         { name: "Previsões sombra", last: shadowLast, maxHours: 12 },
         { name: "Palpites registrados", last: opinions, maxHours: 24 },
-        // Hourly ML predict (backup dispatcher at > 50 min): alert past 70 min.
-        { name: "Previsão ML (predict de hora em hora)", last: mlPredict, maxHours: 70 / 60 },
+        // ML predict every 2 h (backup dispatcher at > 130 min): alert past 3 h.
+        { name: "Previsão ML (predict a cada 2 h)", last: mlPredict, maxHours: 3 },
       ],
     });
     // CLV: chosen side's ask at recording vs the last pre-kickoff ask (14 days).

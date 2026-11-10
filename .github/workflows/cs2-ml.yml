@@ -4,8 +4,10 @@ name: CS2 Intelligence ML (train / predict / evaluate)
 # (audience cs2-intelligence-cron-v1, this workflow on main only).
 on:
   schedule:
-    - cron: "41 4,16 * * *"  # twice a day: retrain + register challengers, then evaluate and predict
-    - cron: "7 * * * *"      # hourly at an uncrowded minute: GitHub often skips busy schedules; predict is idempotent
+    # GitHub Actions budget (2026-11-10; private repo, 2 000 free minutes a month): a
+    # predict run bills 2 minutes, so hourly predict alone was ~1 440 min/month.
+    - cron: "41 4 * * *"     # once a day: retrain + register challengers, then evaluate and predict
+    - cron: "7 */2 * * *"    # every 2 h at an uncrowded minute; predict is idempotent (the app's backup dispatch fills skipped slots)
   workflow_dispatch:
     inputs:
       job:
@@ -34,11 +36,13 @@ jobs:
           cache-dependency-path: ml/requirements.txt
       - run: pip install -r ml/requirements.txt
       - name: Tests (no leakage, symmetry, promotion rule)
+        # Only on train (and in CI): on predict they pushed the run past one billed minute.
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'train') || github.event.schedule == '41 4 * * *' }}
         run: cd ml && python -m pytest -q tests
       - name: Pipeline
         shell: bash
         env:
-          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '41 4,16 * * *' && 'train' || 'predict') }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.job || (github.event.schedule == '41 4 * * *' && 'train' || 'predict') }}
         run: |
           set -euo pipefail
           token() {

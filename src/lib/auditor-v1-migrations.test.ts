@@ -39,13 +39,13 @@ const statements = srcFiles("src").flatMap((f) => {
 const writes = (table: string, op: RegExp) => statements.filter((s) => s.table === table && op.test(s.chain));
 
 describe("0140: privileges of the append-only tables", () => {
-  it("the list is exactly the one of 0113 and of AGENTS.md (a table left out fails)", () => {
+  it("the list is exactly the one of 0113 and of the rules file (R22) (a table left out fails)", () => {
     expect(APPEND_ONLY.length).toBe(17);
     const [del, upd] = arrays(m140);
     expect(sorted(del!)).toEqual(sorted(APPEND_ONLY));
     expect(sorted(upd!)).toEqual(sorted(APPEND_ONLY.filter((t) => !FILL_ONCE.includes(t))));
     expect(FILL_ONCE.every((t) => APPEND_ONLY.includes(t))).toBe(true);
-    const agents = readFileSync("AGENTS.md", "utf8").split("\n").find((l) => l.includes("Append-only privileges"));
+    const agents = readFileSync("docs/regras/regras-detalhadas.md", "utf8").split("\n").find((l) => l.startsWith("- Append-only privileges"));
     expect(agents).toBeTruthy();
     for (const t of APPEND_ONLY) expect(agents).toContain("`" + t + "`");
   });
