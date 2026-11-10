@@ -702,3 +702,29 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - `fetched_at` é a última leitura da partida, não a hora em que a fase mudou.
   - A carga de 48 h conta séries agendadas que podem ter sido remarcadas.
 - **Impacto no lucro:** nenhum direto (só exibição; nada muda palpite, filtro, limiar ou banca). Deixa auditável de onde veio cada fato antes da aposta.
+## 2026-11-09 (~22h15 UTC): Claude, Analista Esportivo v1 — vínculo de torneios na Liquipedia e LAN/online
+- **D2 (médio), vínculo errado:** "CCT Europe Series #13 2026" estava ligado a `CCT/2026/Europe/Series 2`.
+  - **Causa:** `pickTournamentTitle` descartava palavras de 1 caractere ("2") e tratava "#13" como palavra que nunca casa; sobravam 4 de 5 palavras (0,8), no limiar.
+  - **Correção:** os números de edição (`editionNumbers`: todo número solto de 1 a 3 dígitos; ano e dígito colado em nome, como "Dust2" ou "United21", não contam) têm de ser o mesmo conjunto no nome e no título. Sem candidato com o número, não liga.
+  - **Outras regras que a simulação nos títulos guardados pediu:** título com ano precisa do ano do nome (título sem ano só vale para nome numerado: "Stake Ranked/Episode 5", "NODWIN Gaming/Clutch Series/14"); classificatória e evento principal não se misturam; as palavras de um lado têm de estar contidas no outro (a regra de 80% ligava "Europe Cup #3" a "North America/Cup 3"); empate entre duas páginas não liga.
+  - **Busca:** nome numerado busca `intitle:<edição>` com o ano como palavra comum, porque essas ligas costumam não ter o ano no título; os demais seguem com `intitle:<ano>`.
+- **Vínculos já gravados (SELECT, 22h UTC):** 16 linhas, 5 com título, 2 erradas pela mesma causa: `CCT Europe Series #13 2026` → `Series 2` e `CCT South America Series 8 2026` → `Series 3`.
+  - **Sem migração e sem DELETE:** todo leitor confere o vínculo com a regra atual (`linkStillValid`). O dossiê ignora o inválido e mostra "não encontrado"; o coletor busca de novo e regrava a linha, e o título antigo fica no log do sync (`liquipediaMaps.relinked`). A tabela é um cache de vínculo regravado por upsert desde a 0035, não um histórico.
+  - O `Series 8` certo já está nos resultados guardados da busca anterior: é religado sem pedido (`localTournamentLinks`), como toda liga numerada cuja página já está em `liquipedia_map_pages`.
+- **Critério 3 (LAN/online ≥ 95% dos jogos das próximas 24 h):**
+  - **Medição (SELECT, 22h UTC):** 25 jogos em 8 torneios; `matches.is_lan` nulo nos 25 (e nas 34.354 partidas do banco). Pela Liquipedia, só os 6 jogos dos dois vínculos errados tinham tipo, ou seja, 0 de 25 honestos.
+  - **Causa 1, PandaScore:** o adaptador lia `match.is_lan`, campo que a API não tem. O campo oficial é `type` do torneio embutido em cada partida (`offline`, `online`, `online/offline` ou nulo; referência de `/matches/upcoming` e changelog 2.58.0). Agora `pandaIsLan` grava `is_lan` a partir dele, no mesmo sync, sem pedido novo; híbrido ou ausente fica nulo e cai na Liquipedia.
+  - **Causa 2, Liquipedia:** dos 288 torneios dos últimos 180 dias, 272 nunca foram buscados (101 deles S/A/B/C), e um torneio com jogo amanhã esperava nessa fila; o infobox era lido na ordem da busca. Agora quem joga nas próximas 48 h é buscado primeiro, do jogo mais próximo ao mais distante (`pickLinkCandidates`; nova tentativa em 12 h mesmo para C/D sem mercado), e suas páginas abrem o primeiro lote de conteúdo (`linkedForEventType`).
+  - **Orçamento:** continua em 4 pedidos por coleta, com o mesmo gate de 2 s. Não proponho aumento: dos 10 torneios das próximas 48 h, 7 precisam de busca, e 3 buscas por coleta (uma por hora) dão conta em 3 coletas.
+  - **Estimativa, só com o que já está no banco:** 7 de 25 (28%): NODWIN Clutch Series 14 (4 jogos, página já guardada) e CCT South America Series 8 (3 jogos, título nos resultados guardados).
+  - **Os outros 18 jogos** (CCT Europe #13 e #14, ESEA Advanced Europe S59, United21 S58, Elisa Open Suomi S14, European Pro League S10) dependem de a busca por edição achar a página. Não conferi: seria gastar pedidos na Liquipedia fora do gate.
+  - **Honestidade:** o critério segue não comprovado. Só fecha se o PandaScore preencher `type` nos torneios C/D, o que a documentação permite ser nulo e só dá para medir depois do deploy. Pela Liquipedia sozinha o garantido é 28%.
+  - **Transição:** 5 torneios buscados pela regra antiga nas últimas 3 h esperam as 12 h normais antes da nova busca (até ~09h37 UTC de 10/11).
+- **Como verificar depois do deploy (1 sync do feed e 1 coleta de elencos):**
+  - `SELECT count(*) AS jogos, count(*) FILTER (WHERE is_lan IS NOT NULL) AS pandascore FROM matches WHERE scheduled_at >= now() AND scheduled_at < now() + interval '24 hours' AND status IN ('upcoming','postponed','live');`
+  - `scheduled_rosters.details->liquipediaMaps`: `linkedLocal`, `relinked` (com o título antigo) e `upcomingUnlinked` (torneios das próximas 48 h ainda sem vínculo válido).
+- **Testes (13 novos falham no código antigo, conferido trocando os 3 arquivos pelos de HEAD):**
+  - `liquipedia-tournament-links.test.ts`: "#13" e "#14" contra Series 1 a 12 (antes: `'CCT/2026/Europe/Series 2'` em vez de `null`), casos positivos, ligas sem ano, ordem das próximas 48 h.
+  - `liquipedia-maps.links.test.ts`: coleta inteira com provedor simulado: religa o #13, liga o NODWIN sem pedido, lê primeiro as páginas de quem joga antes e fica em 4 pedidos.
+  - `pandascore.test.ts`: `type` do torneio vira `is_lan` (antes: `null`).
+- **Impacto no lucro:** nenhum direto. LAN/online é contexto do dossiê e cobertura; não entra em modelo, portão nem stake.

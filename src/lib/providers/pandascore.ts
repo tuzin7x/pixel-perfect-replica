@@ -27,6 +27,16 @@ function teamFromApi(value: unknown, at: string): NormalizedTeam | null {
   };
 }
 
+/** LAN / online from the official `type` of the PandaScore tournament object
+ * embedded in every match ("Location type for a tournament": `offline`,
+ * `online`, `online/offline` or null; REST API 2.58.0). Matches have no
+ * `is_lan` field, which the adapter read until 2026-11-09 (always null).
+ * `online/offline` (hybrid) and anything else stay null: a boolean cannot
+ * hold it, and readers then fall back to the Liquipedia infobox. */
+export function pandaIsLan(type: unknown): boolean | null {
+  return type === "offline" ? true : type === "online" ? false : null;
+}
+
 /** Converts PandaScore fixtures only. No fabricated opponents, dates or odds. */
 export function normalizePandascoreMatches(payload: unknown, fetchedAt: string): NormalizedMatch[] {
   if (!Array.isArray(payload)) throw new Error("PandaScore retornou uma lista inválida.");
@@ -97,7 +107,7 @@ export function normalizePandascoreMatches(payload: unknown, fetchedAt: string):
       status,
       team1Score: hasStarted ? score(team1) : null,
       team2Score: hasStarted ? score(team2) : null,
-      isLan: typeof m.is_lan === "boolean" ? m.is_lan : null,
+      isLan: pandaIsLan(tournament?.type),
     }];
   });
 }

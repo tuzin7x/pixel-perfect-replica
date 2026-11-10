@@ -44,10 +44,11 @@ describe("Liquipedia event type, tier rotation and link order", () => {
     const linked = [
       { pandascore_name: "old-b", liquipedia_title: null, searched_at: "2026-11-08T00:00:00Z" },
       { pandascore_name: "fresh-a", liquipedia_title: null, searched_at: "2026-11-09T06:00:00Z" },
-      { pandascore_name: "done", liquipedia_title: "X/2026", searched_at: "2026-11-01T00:00:00Z" },
+      // A valid link is never searched again (an invalid one is: liquipedia-tournament-links.test.ts).
+      { pandascore_name: "IEM Beijing 2026", liquipedia_title: "Intel Extreme Masters/2026/Beijing", searched_at: "2026-11-01T00:00:00Z" },
       { pandascore_name: "old-d", liquipedia_title: null, searched_at: "2026-11-07T00:00:00Z" },
     ];
-    const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("done", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
+    const out = pickLinkCandidates([c("old-b", "B"), c("fresh-a", "A"), c("IEM Beijing 2026", "S"), c("old-d", "D"), c("new-d", "D", false, 5), c("new-c-mkt", "C", true), c("new-s", "S")], linked, now, 10);
     expect(out.map((x) => x.name)).toEqual(["new-c-mkt", "new-s", "new-d", "old-b"]);
   });
 });
