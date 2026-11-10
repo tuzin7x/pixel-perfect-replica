@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { linkCitoSeries, resolveCitoTeams, type CitoLink, type OurFixture } from "./engine/cito-link";
 import {
   CITO_AUTOMATIC_RESERVE, CITO_LINK_RESERVE, CITO_PRO_TIERS, linkDue, parseCitoMapLines, parseCitoSchedule, parseCitoVeto,
-  statsQueue, vetoAcceptance, vetoCanonical, vetoDue, type CitoScheduled, type LinkedFixture,
+  statsQueue, vetoAcceptance, vetoCanonical, vetoDue, freeVetoDue, freeVetoDailyBudget, type CitoScheduled, type LinkedFixture,
 } from "./engine/cito-pro";
 import type { LocalTeam } from "./engine/team-identity";
 
@@ -283,3 +283,67 @@ export async function runCitoProCollector(db: Db, now = Date.now(), deadline = n
   await logRun(db, CITO_COLLECT_JOB, status, started, d, d.errors.length ? d.errors.slice(0, 5).join(", ") : null);
   return `veto ${d.vetoes.accepted}; mapas ${d.stats.series} (${d.stats.lines} linhas); req ${d.requests}` + (d.errors.length ? `; erros ${d.errors.slice(0, 3).join(",")}` : "");
 }
+
+/** Monthly requests the free veto collector never touches (the daily link job needs its own). */
+export const CITO_FREE_VETO_RESERVE = 30;
+/**
+ * Free-plan veto collector (2026-11-10; `freeVetoDue`). Runs only while CITO_PRO_ENABLED is
+ * off (the Pro collector covers the same fixtures otherwise). Same storage and acceptance
+ * rule as Pro: `cito_series_vetoes`, `vetoAcceptance`, `known_at` = our server clock.
+ * Evaluation only: nothing here feeds a pick, gate, stake or model (R50).
+ */
+export async function runCitoFreeVeto(db: Db, now = Date.now(), deadline = now + 10_000): Promise<string> {
+  const c = await import("./cito.server");
+  if (c.citoProEnabled()) return "pro ligado";
+  if (!c.hasCitoKey()) return "aguardando_chave";
+  // Only fixtures inside the two request windows are read (kickoff from 45 min ago to 12 min ahead).
+  const { data: fixtures, error: fErr } = await db.from("matches").select("id,status,scheduled_at,team1_id,team2_id")
+    .gte("scheduled_at", new Date(now - 45 * 60_000).toISOString()).lte("scheduled_at", new Date(now + 12 * 60_000).toISOString())
+    .not("team1_id", "is", null).not("team2_id", "is", null).limit(200);
+  if (fErr) return "erro: matches " + (fErr.code ?? "");
+  if (!fixtures?.length) return "0 na janela";
+  const { data: links, error: lErr } = await db.from("external_ids").select("entity_id,external_id")
+    .eq("source_id", "cito").eq("entity_type", "match").in("entity_id", fixtures.map((m: any) => m.id));
+  if (lErr) return "erro: external_ids " + (lErr.code ?? "");
+  const citoOf = new Map<string, string>((links ?? []).map((r: any) => [r.entity_id, r.external_id]));
+  const linked: LinkedFixture[] = fixtures.filter((m: any) => citoOf.has(m.id)).map((m: any) => ({
+    matchId: m.id, citoId: citoOf.get(m.id)!, at: Date.parse(m.scheduled_at), status: m.status, team1Id: m.team1_id, team2Id: m.team2_id }));
+  if (!linked.length) return "0 vinculados na janela";
+  const { data: vetoRows, error: vErr } = await db.from("cito_series_vetoes").select("cito_match_id").in("cito_match_id", linked.map((f) => f.citoId));
+  if (vErr) return "migração 0100 pendente";
+  const hasVeto = new Set((vetoRows ?? []).map((r: any) => r.cito_match_id));
+  const recent = (await lastRun(db, CITO_COLLECT_JOB, undefined, 60)).filter((r) => r.details?.mode === "free" && now - Date.parse(r.started_at) < 24 * H);
+  const triedToday = recent.flatMap((r) => (Array.isArray(r.details?.vetoTried) ? (r.details.vetoTried as string[]) : []));
+  const triesOf = (id: string) => triedToday.filter((x) => x === id).length;
+  const due = linked.filter((f) => freeVetoDue(f, now, hasVeto.has(f.citoId), triesOf(f.citoId))).sort((a, b) => a.at - b.at);
+  if (!due.length) return "nada a pedir";
+  let quota;
+  try { quota = await c.citoQuota(); } catch { return "erro: cota indisponível"; }
+  const budget = freeVetoDailyBudget(quota.remaining, CITO_FREE_VETO_RESERVE, quota.resetsAt, now) - triedToday.length;
+  if (budget <= 0) return `cota do dia usada (restam ${quota.remaining ?? "?"} no mês)`;
+  const started = now;
+  const d = { mode: "free", requests: 0, vetoes: { accepted: 0, rejected: {} as Record<string, number> }, vetoTried: [] as string[],
+    errors: [] as string[], stored: 0, remaining: quota.remaining as number | null };
+  for (const f of due.slice(0, Math.min(budget, 3))) {
+    if (Date.now() > deadline - 3_000) break;
+    d.vetoTried.push(f.citoId); d.requests++;
+    let r;
+    if (!/^[A-Za-z0-9_-]{3,60}$/.test(f.citoId)) { d.errors.push("bad_id"); continue; }
+    try { r = await c.citoProRequest("/cs2/matches/" + f.citoId + "/veto", { reserve: CITO_FREE_VETO_RESERVE, requirePro: false }); }
+    catch (e) { d.errors.push(errCode(e)); if (["rate_limited", "paused", "quota_reserve", "minute_budget"].includes(errCode(e))) break; continue; }
+    d.remaining = r.quota.monthlyRemaining;
+    const v = parseCitoVeto(r.data);
+    if (!v || v.citoMatchId !== f.citoId) { d.vetoes.rejected["id"] = (d.vetoes.rejected["id"] ?? 0) + 1; continue; }
+    const ok = vetoAcceptance(v);
+    if (!ok.ok) { d.vetoes.rejected[ok.reason] = (d.vetoes.rejected[ok.reason] ?? 0) + 1; continue; }
+    const { error } = await db.from("cito_series_vetoes").upsert({
+      cito_match_id: v.citoMatchId, match_id: f.matchId, best_of: v.bestOf, cito_team1_id: v.team1Id, cito_team2_id: v.team2Id,
+      series_status: v.seriesStatus ?? "unknown", steps: v.steps, veto_hash: createHash("sha256").update(vetoCanonical(v)).digest("hex"),
+      provider_announced_at: v.announcedAt, kickoff_seen_at: new Date(f.at).toISOString(), source_url: r.sourceUrl,
+    }, { onConflict: "cito_match_id,veto_hash", ignoreDuplicates: true });
+    if (error) d.errors.push("veto_db_" + (error.code ?? "")); else { d.vetoes.accepted++; d.stored++; }
+  }
+  await logRun(db, CITO_COLLECT_JOB, d.errors.length ? "partial" : "success", started, d, d.errors.length ? d.errors.slice(0, 5).join(", ") : null);
+  return `veto grátis ${d.vetoes.accepted}/${d.requests}` + (d.errors.length ? `; erros ${d.errors.slice(0, 3).join(",")}` : "") + `; restam ${d.remaining ?? "?"}`;
+}
+

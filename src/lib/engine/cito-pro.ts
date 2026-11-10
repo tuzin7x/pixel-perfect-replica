@@ -280,6 +280,26 @@ export function vetoDue(f: LinkedFixture, now: number, hasAccepted: boolean): bo
   if (hasAccepted || f.status === "canceled" || f.status === "cancelled") return false;
   return f.at - now <= 2 * H && now - f.at <= 4 * H;
 }
+/** Free plan (2026-11-10): the free CitoAPI key also answers `/matches/{id}/veto` (checked
+ * live: tier FREE, 200 with the full ban/pick order), but only 500 requests a month. So a
+ * linked fixture is asked at most twice: once 12 to 2 minutes BEFORE kickoff (the veto as
+ * pre-game information, dated by our clock) and, if that gave no accepted veto, once 15 to
+ * 45 minutes AFTER kickoff (history of ban/pick tendencies). Never a third time. */
+export const FREE_VETO_MAX_TRIES = 2;
+export function freeVetoDue(f: LinkedFixture, now: number, hasAccepted: boolean, tries: number): boolean {
+  if (hasAccepted || tries >= FREE_VETO_MAX_TRIES || f.status === "canceled" || f.status === "cancelled") return false;
+  const minToKickoff = (f.at - now) / 60_000;
+  if (tries === 0 && minToKickoff >= 2 && minToKickoff <= 12) return true;
+  return minToKickoff <= -15 && minToKickoff >= -45;
+}
+/** Pure: veto requests the free collector may still make today, spreading what is left of
+ * the month above the reserve over the days until the quota resets (never more than 12 a day). */
+export function freeVetoDailyBudget(remaining: number | null, reserve: number, resetsAt: string | null, now: number): number {
+  if (remaining === null || remaining <= reserve) return 0;
+  const reset = resetsAt ? Date.parse(resetsAt) : NaN;
+  const days = Number.isFinite(reset) && reset > now ? Math.max(1, Math.ceil((reset - now) / (24 * H))) : 30;
+  return Math.min(12, Math.max(1, Math.floor((remaining - reserve) / days)));
+}
 /** Per-map lines: finished fixtures of the last 14 days without lines, not tried in the last 2h; teams playing in 48h first. */
 export function statsQueue(fixtures: readonly LinkedFixture[], have: ReadonlySet<string>, triedRecently: ReadonlySet<string>,
   upcomingTeams: ReadonlySet<string>, now: number, limit: number): LinkedFixture[] {

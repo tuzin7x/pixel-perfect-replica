@@ -121,6 +121,8 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // CITO_PRO_ENABLED. Both run inside this job's heavy-queue slot; neither touches a pick.
   await step("cito_vinculo", async () => (await import("./cito-collector.server")).runCitoLink(db));
   await step("cito_pro", async () => (await import("./cito-collector.server")).runCitoProCollector(db, Date.now(), deadline));
+  // Free plan: the veto of a linked fixture, at most twice per fixture, inside the monthly quota.
+  await step("cito_veto_gratis", async () => (await import("./cito-collector.server")).runCitoFreeVeto(db, Date.now(), deadline));
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   const failed = issues.length > 0 || Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
