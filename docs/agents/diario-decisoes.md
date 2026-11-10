@@ -728,3 +728,16 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - `liquipedia-maps.links.test.ts`: coleta inteira com provedor simulado: religa o #13, liga o NODWIN sem pedido, lê primeiro as páginas de quem joga antes e fica em 4 pedidos.
   - `pandascore.test.ts`: `type` do torneio vira `is_lan` (antes: `null`).
 - **Impacto no lucro:** nenhum direto. LAN/online é contexto do dossiê e cobertura; não entra em modelo, portão nem stake.
+
+## 2026-11-10 (~03h UTC): Claude — economia de tokens e orçamento do GitHub Actions (pedido da dona)
+
+- **Pedido da dona:** "otimize mais os agentes e todo o mecanismo do site, você está gastando muitos tokens à toa e esgotando minha sessão do Claude".
+- **Achado (evidência):** desde 2026-11-09 22:17 UTC todo workflow do GitHub Actions falha em 3-7 s sem receber máquina (`runner_id: 0`, sem passos, sem log; ML run 77 em diante, sync, elencos, FACEIT). Repositório privado, 1.363 execuções em 8 dias (840 de CI). Conclusão mais provável, não confirmada na tela de cobrança: os 2.000 minutos gratuitos do mês acabaram. Efeito: ML sem predict desde 21:23 UTC, âncora externa dos selos, verificação FACEIT, importação de elencos e agentes de modelo parados. O feed, a liquidação e a pesquisa seguem (agendador gerenciado).
+- **Decisão (sem custo):**
+  - Workflows: CI uma vez por merge (push em main; antes PR + push); sync do GitHub vira reserva (full e arquivo 2026 a cada 12 h, arquivo geral diário; o agendador gerenciado é o principal); FACEIT, elencos e agentes a cada 12 h, sem gatilho de push; novidades 1 vez por dia; ML predict a cada 2 h (era de hora em hora, 2 min cobrados por execução), treino 1 vez por dia, pytest só no treino. Pior caso agendado: de 22.260 para 1.410 min/mês (`src/lib/actions-budget.test.ts`, teto 1.450; falha no código antigo).
+  - App: disparo reserva do ML só com previsão há mais de 130 min, no máximo a cada 120 min (`ML_STALE_MS`, `ML_DISPATCH_COOLDOWN_MS`; era 50/45); alerta de ML parado passa de 70 min para 3 h.
+  - Tokens: `AGENTS.md` de 58,6 KB para 8,5 KB (regras curtas; texto integral em `docs/regras/regras-detalhadas.md`, seções R00-R50); regra "Economia de tokens" (sem frotas de agentes, diário e regras só por grep, rubrica por script em `scripts/rubrica/`, PRs em lote); rotina Vigia de 12 para 2 disparos por dia; Caçador de Bugs de diário para terça e sexta.
+- **Incerteza / o que pode estar errado:** a causa "cota esgotada" é inferência (a API não mostra a cobrança). Se for outra coisa (pagamento, bloqueio da conta), os cortes não resolvem. Predict a cada 2 h deixa a previsão de ML até ~2 h mais velha; o palpite de ML usa a primeira previsão da família antes do início, então menos jogos podem ter previsão a tempo.
+- **Pendente de decisão da dona:** como voltar a ter Actions antes da virada do mês (tornar o repositório público = minutos ilimitados; runner próprio no PC dela; pagar; ou esperar). Sem isso o ML e a âncora ficam parados.
+- **Como verificar:** `bunx vitest run src/lib/actions-budget.test.ts src/lib/scheduled-research.test.ts`; em GitHub → Settings → Billing, o uso de Actions do mês.
+- **Impacto no lucro:** indireto. Sem ML não há palpite de ML novo nem pontos novos para a comparação das famílias; a medição de CLV das bancas segue.

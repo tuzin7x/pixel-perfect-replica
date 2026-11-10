@@ -1,16 +1,13 @@
 name: CS2 PandaScore sync
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cs2-sync.yml" # Signed end-to-end audit of Gamma opinion history, settlement and WinRate
+  # GitHub Actions budget (2026-11-10): the managed scheduler is the primary feed
+  # (live every minute; full / rosters / CS2-era archive in rotation), so GitHub keeps
+  # only a sparse backup and the two archives the managed rotation does not run.
   schedule:
-    - cron: "0,15,30,45 * * * *" # Refresh the full schedule every 15 minutes
-    - cron: "2-59/5 * * * *"     # Refresh running matches / recent results every 5 minutes
-    - cron: "9,24,39,54 * * * *" # 2026-only archive: two pages per batch until Jan 1 boundary, then stop
-    - cron: "32 3 * * *"       # General older historical archive: one page daily
-    - cron: "6,21,36,51 * * * *" # CS2-era archive (2023-09-27 .. today, refills 2026 tiers): two pages per batch until the boundary, then stop
+    - cron: "0 */12 * * *"  # Backup of the managed full refresh
+    - cron: "9 */12 * * *"  # 2026-only archive: two pages per batch until Jan 1 boundary, then stop
+    - cron: "32 3 * * *"   # General older historical archive: one page daily
   workflow_dispatch:
     inputs:
       mode:
@@ -58,18 +55,12 @@ jobs:
             exit 1
           fi
 
-          if [[ "${SCHEDULE}" == "9,24,39,54 * * * *" ]]; then
+          if [[ "${SCHEDULE}" == "9 */12 * * *" ]]; then
             MODE="history_2026"
-          elif [[ "${SCHEDULE}" == "6,21,36,51 * * * *" ]]; then
-            MODE="history_cs2"
           elif [[ "${SCHEDULE}" == "32 3 * * *" ]]; then
             MODE="history_daily"
-          elif [[ "${SCHEDULE}" == "2-59/5 * * * *" ]]; then
-            MODE="live"
-          elif [[ "${SCHEDULE}" == "0,15,30,45 * * * *" ]]; then
+          elif [[ "${SCHEDULE}" == "0 */12 * * *" ]]; then
             MODE="full"
-          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            MODE="history_2026" # Keep the 2026 historical backfill for subsequent workflow changes
           else
             MODE="${REQUESTED_MODE:-full}"
           fi

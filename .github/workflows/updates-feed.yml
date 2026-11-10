@@ -5,7 +5,7 @@ name: CS2 Intelligence release notes
 # It also skips while main is being actively edited (recent commit).
 on:
   schedule:
-    - cron: "23 */6 * * *"
+    - cron: "23 9 * * *" # once a day (was every 6 h; GitHub Actions budget 2026-11-10)
   workflow_dispatch:
 
 # Notes come only from the curated src/lib/release-notes.json plus merged PRs

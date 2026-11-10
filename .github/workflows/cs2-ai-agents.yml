@@ -1,22 +1,8 @@
 name: CS2 Intelligence AI evidence agents
 on:
   schedule:
-    - cron: "17 */4 * * *" # Scheduled background checks, not continuous GPU training.
+    - cron: "17 */12 * * *" # Scheduled background checks every 12 h (was 4 h + on push; GitHub Actions budget 2026-11-10).
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cs2-ai-agents.yml"
-      - "src/routes/api/cron/model-agents.ts"
-      - "src/lib/engine/enriched-learning.ts"
-      - "src/lib/engine/odds-maker-bo3.ts"
-      - "src/lib/engine/verified-roster-evidence.ts"
-      - "src/lib/engine/prediction-jobs.server.ts"
-      - "src/lib/pregame-insights.server.ts"
-      - "src/lib/engine/enrichment-jobs.server.ts"
-      - "src/lib/engine/pandascore-rosters.server.ts"
-      - "src/lib/engine/faceit-discovery.server.ts"
-      - "src/lib/providers/faceit.server.ts"
 permissions:
   contents: read
   id-token: write

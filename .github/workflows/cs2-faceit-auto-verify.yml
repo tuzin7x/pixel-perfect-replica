@@ -2,7 +2,7 @@ name: CS2 Intelligence automatic FACEIT identity verification
 
 on:
   schedule:
-    - cron: "7,27,47 * * * *" # bounded backlog every 20 minutes (was 10; DB incident 2026-11-09), with provider quota stop
+    - cron: "27 */12 * * *" # bounded backlog every 12 h (was 20 min; GitHub Actions budget 2026-11-10), with provider quota stop
   workflow_dispatch:
   push:
     branches: [main]
