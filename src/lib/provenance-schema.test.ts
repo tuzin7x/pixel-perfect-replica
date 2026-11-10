@@ -17,6 +17,7 @@ const ENTITY_TABLES = [
   "valve_ranking_entries", "polymarket_odds_ticks", "market_kickoff_snapshots", "fixture_schedule_changes", "pandascore_roster_observations",
   "faceit_player_snapshots", "faceit_team_snapshots", "faceit_webhook_events", "faceit_match_observations",
   "cito_webhook_events", "cito_series_vetoes", "cito_map_player_stats", "cito_odds_observations",
+  "oddspapi_fixture_links", "oddspapi_price_points",
 ] as const;
 
 /** Everything else, with why it is not an entity table. */
@@ -31,7 +32,7 @@ const NOT_ENTITY: Record<string, string> = {
   enriched_model_audits: "auditoria calculada por nós", ledger_digests: "selo calculado por nós", ledger_digests_v2: "selo calculado por nós",
   ledger_outcome_digests: "selo calculado por nós",
   pregame_insight_cache: "cache", shared_cache: "cache", liquipedia_roster_cache: "cache",
-  data_sources: "catálogo de fontes", data_sync_logs: "log", liquipedia_roster_control: "controle do gate Liquipedia",
+  data_sources: "catálogo de fontes", data_sync_logs: "log", oddspapi_requests: "log de pedidos à OddsPapi (contagem da cota mensal)", liquipedia_roster_control: "controle do gate Liquipedia",
   liquipedia_map_pages: "fila de coleta (proveniência por página: page_id, revision_id, last_fetched_at; os dados ficam em liquipedia_map_results)",
   liquipedia_tournament_links: "decisão de vínculo por busca (searched_at, candidates)", maps: "catálogo fixo de mapas",
   team_aliases: "resolução de identidade (method + evidence)", liquipedia_team_aliases: "resolução de identidade",
@@ -57,7 +58,7 @@ describe("provenance of entity tables (critério 6)", () => {
   it("before 0150 the eight tables of the audit (and four more) were missing columns", () => {
     const old = schemaFromMigrations(files.filter((f) => f.name < "0150"));
     // Tables created after 0150 did not exist then (they are checked by the test above).
-    const existedThen = ENTITY_TABLES.filter((t) => t !== "faceit_match_observations" && t !== "liquipedia_media_links");
+    const existedThen = ENTITY_TABLES.filter((t) => t !== "faceit_match_observations" && t !== "liquipedia_media_links" && !t.startsWith("oddspapi_"));
     expect(missingProvenance(old, existedThen)).toEqual({
       liquipedia_map_results: ["source_id"], liquipedia_map_vetoes: ["source_id", "source_url"], valve_ranking_entries: ["source_id"],
       polymarket_odds_ticks: ["source_id"], market_kickoff_snapshots: ["source_id", "source_url", "fetched_at"],

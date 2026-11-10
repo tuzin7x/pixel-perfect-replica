@@ -13,7 +13,7 @@ import { useProfileCard } from "@/lib/use-social";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Monogram } from "@/components/brand";
-import { ValueBadge } from "@/components/match-row";
+import { ValueBadge, VALUE_SLOT_CLASS } from "@/components/match-row";
 import { QueryErrorNotice } from "@/components/query-error";
 import type { PickOddsView } from "@/lib/board-view";
 
@@ -136,7 +136,10 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
                   </span>
                   <HighlightOdd odd={h.value?.odd ?? h.odd ?? null} />
                 </span>
-                {h.value && <ValueBadge v={h.value} className="col-span-full mt-0 justify-end" />}
+                {/* The value line always keeps its height, with or without a quote: the odds
+                    arrive after the first paint and used to push the page down (CLS 0,16). */}
+                {h.value ? <ValueBadge v={h.value} compact className="col-span-full mt-0 justify-end" />
+                  : <span aria-hidden="true" data-value-slot="" className={"col-span-full block " + VALUE_SLOT_CLASS} />}
               </Link>
             </li>
           ))}

@@ -23,7 +23,7 @@ export const oddspapiProbePathAllowed = (path: string): boolean =>
   typeof path === "string" && path.length <= 220 && PROBE_PATHS.some((r) => r.test(path));
 export const hasOddspapiKey = (): boolean => (process.env["ODDSPAPI_API_KEY"]?.trim().length ?? 0) >= 8;
 
-export async function oddspapiProbe(path: string, fetchImpl: typeof fetch = fetch): Promise<{ status: number; body: string }> {
+export async function oddspapiProbe(path: string, fetchImpl: typeof fetch = fetch, maxChars = 400_000): Promise<{ status: number; body: string }> {
   if (!oddspapiProbePathAllowed(path)) throw new Error("Caminho OddsPapi não permitido na sonda.");
   const key = process.env["ODDSPAPI_API_KEY"]?.trim();
   if (!key || key.length < 8) throw new Error("Adicione ODDSPAPI_API_KEY aos Secrets do Lovable.");
@@ -32,7 +32,18 @@ export async function oddspapiProbe(path: string, fetchImpl: typeof fetch = fetc
   try {
     response = await fetchImpl(url, { headers: { Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(15_000) });
   } catch { throw new Error("OddsPapi indisponível ou demorou a responder."); }
-  const body = (await response.text()).slice(0, 400_000);
+  const body = (await response.text()).slice(0, maxChars);
   // Defensive: an error page must never echo the key back to the caller.
   return { status: response.status, body: body.split(key).join("<chave>") };
+}
+
+/** Public address of a request, WITHOUT the key (stored as `source_url`). */
+export const oddspapiSourceUrl = (path: string): string => HOST + path;
+
+/** Collector read (same fixed paths as the probe): parsed JSON, or null when the answer is not
+ * JSON or not 200. A bigger body than the probe's (a price history of three books). */
+export async function oddspapiJson(path: string, fetchImpl: typeof fetch = fetch): Promise<{ status: number; json: unknown | null }> {
+  const r = await oddspapiProbe(path, fetchImpl, 3_000_000);
+  if (r.status !== 200) return { status: r.status, json: null };
+  try { return { status: 200, json: JSON.parse(r.body) }; } catch { return { status: 200, json: null }; }
 }

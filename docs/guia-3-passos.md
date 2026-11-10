@@ -24,7 +24,7 @@ Os nomes dos botões nos portais de terceiros podem variar um pouco.
 2. No Lovable: projeto → Settings → Secrets → novo segredo com o nome exato `ODDSPAPI_API_KEY` e a chave como valor.
 3. Me avise (ou só mande "chave do OddsPapi pronta").
 
-**Importante:** este passo ainda precisa de uma passada minha depois da chave. O site já tem o cliente e uma sonda só para admin (`/api/admin/oddspapi-probe`), mas o coletor automático só é escrito depois de eu ver as respostas reais (ids do CS2, das casas e do mercado de vencedor), para não gastar a cota pequena com palpite de formato. Você não precisa fazer mais nada além de avisar.
+**Feito (2026-11-10):** a chave está no ar e o coletor automático já roda dentro do limite gratuito (250 consultas por mês): uma lista de jogos por dia e o histórico de preços (Pinnacle, bet365 e Blaze) de cada jogo terminado, começando pelos que têm palpite. Serve só para avaliação (preço de fechamento); não muda nenhum palpite.
 
 ## Passo 3 — GitHub Actions (religar o ML e a âncora diária dos selos)
 Os minutos gratuitos do repositório privado acabaram em 09/11. Escolha UMA opção:
