@@ -776,3 +776,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Pista, não prova:** b ficou entre 1,14 e 1,32 nas 8 variantes e favoritos de 0,70-0,90 ganharam 3,7-4,6 pontos acima do preço na amostra inteira (descritivo; ~1,5-1,9 erros-padrão por faixa; preço de negócio, não ask).
 - **Próximo teste pré-registrado:** b congelado em 1,176, mesmos critérios, só em mercados com início depois de 2026-11-10, quando houver >= 1.000 novos. Relatório: `docs/research/polymarket-favorito-azarao.md`; dados guardados em `docs/research/data/` (a API só serve os ~2.000 eventos fechados mais recentes).
 - **Impacto no lucro:** nenhum por enquanto. Evita apostar em um viés que ainda não se distingue de acaso.
+
+## 2026-11-10 (~11h10 UTC): Claude — veto pela Liquipedia: fonte sem dado para CS2 (medido)
+- A pesquisa de fontes gratuitas tinha deixado "Liquipedia match2 {{MapVeto}}" como candidata. O coletor e o parser já existem desde a migração 0029 (`parseMapVeto`, `liquipedia_map_vetoes`) e o parser lê o formato clássico (conferido com um modelo de partida sintético: 6 ações lidas).
+- **Medição em produção:** 7.301 mapas coletados de páginas S/A/B/C e **0 vetos** gravados. O diagnóstico `vetoSample` dos logs mostra que a única ocorrência de "veto" nas páginas reais é em títulos de entrevistas; as páginas de CS2 não trazem `|mapveto=` no wikitexto.
+- **Conclusão:** essa fonte não entrega veto de CS2. O veto continua disponível só por fonte paga (CitoAPI Pro) ou por site cujo termo de uso proíbe coleta. Impedimento mantido para o critério de veto do Analista Esportivo; nada a implementar.
