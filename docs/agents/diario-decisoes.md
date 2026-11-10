@@ -770,3 +770,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Secundários (só relatados, não decidem):** intercepto, BO1 x BO3, janelas de 30 e 180 min, mínimo de 1 e 5 negócios, tabela de calibração em 10 faixas, vantagem líquida da taxa por faixa.
 - **Decisão pré-definida:** se passar, registrar uma NOVA versão sombra `market-correction-v1/fl-<b>` (prospectiva, só avaliação; banca só por decisão da dona). Se não passar, registrar o resultado negativo e não mexer em nada.
 - **Limitação conhecida de antemão:** preço de negócio oscila entre compra e venda (ruído em m), o que puxa b para baixo; o fechamento por negócios não é o mesmo objeto que o nosso fechamento por livro (`closingFromTicks`).
+
+## 2026-11-10 (~11h UTC): Claude — resultado do teste favorito-azarão (pré-registro das 10h40)
+- **Resultado:** não passou. n = 1.428 mercados (26/09 a 09/11), b = 1,176 no treino; no teste (429 mercados, 17 dias) delta de log loss = -0,0014, IC95 [-0,0062; +0,0038]. Pela regra pré-definida, nada muda (sem versão sombra nova, sem banca nova).
+- **Pista, não prova:** b ficou entre 1,14 e 1,32 nas 8 variantes e favoritos de 0,70-0,90 ganharam 3,7-4,6 pontos acima do preço na amostra inteira (descritivo; ~1,5-1,9 erros-padrão por faixa; preço de negócio, não ask).
+- **Próximo teste pré-registrado:** b congelado em 1,176, mesmos critérios, só em mercados com início depois de 2026-11-10, quando houver >= 1.000 novos. Relatório: `docs/research/polymarket-favorito-azarao.md`; dados guardados em `docs/research/data/` (a API só serve os ~2.000 eventos fechados mais recentes).
+- **Impacto no lucro:** nenhum por enquanto. Evita apostar em um viés que ainda não se distingue de acaso.
