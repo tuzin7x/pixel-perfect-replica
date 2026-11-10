@@ -177,3 +177,31 @@ export async function faceitCoPlayers(playerId:string,limit=30){
   }
   return out;
 }
+
+/** Read-only research probe (2026-11-10): which official FACEIT Data API paths an admin may
+ * read through `/api/admin/faceit-probe`, to check with real answers whether professional
+ * matches played on FACEIT (ESEA, ESL Challenger League) expose lineups and picked maps
+ * before kickoff. Fixed host, GET only, fixed path shapes; nothing is stored. */
+const PROBE_PATHS:readonly RegExp[]=[
+  /^\/organizers\?name=[A-Za-z0-9 %._-]{2,40}$/,
+  /^\/organizers\/[A-Za-z0-9-]{8,60}\/championships\?offset=\d{1,4}&limit=\d{1,3}$/,
+  /^\/championships\?game=cs2&type=(ongoing|upcoming|past|all)&offset=\d{1,4}&limit=\d{1,3}$/,
+  /^\/championships\/[A-Za-z0-9-]{8,60}$/,
+  /^\/championships\/[A-Za-z0-9-]{8,60}\/matches\?type=(ongoing|upcoming|past|all)&offset=\d{1,4}&limit=\d{1,3}$/,
+  /^\/search\/championships\?name=[A-Za-z0-9 %._-]{2,40}&game=cs2&offset=\d{1,4}&limit=\d{1,3}$/,
+  /^\/search\/teams\?nickname=[A-Za-z0-9 %._-]{2,40}&game=cs2&offset=\d{1,4}&limit=\d{1,3}$/,
+  /^\/matches\/[A-Za-z0-9-]{6,80}$/,
+  /^\/players\/[A-Za-z0-9-]{8,60}\/history\?game=cs2&offset=\d{1,3}&limit=\d{1,2}$/,
+  /^\/teams\/[A-Za-z0-9-]{8,60}$/,
+  /^\/leagues\/[A-Za-z0-9-]{8,60}$/,
+  /^\/leagues\/[A-Za-z0-9-]{8,60}\/seasons\/\d{1,3}$/,
+];
+export const faceitProbePathAllowed=(path:string):boolean=>
+  typeof path==="string"&&path.length<=200&&PROBE_PATHS.some(r=>r.test(path));
+export async function faceitProbe(path:string):Promise<unknown>{
+  if(!faceitProbePathAllowed(path))throw new Error("Caminho FACEIT não permitido na sonda.");
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)throw new Error("Configure FACEIT_API_KEY no backend.");
+  return request(path,key);
+}
+

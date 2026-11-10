@@ -401,3 +401,10 @@
   .lp-orbit, .lp-orbit-rev, .lp-sweep::before, .lp-marquee { animation-duration: 60s; }
   .lp-mono, .lp-spark { animation: none; }
 }
+
+/* Painel lists (performance v1, 2026-11-10): a card far from the viewport skips layout and
+   paint until it is about to be shown; its last measured size is kept, so nothing jumps. */
+.cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 224px;
+}
