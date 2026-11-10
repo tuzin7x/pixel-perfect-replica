@@ -75,7 +75,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     // isolates (shared-cache.server.ts; performance review round 2, 2026-11-09).
     const {sharedCached}=await import("@/lib/shared-cache.server");
     return sharedCached("bot-winrate:v1:"+[data.mode,data.period,data.status,data.page].join(":"),
-      {ttlMs:BOT_WINRATE_CACHE_MS},()=>botWinrateDashboard(context.supabase,data));
+      {ttlMs:BOT_WINRATE_CACHE_MS,staleMs:10*60_000},()=>botWinrateDashboard(context.supabase,data));
   });
 
 /** Shared-cache freshness of the Bot WinRate ledger tab: its own refetch interval. */

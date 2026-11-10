@@ -77,7 +77,7 @@ const netPnlOf = (def: BankDef, r: any) => (def.netPnl ? num(r.pnl)
  * Shared by every isolate through `shared_cache` (performance review round 2, 2026-11-09). */
 export const getBankrolls = createServerFn({ method: "GET" }).handler(async (): Promise<Bankrolls> => {
   const { sharedCached } = await import("@/lib/shared-cache.server");
-  return sharedCached("bankrolls:v2", { ttlMs: BANKROLLS_CACHE_MS }, loadBankrolls);
+  return sharedCached("bankrolls:v2", { ttlMs: BANKROLLS_CACHE_MS, staleMs: 10 * 60_000 }, loadBankrolls);
 });
 
 async function loadBankrolls(): Promise<Bankrolls> {

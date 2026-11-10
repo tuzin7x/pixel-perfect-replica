@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedMatchPick, isClosedFixture, NO_RECORDED_PICK, PICK_ABSTAINED, PICK_VOIDED } from "./closed-match-pick";
+import { closedMatchPick, isClosedFixture, recordedOpenPick, NO_RECORDED_PICK, PICK_ABSTAINED, PICK_VOIDED } from "./closed-match-pick";
 import type { FrozenBotOpinion } from "./frozen-bot-pick";
 
 const now = Date.parse("2026-11-09T19:00:00Z");
@@ -38,5 +38,21 @@ describe("closedMatchPick", () => {
   it("applies only to finished and cancelled fixtures", () => {
     expect(["finished", "cancelled"].every(isClosedFixture)).toBe(true);
     expect(["upcoming", "live", "postponed", null].some(isClosedFixture)).toBe(false);
+  });
+});
+
+describe("recordedOpenPick (match page, before the dossier arrives)", () => {
+  const open: FrozenBotOpinion = { ...base, outcome: "pending" };
+  const before = Date.parse("2026-11-09T12:00:00Z");
+  it("shows the pending ledger pick of an open fixture exactly as frozen", () => {
+    expect(recordedOpenPick(open, match, "Alpha", "Beta", before)).toMatchObject({ name: "Alpha", percent: 74.2, kind: "ensemble" });
+    expect(recordedOpenPick(open, { id: "m1", team1_id: "t2", team2_id: "t1" }, "Beta", "Alpha", before)).toMatchObject({ name: "Alpha" });
+  });
+  it("shows nothing early without a counted pending pick (the box waits for the dossier)", () => {
+    expect(recordedOpenPick(null, match, "A", "B", before)).toBeNull();
+    expect(recordedOpenPick({ ...open, picked_team_id: null, outcome: "abstained" }, match, "A", "B", before)).toBeNull();
+    expect(recordedOpenPick({ ...open, outcome: "void" }, match, "A", "B", before)).toBeNull();
+    expect(recordedOpenPick({ ...open, kind: "preliminary", basis: null }, match, "A", "B", before)).toBeNull();
+    expect(recordedOpenPick({ ...open, recorded_at: "2026-11-09T16:30:00Z" }, match, "A", "B", before)).toBeNull();
   });
 });
