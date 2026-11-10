@@ -112,10 +112,12 @@ export function BankrollsPanel({ className, collapsed = false }: { className?: s
   const fetch = useServerFn(getBankrolls);
   const q = useQuery({ queryKey: ["bankrolls_v5"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
-  // Reserve the space while loading so the page below does not jump (CLS, performance review 2026-11-09).
+  // Reserve the space while loading so the page below does not jump (CLS, performance review
+  // 2026-11-09). Phones: the loaded line is 110 px at 360-430 px wide with the three active banks
+  // one per line (66 px moved the Painel list 44 px; measured on the published site 2026-11-10).
   if (!d) return q.isError
     ? <p className={cn("rounded-xl border border-warning/40 bg-warning/5 p-3 text-xs text-warning", className)} role="status">Bancas fictícias indisponíveis agora; nada foi alterado nelas.</p>
-    : <div aria-hidden="true" className={cn("h-[66px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
+    : <div aria-hidden="true" className={cn("h-[110px] rounded-xl border border-border/40 bg-card/30 sm:h-[50px]", !collapsed && "md:h-[420px]", className)} />;
   const active = d.banks.filter((b) => b.active), archived = d.banks.filter((b) => !b.active && b.state.bets > 0);
   const caveat = <Caveat d={d} />;
   const cards = (

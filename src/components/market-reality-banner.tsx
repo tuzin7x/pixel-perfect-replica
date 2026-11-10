@@ -27,8 +27,10 @@ export function MarketRealityBanner({ className, collapsible = false }: {
   const r = q.data;
   // Reserve the space while loading (CLS); nothing once loaded without data. Phones: the loaded
   // banner is 157 px at 393 px wide (66 px moved the Bot WinRate tabs 91 px, CLS 0,057; round 2).
+  // Painel (collapsible) on phones: 153 px at 393-430 px wide, 169 px at 360-375 px (118 px moved
+  // the Painel 35-51 px; measured on the published site 2026-11-10).
   if (q.isError) return <QueryErrorNotice className={className} what="o placar do bot contra o mercado" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
-  if (!r) return q.isPending ? <div aria-hidden="true" className={cn(collapsible ? "h-[118px] md:h-[78px]" : "h-[157px] md:h-[118px]", "rounded-xl border border-border/40 bg-card/30", className)} /> : null;
+  if (!r) return q.isPending ? <div aria-hidden="true" className={cn(collapsible ? "h-[153px] sm:h-[118px] md:h-[78px]" : "h-[157px] md:h-[118px]", "rounded-xl border border-border/40 bg-card/30", className)} /> : null;
   if (r.n === 0) return null;
   // Verdict from the paired bootstrap IC95 of Δ log loss (bot − market), never the point estimate.
   const beats = r.verdict === "bot_melhor";

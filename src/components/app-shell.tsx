@@ -32,6 +32,7 @@ import { useNotifications } from "@/lib/use-social";
 import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
+import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
@@ -131,6 +132,8 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   useBrowserAlerts();
 
   const signOut = async () => {
+    // First thing on logout: the access-token mirror goes away (first-paint/cookie.ts).
+    clearSessionMirror();
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();

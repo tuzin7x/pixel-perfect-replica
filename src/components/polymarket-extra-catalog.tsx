@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { SectionTitle } from "@/components/status";
@@ -22,7 +22,10 @@ import { modelCell } from "@/lib/board-view";
 import { pickDisplay } from "@/lib/pick-display";
 import { EvidenceBars } from "@/components/evidence-bars";
 
-export function CatalogMatchCard({
+/** Memoised like `MatchCard` (same `clock` contract): the Painel re-renders on every odds flush. */
+export const CatalogMatchCard = memo(CatalogMatchCardImpl);
+
+function CatalogMatchCardImpl({
   game,
   report,
   loading,
@@ -36,6 +39,7 @@ export function CatalogMatchCard({
   loading: boolean;
   researchError: boolean;
   tz: string;
+  clock?: number | null | undefined;
 }) {
   const pick = getCatalogPrimaryPick(report);
   const chosen = pick ? (pick.team === "team1" ? game.team1 : game.team2) : null;

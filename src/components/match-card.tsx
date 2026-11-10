@@ -1,9 +1,10 @@
+import { memo } from "react";
 import { mlPickView } from "@/lib/engine/ml-pick";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
 import { Link } from "@tanstack/react-router";
 import { Coins } from "lucide-react";
-import { formatDateTime } from "@/lib/format";
+import { formatClockTime, formatDateTime } from "@/lib/format";
 import type { MatchRow } from "@/lib/queries";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import type { PregameInsight } from "@/lib/engine/pregame";
@@ -16,6 +17,7 @@ import { pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell, pickValueView } from "@/lib/board-view";
 import { useLineOpenFor } from "@/lib/use-line-openings";
+import { orientLineOpen, type LineOpen, type OrientedLineOpen } from "@/lib/line-open";
 import { arenaCardAction, underdogPickNote } from "@/lib/arena/card-action";
 import { useMyArenaPickNames } from "@/lib/use-my-arena-picks";
 import { redFlagChips } from "@/lib/engine/red-flags";
@@ -26,15 +28,7 @@ import { RedFlagChips } from "@/components/red-flag-chips";
  * recorded model probability and the current market odds sit in separate
  * cells. Evidence, history and explanations live only in the match page.
  */
-export function MatchCard({
-  match,
-  tz,
-  insight,
-  insightLoading,
-  quote,
-  highlight,
-  layout = "card",
-}: {
+type MatchCardProps = {
   match: MatchRow;
   tz: string;
   insight?: PregameInsight | undefined;
@@ -43,10 +37,50 @@ export function MatchCard({
   quote?: QuoteResult | undefined;
   highlight?: boolean | undefined;
   layout?: "card" | "row" | "schedule";
+  /**
+   * The board's 15-s clock. The card is memoised (performance v2, 2026-11-10: the live odds
+   * stream re-rendered every card of the Painel once per second), so its time-based labels
+   * (status, "started", eligibility) are refreshed by this value changing, at the same cadence
+   * the board itself reclassifies fixtures. It carries no data.
+   */
+  clock?: number | null | undefined;
+};
+
+/** Self-contained card: reads the member's own Arena pick and the opening line by itself. */
+export const MatchCard = memo(function MatchCard(props: MatchCardProps) {
+  const myPicks = useMyArenaPickNames();
+  const lineOpen = useLineOpenFor(props.match.id, props.match.team1_id, props.match.team2_id);
+  return <MatchCardView {...props} myPickName={myPicks.get(props.match.id)} orientedLineOpen={lineOpen} />;
+});
+
+/**
+ * The same card fed by the board (Painel lists): the Arena pick and the opening line come as
+ * props from ONE read of the board instead of a subscription per card, so an answer that
+ * touches every row (60 of them) is rendered by React in slices, not in one long task.
+ */
+export const BoardMatchCard = memo(MatchCardView);
+
+function MatchCardView({
+  match,
+  tz,
+  insight,
+  insightLoading,
+  quote,
+  highlight,
+  layout = "card",
+  myPickName,
+  lineOpen: lineOpenRaw,
+  orientedLineOpen,
+}: MatchCardProps & {
+  /** Name of the team this member picked in the Arena, if any. */
+  myPickName?: string | undefined;
+  /** Opening line of the fixture's market (display only), as read; oriented here. */
+  lineOpen?: LineOpen | undefined;
+  /** Already oriented to this fixture's team order (self-contained card). */
+  orientedLineOpen?: OrientedLineOpen | undefined;
 }) {
   const now = Date.now();
-  const myPicks = useMyArenaPickNames();
-  const lineOpen = useLineOpenFor(match.id, match.team1_id, match.team2_id);
+  const lineOpen = orientedLineOpen !== undefined ? orientedLineOpen : orientLineOpen(lineOpenRaw, match.team1_id, match.team2_id);
   const t1 = match.team1?.name ?? "A definir";
   const t2 = match.team2?.name ?? "A definir";
   const effectiveStatus = displayMatchStatus(match, now);
@@ -92,16 +126,10 @@ export function MatchCard({
 
   if (layout !== "card") {
     const compact = layout === "schedule";
-    const time = match.scheduled_at
-      ? new Intl.DateTimeFormat("pt-BR", {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: tz,
-        }).format(new Date(match.scheduled_at))
-      : "--:--";
+    const time = match.scheduled_at ? formatClockTime(match.scheduled_at, tz) : "--:--";
     const sc = isLive ? matchSeriesScore(match, now) : null;
     // Same rule as the server/DB trigger; the bot pick, evidence and odds never gate it.
-    const arena = arenaCardAction(match, now, myPicks.get(match.id));
+    const arena = arenaCardAction(match, now, myPickName);
     const valueBadge = eligible && !started ? pickValueView(insight, quote, match.id, now, lineOpen) : null;
     const risk = underdogPickNote(
       eligible ? pick.side : null,
