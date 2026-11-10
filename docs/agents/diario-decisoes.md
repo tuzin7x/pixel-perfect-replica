@@ -827,3 +827,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Primário:** ganho médio = resultado do lado seguido menos o preço pago; bootstrap por dia, 20 000, semente fixa. **Passa só se o limite inferior do IC95 for > 0,0125** (maior taxa por ação).
 - **Secundários (só relatados):** quantas carteiras passam, cobertura, limiares de US$ 20 e US$ 200, e o mesmo sinal com o fluxo de TODAS as carteiras (controle).
 - **Decisão pré-definida:** se passar, propor à dona uma política de entrada no livro de PAPEL com ask real; se não, registrar o negativo. Nada muda em palpite ou banca.
+
+## 2026-11-10 (~13h10 UTC): Claude — linhas por mapa pelo plano grátis da CitoAPI (quem jogou)
+- **Medido:** `/cs2/matches/{id}/maps` também responde no plano grátis (200, tier FREE): por mapa, os 10 jogadores com abates, mortes, ADR, KAST e rating, placar e o time que escolheu o mapa. O parser que já existia (`parseCitoMapLines`) leu a resposta real (20 linhas, 2 mapas).
+- **Decisão:** `runCitoFreeStats` (passo `cito_mapas_gratis`), só com o Pro desligado: 1 pedido por série terminada e vinculada dos últimos 3 dias, no máximo 2 por execução, e só com a sobra da cota (`freeStatsBudget`): o veto fica com max(2, dois terços) do orçamento das últimas 24 h; a sobra só é liberada das 04:00 às 08:00 UTC, quando nenhum jogo vinculado começa. Com a cota de hoje (2 por dia) isso dá no máximo a sobra da madrugada; a partir de 02/12 (500 por mês), ~4 séries por dia.
+- Mesma tabela e leitor do Pro (`cito_map_player_stats`, `citoLinesAsOf`, embargo de 24 h). Só avaliação (R50).

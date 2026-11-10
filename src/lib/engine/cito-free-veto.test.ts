@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freeVetoDailyBudget, freeVetoDue, parseCitoVeto, vetoAcceptance, type LinkedFixture } from "./cito-pro";
+import { freeStatsBudget, freeVetoDailyBudget, freeVetoDue, parseCitoVeto, vetoAcceptance, type LinkedFixture } from "./cito-pro";
 
 const now = Date.parse("2026-11-10T16:00:00Z");
 const fx = (minToKickoff: number, status = "upcoming"): LinkedFixture =>
@@ -53,3 +53,22 @@ describe("free-plan veto payload (shape measured live on 2026-11-10)", () => {
     expect(vetoAcceptance(v!)).toEqual({ ok: true });
   });
 });
+
+describe("freeStatsBudget (post-game lines only use what the veto leaves)", () => {
+  it("outside 04:00-08:00 UTC the veto keeps max(2, two thirds) of the budget", () => {
+    expect(freeStatsBudget(2, 0, 0, 12)).toBe(0);   // 2 a day: all for the veto
+    expect(freeStatsBudget(2, 0, 0, 22)).toBe(0);   // Brazilian evening games still have their veto request
+    expect(freeStatsBudget(12, 0, 0, 12)).toBe(4);  // 12 a day: 8 veto, 4 lines
+    expect(freeStatsBudget(12, 0, 3, 12)).toBe(1);
+    expect(freeStatsBudget(12, 0, 4, 12)).toBe(0);
+    expect(freeStatsBudget(12, 9, 2, 12)).toBe(1);  // never more than what is left
+  });
+  it("from 04:00 to 08:00 UTC the unused part is released, never beyond the budget", () => {
+    expect(freeStatsBudget(2, 0, 0, 4)).toBe(2);
+    expect(freeStatsBudget(2, 1, 0, 7)).toBe(1);
+    expect(freeStatsBudget(2, 2, 0, 5)).toBe(0);
+    expect(freeStatsBudget(2, 0, 0, 8)).toBe(0);
+    expect(freeStatsBudget(0, 0, 0, 5)).toBe(0);
+  });
+});
+

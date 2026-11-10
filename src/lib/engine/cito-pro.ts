@@ -300,6 +300,17 @@ export function freeVetoDailyBudget(remaining: number | null, reserve: number, r
   const days = Number.isFinite(reset) && reset > now ? Math.max(1, Math.ceil((reset - now) / (24 * H))) : 30;
   return Math.min(12, Math.max(1, Math.floor((remaining - reserve) / days)));
 }
+/** Pure: requests the free post-game collector (per-map player lines) may make now. The veto
+ * comes first: it keeps max(2, two thirds) of the budget of the last 24 h, except from 04:00
+ * to 08:00 UTC (no linked fixture starts then: late night in Brazil, early morning in Europe),
+ * when whatever was not used is released, so the quota is neither wasted nor taken from the veto. */
+export function freeStatsBudget(dailyBudget: number, usedVeto: number, usedStats: number, hourUtc: number): number {
+  const left = dailyBudget - usedVeto - usedStats;
+  if (left <= 0) return 0;
+  if (hourUtc >= 4 && hourUtc < 8) return left;
+  const vetoShare = Math.min(dailyBudget, Math.max(2, Math.ceil((dailyBudget * 2) / 3)));
+  return Math.max(0, Math.min(left, dailyBudget - vetoShare - usedStats));
+}
 /** Per-map lines: finished fixtures of the last 14 days without lines, not tried in the last 2h; teams playing in 48h first. */
 export function statsQueue(fixtures: readonly LinkedFixture[], have: ReadonlySet<string>, triedRecently: ReadonlySet<string>,
   upcomingTeams: ReadonlySet<string>, now: number, limit: number): LinkedFixture[] {
