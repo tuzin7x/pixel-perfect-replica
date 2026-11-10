@@ -1,4 +1,5 @@
 import { normalizePandascoreMatches } from "./pandascore";
+import { closedRowUnchanged, type ComparableMatchRow } from "./match-upsert-skip";
 import { nextHistoricalPage } from "./history-pagination";
 import { HISTORY_2026_PAGE_SIZE,HISTORY_2026_PAGES_PER_BATCH,HISTORY_2026_START,HISTORY_2027_START,selectRangeFromPandascorePage,next2026ArchivePage,archiveBoundaryAfterPage } from "./history-2026";
 import { CS2_ARCHIVE_START,CS2_ARCHIVE_END,CS2_ARCHIVE_PAGES_PER_BATCH,nextCs2ArchivePage } from "./history-cs2";
@@ -417,9 +418,11 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
   const existingIds=matchRows.filter(m=>matchIdByExternal.size>0).map(m=>m.id);
   // Stored kickoff before this write, for the append-only schedule history (migration 0071).
   const storedSchedule=new Map<string,{status:string;scheduled_at:string|null}>();
+  // Closed fixtures stored identical to this import are not rewritten (match-upsert-skip.ts).
+  const unchangedClosed=new Set<string>();
   for (const chunk of batches(existingIds)) {
     const {data,error}=await supabaseAdmin.from("matches")
-      .select("id,status,scheduled_at,team1_score,team2_score").in("id",chunk);
+      .select("id,status,scheduled_at,team1_score,team2_score,team1_id,team2_id,tournament_id,format,stage,is_lan,source_url").in("id",chunk);
     if(error)throw new Error("Falha ao conferir resultados anteriores.");
     const stored=new Map((data??[]).map(m=>[m.id,m]));
     for(const m of data??[])storedSchedule.set(m.id,{status:m.status,scheduled_at:m.scheduled_at});
@@ -437,10 +440,11 @@ export async function syncPandascoreSchedule(mode: "full" | "live" | "history" |
         row.live_updated_at=null;
         if(prev.status==="postponed")row.scheduled_at=prev.scheduled_at;
       }
+      if(closedRowUnchanged(prev as ComparableMatchRow,row as ComparableMatchRow))unchangedClosed.add(row.id);
     }
   }
   // Match UUIDs are retained from external_ids on later imports.
-  for (const chunk of batches(matchRows)) {
+  for (const chunk of batches(matchRows.filter(m=>!unchangedClosed.has(m.id)))) {
     const { error } = await supabaseAdmin.from("matches").upsert(chunk, { onConflict: "id" });
     if (error) throw new Error("Falha ao salvar partidas em lote.");
   }

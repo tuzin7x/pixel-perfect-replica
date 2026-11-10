@@ -197,6 +197,16 @@ export function AvatarGlyph({ avatarId, className }: { avatarId: AvatarId; class
  */
 const CREST = "M50 6 L60 18 L80 12 L74 34 L88 50 L74 64 L78 86 L58 80 L50 96 L42 80 L22 86 L26 64 L12 50 L26 34 L20 12 L40 18 Z";
 
+/** Pure: is there a hardware-accelerated WebGL context? `failIfMajorPerformanceCaveat` makes the
+ * browser refuse a software renderer, where the 3D emblem blocked the main thread for seconds
+ * (/arena, performance v1, 2026-11-10); without one the CSS emblem is shown. */
+export function hasFastWebgl(createCanvas: () => { getContext: (id: string, attrs?: Record<string, unknown>) => unknown }): boolean {
+  try {
+    const c = createCanvas(), strict = { failIfMajorPerformanceCaveat: true };
+    return Boolean(c.getContext("webgl2", strict) || c.getContext("webgl", strict));
+  } catch { return false; }
+}
+
 /** OWNER rank: real WebGL 3D model at larger sizes (client-only, lazy); layered CSS 3D for small ones or as fallback. */
 const OwnerRank3D = lazy(() => import("@/components/owner-rank-3d"));
 export function OwnerRankEmblem({ size = 64, title }: { size?: number; title?: string }) {
@@ -204,7 +214,7 @@ export function OwnerRankEmblem({ size = 64, title }: { size?: number; title?: s
   const fail = useCallback(() => setWebgl(false), []);
   useEffect(() => {
     if (size < 56) return;
-    try { const c = document.createElement("canvas"); if (c.getContext("webgl2") || c.getContext("webgl")) setWebgl(true); } catch { /* CSS fallback */ }
+    if (hasFastWebgl(() => document.createElement("canvas"))) setWebgl(true);
   }, [size]);
   const css = <OwnerRankEmblemCss size={size} title={title} />;
   if (!webgl) return css;
