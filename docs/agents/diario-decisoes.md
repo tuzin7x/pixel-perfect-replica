@@ -1173,3 +1173,12 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão:** nada promovido, produção intacta. Não reler este período outra vez: o próximo passo honesto é prospectivo (gravar a previsão com jogadores como modelo em teste e medir em jogos novos), decisão da dona.
 - **O que pode estar errado:** a leitura secundária não era o critério de decisão; usá-la para promover seria escolher o teste depois de ver o resultado.
 
+## 2026-11-11 (~23h UTC): Claude — PRÉ-REGISTRO do teste prospectivo: LightGBM v1 + forma dos jogadores "em teste"
+
+- **Pedido da dona:** seguir até conseguir confirmar (ou derrubar) o ganho da forma dos jogadores.
+- **O que roda:** a cada previsão do ML no runner da dona, `players-live` atualiza os jogos da temporada atual da FACEIT e grava, para cada jogo futuro (26 h) cujos dois times têm forma conhecida, DUAS linhas em `shadow_forecasts`: `lgbm-players-v1` e `lgbm-players-v1/base` (mesmos dados, mesmos hiperparâmetros, mesma hora; só muda a presença das 4 variáveis de forma). Nomes fixos, fora do registro de versões, da regra de promoção e do palpite do ML.
+- **Diferença para o teste retrospectivo:** antes do jogo não sabemos a escalação; usa-se a última escalação conhecida do time na FACEIT (até 45 dias).
+- **Critério (uma única leitura):** quando houver 300 jogos liquidados com as duas linhas, comparar a log loss pareada; passa se a média for menor que zero e o limite superior unilateral (alfa 0,025, bootstrap B = 20 000) ficar abaixo de zero. Nenhuma leitura intermediária decide.
+- **Se passar:** proponho à dona registrar a família nova no ML (decisão dela). **Se não passar:** encerra-se a frente de jogadores.
+- **O que pode estar errado:** só ESEA/ECL; 300 jogos podem levar semanas; competições de uma temporada nova (S60) não são descobertas sozinhas e exigem nova semente; a forma depende de o notebook estar ligado.
+

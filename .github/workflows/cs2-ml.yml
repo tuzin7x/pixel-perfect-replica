@@ -171,6 +171,15 @@ jobs:
           python -m cs2ml.cli predict ../dataset.json ../pred.json
           jq --arg s "${CODE_SHA:0:12}" --arg r "$RUN_ID" '{action:"predictions",rows:.rows,dataHash:.dataHash,finishedN:.finishedN,codeSha:$s,runId:$r}' ../pred.json > ../predictions.json
           call ../predictions.json ../predictions.out; cat ../predictions.out; echo
+          # Research shadow (owner, 2026-11-11): LightGBM v1 + player form and its paired base, only on
+          # the self-hosted runner that holds the FACEIT collection. It never fails the predict job.
+          if [[ -s "${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1/matches.jsonl" ]]; then
+            if FACEIT_STATE_DIR="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1" python -m cs2ml.cli players-live ../dataset.json ../players-live.json; then
+              if call ../players-live.json ../players-live.out; then cat ../players-live.out; echo; else echo "::warning::previsão com jogadores não gravada"; fi
+            else
+              echo "::warning::previsão com jogadores não calculada"
+            fi
+          fi
       - name: Keep the walk-forward report
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward' }}
         uses: actions/upload-artifact@v4

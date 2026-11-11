@@ -639,3 +639,137 @@ def train_summary(rep: dict) -> str:
                      f"acerto {p['jogadores']['accuracy']:.4f}  diferença {v['mean']:+.5f} [IC95 {v['lo95']:+.5f}; {v['hi95']:+.5f}] limite corrigido {v['hiAdj']:+.5f}")
     lines.append("PASSA" if rep["passes"] else "nao passa")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- prospective shadow (pre-registered 2026-11-11, ~23h UTC)
+
+LIVE_PLAYERS = "lgbm-players-v1"
+LIVE_BASE = "lgbm-players-v1/base"
+ROSTER_MAX_AGE_S = 45 * 86400.0
+
+
+def refresh(state_dir: str, client, budget_s: float = 240.0, clock=time.time) -> dict:
+    """New finished matches of the CURRENT season's competitions (highest season number among the
+    known ones, plus the seeds). Reads the first page and from the last known offset on, so it works
+    whether the list is newest-first or oldest-first; stops on a page without anything new."""
+    spath, mpath = os.path.join(state_dir, "state.json"), os.path.join(state_dir, "matches.jsonl")
+    state = _load_state(spath)
+    done = {r["id"] for r in read_rows(state_dir)}
+    seasons = [int(m.group(1)) for c in state["champs"].values() if (m := SEASON.search(c["name"]))]
+    top = max(seasons) if seasons else 0
+    current = [(cid, c) for cid, c in state["champs"].items()
+               if "qualifier" not in c["name"].lower() and ((m := SEASON.search(c["name"])) and int(m.group(1)) == top or cid in SEEDS)]
+    t0, added, asked = clock(), 0, 0
+    with open(mpath, "a", encoding="utf-8") as out:
+        for cid, c in current:
+            offsets, seen_off = [0, (int(c.get("offset", 0)) // 100) * 100], set()
+            while offsets and clock() - t0 < budget_s:
+                off = offsets.pop(0)
+                if off in seen_off:
+                    continue
+                seen_off.add(off)
+                status, data = client.get(f"/championships/{cid}/matches?type=past&offset={off}&limit=100")
+                asked += 1
+                if status != 200:
+                    break
+                items = (data or {}).get("items") or []
+                new = [m for m in items if m.get("match_id") and m["match_id"] not in done and str(m.get("status", "")).upper() == "FINISHED"]
+                for m in new:
+                    if clock() - t0 >= budget_s:
+                        break
+                    st, stats = client.get(f"/matches/{m['match_id']}/stats")
+                    asked += 1
+                    if st not in (200, 404):
+                        break
+                    out.write(json.dumps(compact(m, stats if st == 200 else None), separators=(",", ":")) + "\n")
+                    out.flush()
+                    done.add(m["match_id"])
+                    added += 1
+                if len(items) == 100 and (new or off > 0):
+                    offsets.append(off + 100)
+                if off > 0:
+                    c["offset"] = max(int(c.get("offset", 0)), off + len(items))
+    state["matches"] = len(done)
+    _save_state(spath, state)
+    return {"competitions": len(current), "season": top, "added": added, "requests": asked}
+
+
+def current_form(rows: list[dict], now: float, embargo: float = EMBARGO) -> dict[str, dict]:
+    """team key -> player-form of its LAST known roster (a lineup at most 45 days old), using only
+    maps that ended more than the embargo before `now`."""
+    form, last = Form(), {}
+    for r in sorted(rows, key=lambda r: _ts(r.get("at")) or 0):
+        at = _ts(r.get("at"))
+        if at is None or at >= now:
+            continue
+        end = _ts(r.get("end")) or at + 3 * 3600
+        if max(end, at) <= now - embargo:
+            for mp in r.get("maps") or []:
+                form.add_map(mp)
+        for t in (r["t1"], r["t2"]):
+            if t["roster"] and now - at <= ROSTER_MAX_AGE_S:
+                last[team_key(t["name"])] = t["roster"]
+    out = {}
+    for key, roster in last.items():
+        f = form.team(roster)
+        if key and f:
+            out[key] = f
+    return out
+
+
+def prospective(payload: dict, state_dir: str, now: float | None = None, trials: int = 30, horizon_h: float = 26,
+                rows: list[dict] | None = None, budget_s: float = 300.0) -> list[dict]:
+    """Forecasts of the upcoming fixtures whose two teams have a known player form, by LightGBM v1
+    + player form and by its paired base (same data, same hyperparameters). Recorded as research
+    shadows; never a pick."""
+    import lightgbm as lgb
+
+    from . import data as D
+    from .features import FEATURE_NAMES, build
+    from .models import V1_IDX, _swapped
+    from .pipeline import fit_mask
+    from .walkforward import _choose
+    now = now or time.time()
+    rows = read_rows(state_dir) if rows is None else rows
+    hist = D.finished(payload)
+    ups = [m for m in D.upcoming(payload) if now + 60 < m.at <= now + horizon_h * 3600]
+    cur = current_form(rows, now)
+    target = {}
+    for m in ups:
+        a, b = cur.get(m.key_a), cur.get(m.key_b)
+        if a and b and m.key_a != m.key_b:
+            target[m.id] = [(a[k] - b[k]) if a[k] is not None and b[k] is not None else 0.0 for k in FEATURES]
+    done = {(r["match_id"], r["model_version"]) for r in payload.get("recorded", [])}
+    target = {mid: f for mid, f in target.items() if (mid, LIVE_PLAYERS) not in done}
+    if not target:
+        return []
+    linked = link(hist, asof_features(rows))
+    X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=D.vrs(payload), as_of=now, maps=D.maps(payload))
+    X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
+    F, has = np.zeros((len(y), len(FEATURES))), np.zeros((len(y), 1))
+    for i, mid in enumerate(ids):
+        f = (linked.get(str(mid)) or {}).get("f")
+        if f:
+            F[i], has[i] = [f[k] for k in FEATURES], 1.0
+    keep = fit_mask(times, now)
+    X, y, F, has = X[keep], y[keep], F[keep], has[keep]
+    todo = [i for i, mid in enumerate(tids) if mid in target]
+    tF = np.array([target[tids[i]] for i in todo], dtype=float)
+    tx, txs = tX[todo], _swapped(tX[todo])
+    params = {a: b for a, b in _choose("lgbm", X, y, trials, budget_s).items() if a not in ("calib", "rev")}
+    Xs = _swapped(X)
+    Xb, Xbs = X[:, V1_IDX], Xs[:, V1_IDX]
+    one = np.ones((len(todo), 1))
+    sets = {LIVE_BASE: (Xb, Xbs, tx[:, V1_IDX], txs[:, V1_IDX]),
+            LIVE_PLAYERS: (np.column_stack([Xb, F, has]), np.column_stack([Xbs, -F, has]),
+                           np.column_stack([tx[:, V1_IDX], tF, one]), np.column_stack([txs[:, V1_IDX], -tF, one]))}
+    out = []
+    for version, (A, As, T, Ts) in sets.items():
+        p = {"objective": "binary", "verbose": -1, "seed": 7, "deterministic": True, "num_threads": max(1, (os.cpu_count() or 2) // 2), **params}
+        rounds = int(p.pop("num_boost_round", 300))
+        m = lgb.train(p, lgb.Dataset(np.vstack([A, As]), np.concatenate([y, 1 - y])), num_boost_round=rounds)
+        prob = np.clip(0.5 * (m.predict(T) + 1 - m.predict(Ts)), 0.001, 0.999)
+        for j, i in enumerate(todo):
+            out.append({"match_id": tids[i], "model_version": version, "team1_prob": round(float(prob[j]), 6), "data_cutoff_at": _iso(now - EMBARGO),
+                        "features": {**{k: round(float(v), 5) for k, v in zip(FEATURES, tF[j])}, "elo_p": round(float(tx[j][FEATURE_NAMES.index("elo_p")]), 5)}})
+    return out

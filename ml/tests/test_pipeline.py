@@ -777,3 +777,66 @@ def test_player_form_in_model_runs_and_compares_on_the_same_rows():
     assert rep["locked"]["base"]["n"] == rep["locked"]["jogadores"]["n"] and not rep["passes"]  # noise never passes
     assert "jogadores no modelo" in train_summary(rep)
     assert train_test(payload, "", linked={}, workers=1)["status"].startswith("poucos")
+
+
+def test_player_form_prospective_rows_and_refresh(tmp_path):
+    from cs2ml import data as D
+    from cs2ml.players import LIVE_BASE, LIVE_PLAYERS, compact, current_form, prospective, refresh, team_key
+    payload = _wf_payload(n=700)
+    payload["teamKeys"] = {t: team_key(t) for r in payload["finished"] for t in (r["team1_id"], r["team2_id"])}
+    hist = D.finished(payload)
+    now = hist[-1].at + 3 * 86400
+    # FACEIT rows for our teams: every team of the last fixtures played recently with a fixed roster.
+    keys = sorted({k for m in hist[-200:] for k in (m.key_a, m.key_b)})
+    world = []
+    rng = np.random.default_rng(4)
+    for n in range(260):
+        a, b = rng.choice(len(keys), 2, replace=False)
+        at = now - (260 - n) * 6 * 3600
+        ps = {}
+        teams = []
+        for key in (keys[a], keys[b]):
+            roster = [f"{key}-{j}" for j in range(5)]
+            teams.append({"team_id": "f-" + key, "team_stats": {"Final Score": "13"}, "players": [
+                {"player_id": p, "player_stats": {"Kills": str(int(rng.integers(8, 25))), "Deaths": str(int(rng.integers(8, 25))), "ADR": "75.0"}} for p in roster]})
+        match = {"match_id": f"1-{n:04d}", "competition_name": "S59 EU Advanced Central - Regular Season", "status": "FINISHED", "started_at": at, "finished_at": at + 3600,
+                 "teams": {"faction1": {"faction_id": "f-" + keys[a], "name": keys[a], "roster": [{"player_id": f"{keys[a]}-{j}"} for j in range(5)]},
+                           "faction2": {"faction_id": "f-" + keys[b], "name": keys[b], "roster": [{"player_id": f"{keys[b]}-{j}"} for j in range(5)]}}}
+        world.append(compact(match, {"rounds": [{"round_stats": {"Map": "de_nuke", "Rounds": "22"}, "teams": teams}]}))
+    cur = current_form(world, now)
+    assert len(cur) > 5 and all(team_key(k) == k for k in cur)
+    # The newest match is inside the 24 h embargo: its statistics are not in the form yet.
+    late = json.loads(json.dumps(world))
+    for s in late[-1]["maps"][0]["p"].values():
+        s["k"] = 99.0
+    assert current_form(late, now) == cur
+    a, b = [k for k in keys if k in cur][:2]
+    ta, tb = next(m for m in hist if m.key_a == a or m.key_b == a), next(m for m in hist if m.key_a == b or m.key_b == b)
+    ida, idb = (ta.a if ta.key_a == a else ta.b), (tb.a if tb.key_a == b else tb.b)
+    payload["upcoming"] = [{"id": "up-1", "scheduled_at": D.dt.datetime.fromtimestamp(now + 5 * 3600, D.dt.timezone.utc).isoformat(), "format": "BO3",
+                            "team1_id": ida, "team2_id": idb, "tier": "c"}]
+    rows = prospective(payload, "", now=now, trials=2, rows=world, budget_s=5)
+    assert {r["model_version"] for r in rows} == {LIVE_PLAYERS, LIVE_BASE} and len(rows) == 2
+    assert all(r["match_id"] == "up-1" and 0 < r["team1_prob"] < 1 for r in rows)
+    payload["recorded"] = [{"match_id": "up-1", "model_version": LIVE_PLAYERS}]
+    assert prospective(payload, "", now=now, trials=2, rows=world, budget_s=5) == []  # already recorded: nothing to do
+
+    # refresh: only current-season league competitions, only new finished matches.
+    state = {"id": "x", "status": "done", "orgOffset": 0, "orgDone": True, "blocks": 1, "requests": 0, "matches": 0, "notes": [],
+             "champs": {"new": {"name": "S59 EU Advanced Central - Regular Season", "offset": 100, "done": True},
+                        "old": {"name": "ESEA S50 EU Advanced Central - Regular Season", "offset": 0, "done": True},
+                        "qual": {"name": "ESEA League EU Advanced S59 Qualifier", "offset": 0, "done": True}}}
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    raw = [{"match_id": f"n-{i}", "status": "FINISHED", "teams": {}} for i in range(3)] + [{"match_id": "live", "status": "ONGOING", "teams": {}}]
+
+    class Fake:
+        def __init__(self): self.asked = []
+        def get(self, path):
+            self.asked.append(path)
+            if path.startswith("/championships/new/"):
+                return 200, {"items": raw if "offset=0&" in path else []}
+            return (404, None) if path.endswith("/stats") else (200, {"items": []})
+    f = Fake()
+    r = refresh(str(tmp_path), f)
+    assert r["added"] == 3 and r["season"] == 59 and not any("/old/" in p or "/qual/" in p for p in f.asked)
+    assert refresh(str(tmp_path), Fake())["added"] == 0
