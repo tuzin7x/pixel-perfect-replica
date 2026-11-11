@@ -1145,3 +1145,13 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Se não passar:** resultado negativo registrado; nada muda.
 - **O que pode estar errado:** cobre só ESEA/ECL (cerca de 16% dos nossos jogos); a escalação usada é a do próprio jogo na FACEIT (definida antes do início, mas não gravada por nós com antecedência); nomes de time diferentes entre FACEIT e PandaScore ficam sem vínculo; a listagem de campeonatos pode ter limite de paginação (será relatado).
 
+## 2026-11-11 (~22h10 UTC): Claude — RESULTADO da forma dos jogadores (FACEIT), lido uma vez
+
+- **Execução:** coleta em 7 blocos no runner da dona (14 833 jogos, 13 865 mapas, 8 497 jogadores); análise no run 43108359362. Relatório: `docs/research/ml-jogadores-faceit-2026-11-11.md`.
+- **Vínculo:** 4 864 jogos nossos ligados; 3 795 com forma dos dois times; 1 121 trancados.
+- **Hipótese principal (lgbm v1 + jogadores):** −0,0064 [−0,0157; +0,0029], limite corrigido +0,0043. **Rejeitada.**
+- **Secundária (Elo + jogadores):** −0,0133 [−0,0231; −0,0033], limite corrigido −0,0020. Passa.
+- **Decisão:** nada promovido, produção intacta. A forma dos jogadores tem informação real além do Elo; contra o ML v1 o ganho não se confirmou.
+- **Desvios do plano registrados:** a lista do organizador só trazia qualificatórias, então as competições da liga foram descobertas pelo histórico de jogadores (teto de 600); jogos ligados sem 2 000 jogos de histórico anterior ficaram fora do teste (a primeira análise quebrou por janela de treino vazia). Nenhum dos dois foi escolhido olhando o resultado.
+- **O que pode estar errado:** o teto de 600 históricos pode ter deixado competições de fora; não há comparação com o mercado nesses jogos.
+
