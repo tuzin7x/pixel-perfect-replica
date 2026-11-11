@@ -14,13 +14,16 @@ describe("arenaCardAction", () => {
   it("is open for an upcoming fixture more than 5 min away, regardless of bot pick or odds", () => {
     expect(arenaCardAction(base, NOW).kind).toBe("open");
   });
-  it("closes exactly 5 minutes before kickoff", () => {
+  it("stays open after the planned kickoff and while live (ledger v3)", () => {
     const at = Date.parse(base.scheduled_at);
-    expect(arenaCardAction(base, at - 5 * 60_000 - 1).kind).toBe("open");
-    expect(arenaCardAction(base, at - 5 * 60_000)).toEqual({
-      kind: "closed",
-      reason: "Palpites encerrados (5 min antes)",
-    });
+    expect(arenaCardAction(base, at - 1)).toEqual({ kind: "open", live: false });
+    expect(arenaCardAction(base, at + 60_000)).toEqual({ kind: "open", live: true });
+    expect(arenaCardAction({ ...base, status: "live" }, NOW)).toEqual({ kind: "open", live: true });
+  });
+  it("offers no pick when the fixture has no Polymarket odd", () => {
+    expect(arenaCardAction(base, NOW, null, false)).toEqual({ kind: "closed", reason: "Sem odd na Polymarket · sem palpite" });
+    expect(arenaCardAction(base, NOW, null, true).kind).toBe("open");
+    expect(arenaCardAction(base, NOW, "Zetta Games", false).kind).toBe("picked");
   });
   it("shows the user's existing pick instead of a second entry", () => {
     expect(arenaCardAction(base, NOW, "Zetta Games")).toEqual({
@@ -28,13 +31,9 @@ describe("arenaCardAction", () => {
       teamName: "Zetta Games",
     });
   });
-  it("never opens live, finished, cancelled or postponed fixtures", () => {
-    for (const status of ["live", "finished", "cancelled", "postponed"])
+  it("never opens finished, cancelled or postponed fixtures", () => {
+    for (const status of ["finished", "cancelled", "postponed"])
       expect(arenaCardAction({ ...base, status }, NOW).kind).toBe("closed");
-    expect(arenaCardAction({ ...base, status: "live" }, NOW)).toEqual({
-      kind: "closed",
-      reason: "Ao vivo · palpites encerrados",
-    });
   });
   it("needs both confirmed teams and a BO1/BO3/BO5 format", () => {
     expect(arenaCardAction({ ...base, team2_id: null }, NOW)).toEqual({

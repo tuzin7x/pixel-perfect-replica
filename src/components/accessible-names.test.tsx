@@ -65,7 +65,10 @@ describe("accessible name contains the visible text (designer v1)", () => {
       team1: { name: "Alpha Esports", logo_url: null }, team2: { name: "Beta Gaming", logo_url: null },
       tournament: { name: "Liga Teste" },
     } as never;
-    const { container } = render(<MatchCard match={match} tz="America/Sao_Paulo" layout="schedule" />);
+    // Ledger v3: the card offers the pick only for a fixture with a Polymarket odd.
+    const quote = { matchId: "m1", capturedAt: new Date().toISOString(), feed: "rest", status: "open", liquidity: "tradeable", tradeable: true,
+      team1: { decimalOdds: 1.8 }, team2: { decimalOdds: 2.1 } } as never;
+    const { container } = render(<MatchCard match={match} tz="America/Sao_Paulo" layout="schedule" quote={quote} />);
     const cta = [...container.querySelectorAll("a")].find((a) => a.getAttribute("href")?.endsWith("#arena-pick-title"));
     expectNameContainsVisible(cta);
     expect(visibleText(cta!)).toBe("palpitar");

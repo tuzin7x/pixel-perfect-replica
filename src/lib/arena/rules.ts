@@ -40,7 +40,7 @@ export const RANKS: readonly RankDef[] = [
 export const XP_POLICY = {
   active: true,
   source:
-    "XP só de palpites pré-jogo liquidados pelo placar oficial: acerto vale 20 × odd (odd maior, mais XP; sem odd de mercado conta 2,00), erro vale 5 XP.",
+    "XP só de palpites pré-jogo liquidados pelo placar oficial: acerto vale 20 × odd (odd maior, mais XP), erro vale 5 XP. Jogo sem odd na Polymarket não aceita palpite; com o jogo ao vivo vale a odd do momento do registro.",
   voidsAndPending: "Anulados e pendentes valem 0 XP. Sem rank até o primeiro palpite liquidado.",
   antiAbuse:
     "Um palpite por partida, sem edição, até 5 min antes do início; máximo de 60 por dia; odd gravada pelo servidor.",

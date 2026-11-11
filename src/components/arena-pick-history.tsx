@@ -250,7 +250,7 @@ export function ArenaPickHistory({ tz }: { tz: string }) {
           <p className="mt-1.5 flex items-start gap-1 text-[11px] leading-4 text-muted-foreground">
             <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
             Coins ganhas = Coins × odd − Coins apostadas nos acertos (odd lida pelo servidor no
-            registro; sem odd de mercado a Arena paga 2,00×). Perdidas = Coins apostadas nos erros.
+            registro; palpites antigos sem odd pagaram 2,00×, regra encerrada em 11/11/2026). Perdidas = Coins apostadas nos erros.
             Anulados devolvem as Coins.
           </p>
 

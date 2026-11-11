@@ -130,8 +130,8 @@ function MatchCardView({
     const compact = layout === "schedule";
     const time = match.scheduled_at ? formatClockTime(match.scheduled_at, tz) : "--:--";
     const sc = isLive ? matchSeriesScore(match, now) : null;
-    // Same rule as the server/DB trigger; the bot pick, evidence and odds never gate it.
-    const arena = arenaCardAction(match, now, myPickName);
+    // Same rule as the server/DB trigger (ledger v3: open while live, only with a market odd).
+    const arena = arenaCardAction(match, now, myPickName, market.kind === "odds");
     const valueBadge = eligible && !started ? pickValueView(insight, quote, match.id, now, lineOpen) : null;
     const risk = underdogPickNote(
       eligible ? pick.side : null,
