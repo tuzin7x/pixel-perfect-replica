@@ -2,8 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { winrateSeries, type OpinionLite } from "@/lib/opinion-ledger-view";
 import type { PopulationCounts } from "@/lib/population-note";
 
-/** Public, aggregate-only scoreboard for ALL official pregame picks
- * regardless of Polymarket availability, for the landing and login
+/** Public, aggregate-only scoreboard of the official pregame picks recorded WITH a real
+ * Polymarket odd (owner, 2026-11-11: a pick without an odd is never counted, and no odd is
+ * ever assumed), for the landing and login
  * pages: totals, WinRate evolution, BO1/BO3 split and the last results (team
  * names only). No user data. Cached in memory for 30 s per server instance. */
 export type PublicBotStats = {
@@ -28,7 +29,7 @@ export const getPublicBotStats = createServerFn({ method: "GET" }).handler(async
   for (let from = 0; from < 20_000; from += 1000) {
     const { data, error } = await db.from("pregame_opinions")
       .select("id,outcome,kind,recorded_at,picked_team_id,team1_id,team2_id,scheduled_at,settled_at,reference_odds,match:matches(format)")
-      .not("picked_team_id", "is", null).order("id").range(from, from + 999);
+      .not("picked_team_id", "is", null).gt("reference_odds", 1).order("id").range(from, from + 999);
     if (error) throw new Error("Não foi possível consultar o histórico oficial do bot.");
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;

@@ -34,7 +34,9 @@ export type OpinionDashboard={ready:boolean;stats:OpinionStats;rows:OpinionRow[]
   clv?:import("@/lib/engine/clv").ClvSummary|null;
   /** Polymarket-only signals (no official fixture): counted apart, never in this winrate. */
   signals:{selections:number;abstained:number}|null;
-  lastReconciledAt:string|null;recentFailures:number;runs:ReconcileRun[]};
+  lastReconciledAt:string|null;recentFailures:number;runs:ReconcileRun[];
+  /** Picks left out of this scoreboard because they were recorded without a real odd. */
+  withoutOdd?:number};
 
 /** Last reconciler runs (admin-only log table, read with service access;
  * members only get the timestamp and failure count, admins the details). */
@@ -79,7 +81,7 @@ async function loadOpinionLites(db:any,since:string|null){
       .order("id",{ascending:true}).range(from,from+999);
     if(since)page=page.gte("scheduled_at",since);
     const {data:chunk,error}=await page;
-    if(error)return {error,rows:[] as any[],names:new Map<string,string>()};
+    if(error)return {error,rows:[] as any[],names:new Map<string,string>(),withoutOdd:0};
     raw.push(...(chunk??[]));
     if((chunk??[]).length<1000)break;
   }
@@ -89,7 +91,10 @@ async function loadOpinionLites(db:any,since:string|null){
     const {data}=await db.from("teams").select("id,name").in("id",ids.slice(i,i+200));
     for(const t of data??[])names.set(t.id,t.name);
   }
-  return {error:null,rows:raw,names};
+  // Owner, 2026-11-11: the scoreboard counts only picks recorded with a real Polymarket odd.
+  // Picks without one stay in the ledger (append-only) but leave every total, chart and list here.
+  const rows=raw.filter((r:any)=>!r.picked_team_id||Number(r.reference_odds)>1);
+  return {error:null,rows,names,withoutOdd:raw.length-rows.length};
 }
 
 export const getPregameOpinionHistory=createServerFn({method:"POST"})
@@ -137,8 +142,8 @@ async function opinionDashboard(supabase:any,data:HistoryData,isAdmin:boolean):P
       if(["42P01","PGRST205"].includes(loaded.error.code??""))return {ready:false,stats:emptyStats,rows:[],totalRows:0,page:data.page,...empty};
       throw new Error("Não foi possível ler os palpites registrados.");
     }
-    // Official WinRate includes every genuine, pregame opinion; Polymarket
-    // availability never determines whether a recorded win/loss is scored.
+    // Official WinRate = picks recorded before the game WITH a real Polymarket odd
+    // (owner, 2026-11-11); `loadOpinionLites` already left the others out.
     const lites:(OpinionLite&{matchId:string})[]=loaded.rows.map((r:any)=>({
       // Moderate picks are their own group (separate WinRate from the validated model).
       id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.basis==="moderate"?"moderate":r.basis==="consensus"?"consensus":r.basis==="ml"?"ml":r.basis==="ensemble"?"ensemble":r.kind,format:r.match?.format??null,
@@ -221,7 +226,7 @@ async function opinionDashboard(supabase:any,data:HistoryData,isAdmin:boolean):P
       }
       clvSummary=summarizeClv(vals);
     }catch{clvSummary=null;}
-    return {ready:true,stats,clv:clvSummary,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),
+    return {ready:true,withoutOdd:loaded.withoutOdd,stats,clv:clvSummary,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),
       series:winrateSeries(scoped),coverage,isAdmin,signals,...recon,rows:pageLites.flatMap(l=>{
       const r=byId.get(l.id);if(!r)return [];
       const m=match.get(r.match_id);

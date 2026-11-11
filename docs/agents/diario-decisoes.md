@@ -1107,3 +1107,13 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Se não passar:** resultado negativo registrado, nada muda; a conclusão passa a ser que os dados atuais não acrescentam ao preço e o investimento vai para informação nova (mapas, jogadores).
 - **O que pode estar errado:** só 45 dias de preços e cerca de 500 jogos trancados (poder estatístico baixo: um ganho pequeno real pode não aparecer); só jogos com mercado na Polymarket (os maiores), não os da Gamdom; o preço usado é médio de negócios, não o que a dona conseguiria executar.
 
+## 2026-11-11 (~13h UTC): Claude — PRÉ-REGISTRO da política p8: palpite só com odd da Polymarket; placar sem odd presumida
+
+- **Decisão da dona:** "só pode palpitar em jogo que tem odd na Polymarket"; o Lucro do perfil do bot (+37,7u, 108 V e 61 D) era falso porque contava palpite sem odd como odd 2,00.
+- **Antes da mudança (banco, 2026-11-11):** 169 palpites decididos no perfil do bot (108 V, 61 D); com odd real gravada são 48 palpites, 36 decididos (20 V, 16 D, 55,6%), lucro real de −5,3u. Só os níveis oficiais (modelo, ML, consenso, moderado) com odd: 23 decididos (12 V, 11 D), ROI −26,7%.
+- **Regra nova (p8):** palpite gravado só com preço verificado da Polymarket para o lado escolhido; sem preço, espera até 1 h antes do início e então grava abstenção (`inputs.marketGate` guarda o lado que os modelos tinham, só para auditoria). Falha de leitura de preço nunca vira abstenção.
+- **Exibição:** só aparece como palpite o que está gravado no histórico; previsão não gravada (Elo, ML, ensemble) não é mais mostrada como palpite.
+- **Placar:** WinRate e Lucro contam só palpites com odd real, em todos os lugares; nenhuma odd presumida. Linhas antigas sem odd continuam no histórico (não são apagadas) e ficam fora do placar, com a contagem mostrada.
+- **Efeito esperado:** muito menos palpites (hoje cerca de 1 em cada 7 tinha odd); placar menor e, por enquanto, negativo.
+- **O que pode estar errado:** mercados da Polymarket às vezes abrem perto do início; a espera até T-1h pode perder jogos que ganham mercado depois; "ter odd" depende do vínculo do jogo com o mercado (um vínculo que falha vira abstenção).
+

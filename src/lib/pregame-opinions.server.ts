@@ -33,8 +33,19 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * record (display/audit only; gates and thresholds unchanged).
  * p7 (2026-11-09, pre-registered in docs/agents/diario-decisoes.md): the ML pick uses only
  * forecasts of versions with the shown version's `params.rev` (`currentRevVersions`, mirror of
- * the family record's `version_current`); no rev -> no ML pick; `inputs.mlRev` is frozen. */
-export const PICK_POLICY_VERSION="p7-2026-11-09";
+ * the family record's `version_current`); no rev -> no ML pick; `inputs.mlRev` is frozen.
+ * p8 (2026-11-11, owner decision, pre-registered in docs/agents/diario-decisoes.md): a pick is
+ * recorded ONLY with a verified Polymarket price of the chosen side captured at that moment
+ * (`reference_odds` > 1). Without one the fixture waits for a market until T-1h and is then
+ * recorded as an abstention (`inputs.marketGate`, the side the models had is kept for audit
+ * only). A failed price read never becomes an abstention: the fixture is tried again. */
+export const PICK_POLICY_VERSION="p8-2026-11-11";
+/** p8: what a fixture without a Polymarket price does. `wait` until T-1h, then `abstain`. */
+export function marketGate(picked:string|null,hasOdd:boolean,quotesRead:boolean,scheduledAt:string,now:number):"record"|"wait"|"abstain"{
+  if(!picked||hasOdd)return "record";
+  if(!quotesRead)return "wait";
+  return Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS?"wait":"abstain";
+}
 export const OPINION_RECORD_WINDOW_MS=24*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
@@ -84,15 +95,17 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   const todo=fixtures.filter((m:any)=>!seen.has(m.id)&&m.team1_id!==m.team2_id);
   if(!todo.length)return {recorded:0,checked:fixtures.length};
 
-  // Optional market REFERENCE price (never a model input, never a stake).
+  // Market price of the chosen side: since p8 a pick is recorded only with one (it never
+  // chooses the side, the tier or a stake).
   let quotes:Record<string,any>={};
+  let quotesRead=true;
   try{
     const {getPolymarketQuotesForFixtures}=await import("./polymarket/market-data.server");
     quotes=(await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
       id:m.id,status:"upcoming",scheduledAt:m.scheduled_at,format:m.format,
       team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
     })))).quotes;
-  }catch{quotes={};}
+  }catch{quotes={};quotesRead=false;}
   const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
   const {computePregameInsights}=await import("./pregame-insights.server");
   let recorded=0;
@@ -117,24 +130,32 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const ens=!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
         "",insight.agreementGate?.removed===true,sampleOk):null;
       const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:null);
-      const picked=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
-      if(deferAbstention(picked,m.scheduled_at,now))continue;
+      const wanted=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
+      const q=quotes[m.id];
+      const wantedQuote=wanted&&verifiedPolymarketMarket(q,m.id,now)?(wanted===m.team1_id?q.team1:q.team2):null;
+      const gate=marketGate(wanted,Boolean(wantedQuote&&wantedQuote.decimalOdds>1),quotesRead,m.scheduled_at,now);
+      if(gate==="wait")continue;
+      // p8: no Polymarket price for the chosen side = no pick (recorded as an abstention).
+      const noOdd=gate==="abstain";
+      const picked=noOdd?null:wanted;
+      if(deferAbstention(wanted,m.scheduled_at,now))continue;
       // An Elo-based pick waits (until T-1h at most) for the ensemble forecast
       // the agreement gate needs; the research job records it from T-24h.
       if(deferForEnsemble(picked&&!ml?view?.basis??null:null,insight.ensembleP1??null,m.scheduled_at,now))continue;
-      const q=quotes[m.id];
       const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
       rows.push({
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
-        kind:ml||ens?"recorded_model":a.kind,basis:ml?"ml":ens?"ensemble":view?.basis??null,
+        kind:noOdd?a.kind:ml||ens?"recorded_model":a.kind,basis:noOdd?"hypothesis":ml?"ml":ens?"ensemble":view?.basis??null,
         evidence_level:a.evidenceGrade?.level??0,
-        summary:(ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
+        summary:(noOdd?"7x Intelligence AI: sem odd na Polymarket para este jogo até 1 hora antes do início. O bot só registra palpite com odd real; este jogo fica sem palpite e fora do placar.":ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
           "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
-        evidence:[...(ens?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
+        evidence:[...(noOdd?["SEM ODD: nenhum preço verificado da Polymarket para o lado indicado pelos modelos; palpite não registrado (regra p8)."]:[]),...(ens&&!noOdd?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml&&!noOdd?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           policyVersion:PICK_POLICY_VERSION,
+          // p8 gate, frozen for audit: the side the models had, never shown or counted as a pick.
+          ...(noOdd?{marketGate:{reason:"no_polymarket_odd",side:wanted===m.team1_id?"team1":"team2",basis:ml?"ml":ens?"ensemble":view?.basis??null}}:{}),
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
           probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,

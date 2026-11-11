@@ -12,28 +12,21 @@ const a = (additional:Partial<TransparentAssessment>={}):TransparentAssessment=>
 const insight=(assessment:TransparentAssessment):PregameInsight=>
   ({assessment} as PregameInsight);
 describe("bot presentation, live and compact",()=>{
-  it("passes the unrounded recorded probability without changing the moderate side",()=>{
+  it("shows no pick that is not recorded in the ledger (policy p8), even when the model has a side",()=>{
     const x=insight(a({probability1:.3504,probability2:.6496,
       botViews:[{mode:"ai",side:"team2",label:"7x",basis:"moderate",evidence:[]}]}));
-    const v=botPickVisual({insight:x,team1:"A",team2:"B",live:false,eligible:true});
-    expect(v).toMatchObject({name:"B",kind:"moderate",percent:65});
-    expect(v?.recordedProbability).toBeCloseTo(.6496);
+    expect(botPickVisual({insight:x,team1:"A",team2:"B",live:false,eligible:true})).toBeNull();
     expect(x.assessment?.botViews[0]!.side).toBe("team2");
+    x.frozenBotPick={side:"team2",percent:65,source:"form",validated:false,recordedAt:"2026-11-11T10:00:00Z",basis:"moderate"};
+    expect(botPickVisual({insight:x,team1:"A",team2:"B",live:false,eligible:true})).toMatchObject({name:"B",kind:"moderate",percent:65});
   });
-  it("shows only the already frozen validated model during live",()=>{
+  it("never shows a validated model that only exists in the re-analysis during live",()=>{
     const good=insight(a({validatedModel:true,confidence:"moderada",
       evidenceGrade:{level:2,label:"Média evidência",reasons:[]},
       botViews:[{mode:"ai",side:"team1",label:"7x",basis:"model",evidence:[]}],
     }));
     good.recordedPregameModel=true;
-    good.frozenBotPick={side:"team2",percent:null,source:"form",
-      validated:false,recordedAt:"2026-11-03T10:00:00Z"};
-    const v=botPickVisual({insight:good,team1:"FURIA",team2:"NAVI",
-      live:true,eligible:true});
-    expect(v).toMatchObject({name:"FURIA",percent:68,kind:"validated"});
-    good.recordedPregameModel=false;
-    expect(botPickVisual({insight:good,team1:"FURIA",team2:"NAVI",
-      live:true,eligible:true})).toBeNull();
+    expect(botPickVisual({insight:good,team1:"FURIA",team2:"NAVI",live:true,eligible:true})).toBeNull();
   });
   it("does not promote unverified frozen opinion during live",()=>{
     const x=insight(a());
@@ -87,11 +80,12 @@ describe("recorded ledger pick survives kickoff", () => {
 
 import { unifiedPickVisual } from "./bot-pick-presentation";
 describe("ensemble fallback pick", () => {
-  it("is used only when bot and ML both abstain", () => {
+  it("never turns an unrecorded ML or ensemble forecast into a pick (policy p8)", () => {
     const ens = { name: "B", side: "team2" as const, percent: 68, p1: 0.32 };
-    expect(unifiedPickVisual(null, null, ens)).toMatchObject({ name: "B", percent: 68, kind: "ensemble" });
-    expect(unifiedPickVisual(null, { name: "A", percent: 61, strong: false, version: "lgbm-x" }, ens)).toMatchObject({ name: "A", kind: "ml" });
-    expect(unifiedPickVisual(null, null, null)).toBeNull();
+    expect(unifiedPickVisual(null, null, ens)).toBeNull();
+    expect(unifiedPickVisual(null, { name: "A", percent: 61, strong: false, version: "lgbm-x" }, ens)).toBeNull();
+    const bot = { name: "A", percent: 62, kind: "ml" as const, title: "" };
+    expect(unifiedPickVisual(bot, null, ens)).toBe(bot);
   });
   it("renders a recorded ensemble pick as recorded", () => {
     const x = insight(a());

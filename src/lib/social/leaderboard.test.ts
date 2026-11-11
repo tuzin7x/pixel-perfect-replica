@@ -25,3 +25,18 @@ describe("leaderboard", () => {
     expect(sortLeaderboard([low, own, high], "rank").map(e => e.id)).toEqual(["o", "h", "l"]);
   });
 });
+
+describe("profit never assumes an odd (owner, 2026-11-11)", () => {
+  it("counts only picks with a recorded odd in Lucro, and every decided pick in WinRate", async () => {
+    const { leaderboardEntry } = await import("./leaderboard");
+    const e = leaderboardEntry({ id: "u", nickname: "u", avatarId: "a" }, [
+      { outcome: "won", odds: null, at: "2026-11-01T10:00:00Z" },
+      { outcome: "won", odds: 1.5, at: "2026-11-02T10:00:00Z" },
+      { outcome: "lost", odds: 2.4, at: "2026-11-03T10:00:00Z" },
+      { outcome: "lost", odds: null, at: "2026-11-04T10:00:00Z" },
+    ]);
+    expect([e.wins, e.losses]).toEqual([2, 2]);
+    expect(e.units).toBe(-0.5); // +0.5 and -1; the two picks without an odd add nothing
+    expect(e.roi).toBe(-0.25);
+  });
+});

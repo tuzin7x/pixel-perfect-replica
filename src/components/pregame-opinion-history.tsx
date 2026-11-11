@@ -106,6 +106,7 @@ function Coverage({d,onSettled}:{d:OpinionDashboard;onSettled:()=>void}){
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider">Conferência de resultados</p>
           <p className="mt-1 text-foreground">Última conferência concluída: <span className="font-semibold">{d.lastReconciledAt ? fmt(d.lastReconciledAt) : "sem conferência registrada"}</span></p>
+          <p>Placar só com palpites gravados com odd real da Polymarket; nenhuma odd é presumida.{(d.withoutOdd??0)>0?` ${d.withoutOdd} palpites antigos sem odd ficaram fora deste placar (seguem guardados no histórico).`:""}</p>
           {d.recentFailures>0&&<p className="text-warning">{d.recentFailures} das últimas execuções automáticas falharam ou ficaram incompletas; os palpites esperam a próxima.</p>}
         </div>
         {d.isAdmin&&<Button size="sm" variant="outline" disabled={busy} onClick={async()=>{

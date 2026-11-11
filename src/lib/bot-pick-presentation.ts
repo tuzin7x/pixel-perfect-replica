@@ -1,7 +1,4 @@
 import type { PregameInsight } from "./engine/pregame";
-import { pickDisplay } from "./pick-display";
-import { modelCell } from "./board-view";
-import { recordedSideProbability } from "./engine/transparent-assessment";
 
 export type BotPickVisual = {
   name: string;
@@ -36,40 +33,17 @@ export function botPickVisual(args: {
   // later re-analysis (new ranking, new ML version, provider kickoff update)
   // can never make a counted pick vanish or change side when the game goes live.
   if (frozen?.basis) return ledgerPickVisual(frozen, team1, team2);
-  if (live && insight.recordedPregameModel !== true) return null;
-  if (frozen && insight.recordedPregameModel !== true) return null;
-  const display = pickDisplay(insight.assessment);
-  const side = display.side;
-  if (!side) return null;
-  const m = modelCell(insight.assessment, side);
-  const percent = m.kind === "percent" ? m.value : null;
-  const moderate = display.tier === "moderate";
-  const consensus = display.tier === "consensus";
-  return {
-    name: side === "team1" ? team1 : team2,
-    percent,
-    recordedProbability:recordedSideProbability(insight.assessment?.kind,insight.assessment?.probability1,side),
-    kind: consensus ? "consensus" : moderate ? "moderate" : "validated",
-    elite: consensus && display.elite === true,
-    title: consensus
-      ? "Alta confiança: dois modelos independentes (Elo registrado ≥60% e Elo V6 por tier ≥65%) concordam no mesmo lado, com amostra suficiente. WinRate separado."
-      : moderate
-      ? "Palpite moderado: modelo pré-jogo com 60% ou mais e amostra suficiente, sem fonte independente. WinRate separado."
-      : "Palpite do modelo validado com evidência média ou alta.",
-  };
+  // Since policy p8 (owner, 2026-11-11) a pick exists only once it is RECORDED, and it is recorded
+  // only with a real Polymarket odd: nothing derived on the fly is shown as a pick any more.
+  return null;
 }
 
-/** One pick per fixture: the bot's own pick wins; when the bot abstains, the
- * ML forecast (>= 60%, recorded before kickoff) fills the same cell. */
-export function unifiedPickVisual(bot: BotPickVisual | null, ml: import("./engine/ml-pick").MlPickView | null,
-  ens: import("./engine/ensemble-pick").EnsemblePickView | null = null): BotPickVisual | null {
-  if (bot) return bot;
-  if (!ml || !ml.name) {
-    // Last fallback: the calibrated ensemble >= 65% (owner-approved tier).
-    return ens ? { name: ens.name, percent: ens.percent, recordedProbability: ens.percent / 100, kind: "ensemble", title: TITLES.ensemble } : null;
-  }
-  return { name: ml.name, percent: ml.percent, recordedProbability: ml.percent / 100, kind: "ml",
-    title: `Palpite do modelo de Machine Learning (${ml.version}), gravado antes do jogo. WinRate próprio em Bot WinRate.` };
+/** One pick per fixture: the pick recorded in the ledger (bot, ML or ensemble tier). */
+export function unifiedPickVisual(bot: BotPickVisual | null, _ml: import("./engine/ml-pick").MlPickView | null = null,
+  _ens: import("./engine/ensemble-pick").EnsemblePickView | null = null): BotPickVisual | null {
+  // p8: a recorded ML or ensemble pick already arrives as the ledger pick (`botPickVisual`);
+  // an unrecorded ML / ensemble forecast is never shown as a pick.
+  return bot;
 }
 
 const TITLES = {
