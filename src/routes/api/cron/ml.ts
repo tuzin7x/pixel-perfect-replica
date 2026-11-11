@@ -51,6 +51,12 @@ export const Route = createFileRoute("/api/cron/ml")({
           await ml.mlLogRun(db, ["train", "predict", "evaluate"].includes(body.kind) ? body.kind : "train", "error", {}, { ...meta, error: String(body.error ?? "falha").slice(0, 500) });
           return Response.json({ status: "logged" });
         }
+        case "faceit": {
+          // Research read of the ESEA organizer for the self-hosted runner (player statistics):
+          // the key never leaves the server; fixed GET paths; nothing is stored.
+          const { faceitResearchGet } = await import("@/lib/providers/faceit.server");
+          return Response.json(await faceitResearchGet(body?.path));
+        }
         default: return Response.json({ error: "Ação desconhecida." }, { status: 400 });
       }
     } catch (e) {

@@ -1,5 +1,6 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|players-collect|players} <dataset.json> <out.json> [code_sha]"""
 import json
+import os
 import sys
 
 from . import data as D
@@ -8,7 +9,8 @@ from .pipeline import evaluate, predict, train
 
 def main() -> None:
     cmd, src, dst = sys.argv[1], sys.argv[2], sys.argv[3]
-    payload = D.load(src)
+    # `players-collect` takes a state directory, not a dataset.
+    payload = {} if cmd == "players-collect" else D.load(src)
     # Market prices are for evaluate only: they never reach train or predict (odds independence).
     if cmd != "evaluate":
         payload.pop("marketClose", None)
@@ -23,8 +25,6 @@ def main() -> None:
         out = evaluate(payload)
     elif cmd == "walkforward":
         # Heavy retrospective validation (self-hosted runner only); reported, never registered.
-        import os
-
         from .walkforward import WF_FOLDS, WF_TRIALS, summary, walkforward
         trials = int(os.environ.get("WF_TRIALS") or WF_TRIALS)
         # Time cap of one search: generous, so a bigger trial count is not cut short.
@@ -38,16 +38,24 @@ def main() -> None:
                 f.pop("p", None)
     elif cmd == "market":
         # Market-anchored correction (self-hosted runner only); a report, never a model.
-        import os
-
         from .market import MK_FOLDS, MK_TRIALS, run, summary
         market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
         out = run(payload, market, folds=int(os.environ.get("MK_FOLDS") or MK_FOLDS), trials=int(os.environ.get("MK_TRIALS") or MK_TRIALS))
         print(summary(out))
+    elif cmd == "players-collect":
+        # One resumable block of the FACEIT player-statistics collection (self-hosted runner only).
+        from .players import Proxy, collect, collect_summary
+        out = collect(src, Proxy(), budget_s=float(os.environ.get("FACEIT_BLOCK_MIN") or 100) * 60)
+        print(collect_summary(out))
+        print("PLAYERS_STATUS=" + str(out.get("status")))
+        out = {k: v for k, v in out.items() if k != "champs"} | {"championships": len(out.get("champs", {}))}
+    elif cmd == "players":
+        # Does player form add to our forecast? A report, never a model.
+        from .players import analyze, summary
+        out = analyze(payload, os.environ["FACEIT_STATE_DIR"])
+        print(summary(out))
     elif cmd == "search":
         # Heavy feature search in resumable blocks (self-hosted runner only); a report, never a model.
-        import os
-
         from .search import report, run_search, summary
         market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
         state = run_search(payload, os.environ["SEARCH_STATE_DIR"], market_path=market if os.path.exists(market) else None,

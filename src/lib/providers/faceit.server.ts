@@ -205,3 +205,27 @@ export async function faceitProbe(path:string):Promise<unknown>{
   return request(path,key);
 }
 
+
+/** Research read for the owner's self-hosted ML runner (2026-11-11, player statistics of ESEA /
+ * ESL Challenger League matches): the FACEIT key stays on the server and the runner asks through
+ * `/api/cron/ml` (OIDC of this repository's workflow only). Fixed host, GET only, three path
+ * shapes of the ESEA organizer; nothing is stored here and nothing reaches a pick. */
+export const FACEIT_ESEA_ORGANIZER="08b06cfc-74d0-454b-9a51-feda4b6b18da";
+const RESEARCH_PATHS:readonly RegExp[]=[
+  new RegExp("^/organizers/"+FACEIT_ESEA_ORGANIZER+"/championships\\?offset=\\d{1,5}&limit=100$"),
+  /^\/championships\/[A-Za-z0-9-]{8,60}\/matches\?type=past&offset=\d{1,5}&limit=100$/,
+  /^\/matches\/[A-Za-z0-9-]{6,80}\/stats$/,
+];
+export const faceitResearchPathAllowed=(path:unknown):path is string=>
+  typeof path==="string"&&path.length<=200&&RESEARCH_PATHS.some(r=>r.test(path));
+/** `status` is FACEIT's HTTP status (0 = no answer); `data` only for 200. The runner backs off on 429. */
+export async function faceitResearchGet(path:unknown):Promise<{status:number;data:unknown}>{
+  if(!faceitResearchPathAllowed(path))return {status:400,data:null};
+  const key=process.env.FACEIT_API_KEY;
+  if(!key)return {status:401,data:null};
+  try{
+    const r=await fetch(API+path,{headers:{Authorization:"Bearer "+key,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(15_000)});
+    if(!r.ok){await r.body?.cancel();return {status:r.status,data:null};}
+    return {status:200,data:await r.json()};
+  }catch{return {status:0,data:null};}
+}

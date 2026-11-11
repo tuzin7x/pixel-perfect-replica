@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "train | predict | walkforward | search | market (pesados: só no runner próprio)"
+        description: "train | predict | walkforward | search | market | players (pesados: só no runner próprio)"
         default: "predict"
       folds:
         description: "walkforward: blocos (padrão 10)"
@@ -26,7 +26,7 @@ permissions:
 # The heavy search runs in blocks in its OWN group, so a pending block never cancels (or is
 # cancelled by) a pending predict; both only share the single self-hosted runner, in queue order.
 concurrency:
-  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 'cs2-ml-search' || 'cs2-ml' }}
+  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 'cs2-ml-search' || ((github.event_name == 'workflow_dispatch' && inputs.job == 'players') && 'cs2-ml-players' || 'cs2-ml') }}
   cancel-in-progress: false
 jobs:
   ml:
@@ -36,8 +36,8 @@ jobs:
     # runner (hours of CPU; never a billed GitHub minute) and gets a long timeout.
     # job = search: the heavy feature search (ml/cs2ml/search.py), in resumable blocks of about
     # 105 minutes with a 3 h safety timeout each and a TOTAL budget of 8 h kept in its state file.
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'market') && 150 || 15)) }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market' || inputs.job == 'players')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'market' || inputs.job == 'players')) && 170 || 15)) }}
     env:
       APP: https://screenshot-to-story-504.lovable.app/api/cron/ml
       CODE_SHA: ${{ github.sha }}
@@ -120,6 +120,23 @@ jobs:
               nice -n 15 python -m cs2ml.cli walkforward ../dataset.json ../walkforward.json
             exit 0
           fi
+          if [[ "$MODE" == "players" ]]; then
+            # Player statistics of ESEA Advanced / ECL (ml/cs2ml/players.py). Collection in resumable
+            # blocks of 100 min, read THROUGH the app (the FACEIT key never leaves the server), one
+            # request a second, state on the runner's disk. When the collection ends, the analysis
+            # (one dataset read, 6 processes). It reports only: nothing is registered or shown.
+            trap - ERR
+            STATE="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1"
+            mkdir -p "$STATE"
+            FACEIT_BLOCK_MIN=100 nice -n 15 python -m cs2ml.cli players-collect "$STATE" ../players.json | tee ../players.log
+            if grep -q '^PLAYERS_STATUS=collected' ../players.log; then
+              call ../req.json ../dataset.json 6
+              FACEIT_STATE_DIR="$STATE" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 WF_WORKERS="${WF_WORKERS:-6}" \
+                nice -n 15 python -m cs2ml.cli players ../dataset.json ../players.json
+              jq '.status = "done"' "$STATE/state.json" > "$STATE/state.tmp" && mv "$STATE/state.tmp" "$STATE/state.json"
+            fi
+            exit 0
+          fi
           if [[ "$MODE" == "market" ]]; then
             # Market-anchored correction (ml/cs2ml/market.py): one dataset read, about an hour of
             # CPU on 6 processes at low priority. It reports only: nothing is registered or shown.
@@ -160,6 +177,31 @@ jobs:
           path: market.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Keep the players report
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: players-${{ github.run_id }}
+          path: players.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Next block of the player collection
+        # Only after a players block that still has work to do; a stalled or finished collection
+        # never dispatches again (state.status), and its own concurrency group keeps one pending.
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATE="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1/state.json"
+          [[ -s "$STATE" ]] || { echo "sem coleta de jogadores"; exit 0; }
+          STATUS="$(jq -r '.status // "none"' "$STATE")"
+          echo "jogadores: status=$STATUS, bloco $(jq -r '.blocks // 0' "$STATE"), jogos $(jq -r '.matches // 0' "$STATE")"
+          [[ "$STATUS" == "running" ]] || exit 0
+          curl --fail --silent --show-error --request POST \
+            --header "Authorization: Bearer ${GH_TOKEN}" --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/cs2-ml.yml/dispatches" \
+            --data '{"ref":"main","inputs":{"job":"players"}}' && echo "proximo bloco disparado"
       - name: Keep the search report
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'search' }}
         uses: actions/upload-artifact@v4
