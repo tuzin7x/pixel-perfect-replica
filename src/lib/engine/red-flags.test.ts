@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRedFlagsReport, redFlagChips, redFlags, seriesDurationMs, type RedFlagsInput } from "./red-flags";
+import { RED_FLAGS_VERSION, isRedFlagsReport, recheckFrozenRoster, redFlagChips, redFlags, rosterTransition, seriesDurationMs, type RedFlagsInput } from "./red-flags";
 
 const H = 3600_000, D = 24 * H;
 const kickoff = Date.parse("2026-11-09T19:30:00Z");
@@ -37,7 +37,7 @@ describe("red flags (display only)", () => {
     ] }));
     expect(state(r, "team1", "roster_changed")).toBe("ok");
   });
-  it("flags more than one lineup in 14 days, counting the lineup in force when the window opened", () => {
+  it("flags a starter swap in 14 days, counting the roster in force when the window opened", () => {
     const obs = [
       { team_id: "a", observed_at: new Date(asOf - 20 * D).toISOString(), player_ids: five },
       { team_id: "a", observed_at: new Date(asOf - 2 * D).toISOString(), player_ids: ["p1", "p2", "p3", "p4", "p9"] },
@@ -47,6 +47,73 @@ describe("red flags (display only)", () => {
     const r = redFlags(base({ observations: obs }));
     expect(state(r, "team1", "roster_changed")).toBe("flag");
     expect(state(r, "team2", "roster_changed")).toBe("ok");
+  });
+  // Owner report 2026-11-11: "chopper" left Spirit's bench (roster 6 -> 5) and the card said
+  // "Escalação mudou". PandaScore lists the bench too; only a change the bench cannot absorb counts.
+  it("does not flag a reserve leaving or joining; flags when a starter certainly left or arrived", () => {
+    const six = [...five, "p6"];
+    const at = (d: number) => new Date(asOf - d * D).toISOString();
+    const check = (first: string[], second: string[]) => {
+      const r = redFlags(base({ observations: [{ team_id: "a", observed_at: at(6), player_ids: first }, { team_id: "a", observed_at: at(3), player_ids: second }] }));
+      return r.team1.checks.find((c) => c.id === "roster_changed")!;
+    };
+    // The Spirit case: six players, the sixth leaves, the same five remain.
+    const spirit = check(six, five);
+    expect(spirit.state).toBe("ok");
+    expect(spirit.detail).toBe("Só o banco pode ter mudado nos últimos 14 dias (elenco de 6 para 5 jogadores): nenhuma troca obrigatória entre os cinco que jogam");
+    expect(check(five, six).state).toBe("ok");                                    // a new reserve
+    expect(check(six, [...five, "p7"]).state).toBe("ok");                         // reserve replaced by a reserve
+    expect(check(six, six).detail).toBe("1 escalação distinta nos últimos 14 dias");
+    // A five-player roster has no bench: any swap reaches the starters.
+    const swap = check(five, ["p1", "p2", "p3", "p4", "p9"]);
+    expect(swap.state).toBe("flag");
+    expect(swap.detail).toBe("Mudança entre os titulares nos últimos 14 dias: 1 jogador saiu e 1 entrou, mais do que o banco comporta");
+    expect(check(six, ["p1", "p2", "p3", "p4", "p9"]).state).toBe("flag");        // two left a bench of one
+    expect(check(five, ["p1", "p2", "p3", "p4", "p8", "p9"]).state).toBe("flag"); // two arrived, bench of one
+    expect(check(["p1", "p2", "p3", "p4", "p5", "p6", "p7"], five).state).toBe("ok"); // two reserves left a bench of two
+  });
+  it("keeps a forced change flagged even when a later change is bench only", () => {
+    const at = (d: number) => new Date(asOf - d * D).toISOString();
+    const r = redFlags(base({ observations: [
+      { team_id: "a", observed_at: at(9), player_ids: five },
+      { team_id: "a", observed_at: at(6), player_ids: ["p1", "p2", "p3", "p4", "p9"] },
+      { team_id: "a", observed_at: at(3), player_ids: ["p1", "p2", "p3", "p4", "p9", "p6"] },
+    ] }));
+    expect(state(r, "team1", "roster_changed")).toBe("flag");
+  });
+  it("rosterTransition counts who left and arrived against the bench size", () => {
+    expect(rosterTransition(["a", "b", "c", "d", "e", "f"], ["a", "b", "c", "d", "e"])).toEqual({ left: 1, joined: 0, forced: false });
+    expect(rosterTransition(["a", "b", "c", "d", "e"], ["a", "b", "c", "d", "x"])).toEqual({ left: 1, joined: 1, forced: true });
+  });
+  it("re-reads only the roster check of a report frozen under the old rule, as of the same moment", () => {
+    const six = [...five, "p6"];
+    const observations = [
+      { team_id: "a", observed_at: new Date(asOf - 6 * D).toISOString(), player_ids: six },
+      { team_id: "a", observed_at: new Date(asOf - 3 * D).toISOString(), player_ids: five },
+      // Observed after the pick was recorded: never read.
+      { team_id: "a", observed_at: new Date(asOf + H).toISOString(), player_ids: ["q", "w", "e", "r", "t"] },
+      { team_id: "b", observed_at: new Date(asOf - 3 * D).toISOString(), player_ids: five.map((p) => "b" + p) },
+    ];
+    const now = redFlags(base({ observations }));
+    // What v1 stored for the same inputs: the roster check as a flag.
+    const frozen = { ...now, version: "red-flags-v1", count: now.count + 1,
+      team1: { ...now.team1, checks: now.team1.checks.map((c) => (c.id === "roster_changed" ? { ...c, state: "flag" as const, detail: "2 escalações distintas nos últimos 14 dias" } : c)) } };
+    const shown = recheckFrozenRoster(frozen, observations, () => true);
+    expect(shown.team1.checks.find((c) => c.id === "roster_changed")!.state).toBe("ok");
+    expect(shown.count).toBe(now.count);
+    expect(shown.version).toBe("red-flags-v1");
+    expect(shown.rosterRecheckedWith).toBe(RED_FLAGS_VERSION);
+    expect(shown.asOf).toBe(frozen.asOf);
+    // Every other check is exactly what was recorded.
+    expect(shown.team1.checks.filter((c) => c.id !== "roster_changed")).toEqual(frozen.team1.checks.filter((c) => c.id !== "roster_changed"));
+    expect(shown.team2).toEqual(frozen.team2);
+    expect(shown.match).toEqual(frozen.match);
+    expect(redFlagChips(frozen, "Spirit", "FUT")).toHaveLength(1);
+    expect(redFlagChips(shown, "Spirit", "FUT")).toHaveLength(0);
+    // A report of the current version, or a team whose history was not loaded, is left as recorded.
+    expect(recheckFrozenRoster(now, observations, () => true)).toBe(now);
+    expect(recheckFrozenRoster(frozen, observations, (id) => id !== "a").team1).toEqual(frozen.team1);
+    expect(frozen.team1.checks.find((c) => c.id === "roster_changed")!.state).toBe("flag"); // the stored object is not mutated
   });
   it("reports unknown when the roster history was truncated", () => {
     const r = redFlags(base({ rosterLoaded: (id) => id !== "a" }));

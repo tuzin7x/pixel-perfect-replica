@@ -7,7 +7,7 @@ import {prospectiveEloValidated} from "@/lib/engine/elo-prospective";
 import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "@/lib/engine/odds-maker-bo3";
 import {verifiedRosterPairAt,type RosterObservation} from "@/lib/engine/verified-roster-evidence";
 import {competitiveContext,withRecentAgenda,LOAD_WINDOW_MS,type AgendaRow} from "@/lib/engine/competitive-context";
-import {redFlags,isRedFlagsReport,seriesDurationMs} from "@/lib/engine/red-flags";
+import {redFlags,isRedFlagsReport,recheckFrozenRoster,seriesDurationMs} from "@/lib/engine/red-flags";
 import {MAP_STATS_DAYS} from "@/lib/engine/map-stats";
 import {teamKey} from "@/lib/team-key";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
@@ -327,9 +327,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.matchImportance=matchImportance((match as any).stage??null,(match as any).tournament?.tier??null,match.format);
       }
       // Red flags (display/audit only, never change the pick): as of now, never after kickoff.
-      // A recorded pick shows the flags frozen with it.
+      // A recorded pick shows the flags frozen with it; a report frozen under an older rule has
+      // only its roster check re-read with the current rule, as of the same moment.
       const frozenFlags=(frozenRows.get(match.id)?.inputs as any)?.redFlags;
-      insight.redFlags=isRedFlagsReport(frozenFlags)?frozenFlags:redFlags({
+      insight.redFlags=isRedFlagsReport(frozenFlags)?recheckFrozenRoster(frozenFlags,rosterSnapshots,id=>rosterLoaded.has(id)):redFlags({
         matchId:match.id,team1Id:match.team1_id!,team2Id:match.team2_id!,kickoff,format:match.format,
         asOf:Math.min(now,kickoff-1),observations:rosterSnapshots,rosterLoaded:id=>rosterLoaded.has(id),
         schedule:agendaById,scheduleLoaded:agendaLoaded,importance:insight.matchImportance??null,

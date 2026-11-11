@@ -988,3 +988,14 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Versão:** continua `market-correction-v1/beta0` (nenhum parâmetro de `MARKET_SHADOW_PARAMS` mudou; β=0 não tem ajuste a favorecer). Cada linha gravada em jogo adiado leva `coverage.fixtureStatus = "postponed"`, para qualquer análise poder separar as duas populações.
 - **O que pode estar errado:** um jogo `postponed` com horário velho pode nunca acontecer; a linha fica pendente ou é anulada pela regra de sempre (sem efeito em placar). Linhas de jogo adiado não pareiam com os outros modelos quando eles não gravaram.
 - **Como medir depois:** mesma consulta do critério Quant 7, 24 h depois do deploy; meta ≥ 90%. Se não chegar, registrar a causa do que faltar.
+
+## 2026-11-11 (~01h40 UTC): Claude — "Escalação mudou" só quando um titular certamente saiu ou entrou (relato da dona)
+
+- **Relato:** o card de Spirit x FUT mostrava "Escalação mudou · Spirit". O que aconteceu de fato: chopper, que estava no banco, saiu do time em 05/11.
+- **Causa (banco, só SELECT):** `pandascore_roster_observations` do Spirit tinha 6 jogadores até 06/11 (chopper, donk, magixx, sh1ro, tN1R, zont1x) e 5 a partir de 07/11. A regra v1 contava "mais de uma lista distinta em 14 dias", e a PandaScore lista o elenco inteiro, com reservas. Em 14 dias, 238 de 596 observações têm 6 ou mais jogadores, então o falso alarme valia para qualquer time com banco.
+- **Não há fonte gratuita lida hoje que diga quem é titular:** `player_statistics` vazia, `cito_map_player_stats` vazia, elencos da Liquipedia só para 2 times.
+- **Regra nova (`red-flags-v2`):** entre duas listas seguidas da janela, só é bandeira quando o banco não comporta a mudança: saíram mais jogadores do que a lista antiga tinha além de cinco, ou entraram mais do que a lista nova tem além de cinco. Reserva saindo ou entrando vira "ok" com o texto "só o banco pode ter mudado".
+- **Palpites já gravados:** o relatório congelado não é reescrito; na exibição, só a checagem de escalação é relida com a regra nova, na mesma data do registro (`recheckFrozenRoster`). As outras checagens ficam como foram gravadas.
+- **Limite conhecido (o que pode estar errado):** se um titular sair de um elenco de 6 e o reserva assumir, a regra nova NÃO avisa, porque a lista sozinha não distingue esse caso do de um reserva saindo. Fechar isso exige uma fonte de titulares (por exemplo o elenco inscrito por torneio da PandaScore), ainda não lida.
+- **Impacto no lucro:** nenhum direto; bandeira é só exibição (R17) e nunca muda palpite. Evita descartar um jogo por um alerta falso.
+- **Como verificar:** abrir o card de Spirit x FUT depois do deploy (sem o selo); `bunx vitest run src/lib/engine/red-flags.test.ts`.
