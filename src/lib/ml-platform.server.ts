@@ -120,7 +120,7 @@ async function datasetVersionParts(db: Db, now: number) {
   const versions = await mlActiveVersions(db);
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")
-    .in("model_version", vnames).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
+    .in("model_version", [...vnames, ...RESEARCH_SHADOW_VERSIONS]).in("match_id", up.map((m: any) => m.id))).data ?? [] : [];
   // Every ML version ever registered (retired ones included): the family
   // record spans the daily version rotation (evaluate's family rule).
   // params: the family record keeps only versions of the current PIPELINE_REV (evaluate filters by params.rev).
@@ -213,6 +213,36 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
       return { kind: "ml" as const, matchId: x.matchId, team: String(nm.get(one ? x.m.team1_id : x.m.team2_id) ?? "Equipe"),
         opponent: String(nm.get(one ? x.m.team2_id : x.m.team1_id) ?? "Equipe"), percent: Math.round((one ? x.p : 1 - x.p) * 1000) / 10 };
     }));
+  }
+  return { recorded, rejected };
+}
+
+/** Research shadows recorded by the owner's runner (pre-registered 2026-11-11): LightGBM v1 +
+ * player form and its paired base trained on the same data at the same moment. Fixed names, not
+ * ML versions: they are outside the family record, the promotion gate and the ML pick (which read
+ * only registered versions). Same insert as the ML forecasts: the trigger refuses a row after kickoff. */
+export const RESEARCH_SHADOW_VERSIONS = ["lgbm-players-v1", "lgbm-players-v1/base"] as const;
+export async function mlRecordResearchForecasts(db: Db, rows: any[]) {
+  if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
+  const ok = rows.slice(0, 400).filter(r => (RESEARCH_SHADOW_VERSIONS as readonly string[]).includes(r?.model_version) && typeof r?.match_id === "string" &&
+    Number.isFinite(r?.team1_prob) && r.team1_prob > 0 && r.team1_prob < 1 && Number.isFinite(Date.parse(r?.data_cutoff_at)));
+  if (!ok.length) return { recorded: 0, rejected: rows.length };
+  const { data: ms, error } = await db.from("matches").select("id,team1_id,team2_id,format,scheduled_at").in("id", [...new Set(ok.map(r => r.match_id))]);
+  if (error) throw new Error("Falha ao conferir partidas.");
+  const byId = new Map((ms ?? []).map((m: any) => [m.id, m]));
+  let recorded = 0, rejected = rows.length - ok.length;
+  for (const r of ok) {
+    const m: any = byId.get(r.match_id);
+    if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }
+    const p = Math.round(r.team1_prob * 1e6) / 1e6;
+    const features = r.features && typeof r.features === "object" ? r.features : {};
+    const row = { match_id: m.id, model_version: r.model_version, model_role: "challenger",
+      team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
+      data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml-players" } };
+    const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
+    if (insErr) rejected++; else recorded += (data ?? []).length;
   }
   return { recorded, rejected };
 }

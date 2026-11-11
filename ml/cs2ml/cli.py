@@ -59,6 +59,18 @@ def main() -> None:
         from .players import train_summary, train_test
         out = train_test(payload, os.environ["FACEIT_STATE_DIR"])
         print(train_summary(out))
+    elif cmd == "players-live":
+        # Prospective shadow: refresh the current season's matches, then forecast the upcoming
+        # fixtures with LightGBM v1 + player form and its paired base (research rows, never a pick).
+        from .players import Proxy, prospective, refresh
+        state = os.environ["FACEIT_STATE_DIR"]
+        try:
+            print("jogadores (atualização):", refresh(state, Proxy()))
+        except Exception as e:  # the forecast still runs on what is on disk
+            print("jogadores (atualização) falhou:", str(e)[:120])
+        rows = prospective(payload, state)
+        print(f"jogadores (previsão): {len(rows) // 2} jogos")
+        out = {"action": "research_forecasts", "rows": rows, "codeSha": os.environ.get("CODE_SHA", "")[:12], "runId": os.environ.get("RUN_ID", "")}
     elif cmd == "search":
         # Heavy feature search in resumable blocks (self-hosted runner only); a report, never a model.
         from .search import report, run_search, summary

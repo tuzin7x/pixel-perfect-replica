@@ -36,3 +36,16 @@ Coeficientes (lgbm): base 0,72; (abates − mortes)/round +0,25; ADR +0,17; abat
 ## Decisão
 
 Nada promovido, nada mudou no bot. Os dados ficam no disco do runner (`~/7x-faceit/v1`) para um teste futuro.
+
+## Segundo teste: forma dos jogadores como variável do LightGBM v1 (run 43110080341)
+
+Pré-registro: diário, 2026-11-11 (~22h40 UTC). Mesmos hiperparâmetros e mesmos jogos para os dois modelos, walk-forward de 8 blocos, 30 s de cálculo.
+
+| Conjunto | n | LightGBM v1 | com jogadores | diferença (IC95) | limite corrigido |
+|---|---|---|---|---|---|
+| Trancado (30% finais, decide) | 953 | 0,62560 (acerto 64,7%) | 0,61664 (65,4%) | −0,0090 [−0,0190; +0,0012] | +0,0027 |
+| Todos fora da amostra (secundário) | 3 174 | 0,65126 (61,7%) | 0,64257 (63,3%) | −0,0087 [−0,0138; −0,0035] | −0,0027 |
+
+**Hipótese pré-registrada: não passa** (o limite corrigido da parte trancada fica acima de zero). A leitura secundária, com três vezes mais jogos, é favorável e exclui zero; o tamanho do efeito é o mesmo nas duas (cerca de −0,009), o que sugere efeito real com amostra trancada pequena demais para confirmar no critério dobrado.
+
+Decisão: nada promovido. Próximo teste só com jogos novos (prospectivo), não com outra releitura deste período.
