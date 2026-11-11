@@ -1075,3 +1075,14 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Expectativa honesta:** ganho pequeno sobre o v1 (ordem de 0,002 a 0,008 de log loss) ou nenhum; não espero bater o mercado.
 - **O que NÃO faz:** não registra versão, não promove, não muda palpite (R27). Se um candidato passar, a recomendação será criar uma família NOVA em sombra, por decisão da dona.
 - **Limites já sabidos:** o conjunto de dados do ML não tem LAN/online nem fase do torneio (contexto competitivo fica só no nível do evento); mapas cobrem só 90 dias e parte dos times; os preços reais cobrem 45 dias; seleção para frente pode se ajustar aos blocos de busca, e é por isso que a parte trancada decide.
+
+## 2026-11-11 (~04h10 UTC): Claude — RESULTADO da busca pesada de informação nova (lida uma vez)
+
+- **Execução:** run 42952231509 no runner da dona; 497 experimentos em 0,67 h (de 8 h), 1 bloco; 29 096 jogos na busca, 5 135 trancados. Relatório: `docs/research/ml-busca-features-2026-11-11.md`.
+- **Nos períodos de busca:** logreg 0,62084 -> 0,61652 (Elo mapa a mapa, janelas de forma, força dos adversários, forma ponderada, margem); lgbm 0,61972 -> 0,61609 (Elo K40, força dos adversários, forma ponderada).
+- **Na parte trancada (referência lgbm v1, 0,62049):** logreg v3 +0,0007 [-0,0024; +0,0037]; lgbm v3 +0,0010 [-0,0013; +0,0034]; média v3 -0,0005 [-0,0029; +0,0018], limite corrigido +0,0023. **Hipótese rejeitada: nenhum candidato passa.** O ganho da busca não se repetiu fora dela.
+- **Confirmado em dados nunca usados:** ML v1 melhor que o Elo (logreg -0,0168, lgbm -0,0179; acerto 64,9% contra 62,9%).
+- **Contra o mercado (1 345 jogos com preço real):** mercado 0,57759; todo modelo pior, de +0,027 (lgbm v1) a +0,040 (Elo), com IC95 inteiro acima de zero. ROI da regra de valor de -9% a -15%, todos significativos; palpite >= 60% de -0,2% a +3,3%, nenhum IC exclui zero.
+- **Auditoria:** na parte de busca só 3% dos jogos tinham resultado de mapa dos dois times (68% na trancada); elenco da Valve em 34% a 40%; `match_maps` com 0 linhas; LAN conhecido em 1% dos jogos.
+- **Decisão:** nenhuma família nova, nada promovido, produção intacta. Próximo investimento recomendado à dona: histórico mapa a mapa de anos e histórico de elencos; parar de ajustar os mesmos dados.
+- **O que pode estar errado:** as famílias de mapa não puderam ser testadas de verdade (3% de cobertura no treino); isso é falta de dado, não prova de que mapa não ajuda. A busca usou os processadores de forma ineficiente (carga 70 em 16 núcleos); não afeta o resultado.
