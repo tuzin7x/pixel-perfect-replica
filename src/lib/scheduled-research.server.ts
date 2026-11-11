@@ -113,9 +113,9 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     const v = await import("./value-ledger.server");
     return `${await v.recordPaperBets(db)}/${await v.closePaperBets(db)}/${await v.settlePaperBets(db)}`;
   });
-  // Fictitious US$ 50 bankrolls on the paper entries (engine/bankrolls.ts).
-  // A rule refusal by the DB is a TS/SQL divergence: counted by reason and sent to `issues`.
-  await step("bancas", async () => (await import("./bankrolls.server")).runBankrollsStep(db));
+  // The fictitious US$ 50 bankrolls were retired by the owner on 2026-11-11 (no display, no new
+  // rows): their step is gone from this job. `bank_bets` stays as a sealed, append-only archive
+  // and `bankrolls.server.ts` / `engine/bankrolls.ts` only document the rules of those rows.
   // CitoAPI (cito-collector.server.ts): the link job reads the schedule at most once a day on the
   // free plan (stores only Cito series ids in external_ids); the Pro collector is idle unless
   // CITO_PRO_ENABLED. Both run inside this job's heavy-queue slot; neither touches a pick.
