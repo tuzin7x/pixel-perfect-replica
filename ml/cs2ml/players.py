@@ -436,6 +436,22 @@ def analyze(payload: dict, state_dir: str, folds: int = 8, trials: int = 30, wor
            "rules": {"halfLifeMaps": HALF_LIFE_MAPS, "minPlayerMaps": MIN_PLAYER_MAPS, "minCoverage": MIN_COVERAGE, "embargoHours": EMBARGO / 3600,
                      "lock": PL_LOCK, "features": list(FEATURES)},
            "status": "pesquisa (parte trancada lida uma vez); nunca registra, promove ou exibe"}
+    # What was collected and why it does or does not meet our fixtures (always reported).
+    names = defaultdict(int)
+    for r in rows:
+        names[str(r.get("cname"))] += 1
+    ats = sorted(f["at"] for f in feats.values())
+    ours = {frozenset((m.key_a, m.key_b)) for m in fixtures if m.key_a and m.key_b}
+    our_keys = {k for m in fixtures for k in (m.key_a, m.key_b) if k}
+    their_keys = {k for f in feats.values() for k in (f["k1"], f["k2"]) if k}
+    out["diagnostic"] = {
+        "championships": sorted(names.items(), key=lambda kv: -kv[1])[:20],
+        "from": _iso(ats[0]) if ats else None, "to": _iso(ats[-1]) if ats else None,
+        "bestOf": sorted({str(r.get("bo")) for r in rows}),
+        "teamsFaceit": len(their_keys), "teamsAlsoOurs": len(their_keys & our_keys),
+        "pairsAlsoOurs": sum(1 for f in feats.values() if frozenset((f["k1"], f["k2"])) in ours),
+        "sampleTeams": sorted(their_keys)[:25],
+    }
     if len(linked) < 400:
         out["status"] = "poucos jogos ligados para o teste"
         return out
@@ -457,8 +473,14 @@ def analyze(payload: dict, state_dir: str, folds: int = 8, trials: int = 30, wor
 def summary(rep: dict) -> str:
     lines = [f"jogadores FACEIT: {rep.get('faceitMatches')} jogos ({rep.get('withStats')} com estatística, {rep.get('maps')} mapas, "
              f"{rep.get('players')} jogadores); nossos jogos ligados {rep.get('linked')}, com forma dos dois times {rep.get('linkedWithForm')}"]
+    d = rep.get("diagnostic")
+    if d:
+        lines.append(f"coleta de {d['from']} a {d['to']}, formatos {d['bestOf']}; times na FACEIT {d['teamsFaceit']}, com o mesmo nome nos nossos {d['teamsAlsoOurs']}, "
+                     f"pares que existem nos nossos jogos {d['pairsAlsoOurs']}")
+        lines.append("campeonatos: " + "; ".join(f"{n} ({c})" for n, c in d["championships"]))
+        lines.append("times (amostra): " + ", ".join(d["sampleTeams"]))
     if "tests" not in rep:
-        return lines[0] + " | " + str(rep.get("status"))
+        return "\n".join(lines) + "\n" + str(rep.get("status"))
     for name, t in rep["tests"].items():
         b, c, v, pv = t["base"], t["com_jogadores"], t["com_jogadores"]["vsBase"], t["playersVsRecalibrated"]
         lines.append(f"{name:<6} base logloss {b['logloss']:.5f} acerto {b['accuracy']:.4f} | com jogadores {c['locked']['logloss']:.5f} "

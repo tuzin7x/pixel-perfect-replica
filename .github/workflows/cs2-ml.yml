@@ -129,7 +129,7 @@ jobs:
             STATE="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1"
             mkdir -p "$STATE"
             FACEIT_BLOCK_MIN=100 nice -n 15 python -m cs2ml.cli players-collect "$STATE" ../players.json | tee ../players.log
-            if grep -q '^PLAYERS_STATUS=collected' ../players.log; then
+            if grep -Eq '^PLAYERS_STATUS=(collected|done)' ../players.log; then
               call ../req.json ../dataset.json 6
               FACEIT_STATE_DIR="$STATE" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 WF_WORKERS="${WF_WORKERS:-6}" \
                 nice -n 15 python -m cs2ml.cli players ../dataset.json ../players.json
