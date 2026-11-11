@@ -763,3 +763,17 @@ def test_faceit_league_competitions_are_found_in_player_history(tmp_path):
     assert state["status"] == "collected" and "old-season" in state["champs"] and "pug" not in state["champs"] and "open" not in state["champs"]
     assert len(read_rows(str(tmp_path))) == 60
     assert all(o == -1 for o in state["players"].values()) and len(state["players"]) > 10
+
+
+def test_player_form_in_model_runs_and_compares_on_the_same_rows():
+    from cs2ml import data as D
+    from cs2ml.players import FEATURES, train_summary, train_test
+    payload = _wf_payload(n=900)
+    hist = D.finished(payload)
+    rng = np.random.default_rng(2)
+    linked = {m.id: {"f": {k: float(rng.normal()) for k in FEATURES}} for m in hist[-600:]}
+    rep = train_test(payload, "", folds=2, trials=2, workers=1, B=200, linked=linked, budget_s=5)
+    assert rep["tested"] >= 400 and rep["locked"]["n"] == rep["tested"] - int(rep["tested"] * 0.7)
+    assert rep["locked"]["base"]["n"] == rep["locked"]["jogadores"]["n"] and not rep["passes"]  # noise never passes
+    assert "jogadores no modelo" in train_summary(rep)
+    assert train_test(payload, "", linked={}, workers=1)["status"].startswith("poucos")

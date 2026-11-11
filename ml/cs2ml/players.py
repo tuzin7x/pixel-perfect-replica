@@ -547,3 +547,95 @@ def summary(rep: dict) -> str:
                      f"limite corrigido {v['hiAdj']:+.5f}  {'PASSA' if t['passes'] else 'nao passa'}  ({t['locked']} trancados)")
         lines.append(f"       jogadores vs base recalibrada {pv['mean']:+.5f} [IC95 {pv['lo95']:+.5f}; {pv['hi95']:+.5f}]  coef {c['coef']}")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- in-model test (pre-registered 2026-11-11, ~22h30 UTC)
+
+def _fold(args):
+    """One walk-forward block: LightGBM v1 and LightGBM v1 + player form, SAME hyperparameters
+    (chosen on the v1 features inside the training window), same rows, no calibrator for either."""
+    import lightgbm as lgb
+
+    from .models import V1_IDX
+    from .walkforward import _choose
+    k, X, Xs, y, F, has, tr, lo, hi, trials, budget_s, threads = args
+    params = {a: b for a, b in _choose("lgbm", X[:tr], y[:tr], trials, budget_s).items() if a not in ("calib", "rev")}
+    Xb, Xbs = X[:, V1_IDX], Xs[:, V1_IDX]
+    sets = {"base": (Xb, Xbs), "jogadores": (np.column_stack([Xb, F, has]), np.column_stack([Xbs, -F, has]))}
+    out = {}
+    for name, (A, As) in sets.items():
+        p = {"objective": "binary", "verbose": -1, "seed": 7, "deterministic": True, "num_threads": threads, **params}
+        rounds = int(p.pop("num_boost_round", 300))
+        m = lgb.train(p, lgb.Dataset(np.vstack([A[:tr], As[:tr]]), np.concatenate([y[:tr], 1 - y[:tr]])), num_boost_round=rounds)
+        out[name] = 0.5 * (m.predict(A[lo:hi]) + 1 - m.predict(As[lo:hi]))  # orientation-averaged
+    return k, out, params
+
+
+def train_test(payload: dict, state_dir: str, folds: int = 8, trials: int = 30, workers: int | None = None, B: int = PL_B,
+               linked: dict | None = None, budget_s: float = 600.0) -> dict:
+    """Does player form help when it is a FEATURE of the model (not a correction on top)?"""
+    from concurrent.futures import ProcessPoolExecutor
+
+    from . import data as D
+    from .market import MIN_TRAIN
+    from .models import _swapped
+    from .pipeline import _matrix
+    from .walkforward import train_rows
+    t0 = time.time()
+    if linked is None:
+        linked = link(D.finished(payload), asof_features(read_rows(state_dir)))
+    _, X, y, ids, t = _matrix(payload)
+    n = len(y)
+    F, has = np.zeros((n, len(FEATURES))), np.zeros((n, 1))
+    for i, mid in enumerate(ids):
+        f = (linked.get(str(mid)) or {}).get("f")
+        if f:
+            F[i], has[i] = [f[k] for k in FEATURES], 1.0
+    need = min(MIN_TRAIN, n // 5)
+    known = [i for i in range(n) if has[i, 0] and train_rows(t, i) >= need]
+    out = {"id": PLAYERS_ID + "/in-model", "rows": int(n), "withForm": int(has.sum()), "tested": len(known),
+           "status": "pesquisa (parte trancada lida uma vez); nunca registra, promove ou exibe"}
+    if len(known) < 400:
+        out["status"] = "poucos jogos com forma para o teste"
+        return out
+    lo0 = known[0]
+    edges = [lo0 + (n - lo0) * k // folds for k in range(folds + 1)]
+    blocks = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:]) if hi > lo]
+    cpus = os.cpu_count() or 2
+    workers = workers or int(os.environ.get("WF_WORKERS") or min(len(blocks), cpus))
+    threads = max(1, cpus // max(1, min(workers, len(blocks))))
+    Xs = _swapped(X)
+    jobs = [(k, X, Xs, y, F, has, train_rows(t, lo), lo, hi, trials, budget_s, threads) for k, (lo, hi) in enumerate(blocks)]
+    if workers <= 1:
+        done = [_fold(j) for j in jobs]
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            done = list(pool.map(_fold, jobs))
+    done.sort(key=lambda d: d[0])
+    base = np.concatenate([d[1]["base"] for d in done])
+    aug = np.concatenate([d[1]["jogadores"] for d in done])
+    rel = np.array(known) - lo0
+    yy, tt = np.asarray(y, dtype=float)[known], np.asarray(t, dtype=float)[known]
+    b, a = np.clip(base[rel], EPS, 1 - EPS), np.clip(aug[rel], EPS, 1 - EPS)
+    cut = int(len(known) * (1 - PL_LOCK))
+    part = lambda sl, adj: {"n": int(len(yy[sl])), "base": metrics(b[sl], yy[sl]), "jogadores": metrics(a[sl], yy[sl]),
+                            "vsBase": paired_bootstrap(b[sl], a[sl], yy[sl], B=B, seed=PL_SEED, alpha_adj=adj)}
+    # Second reading of the same final period (the stacking test read it first): alpha 0.025 / 2.
+    out.update({"folds": len(blocks), "trials": trials, "workers": workers, "threads": threads, "lockedFrom": _iso(tt[cut]), "to": _iso(tt[-1]),
+                "locked": part(slice(cut, None), 0.0125), "allOutOfSample": part(slice(None), 0.0125),
+                "seconds": round(time.time() - t0, 1)})
+    v = out["locked"]["vsBase"]
+    out["passes"] = bool(v["mean"] is not None and v["mean"] < 0 and v["hiAdj"] < 0)
+    return out
+
+
+def train_summary(rep: dict) -> str:
+    if "locked" not in rep:
+        return "jogadores no modelo: " + str(rep.get("status"))
+    lines = [f"jogadores no modelo: {rep['tested']} jogos fora da amostra com forma, {rep['folds']} blocos, {rep['workers']} processos x {rep['threads']} linhas, {rep['seconds']} s"]
+    for name, key in (("trancado", "locked"), ("todos", "allOutOfSample")):
+        p, v = rep[key], rep[key]["vsBase"]
+        lines.append(f"{name:<9} n {p['n']}  lgbm v1 logloss {p['base']['logloss']:.5f} acerto {p['base']['accuracy']:.4f} | com jogadores {p['jogadores']['logloss']:.5f} "
+                     f"acerto {p['jogadores']['accuracy']:.4f}  diferença {v['mean']:+.5f} [IC95 {v['lo95']:+.5f}; {v['hi95']:+.5f}] limite corrigido {v['hiAdj']:+.5f}")
+    lines.append("PASSA" if rep["passes"] else "nao passa")
+    return "\n".join(lines)

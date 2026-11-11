@@ -1,0 +1,38 @@
+# Forma dos jogadores (FACEIT, ESEA Advanced / ECL): resultado (2026-11-11)
+
+Pré-registro: `docs/agents/diario-decisoes.md`, 2026-11-11 (~14h30 UTC). Coleta e análise no runner da dona
+(`cs2-ml.yml`, job `players`; relatório final no run 43108359362). Código: `ml/cs2ml/players.py`. Parte trancada lida uma vez.
+
+## Coleta
+
+- 138 competições (qualificatórias, temporadas regulares e playoffs da Advanced, copas da ECL), de 2024-03-25 a 2026-11-11.
+- 14 833 jogos; 11 232 com estatística por jogador (13 865 mapas, 8 497 jogadores). 17 823 pedidos, 1 por segundo, cerca de 6 h.
+- As competições da liga não aparecem na lista do organizador: foram descobertas no histórico de 600 jogadores.
+
+## Vínculo com os nossos jogos
+
+- 4 864 jogos nossos ligados a um jogo da FACEIT (mesmos dois times, início a até 24 h, sem ambiguidade).
+- 3 795 com forma calculada para os dois times (>= 60% da escalação com >= 5 mapas anteriores, embargo de 24 h).
+- Jogos ligados antes de o modelo ter 2 000 jogos de histórico ficaram fora do teste.
+
+## Teste na parte trancada (1 121 jogos, 30% finais)
+
+| Base | log loss da base | com jogadores | diferença (IC95) | limite corrigido | resultado |
+|---|---|---|---|---|---|
+| lgbm v1 (hipótese principal) | 0,62695 (acerto 64,9%) | 0,62057 (65,2%) | −0,0064 [−0,0157; +0,0029] | +0,0043 | **não passa** |
+| Elo | 0,65173 (60,7%) | 0,63846 (61,5%) | −0,0133 [−0,0231; −0,0033] | −0,0020 | passa |
+
+Contribuição dos jogadores além da simples recalibração da base: lgbm −0,0078 [−0,0167; +0,0012]; Elo −0,0133 [−0,0231; −0,0033].
+Coeficientes (lgbm): base 0,72; (abates − mortes)/round +0,25; ADR +0,17; abates/round −0,10; experiência +0,17.
+
+## Leitura
+
+- **Hipótese principal rejeitada:** contra o ML v1 a melhora (−0,006) não se distingue de zero no nível pré-registrado.
+- A forma dos jogadores carrega informação real: melhora o Elo com folga. O ML v1 já captura parte dela por outras variáveis.
+- A direção é favorável nas duas bases e os coeficientes têm sinal coerente; com mais jogos o efeito contra o ML pode ou não se confirmar.
+- Não foi medido contra o mercado: poucos jogos da ESEA têm preço na Polymarket.
+- Limites: só ESEA/ECL; a escalação usada é a do próprio jogo na FACEIT; times com nome diferente entre as fontes ficaram sem vínculo.
+
+## Decisão
+
+Nada promovido, nada mudou no bot. Os dados ficam no disco do runner (`~/7x-faceit/v1`) para um teste futuro.

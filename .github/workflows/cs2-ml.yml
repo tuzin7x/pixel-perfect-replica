@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "train | predict | walkforward | search | market | players (pesados: só no runner próprio)"
+        description: "train | predict | walkforward | search | market | players | players-train (pesados: só no runner próprio)"
         default: "predict"
       folds:
         description: "walkforward: blocos (padrão 10)"
@@ -36,8 +36,8 @@ jobs:
     # runner (hours of CPU; never a billed GitHub minute) and gets a long timeout.
     # job = search: the heavy feature search (ml/cs2ml/search.py), in resumable blocks of about
     # 105 minutes with a 3 h safety timeout each and a TOTAL budget of 8 h kept in its state file.
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market' || inputs.job == 'players')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'market' || inputs.job == 'players')) && 170 || 15)) }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market' || inputs.job == 'players' || inputs.job == 'players-train')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'market' || inputs.job == 'players' || inputs.job == 'players-train')) && 170 || 15)) }}
     env:
       APP: https://screenshot-to-story-504.lovable.app/api/cron/ml
       CODE_SHA: ${{ github.sha }}
@@ -120,6 +120,16 @@ jobs:
               nice -n 15 python -m cs2ml.cli walkforward ../dataset.json ../walkforward.json
             exit 0
           fi
+          if [[ "$MODE" == "players-train" ]]; then
+            # Player form as a FEATURE of LightGBM v1 (ml/cs2ml/players.py, train_test), on the collection
+            # already on the runner's disk. Owner, 2026-11-11: no CPU limit for this one (every core,
+            # normal priority). It reports only: nothing is registered or shown.
+            trap - ERR
+            call ../req.json ../dataset.json 6
+            FACEIT_STATE_DIR="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+              python -m cs2ml.cli players-train ../dataset.json ../players.json
+            exit 0
+          fi
           if [[ "$MODE" == "players" ]]; then
             # Player statistics of ESEA Advanced / ECL (ml/cs2ml/players.py). Collection in resumable
             # blocks of 100 min, read THROUGH the app (the FACEIT key never leaves the server), one
@@ -178,7 +188,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Keep the players report
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && (inputs.job == 'players' || inputs.job == 'players-train') }}
         continue-on-error: true   # a failed upload (run 122) must not mark the block as failed
         uses: actions/upload-artifact@v4
         with:
