@@ -111,6 +111,5 @@ describe("EV de mercado is the main number; the model EV is secondary (quant rev
   it("the controlled bank is labelled 'sem vantagem validada'", () => {
     const ctl = BANKS.find((b) => b.id === "controlada-v2");
     expect(ctl?.tag).toBe("sem vantagem validada");
-    expect(readFileSync("src/components/bankrolls-panel.tsx", "utf8")).toContain("b.tag");
   });
 });

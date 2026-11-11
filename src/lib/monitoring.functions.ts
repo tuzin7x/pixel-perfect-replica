@@ -59,9 +59,8 @@ export const getIntegrationHealth=createServerFn({method:"GET"})
       // this check, pending Elo/V5 and Arena outcomes may silently stop updating.
       assessJob({id:"scheduled_settlement",label:"Liquidação automática dos palpites (5 min)",
         rows:by("scheduled_settlement"),expectedEveryMs:5*MIN,now,backoff:null}),
-      // Research job: paper ledger, bankrolls, odds series, shadow challengers and the ML
-      // backup dispatcher. If it stops, the banks freeze silently (designer review).
-      assessJob({id:"scheduled_research",label:"Pesquisa, bancas e série de odds (5 min)",rows:by("scheduled_research"),expectedEveryMs:5*MIN,now,backoff:null}),
+      // Research job: paper ledger, odds series, shadow challengers and the ML backup dispatcher.
+      assessJob({id:"scheduled_research",label:"Pesquisa e série de odds (5 min)",rows:by("scheduled_research"),expectedEveryMs:5*MIN,now,backoff:null}),
       assessJob({id:"model_agents",label:"Agentes de dados (4 h)",rows:by("model_agents","roster_discovery"),expectedEveryMs:240*MIN,now,backoff:null}),
     ];
     checks.push(assessFixtureFreshness((fixtures.data??[]) as any[],now));

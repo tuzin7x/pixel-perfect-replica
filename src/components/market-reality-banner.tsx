@@ -7,7 +7,7 @@ import { QueryErrorNotice } from "@/components/query-error";
 
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1).replace(".", ",")}%`);
 const num = (x: number | null, d = 3) => (x === null ? "—" : x.toFixed(d).replace(".", ","));
-/** Evidence-rule verdicts (same words as BankrollsPanel). */
+/** Evidence-rule verdicts. */
 const GATE_TEXT = { amostra: "· amostra insuficiente", passou: "· PASSOU", nao_passou: "· não passou" } as const;
 const units = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2).replace(".", ",")}`;
 
@@ -70,7 +70,7 @@ export function MarketRealityBanner({ className, collapsible = false }: {
             {" "}Regra de evidência (série líquida da taxa da Polymarket; é a que decide): 150+ apostas válidas com CLV líquido e IC95 inteiro acima de zero ({r.paper.net.n}/150; {r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
               {r.paper.net.n > 0 && <>, CLV líquido médio {pct(r.paper.net.meanClv)}{r.paper.net.lo !== null && r.paper.net.hi !== null && <> (IC95 {pct(r.paper.net.lo)} a {pct(r.paper.net.hi)})</>}</>}
               {" "}<b className="text-foreground">{GATE_TEXT[r.paper.gate]}</b>.
-            {" "}Mesma regra na série bruta (as bancas v2 seguem a bruta): {r.paper.betsWithClv}/150 ({r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
+            {" "}Mesma regra na série bruta: {r.paper.betsWithClv}/150 ({r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
             <b className="text-foreground">{GATE_TEXT[r.paper.grossGate]}</b> (não decide).
             {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} marcadas como aposta
               {r.paper.late.betsWithClv > 0 && <>, CLV médio {pct(r.paper.late.betsMeanClv)} em {r.paper.late.betsWithClv}

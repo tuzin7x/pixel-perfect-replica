@@ -1,7 +1,6 @@
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
-import { BankrollsPanel } from "@/components/bankrolls-panel";
 import { LineOpenContext, useLineOpenings } from "@/lib/use-line-openings";
 import { orientLineOpen } from "@/lib/line-open";
 import { mlPickView } from "@/lib/engine/ml-pick";
@@ -147,7 +146,6 @@ const bucketAt = perTickCache((m: MatchRow, at: number) => boardBucket(m, at));
 // Sections that take nothing from the board's data: the board re-renders on every answer
 // (the odds stream alone, once per second) and must not re-render them (performance v2).
 const RealityBanner = memo(MarketRealityBanner);
-const Bankrolls = memo(BankrollsPanel);
 const ValveTop = memo(ValveTopCard);
 const Rewards = memo(RewardsRail);
 const ArenaSide = memo(ArenaRail);
@@ -552,7 +550,6 @@ export function Dashboard() {
       <div className="mb-3 md:hidden">
         <HighlightsCard items={highlights} state={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
       </div>
-      <Bankrolls className="mb-3 md:mb-5" collapsed />
       <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights}
           highlightsState={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
