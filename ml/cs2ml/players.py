@@ -73,7 +73,7 @@ class Proxy:
     def __init__(self, app: str | None = None, min_interval: float = MIN_INTERVAL_S, sleep=time.sleep):
         self.app = app or os.environ["APP"]
         self.min_interval, self.sleep = min_interval, sleep
-        self._tok, self._tok_at, self._last, self.requests = "", 0.0, 0.0, 0
+        self._tok, self._tok_at, self._last, self.requests, self.last_error = "", 0.0, 0.0, 0, ""
 
     def _token(self) -> str:
         if self._tok and time.time() - self._tok_at < 240:
@@ -96,12 +96,15 @@ class Proxy:
             self.requests += 1
             try:
                 req = urllib.request.Request(self.app, data=json.dumps({"action": "faceit", "path": path}).encode(), method="POST",
-                                             headers={"Authorization": "Bearer " + self._token(), "Content-Type": "application/json"})
+                                             headers={"Authorization": "Bearer " + self._token(), "Content-Type": "application/json", "Accept": "application/json",
+                                                      # The site's edge refuses the default "Python-urllib" agent (HTTP 403, first run).
+                                                      "User-Agent": "7x-ml-runner/1.0 (github-actions; cs2-ml.yml)"})
                 with urllib.request.urlopen(req, timeout=40) as r:
                     body = json.load(r)
                 status, data = int(body.get("status", 0)), body.get("data")
             except urllib.error.HTTPError as e:
                 status, data = (-e.code, None)
+                self.last_error = e.read(120).decode("utf-8", "replace").replace("\n", " ")
                 if e.code == 401:
                     self._tok = ""
             except Exception:
@@ -208,7 +211,7 @@ def collect(state_dir: str, client, budget_s: float = BLOCK_S, clock=time.time) 
             state["orgDone"] = True
             break
         if status != 200:
-            note(f"lista de campeonatos: HTTP {status}")
+            note(f"lista de campeonatos: HTTP {status} {getattr(client, 'last_error', '')}".strip())
             stop = True
             break
         ok0 += 1
