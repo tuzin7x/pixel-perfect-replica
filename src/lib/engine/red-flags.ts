@@ -9,9 +9,15 @@
  * Checks per team:
  * - roster_incomplete: fewer than 5 distinct players in the latest PandaScore
  *   roster observation up to `asOf` (no observation = "não encontrado").
- * - roster_changed: more than one distinct lineup (>= 5 players) among the
- *   observations of the last 14 days, counting the lineup in force when the
- *   window opened (the latest observation before it).
+ * - roster_changed (v2, owner report 2026-11-11): a change that MUST reach the
+ *   five who play, among the rosters (>= 5 players) of the last 14 days,
+ *   counting the roster in force when the window opened. PandaScore lists the
+ *   whole roster, bench included, and does not say who starts; so between two
+ *   consecutive rosters a change is flagged only when the bench cannot absorb
+ *   it: more players left than the old roster had beyond five (a starter
+ *   certainly left), or more players arrived than the new roster has beyond
+ *   five (a newcomer certainly plays). A reserve leaving a six-player roster
+ *   (v1 flagged it: "chopper" leaving Spirit's bench) is not a flag.
  * - schedule_overlap: another fixture of the same team (any status except
  *   cancelled) whose start is closer to this kickoff than a series lasts:
  *   an earlier game closer than ITS duration (it may still be running), a
@@ -21,7 +27,7 @@
  */
 import type {MatchImportance} from "./match-importance";
 
-export const RED_FLAGS_VERSION="red-flags-v1";
+export const RED_FLAGS_VERSION="red-flags-v2";
 export const ROSTER_CHANGE_WINDOW_MS=14*86400_000;
 const HOUR=3600_000;
 /** Same result-availability durations the shadow models use. */
@@ -40,6 +46,9 @@ export type RedFlagsReport={
   match:RedFlagCheck[];
   /** Number of checks in state "flag" (team1 + team2 + match). */
   count:number;
+  /** Set when a report frozen under an older rule had its roster_changed checks re-read
+   * with this rule version, as of the same `asOf` (`recheckFrozenRoster`). */
+  rosterRecheckedWith?:string;
 };
 export type RosterObservationRow={team_id:string;observed_at:string;player_ids:unknown};
 export type ScheduleRow={id:string;team1Id:string|null;team2Id:string|null;scheduledAt:string|null;format?:string|null;status:string};
@@ -77,16 +86,63 @@ function rosterChecks(teamId:string,x:RedFlagsInput):RedFlagCheck[]{
     ?{id:"roster_incomplete",state:"flag",detail:"Elenco não encontrado: nenhuma observação até a gravação.",source:ROSTER_SRC,observedAt:null}
     :{id:"roster_incomplete",state:latest.ids.length<5?"flag":"ok",
       detail:latest.ids.length+" jogadores na última observação",source:ROSTER_SRC,observedAt:iso(latest.at)};
-  const from=x.asOf-ROSTER_CHANGE_WINDOW_MS;
+  return [incomplete,rosterChangedCheck(rows,x.asOf)];
+}
+
+const plural=(n:number,one:string,many:string)=>n+" "+(n===1?one:many);
+/** Players who left / arrived between two rosters and whether the bench could absorb it. */
+export function rosterTransition(prev:readonly string[],next:readonly string[]):{left:number;joined:number;forced:boolean}{
+  const a=new Set(prev),b=new Set(next);
+  const left=[...a].filter(p=>!b.has(p)).length,joined=[...b].filter(p=>!a.has(p)).length;
+  return {left,joined,forced:left>Math.max(0,a.size-5)||joined>Math.max(0,b.size-5)};
+}
+/** roster_changed (v2): see the file header. `rows` = one team's observations up to asOf, oldest first. */
+function rosterChangedCheck(rows:readonly {at:number;ids:string[]}[],asOf:number):RedFlagCheck{
+  const from=asOf-ROSTER_CHANGE_WINDOW_MS;
   const before=rows.filter(r=>r.at<from).at(-1);
   const windowRows=[...(before?[before]:[]),...rows.filter(r=>r.at>=from)].filter(r=>r.ids.length>=5);
-  const distinct=new Set(windowRows.map(r=>r.ids.join(",")));
-  const changed:RedFlagCheck=!windowRows.length
-    ?{id:"roster_changed",state:"unknown",detail:"Sem escalação completa observada nos últimos 14 dias.",source:ROSTER_SRC,observedAt:null}
-    :{id:"roster_changed",state:distinct.size>1?"flag":"ok",
-      detail:distinct.size+(distinct.size===1?" escalação distinta":" escalações distintas")+" nos últimos 14 dias",
-      source:ROSTER_SRC,observedAt:iso(windowRows.at(-1)!.at)};
-  return [incomplete,changed];
+  if(!windowRows.length)return {id:"roster_changed",state:"unknown",detail:"Sem escalação completa observada nos últimos 14 dias.",source:ROSTER_SRC,observedAt:null};
+  let forced:{left:number;joined:number;at:number}|null=null,bench:{left:number;joined:number;from:number;to:number}|null=null;
+  for(let i=1;i<windowRows.length;i++){
+    const p=windowRows[i-1]!,n=windowRows[i]!;
+    if(p.ids.join(",")===n.ids.join(","))continue;
+    const t=rosterTransition(p.ids,n.ids);
+    if(t.forced)forced={left:t.left,joined:t.joined,at:n.at};
+    else bench={left:t.left,joined:t.joined,from:p.ids.length,to:n.ids.length};
+  }
+  const observedAt=iso(windowRows.at(-1)!.at);
+  if(forced){
+    const parts=[...(forced.left?[plural(forced.left,"jogador saiu","jogadores saíram")]:[]),...(forced.joined?[plural(forced.joined,"entrou","entraram")]:[])];
+    return {id:"roster_changed",state:"flag",detail:"Mudança entre os titulares nos últimos 14 dias: "+parts.join(" e ")+", mais do que o banco comporta",
+      source:ROSTER_SRC,observedAt:iso(forced.at)};
+  }
+  if(bench)return {id:"roster_changed",state:"ok",
+    detail:"Só o banco pode ter mudado nos últimos 14 dias (elenco de "+bench.from+" para "+bench.to+" jogadores): nenhuma troca obrigatória entre os cinco que jogam",
+    source:ROSTER_SRC,observedAt};
+  return {id:"roster_changed",state:"ok",detail:"1 escalação distinta nos últimos 14 dias",source:ROSTER_SRC,observedAt};
+}
+
+/**
+ * A report frozen with a pick under an OLDER rule version keeps every check as recorded, except
+ * roster_changed, which is re-read with the current rule from the observations up to the SAME
+ * `asOf` (same information, corrected rule): v1 flagged a reserve leaving the roster. The stored
+ * row is never rewritten; this is only what the card and the match page show.
+ */
+export function recheckFrozenRoster(frozen:RedFlagsReport,observations:readonly RosterObservationRow[],rosterLoaded:(teamId:string)=>boolean):RedFlagsReport{
+  const asOf=Date.parse(frozen.asOf);
+  if(frozen.version===RED_FLAGS_VERSION||frozen.rosterRecheckedWith===RED_FLAGS_VERSION||!Number.isFinite(asOf))return frozen;
+  const redo=(t:TeamRedFlags):TeamRedFlags=>{
+    if(!rosterLoaded(t.teamId))return t;
+    const rows=observations.filter(r=>r.team_id===t.teamId)
+      .map(r=>({at:Date.parse(r.observed_at),ids:players(r.player_ids)}))
+      .filter((r):r is {at:number;ids:string[]}=>Number.isFinite(r.at)&&r.at<=asOf&&r.ids!==null)
+      .sort((a,b)=>a.at-b.at);
+    const fresh=rosterChangedCheck(rows,asOf);
+    return {...t,checks:t.checks.map(c=>c.id==="roster_changed"?fresh:c)};
+  };
+  const team1=redo(frozen.team1),team2=redo(frozen.team2);
+  const count=[...team1.checks,...team2.checks,...frozen.match].filter(c=>c.state==="flag").length;
+  return {...frozen,team1,team2,count,rosterRecheckedWith:RED_FLAGS_VERSION};
 }
 
 function overlapCheck(teamId:string,x:RedFlagsInput):RedFlagCheck{

@@ -31,7 +31,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R14 Cards and Painel rows take values only from `pickDisplay` / `board-view.ts` / `pickValueView` + `ValueBadge` (<= 3 chips, <= 4 per card at 360 px; pick and % are the heaviest text); never an ad-hoc % x odd.
 - R15 Small samples follow the cold-start tiers; below the threshold only a lean, never a %.
 - R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`). A forecast whose same two teams swapped slots is still resolved, scored from the snapshot's team 1 (`snapshotTeam1Outcome`); a replaced team never.
-- R17 Red flags are display/audit only; never change side, gate or threshold.
+- R17 Red flags are display/audit only; never change side, gate or threshold. "Escalação mudou" only when the bench cannot absorb the change (`rosterTransition`); a reserve leaving is not a flag; older frozen reports are re-read for display only (`recheckFrozenRoster`).
 - R18 Pick visibility comes only from `pregamePickEligible`; a recorded pick is rendered frozen, never re-derived.
 - R19 Settlement goes only through `settlePendingLedgers` / `settleOfficialRecords` (`engine/settlement.ts`).
 - R20-R22 Ledger guards are DB triggers that mirror the TS rules (change both together; behaviour tests in `scripts/db-guards/`). Append-only tables (list in R22) have no DELETE/TRUNCATE for any role; writers use INSERT or `ignoreDuplicates`, never DO UPDATE; guard refusals are never silent.
