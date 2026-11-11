@@ -152,7 +152,7 @@ export function HighlightsCard({ items, state = "ready" }: { items: PickHighligh
 /** Odd of the picked side under the % (or "sem odd"). The value reading (EV gross/net, guards,
  * liquidity, line) is the shared `ValueBadge` below the row, never recomputed here. */
 function HighlightOdd({ odd }: { odd: number | null }) {
-  if (odd === null || !(odd > 1)) return <span className="text-[10px] font-medium text-muted-foreground" title="Sem odd verificada da Polymarket">sem odd</span>;
+  if (odd === null || !(odd > 1)) return <span className="text-[10px] font-medium text-muted-foreground" title="Palpite gravado antes de 11/11 sem odd da Polymarket: não entra no WinRate nem no lucro">sem odd</span>;
   return (
     <span className="text-[10px] font-medium text-muted-foreground" title="Odd da Polymarket para este palpite">
       @{odd.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

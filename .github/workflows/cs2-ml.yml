@@ -179,25 +179,32 @@ jobs:
           retention-days: 30
       - name: Keep the players report
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
+        continue-on-error: true   # a failed upload (run 122) must not mark the block as failed
         uses: actions/upload-artifact@v4
         with:
           name: players-${{ github.run_id }}
           path: players.json
           if-no-files-found: warn
           retention-days: 30
-      - name: Next block of the player collection
-        # Only after a players block that still has work to do; a stalled or finished collection
-        # never dispatches again (state.status), and its own concurrency group keeps one pending.
-        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
+      - name: Next block of the player collection (or resume one that stopped)
+        # After a players block that still has work: start the next one. After any other job on the
+        # self-hosted runner (the predict every 2 h): restart a collection whose last checkpoint is
+        # older than 20 min, because a dispatched block can fail to start on GitHub's side (run 123,
+        # 2026-11-11: startup_failure, the collection stood still). A stalled or finished collection
+        # never dispatches; its own concurrency group keeps at most one block pending.
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.job == 'players' || inputs.job == 'predict') }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          IS_PLAYERS: ${{ github.event_name == 'workflow_dispatch' && inputs.job == 'players' }}
         run: |
           STATE="${FACEIT_STATE_ROOT:-$HOME/7x-faceit}/v1/state.json"
           [[ -s "$STATE" ]] || { echo "sem coleta de jogadores"; exit 0; }
           STATUS="$(jq -r '.status // "none"' "$STATE")"
-          echo "jogadores: status=$STATUS, bloco $(jq -r '.blocks // 0' "$STATE"), jogos $(jq -r '.matches // 0' "$STATE")"
+          AGE="$(jq -r '(now - (.heartbeat // 0)) | floor' "$STATE")"
+          echo "jogadores: status=$STATUS, bloco $(jq -r '.blocks // 0' "$STATE"), jogos $(jq -r '.matches // 0' "$STATE"), ultimo checkpoint ha ${AGE}s"
           [[ "$STATUS" == "running" ]] || exit 0
+          if [[ "$IS_PLAYERS" != "true" && "$AGE" -lt 1200 ]]; then exit 0; fi
           curl --fail --silent --show-error --request POST \
             --header "Authorization: Bearer ${GH_TOKEN}" --header "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/cs2-ml.yml/dispatches" \
