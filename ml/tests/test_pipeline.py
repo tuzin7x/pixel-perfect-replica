@@ -401,3 +401,66 @@ def test_walkforward_is_deterministic_and_parallel_equals_serial(monkeypatch):
     b = W.walkforward(_wf_payload(), folds=3, trials=1, workers=1, families=("logreg",), B=200, budget_s=5)
     assert a["models"]["logreg"]["vsElo"] == b["models"]["logreg"]["vsElo"]
     assert "walk-forward:" in W.summary(a) and "logreg" in W.summary(a)
+
+
+def test_roi_costs_and_best_side():
+    from cs2ml.roi import bet_value, net_price
+    assert net_price(0.5, fee=False) == 0.5
+    assert abs(net_price(0.5) - (0.5 + 0.05 * 0.25 + 0.01)) < 1e-12
+    side, ev, cost = bet_value(0.7, 0.5, fee=False)
+    assert (side, round(ev, 6), cost) == (1, 0.4, 0.5)
+    side, ev, _ = bet_value(0.3, 0.5, fee=False)
+    assert side == 2 and abs(ev - 0.4) < 1e-9
+    # Costs always lower the value of the same bet.
+    assert bet_value(0.7, 0.5)[1] < 0.4
+
+
+def test_roi_simulation_pays_at_the_price_paid_and_never_bets_without_value():
+    from cs2ml.roi import simulate
+    q, m, y = np.array([0.7, 0.7, 0.52]), np.array([0.5, 0.5, 0.5]), np.array([1.0, 0.0, 1.0])
+    r = simulate(q, m, y, "value", 0.03, fee=False)
+    # Two bets on team 1 at 0.50 (win +1, loss -1); the third has 4% of value only before costs.
+    assert r["bets"] == 3 and abs(r["profit"] - 1.0) < 1e-9 and abs(r["roi"] - 1 / 3) < 1e-5
+    assert simulate(q, m, y, "value", 0.03)["bets"] == 2  # with costs the 52% bet has no value left
+    assert simulate(q, m, y, "pick", 0.60, fee=False)["bets"] == 2
+    assert simulate(np.array([0.5]), np.array([0.5]), np.array([1.0]), "value", 0.03) == {
+        "bets": 0, "roi": None, "lo95": None, "hi95": None, "hitRate": None, "profit": 0.0}
+    # A model that copies the market never finds value once costs exist.
+    mk = np.linspace(0.1, 0.9, 50)
+    assert simulate(mk, mk, (mk > 0.5).astype(float), "value", 0.0)["bets"] == 0
+
+
+def test_roi_report_scores_every_model_on_the_same_priced_fixtures(tmp_path):
+    from cs2ml.roi import load_market, roi_report, roi_summary
+    f = tmp_path / "m.csv"
+    f.write_text("match_id,start,p30,n30,p60,n60,p180,n180,last_p,last_age_s,volume,condition_id\n"
+                 "a,1,0.5,9,0.40,9,0.5,9,0.5,1,1,x\nb,1,0.5,9,0.60,2,0.5,9,0.5,1,1,x\nc,1,0.5,9,,0,0.5,9,0.5,1,1,x\nd,1,0.5,9,0.70,5,0.5,9,0.5,1,1,x\n")
+    market = load_market(str(f))
+    assert market == {"a": 0.40, "d": 0.70}  # too few trades / no price are dropped
+    rows = [{"id": "a", "at": 1.0, "y": 1, "elo": 0.5, "lgbm": 0.6}, {"id": "b", "at": 2.0, "y": 0, "elo": 0.5, "lgbm": 0.6},
+            {"id": "d", "at": 3.0, "y": 0, "elo": 0.6, "lgbm": 0.9}, {"id": "z", "at": 4.0, "y": 1, "elo": 0.5, "lgbm": 0.5}]
+    rep = roi_report(rows, market, ["elo", "lgbm"])
+    assert rep["n"] == 2 and rep["models"]["elo"]["metrics"]["n"] == 2 and rep["models"]["lgbm"]["metrics"]["n"] == 2
+    assert rep["market"]["metrics"]["n"] == 2
+    v = rep["models"]["lgbm"]["value3"]
+    assert v["bets"] == 2 and v["hitRate"] == 0.5
+    assert rep["models"]["lgbm"]["passes"] == (v["roi"] > 0 and v["lo95"] > 0)
+    assert "ROI fora da amostra: 2 jogos" in roi_summary(rep)
+    assert roi_report(rows, {}, ["elo"]) == {"n": 0}
+
+
+def test_walkforward_joins_prices_only_after_the_forecasts_exist(monkeypatch, tmp_path):
+    import cs2ml.pipeline as P
+    import cs2ml.walkforward as W
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    payload = _wf_payload()
+    plain = W.walkforward(payload, folds=3, trials=1, workers=1, families=("logreg",), B=200, budget_s=5)
+    ids = [r["id"] for r in plain["predictions"]]
+    assert len(ids) == plain["outOfSample"] and len(set(ids)) == len(ids)
+    f = tmp_path / "m.csv"
+    f.write_text("match_id,start,p30,n30,p60,n60,p180,n180,last_p,last_age_s,volume,condition_id\n" +
+                 "".join(f"{i},1,0.5,9,0.55,9,0.5,9,0.5,1,1,x\n" for i in ids[:40]))
+    priced = W.walkforward(payload, folds=3, trials=1, workers=1, families=("logreg",), B=200, budget_s=5, market_path=str(f))
+    # The forecasts are identical with or without the price file: odds never reach a model.
+    assert priced["predictions"] == plain["predictions"]
+    assert priced["market"]["n"] == 40 and "ROI fora da amostra" in W.summary(priced)

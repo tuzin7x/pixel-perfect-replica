@@ -28,7 +28,10 @@ def main() -> None:
         from .walkforward import WF_FOLDS, WF_TRIALS, summary, walkforward
         trials = int(os.environ.get("WF_TRIALS") or WF_TRIALS)
         # Time cap of one search: generous, so a bigger trial count is not cut short.
-        out = walkforward(payload, folds=int(os.environ.get("WF_FOLDS") or WF_FOLDS), trials=trials, budget_s=max(900.0, trials * 8.0))
+        # Historical Polymarket prices linked to our fixtures (research data in the repository).
+        market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
+        out = walkforward(payload, folds=int(os.environ.get("WF_FOLDS") or WF_FOLDS), trials=trials, budget_s=max(900.0, trials * 8.0),
+                          market_path=market if os.path.exists(market) else None)
         print(summary(out))
         for m in out["models"].values():
             for f in m.get("perFold", []):
