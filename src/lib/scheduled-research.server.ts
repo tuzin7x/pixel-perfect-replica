@@ -129,6 +129,9 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   await step("oddspapi", async () => (await import("./oddspapi-collector.server")).runOddspapiCollector(db, Date.now(), deadline));
   await step("ml_backup", () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
+  // One-time Liquipedia map-history backfill (Aug 2024 on; owner-approved 2026-11-11, R09). Last
+  // step on purpose: it only uses the time the others left, at most 4 requests through the shared gate.
+  await step("liquipedia_historico", async () => (await import("./liquipedia-backfill.server")).runLiquipediaBackfill(db, Date.now(), deadline));
   const failed = issues.length > 0 || Object.values(steps).some((v) => v.startsWith("erro") || v === "sem_tempo");
   if (job) await db.from("data_sync_logs").update({ status: failed ? "partial" : "success", finished_at: new Date().toISOString(),
     ...(issues.length ? { error_message: issues.join("; ").slice(0, 500) } : {}), details: issues.length ? { steps, issues } : { steps } })

@@ -23,7 +23,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R06 PandaScore per-ID lookups use the list endpoint (`?filter[id]=`).
 - R07 `tsconfig.json` keeps `noPropertyAccessFromIndexSignature: false`.
 - R08 Providers run server-side only; every stored entity carries `source_id`, `source_url`, `fetched_at` (`provenance-schema.test.ts`, `writeWithNewColumns`).
-- R09 Liquipedia: official MediaWiki API only, shared DB request gate (>= 2 s), at most 4 requests per run, never HTML; append-only, CC BY-SA; display only, never a model input; tournament links need the same edition number (`pickTournamentTitle`, `linkStillValid`).
+- R09 Liquipedia: official MediaWiki API only, shared DB request gate (>= 2 s), at most 4 requests per run, never HTML; append-only, CC BY-SA; display only, never a model input; tournament links need the same edition number (`pickTournamentTitle`, `linkStillValid`). One-time map-history backfill to Aug 2024 (`liquipedia-backfill.server.ts`, migration 0174): same gate and 4-request limit, own queue, never overwrites a stored row.
 - R10 Never seed or simulate competitive data; missing source = explicit empty state; `src/lib/implementation-status.ts` is the one status list.
 - R11 Least privilege: signed-in users read (RLS), only the service role writes; admin-only plumbing is never queried from the browser (`admin-only-tables.test.ts`).
 - R12 Dashboard sections come only from `src/lib/schedule-board.ts`.

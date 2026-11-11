@@ -34,6 +34,8 @@ const NOT_ENTITY: Record<string, string> = {
   pregame_insight_cache: "cache", shared_cache: "cache", liquipedia_roster_cache: "cache",
   data_sources: "catálogo de fontes", data_sync_logs: "log", oddspapi_requests: "log de pedidos à OddsPapi (contagem da cota mensal)", liquipedia_roster_control: "controle do gate Liquipedia",
   liquipedia_map_pages: "fila de coleta (proveniência por página: page_id, revision_id, last_fetched_at; os dados ficam em liquipedia_map_results)",
+  liquipedia_backfill_pages: "fila da coleta histórica de mapas (page_id, revision_id, fetched_at; os dados ficam em liquipedia_map_results)",
+  liquipedia_backfill_state: "cursor das categorias da coleta histórica de mapas",
   liquipedia_tournament_links: "decisão de vínculo por busca (searched_at, candidates)", maps: "catálogo fixo de mapas",
   team_aliases: "resolução de identidade (method + evidence)", liquipedia_team_aliases: "resolução de identidade",
   faceit_identity_reviews: "revisão de identidade (evidence)", faceit_player_candidates: "fila de revisão de identidade",
