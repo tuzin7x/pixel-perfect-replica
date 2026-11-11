@@ -1032,3 +1032,13 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Métricas:** no MESMO conjunto de jogos com preço: acerto, Brier e log loss de cada modelo e do próprio preço do mercado; ROI = lucro / total apostado, com IC95 por bootstrap sobre as apostas (B = 20 000, semente fixa); número de apostas e acerto das apostas.
 - **Hipótese:** pelo menos uma família tem ROI líquido > 0 na regra principal, com limite inferior do IC95 acima de 0. **Expectativa honesta: não passa**; os estudos anteriores mostraram o mercado bem calibrado e o Elo 0,056 pior que o fechamento.
 - **Limites já sabidos:** só jogos com mercado na Polymarket (jogos maiores), de 26/09 a 09/11; o preço médio de 60 min não é uma ordem executada de verdade; a Polymarket é só referência de preço (bloqueada no Brasil); nada aqui autoriza aposta real nem promove modelo.
+
+## 2026-11-11 (~02h25 UTC): Claude — RESULTADO do ROI fora da amostra com preços reais (lido uma vez)
+
+- **Execução:** run 42944502191 no runner da dona, 391,7 s. 1 345 jogos fora da amostra com preço real (de 1 752 ligados). Relatório: `docs/research/ml-walkforward-2026-11-11.md`.
+- **Qualidade nos 1 345 jogos (acerto / Brier / log loss):** mercado 68,40% / 0,19794 / 0,57759; Elo 65,65% / 0,21493 / 0,61732; logreg 65,87% / 0,21071 / 0,60764; lgbm 65,28% / 0,20968 / 0,60508; logreg_v2 65,43% / 0,21059 / 0,60726; lgbm_v2 66,17% / 0,20915 / 0,60375.
+- **ROI líquido, regra principal (valor >= 3%):** Elo -10,35% [-18,62; -1,93] (1 010 apostas); logreg -9,27% [-17,53; -0,85]; lgbm -11,06% [-19,64; -2,43]; logreg_v2 -9,15% [-17,47; -0,65]; lgbm_v2 -9,02% [-17,29; -0,39]. **Hipótese rejeitada para todas.**
+- **ROI líquido, regra secundária (palpite >= 60%):** Elo -0,26% [-5,26; +4,69] (796); logreg +2,08% [-2,46; +6,65]; lgbm +2,40% [-2,19; +7,03]; logreg_v2 +3,14% [-1,56; +7,71]; lgbm_v2 +2,42% [-2,20; +6,98]. Todos os intervalos incluem zero.
+- **Conclusão:** o mercado prevê melhor que todos os modelos; apostar no "valor" que o modelo enxerga contra o mercado perde dinheiro de forma significativa. O ML melhora a qualidade da probabilidade em relação ao Elo, mas isso não vira ROI provado. Seguir o palpite >= 60% fica perto de zero, com leve sinal positivo não provado.
+- **Decisão:** nenhuma promoção, nenhuma mudança de palpite. A regra de valor do livro de papel (R46) continua só em papel; este resultado é evidência contra usá-la com dinheiro real com os modelos atuais.
+- **O que pode estar errado:** 45 dias e só jogos com mercado; preço médio de 60 min em vez de ordem executada; comparações múltiplas na regra secundária.
