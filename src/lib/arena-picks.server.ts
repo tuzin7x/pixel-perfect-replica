@@ -10,7 +10,7 @@ import { pendingLedgerPages } from "./pending-ledger-pages";
 
 type Db = any;
 const MATCH_COLS = "id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score";
-const PICK_COLS = "id,user_id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,created_at";
+const PICK_COLS = "id,user_id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,created_at,rules_version";
 
 export type ArenaSettleResult = { settled: number; voided: number; waiting: number };
 

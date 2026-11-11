@@ -2,13 +2,14 @@
  * What a match card offers for the Prediction Arena. Pure and tested.
  * Openness comes ONLY from `arenaPickWindow` (the same rule the server and the
  * DB trigger `guard_arena_pick` enforce), so a card never offers a pick the
- * backend would refuse, and never hides one it would accept. The bot's pick,
- * its evidence level and the market price play no role: the user chooses.
+ * backend would refuse, and never hides one it would accept. The bot's pick and
+ * its evidence level play no role. Since ledger v3 (owner, 2026-11-11) the fixture stays
+ * open while it is live, and a fixture without a Polymarket odd offers no pick.
  */
 import { arenaPickWindow, type ArenaPickableMatch } from "@/lib/arena/ledger-rules";
 
 export type ArenaCardAction =
-  | { kind: "open"; closesAt: number }
+  | { kind: "open"; live: boolean }
   | { kind: "picked"; teamName: string }
   | { kind: "closed"; reason: string };
 
@@ -16,18 +17,19 @@ export function arenaCardAction(
   m: ArenaPickableMatch,
   now: number,
   myPickTeamName?: string | null,
+  /** Ledger v3: `false` = the fixture has no Polymarket odd right now (the server refuses the pick). */
+  hasOdd?: boolean,
 ): ArenaCardAction {
   if (myPickTeamName) return { kind: "picked", teamName: myPickTeamName };
   const w = arenaPickWindow(m, now);
-  if (w.open) return { kind: "open", closesAt: w.closesAt };
+  if (w.open && hasOdd === false) return { kind: "closed", reason: "Sem odd na Polymarket · sem palpite" };
+  if (w.open) return { kind: "open", live: w.live };
   return { kind: "closed", reason: closedReason(m, now) };
 }
 
 /** Short card text; the match page shows the long `arenaPickWindow` reason. */
 function closedReason(m: ArenaPickableMatch, now: number): string {
   switch (m.status) {
-    case "live":
-      return "Ao vivo · palpites encerrados";
     case "finished":
       return "Encerrada · palpites fechados";
     case "cancelled":
@@ -41,7 +43,6 @@ function closedReason(m: ArenaPickableMatch, now: number): string {
   if (!Number.isFinite(at)) return "Horário a confirmar";
   const f = (m.format ?? "").toUpperCase();
   if (f !== "BO1" && f !== "BO3" && f !== "BO5") return "Formato a confirmar";
-  if (now >= at - 5 * 60_000) return "Palpites encerrados (5 min antes)";
   return "Palpites indisponíveis";
 }
 

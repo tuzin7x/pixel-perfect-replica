@@ -1117,3 +1117,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Efeito esperado:** muito menos palpites (hoje cerca de 1 em cada 7 tinha odd); placar menor e, por enquanto, negativo.
 - **O que pode estar errado:** mercados da Polymarket às vezes abrem perto do início; a espera até T-1h pode perder jogos que ganham mercado depois; "ter odd" depende do vínculo do jogo com o mercado (um vínculo que falha vira abstenção).
 
+## 2026-11-11 (~13h40 UTC): Claude — Arena v3: palpite só com odd e aberto com o jogo ao vivo (decisão da dona)
+
+- **Decisão da dona:** "jogos sem odd não fazem nada na arena" e "quero que seja possível palpitar em jogos ao vivo, que o jogo esteja sempre aberto pra palpitar".
+- **Regra nova (migration 0175, aplicada em produção):** palpite da Arena exige odd real da Polymarket lida pelo servidor na hora (sem odd o registro é recusado); a regra "sem odd paga 2,00×" acabou para palpites novos. A partida aceita palpite enquanto estiver agendada ou ao vivo, sem o corte de 5 minutos.
+- **Proteção no ao vivo:** odd abaixo de 1,05 é recusada (mercado já trata a série como decidida, por exemplo quando nosso placar está atrasado). Palpite ao vivo é liquidado pela própria partida (mesmos dois times + placar oficial).
+- **Conferido em produção:** inserção de teste em jogo ao vivo sem odd, dentro de transação desfeita, foi recusada com `arena_no_odds` (nada gravado).
+- **O que pode estar errado:** quem assiste à transmissão pode saber de um round segundos antes do preço; com Coins virtuais e dois membros o risco é aceito. O palpite do bot continua só pré-jogo.
+

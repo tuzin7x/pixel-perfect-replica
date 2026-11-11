@@ -10,13 +10,17 @@
 import { marketCell } from "@/lib/board-view";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import {
+  officialWinner,
   pickSettlementDecision,
   type PickSettlementDecision,
   type SettlementMatch,
 } from "@/lib/engine/settlement";
 
-export const ARENA_LEDGER_VERSION = "arena-ledger-v1";
-export const ARENA_CUTOFF_MS = 5 * 60_000;
+export const ARENA_LEDGER_VERSION = "arena-ledger-v3";
+/** v3 (owner, 2026-11-11): a pick needs a real Polymarket odd read by the server at that moment
+ * (no odd = no pick; the old fixed 2,00 is gone) and stays open while the series is LIVE. A
+ * live pick is refused when the market already treats the series as decided. */
+export const ARENA_LIVE_MIN_ODD = 1.05;
 /** Quick-pick stake chips in virtual Coins; any whole amount 1..ARENA_MAX_STAKE up to the balance is accepted (migration 0032). */
 export const ARENA_STAKES = [10, 50, 100, 500, 1000] as const;
 export const ARENA_MAX_STAKE = 1_000_000;
@@ -35,12 +39,13 @@ export type ArenaPickableMatch = {
 export function arenaPickWindow(
   m: ArenaPickableMatch | null | undefined,
   now = Date.now(),
-): { open: true; closesAt: number } | { open: false; reason: string } {
+): { open: true; live: boolean } | { open: false; reason: string } {
   if (!m) return { open: false, reason: "Partida não encontrada." };
-  if (m.status !== "upcoming")
+  if (m.status !== "upcoming" && m.status !== "live")
     return {
       open: false,
-      reason: "Palpites só antes do início: esta partida não está mais agendada.",
+      reason: m.status === "finished" ? "Partida encerrada: palpites fechados."
+        : "Esta partida não está agendada nem ao vivo: palpites indisponíveis.",
     };
   const at = m.scheduled_at ? Date.parse(m.scheduled_at) : NaN;
   if (!Number.isFinite(at))
@@ -50,10 +55,12 @@ export function arenaPickWindow(
   const f = (m.format ?? "").toUpperCase();
   if (f !== "BO1" && f !== "BO3" && f !== "BO5")
     return { open: false, reason: "Formato da série não confirmado." };
-  const closesAt = at - ARENA_CUTOFF_MS;
-  if (now >= closesAt)
-    return { open: false, reason: "Palpites encerrados 5 minutos antes do início." };
-  return { open: true, closesAt };
+  return { open: true, live: m.status === "live" || now >= at };
+}
+
+/** A pick recorded at or after the kickoff it snapshotted is a LIVE pick (ledger v3 only). */
+export function arenaLivePick(p: { rules_version?: string | null; created_at: string; scheduled_at: string }): boolean {
+  return p.rules_version === ARENA_LEDGER_VERSION && Date.parse(p.created_at) >= Date.parse(p.scheduled_at);
 }
 
 export function isValidIdempotencyKey(k: unknown): k is string {
@@ -99,13 +106,28 @@ export function arenaSettlement(
     created_at: string;
     team1_id: string;
     team2_id: string;
+    rules_version?: string | null;
   },
   match: SettlementMatch,
 ):
   | { action: "wait"; reason: string }
   | { action: "void"; reason: string }
   | { action: "settle"; outcome: "won" | "lost"; winnerTeamId: string } {
-  // A pick recorded at/after the official kickoff can never be scored.
+  // Ledger v3: a live pick belongs to the fixture itself, not to a kickoff time (the provider
+  // rewrites the start while the series runs): same two teams + official result decide it.
+  if (arenaLivePick(pick)) {
+    if (match.status === "cancelled") return { action: "void", reason: "cancelled" };
+    const a = pick.team1_id, b = pick.team2_id;
+    if (!match.team1_id || !match.team2_id) return { action: "wait", reason: "no_result" };
+    if (!((match.team1_id === a && match.team2_id === b) || (match.team1_id === b && match.team2_id === a)) ||
+        ![a, b].includes(pick.picked_team_id))
+      return { action: "void", reason: "team_reassigned" };
+    if (match.status !== "finished") return { action: "wait", reason: "no_result" };
+    const w = officialWinner(match);
+    return w ? { action: "settle", winnerTeamId: w, outcome: w === pick.picked_team_id ? "won" : "lost" }
+      : { action: "wait", reason: "no_result" };
+  }
+  // Older ledgers: a pick recorded at/after the official kickoff can never be scored.
   if (Date.parse(pick.created_at) >= Date.parse(pick.scheduled_at))
     return { action: "void", reason: "recorded_after_kickoff" };
   const d: PickSettlementDecision = pickSettlementDecision(
@@ -130,6 +152,8 @@ const ERRORS: Record<string, string> = {
   arena_match_unknown: "Partida não encontrada.",
   arena_match_closed: "Esta partida não aceita mais palpites.",
   arena_cutoff_passed: "Palpites encerrados 5 minutos antes do início.",
+  arena_no_odds: "Sem odd na Polymarket para este jogo agora: palpite indisponível. Tente de novo quando houver preço.",
+  arena_market_decided: "O mercado já trata esta partida como decidida: palpite indisponível.",
   arena_match_teams_unknown: "Equipes ainda não confirmadas.",
   arena_match_format_unknown: "Formato da série não confirmado.",
   arena_team_not_in_match: "Essa equipe não está nesta partida.",

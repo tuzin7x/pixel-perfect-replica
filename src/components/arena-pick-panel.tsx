@@ -129,7 +129,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
                   maximumFractionDigits: 2,
                 }) +
                 " (Polymarket no registro)"
-              : "sem odd de mercado: paga 2,00×"}
+              : "sem odd (regra antiga: paga 2,00×)"}
           </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             Registrado em {formatDateTime(pick.createdAt, tz)} (horário do servidor) · {pick.format}
@@ -251,7 +251,7 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">
-              Fecha às {formatDateTime(new Date(win.closesAt).toISOString(), tz)} · um palpite por
+              {win.live ? "Jogo ao vivo: a odd é a do momento do registro" : "Aberto até o fim da partida"} · um palpite por
               partida, sem edição.
             </p>
             <Button
@@ -264,9 +264,9 @@ export function ArenaPickPanel({ match, tz }: { match: MatchLike; tz: string }) 
           </div>
           <p className="text-[11px] text-muted-foreground">
             A odd é lida pelo servidor na hora do registro; acerto paga Coins × odd e dá 20 × odd de
-            XP (sem odd de mercado: 2,00×). Resultado só pelo placar oficial; cancelado, remarcado
-            ou adversário trocado devolve as Coins.{" "}
-            O palpite é seu: não depende do 7x Bot ter palpite nem de haver odd.{" "}
+            XP. Jogo sem odd na Polymarket não aceita palpite; com o jogo ao vivo vale a odd daquele
+            momento. Resultado só pelo placar oficial; cancelado ou adversário trocado devolve as Coins.{" "}
+            O palpite é seu: não depende do 7x Bot ter palpite.{" "}
             {/* Underlined: a link inside text is not told apart by colour alone (axe link-in-text-block). */}
             <Link to="/meus-palpites" className="inline-flex min-h-11 items-center text-primary underline underline-offset-2 sm:min-h-0">
               Meus Palpites

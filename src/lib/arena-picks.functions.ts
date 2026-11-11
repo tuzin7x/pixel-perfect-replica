@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  ARENA_LIVE_MIN_ODD,
   arenaPickErrorMessage,
   arenaMarketSnapshot,
   isValidIdempotencyKey,
@@ -121,7 +122,7 @@ export const placeArenaPick = createServerFn({ method: "POST" })
         getPolymarketQuotesForFixtures([
           {
             id: m.id,
-            status: "upcoming",
+            status: m.status === "live" ? "live" : "upcoming",
             scheduledAt: m.scheduled_at,
             format: m.format,
             team1Name: (m as any).team1?.name ?? "",
@@ -139,6 +140,11 @@ export const placeArenaPick = createServerFn({ method: "POST" })
       odds = null;
       priceCapturedAt = null;
     }
+    // Ledger v3 (owner, 2026-11-11): no real odd = no pick; a live pick is refused when the
+    // market already treats the series as decided. The trigger `guard_arena_pick` repeats both.
+    if (!odds) throw new Error(arenaPickErrorMessage({ message: "arena_no_odds" }));
+    const live = m.status === "live" || (m.scheduled_at !== null && Date.parse(m.scheduled_at) <= Date.now());
+    if (live && odds < ARENA_LIVE_MIN_ODD) throw new Error(arenaPickErrorMessage({ message: "arena_market_decided" }));
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: row, error } = await supabaseAdmin

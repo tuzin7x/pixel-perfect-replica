@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  ARENA_CUTOFF_MS,
+  ARENA_LEDGER_VERSION,
+  ARENA_LIVE_MIN_ODD,
   arenaPickErrorMessage,
   arenaMarketSnapshot,
   arenaPickWindow,
@@ -67,14 +68,17 @@ describe("daily Coins day boundaries in Brasília time", () => {
   });
 });
 
-describe("arena pick window (cutoff 5 min before kickoff)", () => {
-  it("is open until 5 minutes before kickoff and closes at the cutoff", () => {
-    expect(ARENA_CUTOFF_MS).toBe(300_000);
-    expect(arenaPickWindow(up, Date.parse(KO) - 300_001).open).toBe(true);
-    expect(arenaPickWindow(up, Date.parse(KO) - 300_000).open).toBe(false);
+describe("arena pick window (ledger v3: open until the series ends)", () => {
+  it("is open before kickoff, after the planned kickoff and while live", () => {
+    expect(ARENA_LEDGER_VERSION).toBe("arena-ledger-v3");
+    expect(ARENA_LIVE_MIN_ODD).toBe(1.05);
+    expect(arenaPickWindow(up, Date.parse(KO) - 300_001)).toEqual({ open: true, live: false });
+    expect(arenaPickWindow(up, Date.parse(KO) - 1)).toEqual({ open: true, live: false });
+    expect(arenaPickWindow(up, Date.parse(KO) + 60_000)).toEqual({ open: true, live: true });
+    expect(arenaPickWindow({ ...up, status: "live" }, 0)).toEqual({ open: true, live: true });
   });
-  it("refuses live/finished/postponed fixtures, missing time, teams or format", () => {
-    for (const status of ["live", "finished", "postponed", "cancelled"])
+  it("refuses finished/postponed/cancelled fixtures, missing time, teams or format", () => {
+    for (const status of ["finished", "postponed", "cancelled"])
       expect(arenaPickWindow({ ...up, status }, 0).open).toBe(false);
     expect(arenaPickWindow({ ...up, scheduled_at: null }, 0).open).toBe(false);
     expect(arenaPickWindow({ ...up, team2_id: A }, 0).open).toBe(false);
@@ -143,11 +147,21 @@ describe("arena settlement (official result only)", () => {
       arenaSettlement(pick, m({ team2_id: "33333333-3333-3333-3333-333333333333" })).action,
     ).toBe("void");
   });
-  it("a pick recorded at/after kickoff is never scored", () => {
+  it("a pick of an older ledger recorded at/after kickoff is never scored", () => {
     expect(arenaSettlement({ ...pick, created_at: KO }, m({}))).toEqual({
       action: "void",
       reason: "recorded_after_kickoff",
     });
+    expect(arenaSettlement({ ...pick, created_at: KO, rules_version: "arena-ledger-v2" }, m({})).action).toBe("void");
+  });
+  it("a live pick (ledger v3) is settled by the official result even when the kickoff time moved", () => {
+    const live = { ...pick, created_at: new Date(Date.parse(KO) + 20 * 60_000).toISOString(), rules_version: "arena-ledger-v3" };
+    const done = m({ scheduled_at: new Date(Date.parse(KO) + 7 * 3600_000).toISOString() });
+    const d = arenaSettlement(live, done);
+    expect(d.action).toBe("settle");
+    expect(arenaSettlement(live, m({ status: "live" })).action).toBe("wait");
+    expect(arenaSettlement(live, m({ status: "cancelled" }))).toEqual({ action: "void", reason: "cancelled" });
+    expect(arenaSettlement(live, m({ team2_id: "33333333-3333-3333-3333-333333333333" }))).toEqual({ action: "void", reason: "team_reassigned" });
   });
 });
 

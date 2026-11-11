@@ -548,7 +548,7 @@ export function ArenaProfileSettings() {
         </h2>
         <div className="mt-4 grid gap-4 text-xs sm:grid-cols-3">
           {[
-            ["Vitória", "20 × a odd", "XP por acerto. Sem odd de mercado, conta 2,00."],
+            ["Vitória", "20 × a odd", "XP por acerto. Jogo sem odd na Polymarket não aceita palpite."],
             ["Derrota", "5 XP", "Participação conta para sua evolução."],
             ["Pendente ou anulado", "0 XP", "O XP só muda após a confirmação do resultado."],
           ].map(([title, amount, note]) => (
