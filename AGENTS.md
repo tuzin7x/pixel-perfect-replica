@@ -18,7 +18,7 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R01 `src/lib/engine/` and `src/lib/polymarket/` have their own `AGENTS.md`; read it before changing files there.
 - R02 UI copy is Brazilian Portuguese; dates stored in UTC, shown in the profile timezone (`src/lib/format.ts`).
 - R03 Prediction math = pure tested functions in `src/lib/engine/`; generative AI only explains, never produces probabilities.
-- R04 Odds never feed the pick models; `predictions` rows are immutable (DB trigger); odds live only in evaluation tables.
+- R04 Odds never feed the pick models; `predictions` rows are immutable (DB trigger); odds live only in evaluation tables. Owner decision 2026-11-11: the market price MAY feed the bot through a market-anchored model (`ml/cs2ml/market.py`); it reaches production picks only after its pre-registered out-of-sample test passes, with a new `policyVersion`.
 - R05 `matches.winner_team_id` is written only by the `matches_derive_winner` trigger.
 - R06 PandaScore per-ID lookups use the list endpoint (`?filter[id]=`).
 - R07 `tsconfig.json` keeps `noPropertyAccessFromIndexSignature: false`.

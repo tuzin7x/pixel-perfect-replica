@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market} <dataset.json> <out.json> [code_sha]"""
 import json
 import sys
 
@@ -36,6 +36,14 @@ def main() -> None:
         for m in out["models"].values():
             for f in m.get("perFold", []):
                 f.pop("p", None)
+    elif cmd == "market":
+        # Market-anchored correction (self-hosted runner only); a report, never a model.
+        import os
+
+        from .market import MK_FOLDS, MK_TRIALS, run, summary
+        market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
+        out = run(payload, market, folds=int(os.environ.get("MK_FOLDS") or MK_FOLDS), trials=int(os.environ.get("MK_TRIALS") or MK_TRIALS))
+        print(summary(out))
     elif cmd == "search":
         # Heavy feature search in resumable blocks (self-hosted runner only); a report, never a model.
         import os
