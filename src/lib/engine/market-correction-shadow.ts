@@ -85,7 +85,9 @@ export function topFactors(market1: number, model1: number | null, c: Correction
 /** One draft per eligible fixture with a fresh pre-kickoff book; null otherwise. */
 export function marketCorrectionDraft(fixture: ShadowTarget, ticks: readonly CloseQuote[], model: MarketShadowModel | null | undefined,
   now: number): ShadowForecastDraft | null {
-  if (!shadowEligible(fixture, now, MARKET_SHADOW_PARAMS.windowMs)) return null;
+  // Also a `postponed` fixture with a known time (allowPostponed): the fresh pre-kickoff book
+  // below is the proof that the game is about to start.
+  if (!shadowEligible(fixture, now, MARKET_SHADOW_PARAMS.windowMs, true)) return null;
   const q = latestMarketQuote(fixture, ticks, now);
   if (!q) return null;
   const c = MARKET_SHADOW_PARAMS.correction;
@@ -101,7 +103,9 @@ export function marketCorrectionDraft(fixture: ShadowTarget, ticks: readonly Clo
     data_cutoff_at: t.observed_at,
     team1_prob: p, chosen_team_id: p > 0.5 ? fixture.team1_id : p < 0.5 ? fixture.team2_id : null,
     hashInput: `${SHADOW_MARKET_CORRECTION_VERSION}|${fixture.id}|${fixture.team1_id}|${fixture.team2_id}|${format}|${fixture.scheduled_at}|${t.id ?? ""}|${t.observed_at}|${r6(q.market1)}|${m1 === null ? "" : r6(m1)}|${c.beta}|${c.intercept}|${p}`,
-    coverage: { quoteAgeSeconds: Math.round((now - Date.parse(t.observed_at)) / 1000), quoteSource: "polymarket_odds_ticks", modelAvailable: m1 !== null },
+    coverage: { quoteAgeSeconds: Math.round((now - Date.parse(t.observed_at)) / 1000), quoteSource: "polymarket_odds_ticks", modelAvailable: m1 !== null,
+      // Marks the rows of delayed fixtures so any analysis can separate the two populations.
+      ...(fixture.status === "postponed" ? { fixtureStatus: "postponed" } : {}) },
     inputs: {
       oddsUsed: true, track: "apostas de valor (avaliação)", neverPick: true,
       market1: r6(q.market1), correction: { beta: c.beta, intercept: c.intercept },

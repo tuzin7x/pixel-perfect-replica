@@ -162,3 +162,29 @@ BEGIN
   UPDATE matches SET scheduled_at = scheduled_at - interval '2 hours' WHERE id = mid;
   PERFORM expect_sql('pred:swap_drift_5h_resolves', format($q$UPDATE predictions SET actual_winner_team_id=%L, resolved_at=now(), brier=0.09, log_loss=0.35667494393873245 WHERE id=%L$q$, t1, pid), true);
 END $$;
+
+-- Migration 0173: the market reference shadow is also recorded on a `postponed` fixture with a
+-- known time; every other model version, and every other INSERT rule, is as before.
+DO $$ DECLARE mid uuid; t1 uuid := '00000000-0000-0000-0000-000000007301'; t2 uuid := '00000000-0000-0000-0000-000000007302';
+  ins text := $q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT id, %L, 'challenger', team1_id, team2_id, 'BO3', scheduled_at, now() - interval '5 minutes', 0.6, %L FROM matches WHERE id = %L$q$;
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '2 hours', 'BO3', 'postponed') RETURNING id INTO mid;
+  PERFORM expect_sql('shadow:postponed_other_model_refused', format(ins, 'elo-series-v1/k24', 'h1', mid), false);
+  PERFORM expect_sql('shadow:postponed_v6_refused', format(ins, 'v6-tier-fast-2026-11-04/k16-t50-b1.5-dur', 'h2', mid), false);
+  PERFORM expect_sql('shadow:postponed_lookalike_refused', format(ins, 'x-market-correction-v1/beta0', 'h3', mid), false);
+  PERFORM expect_sql('shadow:postponed_market_reference_ok', format(ins, 'market-correction-v1/beta0', 'h4', mid), true);
+  -- The other INSERT rules still hold for the market reference.
+  UPDATE matches SET status = 'cancelled' WHERE id = mid;
+  PERFORM expect_sql('shadow:cancelled_market_reference_refused', format(ins, 'market-correction-v2/beta0', 'h5', mid), false);
+  UPDATE matches SET status = 'live' WHERE id = mid;
+  PERFORM expect_sql('shadow:live_market_reference_refused', format(ins, 'market-correction-v2/beta0', 'h6', mid), false);
+  UPDATE matches SET status = 'postponed', scheduled_at = now() - interval '1 minute' WHERE id = mid;
+  PERFORM expect_sql('shadow:postponed_market_reference_after_kickoff_refused', format(ins, 'market-correction-v2/beta0', 'h7', mid), false);
+  UPDATE matches SET scheduled_at = NULL WHERE id = mid;
+  PERFORM expect_sql('shadow:postponed_market_reference_without_time_refused', format(ins, 'market-correction-v2/beta0', 'h8', mid), false);
+  -- `upcoming` is unchanged for both kinds.
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '3 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  PERFORM expect_sql('shadow:upcoming_other_model_ok', format(ins, 'elo-series-v1/k24', 'h9', mid), true);
+  PERFORM expect_sql('shadow:upcoming_market_reference_ok', format(ins, 'market-correction-v1/beta0', 'h10', mid), true);
+END $$;

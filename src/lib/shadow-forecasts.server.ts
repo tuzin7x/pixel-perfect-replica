@@ -408,18 +408,18 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:S
 }
 
 /** Market reference `market-correction-v1/beta0` (engine/market-correction-shadow.ts): T-24h until
- * kickoff, once per fixture, from the latest tradeable tick <= 30 min old observed before now and
+ * kickoff, once per fixture (`upcoming`, or `postponed` with a known time: only this shadow), from the latest tradeable tick <= 30 min old observed before now and
  * before kickoff. Bounded reads: only pending fixtures, minimal columns, ordered pages, explicit
  * error at the cap. Runs right after `odds_serie` in the research job. Never a pick, gate, stake or vote. */
 export async function recordShadowMarketCorrectionForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
   const {marketCorrectionDraft,MARKET_SHADOW_PARAMS,SHADOW_MARKET_CORRECTION_VERSION}=await import("./engine/market-correction-shadow");
   const {data:fixtures,error}=await db.from("matches").select("id,status,scheduled_at,format,team1_id,team2_id")
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .in("status",["upcoming","postponed"]).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+MARKET_SHADOW_PARAMS.windowMs).toISOString())
     .order("scheduled_at",{ascending:true}).order("id",{ascending:true}).limit(300);
   if(error)throw error;
-  const valid=(fixtures??[]).filter((m:any)=>shadowEligible(m,now,MARKET_SHADOW_PARAMS.windowMs));
+  const valid=(fixtures??[]).filter((m:any)=>shadowEligible(m,now,MARKET_SHADOW_PARAMS.windowMs,true));
   if(!valid.length)return {recorded:0,eligible:0};
   const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
     .eq("model_version",SHADOW_MARKET_CORRECTION_VERSION).in("match_id",valid.map((m:any)=>m.id));

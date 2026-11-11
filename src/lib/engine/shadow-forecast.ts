@@ -44,8 +44,11 @@ export type ShadowTarget = {
 };
 
 /** Eligible = upcoming, both teams known and distinct, BO1/3/5, kickoff in (now, now+window]. */
-export function shadowEligible(t: ShadowTarget, now: number, windowMs = SHADOW_RECORD_WINDOW_MS): boolean {
-  if (t.status !== "upcoming" || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
+/** `allowPostponed` (owner decision 2026-11-11, pre-registered in the diário): ONLY the market
+ * reference shadow also records a fixture the provider marks `postponed` (a same-day delay with
+ * a known new time); every result model stays on `upcoming`. Mirror: guard_shadow_forecast (0173). */
+export function shadowEligible(t: ShadowTarget, now: number, windowMs = SHADOW_RECORD_WINDOW_MS, allowPostponed = false): boolean {
+  if (!(t.status === "upcoming" || (allowPostponed && t.status === "postponed")) || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
   const f = (t.format ?? "").toUpperCase();
   if (f !== "BO1" && f !== "BO3" && f !== "BO5") return false;
   const at = t.scheduled_at ? Date.parse(t.scheduled_at) : NaN;
