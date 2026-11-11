@@ -1019,3 +1019,16 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **O que o resultado também diz:** as 4 famílias empatam entre si (0,001 de diferença). LightGBM não ganha da regressão logística e as features v2 não acrescentam nada mensurável. Ajustar mais os mesmos modelos tem pouco a ganhar; o limite é a informação.
 - **Decisão pelo pré-registro:** as famílias seguiriam para a fase 2. Recomendação à dona, dado o empate: usar a máquina na busca de features e de estrutura (fase 3), com uma fatia final do histórico reservada e lida uma vez, em vez de só aumentar tentativas.
 - **O que pode estar errado:** a referência é o Elo do pipeline, não o `elo-series-v1/k24` de produção; a régua do mercado (Elo 0,056 pior que o fechamento) vem de outra amostra. Nada aqui promove modelo (R27).
+
+## 2026-11-11 (~02h30 UTC): Claude — PRÉ-REGISTRO: ROI fora da amostra do ML com preços históricos reais (pedido da dona)
+
+- **Pedido da dona:** ver acerto, Brier, log loss, ROI simulado com odds históricas reais e a comparação com o modelo anterior; o ROI fora da amostra é o que mais interessa ("65% de acerto pode perder dinheiro"); cuidado com vazamento, ordem cronológica. Registrado ANTES de calcular qualquer ROI.
+- **Previsões:** as do walk-forward já pré-registrado (cada partida prevista por modelo que só viu o passado, embargo de 24 h, features "como eram", sem odds). Modelo anterior = Elo do pipeline; modelos novos = as 4 famílias.
+- **Preços reais:** `docs/research/data/polymarket-cs2-closes-2026-09-26_2026-11-09.csv` (negócios executados na Polymarket, coletados em 10/11). Ligação ao nosso jogo pelos dois times (nome normalizado) e início a até 6 h, um candidato só, vencedor conferido (`scripts/research/polymarket-link-fixtures.ts`). Preço de entrada = preço médio ponderado dos negócios nos 60 min ANTES do início (`p60`, pelo menos 3 negócios). Nunca um preço de depois do início.
+- **Custo:** taxa da Polymarket de 0,05 × p × (1 − p) por share (a mesma do livro de papel) mais 1 centavo de meio spread. Resultado bruto (sem custo) também é mostrado.
+- **Regra principal de aposta (a do livro de papel, R46, fixada antes):** apostar 1 unidade no lado em que o valor esperado líquido do modelo é >= 3% (probabilidade do modelo / preço líquido − 1 >= 0,03); no máximo um lado por jogo (o de maior valor).
+- **Regra secundária (a do bot, R25):** apostar 1 unidade no lado que o modelo dá >= 60%, ao preço líquido.
+- **Sensibilidade (não decide nada):** limiar de valor 0% e 5%.
+- **Métricas:** no MESMO conjunto de jogos com preço: acerto, Brier e log loss de cada modelo e do próprio preço do mercado; ROI = lucro / total apostado, com IC95 por bootstrap sobre as apostas (B = 20 000, semente fixa); número de apostas e acerto das apostas.
+- **Hipótese:** pelo menos uma família tem ROI líquido > 0 na regra principal, com limite inferior do IC95 acima de 0. **Expectativa honesta: não passa**; os estudos anteriores mostraram o mercado bem calibrado e o Elo 0,056 pior que o fechamento.
+- **Limites já sabidos:** só jogos com mercado na Polymarket (jogos maiores), de 26/09 a 09/11; o preço médio de 60 min não é uma ordem executada de verdade; a Polymarket é só referência de preço (bloqueada no Brasil); nada aqui autoriza aposta real nem promove modelo.

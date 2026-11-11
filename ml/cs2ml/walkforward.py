@@ -62,7 +62,8 @@ def _one(args) -> dict:
 
 
 def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, workers: int | None = None,
-                families: tuple[str, ...] = FAMILIES_TRAINED, B: int = WF_B, budget_s: float = 900.0) -> dict:
+                families: tuple[str, ...] = FAMILIES_TRAINED, B: int = WF_B, budget_s: float = 900.0,
+                market_path: str | None = None) -> dict:
     t0 = time.time()
     hist, X, y, ids, t = _matrix(payload)
     n = len(y)
@@ -87,9 +88,13 @@ def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, w
            "pipelineRev": PIPELINE_REV, "B": B, "seed": WF_SEED, "alphaAdj": alpha,
            "status": "retrospectivo (lido uma vez); nunca registra nem promove modelo",
            "models": {"elo": {"pooled": metrics(elo, yte)}}}
+    # One row per out-of-sample fixture (forecast by a model that never saw it), for the ROI simulation.
+    preds = [{"id": str(ids[lo0 + i]), "at": float(t[lo0 + i]), "y": int(yte[i]), "elo": float(elo[i])} for i in range(len(yte))]
     for fam in families:
         parts = sorted((d for d in done if d["family"] == fam), key=lambda d: d["fold"])
         p = np.concatenate([d["p"] for d in parts])
+        for row, pi in zip(preds, p):
+            row[fam] = float(pi)
         vs = paired_bootstrap(elo, p, yte, B=B, seed=WF_SEED, alpha_adj=alpha)
         per_fold = []
         for d, (lo, hi) in zip(parts, blocks):
@@ -100,6 +105,11 @@ def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, w
                               "foldsBetterThanElo": int(sum(1 for f in per_fold if f["vsElo"] < 0)), "perFold": per_fold,
                               # The pre-registered decision: mean < 0 AND the corrected one-sided upper bound < 0.
                               "passes": bool(vs["mean"] is not None and vs["mean"] < 0 and vs.get("hiAdj") is not None and vs["hiAdj"] < 0)}
+    out["predictions"] = preds
+    if market_path:
+        # Real pre-kickoff prices, joined only now that every forecast exists (odds never reach a model).
+        from .roi import load_market, roi_report
+        out["market"] = roi_report(preds, load_market(market_path), ["elo", *families])
     out["seconds"] = round(time.time() - t0, 1)
     return out
 
@@ -117,4 +127,7 @@ def summary(report: dict) -> str:
         lines.append(f"{fam:<9} logloss {pm['logloss']:.5f}  brier {pm['brier']:.5f}  acerto {pm['accuracy']:.4f}  "
                      f"vs elo {v['mean']:+.6f} [IC95 {v['lo95']:+.6f}; {v['hi95']:+.6f}] limite corrigido {v.get('hiAdj', float('nan')):+.6f}  "
                      f"blocos melhores {m['foldsBetterThanElo']}/{len(m['perFold'])}  {'PASSA' if m['passes'] else 'nao passa'}")
+    if "market" in report:
+        from .roi import roi_summary
+        lines.append(roi_summary(report["market"]))
     return "\n".join(lines)
