@@ -114,7 +114,9 @@ jobs:
             # Heavy retrospective validation (ml/cs2ml/walkforward.py): one dataset read, then hours
             # of CPU at low priority. It reports only: nothing is registered, evaluated or predicted.
             trap - ERR
-            call ../req.json ../dataset.json 6
+            # Whole map history (Liquipedia backfill, Aug 2024 on), not the 200 days of the daily jobs.
+            jq -n --arg r "$RUN_ID" '{action:"dataset",maps:"history",runId:$r}' > ../req-history.json
+            call ../req-history.json ../dataset.json 6
             WF_FOLDS="${WF_FOLDS:-10}" WF_TRIALS="${WF_TRIALS:-60}" WF_WORKERS="${WF_WORKERS:-6}" \
               OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
               nice -n 15 python -m cs2ml.cli walkforward ../dataset.json ../walkforward.json
