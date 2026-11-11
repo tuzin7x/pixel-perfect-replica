@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward} <dataset.json> <out.json> [code_sha]"""
 import json
 import sys
 
@@ -21,6 +21,18 @@ def main() -> None:
         out = {"rows": predict(payload, payload.get("versions", [])), "dataHash": D.data_hash(hist), "finishedN": len(hist)}
     elif cmd == "evaluate":
         out = evaluate(payload)
+    elif cmd == "walkforward":
+        # Heavy retrospective validation (self-hosted runner only); reported, never registered.
+        import os
+
+        from .walkforward import WF_FOLDS, WF_TRIALS, summary, walkforward
+        trials = int(os.environ.get("WF_TRIALS") or WF_TRIALS)
+        # Time cap of one search: generous, so a bigger trial count is not cut short.
+        out = walkforward(payload, folds=int(os.environ.get("WF_FOLDS") or WF_FOLDS), trials=trials, budget_s=max(900.0, trials * 8.0))
+        print(summary(out))
+        for m in out["models"].values():
+            for f in m.get("perFold", []):
+                f.pop("p", None)
     else:
         raise SystemExit("comando desconhecido")
     with open(dst, "w", encoding="utf-8") as fh:

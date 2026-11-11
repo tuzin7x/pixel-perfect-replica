@@ -1,0 +1,120 @@
+"""Heavy retrospective validation (phase 1, pre-registered 2026-11-11 in the diário).
+
+Expanding-window walk-forward over the scored history: the first half only trains, the second
+half is cut into consecutive blocks and each block is forecast by models that saw only earlier
+rows (minus a 24 h label embargo before the block). Inside each training window the procedure is
+the production one: hyperparameters chosen on an inner chronological split, out-of-fold
+calibrator fitted on the training window only, final model on the whole window.
+
+Read once, reported only: it never registers a version, never promotes, never feeds a pick.
+Runs on the owner's self-hosted runner (hours of CPU are fine there)."""
+from __future__ import annotations
+
+import os
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+from .features import EMBARGO
+from .models import PIPELINE_REV, make, metrics, paired_bootstrap
+from .pipeline import FAMILIES_TRAINED, _iso, _ll, _matrix, _tune_lgbm, fit_calibrator
+
+WF_START = 0.5          # share of the scored rows that only trains
+WF_FOLDS = 10
+WF_TRIALS = 60
+WF_INNER = 0.75         # inner chronological split of each training window (fit / choose)
+WF_B = 20_000
+WF_SEED = 20261111
+LOGREG_GRID = (0.03, 0.1, 0.3, 1.0, 3.0)
+
+
+def fold_edges(n: int, start: float = WF_START, folds: int = WF_FOLDS) -> list[tuple[int, int]]:
+    """Consecutive [lo, hi) blocks covering the rows after `start`; empty blocks are dropped."""
+    edges = [int(n * (start + (1 - start) * k / folds)) for k in range(folds + 1)]
+    edges[-1] = n
+    return [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:]) if hi > lo]
+
+
+def train_rows(t: np.ndarray, lo: int, embargo: float = EMBARGO) -> int:
+    """Rows usable to forecast the block starting at `lo`: strictly earlier AND more than the
+    embargo before the block's first kickoff (their result was known a day ahead)."""
+    return int(np.searchsorted(t[:lo], t[lo] - embargo, side="left"))
+
+
+def _choose(family: str, Xtr, ytr, trials: int, budget_s: float) -> dict:
+    cut = int(len(ytr) * WF_INNER)
+    Xa, ya, Xb, yb = Xtr[:cut], ytr[:cut], Xtr[cut:], ytr[cut:]
+    if family.startswith("logreg"):
+        best = min(({"C": c} for c in LOGREG_GRID), key=lambda p: _ll(make(family, p).fit(Xa, ya).predict(Xb), yb))
+    else:
+        best = _tune_lgbm(Xa, ya, Xb, yb, budget_s=budget_s, trials=trials, family=family)
+    return {**best, "calib": "oof", "rev": PIPELINE_REV}
+
+
+def _one(args) -> dict:
+    family, k, Xtr, ytr, Xte, trials, budget_s = args
+    t0 = time.time()
+    params = _choose(family, Xtr, ytr, trials, budget_s)
+    cal = fit_calibrator(family, params, Xtr, ytr)[0]
+    p = cal(make(family, params).fit(Xtr, ytr).predict(Xte))
+    return {"family": family, "fold": k, "p": np.asarray(p, dtype=float), "params": params, "seconds": round(time.time() - t0, 1)}
+
+
+def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, workers: int | None = None,
+                families: tuple[str, ...] = FAMILIES_TRAINED, B: int = WF_B, budget_s: float = 900.0) -> dict:
+    t0 = time.time()
+    hist, X, y, ids, t = _matrix(payload)
+    n = len(y)
+    blocks = fold_edges(n, WF_START, folds)
+    jobs, spans = [], []
+    for k, (lo, hi) in enumerate(blocks):
+        tr = train_rows(t, lo)
+        spans.append({"fold": k, "train": tr, "test": hi - lo, "from": _iso(t[lo]), "to": _iso(t[hi - 1])})
+        for fam in families:
+            jobs.append((fam, k, X[:tr], y[:tr], X[lo:hi], trials, budget_s))
+    workers = workers or int(os.environ.get("WF_WORKERS", "6"))
+    if workers <= 1:
+        done = [_one(j) for j in jobs]
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            done = list(pool.map(_one, jobs))
+    lo0 = blocks[0][0]
+    yte = y[lo0:]
+    elo = make("elo").predict(X[lo0:])
+    alpha = 0.025 / max(1, len(families))
+    out = {"rows": int(n), "scoredFrom": _iso(t[0]), "outOfSample": int(len(yte)), "folds": spans, "trials": trials,
+           "pipelineRev": PIPELINE_REV, "B": B, "seed": WF_SEED, "alphaAdj": alpha,
+           "status": "retrospectivo (lido uma vez); nunca registra nem promove modelo",
+           "models": {"elo": {"pooled": metrics(elo, yte)}}}
+    for fam in families:
+        parts = sorted((d for d in done if d["family"] == fam), key=lambda d: d["fold"])
+        p = np.concatenate([d["p"] for d in parts])
+        vs = paired_bootstrap(elo, p, yte, B=B, seed=WF_SEED, alpha_adj=alpha)
+        per_fold = []
+        for d, (lo, hi) in zip(parts, blocks):
+            a, b = lo - lo0, hi - lo0
+            diff = float(_ll(d["p"], yte[a:b]) - _ll(elo[a:b], yte[a:b]))
+            per_fold.append({"fold": d["fold"], "n": int(b - a), "vsElo": round(diff, 6), "params": d["params"], "seconds": d["seconds"]})
+        out["models"][fam] = {"pooled": metrics(p, yte), "vsElo": vs,
+                              "foldsBetterThanElo": int(sum(1 for f in per_fold if f["vsElo"] < 0)), "perFold": per_fold,
+                              # The pre-registered decision: mean < 0 AND the corrected one-sided upper bound < 0.
+                              "passes": bool(vs["mean"] is not None and vs["mean"] < 0 and vs.get("hiAdj") is not None and vs["hiAdj"] < 0)}
+    out["seconds"] = round(time.time() - t0, 1)
+    return out
+
+
+def summary(report: dict) -> str:
+    """Short text for the job log (the full report is the JSON artifact)."""
+    lines = [f"walk-forward: {report['outOfSample']} partidas fora da amostra em {len(report['folds'])} blocos, "
+             f"{report['trials']} tentativas, {report['seconds']} s"]
+    e = report["models"]["elo"]["pooled"]
+    lines.append(f"elo       logloss {e['logloss']:.5f}  brier {e['brier']:.5f}  acerto {e['accuracy']:.4f}")
+    for fam, m in report["models"].items():
+        if fam == "elo":
+            continue
+        v, pm = m["vsElo"], m["pooled"]
+        lines.append(f"{fam:<9} logloss {pm['logloss']:.5f}  brier {pm['brier']:.5f}  acerto {pm['accuracy']:.4f}  "
+                     f"vs elo {v['mean']:+.6f} [IC95 {v['lo95']:+.6f}; {v['hi95']:+.6f}] limite corrigido {v.get('hiAdj', float('nan')):+.6f}  "
+                     f"blocos melhores {m['foldsBetterThanElo']}/{len(m['perFold'])}  {'PASSA' if m['passes'] else 'nao passa'}")
+    return "\n".join(lines)

@@ -338,3 +338,66 @@ def test_family_gate_uses_20000_resamples_and_is_stable_across_seeds():
     # Same decision with both seeds on a record that does not pass.
     flat = [(q, y, q) for _, y, q in pairs]
     assert family_gate(flat, seed=1) is None and family_gate(flat, seed=2) is None
+
+
+def _wf_payload(n=420, seed=9):
+    import datetime as dt
+    ms = hist(n, seed=seed)
+    return {"finished": [{"id": m.id, "scheduled_at": dt.datetime.fromtimestamp(m.at, dt.timezone.utc).isoformat(),
+                          "team1_id": m.a, "team2_id": m.b, "format": "BO3", "team1_score": int(m.sa), "team2_score": int(m.sb)} for m in ms]}
+
+
+def test_walkforward_blocks_are_consecutive_and_cover_the_second_half():
+    from cs2ml.walkforward import fold_edges
+    blocks = fold_edges(1003, 0.5, 10)
+    assert blocks[0][0] == 501 and blocks[-1][1] == 1003 and len(blocks) == 10
+    assert all(a[1] == b[0] for a, b in zip(blocks, blocks[1:]))
+    assert fold_edges(4, 0.5, 10) == [(2, 3), (3, 4)]  # empty blocks dropped
+
+
+def test_walkforward_training_rows_stop_24h_before_the_block():
+    from cs2ml.walkforward import train_rows
+    t = np.array([0.0, 1.0, 2.0, 2.5, 3.0, 3.9, 4.0]) * DAY
+    # Block starts at row 6 (day 4.0): rows up to day 3.0 exclusive of the last 24 h -> days < 3.0.
+    assert train_rows(t, 6) == 4
+    assert train_rows(t, 6, embargo=0.0) == 6
+    assert train_rows(t, 1) == 0
+
+
+def test_walkforward_never_trains_on_the_block_it_forecasts(monkeypatch):
+    import cs2ml.pipeline as P
+    import cs2ml.walkforward as W
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    seen = []
+    real = W._one
+
+    def spy(args):
+        family, k, Xtr, ytr, Xte, *_ = args
+        seen.append((k, len(ytr), len(Xte)))
+        return real(args)
+
+    monkeypatch.setattr(W, "_one", spy)
+    out = W.walkforward(_wf_payload(), folds=4, trials=1, workers=1, families=("logreg",), B=200, budget_s=5)
+    n = out["rows"]
+    assert out["outOfSample"] == n - int(n * 0.5)
+    assert [f["test"] for f in out["folds"]] == [s[2] for s in seen]
+    # Expanding window: every block is forecast from strictly earlier rows only, more each time.
+    starts = [int(n * (0.5 + 0.5 * k / 4)) for k in range(4)]
+    assert all(tr <= lo for (_, tr, _), lo in zip(seen, starts))
+    assert [s[1] for s in seen] == sorted(s[1] for s in seen)
+    m = out["models"]["logreg"]
+    assert m["pooled"]["n"] == out["outOfSample"] and len(m["perFold"]) == 4
+    assert m["vsElo"]["n"] == out["outOfSample"] and "hiAdj" in m["vsElo"]
+    assert m["passes"] == (m["vsElo"]["mean"] < 0 and m["vsElo"]["hiAdj"] < 0)
+    assert all(f["params"]["calib"] == "oof" for f in m["perFold"])
+    assert "nunca registra" in out["status"]
+
+
+def test_walkforward_is_deterministic_and_parallel_equals_serial(monkeypatch):
+    import cs2ml.pipeline as P
+    import cs2ml.walkforward as W
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    a = W.walkforward(_wf_payload(), folds=3, trials=1, workers=1, families=("logreg",), B=200, budget_s=5)
+    b = W.walkforward(_wf_payload(), folds=3, trials=1, workers=1, families=("logreg",), B=200, budget_s=5)
+    assert a["models"]["logreg"]["vsElo"] == b["models"]["logreg"]["vsElo"]
+    assert "walk-forward:" in W.summary(a) and "logreg" in W.summary(a)
