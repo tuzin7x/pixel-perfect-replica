@@ -208,13 +208,15 @@ export async function faceitProbe(path:string):Promise<unknown>{
 
 /** Research read for the owner's self-hosted ML runner (2026-11-11, player statistics of ESEA /
  * ESL Challenger League matches): the FACEIT key stays on the server and the runner asks through
- * `/api/cron/ml` (OIDC of this repository's workflow only). Fixed host, GET only, three path
- * shapes of the ESEA organizer; nothing is stored here and nothing reaches a pick. */
+ * `/api/cron/ml` (OIDC of this repository's workflow only). Fixed host, GET only, four fixed
+ * path shapes (ESEA organizer, a championship, a match, a player's history); nothing is stored here and nothing reaches a pick. */
 export const FACEIT_ESEA_ORGANIZER="08b06cfc-74d0-454b-9a51-feda4b6b18da";
 const RESEARCH_PATHS:readonly RegExp[]=[
   new RegExp("^/organizers/"+FACEIT_ESEA_ORGANIZER+"/championships\\?offset=\\d{1,5}&limit=100$"),
   /^\/championships\/[A-Za-z0-9-]{8,60}\/matches\?type=past&offset=\d{1,5}&limit=100$/,
   /^\/matches\/[A-Za-z0-9-]{6,80}\/stats$/,
+  // League competitions are not in the organizer's list: they are found in players' match history.
+  /^\/players\/[A-Za-z0-9-]{8,60}\/history\?game=cs2&offset=\d{1,4}&limit=100$/,
 ];
 export const faceitResearchPathAllowed=(path:unknown):path is string=>
   typeof path==="string"&&path.length<=200&&RESEARCH_PATHS.some(r=>r.test(path));
