@@ -1155,3 +1155,13 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Desvios do plano registrados:** a lista do organizador só trazia qualificatórias, então as competições da liga foram descobertas pelo histórico de jogadores (teto de 600); jogos ligados sem 2 000 jogos de histórico anterior ficaram fora do teste (a primeira análise quebrou por janela de treino vazia). Nenhum dos dois foi escolhido olhando o resultado.
 - **O que pode estar errado:** o teto de 600 históricos pode ter deixado competições de fora; não há comparação com o mercado nesses jogos.
 
+## 2026-11-11 (~22h40 UTC): Claude — PRÉ-REGISTRO: forma dos jogadores como variável do LightGBM v1
+
+- **Pedido da dona:** treinar o ML com a forma dos jogadores; sem limite de processador nesta tarefa (todos os núcleos, prioridade normal).
+- **Método (`ml/cs2ml/players.py`, `train_test`, modo `players-train`):** walk-forward de 8 blocos a partir do primeiro jogo com forma e 2 000 jogos de histórico; em cada bloco, LightGBM v1 e LightGBM v1 + 4 variáveis de forma (+ indicador de forma conhecida) com os MESMOS hiperparâmetros (escolhidos nas variáveis v1 dentro da janela de treino), sem calibrador nos dois, embargo de 24 h, média das duas orientações.
+- **Dados:** a coleta já gravada no runner (14 833 jogos FACEIT); jogos sem forma entram no treino com variáveis zeradas e indicador 0.
+- **Hipótese:** nos 30% finais dos jogos com forma (o mesmo período já lido uma vez pelo teste anterior, por isso alfa 0,025/2), a log loss com jogadores é menor que a do LightGBM v1, com limite superior unilateral (bootstrap pareado B = 20 000) abaixo de zero.
+- **Leitura secundária:** todos os jogos fora da amostra com forma.
+- **Se não passar:** resultado negativo registrado; a frente de jogadores fica parada até haver mais jogos.
+- **O que pode estar errado:** o período final já foi olhado no teste de empilhamento (resultado favorável ali pode ter motivado este teste); só ESEA/ECL; sem comparação com o mercado.
+

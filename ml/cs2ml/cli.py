@@ -54,6 +54,11 @@ def main() -> None:
         from .players import analyze, summary
         out = analyze(payload, os.environ["FACEIT_STATE_DIR"])
         print(summary(out))
+    elif cmd == "players-train":
+        # Player form as a model feature (self-hosted runner only); a report, never a model.
+        from .players import train_summary, train_test
+        out = train_test(payload, os.environ["FACEIT_STATE_DIR"])
+        print(train_summary(out))
     elif cmd == "search":
         # Heavy feature search in resumable blocks (self-hosted runner only); a report, never a model.
         from .search import report, run_search, summary
