@@ -1125,3 +1125,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Conferido em produção:** inserção de teste em jogo ao vivo sem odd, dentro de transação desfeita, foi recusada com `arena_no_odds` (nada gravado).
 - **O que pode estar errado:** quem assiste à transmissão pode saber de um round segundos antes do preço; com Coins virtuais e dois membros o risco é aceito. O palpite do bot continua só pré-jogo.
 
+## 2026-11-11 (~12h40 UTC): Claude — RESULTADO do modelo ancorado no mercado (lido uma vez)
+
+- **Execução:** run 43015087739 no runner da dona, 2,5 min. Relatório: `docs/research/ml-mercado-ancorado-2026-11-11.md`.
+- **Parte trancada (497 jogos):** mercado 0,60890; mercado recalibrado +0,0063; mercado + lgbm +0,0058 [−0,0049; +0,0169]; mercado + todos +0,0069. Limites corrigidos todos acima de zero. **Hipótese rejeitada: nenhum candidato passa.**
+- **ROI valor >= 3%:** mercado + lgbm −0,1% [−8,5%; +8,0%] em 246 apostas; os outros −4,9% e −6,3%. Nenhum positivo com confiança.
+- **Decisão:** nada promovido, produção intacta. Os dados atuais não acrescentam ao preço; investimento segue em informação nova.
+- **O que pode estar errado:** poder estatístico baixo (497 jogos); a correção aprendida na parte de busca (favorito subavaliado, a = 1,3) não se repetiu na parte trancada, o que pode ser mudança de regime ou ruído.
+
