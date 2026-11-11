@@ -39,6 +39,21 @@ SEASON = re.compile(r"\bS(\d{2})\b")
 MIN_INTERVAL_S = 1.0
 BLOCK_S = 100 * 60
 MAX_BLOCKS = 30
+DISCOVERY = 2
+PLAYER_CAP = 600          # players whose history is read to find league competitions
+HISTORY_MAX = 300         # matches of history per player
+HISTORY_SINCE = 1_709_251_200.0  # 2024-03-01: older history pages are not read
+# League competitions our webhook recorded (faceit_match_observations), the starting points.
+SEEDS = {
+    "75967955-d150-40d4-a663-a57fbc159994": "S59 EU Advanced Central - Regular Season",
+    "b4bfe45d-7678-4530-87e3-76d454313529": "S59 NA Advanced Central - Regular Season",
+    "3fcd146b-5be9-4862-9534-dc56a84af28b": "EU ECL S52 Cup 12 - Group 4",
+    "d8d59556-962f-4ad9-a6e5-1fe25f19a03e": "EU ECL S52 Cup 12 - Group 1",
+    "203869b2-7135-4a27-b52c-4b0e7f72d597": "EU ECL S52 Cup 12 - Group 2",
+    "73d7fa30-6b91-44fb-a32a-2cdcb5230425": "EU ECL S52 Cup 12 - Group 3",
+    "b6d4145b-1f97-4584-8bfe-aff90b064bff": "EU ECL S52 Cup 11 - Group 2",
+    "b45cdb44-2bf1-4921-b559-327546b0d66d": "EU ECL S52 Cup 11 - Group 4",
+}
 STAT_KEYS = {"k": "Kills", "d": "Deaths", "a": "Assists", "adr": "ADR", "hs": "Headshots %", "fk": "First Kills",
              "ec": "Entry Count", "ew": "Entry Wins", "ck": "Clutch Kills", "ud": "Utility Damage", "mvp": "MVPs"}
 # Analysis (fixed before any result).
@@ -194,6 +209,11 @@ def collect(state_dir: str, client, budget_s: float = BLOCK_S, clock=time.time) 
     os.makedirs(state_dir, exist_ok=True)
     spath, mpath = os.path.join(state_dir, "state.json"), os.path.join(state_dir, "matches.jsonl")
     state = _load_state(spath)
+    if state.get("discovery") != DISCOVERY:
+        # v2 (2026-11-11): the first run found only the qualifiers; league competitions are seeded.
+        state["discovery"], state["status"] = DISCOVERY, "running"
+        for cid, name in SEEDS.items():
+            state["champs"].setdefault(cid, {"name": name, "offset": 0, "done": False})
     if state["status"] in ("collected", "done"):
         return state
     state["status"] = "running"
@@ -223,49 +243,87 @@ def collect(state_dir: str, client, budget_s: float = BLOCK_S, clock=time.time) 
         state["orgOffset"] += len(items)
         state["orgDone"] = len(items) < 100
         _save_state(spath, state)
-    # 2) Finished matches of each championship and their statistics.
+    # 2) Finished matches of each championship and their statistics; 3) the league competitions
+    #    (regular season, playoffs) are NOT in the organizer's list, so they are found in the match
+    #    history of the players seen in league matches (seeded with competitions our webhook saw).
+    seen = state.setdefault("players", {})  # player id -> next history offset, -1 = read
     with open(mpath, "a", encoding="utf-8") as out:
-        for cid, c in state["champs"].items():
-            if stop or left() <= 30:
-                break
-            while not c["done"] and not stop and left() > 30:
-                status, data = client.get(f"/championships/{cid}/matches?type=past&offset={c['offset']}&limit=100")
-                if status in (400, 404):
-                    c["done"] = True
+        while not stop and left() > 30:
+            for cid, c in list(state["champs"].items()):
+                if stop or left() <= 30:
                     break
-                if status != 200:
-                    note(f"jogos de {c['name']}: HTTP {status}")
-                    stop = True
-                    break
-                ok0 += 1
-                items = (data or {}).get("items") or []
-                page_done = True
-                for m in items:
-                    mid = m.get("match_id")
-                    if not mid or mid in done or str(m.get("status", "")).upper() != "FINISHED":
-                        continue
-                    if left() <= 30:
-                        page_done = False
+                league = "qualifier" not in c["name"].lower()
+                while not c["done"] and not stop and left() > 30:
+                    status, data = client.get(f"/championships/{cid}/matches?type=past&offset={c['offset']}&limit=100")
+                    if status in (400, 404):
+                        c["done"] = True
                         break
-                    status, stats = client.get(f"/matches/{mid}/stats")
-                    if status not in (200, 404):
-                        note(f"estatísticas: HTTP {status}")
-                        page_done, stop = False, True
+                    if status != 200:
+                        note(f"jogos de {c['name']}: HTTP {status}")
+                        stop = True
                         break
                     ok0 += 1
-                    out.write(json.dumps(compact(m, stats if status == 200 else None), separators=(",", ":")) + "\n")
-                    out.flush()
-                    done.add(mid)
-                    state["matches"] = len(done)
-                    if len(done) % 50 == 0:
-                        _save_state(spath, state)
-                if page_done:
-                    c["offset"] += len(items)
-                    c["done"] = len(items) < 100
-                _save_state(spath, state)
+                    items = (data or {}).get("items") or []
+                    page_done = True
+                    for m in items:
+                        mid = m.get("match_id")
+                        if league:
+                            for f in (m.get("teams") or {}).values():
+                                for pid in _faction(f)["roster"]:
+                                    seen.setdefault(pid, 0)
+                        if not mid or mid in done or str(m.get("status", "")).upper() != "FINISHED":
+                            continue
+                        if left() <= 30:
+                            page_done = False
+                            break
+                        status, stats = client.get(f"/matches/{mid}/stats")
+                        if status not in (200, 404):
+                            note(f"estatísticas: HTTP {status}")
+                            page_done, stop = False, True
+                            break
+                        ok0 += 1
+                        out.write(json.dumps(compact(m, stats if status == 200 else None), separators=(",", ":")) + "\n")
+                        out.flush()
+                        done.add(mid)
+                        state["matches"] = len(done)
+                        if len(done) % 50 == 0:
+                            _save_state(spath, state)
+                    if page_done:
+                        c["offset"] += len(items)
+                        c["done"] = len(items) < 100
+                    _save_state(spath, state)
+            if stop or left() <= 30:
+                break
+            read = sum(1 for o in seen.values() if o < 0)
+            todo = [pid for pid, o in seen.items() if o >= 0][:max(0, min(40, PLAYER_CAP - read))]
+            if not todo:
+                break
+            for pid in todo:
+                while seen[pid] >= 0 and not stop and left() > 30:
+                    status, data = client.get(f"/players/{pid}/history?game=cs2&offset={seen[pid]}&limit=100")
+                    if status in (400, 404):
+                        seen[pid] = -1
+                        break
+                    if status != 200:
+                        note(f"histórico de jogador: HTTP {status}")
+                        stop = True
+                        break
+                    ok0 += 1
+                    items = (data or {}).get("items") or []
+                    for it in items:
+                        cid, name = it.get("competition_id"), it.get("competition_name") or ""
+                        if cid and cid not in state["champs"] and wanted_championship(name):
+                            state["champs"][cid] = {"name": name, "offset": 0, "done": False}
+                    old = any((_ts(it.get("started_at")) or 0) < HISTORY_SINCE for it in items)
+                    seen[pid] = -1 if len(items) < 100 or old or seen[pid] + 100 >= HISTORY_MAX else seen[pid] + 100
+                if stop or left() <= 30:
+                    break
+            _save_state(spath, state)
     state["requests"] += getattr(client, "requests", 0)
     state["matches"] = len(done)
-    if state["orgDone"] and all(c["done"] for c in state["champs"].values()):
+    players_done = not any(o >= 0 for o in state.get("players", {}).values()) or \
+        sum(1 for o in state["players"].values() if o < 0) >= PLAYER_CAP
+    if state["orgDone"] and all(c["done"] for c in state["champs"].values()) and players_done:
         state["status"] = "collected"
     elif ok0 == 0 or state["blocks"] >= MAX_BLOCKS:
         state["status"] = "stalled"  # a block without one good answer (or too many blocks): never loops
@@ -275,7 +333,8 @@ def collect(state_dir: str, client, budget_s: float = BLOCK_S, clock=time.time) 
 
 def collect_summary(state: dict) -> str:
     champs = state.get("champs", {})
-    return (f"jogadores FACEIT: status {state['status']}, bloco {state['blocks']}, {len(champs)} campeonatos "
+    pl = state.get("players", {})
+    return (f"jogadores FACEIT: status {state['status']}, bloco {state['blocks']}, históricos lidos {sum(1 for o in pl.values() if o < 0)}/{len(pl)}, {len(champs)} campeonatos "
             f"({sum(1 for c in champs.values() if c['done'])} lidos), {state.get('matches', 0)} jogos com estatística, "
             f"{state.get('requests', 0)} pedidos" + (f"; notas: {'; '.join(state['notes'][-4:])}" if state.get("notes") else ""))
 

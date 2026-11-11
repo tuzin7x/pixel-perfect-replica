@@ -733,3 +733,33 @@ def test_faceit_form_is_as_of_and_adds_information():
     assert rep["com_jogadores"]["vsBase"]["mean"] < -0.01 and rep["passes"]
     noise = stack_test(at, y, np.full(len(use), 0.5), np.random.default_rng(1).normal(size=F.shape), B=1000)
     assert not noise["passes"]
+
+
+def test_faceit_league_competitions_are_found_in_player_history(tmp_path):
+    from cs2ml.players import SEEDS, collect, read_rows
+    world, _ = _faceit_world(60)
+    seed = next(iter(SEEDS))
+
+    class Fake:
+        requests = 0
+        def __init__(self): self.asked = []
+        def get(self, path):
+            self.asked.append(path)
+            if path.startswith("/organizers/"):
+                return 200, {"items": []}
+            if path.startswith(f"/championships/{seed}/matches"):
+                return 200, {"items": [m for m, _ in world[:20]] if "offset=0&" in path else []}
+            if path.startswith("/championships/old-season/matches"):
+                return 200, {"items": [m for m, _ in world[20:60]] if "offset=0&" in path else []}
+            if "/history?" in path:
+                return 200, {"items": [{"competition_id": "old-season", "competition_name": "S55 EU Advanced Central - Regular Season", "started_at": 1_750_000_000},
+                                       {"competition_id": "pug", "competition_name": "CS2 5v5", "started_at": 1_750_000_000},
+                                       {"competition_id": "open", "competition_name": "S55 EU Open10 A - Regular Season", "started_at": 1_750_000_000}]}
+            if path.endswith("/stats"):
+                return 200, next(s for m, s in world if m["match_id"] == path.split("/")[2])
+            return 404, None
+    f = Fake()
+    state = collect(str(tmp_path), f, budget_s=10**9)
+    assert state["status"] == "collected" and "old-season" in state["champs"] and "pug" not in state["champs"] and "open" not in state["champs"]
+    assert len(read_rows(str(tmp_path))) == 60
+    assert all(o == -1 for o in state["players"].values()) and len(state["players"]) > 10
