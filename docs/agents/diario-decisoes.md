@@ -1165,3 +1165,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Se não passar:** resultado negativo registrado; a frente de jogadores fica parada até haver mais jogos.
 - **O que pode estar errado:** o período final já foi olhado no teste de empilhamento (resultado favorável ali pode ter motivado este teste); só ESEA/ECL; sem comparação com o mercado.
 
+## 2026-11-11 (~22h35 UTC): Claude — RESULTADO: forma dos jogadores como variável do LightGBM v1
+
+- **Execução:** run 43110080341, 8 processos, 30 s. Detalhe em `docs/research/ml-jogadores-faceit-2026-11-11.md`.
+- **Parte trancada (953 jogos):** −0,0090 [−0,0190; +0,0012], limite corrigido +0,0027. **Hipótese rejeitada no critério pré-registrado.**
+- **Secundária (3 174 jogos fora da amostra):** −0,0087 [−0,0138; −0,0035], limite corrigido −0,0027; acerto 61,7% -> 63,3%.
+- **Decisão:** nada promovido, produção intacta. Não reler este período outra vez: o próximo passo honesto é prospectivo (gravar a previsão com jogadores como modelo em teste e medir em jogos novos), decisão da dona.
+- **O que pode estar errado:** a leitura secundária não era o critério de decisão; usá-la para promover seria escolher o teste depois de ver o resultado.
+
