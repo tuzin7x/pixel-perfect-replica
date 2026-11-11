@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "train | predict | walkforward (validação pesada, só no runner próprio)"
+        description: "train | predict | walkforward | search (pesados: só no runner próprio)"
         default: "predict"
       folds:
         description: "walkforward: blocos (padrão 10)"
@@ -22,8 +22,11 @@ on:
 permissions:
   contents: read
   id-token: write
+  actions: write   # only to start the next block of the heavy search (workflow_dispatch of this same file)
+# The heavy search runs in blocks in its OWN group, so a pending block never cancels (or is
+# cancelled by) a pending predict; both only share the single self-hosted runner, in queue order.
 concurrency:
-  group: cs2-ml
+  group: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 'cs2-ml-search' || 'cs2-ml' }}
   cancel-in-progress: false
 jobs:
   ml:
@@ -31,8 +34,10 @@ jobs:
     # ACTIONS_RUNNER (Settings > Secrets and variables > Actions > Variables) to its label.
     # The heavy retrospective validation (job = walkforward) runs ONLY on the owner's self-hosted
     # runner (hours of CPU; never a billed GitHub minute) and gets a long timeout.
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || 15 }}
+    # job = search: the heavy feature search (ml/cs2ml/search.py), in resumable blocks of about
+    # 105 minutes with a 3 h safety timeout each and a TOTAL budget of 8 h kept in its state file.
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || 15) }}
     env:
       APP: https://screenshot-to-story-504.lovable.app/api/cron/ml
       CODE_SHA: ${{ github.sha }}
@@ -88,6 +93,21 @@ jobs:
             mv ../dataset.next ../dataset.json
           }
           cd ml
+          if [[ "$MODE" == "search" ]]; then
+            # Heavy feature search. The dataset is read from the app ONCE and frozen in the state
+            # directory (outside the workspace, so it survives every block); later blocks only
+            # compute. Reports only: nothing is registered, evaluated or predicted here.
+            trap - ERR
+            STATE="${SEARCH_STATE_ROOT:-$HOME/7x-ml-search}/v3-2026-11-11"
+            mkdir -p "$STATE"
+            if [[ ! -s "$STATE/dataset.json" ]]; then
+              call ../req.json ../dataset.json 6
+              mv ../dataset.json "$STATE/dataset.json"
+            fi
+            SEARCH_STATE_DIR="$STATE" SEARCH_TOTAL_HOURS=8 SEARCH_BLOCK_MIN=105 \
+              nice -n 5 python -m cs2ml.cli search "$STATE/dataset.json" ../search.json | tee ../search.log
+            exit 0
+          fi
           if [[ "$MODE" == "walkforward" ]]; then
             # Heavy retrospective validation (ml/cs2ml/walkforward.py): one dataset read, then hours
             # of CPU at low priority. It reports only: nothing is registered, evaluated or predicted.
@@ -120,3 +140,35 @@ jobs:
           path: walkforward.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Keep the search report
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'search' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: search-${{ github.run_id }}
+          path: search.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Next block of the heavy search (or resume one that stopped)
+        # After a search block: start the next one unless the search is done. After any other job
+        # on the self-hosted runner: restart a search whose last checkpoint is older than 20 min
+        # (a block that died). Never more than one pending block (own concurrency group).
+        if: ${{ always() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_SEARCH: ${{ github.event_name == 'workflow_dispatch' && inputs.job == 'search' }}
+        run: |
+          STATE="${SEARCH_STATE_ROOT:-$HOME/7x-ml-search}/v3-2026-11-11/state.json"
+          [[ -s "$STATE" ]] || { echo "sem busca pesada em andamento"; exit 0; }
+          STATUS="$(jq -r '.status // "none"' "$STATE")"
+          AGE="$(jq -r '(now - (.heartbeat // 0)) | floor' "$STATE")"
+          echo "busca: status=$STATUS, ultimo checkpoint ha ${AGE}s"
+          [[ "$STATUS" == "running" ]] || exit 0
+          # 8 h in blocks of 105 min is at most 5 blocks; a search that needed 12 is broken: stop.
+          BLOCKS="$(jq -r '.blocks // 0' "$STATE")"
+          if [[ "$BLOCKS" -ge 12 ]]; then echo "::warning::busca pesada parou: $BLOCKS blocos sem terminar"; exit 0; fi
+          if [[ "$IS_SEARCH" != "true" && "$AGE" -lt 1200 ]]; then exit 0; fi
+          curl --fail --silent --show-error --request POST \
+            --header "Authorization: Bearer ${GH_TOKEN}" --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/cs2-ml.yml/dispatches" \
+            --data '{"ref":"main","inputs":{"job":"search"}}' && echo "proximo bloco disparado"
