@@ -59,4 +59,22 @@ describe("market-correction-v1/beta0 shadow", () => {
     expect((d.inputs as any).model.p1).toBeNull();
     expect(d.coverage).toMatchObject({ modelAvailable: false });
   });
+  // Owner decision 2026-11-11 (pre-registered): a same-day delay keeps the market reference.
+  it("also records a postponed fixture with a known time, marked in the coverage; nothing else changes", () => {
+    const delayed = { ...fixture, status: "postponed" };
+    const d = marketCorrectionDraft(delayed, [tick(5)], null, NOW)!;
+    const same = marketCorrectionDraft(fixture, [tick(5)], null, NOW)!;
+    expect(d.model_version).toBe(SHADOW_MARKET_CORRECTION_VERSION);
+    expect(d.team1_prob).toBe(same.team1_prob);
+    expect(d.hashInput).toBe(same.hashInput);
+    expect(d.coverage).toEqual({ ...same.coverage, fixtureStatus: "postponed" });
+    expect(same.coverage).not.toHaveProperty("fixtureStatus");
+    // Same other rules: a stale book, a kickoff in the past or beyond 24 h, no time, other statuses.
+    expect(marketCorrectionDraft(delayed, [tick(31)], null, NOW)).toBeNull();
+    expect(marketCorrectionDraft({ ...delayed, scheduled_at: "2026-11-09T11:00:00Z" }, [tick(5)], null, NOW)).toBeNull();
+    expect(marketCorrectionDraft({ ...delayed, scheduled_at: "2026-11-10T13:00:00Z" }, [tick(5)], null, NOW)).toBeNull();
+    expect(marketCorrectionDraft({ ...delayed, scheduled_at: null }, [tick(5)], null, NOW)).toBeNull();
+    for (const status of ["live", "finished", "cancelled"])
+      expect(marketCorrectionDraft({ ...fixture, status }, [tick(5)], null, NOW)).toBeNull();
+  });
 });
