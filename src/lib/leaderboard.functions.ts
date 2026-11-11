@@ -29,7 +29,7 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
     const botPicks: LbPick[] = [];
     for (let from = 0; from < 50_000; from += 1000) {
       const { data: os } = await db.from("pregame_opinions").select("outcome,reference_odds,settled_at,scheduled_at,picked_team_id")
-        .not("picked_team_id", "is", null).in("outcome", ["won", "lost", "void"]).range(from, from + 999);
+        .not("picked_team_id", "is", null).gt("reference_odds", 1).in("outcome", ["won", "lost", "void"]).range(from, from + 999);
       for (const o of os ?? []) botPicks.push({ outcome: o.outcome, odds: o.reference_odds === null ? null : Number(o.reference_odds), at: o.settled_at ?? o.scheduled_at });
       if (!os || os.length < 1000) break;
     }
@@ -69,7 +69,7 @@ export const getPlayerHistory = createServerFn({ method: "POST" })
     if (data.userId === "bot") {
       const { data: os } = await db.from("pregame_opinions")
         .select("id,team1_id,team2_id,picked_team_id,outcome,reference_odds,scheduled_at")
-        .not("picked_team_id", "is", null).lte("scheduled_at", nowIso).order("scheduled_at", { ascending: false }).limit(20);
+        .not("picked_team_id", "is", null).gt("reference_odds", 1).lte("scheduled_at", nowIso).order("scheduled_at", { ascending: false }).limit(20);
       rows = (os ?? []).map((o: any) => ({ ...o, stake_coins: null, odds_decimal: o.reference_odds }));
       return { bets: await named(db, rows), hiddenUpcoming: 0 };
     }

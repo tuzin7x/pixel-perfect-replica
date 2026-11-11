@@ -32,12 +32,12 @@ Short binding rules. The full text, history and reason of each one is in `docs/r
 - R15 Small samples follow the cold-start tiers; below the threshold only a lean, never a %.
 - R16 Kickoff drift: +-6 h accepted only for records made before both planned and real start (`kickoffDriftAccepted`); decisions wait while the fixture is not finished (`kickoff_pending`). A forecast whose same two teams swapped slots is still resolved, scored from the snapshot's team 1 (`snapshotTeam1Outcome`); a replaced team never.
 - R17 Red flags are display/audit only; never change side, gate or threshold. "Escalação mudou" only when the bench cannot absorb the change (`rosterTransition`); a reserve leaving is not a flag; older frozen reports are re-read for display only (`recheckFrozenRoster`).
-- R18 Pick visibility comes only from `pregamePickEligible`; a recorded pick is rendered frozen, never re-derived.
+- R18 Pick visibility comes only from `pregamePickEligible`; a recorded pick is rendered frozen, never re-derived. Since policy p8 (owner, 2026-11-11) nothing derived on the fly is shown as a pick: only the recorded ledger pick (`botPickVisual`, `ledgerPickDisplay`).
 - R19 Settlement goes only through `settlePendingLedgers` / `settleOfficialRecords` (`engine/settlement.ts`).
 - R20-R22 Ledger guards are DB triggers that mirror the TS rules (change both together; behaviour tests in `scripts/db-guards/`). Append-only tables (list in R22) have no DELETE/TRUNCATE for any role; writers use INSERT or `ignoreDuplicates`, never DO UPDATE; guard refusals are never silent.
 - R23 Each Painel pick is recorded once in `pregame_opinions` by `recordPregameOpinions`; any pick-rule change bumps `inputs.policyVersion` and is pre-registered in the diário.
-- R24 ONE bot (7x), one pick per fixture, one combined public WinRate counting every official pregame pick; no ROI on public scoreboards.
-- R25 Pick tiers: validated >= 58 %, moderate >= 60 %, consensus (Elo >= 60 % and V6 >= 65 %); otherwise abstain visibly. Odds and popularity never choose a winner.
+- R24 ONE bot (7x), one pick per fixture, one combined public WinRate counting every official pregame pick; no ROI on public scoreboards. Since 2026-11-11 (owner) every scoreboard counts only picks recorded with a real Polymarket odd (`reference_odds` > 1); no odd is ever assumed (the old 2,00 fallback in the Arena profit is gone).
+- R25 Pick tiers: validated >= 58 %, moderate >= 60 %, consensus (Elo >= 60 % and V6 >= 65 %); otherwise abstain visibly. Odds and popularity never choose a winner. Policy p8: a pick is recorded only with a verified Polymarket price of the chosen side; none until T-1h = recorded abstention (`marketGate`).
 - R26 FACEIT identities link only by SteamID or strong multi-signal evidence (`autoLinkDecision`).
 - R27 ML (`ml/`, `cs2-ml.yml`, `/api/cron/ml`): 24 h embargo; promotion only by family at pre-registered checkpoints (150/300/450, B >= 20 000) for versions of the current `PIPELINE_REV`; champion never swapped automatically; ML pick = first family forecast >= 60 % (policy p7).
 - R28 Release notes come only from the curated `src/lib/release-notes.json`.

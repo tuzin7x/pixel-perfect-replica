@@ -41,7 +41,7 @@ import { newsForDossier } from "@/lib/engine/team-news";
 import { PregameInsightPanel } from "@/components/pregame-insight";
 import { FactSource } from "@/components/fact-source";
 import { matchSummaryFacts } from "@/lib/dossier-facts";
-import { pickDisplay } from "@/lib/pick-display";
+import { ledgerPickDisplay, pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual, type BotPickVisual } from "@/lib/bot-pick-presentation";
 import { isClosedFixture, useClosedMatchPick, useRecordedOpenPick, type ClosedMatchPick } from "@/lib/closed-match-pick";
 import { mlPickView } from "@/lib/engine/ml-pick";
@@ -996,12 +996,14 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   /** Recorded pick of an open fixture, shown while the dossier loads. */
   earlyPick?: BotPickVisual | null;
 }) {
-  const pick = pickDisplay(insight?.assessment);
   const botVisual=botPickVisual({
     insight,team1:team1.name,team2:team2.name,live,
     // Live keeps the pick recorded before kickoff (botPickVisual never recomputes one).
     eligible:Boolean(insight),
   });
+  // Policy p8: only the pick recorded in the ledger is presented as a pick.
+  const pick = ledgerPickDisplay(pickDisplay(insight?.assessment),
+    botVisual ? { side: botVisual.name === team1.name ? "team1" : "team2", kind: botVisual.kind } : null);
   const last1 = teamSeriesHistory(games, team1.id, kickoff, 5);
   const last2 = teamSeriesHistory(games, team2.id, kickoff, 5);
   // The engine's count (verified base, 24h embargo) is canonical whenever the

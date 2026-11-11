@@ -124,7 +124,7 @@ export function ArenaLeaderboard() {
             </tbody>
           </table>
           <p className="flex items-center gap-1.5 border-t border-border/60 px-4 py-2.5 text-[11px] text-muted-foreground">
-            <Trophy className="size-3.5 text-amber-300" aria-hidden="true" /> O 7x Bot entra com os palpites registrados antes de cada jogo (sem odd gravada, conta odd 2,00). Lucro em unidades: acerto = odd − 1, erro = −1. Perfis privados não aparecem. Clique em um jogador para ver o perfil e o histórico.
+            <Trophy className="size-3.5 text-amber-300" aria-hidden="true" /> O 7x Bot entra só com os palpites registrados antes do jogo com odd real da Polymarket; palpite sem odd não conta. Lucro em unidades, só com odd gravada (nenhuma odd é presumida): acerto = odd − 1, erro = −1. Perfis privados não aparecem. Clique em um jogador para ver o perfil e o histórico.
           </p>
         </div>
       )}

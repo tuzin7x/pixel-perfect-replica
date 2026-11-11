@@ -13,7 +13,7 @@ import { effectiveFixtureStatus, pregamePickEligible, scheduleState } from "@/li
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { MetricCell, PickCardBody } from "@/components/pick-card";
 import { AdaptiveRow, StatusText } from "@/components/match-row";
-import { pickDisplay } from "@/lib/pick-display";
+import { ledgerPickDisplay, pickDisplay } from "@/lib/pick-display";
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
 import { formatDecimalOdds, marketCell, modelCell, pickValueView } from "@/lib/board-view";
 import { useLineOpenFor } from "@/lib/use-line-openings";
@@ -87,8 +87,6 @@ function MatchCardView({
   const schedule = scheduleState(match, now);
   const fixtureStatus = effectiveFixtureStatus(match, now);
   const isLive = effectiveStatus === "live";
-  const pick = pickDisplay(insight?.assessment);
-  const pickName = pick.side === "team1" ? t1 : pick.side === "team2" ? t2 : null;
   // Status labels the card; it never erases a pre-game pick (frozen at kickoff).
   const eligible = pregamePickEligible(match, now);
   // A live match displays the immutable registered opinion, even when the
@@ -98,6 +96,10 @@ function MatchCardView({
   const sampleOk = fallbackPickSampleOk(insight?.form1, insight?.form2);
   const botVisual = unifiedPickVisual(botOwn, eligible ? mlPickView(insight?.mlForecast, t1, t2, sampleOk) : null,
     eligible ? ensemblePickView(insight?.ensembleP1, t1, t2, insight?.agreementGate?.removed === true, sampleOk) : null);
+  // Policy p8: the highlighted side is the pick RECORDED in the ledger, never one derived here.
+  const pickName = botVisual ? botVisual.name : null;
+  const pick = ledgerPickDisplay(pickDisplay(insight?.assessment),
+    botVisual ? { side: botVisual.name === t1 ? "team1" : "team2", kind: botVisual.kind } : null);
   const kickoff = match.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
   const started = isLive || (Number.isFinite(kickoff) && kickoff <= now);
   const readingSide = pick.side ?? pick.researchSide;

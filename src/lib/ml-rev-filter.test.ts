@@ -59,10 +59,23 @@ describe("mlDisplayVersion (policy p7)", () => {
 });
 
 describe("pick policy version", () => {
-  it("is p7 and ranks 7", async () => {
+  it("is p8 and ranks 8", async () => {
     const { PICK_POLICY_VERSION } = await import("./pregame-opinions.server");
     const { policyRank } = await import("./engine/calibration");
-    expect(PICK_POLICY_VERSION).toBe("p7-2026-11-09");
-    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(7);
+    expect(PICK_POLICY_VERSION).toBe("p8-2026-11-11");
+    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(8);
+  });
+});
+
+describe("market gate (policy p8)", () => {
+  it("records a pick only with a Polymarket odd, waits until T-1h and then abstains", async () => {
+    const { marketGate } = await import("./pregame-opinions.server");
+    const now = Date.parse("2026-11-11T12:00:00Z"), at = (h: number) => new Date(now + h * 3600_000).toISOString();
+    expect(marketGate("team", true, true, at(10), now)).toBe("record");
+    expect(marketGate(null, false, true, at(10), now)).toBe("record"); // a plain abstention follows its own timing
+    expect(marketGate("team", false, true, at(10), now)).toBe("wait");
+    expect(marketGate("team", false, true, at(0.9), now)).toBe("abstain");
+    // A failed price read is never recorded as "no odd".
+    expect(marketGate("team", false, false, at(0.5), now)).toBe("wait");
   });
 });

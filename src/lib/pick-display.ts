@@ -77,3 +77,13 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
   return { side, tier: "model", label: "Modelo", level: grade.level,
     evidence: grade, researchSide: null, researchLabel: null };
 }
+
+/** Policy p8 (owner, 2026-11-11): what a card highlights is the pick RECORDED in the ledger.
+ * Without a recorded pick the display is an abstention (the research lean stays as a lean);
+ * with one, the side is the recorded side whatever a later re-analysis says. */
+export function ledgerPickDisplay(derived: PickDisplay, recorded: { side: "team1" | "team2"; kind: string } | null): PickDisplay {
+  if (!recorded) return { ...derived, side: null, tier: "none", label: "Skippar", elite: false };
+  const tier: PickTier = recorded.kind === "consensus" ? "consensus" : recorded.kind === "moderate" ? "moderate" : "model";
+  return derived.side === recorded.side && derived.tier === tier ? derived
+    : { ...derived, side: recorded.side, tier, label: tier === "consensus" ? "Alta confiança" : tier === "moderate" ? "Palpite moderado" : "Palpite registrado" };
+}
