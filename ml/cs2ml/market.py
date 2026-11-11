@@ -36,6 +36,7 @@ MK_B = 20_000
 MK_SEED = 20261111
 MK_FOLDS = 6
 MK_TRIALS = 30
+MIN_TRAIN = 2000
 
 
 def _logit(p: np.ndarray) -> np.ndarray:
@@ -128,7 +129,15 @@ def base_forecasts(payload: dict, wanted: set, folds: int = MK_FOLDS, trials: in
     idx = [i for i, mid in enumerate(ids) if str(mid) in wanted]
     if not idx:
         return idx, t, y, ids, {}, 0
-    lo0, n = min(idx), len(y)
+    # A model needs history: the first forecast row is the first wanted row that has at least
+    # MIN_TRAIN earlier rows outside the embargo (earlier wanted rows are left out, not guessed).
+    n = len(y)
+    need = min(MIN_TRAIN, n // 5)
+    first = next((i for i in range(n) if train_rows(t, i) >= need), n)
+    lo0 = max(min(idx), first)
+    idx = [i for i in idx if i >= lo0]
+    if not idx:
+        return idx, t, y, ids, {}, 0
     edges = [lo0 + (n - lo0) * k // folds for k in range(folds + 1)]
     blocks = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:]) if hi > lo]
     jobs = [(fam, k, X[:train_rows(t, lo)], y[:train_rows(t, lo)], X[lo:hi], trials, budget_s) for k, (lo, hi) in enumerate(blocks) for fam in families]
