@@ -4,7 +4,7 @@
  *   1. once a day, ONE fixtures list of the last 24 h links the provider's fixtures to ours
  *      (same two teams, start within 3 h; ambiguity never links);
  *   2. each run, ONE finished linked fixture gets ONE `/v4/historical-odds` request
- *      (Pinnacle, bet365, one .bet.br book): the whole pre-kickoff history of the winner price.
+ *      (Pinnacle, Thunderpick, Gamdom): the whole pre-kickoff history of the winner price.
  * Every request is logged in `oddspapi_requests`, where the monthly quota is counted.
  * Evaluation only (closing price / CLV): odds never feed a pick model (R04).
  */

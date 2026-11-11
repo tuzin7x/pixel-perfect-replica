@@ -21,8 +21,11 @@ export const ODDSPAPI_SPORT_CS2 = 17;
 export const ODDSPAPI_WINNER_MARKET = "171";
 export const ODDSPAPI_OUTCOME_1 = "171";
 export const ODDSPAPI_OUTCOME_2 = "172";
-/** Sharp reference, the largest soft book and one book licensed in Brazil. */
-export const ODDSPAPI_BOOKMAKERS = ["pinnacle", "bet365", "blaze.bet.br"] as const;
+/** Sharp reference plus the books the owner actually uses that the provider lists (owner,
+ * 2026-11-11: there is no Brazilian book any more; of Betpanda, Gamdom, Dicey and Thunderpick,
+ * only Thunderpick and Gamdom are in OddsPapi's bookmaker list). Until 2026-11-11 the list was
+ * pinnacle, bet365, blaze.bet.br; rows already stored keep their bookmaker. */
+export const ODDSPAPI_BOOKMAKERS = ["pinnacle", "thunderpick.io", "gamdom"] as const;
 export const ODDSPAPI_MAX_DRIFT_MS = 3 * 3600_000;
 export const ODDSPAPI_MAX_POINTS_PER_BOOK = 300;
 export const ODDSPAPI_MAX_TRIES = 2;

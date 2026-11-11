@@ -58,7 +58,7 @@ describe("runOddspapiCollector", () => {
     const out = await runOddspapiCollector(db, NOW, Date.now() + 60_000, deps(calls));
     expect(calls).toEqual([
       "/v4/fixtures?sportId=17&from=2026-11-09T20:00:00Z&to=2026-11-10T20:00:00Z",
-      "/v4/historical-odds?fixtureId=id1704460976485146&bookmakers=pinnacle,bet365,blaze.bet.br",
+      "/v4/historical-odds?fixtureId=id1704460976485146&bookmakers=pinnacle,thunderpick.io,gamdom",
     ]);
     expect(out).toContain("1 vinculados");
     expect(out).toContain("histórico: 1 jogos, 1 pontos");
