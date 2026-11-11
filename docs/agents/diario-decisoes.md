@@ -1042,3 +1042,11 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Conclusão:** o mercado prevê melhor que todos os modelos; apostar no "valor" que o modelo enxerga contra o mercado perde dinheiro de forma significativa. O ML melhora a qualidade da probabilidade em relação ao Elo, mas isso não vira ROI provado. Seguir o palpite >= 60% fica perto de zero, com leve sinal positivo não provado.
 - **Decisão:** nenhuma promoção, nenhuma mudança de palpite. A regra de valor do livro de papel (R46) continua só em papel; este resultado é evidência contra usá-la com dinheiro real com os modelos atuais.
 - **O que pode estar errado:** 45 dias e só jogos com mercado; preço médio de 60 min em vez de ordem executada; comparações múltiplas na regra secundária.
+
+## 2026-11-11 (~02h35 UTC): Claude — OddsPapi: casas trocadas para as que a dona usa
+
+- **Correção da dona:** não existe mais casa brasileira; ela usa casas de fora: Betpanda, Gamdom, Dicey e Thunderpick. A sugestão anterior de estudar "casa brasileira contra mercado afiado" estava errada na premissa.
+- **O que a fonte tem (lista de 321 casas já baixada em 10/11, sem consulta nova):** `thunderpick.io` e `gamdom` existem; Betpanda e Dicey não aparecem.
+- **Mudança:** o coletor passa a pedir Pinnacle (referência), Thunderpick e Gamdom, no lugar de bet365 e `blaze.bet.br`. Mesma cota, mesma regra (R51). As linhas já gravadas (7 jogos com Pinnacle e Blaze) ficam como estão.
+- **O que pode estar errado:** ainda não sei se a fonte tem preço de CS2 dessas duas casas para os nossos jogos; a primeira rodada depois do deploy mostra (contagem por casa em `oddspapi_price_points`). Betpanda e Dicey ficam sem cobertura gratuita conhecida.
+- **Estudo que isso alimenta (hipótese, não testar antes de n >= 150 jogos com as duas pontas):** a odd da Thunderpick ou da Gamdom, comparada com o preço justo de fechamento da Pinnacle, tem valor esperado > 0 em algum subconjunto definido antes. Leitura única.
