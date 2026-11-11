@@ -1010,3 +1010,12 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão já definida:** família que passar segue para a fase 2 (busca maior) como família NOVA em sombra, sem desligar as atuais. Se nenhuma passar, a fase 2 é pulada para essas famílias e o esforço vai para a fase 3 (informação nova). Régua do mercado: no estudo de 10/11 o Elo ficou 0,056 de log loss pior que o fechamento da Polymarket (n = 1 345); para "alcançar o mercado" a diferença contra o Elo teria de ser dessa ordem.
 - **O que NÃO faz:** é retrospectivo, lido uma vez; não registra versão, não promove nada, não muda palpite (R27). O resultado, positivo ou negativo, vai para `docs/research/` e para este diário.
 - **O que pode estar errado:** o histórico antigo tem menos features preenchidas (ranking Valve, mapas), o que pode favorecer o Elo nos primeiros blocos; por isso o resultado por bloco é reportado. 10 blocos e 4 famílias são comparações múltiplas: só a métrica principal decide.
+
+## 2026-11-11 (~02h10 UTC): Claude — RESULTADO da validação pesada do ML (lida uma vez)
+
+- **Execução:** run 42942264311 no runner da dona, 400,8 s, 17 116 partidas fora da amostra em 10 blocos, 60 tentativas. Relatório: `docs/research/ml-walkforward-2026-11-11.md`.
+- **Resultado (log loss; diferença contra o Elo do pipeline, IC95):** Elo 0,63739 (acerto 63,32%); logreg 0,61972, -0,0177 [-0,0204; -0,0150]; lgbm 0,61910, -0,0183 [-0,0208; -0,0157]; logreg_v2 0,62028, -0,0171 [-0,0199; -0,0143]; lgbm_v2 0,61874, -0,0186 [-0,0212; -0,0161]. Limite corrigido < 0 nas quatro; melhores que o Elo em 10 de 10 blocos; acerto de 65,1% a 65,4%.
+- **Hipótese:** confirmada para as 4 famílias.
+- **O que o resultado também diz:** as 4 famílias empatam entre si (0,001 de diferença). LightGBM não ganha da regressão logística e as features v2 não acrescentam nada mensurável. Ajustar mais os mesmos modelos tem pouco a ganhar; o limite é a informação.
+- **Decisão pelo pré-registro:** as famílias seguiriam para a fase 2. Recomendação à dona, dado o empate: usar a máquina na busca de features e de estrutura (fase 3), com uma fatia final do histórico reservada e lida uma vez, em vez de só aumentar tentativas.
+- **O que pode estar errado:** a referência é o Elo do pipeline, não o `elo-series-v1/k24` de produção; a régua do mercado (Elo 0,056 pior que o fechamento) vem de outra amostra. Nada aqui promove modelo (R27).
