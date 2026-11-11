@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search} <dataset.json> <out.json> [code_sha]"""
 import json
 import sys
 
@@ -36,6 +36,17 @@ def main() -> None:
         for m in out["models"].values():
             for f in m.get("perFold", []):
                 f.pop("p", None)
+    elif cmd == "search":
+        # Heavy feature search in resumable blocks (self-hosted runner only); a report, never a model.
+        import os
+
+        from .search import report, run_search, summary
+        market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
+        state = run_search(payload, os.environ["SEARCH_STATE_DIR"], market_path=market if os.path.exists(market) else None,
+                           total_s=float(os.environ.get("SEARCH_TOTAL_HOURS") or 8) * 3600, block_s=float(os.environ.get("SEARCH_BLOCK_MIN") or 105) * 60)
+        print(summary(state))
+        print("SEARCH_STATUS=" + str(state.get("status")))
+        out = report(state)
     else:
         raise SystemExit("comando desconhecido")
     with open(dst, "w", encoding="utf-8") as fh:

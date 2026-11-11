@@ -43,3 +43,15 @@ python -m cs2ml.cli train dataset.json train.json <sha>
 
 É retrospectivo e lido uma vez: não registra versão, não promove, não muda palpite. No GitHub: Actions > CS2 Intelligence ML > Run workflow, `job = walkforward` (roda só no runner próprio, com prioridade baixa; `folds` e `trials` aumentam o peso). O relatório fica como artefato `walkforward-<run>` e o resumo sai no log.
 
+## Busca pesada de features (`search`), só no runner próprio
+
+`python -m cs2ml.cli search <dataset.json> <out.json>` com `SEARCH_STATE_DIR` (módulos `cs2ml/features_v3.py` e `cs2ml/search.py`). Procura informação nova nos resultados que já temos: 18 variantes de Elo e cerca de 60 colunas candidatas em famílias (janelas de forma, forma ponderada no tempo, força dos adversários, margem, sequência, atividade, formato, nível do torneio, incerteza, confronto direto, mapas, elenco).
+
+- **Sem vazamento:** as colunas novas usam o mesmo embargo de 24 h das atuais (testes de resultado próprio, embargo e futuro); toda nota é um walk-forward em janela crescente; os últimos 15% do histórico ficam trancados e são lidos uma vez, no FINAL; as odds só são juntadas no FINAL.
+- **Busca adaptativa:** base v1 → uma variante de Elo → grupos (seleção para frente) → poda → colunas isoladas → hiperparâmetros → combinação. Um passo só é aceito se melhora o log loss em pelo menos 0,0003.
+- **Recursos:** orçamento TOTAL de 8 h entre todos os blocos; cada bloco para sozinho em ~105 min (limite de segurança de 3 h); o estado é regravado depois de CADA experimento e um bloco retomado não repete o que já terminou; carga, memória, GPU e temperatura (o que o runner expuser) vão para o relatório.
+- **Decisão pré-registrada:** candidato passa se for melhor que a melhor família atual na parte trancada, com o limite superior corrigido abaixo de zero. ROI e comparação com o preço do mercado são reportados com IC e número de apostas; ROI nunca escolhe modelo.
+- **Produção:** nada é registrado, promovido ou previsto. Sai um relatório.
+
+No GitHub: Actions > CS2 Intelligence ML > Run workflow, `job = search`. O próximo bloco é disparado sozinho; se um bloco morrer, o próximo job do ML no runner retoma a busca.
+

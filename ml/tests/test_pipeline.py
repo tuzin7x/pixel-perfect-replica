@@ -464,3 +464,91 @@ def test_walkforward_joins_prices_only_after_the_forecasts_exist(monkeypatch, tm
     # The forecasts are identical with or without the price file: odds never reach a model.
     assert priced["predictions"] == plain["predictions"]
     assert priced["market"]["n"] == 40 and "ROI fora da amostra" in W.summary(priced)
+
+
+# ---- heavy search (features_v3 / search): no leakage, mirror symmetry, checkpoints
+
+def _extra(ms, mid):
+    from cs2ml.features_v3 import build_extra
+    X, names = build_extra(ms)
+    order = [m.id for m in sorted(ms, key=lambda m: (m.at, m.id))]
+    return X[order.index(mid)], names
+
+
+def test_v3_features_never_see_the_own_result_the_embargo_or_the_future():
+    ms = hist(120, seed=4)
+    target = ms[80]
+    base, names = _extra(ms, target.id)
+    assert len(base) == len(names) == len(set(names))
+    flipped = [Match(m.id, m.at, m.a, m.b, m.fmt, m.tier, m.sb, m.sa) if m.id == target.id else m for m in ms]
+    assert _extra(flipped, target.id)[0] == base
+    late = [m for m in ms if target.at - EMBARGO < m.at < target.at]
+    assert late, "fixture must have games inside the embargo"
+    changed = [Match(m.id, m.at, m.a, m.b, m.fmt, m.tier, m.sb, m.sa) if m in late else m for m in ms]
+    assert _extra(changed, target.id)[0] == base
+    assert _extra(ms[:81], target.id)[0] == base  # later games do not exist yet
+    # An older visible result does change the row (the check above is not vacuous).
+    old = next(m for m in ms if m.at + EMBARGO <= target.at and target.a in (m.a, m.b))
+    moved = [Match(m.id, m.at, m.a, m.b, m.fmt, m.tier, m.sb, m.sa) if m.id == old.id else m for m in ms]
+    assert _extra(moved, target.id)[0] != base
+
+
+def test_v3_mirror_swaps_pairs_flips_probabilities_and_negates_differences():
+    from cs2ml.features import swap
+    from cs2ml.features_v3 import build_extra, swap_matrix
+    ms = hist(90, seed=6)
+    X, names = build_extra(ms)
+    Xs, _ = build_extra([swap(m) for m in ms])
+    assert np.allclose(swap_matrix(np.array(X), names), np.array(Xs), atol=1e-9)
+    # The base columns that are differences without the `_d` suffix are negated too.
+    base_names = list(FEATURE_NAMES)
+    B = np.array(build(ms)[0])
+    Bs = np.array(build([swap(m) for m in ms])[0])
+    assert np.allclose(swap_matrix(B, base_names), Bs, atol=1e-9)
+
+
+def test_search_resumes_without_repeating_and_never_reads_the_locked_rows_before_final(monkeypatch, tmp_path):
+    import cs2ml.search as S
+    monkeypatch.setenv("SEARCH_LGBM_TRIALS", "1")
+    payload = _wf_payload(700, seed=8)
+    seen = []
+    real = S._run
+
+    def spy(exp):
+        seen.append((exp["id"], max(b[1] for b in exp["blocks"]), exp.get("calibrate")))
+        return real(exp)
+
+    monkeypatch.setattr(S, "_run", spy)
+    # Block 1: a zero-length block stops before any experiment runs.
+    st = S.run_search(payload, str(tmp_path), workers=1, families=("logreg",), scored_from=0, block_s=0)
+    assert st["status"] == "running" and st["results"] == {} and "final" not in st
+    # Block 2 does the whole search; block 3 finds it done and runs nothing.
+    st = S.run_search(payload, str(tmp_path), workers=1, families=("logreg",), scored_from=0)
+    assert st["status"] == "done" and st["blocks"] == 2 and st["stoppedBy"] == "busca completa"
+    lock = st["data"]["dev"]
+    search_runs = [x for x in seen if not x[2]]
+    assert search_runs and all(hi <= lock for _, hi, _ in search_runs)          # the search never touches the locked rows
+    assert all(hi > lock for _, hi, c in seen if c)                               # only FINAL reads them
+    assert len({i for i, *_ in seen}) == len(seen)                                # nothing ran twice
+    n = len(seen)
+    again = S.run_search(payload, str(tmp_path), workers=1, families=("logreg",), scored_from=0)
+    assert again["status"] == "done" and len(seen) == n
+    f = st["final"]
+    assert f["n"] == st["data"]["locked"] and {"elo", "logreg_v1", "lgbm_v1", "logreg_v3"} <= set(f["models"])
+    assert f["models"]["logreg_v3"]["passes"] == (f["models"]["logreg_v3"]["vsReference"]["mean"] < 0 and f["models"]["logreg_v3"]["vsReference"]["hiAdj"] < 0)
+    assert set(st["audit"]) == {"busca", "trancada"} and "PARTE TRANCADA" in S.summary(st)
+    assert "results" not in S.report(st)
+
+
+def test_search_total_budget_ends_the_search_and_still_reads_the_locked_rows_once(monkeypatch, tmp_path):
+    import cs2ml.search as S
+    monkeypatch.setenv("SEARCH_LGBM_TRIALS", "1")
+    st = S.run_search(_wf_payload(700, seed=8), str(tmp_path), workers=1, families=("logreg",), scored_from=0, total_s=0)
+    assert st["status"] == "done" and st["stoppedBy"] == "limite total de tempo"
+    assert st["final"]["n"] == st["data"]["locked"] and "logreg_v3" not in st["final"]["models"]
+
+
+def test_machine_snapshot_reports_what_the_runner_exposes():
+    from cs2ml.search import machine_snapshot
+    s = machine_snapshot()
+    assert s["cpus"] >= 1 and "memAvailableMb" in s and "gpu" in s and "cpuTempC" in s
