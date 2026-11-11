@@ -552,3 +552,61 @@ def test_machine_snapshot_reports_what_the_runner_exposes():
     from cs2ml.search import machine_snapshot
     s = machine_snapshot()
     assert s["cpus"] >= 1 and "memAvailableMb" in s and "gpu" in s and "cpuTempC" in s
+
+
+def _market_case(n=1600, info=0.6, seed=3):
+    from cs2ml.market import correction
+    rng = np.random.default_rng(seed)
+    at = np.sort(rng.uniform(0, 45 * 86400, n))
+    a, b = rng.normal(0, 0.8, n), rng.normal(0, 0.5, n)       # what the market knows / what only the model knows
+    truth = 1 / (1 + np.exp(-(a + info * b)))
+    y = (rng.uniform(size=n) < truth).astype(float)
+    m = 1 / (1 + np.exp(-a))
+    models = {"lgbm": 1 / (1 + np.exp(-(0.7 * a + b))), "elo": 1 / (1 + np.exp(-(0.5 * a + rng.normal(0, 0.5, n))))}
+    return correction, at, y, m, models
+
+
+def test_market_correction_finds_real_information_and_ignores_noise():
+    correction, at, y, m, models = _market_case()
+    rep = correction(at, y, m, models, B=2000)
+    c = rep["candidates"]["mercado+lgbm"]
+    assert rep["locked"] == len(y) - int(len(y) * 0.6)
+    assert c["coef"][1] > 0.2 and c["vsMarket"]["mean"] < 0          # the model's own information is used
+    assert set(c["value3"]) == {"todas", "favorito", "underdog"}
+    assert c["value3"]["todas"]["bets"] == c["value3"]["favorito"]["bets"] + c["value3"]["underdog"]["bets"]
+    correction, at, y, m, models = _market_case(info=0.0)
+    rep = correction(at, y, m, models, B=2000)
+    assert not any(c["passes"] for c in rep["candidates"].values())   # nothing to add = nothing passes
+
+
+def test_market_correction_never_reads_the_locked_results_and_mirrors():
+    from cs2ml.market import design
+    correction, at, y, m, models = _market_case(n=900)
+    base = correction(at, y, m, models, B=500)
+    cut = int(len(y) * 0.6)
+    y2 = y.copy(); y2[cut:] = 1 - y2[cut:]
+    flipped = correction(at, y2, m, models, B=500)
+    for k in base["candidates"]:
+        assert base["candidates"][k]["coef"] == flipped["candidates"][k]["coef"]
+        assert base["candidates"][k]["trainRows"] <= cut
+    X = design(m, models, ("lgbm", "elo"))
+    Xs = design(1 - m, {k: 1 - v for k, v in models.items()}, ("lgbm", "elo"))
+    assert np.allclose(X, -Xs)
+
+
+def test_market_run_end_to_end_on_a_small_history(tmp_path):
+    from cs2ml import data as D
+    from cs2ml.market import run, summary
+    payload = _wf_payload(n=900)
+    hist = D.finished(payload)
+    rng = np.random.default_rng(1)
+    path = tmp_path / "m.csv"
+    rows = ["match_id,start,p30,n30,p60,n60,p180,n180,last_p,last_age_s,volume,condition_id"]
+    for h in hist[-420:]:
+        p = float(np.clip(rng.uniform(0.2, 0.8), 0.02, 0.98))
+        rows.append(f"{h.id},0,{p},9,{p},9,{p},9,{p},10,100,0x0")
+    path.write_text("\n".join(rows))
+    rep = run(payload, str(path), folds=2, trials=2, workers=1, budget_s=5, B=200)
+    assert rep["n"] >= 300 and rep["locked"] == rep["n"] - int(rep["n"] * 0.6)
+    assert set(rep["candidates"]) == {"mercado_recalibrado", "mercado+lgbm", "mercado+todos"}
+    assert "mercado+modelo" in summary(rep)

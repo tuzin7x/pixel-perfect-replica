@@ -1096,3 +1096,14 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Hipótese pré-registrada (passo 2, ainda não rodado):** com cobertura de mapa >= 50% dos jogos do período de busca, as famílias de mapa (`maps_v2`, Elo por mapa) reduzem a log loss do ML v1 (lgbm) na parte trancada em pelo menos 0,0003 com IC95 inteiro abaixo de zero. A parte trancada (15% finais) é lida uma única vez; se não passar, registra-se o resultado negativo e nada muda em produção.
 - **O que pode estar errado:** títulos de categoria sem ano são lidos mesmo quando o evento é antigo (custo de pedidos, sem efeito nos dados); torneios que a Liquipedia não classifica em S a C (parte dos D da PandaScore) ficam de fora; a cobertura de 68% vista na parte recente pode não se repetir no passado.
 
+## 2026-11-11 (~12h10 UTC): Claude — PRÉ-REGISTRO do modelo ancorado no mercado (decisão da dona: a odd pode alimentar o bot)
+
+- **Decisão da dona:** "a odd sim tem que alimentar o bot, pode mudar essa regra". R04 atualizada: o preço pré-jogo pode ser entrada de um modelo ancorado no mercado; os modelos atuais seguem sem odds; produção só muda com teste aprovado e nova `policyVersion`.
+- **Método (`ml/cs2ml/market.py`, modo `market` no runner da dona, 6 processos):** logit(p) = a·logit(mercado) + Σ b·(logit(modelo) − logit(mercado)), sem intercepto. Previsões dos modelos vêm de walk-forward (6 blocos, embargo de 24 h). Preço = média dos negócios da Polymarket nos 60 min antes do início (>= 3 negócios).
+- **Dados:** jogos com preço real de 2026-09-26 a 2026-11-09, em ordem cronológica; 60% iniciais escolhem a regularização por blocos; **40% finais trancados, lidos uma vez**.
+- **Candidatos (3):** mercado recalibrado; mercado + lgbm; mercado + todos (elo, logreg, lgbm).
+- **Hipótese:** algum candidato tem log loss menor que o mercado na parte trancada, com o limite superior unilateral corrigido (alfa 0,025/3, bootstrap pareado B = 20 000) abaixo de zero.
+- **Leitura secundária (não decide):** ROI líquido da regra valor >= 3% na parte trancada, separado em favorito e underdog.
+- **Se não passar:** resultado negativo registrado, nada muda; a conclusão passa a ser que os dados atuais não acrescentam ao preço e o investimento vai para informação nova (mapas, jogadores).
+- **O que pode estar errado:** só 45 dias de preços e cerca de 500 jogos trancados (poder estatístico baixo: um ganho pequeno real pode não aparecer); só jogos com mercado na Polymarket (os maiores), não os da Gamdom; o preço usado é médio de negócios, não o que a dona conseguiria executar.
+
