@@ -508,7 +508,9 @@ def run_search(payload: dict, state_dir: str, market_path: str | None = None, to
     lock_blocks = fold_edges(lock, n, 0.0, FINAL_FOLDS)
     state.setdefault("data", {"rows": int(n), "dev": int(lock), "locked": int(n - lock), "columns": len(names),
                               "devFrom": _iso(t[0]), "lockedFrom": _iso(t[lock]), "to": _iso(t[-1]), "dataHash": D.data_hash(hist)})
-    workers = workers or int(os.environ.get("SEARCH_WORKERS") or max(1, (os.cpu_count() or 2) - 1))
+    # Owner, 2026-11-11: never take the whole notebook. Same default as the walk-forward (6 processes);
+    # SEARCH_WORKERS overrides it only when the owner asks for more.
+    workers = workers or int(os.environ.get("SEARCH_WORKERS") or max(1, min(6, (os.cpu_count() or 2) - 1)))
     state.setdefault("audit", data_audit(X, names, t, lock))
     search = Search(state, path, budget, workers, names, dev_blocks, lock_blocks)
     search.monitor(force=True)

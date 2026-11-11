@@ -104,8 +104,10 @@ jobs:
               call ../req.json ../dataset.json 6
               mv ../dataset.json "$STATE/dataset.json"
             fi
+            # One maths thread per process and low priority: the notebook stays usable (owner, 2026-11-11).
             SEARCH_STATE_DIR="$STATE" SEARCH_TOTAL_HOURS=8 SEARCH_BLOCK_MIN=105 \
-              nice -n 5 python -m cs2ml.cli search "$STATE/dataset.json" ../search.json | tee ../search.log
+              OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+              nice -n 15 python -m cs2ml.cli search "$STATE/dataset.json" ../search.json | tee ../search.log
             exit 0
           fi
           if [[ "$MODE" == "walkforward" ]]; then
@@ -114,6 +116,7 @@ jobs:
             trap - ERR
             call ../req.json ../dataset.json 6
             WF_FOLDS="${WF_FOLDS:-10}" WF_TRIALS="${WF_TRIALS:-60}" WF_WORKERS="${WF_WORKERS:-6}" \
+              OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
               nice -n 15 python -m cs2ml.cli walkforward ../dataset.json ../walkforward.json
             exit 0
           fi

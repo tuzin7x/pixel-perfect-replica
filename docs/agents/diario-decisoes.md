@@ -1086,3 +1086,13 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Auditoria:** na parte de busca só 3% dos jogos tinham resultado de mapa dos dois times (68% na trancada); elenco da Valve em 34% a 40%; `match_maps` com 0 linhas; LAN conhecido em 1% dos jogos.
 - **Decisão:** nenhuma família nova, nada promovido, produção intacta. Próximo investimento recomendado à dona: histórico mapa a mapa de anos e histórico de elencos; parar de ajustar os mesmos dados.
 - **O que pode estar errado:** as famílias de mapa não puderam ser testadas de verdade (3% de cobertura no treino); isso é falta de dado, não prova de que mapa não ajuda. A busca usou os processadores de forma ineficiente (carga 70 em 16 núcleos); não afeta o resultado.
+
+## 2026-11-11 (~11h40 UTC): Claude — coleta histórica de mapas da Liquipedia (aprovada pela dona)
+
+- **Pedido:** a dona aprovou ("sim") estender a coleta de mapas até ago/2024, no mesmo ritmo da regra R09.
+- **Fontes avaliadas:** Liquipedia (tem placar por mapa e vetos; única que cobre S a C de graça); FACEIT (só ESEA/ECL, 16% dos jogos, times ainda não ligados aos nossos); PandaScore grátis (sem dado por mapa); Cito grátis (500 pedidos por mês, insuficiente); HLTV fora das regras.
+- **O que foi feito:** passo `liquipedia_historico` no job de pesquisa (`liquipedia-backfill.server.ts`, migration 0174), fila própria, no máximo 4 pedidos por rodada pelo mesmo portão de 2 s; grava só séries de 2024-08-01 em diante e nunca sobrescreve linha existente; para sozinho. Limite de 200 dias do coletor ao vivo inalterado.
+- **Risco avisado à dona:** os termos da Liquipedia dizem que a API MediaWiki "não é suportada" para uso que não seja edição; ritmo lento mantido e bloqueio nunca contornado.
+- **Hipótese pré-registrada (passo 2, ainda não rodado):** com cobertura de mapa >= 50% dos jogos do período de busca, as famílias de mapa (`maps_v2`, Elo por mapa) reduzem a log loss do ML v1 (lgbm) na parte trancada em pelo menos 0,0003 com IC95 inteiro abaixo de zero. A parte trancada (15% finais) é lida uma única vez; se não passar, registra-se o resultado negativo e nada muda em produção.
+- **O que pode estar errado:** títulos de categoria sem ano são lidos mesmo quando o evento é antigo (custo de pedidos, sem efeito nos dados); torneios que a Liquipedia não classifica em S a C (parte dos D da PandaScore) ficam de fora; a cobertura de 68% vista na parte recente pode não se repetir no passado.
+
