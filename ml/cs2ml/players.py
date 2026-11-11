@@ -1,0 +1,465 @@
+"""Player statistics of ESEA Advanced / ESL Challenger League matches (research; pre-registered
+2026-11-11 in the diário). Two parts, both on the owner's self-hosted runner:
+
+1. `collect`: reads the ESEA organizer on the official FACEIT Data API THROUGH the app
+   (`/api/cron/ml`, action `faceit`: the key never leaves the server), in resumable blocks:
+   championships of seasons >= 49 named Advanced / ECL / Challenger, their finished matches and
+   the per-map statistics of every player. One request a second; state on the runner's disk.
+2. `analyze`: links those matches to our fixtures (same two teams, start within 24 h), builds
+   AS-OF player form (only maps that ended more than 24 h before the fixture) and asks one
+   question: does player form add information to our forecast? logit(p) = a * logit(base) +
+   sum b_k * feature_k, no intercept, antisymmetric features; first 70% choose the
+   regularisation, last 30% are LOCKED and read once.
+
+A report only: nothing is registered, promoted or shown, and nothing here reaches a pick."""
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from collections import defaultdict
+
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+
+from .features import EMBARGO
+from .models import EPS, metrics, paired_bootstrap
+from .pipeline import _iso, _ll
+
+PLAYERS_ID = "faceit-players-v1"
+ORGANIZER = "08b06cfc-74d0-454b-9a51-feda4b6b18da"
+SEASON_MIN = 49
+WANTED = re.compile(r"advanced|\becl\b|challenger", re.I)
+SEASON = re.compile(r"\bS(\d{2})\b")
+MIN_INTERVAL_S = 1.0
+BLOCK_S = 100 * 60
+MAX_BLOCKS = 30
+STAT_KEYS = {"k": "Kills", "d": "Deaths", "a": "Assists", "adr": "ADR", "hs": "Headshots %", "fk": "First Kills",
+             "ec": "Entry Count", "ew": "Entry Wins", "ck": "Clutch Kills", "ud": "Utility Damage", "mvp": "MVPs"}
+# Analysis (fixed before any result).
+HALF_LIFE_MAPS = 15.0
+MIN_PLAYER_MAPS = 5
+MIN_COVERAGE = 0.6
+LINK_WINDOW_S = 24 * 3600.0
+PL_LOCK = 0.30
+PL_DEV_BLOCKS = 4
+PL_GRID = (0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0)
+PL_B = 20_000
+PL_SEED = 20261111
+FEATURES = ("kd", "adr", "kpr", "exp")
+
+
+def wanted_championship(name: str) -> bool:
+    m = SEASON.search(name or "")
+    return bool(m and int(m.group(1)) >= SEASON_MIN and WANTED.search(name))
+
+
+def team_key(name: str) -> str:
+    """Mirror of the app's `teamKey` normalisation (src/lib/team-key.ts), without its alias table."""
+    s = unicodedata.normalize("NFD", (name or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"\b(the|team|esports|gaming)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+class Proxy:
+    """GET of a fixed FACEIT path through the app, authenticated with the workflow's OIDC token."""
+
+    def __init__(self, app: str | None = None, min_interval: float = MIN_INTERVAL_S, sleep=time.sleep):
+        self.app = app or os.environ["APP"]
+        self.min_interval, self.sleep = min_interval, sleep
+        self._tok, self._tok_at, self._last, self.requests = "", 0.0, 0.0, 0
+
+    def _token(self) -> str:
+        if self._tok and time.time() - self._tok_at < 240:
+            return self._tok
+        req = urllib.request.Request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=cs2-intelligence-cron-v1",
+                                     headers={"Authorization": "bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            self._tok, self._tok_at = json.load(r)["value"], time.time()
+        return self._tok
+
+    def get(self, path: str) -> tuple[int, object]:
+        status, data = 0, None
+        for wait in (0, 5, 20, 60, 180):
+            if wait:
+                self.sleep(wait)
+            gap = self.min_interval - (time.time() - self._last)
+            if gap > 0:
+                self.sleep(gap)
+            self._last = time.time()
+            self.requests += 1
+            try:
+                req = urllib.request.Request(self.app, data=json.dumps({"action": "faceit", "path": path}).encode(), method="POST",
+                                             headers={"Authorization": "Bearer " + self._token(), "Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    body = json.load(r)
+                status, data = int(body.get("status", 0)), body.get("data")
+            except urllib.error.HTTPError as e:
+                status, data = (-e.code, None)
+                if e.code == 401:
+                    self._tok = ""
+            except Exception:
+                status, data = 0, None
+            if status in (200, 400, 404):
+                break
+        return status, data
+
+
+def _num(v) -> float | None:
+    try:
+        x = float(v)
+        return x if math.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _faction(f: dict | None) -> dict:
+    f = f or {}
+    roster = f.get("roster") or f.get("players") or []
+    return {"id": f.get("faction_id") or f.get("team_id"), "name": f.get("name") or f.get("nickname") or "",
+            "roster": [p.get("player_id") for p in roster if isinstance(p, dict) and p.get("player_id")]}
+
+
+def compact(match: dict, stats: dict | None) -> dict:
+    """One finished match -> the fields the analysis uses (teams, rosters, per-map player stats)."""
+    teams = match.get("teams") or {}
+    t1, t2 = _faction(teams.get("faction1")), _faction(teams.get("faction2"))
+    row = {"id": match.get("match_id"), "cid": match.get("competition_id"), "cname": match.get("competition_name"),
+           "at": match.get("started_at") or match.get("scheduled_at"), "end": match.get("finished_at"), "bo": match.get("best_of"),
+           "t1": t1, "t2": t2, "winner": (match.get("results") or {}).get("winner"), "maps": []}
+    side = {pid: 1 for pid in t1["roster"]} | {pid: 2 for pid in t2["roster"]}
+    for rnd in (stats or {}).get("rounds") or []:
+        rs = rnd.get("round_stats") or {}
+        players, scores = {}, {}
+        for team in rnd.get("teams") or []:
+            ps = [p for p in team.get("players") or [] if p.get("player_id")]
+            by_id = 1 if team.get("team_id") == t1["id"] else 2 if team.get("team_id") == t2["id"] else None
+            votes = [side.get(p["player_id"]) for p in ps]
+            f = by_id or (1 if votes.count(1) > votes.count(2) else 2 if votes.count(2) > votes.count(1) else None)
+            if f is None:
+                continue
+            scores[str(f)] = _num((team.get("team_stats") or {}).get("Final Score"))
+            for p in ps:
+                st = p.get("player_stats") or {}
+                players[p["player_id"]] = {"f": f, **{k: _num(st.get(name)) for k, name in STAT_KEYS.items()}}
+        rounds = _num(rs.get("Rounds")) or ((scores.get("1") or 0) + (scores.get("2") or 0)) or None
+        if players and rounds:
+            row["maps"].append({"map": rs.get("Map"), "rounds": rounds, "s": scores, "p": players})
+    return row
+
+
+def _load_state(path: str) -> dict:
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    return {"id": PLAYERS_ID, "status": "running", "orgOffset": 0, "orgDone": False, "champs": {}, "blocks": 0, "requests": 0,
+            "matches": 0, "startedAt": time.time(), "notes": []}
+
+
+def _save_state(path: str, state: dict) -> None:
+    state["heartbeat"] = time.time()
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh)
+    os.replace(tmp, path)
+
+
+def read_rows(state_dir: str) -> list[dict]:
+    path = os.path.join(state_dir, "matches.jsonl")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue  # a line cut by a crash: the match is fetched again
+    return out
+
+
+def collect(state_dir: str, client, budget_s: float = BLOCK_S, clock=time.time) -> dict:
+    """One resumable block. Ends with state["status"]: running (more to do), collected, or stalled."""
+    os.makedirs(state_dir, exist_ok=True)
+    spath, mpath = os.path.join(state_dir, "state.json"), os.path.join(state_dir, "matches.jsonl")
+    state = _load_state(spath)
+    if state["status"] in ("collected", "done"):
+        return state
+    state["status"] = "running"
+    state["blocks"] += 1
+    done = {r["id"] for r in read_rows(state_dir)}
+    t0, ok0 = clock(), 0
+    left = lambda: budget_s - (clock() - t0)
+    note = lambda text: state["notes"].append(text) if text not in state["notes"] and len(state["notes"]) < 40 else None
+    stop = False
+    # 1) Championships of the ESEA organizer (oldest first; kept by name: season and division).
+    while not state["orgDone"] and left() > 30:
+        status, data = client.get(f"/organizers/{ORGANIZER}/championships?offset={state['orgOffset']}&limit=100")
+        if status in (400, 404):
+            note(f"lista de campeonatos parou no offset {state['orgOffset']} (HTTP {status})")
+            state["orgDone"] = True
+            break
+        if status != 200:
+            note(f"lista de campeonatos: HTTP {status}")
+            stop = True
+            break
+        ok0 += 1
+        items = (data or {}).get("items") or []
+        for it in items:
+            cid, name = it.get("championship_id") or it.get("id"), it.get("name") or ""
+            if cid and wanted_championship(name) and it.get("status") != "cancelled":
+                state["champs"].setdefault(cid, {"name": name, "offset": 0, "done": False})
+        state["orgOffset"] += len(items)
+        state["orgDone"] = len(items) < 100
+        _save_state(spath, state)
+    # 2) Finished matches of each championship and their statistics.
+    with open(mpath, "a", encoding="utf-8") as out:
+        for cid, c in state["champs"].items():
+            if stop or left() <= 30:
+                break
+            while not c["done"] and not stop and left() > 30:
+                status, data = client.get(f"/championships/{cid}/matches?type=past&offset={c['offset']}&limit=100")
+                if status in (400, 404):
+                    c["done"] = True
+                    break
+                if status != 200:
+                    note(f"jogos de {c['name']}: HTTP {status}")
+                    stop = True
+                    break
+                ok0 += 1
+                items = (data or {}).get("items") or []
+                page_done = True
+                for m in items:
+                    mid = m.get("match_id")
+                    if not mid or mid in done or str(m.get("status", "")).upper() != "FINISHED":
+                        continue
+                    if left() <= 30:
+                        page_done = False
+                        break
+                    status, stats = client.get(f"/matches/{mid}/stats")
+                    if status not in (200, 404):
+                        note(f"estatísticas: HTTP {status}")
+                        page_done, stop = False, True
+                        break
+                    ok0 += 1
+                    out.write(json.dumps(compact(m, stats if status == 200 else None), separators=(",", ":")) + "\n")
+                    out.flush()
+                    done.add(mid)
+                    state["matches"] = len(done)
+                    if len(done) % 50 == 0:
+                        _save_state(spath, state)
+                if page_done:
+                    c["offset"] += len(items)
+                    c["done"] = len(items) < 100
+                _save_state(spath, state)
+    state["requests"] += getattr(client, "requests", 0)
+    state["matches"] = len(done)
+    if state["orgDone"] and all(c["done"] for c in state["champs"].values()):
+        state["status"] = "collected"
+    elif ok0 == 0 or state["blocks"] >= MAX_BLOCKS:
+        state["status"] = "stalled"  # a block without one good answer (or too many blocks): never loops
+    _save_state(spath, state)
+    return state
+
+
+def collect_summary(state: dict) -> str:
+    champs = state.get("champs", {})
+    return (f"jogadores FACEIT: status {state['status']}, bloco {state['blocks']}, {len(champs)} campeonatos "
+            f"({sum(1 for c in champs.values() if c['done'])} lidos), {state.get('matches', 0)} jogos com estatística, "
+            f"{state.get('requests', 0)} pedidos" + (f"; notas: {'; '.join(state['notes'][-4:])}" if state.get("notes") else ""))
+
+
+# ---------------------------------------------------------------- analysis
+
+def _ts(iso_or_epoch) -> float | None:
+    if isinstance(iso_or_epoch, (int, float)):
+        return float(iso_or_epoch)
+    try:
+        import datetime as dt
+        return dt.datetime.fromisoformat(str(iso_or_epoch).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+class Form:
+    """Exponentially weighted per-round form of each player, one update per map played."""
+
+    def __init__(self, half_life: float = HALF_LIFE_MAPS):
+        self.alpha = 1 - 0.5 ** (1 / half_life)
+        self.p: dict[str, dict] = {}
+
+    def add_map(self, mp: dict) -> None:
+        rounds = mp["rounds"]
+        for pid, s in mp["p"].items():
+            if s.get("k") is None or s.get("d") is None:
+                continue
+            cur = self.p.setdefault(pid, {"n": 0, "kd": 0.0, "kpr": 0.0, "adr": None})
+            vals = {"kd": (s["k"] - s["d"]) / rounds, "kpr": s["k"] / rounds}
+            a = 1.0 if cur["n"] == 0 else self.alpha
+            for k, v in vals.items():
+                cur[k] = (1 - a) * cur[k] + a * v
+            if s.get("adr") is not None:
+                cur["adr"] = s["adr"] if cur["adr"] is None else (1 - self.alpha) * cur["adr"] + self.alpha * s["adr"]
+            cur["n"] += 1
+
+    def team(self, roster: list[str]) -> dict | None:
+        """Mean form of the roster's players with enough maps; None below the coverage floor."""
+        known = [self.p[pid] for pid in roster if pid in self.p and self.p[pid]["n"] >= MIN_PLAYER_MAPS]
+        if not roster or len(known) / len(roster) < MIN_COVERAGE:
+            return None
+        adr = [k["adr"] for k in known if k["adr"] is not None]
+        return {"kd": float(np.mean([k["kd"] for k in known])), "kpr": float(np.mean([k["kpr"] for k in known])),
+                "adr": float(np.mean(adr)) if adr else None, "exp": float(np.mean([math.log1p(k["n"]) for k in known]))}
+
+
+def asof_features(rows: list[dict], embargo: float = EMBARGO) -> dict[str, dict]:
+    """match id -> {at, k1, k2, f: team1 - team2 form differences or None}. A match only feeds the
+    form of LATER matches, and only once it ended more than the embargo before their start."""
+    ready = []
+    for r in rows:
+        at = _ts(r.get("at"))
+        if at is None or not r.get("id"):
+            continue
+        end = _ts(r.get("end")) or at + 3 * 3600
+        ready.append((at, max(end, at), r))
+    by_start = sorted(ready, key=lambda x: (x[0], x[2]["id"]))
+    by_end = sorted(ready, key=lambda x: (x[1], x[2]["id"]))
+    form, j, out = Form(), 0, {}
+    for at, _, r in by_start:
+        while j < len(by_end) and by_end[j][1] <= at - embargo:
+            for mp in by_end[j][2].get("maps") or []:
+                form.add_map(mp)
+            j += 1
+        a, b = form.team(r["t1"]["roster"]), form.team(r["t2"]["roster"])
+        f = None
+        if a and b:
+            f = {k: (a[k] - b[k]) if a[k] is not None and b[k] is not None else 0.0 for k in FEATURES}
+        out[r["id"]] = {"at": at, "k1": team_key(r["t1"]["name"]), "k2": team_key(r["t2"]["name"]), "f": f}
+    return out
+
+
+def link(fixtures: list, feats: dict[str, dict], window: float = LINK_WINDOW_S) -> dict[str, dict]:
+    """Our fixture id -> its player-form differences oriented to OUR team 1. Same two teams and
+    exactly one FACEIT match within the window; anything ambiguous is left out."""
+    by_pair = defaultdict(list)
+    for mid, f in feats.items():
+        if f["k1"] and f["k2"] and f["k1"] != f["k2"]:
+            by_pair[frozenset((f["k1"], f["k2"]))].append((f["at"], mid))
+    out = {}
+    for m in fixtures:
+        if not m.key_a or not m.key_b or m.key_a == m.key_b:
+            continue
+        near = [(at, mid) for at, mid in by_pair.get(frozenset((m.key_a, m.key_b)), []) if abs(at - m.at) <= window]
+        if len(near) != 1:
+            continue
+        f = feats[near[0][1]]
+        sign = 1.0 if f["k1"] == m.key_a else -1.0
+        out[m.id] = {"faceit": near[0][1], "f": None if f["f"] is None else {k: sign * v for k, v in f["f"].items()}}
+    return out
+
+
+def _logit(p: np.ndarray) -> np.ndarray:
+    p = np.clip(np.asarray(p, dtype=float), EPS, 1 - EPS)
+    return np.log(p / (1 - p))
+
+
+def _fit(X, y, C):
+    return LogisticRegression(fit_intercept=False, C=C, max_iter=2000).fit(X, y)
+
+
+def _choose(X, y, at, cut):
+    edges = [int(cut * (0.4 + 0.6 * k / PL_DEV_BLOCKS)) for k in range(PL_DEV_BLOCKS + 1)]
+    score = {}
+    for C in PL_GRID:
+        parts = []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            tr = int(np.searchsorted(at[:lo], at[lo] - EMBARGO, side="left")) if lo < len(at) else 0
+            if tr < 50 or hi <= lo:
+                continue
+            parts.append((_ll(_fit(X[:tr], y[:tr], C).predict_proba(X[lo:hi])[:, 1], y[lo:hi]), hi - lo))
+        score[C] = float(sum(a * b for a, b in parts) / max(1, sum(b for _, b in parts))) if parts else float("inf")
+    return min(score, key=score.get)
+
+
+def stack_test(at: np.ndarray, y: np.ndarray, base: np.ndarray, F: np.ndarray, B: int = PL_B, alpha_adj: float = 0.0125) -> dict:
+    """Does F (antisymmetric columns, 0 where unknown) add to `base`? Locked last 30%, read once."""
+    order = np.argsort(at, kind="stable")
+    at, y, base, F = at[order], y[order].astype(float), base[order], F[order]
+    n = len(y)
+    cut = int(n * (1 - PL_LOCK))
+    scale = F[:cut].std(axis=0)
+    scale[scale == 0] = 1.0
+    z = _logit(base)
+    Xb, Xf = z[:, None], np.column_stack([z, F / scale])
+    tr = int(np.searchsorted(at[:cut], at[cut] - EMBARGO, side="left"))
+    yl = y[cut:]
+    out = {"n": int(n), "dev": int(cut), "locked": int(n - cut), "trainRows": tr, "lockedFrom": _iso(at[cut]), "to": _iso(at[-1]),
+           "base": metrics(np.clip(base[cut:], EPS, 1 - EPS), yl)}
+    preds = {}
+    for name, X in (("recalibrado", Xb), ("com_jogadores", Xf)):
+        C = _choose(X, y, at, cut)
+        model = _fit(X[:tr], y[:tr], C)
+        p = model.predict_proba(X[cut:])[:, 1]
+        preds[name] = p
+        out[name] = {"C": C, "coef": [round(float(c), 4) for c in model.coef_[0]], "locked": metrics(p, yl),
+                     "vsBase": paired_bootstrap(base[cut:], p, yl, B=B, seed=PL_SEED, alpha_adj=alpha_adj)}
+    # The players' own contribution, apart from a mere recalibration of the base forecast.
+    out["playersVsRecalibrated"] = paired_bootstrap(preds["recalibrado"], preds["com_jogadores"], yl, B=B, seed=PL_SEED, alpha_adj=alpha_adj)
+    v = out["com_jogadores"]["vsBase"]
+    out["passes"] = bool(v["mean"] is not None and v["mean"] < 0 and v["hiAdj"] < 0)
+    return out
+
+
+def analyze(payload: dict, state_dir: str, folds: int = 8, trials: int = 30, workers: int | None = None, B: int = PL_B,
+            forecasts=None) -> dict:
+    from . import data as D
+    t0 = time.time()
+    rows = read_rows(state_dir)
+    feats = asof_features(rows)
+    fixtures = D.finished(payload)
+    linked = link(fixtures, feats)
+    known = {mid: v for mid, v in linked.items() if v["f"] is not None}
+    out = {"id": PLAYERS_ID, "faceitMatches": len(rows), "withStats": sum(1 for r in rows if r.get("maps")),
+           "maps": sum(len(r.get("maps") or []) for r in rows), "players": len({p for r in rows for mp in r.get("maps") or [] for p in mp["p"]}),
+           "fixtures": len(fixtures), "linked": len(linked), "linkedWithForm": len(known),
+           "rules": {"halfLifeMaps": HALF_LIFE_MAPS, "minPlayerMaps": MIN_PLAYER_MAPS, "minCoverage": MIN_COVERAGE, "embargoHours": EMBARGO / 3600,
+                     "lock": PL_LOCK, "features": list(FEATURES)},
+           "status": "pesquisa (parte trancada lida uma vez); nunca registra, promove ou exibe"}
+    if len(linked) < 400:
+        out["status"] = "poucos jogos ligados para o teste"
+        return out
+    if forecasts is None:
+        from .market import base_forecasts
+        forecasts = base_forecasts(payload, set(linked), folds=folds, trials=trials, workers=workers)
+    idx, t, y, ids, probs, lo0 = forecasts
+    at = np.asarray(t, dtype=float)[idx]
+    yy = np.asarray(y, dtype=float)[idx]
+    F = np.array([[(linked[str(ids[i])]["f"] or {}).get(k, 0.0) for k in FEATURES] for i in idx], dtype=float)
+    rel = np.array([i - lo0 for i in idx])
+    out["tested"] = len(idx)
+    out["tests"] = {name: stack_test(at, yy, np.asarray(p)[rel], F, B=B) for name, p in probs.items() if name in ("elo", "lgbm")}
+    out["passes"] = bool(out["tests"].get("lgbm", {}).get("passes"))
+    out["seconds"] = round(time.time() - t0, 1)
+    return out
+
+
+def summary(rep: dict) -> str:
+    lines = [f"jogadores FACEIT: {rep.get('faceitMatches')} jogos ({rep.get('withStats')} com estatística, {rep.get('maps')} mapas, "
+             f"{rep.get('players')} jogadores); nossos jogos ligados {rep.get('linked')}, com forma dos dois times {rep.get('linkedWithForm')}"]
+    if "tests" not in rep:
+        return lines[0] + " | " + str(rep.get("status"))
+    for name, t in rep["tests"].items():
+        b, c, v, pv = t["base"], t["com_jogadores"], t["com_jogadores"]["vsBase"], t["playersVsRecalibrated"]
+        lines.append(f"{name:<6} base logloss {b['logloss']:.5f} acerto {b['accuracy']:.4f} | com jogadores {c['locked']['logloss']:.5f} "
+                     f"acerto {c['locked']['accuracy']:.4f}  vs base {v['mean']:+.5f} [IC95 {v['lo95']:+.5f}; {v['hi95']:+.5f}] "
+                     f"limite corrigido {v['hiAdj']:+.5f}  {'PASSA' if t['passes'] else 'nao passa'}  ({t['locked']} trancados)")
+        lines.append(f"       jogadores vs base recalibrada {pv['mean']:+.5f} [IC95 {pv['lo95']:+.5f}; {pv['hi95']:+.5f}]  coef {c['coef']}")
+    return "\n".join(lines)

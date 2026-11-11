@@ -1133,3 +1133,15 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão:** nada promovido, produção intacta. Os dados atuais não acrescentam ao preço; investimento segue em informação nova.
 - **O que pode estar errado:** poder estatístico baixo (497 jogos); a correção aprendida na parte de busca (favorito subavaliado, a = 1,3) não se repetiu na parte trancada, o que pode ser mudança de regime ou ruído.
 
+## 2026-11-11 (~14h30 UTC): Claude — PRÉ-REGISTRO: forma dos jogadores (FACEIT, ESEA Advanced / ECL)
+
+- **Pedido da dona:** preparar e mandar para o notebook a tarefa de estatística de jogador.
+- **Mudança de plano registrada:** em vez de baixar demos (pesado e com acesso restrito), a API oficial da FACEIT já entrega a estatística por jogador e por mapa (`/matches/{id}/stats`). Mesmo dado, sem demos.
+- **Coleta (`ml/cs2ml/players.py`, modo `players`):** campeonatos do organizador ESEA das temporadas >= 49 com Advanced, ECL ou Challenger no nome; jogos encerrados e estatística de cada um. Lida pelo site (ação `faceit` de `/api/cron/ml`, a chave fica no servidor), 1 pedido por segundo, blocos de 100 min que se encadeiam; arquivo no disco do notebook. Nada vai para o banco.
+- **Variáveis (fixadas antes de qualquer resultado):** forma por jogador com média exponencial de meia-vida 15 mapas de (abates − mortes) por round, abates por round e ADR; experiência = log(1 + mapas). Time = média dos jogadores da escalação com >= 5 mapas, exigindo 60% da escalação. Só mapas terminados mais de 24 h antes do jogo. Diferença time 1 − time 2.
+- **Vínculo com nossos jogos:** mesmos dois times (chave de nome) e exatamente um jogo FACEIT a até 24 h; ambíguo fica fora.
+- **Teste:** logit(p) = a·logit(base) + Σ b·variável, sem intercepto; 70% iniciais escolhem a regularização; **30% finais trancados, lidos uma vez**. Bases: lgbm v1 (principal) e Elo, ambos fora da amostra (walk-forward, 8 blocos).
+- **Hipótese:** com a forma dos jogadores, a log loss fica menor que a do lgbm v1 na parte trancada, com limite superior unilateral corrigido (alfa 0,025/2, bootstrap pareado B = 20 000) abaixo de zero.
+- **Se não passar:** resultado negativo registrado; nada muda.
+- **O que pode estar errado:** cobre só ESEA/ECL (cerca de 16% dos nossos jogos); a escalação usada é a do próprio jogo na FACEIT (definida antes do início, mas não gravada por nós com antecedência); nomes de time diferentes entre FACEIT e PandaScore ficam sem vínculo; a listagem de campeonatos pode ter limite de paginação (será relatado).
+

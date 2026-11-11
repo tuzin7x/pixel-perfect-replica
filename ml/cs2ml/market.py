@@ -119,15 +119,16 @@ def correction(at: np.ndarray, y: np.ndarray, m: np.ndarray, models: dict[str, n
     return out
 
 
-def run(payload: dict, market_path: str, folds: int = MK_FOLDS, trials: int = MK_TRIALS, workers: int | None = None,
-        families: tuple[str, ...] = FAMILIES_TRAINED, budget_s: float = 600.0, B: int = MK_B) -> dict:
-    t0 = time.time()
+def base_forecasts(payload: dict, wanted: set, folds: int = MK_FOLDS, trials: int = MK_TRIALS, workers: int | None = None,
+                   families: tuple[str, ...] = FAMILIES_TRAINED, budget_s: float = 600.0):
+    """Out-of-sample forecasts (Elo + trained families) for the scored rows from the first wanted
+    fixture on: each block forecast by models that saw only earlier rows (24 h label embargo).
+    Returns (indexes of the wanted rows, t, y, ids, {model: probabilities from row lo0 on}, lo0)."""
     _, X, y, ids, t = _matrix(payload)
-    market = load_market(market_path)
-    priced = [i for i, mid in enumerate(ids) if str(mid) in market]
-    if len(priced) < 300:
-        return {"n": len(priced), "status": "poucos jogos com preço para o teste"}
-    lo0, n = min(priced), len(y)
+    idx = [i for i, mid in enumerate(ids) if str(mid) in wanted]
+    if not idx:
+        return idx, t, y, ids, {}, 0
+    lo0, n = min(idx), len(y)
     edges = [lo0 + (n - lo0) * k // folds for k in range(folds + 1)]
     blocks = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:]) if hi > lo]
     jobs = [(fam, k, X[:train_rows(t, lo)], y[:train_rows(t, lo)], X[lo:hi], trials, budget_s) for k, (lo, hi) in enumerate(blocks) for fam in families]
@@ -140,10 +141,20 @@ def run(payload: dict, market_path: str, folds: int = MK_FOLDS, trials: int = MK
     probs = {"elo": np.asarray(make("elo").predict(X[lo0:]), dtype=float)}
     for fam in families:
         probs[fam] = np.concatenate([d["p"] for d in sorted((d for d in done if d["family"] == fam), key=lambda d: d["fold"])])
+    return idx, t, y, ids, probs, lo0
+
+
+def run(payload: dict, market_path: str, folds: int = MK_FOLDS, trials: int = MK_TRIALS, workers: int | None = None,
+        families: tuple[str, ...] = FAMILIES_TRAINED, budget_s: float = 600.0, B: int = MK_B) -> dict:
+    t0 = time.time()
+    market = load_market(market_path)
+    priced, t, y, ids, probs, lo0 = base_forecasts(payload, set(market), folds, trials, workers, families, budget_s)
+    if len(priced) < 300:
+        return {"n": len(priced), "status": "poucos jogos com preço para o teste"}
     rel = np.array([i - lo0 for i in priced])
     out = correction(np.asarray(t, dtype=float)[priced], np.asarray(y, dtype=float)[priced], np.array([market[str(ids[i])] for i in priced]),
                      {k: v[rel] for k, v in probs.items()}, B=B)
-    out.update({"baseFolds": len(blocks), "trials": trials, "seconds": round(time.time() - t0, 1),
+    out.update({"baseFolds": folds, "trials": trials, "seconds": round(time.time() - t0, 1),
                 "entry": "preço médio dos negócios nos 60 min antes do início (>= 3 negócios)"})
     return out
 

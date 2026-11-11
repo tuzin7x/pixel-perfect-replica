@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 
 from cs2ml.features import EMBARGO, FEATURE_NAMES, Match, build
@@ -610,3 +612,124 @@ def test_market_run_end_to_end_on_a_small_history(tmp_path):
     assert rep["n"] >= 300 and rep["locked"] == rep["n"] - int(rep["n"] * 0.6)
     assert set(rep["candidates"]) == {"mercado_recalibrado", "mercado+lgbm", "mercado+todos"}
     assert "mercado+modelo" in summary(rep)
+
+
+# ---- FACEIT player statistics (research) ----
+
+def _faceit_world(n_matches=900, seed=5):
+    """Teams of 5 players with a latent skill; each match = one map whose winner and per-player
+    kills follow that skill. Returns (FACEIT rows, list of (pair, start, team1 won))."""
+    rng = np.random.default_rng(seed)
+    teams = {f"Team {i}": [f"p{i}-{j}" for j in range(5)] for i in range(24)}
+    skill = {p: rng.normal(0, 1) for ps in teams.values() for p in ps}
+    names = list(teams)
+    rows, truth = [], []
+    for k in range(n_matches):
+        a, b = rng.choice(len(names), 2, replace=False)
+        na, nb = names[a], names[b]
+        sa, sb = np.mean([skill[p] for p in teams[na]]), np.mean([skill[p] for p in teams[nb]])
+        a_won = rng.uniform() < 1 / (1 + np.exp(-1.2 * (sa - sb)))
+        at = 1_700_000_000 + k * 6 * 3600
+        players = {}
+        for f, name in ((1, na), (2, nb)):
+            for p in teams[name]:
+                kills = max(1, int(round(15 + 4 * skill[p] + rng.normal(0, 3))))
+                players[p] = {"player_id": p, "player_stats": {"Kills": str(kills), "Deaths": str(max(1, int(round(15 - 2 * skill[p] + rng.normal(0, 3))))), "ADR": str(round(75 + 8 * skill[p], 1))}}
+        stats = {"rounds": [{"round_stats": {"Map": "de_mirage", "Rounds": "22"}, "teams": [
+            {"team_id": "f-" + na, "team_stats": {"Final Score": "13" if a_won else "9"}, "players": [players[p] for p in teams[na]]},
+            {"team_id": "f-" + nb, "team_stats": {"Final Score": "9" if a_won else "13"}, "players": [players[p] for p in teams[nb]]}]}]}
+        match = {"match_id": f"1-{k:05d}", "competition_id": "c", "competition_name": "S55 EU Advanced - Regular Season", "status": "FINISHED",
+                 "started_at": at, "finished_at": at + 3600, "best_of": 1, "results": {"winner": "faction1" if a_won else "faction2"},
+                 "teams": {"faction1": {"faction_id": "f-" + na, "name": na, "roster": [{"player_id": p} for p in teams[na]]},
+                           "faction2": {"faction_id": "f-" + nb, "name": nb, "roster": [{"player_id": p} for p in teams[nb]]}}}
+        rows.append((match, stats))
+        truth.append((na, nb, at, a_won))
+    return rows, truth
+
+
+def test_faceit_rules_and_compact_row():
+    from cs2ml.players import compact, team_key, wanted_championship
+    assert wanted_championship("S59 EU Advanced - Regular Season") and wanted_championship("EU ECL S52 Cup 11 - Playoffs")
+    assert not wanted_championship("S59 EU Open10 A - Regular Season") and not wanted_championship("S41 EU Advanced - Playoffs")
+    assert not wanted_championship("ESL Impact Cash Cup") and team_key("Team Vitality Esports") == "vitality" and team_key("ENRAGE") == "enrage"
+    (match, stats), _ = _faceit_world(1)[0][0], None
+    row = compact(match, stats)
+    assert row["id"] == "1-00000" and len(row["maps"]) == 1 and row["maps"][0]["rounds"] == 22
+    one = next(iter(row["maps"][0]["p"].values()))
+    assert one["f"] in (1, 2) and one["k"] > 0 and one["adr"] is not None and one["fk"] is None
+    assert compact(match, None)["maps"] == []  # a match without statistics is kept, empty
+
+
+def test_faceit_collect_resumes_without_repeating(tmp_path):
+    from cs2ml.players import collect, read_rows
+    world, _ = _faceit_world(130)
+
+    class Fake:
+        def __init__(self): self.requests, self.asked = 0, []
+        def get(self, path):
+            self.requests += 1; self.asked.append(path)
+            if path.startswith("/organizers/"):
+                off = int(path.split("offset=")[1].split("&")[0])
+                items = [{"championship_id": "c-adv", "name": "S55 EU Advanced - Regular Season", "status": "finished"},
+                         {"championship_id": "c-open", "name": "S55 EU Open10 A - Regular Season", "status": "finished"}] if off == 0 else []
+                return 200, {"items": items}
+            if path.startswith("/championships/c-adv/matches"):
+                off = int(path.split("offset=")[1].split("&")[0])
+                return 200, {"items": [m for m, _ in world[off:off + 100]]}
+            if path.endswith("/stats"):
+                mid = path.split("/")[2]
+                return 200, next(s for m, s in world if m["match_id"] == mid)
+            return 404, None
+    clock = iter(range(0, 10_000_000, 1))
+    a = Fake()
+    s1 = collect(str(tmp_path), a, budget_s=100, clock=lambda: next(clock))  # runs out of time mid-way
+    assert s1["status"] == "running" and 0 < len(read_rows(str(tmp_path))) < 130
+    b = Fake()
+    s2 = collect(str(tmp_path), b, budget_s=10**9)
+    rows = read_rows(str(tmp_path))
+    assert s2["status"] == "collected" and len(rows) == 130 and len({r["id"] for r in rows}) == 130
+    assert not any("c-open" in p for p in a.asked + b.asked)
+    fetched = [p for p in a.asked + b.asked if p.endswith("/stats")]
+    assert len(fetched) == len(set(fetched)) == 130
+    assert collect(str(tmp_path), Fake(), budget_s=10)["status"] == "collected"
+
+    class Down:
+        requests = 0
+        def get(self, path): return 0, None
+    assert collect(str(tmp_path / "other"), Down(), budget_s=100)["status"] == "stalled"
+
+
+def test_faceit_form_is_as_of_and_adds_information():
+    from cs2ml.players import FEATURES, asof_features, compact, link, stack_test, team_key
+    world, truth = _faceit_world(900)
+    rows = [compact(m, s) for m, s in world]
+    feats = asof_features(rows)
+    # No leakage: changing a LATER match never changes an earlier match's features.
+    late = json.loads(json.dumps(rows))
+    for mp in late[-1]["maps"]:
+        for s in mp["p"].values():
+            s["k"] = 99.0
+    again = asof_features(late)
+    assert all(feats[r["id"]]["f"] == again[r["id"]]["f"] for r in rows)
+    assert feats[rows[0]["id"]]["f"] is None and feats[rows[-1]["id"]]["f"] is not None
+    # A match's own statistics are never in its own features (24 h embargo).
+    own = json.loads(json.dumps(rows))
+    for s in own[500]["maps"][0]["p"].values():
+        s["k"] = 99.0
+    assert asof_features(own)[rows[500]["id"]]["f"] == feats[rows[500]["id"]]["f"]
+
+    class M:  # our fixture, teams in the OPPOSITE order of the FACEIT match
+        def __init__(self, i, na, nb, at): self.id, self.key_a, self.key_b, self.at = f"m{i}", team_key(nb), team_key(na), at + 600
+    fixtures = [M(i, na, nb, at) for i, (na, nb, at, _) in enumerate(truth)]
+    linked = link(fixtures, feats)
+    assert 850 <= len(linked) < 900  # the same two teams twice within 24 h is ambiguous: left out
+    use = [i for i in range(900) if f"m{i}" in linked and linked[f"m{i}"]["f"] is not None]
+    last = use[-1]
+    assert linked[f"m{last}"]["f"] == {k: -v for k, v in feats[rows[last]["id"]]["f"].items()}  # oriented to OUR team 1
+    at = np.array([truth[i][2] for i in use], dtype=float)
+    y = np.array([0.0 if truth[i][3] else 1.0 for i in use])            # our team 1 is their team 2
+    F = np.array([[linked[f"m{i}"]["f"][k] for k in FEATURES] for i in use])
+    rep = stack_test(at, y, np.full(len(use), 0.5), F, B=1000)
+    assert rep["com_jogadores"]["vsBase"]["mean"] < -0.01 and rep["passes"]
+    noise = stack_test(at, y, np.full(len(use), 0.5), np.random.default_rng(1).normal(size=F.shape), B=1000)
+    assert not noise["passes"]
