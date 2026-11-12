@@ -4,14 +4,6 @@ on:
   # No schedule since 2026-11-10: the managed scheduler runs the roster backfill (/api/public/jobs/agents),
   # which costs no GitHub Actions minutes. Manual runs stay available.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cs2-roster-backfill.yml"
-      - "src/routes/api/cron/roster-backfill.ts"
-      - "src/lib/engine/full-roster-backfill.ts"
-      - "src/lib/engine/pandascore-rosters.server.ts"
-      - "src/lib/engine/faceit-discovery.server.ts" # Refresh source rosters when identity pipeline changes
 
 permissions:
   contents: read
@@ -23,7 +15,7 @@ concurrency:
 
 jobs:
   ingest-rosters:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's runner while hosted minutes are spent (2026-11-12)
     timeout-minutes: 4
     steps:
       - name: Import verified PandaScore CS2 team rosters

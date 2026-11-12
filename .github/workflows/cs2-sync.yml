@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's runner while hosted minutes are spent (2026-11-12)
     timeout-minutes: 15 # scheduled runs make one call (~seconds); manual repeat runs need longer
     steps:
       - name: Call authenticated sync endpoint

@@ -24,7 +24,7 @@ concurrency:
 jobs:
   update-feed:
     if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's runner while hosted minutes are spent (2026-11-12)
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

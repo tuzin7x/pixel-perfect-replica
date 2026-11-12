@@ -1201,3 +1201,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão:** nenhuma troca automática (R27). Variáveis de mapa/elenco ficam confirmadas como melhoria da família v2; promoção segue os checkpoints prospectivos e a decisão da dona.
 - **Limites:** o ganho da v2 mistura mapas e mudança de elenco; vetos seguem zerados; categoria C anterior a out/2024 ainda incompleta.
 - Relatório: `docs/research/ml-mapas-historico-2026-11-12.md`.
+
+## 2026-11-12 (~12h UTC): Claude — todos os workflows no runner da dona (dona: "quero tudo verdinho")
+- **Achado:** CI, sync PandaScore, notas de versão e verificação FACEIT falhavam em 2-3 s em `ubuntu-latest` (sem máquina, mesmo sintoma de 09/11: minutos gratuitos do mês gastos). O ML e a âncora já rodavam no runner da dona pela variável `ACTIONS_RUNNER`.
+- **Código conferido antes:** testes ML 46/46, `tsc` sem erro, vitest 1 850/1 850 (277 arquivos), build ok.
+- **Mudança:** `runs-on` de `ci`, `cs2-sync`, `updates-feed`, `cs2-faceit-auto-verify`, `cs2-roster-backfill`, `cs2-ai-agents` lê `vars.ACTIONS_RUNNER` (padrão `ubuntu-latest`, então voltam ao GitHub se a variável for apagada). FACEIT e elencos perderam o gatilho de push (o agendador gerenciado já roda os dois; regra de não ter push trigger).
+- **Limite:** com o notebook desligado os jobs ficam na fila; o GitHub cancela fila com mais de 24 h.

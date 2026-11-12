@@ -4,15 +4,6 @@ on:
   # No schedule since 2026-11-10: the managed scheduler runs the FACEIT identity checks (/api/public/jobs/agents),
   # which costs no GitHub Actions minutes. Manual runs stay available.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/cs2-faceit-auto-verify.yml"
-      - "src/routes/api/cron/faceit-auto-verify.ts"
-      - "src/lib/engine/faceit-discovery.server.ts"
-      - "src/lib/engine/faceit-identity.ts"
-      - "src/lib/engine/ingestion-priority.ts"
-      - "src/lib/providers/faceit.server.ts"
 
 permissions:
   contents: read
@@ -24,7 +15,7 @@ concurrency:
 
 jobs:
   verify-players:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's runner while hosted minutes are spent (2026-11-12)
     timeout-minutes: 4
     steps:
       - name: Verify real CS2 Steam account matches without manual approval
