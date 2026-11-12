@@ -1191,3 +1191,19 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Se não passar:** resultado negativo registrado; mapas ficam só como exibição.
 - **O que pode estar errado:** as variáveis de mapa da v2 usam janela de 90 dias e também trazem a mudança de elenco da Valve, então um ganho não é só de mapas; vetos seguem zerados (falha antiga do leitor); times sem página na Liquipedia ficam sem cobertura.
 
+
+## 2026-11-12 (09:30 UTC): Claude — RESULTADO do teste de mapas com o histórico (pré-registro de 11/11)
+
+- **Desvio do pré-registro:** a dona pediu para rodar já ("pra que agendamento"); a coleta não tinha respondido "concluído" (S, A, B fechadas; C lida até out/2024, fila 184). Rodou com 81 255 mapas desde 2024-08-01. Como a leitura única foi gasta antes da coleta fechar, uma nova rodada com a coleta concluída é só conferência, não segunda chance.
+- **Execução:** run 43191162980 (runner da dona, 281 s), 17 018 partidas fora da amostra, 10 blocos, 60 tentativas.
+- **Resultado (log loss, pareado, limite superior unilateral corrigido alfa 0,025/2):** `lgbm_v2` vs `lgbm` −0,001122 [IC95 −0,001898; −0,000354], limite −0,000242: **PASSA**. `logreg_v2` vs `logreg` −0,000752 [−0,001134; −0,000362], limite −0,000309: **PASSA**.
+- **Tamanho do ganho:** real, mas pequeno (0,6193 → 0,6182). Nos 1 240 jogos com preço da Polymarket: mercado 0,5789; `lgbm_v2` 0,6034 (`lgbm` 0,6044). A distância para o mercado continua ~0,025; valor >= 3% segue com ROI líquido negativo em todas as famílias (não passa).
+- **Decisão:** nenhuma troca automática (R27). Variáveis de mapa/elenco ficam confirmadas como melhoria da família v2; promoção segue os checkpoints prospectivos e a decisão da dona.
+- **Limites:** o ganho da v2 mistura mapas e mudança de elenco; vetos seguem zerados; categoria C anterior a out/2024 ainda incompleta.
+- Relatório: `docs/research/ml-mapas-historico-2026-11-12.md`.
+
+## 2026-11-12 (~12h UTC): Claude — todos os workflows no runner da dona (dona: "quero tudo verdinho")
+- **Achado:** CI, sync PandaScore, notas de versão e verificação FACEIT falhavam em 2-3 s em `ubuntu-latest` (sem máquina, mesmo sintoma de 09/11: minutos gratuitos do mês gastos). O ML e a âncora já rodavam no runner da dona pela variável `ACTIONS_RUNNER`.
+- **Código conferido antes:** testes ML 46/46, `tsc` sem erro, vitest 1 850/1 850 (277 arquivos), build ok.
+- **Mudança:** `runs-on` de `ci`, `cs2-sync`, `updates-feed`, `cs2-faceit-auto-verify`, `cs2-roster-backfill`, `cs2-ai-agents` lê `vars.ACTIONS_RUNNER` (padrão `ubuntu-latest`, então voltam ao GitHub se a variável for apagada). FACEIT e elencos perderam o gatilho de push (o agendador gerenciado já roda os dois; regra de não ter push trigger).
+- **Limite:** com o notebook desligado os jobs ficam na fila; o GitHub cancela fila com mais de 24 h.
