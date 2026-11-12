@@ -61,7 +61,10 @@ export async function mlActiveVersions(db: Db) {
   return (data ?? []).map((v: any) => ({ version: v.version, family: v.family, status: v.status, params: v.params ?? {}, metrics: v.metrics ?? {}, created_at: v.created_at }));
 }
 
-export async function mlDataset(db: Db, now = Date.now()) {
+/** Research read of the map results (walk-forward on the owner's runner, 2026-11-11): the whole
+ * history collected by the Liquipedia backfill instead of the last 200 days of the daily jobs. */
+export const ML_MAP_HISTORY_SINCE = "2024-08-01T00:00:00Z";
+export async function mlDataset(db: Db, now = Date.now(), opts: { mapHistory?: boolean } = {}) {
   // Keyset pages: same rows/order as the old offset loop (cap 40 000), without
   // re-reading every skipped row on each page (perf review 2026-11-09).
   const { pageByKickoff, pageByColumn } = await import("@/lib/kickoff-pages");
@@ -73,7 +76,8 @@ export async function mlDataset(db: Db, now = Date.now()) {
     .order("published_on", { ascending: true }).order("position", { ascending: true }).order("team_key", { ascending: true }));
   // Keyset on (played_at, id): same rows and order as the old OFFSET loop (cap 40 000).
   const mapRows = await pageByColumn(() => db.from("liquipedia_map_results").select("id,played_at,team1_name,team2_name,map_name,score1,score2")
-    .gte("played_at", new Date(now - 200 * 86400_000).toISOString()), { column: "played_at", ascending: true, max: 40_000 }).catch(() => []);
+    .gte("played_at", opts.mapHistory ? ML_MAP_HISTORY_SINCE : new Date(now - 200 * 86400_000).toISOString()),
+    { column: "played_at", ascending: true, max: opts.mapHistory ? 200_000 : 40_000 }).catch(() => []);
   const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
   const lpKey = await loadLiquipediaKeyOf(db);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,

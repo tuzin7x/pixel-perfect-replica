@@ -105,6 +105,15 @@ def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, w
                               "foldsBetterThanElo": int(sum(1 for f in per_fold if f["vsElo"] < 0)), "perFold": per_fold,
                               # The pre-registered decision: mean < 0 AND the corrected one-sided upper bound < 0.
                               "passes": bool(vs["mean"] is not None and vs["mean"] < 0 and vs.get("hiAdj") is not None and vs["hiAdj"] < 0)}
+    # Map and roster features against the same model without them (pre-registered 2026-11-11):
+    # each *_v2 family paired with its v1 on the same out-of-sample rows.
+    v2 = [f for f in families if f.endswith("_v2") and f[:-3] in families]
+    for fam in v2:
+        vs = paired_bootstrap(np.array([r[fam[:-3]] for r in preds]), np.array([r[fam] for r in preds]), yte, B=B, seed=WF_SEED,
+                              alpha_adj=0.025 / max(1, len(v2)))
+        out["models"][fam]["vsV1"] = vs
+        out["models"][fam]["passesVsV1"] = bool(vs["mean"] is not None and vs["mean"] < 0 and vs["hiAdj"] < 0)
+    out["maps"] = {"rows": len(payload.get("maps") or []), "from": min((r["played_at"] for r in payload.get("maps") or [] if r.get("played_at")), default=None)}
     out["predictions"] = preds
     if market_path:
         # Real pre-kickoff prices, joined only now that every forecast exists (odds never reach a model).
@@ -127,6 +136,13 @@ def summary(report: dict) -> str:
         lines.append(f"{fam:<9} logloss {pm['logloss']:.5f}  brier {pm['brier']:.5f}  acerto {pm['accuracy']:.4f}  "
                      f"vs elo {v['mean']:+.6f} [IC95 {v['lo95']:+.6f}; {v['hi95']:+.6f}] limite corrigido {v.get('hiAdj', float('nan')):+.6f}  "
                      f"blocos melhores {m['foldsBetterThanElo']}/{len(m['perFold'])}  {'PASSA' if m['passes'] else 'nao passa'}")
+    for fam, m in report["models"].items():
+        if "vsV1" in m:
+            v = m["vsV1"]
+            lines.append(f"{fam:<9} vs {fam[:-3]} {v['mean']:+.6f} [IC95 {v['lo95']:+.6f}; {v['hi95']:+.6f}] limite corrigido {v['hiAdj']:+.6f}  "
+                         f"{'PASSA' if m['passesVsV1'] else 'nao passa'}")
+    if report.get("maps"):
+        lines.append(f"mapas no conjunto: {report['maps']['rows']} linhas desde {report['maps']['from']}")
     if "market" in report:
         from .roi import roi_summary
         lines.append(roi_summary(report["market"]))

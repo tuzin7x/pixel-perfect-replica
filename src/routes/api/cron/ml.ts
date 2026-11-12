@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/cron/ml")({
           const slot = await claimHeavySlot(db, "ml_dataset", { runId: typeof meta.runId === "string" ? meta.runId.slice(0, 20) : null });
           if (!slot.run) return Response.json({ status: "skipped", reason: slot.reason }, { status: 503, headers: { "Retry-After": "30" } });
           try {
-            const d = await ml.mlDataset(db);
+            const d = await ml.mlDataset(db, undefined, { mapHistory: body?.maps === "history" });
             await slot.finish("success", null, { finished: d.finished.length, maps: d.maps.length, settled: d.settled.length }).catch(() => undefined);
             return Response.json(d);
           } catch (e) {

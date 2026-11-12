@@ -1182,3 +1182,12 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Se passar:** proponho à dona registrar a família nova no ML (decisão dela). **Se não passar:** encerra-se a frente de jogadores.
 - **O que pode estar errado:** só ESEA/ECL; 300 jogos podem levar semanas; competições de uma temporada nova (S60) não são descobertas sozinhas e exigem nova semente; a forma depende de o notebook estar ligado.
 
+## 2026-11-11 (~00h UTC de 12/11): Claude — PRÉ-REGISTRO do teste de mapas com o histórico completo
+
+- **Situação da coleta histórica (Liquipedia):** 1 736 páginas lidas, 48 560 mapas desde 2024-08-01; categorias S, A e B concluídas, C em andamento (fila 171). Muito mais rápida que a estimativa de 3 a 7 dias.
+- **Hipótese (a do passo 2 registrado em 11/11, agora com o método fechado):** com o histórico de mapas completo, a família com variáveis de mapa e elenco (`lgbm_v2`) tem log loss menor que a mesma família sem elas (`lgbm`) nos mesmos jogos fora da amostra do walk-forward (10 blocos, 60 tentativas, embargo de 24 h), com limite superior unilateral corrigido (alfa 0,025/2, pois `logreg_v2` contra `logreg` é lido junto; bootstrap pareado B = 20 000) abaixo de zero.
+- **Dados:** `/api/cron/ml` ação `dataset` com `maps:"history"` (mapas desde 2024-08-01, só no modo `walkforward`); os jobs diários seguem com 200 dias.
+- **Quando roda:** depois que a coleta responder "concluído"; uma leitura.
+- **Se não passar:** resultado negativo registrado; mapas ficam só como exibição.
+- **O que pode estar errado:** as variáveis de mapa da v2 usam janela de 90 dias e também trazem a mudança de elenco da Valve, então um ganho não é só de mapas; vetos seguem zerados (falha antiga do leitor); times sem página na Liquipedia ficam sem cobertura.
+
