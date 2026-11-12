@@ -1214,3 +1214,7 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - `lgbm_v2` vs `lgbm` −0,000825 [−0,001714; +0,000049], limite +0,000189: **não passa** na conferência (passou na leitura das 09:30).
 - Leitura honesta: o ganho de mapas existe para a regressão logística e é frágil para o LightGBM; em ambos é pequeno (< 0,001 de log loss). A leitura oficial continua a das 09:30; esta conferência reduz a confiança nela.
 - O conjunto com preço da Polymarket mudou de 1 240 para 934 jogos entre as duas rodadas (mudança no dataset, ainda sem explicação); os ROIs de "palpite >= 60%" (agora +5% a +8%, antes +2% a +3%) variam demais entre rodadas para serem levados a sério, e 5 famílias × 2 regras é comparação múltipla. Mercado segue melhor que todos (0,5756 contra 0,5969 do melhor).
+
+## 2026-11-12 (~18h20 UTC): Claude — rodada Desempenho
+- Site: TTFB mediano de `/` 0,48 s (p90 1,75 s, 7 amostras, frio da borda). Jobs das últimas 24 h: nenhum erro, p90 máximo 41 s (`ml_dataset`).
+- Achado medido: leitura `data_sync_logs WHERE status=$1 ORDER BY started_at` (17 028 chamadas, média 66,7 ms) usa plano genérico que ignora os índices parciais de `running`: 9,2 ms lendo 11 262 linhas para devolver 0 (forçando plano genérico); com o valor fixo, 0,1 ms. Migração 0176 cria `(status, started_at)`. A aplicar em produção depois do merge (decisão da dona); medir de novo com o mesmo `EXECUTE` em plano genérico.
