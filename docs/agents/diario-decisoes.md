@@ -1207,3 +1207,10 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Código conferido antes:** testes ML 46/46, `tsc` sem erro, vitest 1 850/1 850 (277 arquivos), build ok.
 - **Mudança:** `runs-on` de `ci`, `cs2-sync`, `updates-feed`, `cs2-faceit-auto-verify`, `cs2-roster-backfill`, `cs2-ai-agents` lê `vars.ACTIONS_RUNNER` (padrão `ubuntu-latest`, então voltam ao GitHub se a variável for apagada). FACEIT e elencos perderam o gatilho de push (o agendador gerenciado já roda os dois; regra de não ter push trigger).
 - **Limite:** com o notebook desligado os jobs ficam na fila; o GitHub cancela fila com mais de 24 h.
+
+## 2026-11-12 (17:51 UTC): Claude — CONFERÊNCIA do teste de mapas com a coleta concluída (não é segunda chance)
+- Coleta Liquipedia concluída (S/A/B/C, fila 0): 90 938 mapas. Run 43272299871, 16 745 partidas fora da amostra.
+- `logreg_v2` vs `logreg` −0,000762 [−0,001158; −0,000374], limite −0,000312: passa (igual à leitura).
+- `lgbm_v2` vs `lgbm` −0,000825 [−0,001714; +0,000049], limite +0,000189: **não passa** na conferência (passou na leitura das 09:30).
+- Leitura honesta: o ganho de mapas existe para a regressão logística e é frágil para o LightGBM; em ambos é pequeno (< 0,001 de log loss). A leitura oficial continua a das 09:30; esta conferência reduz a confiança nela.
+- O conjunto com preço da Polymarket mudou de 1 240 para 934 jogos entre as duas rodadas (mudança no dataset, ainda sem explicação); os ROIs de "palpite >= 60%" (agora +5% a +8%, antes +2% a +3%) variam demais entre rodadas para serem levados a sério, e 5 famílias × 2 regras é comparação múltipla. Mercado segue melhor que todos (0,5756 contra 0,5969 do melhor).
