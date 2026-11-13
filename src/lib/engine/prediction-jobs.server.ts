@@ -1,3 +1,4 @@
+import {scheduleState} from "@/lib/schedule-board";
 import { buildEloReport, ELO_VERSION, type EloFixture } from "./elo";
 import { brierScore, logLoss } from "./metrics";
 import { trainLearningModel, LEARNED_VERSION } from "./learning";
@@ -29,11 +30,16 @@ const MAX_NEW_PREDICTIONS = 100;
 type Db = any;
 const safeNumber = (n:unknown) => typeof n==="number" && Number.isFinite(n) ? n : null;
 
-export async function loadFixtures(db:Db):Promise<EloFixture[]> {
+/** Audit A8: status the models see; a confirmed reschedule counts as upcoming. */
+export function modelStatus(m:{status:string;scheduled_at:string|null;fetched_at?:string|null},now:number):string{
+  return m.status==="postponed"&&scheduleState(m as any,now)==="rescheduled"?"upcoming":m.status;
+}
+
+export async function loadFixtures(db:Db,now=Date.now()):Promise<EloFixture[]> {
   const fixtures:EloFixture[]=[];
   for(let i=0;i<MAX_TRAINING_ROWS;i+=1000){
     const {data,error}=await db.from("matches")
-      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format,tournament_id,stage")
+      .select("id,team1_id,team2_id,team1_score,team2_score,scheduled_at,status,format,tournament_id,stage,fetched_at")
       // After a multi-year backfill, avoid selecting only the oldest
       // archived rows and dropping current fixtures from the model.
       .order("scheduled_at",{ascending:false,nullsFirst:false}).range(i,i+999);
@@ -42,7 +48,10 @@ export async function loadFixtures(db:Db):Promise<EloFixture[]> {
       fixtures.push({
         id:m.id,team1Id:m.team1_id,team2Id:m.team2_id,
         team1Score:m.team1_score,team2Score:m.team2_score,
-        scheduledAt:m.scheduled_at,status:m.status,format:m.format,
+        // Audit A8: a CONFIRMED reschedule (PandaScore new time, row rechecked recently: the same
+        // `scheduleState` rule the Painel uses) is a forecastable fixture; an unconfirmed
+        // postponement stays out.
+        scheduledAt:m.scheduled_at,status:modelStatus(m,now),format:m.format,
         tournamentId:m.tournament_id,stage:m.stage,
       });
     }
