@@ -46,6 +46,41 @@ export type Database = {
           },
         ]
       }
+      arena_coin_grants: {
+        Row: {
+          amount: number
+          created_at: string
+          granted_by: string | null
+          id: string
+          note: string | null
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          note?: string | null
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          granted_by?: string | null
+          id?: string
+          note?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "arena_coin_grants_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       arena_picks: {
         Row: {
           created_at: string
@@ -395,6 +430,75 @@ export type Database = {
           },
         ]
       }
+      bank_bets: {
+        Row: {
+          available_before: number
+          bank: string
+          beta_version: string | null
+          entry_ask: number
+          id: string
+          market_p: number | null
+          match_id: string
+          outcome: string | null
+          p_used: number | null
+          paper_bet_id: string
+          picked_team_id: string
+          pnl: number | null
+          recorded_at: string
+          settled_at: string | null
+          stake: number
+        }
+        Insert: {
+          available_before: number
+          bank: string
+          beta_version?: string | null
+          entry_ask: number
+          id?: string
+          market_p?: number | null
+          match_id: string
+          outcome?: string | null
+          p_used?: number | null
+          paper_bet_id: string
+          picked_team_id: string
+          pnl?: number | null
+          recorded_at?: string
+          settled_at?: string | null
+          stake: number
+        }
+        Update: {
+          available_before?: number
+          bank?: string
+          beta_version?: string | null
+          entry_ask?: number
+          id?: string
+          market_p?: number | null
+          match_id?: string
+          outcome?: string | null
+          p_used?: number | null
+          paper_bet_id?: string
+          picked_team_id?: string
+          pnl?: number | null
+          recorded_at?: string
+          settled_at?: string | null
+          stake?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_bets_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bank_bets_paper_bet_id_fkey"
+            columns: ["paper_bet_id"]
+            isOneToOne: false
+            referencedRelation: "value_bets_paper"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bot_catalog_signals: {
         Row: {
           event_id: string
@@ -646,6 +750,335 @@ export type Database = {
           },
         ]
       }
+      cito_map_player_stats: {
+        Row: {
+          adr: number | null
+          assists: number | null
+          cito_map_id: string
+          cito_match_id: string
+          cito_player_id: string
+          cito_team_id: string
+          deaths: number | null
+          fetched_at: string
+          first_deaths: number | null
+          first_kills: number | null
+          headshots: number | null
+          id: number
+          kast: number | null
+          kills: number | null
+          map_ended_at: string | null
+          map_name: string
+          map_number: number
+          map_started_at: string | null
+          map_team1_score: number | null
+          map_team2_score: number | null
+          map_winner_cito_team_id: string | null
+          match_id: string | null
+          rating: number | null
+          rating_version: string | null
+          series_started_at: string
+          source_id: string
+          source_url: string
+        }
+        Insert: {
+          adr?: number | null
+          assists?: number | null
+          cito_map_id: string
+          cito_match_id: string
+          cito_player_id: string
+          cito_team_id: string
+          deaths?: number | null
+          fetched_at?: string
+          first_deaths?: number | null
+          first_kills?: number | null
+          headshots?: number | null
+          id?: number
+          kast?: number | null
+          kills?: number | null
+          map_ended_at?: string | null
+          map_name: string
+          map_number: number
+          map_started_at?: string | null
+          map_team1_score?: number | null
+          map_team2_score?: number | null
+          map_winner_cito_team_id?: string | null
+          match_id?: string | null
+          rating?: number | null
+          rating_version?: string | null
+          series_started_at: string
+          source_id?: string
+          source_url: string
+        }
+        Update: {
+          adr?: number | null
+          assists?: number | null
+          cito_map_id?: string
+          cito_match_id?: string
+          cito_player_id?: string
+          cito_team_id?: string
+          deaths?: number | null
+          fetched_at?: string
+          first_deaths?: number | null
+          first_kills?: number | null
+          headshots?: number | null
+          id?: number
+          kast?: number | null
+          kills?: number | null
+          map_ended_at?: string | null
+          map_name?: string
+          map_number?: number
+          map_started_at?: string | null
+          map_team1_score?: number | null
+          map_team2_score?: number | null
+          map_winner_cito_team_id?: string | null
+          match_id?: string | null
+          rating?: number | null
+          rating_version?: string | null
+          series_started_at?: string
+          source_id?: string
+          source_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cito_map_player_stats_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cito_odds_observations: {
+        Row: {
+          best_ask: number | null
+          best_bid: number | null
+          captured_at: string
+          cito_match_id: string
+          fetched_at: string
+          id: number
+          liquidity_usd: number | null
+          market: string
+          market_status: string | null
+          match_id: string
+          odds_key: string
+          provider: string
+          scheduled_at: string
+          source_id: string
+          source_url: string
+          spread: number | null
+          swapped: boolean
+          team1_implied: number | null
+          team1_odds: number
+          team2_implied: number | null
+          team2_odds: number
+        }
+        Insert: {
+          best_ask?: number | null
+          best_bid?: number | null
+          captured_at: string
+          cito_match_id: string
+          fetched_at?: string
+          id?: number
+          liquidity_usd?: number | null
+          market: string
+          market_status?: string | null
+          match_id: string
+          odds_key: string
+          provider: string
+          scheduled_at: string
+          source_id?: string
+          source_url: string
+          spread?: number | null
+          swapped: boolean
+          team1_implied?: number | null
+          team1_odds: number
+          team2_implied?: number | null
+          team2_odds: number
+        }
+        Update: {
+          best_ask?: number | null
+          best_bid?: number | null
+          captured_at?: string
+          cito_match_id?: string
+          fetched_at?: string
+          id?: number
+          liquidity_usd?: number | null
+          market?: string
+          market_status?: string | null
+          match_id?: string
+          odds_key?: string
+          provider?: string
+          scheduled_at?: string
+          source_id?: string
+          source_url?: string
+          spread?: number | null
+          swapped?: boolean
+          team1_implied?: number | null
+          team1_odds?: number
+          team2_implied?: number | null
+          team2_odds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cito_odds_observations_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cito_series_vetoes: {
+        Row: {
+          best_of: number | null
+          cito_match_id: string
+          cito_team1_id: string | null
+          cito_team2_id: string | null
+          fetched_at: string
+          id: number
+          kickoff_seen_at: string | null
+          known_at: string
+          match_id: string | null
+          provider_announced_at: string | null
+          series_status: string
+          source_id: string
+          source_url: string
+          steps: Json
+          veto_hash: string
+        }
+        Insert: {
+          best_of?: number | null
+          cito_match_id: string
+          cito_team1_id?: string | null
+          cito_team2_id?: string | null
+          fetched_at?: string
+          id?: number
+          kickoff_seen_at?: string | null
+          known_at?: string
+          match_id?: string | null
+          provider_announced_at?: string | null
+          series_status: string
+          source_id?: string
+          source_url: string
+          steps: Json
+          veto_hash: string
+        }
+        Update: {
+          best_of?: number | null
+          cito_match_id?: string
+          cito_team1_id?: string | null
+          cito_team2_id?: string | null
+          fetched_at?: string
+          id?: number
+          kickoff_seen_at?: string | null
+          known_at?: string
+          match_id?: string | null
+          provider_announced_at?: string | null
+          series_status?: string
+          source_id?: string
+          source_url?: string
+          steps?: Json
+          veto_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cito_series_vetoes_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cito_webhook_events: {
+        Row: {
+          cito_map_id: string | null
+          cito_match_id: string | null
+          delivery_attempt: number | null
+          ends_at: string | null
+          error_code: string | null
+          event: string
+          event_id: string
+          event_timestamp: string
+          fetched_at: string
+          id: number
+          is_catch_up: boolean
+          is_replay: boolean
+          is_test: boolean
+          linked_match_id: string | null
+          map_name: string | null
+          map_number: number | null
+          processed_at: string | null
+          processing_status: string
+          received_at: string
+          source_id: string
+          source_url: string
+          team1_score: number | null
+          team2_score: number | null
+          winner_cito_team_id: string | null
+        }
+        Insert: {
+          cito_map_id?: string | null
+          cito_match_id?: string | null
+          delivery_attempt?: number | null
+          ends_at?: string | null
+          error_code?: string | null
+          event: string
+          event_id: string
+          event_timestamp: string
+          fetched_at?: string
+          id?: number
+          is_catch_up?: boolean
+          is_replay?: boolean
+          is_test?: boolean
+          linked_match_id?: string | null
+          map_name?: string | null
+          map_number?: number | null
+          processed_at?: string | null
+          processing_status?: string
+          received_at?: string
+          source_id?: string
+          source_url?: string
+          team1_score?: number | null
+          team2_score?: number | null
+          winner_cito_team_id?: string | null
+        }
+        Update: {
+          cito_map_id?: string | null
+          cito_match_id?: string | null
+          delivery_attempt?: number | null
+          ends_at?: string | null
+          error_code?: string | null
+          event?: string
+          event_id?: string
+          event_timestamp?: string
+          fetched_at?: string
+          id?: number
+          is_catch_up?: boolean
+          is_replay?: boolean
+          is_test?: boolean
+          linked_match_id?: string | null
+          map_name?: string | null
+          map_number?: number | null
+          processed_at?: string | null
+          processing_status?: string
+          received_at?: string
+          source_id?: string
+          source_url?: string
+          team1_score?: number | null
+          team2_score?: number | null
+          winner_cito_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cito_webhook_events_linked_match_id_fkey"
+            columns: ["linked_match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       community_posts: {
         Row: {
           body: string
@@ -858,24 +1291,30 @@ export type Database = {
           entity_id: string
           entity_type: string
           external_id: string
+          fetched_at: string | null
           id: string
           source_id: string
+          source_url: string | null
         }
         Insert: {
           created_at?: string
           entity_id: string
           entity_type: string
           external_id: string
+          fetched_at?: string | null
           id?: string
           source_id: string
+          source_url?: string | null
         }
         Update: {
           created_at?: string
           entity_id?: string
           entity_type?: string
           external_id?: string
+          fetched_at?: string | null
           id?: string
           source_id?: string
+          source_url?: string | null
         }
         Relationships: [
           {
@@ -891,6 +1330,7 @@ export type Database = {
         Row: {
           canonical_name: string
           entity_id: string
+          evidence: string | null
           faceit_id: string
           faceit_name: string
           id: string
@@ -903,6 +1343,7 @@ export type Database = {
         Insert: {
           canonical_name: string
           entity_id: string
+          evidence?: string | null
           faceit_id: string
           faceit_name: string
           id?: string
@@ -915,6 +1356,7 @@ export type Database = {
         Update: {
           canonical_name?: string
           entity_id?: string
+          evidence?: string | null
           faceit_id?: string
           faceit_name?: string
           id?: string
@@ -925,6 +1367,89 @@ export type Database = {
           verified_by?: string | null
         }
         Relationships: []
+      }
+      faceit_match_observations: {
+        Row: {
+          best_of: number | null
+          competition_id: string | null
+          competition_name: string | null
+          faceit_configured_at: string | null
+          faceit_match_id: string
+          faceit_scheduled_at: string | null
+          faceit_started_at: string | null
+          fetched_at: string
+          id: number
+          link_method: string | null
+          maps_picked: string[]
+          match_id: string | null
+          obs_hash: string
+          observed_at: string
+          organizer_id: string | null
+          roster1: Json
+          roster2: Json
+          source_id: string
+          source_url: string
+          status: string
+          team1_name: string | null
+          team2_name: string | null
+        }
+        Insert: {
+          best_of?: number | null
+          competition_id?: string | null
+          competition_name?: string | null
+          faceit_configured_at?: string | null
+          faceit_match_id: string
+          faceit_scheduled_at?: string | null
+          faceit_started_at?: string | null
+          fetched_at?: string
+          id?: number
+          link_method?: string | null
+          maps_picked?: string[]
+          match_id?: string | null
+          obs_hash: string
+          observed_at?: string
+          organizer_id?: string | null
+          roster1?: Json
+          roster2?: Json
+          source_id?: string
+          source_url: string
+          status: string
+          team1_name?: string | null
+          team2_name?: string | null
+        }
+        Update: {
+          best_of?: number | null
+          competition_id?: string | null
+          competition_name?: string | null
+          faceit_configured_at?: string | null
+          faceit_match_id?: string
+          faceit_scheduled_at?: string | null
+          faceit_started_at?: string | null
+          fetched_at?: string
+          id?: number
+          link_method?: string | null
+          maps_picked?: string[]
+          match_id?: string | null
+          obs_hash?: string
+          observed_at?: string
+          organizer_id?: string | null
+          roster1?: Json
+          roster2?: Json
+          source_id?: string
+          source_url?: string
+          status?: string
+          team1_name?: string | null
+          team2_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faceit_match_observations_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       faceit_player_candidates: {
         Row: {
@@ -1152,6 +1677,410 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      fixture_schedule_changes: {
+        Row: {
+          fetched_at: string | null
+          id: number
+          match_id: string
+          new_scheduled_at: string | null
+          observed_at: string
+          old_scheduled_at: string | null
+          old_status: Database["public"]["Enums"]["match_status"] | null
+          source: string
+          source_id: string
+          source_url: string | null
+          status: Database["public"]["Enums"]["match_status"]
+        }
+        Insert: {
+          fetched_at?: string | null
+          id?: number
+          match_id: string
+          new_scheduled_at?: string | null
+          observed_at?: string
+          old_scheduled_at?: string | null
+          old_status?: Database["public"]["Enums"]["match_status"] | null
+          source?: string
+          source_id?: string
+          source_url?: string | null
+          status: Database["public"]["Enums"]["match_status"]
+        }
+        Update: {
+          fetched_at?: string | null
+          id?: number
+          match_id?: string
+          new_scheduled_at?: string | null
+          observed_at?: string
+          old_scheduled_at?: string | null
+          old_status?: Database["public"]["Enums"]["match_status"] | null
+          source?: string
+          source_id?: string
+          source_url?: string | null
+          status?: Database["public"]["Enums"]["match_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fixture_schedule_changes_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ledger_digests: {
+        Row: {
+          chain: string
+          day: string
+          digest: string
+          opinions_count: number
+          prev_chain: string
+          sealed_at: string
+        }
+        Insert: {
+          chain: string
+          day: string
+          digest: string
+          opinions_count: number
+          prev_chain: string
+          sealed_at?: string
+        }
+        Update: {
+          chain?: string
+          day?: string
+          digest?: string
+          opinions_count?: number
+          prev_chain?: string
+          sealed_at?: string
+        }
+        Relationships: []
+      }
+      ledger_digests_v2: {
+        Row: {
+          chain: string
+          day: string
+          digest: string
+          opinions_count: number
+          prev_chain: string
+          sealed_at: string
+        }
+        Insert: {
+          chain: string
+          day: string
+          digest: string
+          opinions_count: number
+          prev_chain: string
+          sealed_at?: string
+        }
+        Update: {
+          chain?: string
+          day?: string
+          digest?: string
+          opinions_count?: number
+          prev_chain?: string
+          sealed_at?: string
+        }
+        Relationships: []
+      }
+      ledger_outcome_digests: {
+        Row: {
+          chain: string
+          day: string
+          digest: string
+          prev_chain: string
+          sealed_at: string
+          settled_count: number
+        }
+        Insert: {
+          chain: string
+          day: string
+          digest: string
+          prev_chain: string
+          sealed_at?: string
+          settled_count: number
+        }
+        Update: {
+          chain?: string
+          day?: string
+          digest?: string
+          prev_chain?: string
+          sealed_at?: string
+          settled_count?: number
+        }
+        Relationships: []
+      }
+      liquipedia_backfill_pages: {
+        Row: {
+          attempts: number
+          discovered_at: string
+          fetched_at: string | null
+          maps_stored: number
+          matches_found: number
+          page_id: string | null
+          parent_title: string | null
+          revision_id: string | null
+          source_id: string
+          source_url: string | null
+          status: string | null
+          tier: string | null
+          title: string
+        }
+        Insert: {
+          attempts?: number
+          discovered_at?: string
+          fetched_at?: string | null
+          maps_stored?: number
+          matches_found?: number
+          page_id?: string | null
+          parent_title?: string | null
+          revision_id?: string | null
+          source_id?: string
+          source_url?: string | null
+          status?: string | null
+          tier?: string | null
+          title: string
+        }
+        Update: {
+          attempts?: number
+          discovered_at?: string
+          fetched_at?: string | null
+          maps_stored?: number
+          matches_found?: number
+          page_id?: string | null
+          parent_title?: string | null
+          revision_id?: string | null
+          source_id?: string
+          source_url?: string | null
+          status?: string | null
+          tier?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
+      liquipedia_backfill_state: {
+        Row: {
+          cursor: string | null
+          done: boolean
+          key: string
+          updated_at: string
+        }
+        Insert: {
+          cursor?: string | null
+          done?: boolean
+          key: string
+          updated_at?: string
+        }
+        Update: {
+          cursor?: string | null
+          done?: boolean
+          key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      liquipedia_map_pages: {
+        Row: {
+          discovered_at: string
+          event_type: string | null
+          last_fetched_at: string | null
+          last_status: string | null
+          latest_match_at: string | null
+          matches_found: number
+          page_id: string | null
+          parent_title: string | null
+          revision_id: string | null
+          tier: string | null
+          title: string
+        }
+        Insert: {
+          discovered_at?: string
+          event_type?: string | null
+          last_fetched_at?: string | null
+          last_status?: string | null
+          latest_match_at?: string | null
+          matches_found?: number
+          page_id?: string | null
+          parent_title?: string | null
+          revision_id?: string | null
+          tier?: string | null
+          title: string
+        }
+        Update: {
+          discovered_at?: string
+          event_type?: string | null
+          last_fetched_at?: string | null
+          last_status?: string | null
+          latest_match_at?: string | null
+          matches_found?: number
+          page_id?: string | null
+          parent_title?: string | null
+          revision_id?: string | null
+          tier?: string | null
+          title?: string
+        }
+        Relationships: []
+      }
+      liquipedia_map_results: {
+        Row: {
+          best_of: number | null
+          fetched_at: string
+          id: string
+          map_index: number
+          map_name: string
+          match_key: string
+          page_title: string
+          parser_version: string
+          played_at: string | null
+          revision_id: string
+          score1: number
+          score2: number
+          source_id: string
+          source_url: string
+          team1_name: string
+          team2_name: string
+        }
+        Insert: {
+          best_of?: number | null
+          fetched_at?: string
+          id?: string
+          map_index: number
+          map_name: string
+          match_key: string
+          page_title: string
+          parser_version: string
+          played_at?: string | null
+          revision_id: string
+          score1: number
+          score2: number
+          source_id?: string
+          source_url: string
+          team1_name: string
+          team2_name: string
+        }
+        Update: {
+          best_of?: number | null
+          fetched_at?: string
+          id?: string
+          map_index?: number
+          map_name?: string
+          match_key?: string
+          page_title?: string
+          parser_version?: string
+          played_at?: string | null
+          revision_id?: string
+          score1?: number
+          score2?: number
+          source_id?: string
+          source_url?: string
+          team1_name?: string
+          team2_name?: string
+        }
+        Relationships: []
+      }
+      liquipedia_map_vetoes: {
+        Row: {
+          action: string
+          fetched_at: string
+          id: string
+          map_name: string
+          match_key: string
+          opponent_name: string
+          page_title: string
+          played_at: string | null
+          round: number
+          source_id: string
+          source_url: string | null
+          team_name: string
+        }
+        Insert: {
+          action: string
+          fetched_at?: string
+          id?: string
+          map_name: string
+          match_key: string
+          opponent_name: string
+          page_title: string
+          played_at?: string | null
+          round: number
+          source_id?: string
+          source_url?: string | null
+          team_name: string
+        }
+        Update: {
+          action?: string
+          fetched_at?: string
+          id?: string
+          map_name?: string
+          match_key?: string
+          opponent_name?: string
+          page_title?: string
+          played_at?: string | null
+          round?: number
+          source_id?: string
+          source_url?: string | null
+          team_name?: string
+        }
+        Relationships: []
+      }
+      liquipedia_media_links: {
+        Row: {
+          author: string | null
+          fetched_at: string
+          id: number
+          item_key: string
+          kind: string | null
+          language: string | null
+          outlet: string | null
+          page_title: string
+          parser_version: string
+          player: string | null
+          published_on: string
+          revision_id: string | null
+          source_id: string
+          source_url: string
+          team_name: string
+          title: string
+          url: string
+        }
+        Insert: {
+          author?: string | null
+          fetched_at?: string
+          id?: number
+          item_key?: string
+          kind?: string | null
+          language?: string | null
+          outlet?: string | null
+          page_title: string
+          parser_version: string
+          player?: string | null
+          published_on: string
+          revision_id?: string | null
+          source_id?: string
+          source_url: string
+          team_name?: string
+          title: string
+          url: string
+        }
+        Update: {
+          author?: string | null
+          fetched_at?: string
+          id?: number
+          item_key?: string
+          kind?: string | null
+          language?: string | null
+          outlet?: string | null
+          page_title?: string
+          parser_version?: string
+          player?: string | null
+          published_on?: string
+          revision_id?: string | null
+          source_id?: string
+          source_url?: string
+          team_name?: string
+          title?: string
+          url?: string
+        }
+        Relationships: []
       }
       liquipedia_roster_cache: {
         Row: {
@@ -1401,6 +2330,48 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      liquipedia_team_aliases: {
+        Row: {
+          canonical_name: string
+          resolved_at: string
+          short_name: string
+        }
+        Insert: {
+          canonical_name: string
+          resolved_at?: string
+          short_name: string
+        }
+        Update: {
+          canonical_name?: string
+          resolved_at?: string
+          short_name?: string
+        }
+        Relationships: []
+      }
+      liquipedia_tournament_links: {
+        Row: {
+          candidates: Json
+          liquipedia_title: string | null
+          pandascore_name: string
+          searched_at: string
+          tier: string | null
+        }
+        Insert: {
+          candidates?: Json
+          liquipedia_title?: string | null
+          pandascore_name: string
+          searched_at?: string
+          tier?: string | null
+        }
+        Update: {
+          candidates?: Json
+          liquipedia_title?: string | null
+          pandascore_name?: string
+          searched_at?: string
+          tier?: string | null
+        }
+        Relationships: []
       }
       map_pool_periods: {
         Row: {
@@ -1739,6 +2710,128 @@ export type Database = {
           },
         ]
       }
+      member_titles: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_titles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ml_model_versions: {
+        Row: {
+          artifact: Json | null
+          code_sha: string
+          created_at: string
+          data_cutoff_at: string
+          data_hash: string
+          family: string
+          feature_names: Json
+          id: string
+          metrics: Json
+          params: Json
+          report: Json
+          status: string
+          status_changed_at: string
+          status_reason: string | null
+          trained_at: string
+          version: string
+        }
+        Insert: {
+          artifact?: Json | null
+          code_sha: string
+          created_at?: string
+          data_cutoff_at: string
+          data_hash: string
+          family: string
+          feature_names?: Json
+          id?: string
+          metrics?: Json
+          params?: Json
+          report?: Json
+          status?: string
+          status_changed_at?: string
+          status_reason?: string | null
+          trained_at: string
+          version: string
+        }
+        Update: {
+          artifact?: Json | null
+          code_sha?: string
+          created_at?: string
+          data_cutoff_at?: string
+          data_hash?: string
+          family?: string
+          feature_names?: Json
+          id?: string
+          metrics?: Json
+          params?: Json
+          report?: Json
+          status?: string
+          status_changed_at?: string
+          status_reason?: string | null
+          trained_at?: string
+          version?: string
+        }
+        Relationships: []
+      }
+      ml_runs: {
+        Row: {
+          code_sha: string | null
+          details: Json
+          error_message: string | null
+          finished_at: string | null
+          github_run_id: string | null
+          id: string
+          kind: string
+          started_at: string
+          status: string
+        }
+        Insert: {
+          code_sha?: string | null
+          details?: Json
+          error_message?: string | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          id?: string
+          kind: string
+          started_at?: string
+          status: string
+        }
+        Update: {
+          code_sha?: string | null
+          details?: Json
+          error_message?: string | null
+          finished_at?: string | null
+          github_run_id?: string | null
+          id?: string
+          kind?: string
+          started_at?: string
+          status?: string
+        }
+        Relationships: []
+      }
       model_versions: {
         Row: {
           created_at: string
@@ -1844,6 +2937,150 @@ export type Database = {
             columns: ["prediction_id"]
             isOneToOne: false
             referencedRelation: "predictions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oddspapi_fixture_links: {
+        Row: {
+          fetched_at: string
+          fixture_ref: string
+          match_id: string
+          participant1_name: string
+          participant2_name: string
+          source_id: string
+          source_url: string
+          start_time: string
+          swapped: boolean
+          tournament_ref: number | null
+          true_start_time: string | null
+        }
+        Insert: {
+          fetched_at?: string
+          fixture_ref: string
+          match_id: string
+          participant1_name: string
+          participant2_name: string
+          source_id?: string
+          source_url: string
+          start_time: string
+          swapped: boolean
+          tournament_ref?: number | null
+          true_start_time?: string | null
+        }
+        Update: {
+          fetched_at?: string
+          fixture_ref?: string
+          match_id?: string
+          participant1_name?: string
+          participant2_name?: string
+          source_id?: string
+          source_url?: string
+          start_time?: string
+          swapped?: boolean
+          tournament_ref?: number | null
+          true_start_time?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oddspapi_fixture_links_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: true
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oddspapi_price_points: {
+        Row: {
+          active: boolean
+          bookmaker: string
+          fetched_at: string
+          fixture_ref: string
+          id: number
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source_id: string
+          source_url: string
+          swapped: boolean
+          team1_price: number | null
+          team2_price: number | null
+        }
+        Insert: {
+          active: boolean
+          bookmaker: string
+          fetched_at?: string
+          fixture_ref: string
+          id?: number
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source_id?: string
+          source_url: string
+          swapped: boolean
+          team1_price?: number | null
+          team2_price?: number | null
+        }
+        Update: {
+          active?: boolean
+          bookmaker?: string
+          fetched_at?: string
+          fixture_ref?: string
+          id?: number
+          match_id?: string
+          observed_at?: string
+          scheduled_at?: string
+          source_id?: string
+          source_url?: string
+          swapped?: boolean
+          team1_price?: number | null
+          team2_price?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oddspapi_price_points_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oddspapi_requests: {
+        Row: {
+          fixture_ref: string | null
+          http_status: number
+          id: number
+          items: number
+          kind: string
+          match_id: string | null
+          requested_at: string
+        }
+        Insert: {
+          fixture_ref?: string | null
+          http_status: number
+          id?: number
+          items?: number
+          kind: string
+          match_id?: string | null
+          requested_at?: string
+        }
+        Update: {
+          fixture_ref?: string | null
+          http_status?: number
+          id?: number
+          items?: number
+          kind?: string
+          match_id?: string | null
+          requested_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oddspapi_requests_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
             referencedColumns: ["id"]
           },
         ]
@@ -2025,6 +3262,92 @@ export type Database = {
           },
         ]
       }
+      polymarket_odds_ticks: {
+        Row: {
+          fetched_at: string
+          id: number
+          liquidity: string | null
+          market_id: string
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source: string
+          source_id: string
+          source_url: string | null
+          team1_ask: number | null
+          team1_ask_size: number | null
+          team1_bid: number | null
+          team1_depth_1c: number | null
+          team1_depth_2c: number | null
+          team1_id: string
+          team2_ask: number | null
+          team2_ask_size: number | null
+          team2_bid: number | null
+          team2_depth_1c: number | null
+          team2_depth_2c: number | null
+          team2_id: string
+          tradeable: boolean
+        }
+        Insert: {
+          fetched_at?: string
+          id?: number
+          liquidity?: string | null
+          market_id: string
+          match_id: string
+          observed_at: string
+          scheduled_at: string
+          source?: string
+          source_id?: string
+          source_url?: string | null
+          team1_ask?: number | null
+          team1_ask_size?: number | null
+          team1_bid?: number | null
+          team1_depth_1c?: number | null
+          team1_depth_2c?: number | null
+          team1_id: string
+          team2_ask?: number | null
+          team2_ask_size?: number | null
+          team2_bid?: number | null
+          team2_depth_1c?: number | null
+          team2_depth_2c?: number | null
+          team2_id: string
+          tradeable?: boolean
+        }
+        Update: {
+          fetched_at?: string
+          id?: number
+          liquidity?: string | null
+          market_id?: string
+          match_id?: string
+          observed_at?: string
+          scheduled_at?: string
+          source?: string
+          source_id?: string
+          source_url?: string | null
+          team1_ask?: number | null
+          team1_ask_size?: number | null
+          team1_bid?: number | null
+          team1_depth_1c?: number | null
+          team1_depth_2c?: number | null
+          team1_id?: string
+          team2_ask?: number | null
+          team2_ask_size?: number | null
+          team2_bid?: number | null
+          team2_depth_1c?: number | null
+          team2_depth_2c?: number | null
+          team2_id?: string
+          tradeable?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "polymarket_odds_ticks_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       predictions: {
         Row: {
           actual_winner_team_id: string | null
@@ -2163,6 +3486,32 @@ export type Database = {
             columns: ["picked_team_id"]
             isOneToOne: false
             referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pregame_insight_cache: {
+        Row: {
+          computed_at: string
+          match_id: string
+          payload: Json
+        }
+        Insert: {
+          computed_at?: string
+          match_id: string
+          payload: Json
+        }
+        Update: {
+          computed_at?: string
+          match_id?: string
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pregame_insight_cache_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: true
+            referencedRelation: "matches"
             referencedColumns: ["id"]
           },
         ]
@@ -2474,6 +3823,62 @@ export type Database = {
           },
         ]
       }
+      shared_cache: {
+        Row: {
+          computed_at: string
+          key: string
+          payload: Json
+        }
+        Insert: {
+          computed_at?: string
+          key: string
+          payload: Json
+        }
+        Update: {
+          computed_at?: string
+          key?: string
+          payload?: Json
+        }
+        Relationships: []
+      }
+      team_aliases: {
+        Row: {
+          alias: string
+          created_at: string
+          evidence: string | null
+          id: string
+          method: string
+          source: string
+          team_id: string
+        }
+        Insert: {
+          alias: string
+          created_at?: string
+          evidence?: string | null
+          id?: string
+          method: string
+          source: string
+          team_id: string
+        }
+        Update: {
+          alias?: string
+          created_at?: string
+          evidence?: string | null
+          id?: string
+          method?: string
+          source?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_aliases_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       team_statistics: {
         Row: {
           as_of: string
@@ -2656,6 +4061,29 @@ export type Database = {
           },
         ]
       }
+      user_presence: {
+        Row: {
+          last_seen_at: string
+          user_id: string
+        }
+        Insert: {
+          last_seen_at?: string
+          user_id: string
+        }
+        Update: {
+          last_seen_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_presence_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -2676,6 +4104,120 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      value_bets_paper: {
+        Row: {
+          basis: string
+          closing_fair: number | null
+          closing_observed_at: string | null
+          clv: number | null
+          edge: number
+          entry_ask: number
+          entry_ask_size: number | null
+          entry_bid: number
+          entry_observed_at: string
+          entry_opp_ask: number | null
+          entry_opp_bid: number | null
+          entry_policy: string
+          entry_source: string
+          flag: string | null
+          id: string
+          kelly_stake: number
+          line_move: number | null
+          line_ref_at: string | null
+          line_ref_mid: number | null
+          market_fair: number | null
+          market_id: string
+          match_id: string
+          model_p: number
+          opinion_id: string
+          outcome: string | null
+          picked_team_id: string
+          recorded_at: string
+          settled_at: string | null
+          unit_pnl: number | null
+          would_bet: boolean
+        }
+        Insert: {
+          basis: string
+          closing_fair?: number | null
+          closing_observed_at?: string | null
+          clv?: number | null
+          edge: number
+          entry_ask: number
+          entry_ask_size?: number | null
+          entry_bid: number
+          entry_observed_at: string
+          entry_opp_ask?: number | null
+          entry_opp_bid?: number | null
+          entry_policy?: string
+          entry_source: string
+          flag?: string | null
+          id?: string
+          kelly_stake: number
+          line_move?: number | null
+          line_ref_at?: string | null
+          line_ref_mid?: number | null
+          market_fair?: number | null
+          market_id: string
+          match_id: string
+          model_p: number
+          opinion_id: string
+          outcome?: string | null
+          picked_team_id: string
+          recorded_at?: string
+          settled_at?: string | null
+          unit_pnl?: number | null
+          would_bet: boolean
+        }
+        Update: {
+          basis?: string
+          closing_fair?: number | null
+          closing_observed_at?: string | null
+          clv?: number | null
+          edge?: number
+          entry_ask?: number
+          entry_ask_size?: number | null
+          entry_bid?: number
+          entry_observed_at?: string
+          entry_opp_ask?: number | null
+          entry_opp_bid?: number | null
+          entry_policy?: string
+          entry_source?: string
+          flag?: string | null
+          id?: string
+          kelly_stake?: number
+          line_move?: number | null
+          line_ref_at?: string | null
+          line_ref_mid?: number | null
+          market_fair?: number | null
+          market_id?: string
+          match_id?: string
+          model_p?: number
+          opinion_id?: string
+          outcome?: string | null
+          picked_team_id?: string
+          recorded_at?: string
+          settled_at?: string | null
+          unit_pnl?: number | null
+          would_bet?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "value_bets_paper_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "value_bets_paper_opinion_id_fkey"
+            columns: ["opinion_id"]
+            isOneToOne: false
+            referencedRelation: "pregame_opinions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       valve_ranking_entries: {
         Row: {
@@ -2719,6 +4261,10 @@ export type Database = {
     }
     Functions: {
       acquire_liquipedia_request: { Args: { p_token: string }; Returns: Json }
+      admin_grant_coins: {
+        Args: { _amount: number; _note?: string; _to: string }
+        Returns: Json
+      }
       arena_coin_balance: { Args: { _uid: string }; Returns: number }
       bind_liquipedia_team: {
         Args: {
@@ -2762,6 +4308,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      link_faceit_auto: {
+        Args: {
+          p_canonical_name: string
+          p_evidence: string
+          p_faceit_id: string
+          p_faceit_name: string
+          p_player_id: string
+          p_source_url: string
+        }
+        Returns: boolean
+      }
       link_faceit_by_official_steam: {
         Args: {
           p_faceit_country: string
@@ -2801,6 +4358,17 @@ export type Database = {
         Args: { p_job_token: string; p_snapshot: Json; p_team_id: string }
         Returns: Json
       }
+      value_bet_paper_expected_flag: {
+        Args: {
+          fair: number
+          move: number
+          p: number
+          policy: string
+          slack: number
+          spread: number
+        }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "user"
@@ -2813,7 +4381,7 @@ export type Database = {
         | "error"
         | "disabled"
       stat_period: "last5" | "last10" | "d30" | "d90" | "all"
-      sync_status: "running" | "success" | "partial" | "error"
+      sync_status: "running" | "success" | "partial" | "error" | "skipped"
       veto_action: "pick" | "ban" | "decider"
     }
     CompositeTypes: {
@@ -2953,7 +4521,7 @@ export const Constants = {
         "disabled",
       ],
       stat_period: ["last5", "last10", "d30", "d90", "all"],
-      sync_status: ["running", "success", "partial", "error"],
+      sync_status: ["running", "success", "partial", "error", "skipped"],
       veto_action: ["pick", "ban", "decider"],
     },
   },
