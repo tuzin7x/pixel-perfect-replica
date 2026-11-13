@@ -1225,3 +1225,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Horários:** 24 h, 12 h, 6 h, 3 h, 1 h. Corte: só jogos com tick nos 6 horários e no fechamento.
 - **Passa se:** algum horário tiver CLV médio com IC95 (bootstrap pareado, B = 20 000, Bonferroni 5) inteiro acima do CLV de 1 h. Se passar, proposta à dona de nova `policyVersion` registrada antes; nada muda sozinho.
 - **O que pode estar errado:** ask pode estar parado em mercado sem liquidez (spread largo); o lado do Elo não é o lado do bot.
+
+## 2026-11-13 (~02h50 UTC): Claude — RESULTADO do estudo de horário de entrada (pré-registro de 02h40)
+- n = 49 jogos com ticks nos 6 horários (lado do Elo). CLV médio por horário de entrada: 1 h +1,1%; 3 h +1,3%; 6 h +0,1%; 12 h −0,5%; 24 h −6,5%.
+- Contra 1 h (IC99 Bonferroni): 3 h +0,1% [−1,5; +1,7]; 6 h −1,0% [−4,2; +1,5]; 12 h −1,7% [−5,4; +1,7]; 24 h −7,7% [−12,9; −2,6]. **Não passa:** entrar mais cedo não melhora; 24 h é pior (ask parado em mercado sem liquidez).
+- Pista (não pré-registrada, só para investigar): o CLV de 1 h do lado do Elo é positivo (+1,1%), mas o CLV gravado dos palpites oficiais é −4,1% (n = 27). A diferença pode estar na odd gravada (qual cotação entra em `reference_odds`) ou na escolha do lado; a conferir antes de qualquer mudança.
