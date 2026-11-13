@@ -38,15 +38,20 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * recorded ONLY with a verified Polymarket price of the chosen side captured at that moment
  * (`reference_odds` > 1). Without one the fixture waits for a market until T-1h and is then
  * recorded as an abstention (`inputs.marketGate`, the side the models had is kept for audit
- * only). A failed price read never becomes an abstention: the fixture is tried again. */
-export const PICK_POLICY_VERSION="p8-2026-11-11";
+ * only). A failed price read never becomes an abstention: the fixture is tried again.
+ * p9 (2026-11-13, owner decision, pre-registered in docs/agents/diario-decisoes.md): a fixture is
+ * recorded only from T-3h (`OPINION_RECORD_WINDOW_MS`). Picks recorded at first sight sat on
+ * average 17.9 h before the start, where the Polymarket price is stale and moved 7.6% against
+ * the pick until the close (CLV -4.6%, n = 28); entering 1-3 h before had the best CLV. */
+export const PICK_POLICY_VERSION="p9-2026-11-13";
 /** p8: what a fixture without a Polymarket price does. `wait` until T-1h, then `abstain`. */
 export function marketGate(picked:string|null,hasOdd:boolean,quotesRead:boolean,scheduledAt:string,now:number):"record"|"wait"|"abstain"{
   if(!picked||hasOdd)return "record";
   if(!quotesRead)return "wait";
   return Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS?"wait":"abstain";
 }
-export const OPINION_RECORD_WINDOW_MS=24*3600_000;
+/** p9: fixtures enter the recording window at T-3h (was T-24h up to p8). */
+export const OPINION_RECORD_WINDOW_MS=3*3600_000;
 /** Elo-based picks still waiting for the ensemble forecast are recorded at T-1h at the latest. */
 export const OPINION_ABSTAIN_DEFER_MS=1*3600_000;
 /** An abstention (no bot pick, no ML pick >= 60%) is not frozen until T-3h:
