@@ -1207,3 +1207,32 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Código conferido antes:** testes ML 46/46, `tsc` sem erro, vitest 1 850/1 850 (277 arquivos), build ok.
 - **Mudança:** `runs-on` de `ci`, `cs2-sync`, `updates-feed`, `cs2-faceit-auto-verify`, `cs2-roster-backfill`, `cs2-ai-agents` lê `vars.ACTIONS_RUNNER` (padrão `ubuntu-latest`, então voltam ao GitHub se a variável for apagada). FACEIT e elencos perderam o gatilho de push (o agendador gerenciado já roda os dois; regra de não ter push trigger).
 - **Limite:** com o notebook desligado os jobs ficam na fila; o GitHub cancela fila com mais de 24 h.
+
+## 2026-11-12 (17:51 UTC): Claude — CONFERÊNCIA do teste de mapas com a coleta concluída (não é segunda chance)
+- Coleta Liquipedia concluída (S/A/B/C, fila 0): 90 938 mapas. Run 43272299871, 16 745 partidas fora da amostra.
+- `logreg_v2` vs `logreg` −0,000762 [−0,001158; −0,000374], limite −0,000312: passa (igual à leitura).
+- `lgbm_v2` vs `lgbm` −0,000825 [−0,001714; +0,000049], limite +0,000189: **não passa** na conferência (passou na leitura das 09:30).
+- Leitura honesta: o ganho de mapas existe para a regressão logística e é frágil para o LightGBM; em ambos é pequeno (< 0,001 de log loss). A leitura oficial continua a das 09:30; esta conferência reduz a confiança nela.
+- O conjunto com preço da Polymarket mudou de 1 240 para 934 jogos entre as duas rodadas (mudança no dataset, ainda sem explicação); os ROIs de "palpite >= 60%" (agora +5% a +8%, antes +2% a +3%) variam demais entre rodadas para serem levados a sério, e 5 famílias × 2 regras é comparação múltipla. Mercado segue melhor que todos (0,5756 contra 0,5969 do melhor).
+
+## 2026-11-12 (~18h20 UTC): Claude — rodada Desempenho
+- Site: TTFB mediano de `/` 0,48 s (p90 1,75 s, 7 amostras, frio da borda). Jobs das últimas 24 h: nenhum erro, p90 máximo 41 s (`ml_dataset`).
+- Achado medido: leitura `data_sync_logs WHERE status=$1 ORDER BY started_at` (17 028 chamadas, média 66,7 ms) usa plano genérico que ignora os índices parciais de `running`: 9,2 ms lendo 11 262 linhas para devolver 0 (forçando plano genérico); com o valor fixo, 0,1 ms. Migração 0176 cria `(status, started_at)`. A aplicar em produção depois do merge (decisão da dona); medir de novo com o mesmo `EXECUTE` em plano genérico.
+
+## 2026-11-13 (~02h40 UTC): Claude — PRÉ-REGISTRO: horário de entrada e preço (dona: CLV negativo até nos favoritos)
+- **Pergunta:** entrar mais cedo dá preço melhor que o de fechamento? Uma leitura.
+- **Dados:** jogos terminados com previsão liquidada de `elo-series-v1/k24` (lado escolhido = o do Elo, para ter n) e ticks da Polymarket; preço de compra = ask do lado no último tick até o horário H antes do início; fechamento = último ask antes do início. CLV(H) = ask_fechamento / ask_H − 1.
+- **Horários:** 24 h, 12 h, 6 h, 3 h, 1 h. Corte: só jogos com tick nos 6 horários e no fechamento.
+- **Passa se:** algum horário tiver CLV médio com IC95 (bootstrap pareado, B = 20 000, Bonferroni 5) inteiro acima do CLV de 1 h. Se passar, proposta à dona de nova `policyVersion` registrada antes; nada muda sozinho.
+- **O que pode estar errado:** ask pode estar parado em mercado sem liquidez (spread largo); o lado do Elo não é o lado do bot.
+
+## 2026-11-13 (~02h50 UTC): Claude — RESULTADO do estudo de horário de entrada (pré-registro de 02h40)
+- n = 49 jogos com ticks nos 6 horários (lado do Elo). CLV médio por horário de entrada: 1 h +1,1%; 3 h +1,3%; 6 h +0,1%; 12 h −0,5%; 24 h −6,5%.
+- Contra 1 h (IC99 Bonferroni): 3 h +0,1% [−1,5; +1,7]; 6 h −1,0% [−4,2; +1,5]; 12 h −1,7% [−5,4; +1,7]; 24 h −7,7% [−12,9; −2,6]. **Não passa:** entrar mais cedo não melhora; 24 h é pior (ask parado em mercado sem liquidez).
+- Pista (não pré-registrada, só para investigar): o CLV de 1 h do lado do Elo é positivo (+1,1%), mas o CLV gravado dos palpites oficiais é −4,1% (n = 27). A diferença pode estar na odd gravada (qual cotação entra em `reference_odds`) ou na escolha do lado; a conferir antes de qualquer mudança.
+- **Conferência da pista (mesma noite):** os 28 palpites oficiais liquidados com odd foram gravados em média **17,9 h antes do início**; do momento da gravação até o fechamento o preço do lado escolhido andou −7,6% contra o palpite; CLV gravado −4,6%. Bate com o estudo acima (entrar com 12-24 h de antecedência é o pior horário). Proposta à dona: política p9 que grava o palpite só na janela T-3 h a T-1 h (pré-registrar antes; nada muda sem aprovação).
+
+## 2026-11-13 (~03h UTC): Claude — política p9 (dona: "3 horas então")
+- **Mudança:** o palpite só é gravado a partir de T-3 h (`OPINION_RECORD_WINDOW_MS`, era T-24 h). Mesmos modelos, limites, portões e `marketGate`. `policyVersion` = `p9-2026-11-13`.
+- **Pré-registro da avaliação:** com >= 100 palpites p9 liquidados com odd real, comparar o CLV médio (odd gravada × último ask antes do início − 1) da p9 contra os 28 da p8 (−4,6%); a p9 se mantém se o CLV médio for >= 0 com IC95 por bootstrap; se ficar abaixo de zero com IC95 inteiro negativo, voltar a discutir com a dona. Uma leitura.
+- **Efeito visível:** o card só mostra palpite nas últimas 3 h; antes disso fica sem palpite (como hoje para jogos fora das 24 h).

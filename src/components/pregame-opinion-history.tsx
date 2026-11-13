@@ -260,13 +260,13 @@ export function PregameOpinionHistory({period,format:pageFormat="all"}:{period:B
     <div>
       <h2 className="text-sm font-bold">Todos os palpites do 7x Intelligence {d&&<span className="font-normal text-muted-foreground">· {d.totalRows}</span>}</h2>
       <p className="mt-0.5 text-[11px] text-muted-foreground">
-        Cada jogo novo recebe o palpite automaticamente nas últimas 24h antes do início, com a análise congelada. Todo palpite com equipe escolhida conta no winrate, com ou sem odd. Vitórias e derrotas aparecem igualmente.
+        Cada jogo novo recebe o palpite automaticamente nas últimas 3 h antes do início, com a análise congelada. Só palpites com odd real da Polymarket contam no winrate. Vitórias e derrotas aparecem igualmente.
       </p>
     </div>
     {d&&!d.rows.length&&<div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-8 text-center">
       <Target className="size-6 text-muted-foreground"/>
       <p className="text-sm font-semibold">Nenhum palpite neste filtro</p>
-      <p className="max-w-sm text-xs text-muted-foreground">{active?"Os filtros só mudam a exibição; nenhum registro foi removido.":"Os registros começam com os jogos das próximas 24 horas; nada é criado depois do início."}</p>
+      <p className="max-w-sm text-xs text-muted-foreground">{active?"Os filtros só mudam a exibição; nenhum registro foi removido.":"Os registros começam 3 horas antes de cada jogo; nada é criado depois do início."}</p>
       {active&&<Button size="sm" variant="outline" onClick={reset}>Limpar filtros</Button>}
     </div>}
     {/* Refetch state is the "Atualizando…" line above (aria-live), not a 70% opacity that broke contrast. */}

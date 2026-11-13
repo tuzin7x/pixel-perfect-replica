@@ -27,3 +27,9 @@ inclui zero).
 Conclusão: mapas e elenco melhoram o modelo de forma pequena e estatisticamente firme; não fecham
 a distância para o mercado. Sem troca de produção (R27). Desvio: rodado antes da coleta concluir, a
 pedido da dona.
+
+## Conferência com a coleta concluída (17:51 UTC)
+
+Run 43272299871, 90 938 mapas, 16 745 partidas. `logreg_v2` vs `logreg` −0,000762 (passa);
+`lgbm_v2` vs `lgbm` −0,000825 [IC95 −0,001714; +0,000049] (não passa). O ganho de mapas é real
+mas pequeno e frágil no LightGBM. Mercado 0,5756 contra 0,5969 do melhor modelo (934 jogos).

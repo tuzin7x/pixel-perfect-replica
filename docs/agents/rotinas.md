@@ -34,6 +34,7 @@ Considere "ontem" = dia anterior no horário de Brasília (UTC-3).
 5. Os 3 piores erros de ontem (maior probabilidade gravada, inputs->probability1, que perdeu) com times e torneio.
 6. Hoje: quantos palpites já registrados e os jogos Tier S/A do dia com o time escolhido pelo 7x.
 7. Fila de promoção: para cada modelo em teste (shadow_forecasts liquidados: glicko, ensemble, V5, V6, V7, mapas) e para cada família de ML (a previsão mais recente antes do jogo por partida), pareie com elo-series-v1/k24 nos mesmos jogos: n, Δlog loss e IC95 por bootstrap. Destaque em negrito "PRONTO PARA PROMOÇÃO (decisão do dono)" quem tiver n ≥ 150 e IC95 inteiro abaixo de 0.
+8. A favor x contra o mercado (dona, 2026-11-13): só palpites com reference_odds > 1, acumulado e ontem, em "a favor" (1/reference_odds >= 0,5, lado escolhido é o favorito pela odd) e "contra" (1/reference_odds < 0,5). Para cada grupo: n, V, D, acerto, lucro em unidades, ROI com IC95 por bootstrap, CLV médio e % que bateu o fechamento; dizer se a diferença é distinguível de sorte.
 Saída em pt-BR, curta e organizada (títulos e listas), com números reais. Se algo não tiver dado, diga "sem dados".
 ```
 
