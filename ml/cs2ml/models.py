@@ -111,20 +111,46 @@ def _swapped(X: np.ndarray) -> np.ndarray:
 #: behaviours (quant review round 5). r2 = 24h fit cut in predict + OOF test/validation gate;
 #: r3 = map/VRS features of prospective targets embargoed 24h from the recording time.
 #: The rev is stored in the version's params; predict skips versions of another rev.
-PIPELINE_REV = "r3-2026-11-09"
+#: r4 = symmetric calibrator (audit A4, 2026-11-13): the Platt intercept made P(A,B)+P(B,A) != 1
+#: after an orientation-averaged model (p=0.60 and p=0.40 could both become 0.70).
+PIPELINE_REV = "r4-2026-11-13"
 
 
 class Calibrator:
-    """Platt scaling on the logit (2 params) — robust with few hundred rows."""
+    """Symmetric calibration on the logit (audit A4, r4): z' = a*z with a >= 0 and NO intercept,
+    fitted on the calibration points in both orientations ((p, y) and (1-p, 1-y)), so a calibrated
+    forecast stays complementary: c(1-p) = 1 - c(p). Chosen against the identity (a = 1) on the
+    same out-of-fold points: the slope is kept only if it lowers their log loss. The old 2-parameter
+    Platt fit (slope + intercept) is gone: its intercept is a slot bias."""
 
     def __init__(self, a: float = 1.0, b: float = 0.0):
         self.a, self.b = a, b
+        self.choice = "identity"
 
     def fit(self, p: np.ndarray, y: np.ndarray) -> "Calibrator":
-        from sklearn.linear_model import LogisticRegression
-        z = np.log(np.clip(p, EPS, 1 - EPS) / np.clip(1 - p, EPS, 1 - EPS)).reshape(-1, 1)
-        lr = LogisticRegression(C=1e6, max_iter=1000).fit(z, y)
-        self.a, self.b = float(lr.coef_[0][0]), float(lr.intercept_[0])
+        p = np.clip(np.asarray(p, dtype=float), EPS, 1 - EPS)
+        y = np.asarray(y, dtype=float)
+        if len(p) < 20:
+            self.a, self.b, self.choice = 1.0, 0.0, "identity"
+            return self
+        z = np.log(p / (1 - p))
+        zz, yy = np.concatenate([z, -z]), np.concatenate([y, 1 - y])
+        # 1-D convex problem: Newton on the slope only (no intercept), from a = 1.
+        a = 1.0
+        for _ in range(50):
+            q = 1 / (1 + np.exp(-a * zz))
+            g, h = np.sum((q - yy) * zz), np.sum(q * (1 - q) * zz * zz) + 1e-9
+            step = g / h
+            a = max(0.0, a - step)
+            if abs(step) < 1e-10:
+                break
+        def ll(slope: float) -> float:
+            q = np.clip(1 / (1 + np.exp(-slope * zz)), EPS, 1 - EPS)
+            return float(-np.mean(yy * np.log(q) + (1 - yy) * np.log(1 - q)))
+        if ll(a) < ll(1.0):
+            self.a, self.b, self.choice = float(a), 0.0, "symmetric_slope"
+        else:
+            self.a, self.b, self.choice = 1.0, 0.0, "identity"
         return self
 
     def __call__(self, p: np.ndarray) -> np.ndarray:
