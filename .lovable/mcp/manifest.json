@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sdk_version": "3.4.0",
+  "sdk_version": "3.5.0",
   "path": "/mcp",
   "auth": {
     "type": "oauth",
@@ -43,9 +43,11 @@
           "openWorldHint": false
         },
         "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
             "status": {
+              "description": "Filtra pelo status da partida.",
               "type": "string",
               "enum": [
                 "upcoming",
@@ -53,24 +55,22 @@
                 "finished",
                 "cancelled",
                 "postponed"
-              ],
-              "description": "Filtra pelo status da partida."
+              ]
             },
             "team": {
+              "description": "Parte do nome de uma equipe.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 80,
-              "description": "Parte do nome de uma equipe."
+              "maxLength": 80
             },
             "limit": {
+              "description": "Máximo de partidas (padrão 25).",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "description": "Máximo de partidas (padrão 25)."
+              "maximum": 100
             }
           },
-          "additionalProperties": false,
-          "$schema": "http://json-schema.org/draft-07/schema#"
+          "additionalProperties": false
         },
         "outputSchema": null
       },
@@ -84,19 +84,20 @@
           "openWorldHint": false
         },
         "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
             "match_id": {
               "type": "string",
               "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "description": "ID da partida, obtido em list_matches."
             }
           },
           "required": [
             "match_id"
           ],
-          "additionalProperties": false,
-          "$schema": "http://json-schema.org/draft-07/schema#"
+          "additionalProperties": false
         },
         "outputSchema": null
       },
@@ -110,23 +111,23 @@
           "openWorldHint": false
         },
         "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
           "properties": {
             "search": {
+              "description": "Parte do nome da equipe.",
               "type": "string",
               "minLength": 1,
-              "maxLength": 80,
-              "description": "Parte do nome da equipe."
+              "maxLength": 80
             },
             "limit": {
+              "description": "Máximo de equipes (padrão 50).",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "description": "Máximo de equipes (padrão 50)."
+              "maximum": 100
             }
           },
-          "additionalProperties": false,
-          "$schema": "http://json-schema.org/draft-07/schema#"
+          "additionalProperties": false
         },
         "outputSchema": null
       }
