@@ -372,7 +372,7 @@ export async function recordShadowMapV2Forecasts(db:Db,now=Date.now(),ctx?:Shado
  * T-24h, one row per fixture and version, history already finished before the
  * cutoff (the engine also applies conservative result durations). */
 export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
-  const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE}=await import("./engine/series-lab");
+  const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE,SHADOW_ENSEMBLE_V2}=await import("./engine/series-lab");
   const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
     .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
@@ -382,10 +382,10 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:S
   const valid=(fixtures??[]).filter((m:any)=>["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
   if(!valid.length)return {recorded:0,eligible:0};
   const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
-    .in("model_version",[SHADOW_GLICKO,SHADOW_ENSEMBLE]).in("match_id",valid.map((m:any)=>m.id));
+    .in("model_version",[SHADOW_GLICKO,SHADOW_ENSEMBLE,SHADOW_ENSEMBLE_V2]).in("match_id",valid.map((m:any)=>m.id));
   if(exErr)throw exErr;
   const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
-  const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE));
+  const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE)||!have.has(m.id+"|"+SHADOW_ENSEMBLE_V2));
   if(!todo.length)return {recorded:0,eligible:valid.length};
   const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
   const history=ctx?await ctx.history(new Date(cutoff).toISOString(),V6_COLS,20_000):await finishedHistory(db,new Date(cutoff).toISOString(),20_000,1000,V6_COLS);
@@ -394,14 +394,14 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:S
   const drafts:ShadowForecastDraft[]=[];
   for(const r of out){
     const m=byId.get(r.id);const format=String(m.format).toUpperCase() as any;
-    for(const [version,p] of [[SHADOW_GLICKO,r.glicko],[SHADOW_ENSEMBLE,r.ensemble]] as const){
+    for(const [version,p,feat] of [[SHADOW_GLICKO,r.glicko,r.features],[SHADOW_ENSEMBLE,r.ensemble,r.features],[SHADOW_ENSEMBLE_V2,r.ensembleV2,r.featuresV2]] as const){
       if(have.has(m.id+"|"+version))continue;
       drafts.push({match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,format,scheduled_at:m.scheduled_at,
         data_cutoff_at:new Date(cutoff).toISOString(),model_version:version,model_role:"challenger" as const,
         team1_prob:p,chosen_team_id:p>0.5?m.team1_id:p<0.5?m.team2_id:null,
         hashInput:`${version}|${m.id}|${m.team1_id}|${m.team2_id}|${format}|${m.scheduled_at}|${cutoff}|${history.length}|${p}`,
         coverage:{historySeries:history.length,trainRows:r.trainRows,rdTeam1:r.rdA,rdTeam2:r.rdB},
-        inputs:{features:r.features,resultDurationsHours:{BO1:2,BO3:5,BO5:8},oddsUsed:false}});
+        inputs:{features:feat,resultDurationsHours:{BO1:2,BO3:5,BO5:8},oddsUsed:false}});
     }
   }
   return {recorded:await insertDrafts(db,drafts),eligible:valid.length};

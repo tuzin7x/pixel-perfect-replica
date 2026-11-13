@@ -30,11 +30,13 @@ export const SHADOW_MAP_VERSION = "map-v1/k20-km16-s8";
 export const SHADOW_MAP_V2_VERSION = "map-v2/k20-km16-s8-mov1-uniform";
 export const SHADOW_GLICKO_VERSION = "glicko-v1/c12-rd350";
 export const SHADOW_ENSEMBLE_VERSION = "ensemble-v1/elo-glicko-ctx";
+/** Audit A3: symmetric ensemble; shadow only (gate and fallback keep v1 until a promotion decision). */
+export const SHADOW_ENSEMBLE_V2_VERSION = "ensemble-v2/sym-elo-glicko-ctx";
 /** Market reference for the value track (engine/market-correction-shadow.ts): the no-margin
  * price at recording + a frozen correction β (0 today). The ONLY shadow row built from odds;
  * scored on the automatic paired boards, never promoted, never a pick or a vote. */
 export const SHADOW_MARKET_CORRECTION_VERSION = "market-correction-v1/beta0";
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION, SHADOW_MARKET_CORRECTION_VERSION] as const;
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION, SHADOW_ENSEMBLE_V2_VERSION, SHADOW_MARKET_CORRECTION_VERSION] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
