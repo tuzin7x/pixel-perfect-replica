@@ -248,7 +248,7 @@ export async function refreshPandascoreLiveMatches() {
       let q = supabaseAdmin.from("matches").update(values).eq("id", id);
       q = row.team1_id === null ? q.is("team1_id", null) : q.eq("team1_id", row.team1_id);
       q = row.team2_id === null ? q.is("team2_id", null) : q.eq("team2_id", row.team2_id);
-      q = row.format === null ? q.is("format", null) : q.eq("format", row.format);
+      q = row.format === null ? q.is("format", null) : q.eq("format", row.format as any);
       const { data, error } = await q.select("id");
       if (error) throw new Error("Falha ao atualizar status de uma partida.");
       if (!data?.length) { rejected.push({ id, externalId: match.externalId, reason: "concurrent_change" }); return; }

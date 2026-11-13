@@ -36,7 +36,7 @@ describe("alignLiveScore (audit A1)", () => {
 
 /* ---------- the real refreshPandascoreLiveMatches against an in-memory database ---------- */
 type Row = Record<string, any>;
-const tables: Record<string, Row[]> = {};
+const tables: Record<string, Row[]> & { matches: Row[]; external_ids: Row[] } = { matches: [], external_ids: [] };
 let beforeUpdate: ((table: string, id: string) => void) | null = null;
 
 function query(table: string) {
