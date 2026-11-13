@@ -29,7 +29,7 @@ from sklearn.linear_model import LogisticRegression
 
 from .features import EMBARGO
 from .models import EPS, metrics, paired_bootstrap
-from .pipeline import _iso, _ll
+from .pipeline import _iso, _ll, snapshot
 
 PLAYERS_ID = "faceit-players-v1"
 ORGANIZER = "08b06cfc-74d0-454b-9a51-feda4b6b18da"
@@ -733,6 +733,7 @@ def prospective(payload: dict, state_dir: str, now: float | None = None, trials:
     rows = read_rows(state_dir) if rows is None else rows
     hist = D.finished(payload)
     ups = [m for m in D.upcoming(payload) if now + 60 < m.at <= now + horizon_h * 3600]
+    ups_by_id = {m.id: m for m in ups}
     cur = current_form(rows, now)
     target = {}
     for m in ups:
@@ -771,5 +772,6 @@ def prospective(payload: dict, state_dir: str, now: float | None = None, trials:
         prob = np.clip(0.5 * (m.predict(T) + 1 - m.predict(Ts)), 0.001, 0.999)
         for j, i in enumerate(todo):
             out.append({"match_id": tids[i], "model_version": version, "team1_prob": round(float(prob[j]), 6), "data_cutoff_at": _iso(now - EMBARGO),
+                        "snapshot": snapshot(ups_by_id[tids[i]], now),
                         "features": {**{k: round(float(v), 5) for k, v in zip(FEATURES, tF[j])}, "elo_p": round(float(tx[j][FEATURE_NAMES.index("elo_p")]), 5)}})
     return out

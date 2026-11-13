@@ -188,3 +188,16 @@ BEGIN
   PERFORM expect_sql('shadow:upcoming_other_model_ok', format(ins, 'elo-series-v1/k24', 'h9', mid), true);
   PERFORM expect_sql('shadow:upcoming_market_reference_ok', format(ins, 'market-correction-v1/beta0', 'h10', mid), true);
 END $$;
+-- audit A2: race between the server's SELECT of the match and the INSERT. The server built the row
+-- for slots (t1,t2); a full sync swapped the slots before the INSERT -> the trigger refuses it.
+DO $$ DECLARE mid uuid; t1 uuid := '00000000-0000-0000-0000-a2a2a2a2a2a1'; t2 uuid := '00000000-0000-0000-0000-a2a2a2a2a2a2'; BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status) VALUES (t1, t2, date_trunc('second', now()) + interval '3 hours', 'BO3', 'upcoming') RETURNING id INTO mid;
+  UPDATE matches SET team1_id = t2, team2_id = t1 WHERE id = mid;
+  PERFORM expect_sql('shadow:a2_insert_after_slot_swap', format($q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT %L, 'a2', 'challenger', %L, %L, 'BO3', scheduled_at, now() - interval '1 day', 0.8, 'h' FROM matches WHERE id = %L$q$, mid, t1, t2, mid), false);
+  PERFORM expect_sql('shadow:a2_insert_oriented_to_current', format($q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT %L, 'a2', 'challenger', %L, %L, 'BO3', scheduled_at, now() - interval '1 day', 0.2, 'h' FROM matches WHERE id = %L$q$, mid, t2, t1, mid), true);
+  UPDATE matches SET format = 'BO1' WHERE id = mid;
+  PERFORM expect_sql('shadow:a2_insert_after_format_change', format($q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT %L, 'a2b', 'challenger', %L, %L, 'BO3', scheduled_at, now() - interval '1 day', 0.2, 'h' FROM matches WHERE id = %L$q$, mid, t2, t1, mid), false);
+END $$;

@@ -840,3 +840,24 @@ def test_player_form_prospective_rows_and_refresh(tmp_path):
     r = refresh(str(tmp_path), f)
     assert r["added"] == 3 and r["season"] == 59 and not any("/old/" in p or "/qual/" in p for p in f.asked)
     assert refresh(str(tmp_path), Fake())["added"] == 0
+
+
+def test_predict_sends_the_identity_it_computed_for(monkeypatch):
+    """Audit A2: each forecast carries the pair/format/kickoff of ITS dataset, so the server can
+    orient a later slot swap instead of pasting P(team1) on the new team1."""
+    import datetime as _dt
+    import cs2ml.pipeline as P
+    ms = hist(120, seed=7)
+    now = ms[-1].at + 2 * DAY
+    iso = lambda t: _dt.datetime.fromtimestamp(t, _dt.timezone.utc).isoformat()
+    payload = {"finished": [{"id": m.id, "scheduled_at": iso(m.at), "team1_id": m.a, "team2_id": m.b, "format": "BO3",
+                             "team1_score": int(m.sa), "team2_score": int(m.sb)} for m in ms],
+               "upcoming": [{"id": "u1", "scheduled_at": iso(now + 5 * 3600), "team1_id": "t1", "team2_id": "t2", "format": "BO1"}]}
+    monkeypatch.setattr(P.time, "time", lambda: now)
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    rows = P.predict(payload, [{"version": "a", "family": "logreg", "params": {"C": 0.3, "calib": "oof", "rev": PIPELINE_REV}}])
+    assert len(rows) == 1
+    s = rows[0]["snapshot"]
+    assert (s["team1_id"], s["team2_id"], s["format"]) == ("t1", "t2", "BO1")
+    assert _dt.datetime.fromisoformat(s["scheduled_at"]).timestamp() == now + 5 * 3600
+    assert _dt.datetime.fromisoformat(rows[0]["data_cutoff_at"]).timestamp() < now + 5 * 3600

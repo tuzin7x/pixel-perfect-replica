@@ -177,6 +177,15 @@ export async function mlRegister(db: Db, body: any) {
   return { registered };
 }
 
+/** Audit A2: the runner's forecast is recorded only for the identity it was computed for. */
+async function snapshotRow(r: any, m: any, now: number): Promise<{ ok: false; reason: string } | { ok: true; p: number; snapshot: any; swapped: boolean }> {
+  const { readSnapshot, mlSnapshotDecision } = await import("@/lib/engine/ml-snapshot");
+  const snap = readSnapshot(r);
+  const d = mlSnapshotDecision(snap, m, Number(r.team1_prob), String(r.data_cutoff_at), now);
+  if (!d.ok) return d;
+  return { ok: true, p: Math.round(d.team1Prob * 1e6) / 1e6, snapshot: { ...snap, team1_prob: r.team1_prob }, swapped: d.swapped };
+}
+
 export async function mlRecordPredictions(db: Db, rows: any[]) {
   if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
   const versions = new Map<string, string>((await mlActiveVersions(db)).map((v: any) => [v.version, v.status]));
@@ -188,19 +197,22 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
   if (error) throw new Error("Falha ao conferir partidas.");
   const byId = new Map((ms ?? []).map((m: any) => [m.id, m]));
   let recorded = 0, rejected = rows.length - ok.length;
+  const reasons: Record<string, number> = {};
   const strong: { matchId: string; p: number; m: any }[] = [];
   const all = await mlActiveVersions(db);
   const display = mlDisplayVersion(all);
   for (const r of ok) {
     const m: any = byId.get(r.match_id);
     if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }
-    const p = Math.round(r.team1_prob * 1e6) / 1e6;
+    const sr = await snapshotRow(r, m, Date.now());
+    if (!sr.ok) { rejected++; reasons[sr.reason] = (reasons[sr.reason] ?? 0) + 1; continue; }
+    const p = sr.p;
     const features = r.features && typeof r.features === "object" ? r.features : {};
     const row = { match_id: m.id, model_version: r.model_version, model_role: versions.get(r.model_version) === "champion" ? "champion" : "challenger",
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
-      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml" } };
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml", snapshot: sr.snapshot, oriented: sr.swapped } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else {
       recorded += (data ?? []).length;
@@ -218,7 +230,7 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
         opponent: String(nm.get(one ? x.m.team2_id : x.m.team1_id) ?? "Equipe"), percent: Math.round((one ? x.p : 1 - x.p) * 1000) / 10 };
     }));
   }
-  return { recorded, rejected };
+  return { recorded, rejected, rejectedByReason: reasons };
 }
 
 /** Research shadows recorded by the owner's runner (pre-registered 2026-11-11): LightGBM v1 +
@@ -234,21 +246,24 @@ export async function mlRecordResearchForecasts(db: Db, rows: any[]) {
   const { data: ms, error } = await db.from("matches").select("id,team1_id,team2_id,format,scheduled_at").in("id", [...new Set(ok.map(r => r.match_id))]);
   if (error) throw new Error("Falha ao conferir partidas.");
   const byId = new Map((ms ?? []).map((m: any) => [m.id, m]));
+  const reasons: Record<string, number> = {};
   let recorded = 0, rejected = rows.length - ok.length;
   for (const r of ok) {
     const m: any = byId.get(r.match_id);
     if (!m || !m.team1_id || !m.team2_id || !/^bo[135]$/i.test(m.format ?? "")) { rejected++; continue; }
-    const p = Math.round(r.team1_prob * 1e6) / 1e6;
+    const sr = await snapshotRow(r, m, Date.now());
+    if (!sr.ok) { rejected++; reasons[sr.reason] = (reasons[sr.reason] ?? 0) + 1; continue; }
+    const p = sr.p;
     const features = r.features && typeof r.features === "object" ? r.features : {};
     const row = { match_id: m.id, model_version: r.model_version, model_role: "challenger",
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
-      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml-players" } };
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml-players", snapshot: sr.snapshot, oriented: sr.swapped } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else recorded += (data ?? []).length;
   }
-  return { recorded, rejected };
+  return { recorded, rejected, rejectedByReason: reasons };
 }
 
 /** Pre-registered promotion rule (2026-11-09, quant review round 6): decided only at the
