@@ -2,20 +2,12 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 
 /**
- * Claude explains, in pt-BR, the pre-game analysis already computed by the
- * deterministic engine. It never produces probabilities or picks: it only
- * receives the engine's output and must restate it.
+ * Pick explanation (audit 2026-11-13). Deterministic and free: built by `buildPickReport` from the
+ * OFFICIAL recorded opinion (`pregame_opinions`, the same row the screen renders as the frozen pick),
+ * never from a fresh re-analysis, so it cannot explain another side or abstention. No LLM and no paid
+ * gateway: a future LLM may only re-word these facts, optionally, with explicit authorisation,
+ * budget, cache and this text as fallback. It never computes a chance, chooses a team or a gate.
  */
-const MODEL="anthropic/claude-sonnet-5";
-
-const SYSTEM=`Você é o analista do 7x Intelligence (CS2). Explique em português do Brasil, em até 120 palavras, a análise pré-jogo fornecida em JSON.
-Regras obrigatórias:
-- Use SOMENTE os dados do JSON. Nunca invente estatísticas, jogadores, notícias ou resultados.
-- Nunca crie, altere ou estime probabilidades, odds ou palpites. Se não houver palpite (pickTeamName nulo), explique por que o bot se absteve.
-- Cite a probabilidade apenas se "probability1" existir, exatamente como está.
-- Mencione os principais riscos e lacunas de dados.
-- Não recomende apostas com dinheiro real. Texto corrido, sem títulos.`;
-
 export const explainPick=createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .validator((input:{matchId:string})=>{
@@ -24,44 +16,17 @@ export const explainPick=createServerFn({method:"POST"})
     return {matchId:input.matchId};
   })
   .handler(async({context,data})=>{
-    const key=process.env.LOVABLE_API_KEY;
-    if(!key)throw new Error("IA não configurada.");
-    const {computePregameInsights}=await import("@/lib/pregame-insights.server");
-    const {insights}=await computePregameInsights(context.supabase,{matchIds:[data.matchId],includeNews:false});
-    const i=insights[data.matchId];
-    if(!i)return {text:null as string|null,reason:"Sem análise pré-jogo disponível para esta partida."};
-    const payload={
-      type:i.type,title:i.title,reason:i.reason,pickTeamName:i.pickTeamName,
-      probability1:i.recordedPregameModel?i.probability1:null,confidenceLabel:i.confidenceLabel,
-      evidence:i.evidence,strengths:i.strengths,risks:i.risks,
-      form1:i.form1,form2:i.form2,h2h:i.h2h,rank1:i.rank1,rank2:i.rank2,
-    };
-    const res=await fetch("https://ai.gateway.lovable.dev/v1/messages",{
-      method:"POST",
-      headers:{"Content-Type":"application/json",Authorization:`Bearer ${key}`,"X-Lovable-AIG-SDK":"fetch"},
-      body:JSON.stringify({model:MODEL,max_tokens:1200,stream:true,system:SYSTEM,
-        messages:[{role:"user",content:JSON.stringify(payload)}]}),
-    });
-    if(!res.ok||!res.body){
-      const msg=res.status===402?"Créditos de IA esgotados.":res.status===429?"Muitas solicitações; tente em instantes.":`Falha na IA (${res.status}).`;
-      throw new Error(msg);
-    }
-    const reader=res.body.getReader();const dec=new TextDecoder();
-    let buf="",text="",refused=false;
-    for(;;){
-      const {done,value}=await reader.read();if(done)break;
-      buf+=dec.decode(value,{stream:true});
-      const lines=buf.split("\n");buf=lines.pop()??"";
-      for(const l of lines){
-        if(!l.startsWith("data:"))continue;
-        try{
-          const ev=JSON.parse(l.slice(5));
-          if(ev.type==="content_block_delta"&&ev.delta?.type==="text_delta")text+=ev.delta.text;
-          if(ev.type==="message_delta"&&ev.delta?.stop_reason==="refusal")refused=true;
-          if(ev.type==="error")throw new Error(ev.error?.message??"Erro na IA.");
-        }catch(e){if(e instanceof SyntaxError)continue;throw e;}
-      }
-    }
-    if(refused)return {text:null,reason:"A IA recusou gerar esta explicação."};
-    return {text:text.trim()||null,reason:text.trim()?null:"A IA não retornou texto."};
+    const db:any=context.supabase;
+    const [{data:m,error:me},{data:ops,error:oe}]=await Promise.all([
+      db.from("matches").select("id,status,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+        .eq("id",data.matchId).maybeSingle(),
+      db.from("pregame_opinions").select("match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,inputs,summary,evidence,evidence_level,reference_odds,reference_odds_source,reference_odds_captured_at,void_detail")
+        .eq("match_id",data.matchId).order("recorded_at",{ascending:true}).limit(1),
+    ]);
+    if(me||oe)throw new Error("Falha ao ler o palpite registrado.");
+    if(!m)return {text:null as string|null,reason:"Partida não encontrada.",report:null};
+    const {buildPickReport}=await import("@/lib/engine/pick-report");
+    const report=buildPickReport(ops?.[0]??null,{id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,
+      team1Name:m.team1?.name??"Time 1",team2Name:m.team2?.name??"Time 2",status:m.status,scheduled_at:m.scheduled_at},Date.now());
+    return {text:report.paragraphs.join("\n\n"),reason:null,report};
   });
