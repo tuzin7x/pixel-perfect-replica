@@ -502,6 +502,8 @@ export function Dashboard() {
     if (!v || v.percent === null) return [];
     const cell = marketCell(oddsByMatch[m.id], m.id, now);
     const odd = cell.kind === "odds" ? (v.name === t1 ? cell.odds1 : cell.odds2) : null;
+    // Only picks with a real odd of the chosen side are highlighted (owner, 2026-11-13).
+    if (odd === null || !(odd > 1)) return [];
     // Same value reading as the card and the match page (pickValueView), never an ad-hoc % × odd.
     const value = pickValueView(ins, oddsByMatch[m.id], m.id, now, orientLineOpen(lineOpenings[m.id], m.team1_id, m.team2_id));
     return [{ matchId: m.id, when: formatKickoffShort(m.scheduled_at, now, tz), pick: v.name,
