@@ -538,23 +538,30 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
 /** Champion shadow rows (elo-series-v1/k24) per fixture, oriented to the
  * fixture's current team ids. Service role (shadow_forecasts is admin-only);
  * identical for every viewer, only the recorded number and time are used. */
-async function championShadowFor(fixtures:readonly {id:string;team1_id:string|null;team2_id:string|null}[]){
+async function championShadowFor(fixtures:readonly {id:string;team1_id:string|null;team2_id:string|null;format?:string|null;scheduled_at?:string|null;status?:string|null}[]){
   const out=new Map<string,{model_version:string;team1_prob:unknown;created_at:string}>();
   if(!fixtures.length)return out;
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {SHADOW_CHAMPION}=await import("@/lib/engine/shadow-forecast");
   const db:any=supabaseAdmin;
-  const byId=new Map<string,{team1_id:string;team2_id:string}>();
-  for(const f of fixtures)if(f.team1_id&&f.team2_id)byId.set(f.id,{team1_id:f.team1_id,team2_id:f.team2_id});
+  const byId=new Map<string,any>();
+  for(const f of fixtures)if(f.team1_id&&f.team2_id)byId.set(f.id,f);
   const ids=[...byId.keys()];
   for(let i=0;i<ids.length;i+=100){
     const {data,error}=await db.from("shadow_forecasts")
-      .select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
+      .select(FORECAST_COLS)
       .eq("model_version",SHADOW_CHAMPION).in("match_id",ids.slice(i,i+100));
     if(error)throw error;
-    for(const r of orientToFixture(data??[],byId))out.set(r.match_id,r as any);
+    for(const r of orientToFixture(await usableFor<any>(data??[],byId),byId))out.set(r.match_id,r as any);
   }
   return out;
+}
+
+const FORECAST_COLS="match_id,model_version,team1_id,team2_id,team1_prob,created_at,outcome,format,scheduled_at,data_cutoff_at";
+/** Audit A5: lifecycle, format, kickoff (+-6 h rule) and times checked before orientation. */
+async function usableFor<T extends {match_id:string}>(rows:readonly T[],fixtures:ReadonlyMap<string,any>):Promise<T[]>{
+  const {forecastUsable}=await import("@/lib/engine/forecast-eligibility");
+  return rows.filter(r=>{const f=fixtures.get(r.match_id);return !!f&&forecastUsable(r as any,f);});
 }
 
 /** Family = the display version's family (champion if any, else the newest
@@ -584,16 +591,15 @@ export async function mlForecastsFor(matchIds:string[]){
   if(!versions.length)return out;
   const rev=mlRevOf(registry.find(v=>v.version===shown));
   const rows:any[]=[];
-  const fixtures=new Map<string,{team1_id:string;team2_id:string}>();
+  const fixtures=new Map<string,{team1_id:string;team2_id:string;format:string|null;scheduled_at:string|null;status:string|null}>();
   for(let i=0;i<matchIds.length;i+=100){
     const ids=matchIds.slice(i,i+100);
     const [{data},{data:ms}]=await Promise.all([
-      db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
-        .in("model_version",versions).in("match_id",ids),
-      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+      db.from("shadow_forecasts").select(FORECAST_COLS).in("model_version",versions).in("match_id",ids),
+      db.from("matches").select("id,team1_id,team2_id,format,scheduled_at,status").in("id",ids),
     ]);
-    rows.push(...(data??[]));
-    for(const m of ms??[])fixtures.set(m.id,{team1_id:m.team1_id,team2_id:m.team2_id});
+    for(const m of ms??[])fixtures.set(m.id,m);
+    rows.push(...await usableFor<any>(data??[],fixtures));
   }
   // Defensive: the query already filters by version; keep only current-revision rows anyway.
   const ok=new Set(versions);
@@ -638,12 +644,12 @@ async function ensembleForecastsFor(matchIds:string[]){
   for(let i=0;i<matchIds.length;i+=100){
     const ids=matchIds.slice(i,i+100);
     const [{data:rows},{data:ms}]=await Promise.all([
-      db.from("shadow_forecasts").select("match_id,team1_id,team2_id,team1_prob,created_at,scheduled_at")
+      db.from("shadow_forecasts").select(FORECAST_COLS)
         .eq("model_version",SHADOW_ENSEMBLE_VERSION).in("match_id",ids),
-      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+      db.from("matches").select("id,team1_id,team2_id,format,scheduled_at,status").in("id",ids),
     ]);
     const m=new Map<string,any>((ms??[]).map((x:any)=>[x.id,x]));
-    for(const r of rows??[]){
+    for(const r of await usableFor<any>(rows??[],m)){
       const f=m.get(r.match_id);const p=Number(r.team1_prob);
       if(!f||!Number.isFinite(p)||r.created_at>=r.scheduled_at)continue;
       if(r.team1_id===f.team1_id&&r.team2_id===f.team2_id)out.set(r.match_id,p);
