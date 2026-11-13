@@ -5,7 +5,7 @@
  * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
  * Never changes picks, odds, stakes or the production model.
  */
-import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
+import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_Q2,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
@@ -161,16 +161,16 @@ export async function recordShadowV6Forecasts(db:Db,now=Date.now(),ctx?:ShadowRu
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
   if(!fixtures?.length)return {recorded:0,eligible:0};
-  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
-    .eq("model_version",SHADOW_V6).in("match_id",fixtures.map((m:any)=>m.id));
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("model_version",[SHADOW_V6,SHADOW_V6_Q2]).in("match_id",fixtures.map((m:any)=>m.id));
   if(exErr)throw exErr;
-  const have=new Set((existing??[]).map((r:any)=>r.match_id));
-  const todo=fixtures.filter((m:any)=>!have.has(m.id));
+  const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
+  const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_V6)||!have.has(m.id+"|"+SHADOW_V6_Q2));
   // Skip the history read when no pending fixture is eligible (the builder's own rule).
   if(!todo.some((m:any)=>shadowEligible(m,now,SHADOW_V6_WINDOW_MS)))return {recorded:0,eligible:fixtures.length};
   const before=new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString();
   const history=ctx?await ctx.history(before,V6_COLS,20_000):await finishedHistory(db,before,20_000,1000,V6_COLS);
-  const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id));
+  const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
   return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 

@@ -18,6 +18,9 @@ export const SHADOW_CHALLENGER = `${V5_VERSION}/hl30-l30`;
 export const SHADOW_RECORD_WINDOW_MS = 24 * 3600_000;
 /** Second challenger: V6 (tier prior + provisional K + fast availability), pre-declared params. */
 export const SHADOW_V6 = `${V6_VERSION}/k16-t50-b1.5-dur`;
+/** Audit A7: same V6 parameters, each result applied once in availability order (`queueFix`).
+ * New shadow only; SHADOW_V6 and the consensus keep the pre-registered walk. */
+export const SHADOW_V6_Q2 = "v6q2-tier-fast-2026-11-13/k16-t50-b1.5-dur";
 /** Third challenger: production series Elo with once-per-edition roster shrink. */
 export const SHADOW_V7 = `${V7_VERSION}/k24-shrink0.5`;
 /** V6 is recorded closer to kickoff so same-event results from earlier in the day can count. */
@@ -36,7 +39,7 @@ export const SHADOW_ENSEMBLE_V2_VERSION = "ensemble-v2/sym-elo-glicko-ctx";
  * price at recording + a frozen correction β (0 today). The ONLY shadow row built from odds;
  * scored on the automatic paired boards, never promoted, never a pick or a vote. */
 export const SHADOW_MARKET_CORRECTION_VERSION = "market-correction-v1/beta0";
-export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION, SHADOW_ENSEMBLE_V2_VERSION, SHADOW_MARKET_CORRECTION_VERSION] as const;
+export const SHADOW_CHALLENGERS = [SHADOW_CHALLENGER, SHADOW_V6, SHADOW_V6_Q2, SHADOW_V7, SHADOW_MAP_VERSION, SHADOW_MAP_V2_VERSION, SHADOW_GLICKO_VERSION, SHADOW_ENSEMBLE_VERSION, SHADOW_ENSEMBLE_V2_VERSION, SHADOW_MARKET_CORRECTION_VERSION] as const;
 /** Below this many settled pairs per segment, nothing is concluded. */
 export const SHADOW_MIN_N = 30;
 
@@ -133,22 +136,23 @@ export function buildV6ShadowForecasts(history: readonly V6Raw[], targets: reado
   const only = new Set(tgt.map(t => t.id));
   const all = [...past, ...tgt].sort((x, y) => x.at - y.at || x.id.localeCompare(y.id));
   const rows = new Map(walkV6(all, V6_SHADOW_PARAMS, { asOf: cutoffMs, forecastOnly: only }).filter(r => only.has(r.id)).map(r => [r.id, r]));
+  const rowsQ2 = new Map(walkV6(all, V6_SHADOW_PARAMS, { asOf: cutoffMs, forecastOnly: only, queueFix: true }).filter(r => only.has(r.id)).map(r => [r.id, r]));
   const historyKey = `${past.length}:${past.at(-1)?.id ?? "-"}:${past.at(-1)?.at ?? 0}`;
   const cutoff = new Date(cutoffMs).toISOString();
-  return ok.flatMap(t => {
-    const r = rows.get(t.id);
+  return ok.flatMap(t => ([[SHADOW_V6, rows], [SHADOW_V6_Q2, rowsQ2]] as const).flatMap(([version, src]) => {
+    const r = src.get(t.id);
     if (!r) return [];
     const p = r6(r.p);
     const format = t.format!.toUpperCase() as V4Format;
     const fixture = `${t.id}|${t.team1_id}|${t.team2_id}|${format}|${t.scheduled_at}|${historyKey}`;
     return [{ match_id: t.id, team1_id: t.team1_id!, team2_id: t.team2_id!, format, scheduled_at: t.scheduled_at!,
-      data_cutoff_at: cutoff, model_version: SHADOW_V6, model_role: "challenger" as const, team1_prob: p, chosen_team_id: side(p, t),
-      hashInput: `${SHADOW_V6}|${fixture}|nA=${r.nA}|nB=${r.nB}|prior=${r.priorA},${r.priorB}|p=${p}`,
+      data_cutoff_at: cutoff, model_version: version, model_role: "challenger" as const, team1_prob: p, chosen_team_id: side(p, t),
+      hashInput: `${version}|${fixture}|nA=${r.nA}|nB=${r.nB}|prior=${r.priorA},${r.priorB}|p=${p}`,
       coverage: { seriesTeam1: r.nA, seriesTeam2: r.nB, newTeam: Math.min(r.nA, r.nB) < 5, priorTeam1: r.priorA, priorTeam2: r.priorB,
         eventTier: t.tier ?? t.tournament?.tier ?? null },
       inputs: { historySeries: past.length, availability: "series_duration", seriesDurationHours: { BO1: 2, BO3: 5, BO5: 8 },
-        recordWindowHours: 6, params: V6_SHADOW_PARAMS, oddsUsed: false } }];
-  });
+        recordWindowHours: 6, params: V6_SHADOW_PARAMS, oddsUsed: false, ...(version === SHADOW_V6_Q2 ? { resultOrder: "availability_once" } : {}) } }];
+  }));
 }
 
 /** V7 has the champion's 24h embargo and T-24h recording window. Both result

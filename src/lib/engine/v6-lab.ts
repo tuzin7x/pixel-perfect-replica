@@ -86,6 +86,12 @@ export type V6WalkOptions = {
   forecastOnly?: ReadonlySet<string>;
   /** Forecast time for every fixture (prospective recording time). Overrides `at - leadMs`. */
   asOf?: number;
+  /** Audit A7 (2026-11-13): insert a new result only among the NOT yet applied ones. The original
+   * walk searched the whole queue, so a short series (BO1, 2 h) finishing before an already applied
+   * long one (BO5, 8 h) landed before `head`, shifted the queue and made the long result apply twice.
+   * Off by default: the recorded V6 shadow and the consensus keep their pre-registered behaviour;
+   * `SHADOW_V6_Q2` records the corrected walk as a new shadow. */
+  queueFix?: boolean;
 };
 
 /**
@@ -108,7 +114,7 @@ export function walkV6(ms: readonly V6Match[], p: V6Params, opts: V6WalkOptions 
   const pending: { ready: number; m: V6Match }[] = [];
   const enqueue = (m: V6Match) => {
     const ready = v6AvailableAt(m, p.availability);
-    let lo = 0, hi = pending.length;
+    let lo = opts.queueFix ? head : 0, hi = pending.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (pending[mid]!.ready <= ready) lo = mid + 1; else hi = mid; }
     pending.splice(lo, 0, { ready, m });
   };
@@ -123,6 +129,18 @@ export function walkV6(ms: readonly V6Match[], p: V6Params, opts: V6WalkOptions 
     a.n++; b.n++;
   };
   const out: V6Row[] = [];
+  if (opts.queueFix && opts.asOf !== undefined) {
+    // Prospective walk (one recording instant): every result available at asOf is applied ONCE, in
+    // availability order, before any forecast; forecasts read that single state.
+    for (const m of ms) if (!opts.forecastOnly?.has(m.id)) enqueue(m);
+    while (head < pending.length && pending[head]!.ready <= opts.asOf) apply(pending[head++]!.m);
+    for (const m of ms) {
+      const a = get(m.a, m.tier), b = get(m.b, m.tier);
+      const q = clamp(seriesFromMap(expect1(a.r, b.r), m.format));
+      out.push({ id: m.id, at: m.at, format: m.format, p: q, y: m.sa > m.sb ? 1 : 0, nA: a.n, nB: b.n, priorA: a.prior, priorB: b.prior });
+    }
+    return out;
+  }
   for (const m of ms) {
     const t = opts.asOf ?? m.at - p.leadMs;
     while (head < pending.length && pending[head]!.ready <= t) apply(pending[head++]!.m);
