@@ -1236,3 +1236,7 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Mudança:** o palpite só é gravado a partir de T-3 h (`OPINION_RECORD_WINDOW_MS`, era T-24 h). Mesmos modelos, limites, portões e `marketGate`. `policyVersion` = `p9-2026-11-13`.
 - **Pré-registro da avaliação:** com >= 100 palpites p9 liquidados com odd real, comparar o CLV médio (odd gravada × último ask antes do início − 1) da p9 contra os 28 da p8 (−4,6%); a p9 se mantém se o CLV médio for >= 0 com IC95 por bootstrap; se ficar abaixo de zero com IC95 inteiro negativo, voltar a discutir com a dona. Uma leitura.
 - **Efeito visível:** o card só mostra palpite nas últimas 3 h; antes disso fica sem palpite (como hoje para jogos fora das 24 h).
+
+## 2026-11-13 (~12h50 UTC): Claude — tela só com palpites com odd (dona: "quero que mostre só apostas com ODD")
+- Painel: o WinRate, os últimos 10 e os últimos resultados já contavam só `reference_odds` > 1 (31 V · 21 D, conferido no banco). Os "Palpites em destaque" ainda mostravam palpite sem odd: agora só entram com odd real do lado escolhido.
+- Bot WinRate (`/bot-winrate`, livro `bot_picks`): estatística, formato e histórico contam só `odds_decimal` > 1 (`pricedBotStats`, cache `bot-winrate:v2`). Hoje nenhum registro desse livro tem odd (104 picks, todos sem odd), então a aba mostra vazio de forma honesta.

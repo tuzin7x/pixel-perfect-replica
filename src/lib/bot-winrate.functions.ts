@@ -4,6 +4,7 @@ import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
 import {missingBotLedgerSchema} from "@/lib/bot-ledger-errors";
 import {gradeEvidence,type EvidenceLevel} from "@/lib/engine/evidence-level";
 import {summarizeByFormat,type FormatSummary} from "@/lib/engine/ledger-summary";
+import {pricedBotStats} from "@/lib/bot-priced-stats";
 
 const PAGE_SIZE=30;
 const PERIODS=["7d","30d","90d","all"] as const;
@@ -74,7 +75,7 @@ export const getBotWinrateDashboard=createServerFn({method:"POST"})
     // computation per filter set and BOT_WINRATE_CACHE_MS serves everyone, across
     // isolates (shared-cache.server.ts; performance review round 2, 2026-11-09).
     const {sharedCached}=await import("@/lib/shared-cache.server");
-    return sharedCached("bot-winrate:v1:"+[data.mode,data.period,data.status,data.page].join(":"),
+    return sharedCached("bot-winrate:v2:"+[data.mode,data.period,data.status,data.page].join(":"),
       {ttlMs:BOT_WINRATE_CACHE_MS,staleMs:10*60_000},()=>botWinrateDashboard(context.supabase,data));
   });
 
@@ -102,26 +103,22 @@ async function botWinrateDashboard(supabase:any,data:{mode:BotMode;period:BotPer
       if(missingBotLedgerSchema(metricsError))return base;
       throw new Error("Falha ao consultar o desempenho dos bots.");
     }
+    // Only picks with a real pre-game odd count (owner, 2026-11-13); the RPC above still runs
+    // so a missing ledger schema keeps its empty state.
+    void metrics;
     const stats=emptyStats();
-    for(const metric of metrics??[]){
-      const mode=metric.mode as BotMode;
-      if(!BOT_MODES.includes(mode))continue;
-      const wins=number(metric.wins),losses=number(metric.losses);
-      const staked=number(metric.staked_units),units=number(metric.net_units);
-      stats[mode]={
-        mode,total:number(metric.total_picks),pending:number(metric.pending_picks),
-        wins,losses,voids:number(metric.voids),
-        winrate:wins+losses?wins/(wins+losses):null,
-        units,staked,roi:staked>0?units/staked:null,
-        bankroll:100+units,
-        drawdown:number(metric.max_drawdown_units),
-        averageOdds:optionalNumber(metric.average_odds),
-        averageStake:optionalNumber(metric.average_stake),
-      };
+    let pricedQuery=db.from("bot_picks").select("mode,outcome,odds_decimal,stake_units,profit_units,created_at").gt("odds_decimal",1);
+    if(since)pricedQuery=pricedQuery.gte("created_at",since);
+    const {data:pricedRows,error:pricedError}=await pricedQuery.limit(10000);
+    if(pricedError)throw new Error("Falha ao consultar o desempenho dos bots.");
+    for(const mode of BOT_MODES){
+      const rows=(pricedRows??[]).filter((r:any)=>r.mode===mode).map((r:any)=>({mode,outcome:r.outcome,
+        odds:optionalNumber(r.odds_decimal),stake:optionalNumber(r.stake_units),profit:optionalNumber(r.profit_units),createdAt:String(r.created_at)}));
+      stats[mode]={mode,...pricedBotStats(rows)};
     }
 
     let formatQuery=db.from("bot_picks")
-      .select("outcome,stake_units,profit_units,match:matches(format)").eq("mode",data.mode);
+      .select("outcome,stake_units,profit_units,match:matches(format)").eq("mode",data.mode).gt("odds_decimal",1);
     if(since)formatQuery=formatQuery.gte("created_at",since);
     const {data:formatRows,error:formatError}=await formatQuery.limit(10000);
     if(formatError)throw new Error("Falha ao separar o desempenho por formato.");
@@ -132,7 +129,7 @@ async function botWinrateDashboard(supabase:any,data:{mode:BotMode;period:BotPer
 
     let query=db.from("bot_picks")
       .select("id,mode,match_id,prediction_id,predicted_team_id,created_at,scheduled_at,model_version,model_probability,reason,evidence,odds_decimal,odds_source,odds_captured_at,stake_units,stake_reason,outcome,settled_at,profit_units",{count:"exact"})
-      .eq("mode",data.mode);
+      .eq("mode",data.mode).gt("odds_decimal",1);
     if(since)query=query.gte("created_at",since);
     if(data.status!=="all")query=query.eq("outcome",data.status);
     const {data:rows,count,error:rowsError}=await query

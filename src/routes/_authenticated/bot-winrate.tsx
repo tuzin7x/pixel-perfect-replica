@@ -249,7 +249,7 @@ function BotWinratePage(){
 
     {result?.ready&&s&&<div className="space-y-6">
       <section aria-label="Indicadores" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Kpi label="Winrate (resolvidos)" value={pct(s.winrate)} hint={resolved?resolved+" resolvidos, com ou sem odd":"Nenhum pick resolvido ainda"}/>
+        <Kpi label="Winrate (resolvidos)" value={pct(s.winrate)} hint={resolved?resolved+" resolvidos, só com odd real":"Nenhum palpite com odd resolvido ainda"}/>
         <div className="rounded-xl border border-border/70 bg-card/70 p-3.5">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Resultado</p>
           <p className="mt-1 font-mono text-xl font-bold tabular-nums sm:text-2xl">
