@@ -1218,3 +1218,10 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 ## 2026-11-12 (~18h20 UTC): Claude — rodada Desempenho
 - Site: TTFB mediano de `/` 0,48 s (p90 1,75 s, 7 amostras, frio da borda). Jobs das últimas 24 h: nenhum erro, p90 máximo 41 s (`ml_dataset`).
 - Achado medido: leitura `data_sync_logs WHERE status=$1 ORDER BY started_at` (17 028 chamadas, média 66,7 ms) usa plano genérico que ignora os índices parciais de `running`: 9,2 ms lendo 11 262 linhas para devolver 0 (forçando plano genérico); com o valor fixo, 0,1 ms. Migração 0176 cria `(status, started_at)`. A aplicar em produção depois do merge (decisão da dona); medir de novo com o mesmo `EXECUTE` em plano genérico.
+
+## 2026-11-13 (~02h40 UTC): Claude — PRÉ-REGISTRO: horário de entrada e preço (dona: CLV negativo até nos favoritos)
+- **Pergunta:** entrar mais cedo dá preço melhor que o de fechamento? Uma leitura.
+- **Dados:** jogos terminados com previsão liquidada de `elo-series-v1/k24` (lado escolhido = o do Elo, para ter n) e ticks da Polymarket; preço de compra = ask do lado no último tick até o horário H antes do início; fechamento = último ask antes do início. CLV(H) = ask_fechamento / ask_H − 1.
+- **Horários:** 24 h, 12 h, 6 h, 3 h, 1 h. Corte: só jogos com tick nos 6 horários e no fechamento.
+- **Passa se:** algum horário tiver CLV médio com IC95 (bootstrap pareado, B = 20 000, Bonferroni 5) inteiro acima do CLV de 1 h. Se passar, proposta à dona de nova `policyVersion` registrada antes; nada muda sozinho.
+- **O que pode estar errado:** ask pode estar parado em mercado sem liquidez (spread largo); o lado do Elo não é o lado do bot.
