@@ -128,18 +128,18 @@ describe("refreshPandascoreLiveMatches writes the score into the stored slots (a
     seed(); tables.external_ids = tables.external_ids.filter(e => e.entity_id !== "tB");
     past = [apiMatch(500, "finished", [["1", 2], ["2", 0]])];
     const r = await refresh();
-    expect(tables.matches[0].status).toBe("live");
+    expect(tables.matches[0]!.status).toBe("live");
     expect(r.rejectedByReason).toEqual({ identity_missing: 1 });
   });
   it("changed format is rejected", async () => {
     seed("BO3"); past = [apiMatch(500, "finished", [["1", 1], ["2", 0]], 1)];
     const r = await refresh();
-    expect(tables.matches[0].status).toBe("live");
+    expect(tables.matches[0]!.status).toBe("live");
     expect(r.rejectedByReason).toEqual({ format_changed: 1 });
   });
   it("write race: a full sync replaces team2 before the UPDATE, so nothing is written", async () => {
     seed(); past = [apiMatch(500, "finished", [["2", 0], ["1", 2]])];
-    beforeUpdate = (table, id) => { if (table === "matches" && id === "m1") tables.matches[0].team2_id = "tC"; };
+    beforeUpdate = (table, id) => { if (table === "matches" && id === "m1") tables.matches[0]!.team2_id = "tC"; };
     const r = await refresh();
     expect(tables.matches[0]).toMatchObject({ status: "live", team1_score: 0, team2_score: 0, team2_id: "tC" });
     expect(r.updated).toBe(0);
