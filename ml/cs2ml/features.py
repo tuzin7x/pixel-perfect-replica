@@ -242,3 +242,39 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
 
 def swap(m: Match) -> Match:
     return Match(m.id, m.at, m.b, m.a, m.fmt, m.tier, m.sb, m.sa, m.key_b, m.key_a)
+
+
+def champion_elo(history: list[Match], targets: list[Match] | None = None, as_of: float | None = None,
+                 k: float = 24.0) -> tuple[dict[str, float], dict[str, float]]:
+    """Exact Python twin of the official champion `elo-series-v1/k24` (src/lib/engine/elo.ts,
+    `buildEloReport`; audit A6, 2026-11-13): SERIES-level expectation E = 1/(1+10^((rb-ra)/400)),
+    update K*(result - E) with no map conversion, each result applied only once it started >= 24 h
+    before the fixture (or before `as_of` for targets), same ordering (time, id).
+    The `elo_p` FEATURE converts a series rating with `series_from_map`, so it is NOT this benchmark
+    (after a BO3 A 2-0 B it gives 55.1644% where the champion gives 53.4484%).
+    Returns ({history id: p before the series}, {target id: p})."""
+    hist = sorted(history, key=lambda m: (m.at, m.id))
+    r: dict[str, float] = {}
+    pending: list[Match] = []
+    head = 0
+    out_h: dict[str, float] = {}
+
+    def advance(t: float) -> None:
+        nonlocal head
+        while head < len(pending) and pending[head].at + EMBARGO <= t:
+            x = pending[head]
+            ra, rb = r.get(x.a, 1500.0), r.get(x.b, 1500.0)
+            e = _expect(ra, rb)
+            d = k * ((1.0 if x.sa > x.sb else 0.0) - e)
+            r[x.a], r[x.b] = ra + d, rb - d
+            head += 1
+
+    for m in hist:
+        advance(m.at)
+        out_h[m.id] = _expect(r.get(m.a, 1500.0), r.get(m.b, 1500.0))
+        pending.append(m)
+    out_t: dict[str, float] = {}
+    for m in sorted(targets or [], key=lambda m: (m.at, m.id)):
+        advance(min(m.at, as_of) if as_of is not None else m.at)
+        out_t[m.id] = _expect(r.get(m.a, 1500.0), r.get(m.b, 1500.0))
+    return out_h, out_t

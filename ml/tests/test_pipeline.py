@@ -907,3 +907,18 @@ def test_predict_payload_is_complementary_when_the_slots_are_swapped(monkeypatch
         params = {"calib": "oof", "rev": PIPELINE_REV, **({"C": 0.3} if fam == "logreg" else {"num_boost_round": 40})}
         rows = {r["match_id"]: r["team1_prob"] for r in P.predict({"finished": fin, "upcoming": up}, [{"version": fam, "family": fam, "params": params}])}
         assert abs(rows["u1"] + rows["u2"] - 1) < 2e-6, (fam, rows)
+
+
+def test_champion_elo_twin_matches_the_shared_parity_fixture():
+    """Audit A6: same numbers as the TS champion (src/lib/engine/elo-parity.test.ts reads this file)."""
+    import datetime as _dt, json, os
+    from cs2ml.features import Match, champion_elo
+    d = json.load(open(os.path.join(os.path.dirname(__file__), "data", "elo_parity.json")))
+    ts = lambda s: _dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    hist = [Match(r["id"], ts(r["scheduled_at"]), r["team1_id"], r["team2_id"], r["format"], None, r["team1_score"], r["team2_score"]) for r in d["history"]]
+    tg = [Match(r["id"], ts(r["scheduled_at"]), r["team1_id"], r["team2_id"], r["format"], None) for r in d["targets"]]
+    h, t = champion_elo(hist, tg, as_of=ts(d["asOf"]))
+    for k, v in d["expectedTargets"].items():
+        assert abs(t[k] - v) < 1e-12
+    for k, v in d["expectedHistory"].items():
+        assert abs(h[k] - v) < 1e-12
