@@ -72,6 +72,12 @@ describe("GitHub Actions budget", () => {
       expect(on).not.toMatch(/^\s*push:/m);
     }
   });
+  it("the Sports channel capture is manual and runs only on the owner's runner (never a billed minute)", () => {
+    const ml = workflows.find((w) => w.file === "cs2-ml.yml")!.text;
+    expect(ml).toMatch(/inputs\.job == 'sports-capture'\)\) && 'self-hosted'/);
+    expect(ml).toContain('if [[ "$MODE" == "sports-capture" ]]; then');
+    expect(ml).toMatch(/'cs2-ml-capture'/);                      // its own queue: never blocks a predict
+  });
   it("the contextual research shadow runs only on the owner's runner, inside the guard (never a billed minute)", () => {
     const ml = workflows.find((w) => w.file === "cs2-ml.yml")!.text;
     const at = ml.indexOf("cs2ml.cli contextual-live");
