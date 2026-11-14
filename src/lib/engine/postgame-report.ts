@@ -147,6 +147,8 @@ export function reviewOpinion(x:ReviewInput):OpinionReview|null{
       ?"Sem palpite registrado antes do jogo: sem odd verificada na Polymarket até 1 h antes (o bot só registra palpite com odd real)."
       :cause==="unavailable"
       ?"Sem palpite registrado antes do jogo: modelo indisponível até 1 h antes ("+(st?.kind==="abstained"?st.unavailable.map(n=>INPUT_LABEL[n]??n).join(", "):"")+")."
+      :cause==="unrecorded"
+      ?"Sem palpite registrado antes do jogo; o registro, anterior à política p10, não guarda o motivo da abstenção."
       :"Sem lado escolhido antes do jogo: nenhum lado passou os limites do palpite.";
     return officialFinal?{...base,verdict:"abstained",headline:why+" Placar oficial: "+score+"."}:
       {...base,verdict:"abstained",awaitingResult:true,headline:why+" O jogo ainda não tem placar oficial."};

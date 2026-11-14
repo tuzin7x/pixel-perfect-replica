@@ -123,9 +123,18 @@ async function fetchBooksChunk(chunk:string[]):Promise<{byToken:Map<string,CLOBB
   // Same "fast failures only" rule as the catch above: a bad payload that took the whole deadline is
   // not retried either (review 2026-11-14: 11 s + 0.4 s + 12 s would pass the ~30 s waitUntil).
   if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload",retryable:Date.now()-t0<BOOKS_RETRY_FAST_MS};
-  return {byToken:new Map(result
-    .filter((b):b is CLOBBook=>!!b&&typeof b==="object"&&typeof (b as CLOBBook).asset_id==="string")
-    .map(b=>[b.asset_id!,b]))};
+  // A reply with ANY malformed element proves nothing about the tokens it should cover: dropping the
+  // element made its token "absent from a successful reply" = no book (cached) = a terminal abstention
+  // at T-1h (performance mission, 2026-11-14). The whole batch is a payload failure: retried, never cached.
+  if(!result.every(wellFormedBook))return {byToken:new Map(),failure:"invalid_payload",retryable:Date.now()-t0<BOOKS_RETRY_FAST_MS};
+  return {byToken:new Map((result as CLOBBook[]).map(b=>[b.asset_id!,b]))};
+}
+/** One CLOB book as the public API sends it: a token id and, when present, arrays of levels. */
+export function wellFormedBook(b:unknown):b is CLOBBook{
+  if(!b||typeof b!=="object"||Array.isArray(b))return false;
+  const x=b as Record<string,unknown>;
+  return typeof x.asset_id==="string"&&/^\d{30,95}$/.test(x.asset_id)&&
+    (x.asks===undefined||Array.isArray(x.asks))&&(x.bids===undefined||Array.isArray(x.bids));
 }
 
 /**

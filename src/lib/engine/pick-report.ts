@@ -72,12 +72,18 @@ export function buildPickReport(o: OpinionForReport | null, fx: ReportFixture, n
   const pickedIsO1 = o.picked_team_id === o.team1_id;
   const signal = (family: string, version: string | null, pO1: number): ModelSignal | null =>
     Number.isFinite(pO1) && pO1 > 0 && pO1 < 1 ? { family, version, pickedSideProbability: pickedIsO1 ? pO1 : 1 - pO1, agrees: (pickedIsO1 ? pO1 : 1 - pO1) > 0.5 } : null;
-  const eloP = o.basis === "ml" || o.basis === "ensemble" ? num(inputs["eloProbability1"]) : (o.kind === "recorded_model" ? p1raw : NaN);
+  // Whose number `probability1` is. The recorder stores the FALLBACK's (ML / ensemble) probability there and
+  // the Elo in `eloProbability1` also when the fallback side ends as a no-odd abstention (basis
+  // "hypothesis"): the version fields say which model it was, the row's basis does not (performance
+  // mission, 2026-11-14: the ML probability was shown as the Elo's).
+  const fallback = o.basis === "ml" || typeof inputs["mlVersion"] === "string" ? "ml"
+    : o.basis === "ensemble" || typeof inputs["ensembleVersion"] === "string" ? "ensemble" : null;
+  const eloP = fallback ? num(inputs["eloProbability1"]) : (o.kind === "recorded_model" ? p1raw : NaN);
   const sigs = [
     signal("Elo de séries", typeof inputs["eloSource"] === "string" ? (inputs["eloSource"] as string) : "elo-series-v1/k24", eloP),
     signal("V6 (consenso)", null, num(inputs["consensusP1"])),
     signal("ensemble", typeof inputs["ensembleVersion"] === "string" ? (inputs["ensembleVersion"] as string) : "ensemble-v1/elo-glicko-ctx", num(inputs["ensembleP1"])),
-    signal("Machine Learning", typeof inputs["mlVersion"] === "string" ? (inputs["mlVersion"] as string) : null, o.basis === "ml" ? p1raw : NaN),
+    signal("Machine Learning", typeof inputs["mlVersion"] === "string" ? (inputs["mlVersion"] as string) : null, fallback === "ml" ? p1raw : NaN),
   ].filter((s): s is ModelSignal => !!s);
 
   // Context recorded with the opinion that is NOT a model input.
@@ -105,7 +111,8 @@ export function buildPickReport(o: OpinionForReport | null, fx: ReportFixture, n
     const reason = gate["reason"] === "no_polymarket_odd"
       ? "Os modelos tinham um lado, mas não havia odd verificada da Polymarket até 1 hora antes do início; sem odd, o bot não registra palpite."
       : unavailable.length ? "Uma ou mais entradas dos modelos não estavam disponíveis até 1 hora antes do início; o bot preferiu não palpitar."
-      : "Nenhum modelo atingiu o limite mínimo de confiança para este jogo.";
+      : Array.isArray(inputs["unavailable"]) ? "Nenhum modelo atingiu o limite mínimo de confiança para este jogo."
+      : "O registro desta abstenção é anterior à política p10 e não guarda o motivo (limite não atingido ou modelo ausente).";
     return { ...base, status: "abstain", abstentionReason: reason,
       paragraphs: [`7x Intelligence AI se absteve neste jogo. ${reason}`,
         ...(sigs.length ? ["Leitura dos modelos no registro: " + sigs.map((s) => `${s.family} ${pct(s.pickedSideProbability > 0.5 ? s.pickedSideProbability : 1 - s.pickedSideProbability)} para ${s.agrees === pickedIsO1 ? o1Name : o2Name}`).join("; ") + "."] : []),

@@ -251,7 +251,38 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
         v = h2h.get(key, 0)
         return v if a < b else -v
 
+    # Targets are read in time order WITH the history (performance mission, 2026-11-14): the walk used to
+    # finish the whole history first, so a target whose cutoff came before the last history series read a
+    # state that already held later results (no effect when as_of is after all history, as in production;
+    # replays with an earlier as_of leaked). A target met before the end of the history reads a TRANSIENT
+    # team for a side never seen yet, so it cannot change any history row.
+    tl = list(targets or [])
+    tcut = lambda m: min(m.at, as_of) if as_of is not None else m.at  # noqa: E731
+    order = sorted(range(len(tl)), key=lambda i: (tcut(tl[i]), tl[i].at, tl[i].id, i))  # ids may repeat (a swap)
+    trows: list[list[float] | None] = [None] * len(tl)
+    nxt = 0
+
+    def target_row(i: int, inside_history: bool) -> None:
+        m = tl[i]
+        cutoff = tcut(m)
+        advance(cutoff)
+        if inside_history:
+            ta = teams.get(m.a) or _Team(tr=1500 + 50 * (m.tier or 0))
+            tb = teams.get(m.b) or _Team(tr=1500 + 50 * (m.tier or 0))
+        else:
+            ta, tb = team(m.a, m.tier), team(m.b, m.tier)
+        # Map/VRS results get the same 24h embargo as Elo, counted from the recording time
+        # (`cutoff`), so data_cutoff_at = as_of - 24h is true for every feature (quant round 6).
+        # Point-in-time (re-audit item 18): a prospective forecast also uses only facts already
+        # fetched at the recording time; history rows keep the effective time (owner decision:
+        # the map backfill exists to train on past maps), so this changes no production forecast.
+        trows[i] = _row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps,
+                        vis=cutoff, known_by=as_of)
+
     for m in hist:
+        while nxt < len(order) and tcut(tl[order[nxt]]) < m.at:
+            target_row(order[nxt], True)
+            nxt += 1
         advance(m.at)
         ta, tb = team(m.a, m.tier), team(m.b, m.tier)
         X.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, m.at, maps))
@@ -259,21 +290,12 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
         ids.append(m.id)
         times.append(m.at)
         pending.append(m)
+    for i in order[nxt:]:
+        target_row(i, False)
 
-    tX, tids = [], []
-    if targets:
-        for m in sorted(targets, key=lambda m: (m.at, m.id)):
-            cutoff = min(m.at, as_of) if as_of is not None else m.at
-            advance(cutoff)
-            ta, tb = team(m.a, m.tier), team(m.b, m.tier)
-            # Map/VRS results get the same 24h embargo as Elo, counted from the recording time
-            # (`cutoff`), so data_cutoff_at = as_of - 24h is true for every feature (quant round 6).
-            # Point-in-time (re-audit item 18): a prospective forecast also uses only facts already
-            # fetched at the recording time; history rows keep the effective time (owner decision:
-            # the map backfill exists to train on past maps), so this changes no production forecast.
-            tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps,
-                           vis=cutoff, known_by=as_of))
-            tids.append(m.id)
+    final = sorted(range(len(tl)), key=lambda i: (tl[i].at, tl[i].id, i))  # the old stable (at, id) order
+    tX = [trows[i] for i in final]
+    tids = [tl[i].id for i in final]
     return X, y, ids, times, tX, tids
 
 
@@ -306,12 +328,20 @@ def champion_elo(history: list[Match], targets: list[Match] | None = None, as_of
             r[x.a], r[x.b] = ra + d, rb - d
             head += 1
 
+    # Targets in time order with the history (same fix as `build`): never a state after the cutoff.
+    cut = lambda m: min(m.at, as_of) if as_of is not None else m.at  # noqa: E731
+    order = sorted(targets or [], key=lambda m: (cut(m), m.at, m.id))
+    out_t: dict[str, float] = {}
+    nxt = 0
     for m in hist:
+        while nxt < len(order) and cut(order[nxt]) < m.at:
+            advance(cut(order[nxt]))
+            out_t[order[nxt].id] = _expect(r.get(order[nxt].a, 1500.0), r.get(order[nxt].b, 1500.0))
+            nxt += 1
         advance(m.at)
         out_h[m.id] = _expect(r.get(m.a, 1500.0), r.get(m.b, 1500.0))
         pending.append(m)
-    out_t: dict[str, float] = {}
-    for m in sorted(targets or [], key=lambda m: (m.at, m.id)):
-        advance(min(m.at, as_of) if as_of is not None else m.at)
+    for m in order[nxt:]:
+        advance(cut(m))
         out_t[m.id] = _expect(r.get(m.a, 1500.0), r.get(m.b, 1500.0))
     return out_h, out_t

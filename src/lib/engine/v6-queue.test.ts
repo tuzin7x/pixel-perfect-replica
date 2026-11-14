@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { walkV6, V6_SHADOW_PARAMS } from "./v6-lab";
-import { buildV6ShadowForecasts, SHADOW_V6, SHADOW_V6_Q2, SHADOW_CHALLENGERS } from "./shadow-forecast";
+import { buildV6ShadowForecasts, SHADOW_V6, SHADOW_V6_Q2, SHADOW_V6_Q3, SHADOW_CHALLENGERS } from "./shadow-forecast";
 
 const H = 3600_000, t0 = Date.parse("2026-11-01T00:00:00Z");
 const ms: any[] = [
@@ -51,8 +51,35 @@ describe("V6 result queue (audit A7)", () => {
     ];
     const tgt = [{ id: "t", status: "upcoming", scheduled_at: new Date(t0 + 28 * H).toISOString(), format: "BO3", team1_id: "A", team2_id: "B" }];
     const d = buildV6ShadowForecasts(hist as any, tgt as any, now);
-    expect(d.map((x) => x.model_version).sort()).toEqual([SHADOW_V6, SHADOW_V6_Q2].sort());
+    expect(d.map((x) => x.model_version).sort()).toEqual([SHADOW_V6, SHADOW_V6_Q3].sort());
     const v = Object.fromEntries(d.map((x) => [x.model_version, x.team1_prob]));
-    expect(v[SHADOW_V6]).not.toBe(v[SHADOW_V6_Q2]);
+    expect(v[SHADOW_V6]).not.toBe(v[SHADOW_V6_Q3]);
+  });
+});
+
+describe("V6 prior from the first event in time (performance mission, 2026-11-14)", () => {
+  // X's first event is a BO5 at t0 (tier 3, ready after 8 h); its next a BO1 at t0+1h (tier 0, ready after 2 h).
+  const ev: any[] = [
+    { id: "x1", at: t0, a: "X", b: "Y", sa: 3, sb: 2, format: "BO5", tier: 3 },
+    { id: "x2", at: t0 + H, a: "X", b: "Z", sa: 1, sb: 0, format: "BO1", tier: 0 },
+    { id: "tx", at: t0 + 30 * H, a: "X", b: "W", sa: 0, sb: 0, format: "BO3", tier: 1 },
+  ];
+  const last = (o: object) => walkV6(ev, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["tx"]), ...o }).at(-1)!;
+  const tierPrior = (tier: number) => 1500 + V6_SHADOW_PARAMS.tierStep * tier;
+  it("repro: the queue walk took X's prior from the BO1 applied first; the fix and the original walk use the BO5", () => {
+    expect(last({ queueFix: true }).priorA).toBe(tierPrior(0));            // defect: later event's tier
+    expect(last({ queueFix: true, priorFix: true }).priorA).toBe(tierPrior(3));
+    expect(last({}).priorA).toBe(tierPrior(3));                              // the pre-registered walk always did
+  });
+  it("the fix changes nothing when the first applied result is also the first event", () => {
+    const run = (o: object) => walkV6(ms, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["t"]), queueFix: true, ...o }).at(-1)!;
+    expect(run({ priorFix: true })).toEqual(run({}));
+  });
+  it("the shadow records V6q3 (fixed) and no longer V6q2; both stay in the challenger list for their scoreboards", async () => {
+    expect(SHADOW_CHALLENGERS).toContain(SHADOW_V6_Q2);
+    expect(SHADOW_CHALLENGERS).toContain(SHADOW_V6_Q3);
+    const src = (await import("node:fs")).readFileSync("src/lib/engine/shadow-forecast.ts", "utf8");
+    expect(src).toMatch(/\[\[SHADOW_V6, rows\], \[SHADOW_V6_Q3, rowsQ3\]\]/);
+    expect(src).not.toMatch(/\[SHADOW_V6_Q2, rowsQ2\]/);
   });
 });

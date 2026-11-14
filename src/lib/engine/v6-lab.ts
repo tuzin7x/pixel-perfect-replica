@@ -92,6 +92,11 @@ export type V6WalkOptions = {
    * Off by default: the recorded V6 shadow and the consensus keep their pre-registered behaviour;
    * `SHADOW_V6_Q2` records the corrected walk as a new shadow. */
   queueFix?: boolean;
+  /** Performance mission (2026-11-14): a team's prior is the tier of its FIRST EVENT in time (the V6
+   * definition). The prospective queue walk (`queueFix` + `asOf`) applied every result before any
+   * forecast in AVAILABILITY order, so a team first met in a later short series (BO1, ready after 2 h)
+   * than its first long one (BO5, 8 h) took the later event's tier. `SHADOW_V6_Q3` records the fix. */
+  priorFix?: boolean;
 };
 
 /**
@@ -132,6 +137,7 @@ export function walkV6(ms: readonly V6Match[], p: V6Params, opts: V6WalkOptions 
   if (opts.queueFix && opts.asOf !== undefined) {
     // Prospective walk (one recording instant): every result available at asOf is applied ONCE, in
     // availability order, before any forecast; forecasts read that single state.
+    if (opts.priorFix) for (const m of ms) { get(m.a, m.tier); get(m.b, m.tier); } // priors by first event in time
     for (const m of ms) if (!opts.forecastOnly?.has(m.id)) enqueue(m);
     while (head < pending.length && pending[head]!.ready <= opts.asOf) apply(pending[head++]!.m);
     for (const m of ms) {

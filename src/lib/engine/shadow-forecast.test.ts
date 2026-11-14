@@ -242,10 +242,10 @@ describe("server ledger (fake db)", () => {
 describe("V6 challenger (prospective)", () => {
   const h = history(600);
   it("records one V6 row per fixture kicking off within 6h, never further out", async () => {
-    const { buildV6ShadowForecasts, SHADOW_V6, SHADOW_V6_Q2, SHADOW_CLOCK_MARGIN_MS } = await import("./shadow-forecast");
+    const { buildV6ShadowForecasts, SHADOW_V6, SHADOW_V6_Q3, SHADOW_CLOCK_MARGIN_MS } = await import("./shadow-forecast");
     const d = buildV6ShadowForecasts(h, [target(), target({ id: "far", scheduled_at: iso(NOW + 7 * H) })], NOW);
     // V6 as pre-registered plus its corrected-queue twin (audit A7), same fixture, same cutoff.
-    expect(d.map(x => [x.match_id, x.model_version, x.model_role])).toEqual([["up1", SHADOW_V6, "challenger"], ["up1", SHADOW_V6_Q2, "challenger"]]);
+    expect(d.map(x => [x.match_id, x.model_version, x.model_role])).toEqual([["up1", SHADOW_V6, "challenger"], ["up1", SHADOW_V6_Q3, "challenger"]]);
     expect(Date.parse(d[0]!.data_cutoff_at)).toBe(NOW - SHADOW_CLOCK_MARGIN_MS);
     expect(d[0]!.inputs).toMatchObject({ oddsUsed: false, recordWindowHours: 6 });
   });
@@ -313,7 +313,7 @@ describe("V6 server recorder (fake db)", () => {
     expect(writes[0].coverage.eventTier).toBe("a");
     expect(/^[0-9a-f]{64}$/.test(writes[0].feature_hash)).toBe(true);
     expect(selects.some(s => s.startsWith("matches:") && s.includes("tournament:tournaments(tier)"))).toBe(true);
-    tables.shadow_forecasts = [{ match_id: "up1", model_version: SHADOW_V6 }, { match_id: "up1", model_version: (await import("./shadow-forecast")).SHADOW_V6_Q2 }];
+    tables.shadow_forecasts = [{ match_id: "up1", model_version: SHADOW_V6 }, { match_id: "up1", model_version: (await import("./shadow-forecast")).SHADOW_V6_Q3 }];
     writes.length = 0;
     expect((await recordShadowV6Forecasts(db, NOW)).recorded).toBe(0);
     expect(writes).toEqual([]);

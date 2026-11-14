@@ -39,6 +39,15 @@ describe("ML snapshot identity (audit A2)", () => {
     const m = /^EMBARGO\s*=\s*([\d.]+)\s*\*\s*([\d.]+)/m.exec(py);
     expect(m && Number(m[1]) * Number(m[2]) * 1000).toBe(ML_DATA_EMBARGO_MS);
   });
+  it("during a reschedule, a forecast for the ORIGINAL start that arrives after it is refused (R16)", () => {
+    // planned 12:00 (snapshot), moved to 15:00 (current), recorded at 12:30: inside the 6-h drift, after the planned start
+    const at = Date.parse("2026-11-13T12:30:00Z");
+    const planned = { ...snap, scheduled_at: "2026-11-13T12:00:00Z", computed_at: "2026-11-13T11:50:00Z" };
+    const moved = { team1_id: "A", team2_id: "B", format: "BO3", scheduled_at: "2026-11-13T15:00:00Z" };
+    expect(mlSnapshotDecision(planned, moved, 0.8, "2026-11-12T11:50:00Z", at)).toEqual({ ok: false, reason: "kickoff_passed" });
+    // the same forecast recorded before the planned start is still accepted (drift within 6 h)
+    expect(mlSnapshotDecision(planned, moved, 0.8, "2026-11-12T11:50:00Z", Date.parse("2026-11-13T11:55:00Z")).ok).toBe(true);
+  });
   it("rejects a row without identity (never pastes p1 on the current slots)", () => {
     expect(readSnapshot({ team1_prob: 0.8 })).toBeNull();
     expect(mlSnapshotDecision(null, { team1_id: "A", team2_id: "B", format: "BO3", scheduled_at: kick }, 0.8, cut, now))

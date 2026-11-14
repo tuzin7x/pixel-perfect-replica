@@ -34,7 +34,7 @@ describe("publication state (audit Z3)", () => {
 
   it("only a recorded pick is 'pick': a recorded abstention or a failed read is never one", () => {
     const states: PublicationState[] = ["waiting_window", "waiting_record", "price_read_failed", "abstained_no_odd", "abstained_unavailable",
-      "abstained_decided", "loading", "unavailable", "no_record", "not_applicable"];
+      "abstained_decided", "abstained_unrecorded", "loading", "unavailable", "no_record", "not_applicable"];
     for (const st of states) expect(PUBLICATION_LABEL[st as Exclude<PublicationState, "pick">]).toBeTruthy();
     expect(publicationState({ ...base, now: at(2), ledger: { kind: "pick" } })).toBe("waiting_record"); // pick row but no visual = not shown
   });
@@ -45,7 +45,13 @@ describe("publication state (audit Z3)", () => {
     expect(JSON.stringify(ledgerStateFromRow(full, false))).not.toContain("team1");
     const flat = { picked_team_id: null, outcome: "pending", inputs: { gateReason: null, unavailable: ["ml", "ensemble", "bogus"] } };
     expect(ledgerStateFromRow(flat, false)).toEqual({ kind: "abstained", cause: "unavailable", unavailable: ["ml", "ensemble"] });
-    expect(ledgerStateFromRow({ picked_team_id: null, inputs: {} }, false)).toEqual({ kind: "abstained", cause: "decided", unavailable: [] });
+    // p10 rows always say what was missing ([] = all present): decided. Older rows do not: unknown, never "decided".
+    expect(ledgerStateFromRow({ picked_team_id: null, inputs: { unavailable: [] } }, false)).toEqual({ kind: "abstained", cause: "decided", unavailable: [] });
+    expect(ledgerStateFromRow({ picked_team_id: null, inputs: {} }, false)).toEqual({ kind: "abstained", cause: "unrecorded", unavailable: [] });
+    expect(ledgerStateFromRow({ picked_team_id: null, inputs: { gateReason: null, unavailable: null } }, false)).toMatchObject({ cause: "unrecorded" });
+    expect(publicationState({ ...base, now: kickoff - 600_000, ledger: { kind: "abstained", cause: "unrecorded", unavailable: [] } })).toBe("abstained_unrecorded");
+    expect(publicationTitle("abstained_unrecorded")).toMatch(/não guarda/);
+    expect(publicationTitle("abstained_unrecorded")).not.toMatch(/nenhum lado passou/);
     expect(ledgerStateFromRow({ picked_team_id: "t1", inputs: {} }, true)).toEqual({ kind: "pick" });
     // a picked row that does not count (legacy tier / integrity failure) is not an official answer
     expect(ledgerStateFromRow({ picked_team_id: "t1", inputs: {} }, false)).toBeNull();

@@ -43,6 +43,22 @@ describe("deterministic pick report (audit)", () => {
     expect(r.team).toBeNull();
     expect(r.abstentionReason).toContain("odd verificada da Polymarket");
   });
+  it("a no-odd abstention whose side came from the ML fallback shows the ML number as ML, and the Elo as Elo", () => {
+    // Recorder (p8+): basis "hypothesis", probability1 = the ML forecast, eloProbability1 = the Elo.
+    const r = buildPickReport(op({ picked_team_id: null, basis: "hypothesis", outcome: "pending", reference_odds: null,
+      inputs: inputs({ marketGate: { reason: "no_polymarket_odd", side: "team1", basis: "ml" }, unavailable: [],
+        probability1: 0.742, eloProbability1: 0.551, mlVersion: "lgbm_v2-20261113-abcd1234", ensembleP1: 0.6 }) }), fx(), now);
+    // No pick: signals are oriented to slot 2, so P(team 1) = 1 - pickedSideProbability.
+    const by = Object.fromEntries(r.signals.map((x) => [x.family, 1 - x.pickedSideProbability]));
+    expect(by["Elo de séries"]).toBeCloseTo(0.551, 6);
+    expect(by["Machine Learning"]).toBeCloseTo(0.742, 6);
+    expect(r.paragraphs.join(" ")).not.toContain("Elo de séries 74,2%");
+    // the same for an ensemble fallback
+    const e = buildPickReport(op({ picked_team_id: null, basis: "hypothesis", outcome: "pending", reference_odds: null,
+      inputs: inputs({ marketGate: { reason: "no_polymarket_odd", side: "team2", basis: "ensemble" }, unavailable: [],
+        probability1: 0.31, eloProbability1: 0.47, ensembleVersion: "ensemble-v1/elo-glicko-ctx", ensembleP1: 0.31 }) }), fx(), now);
+    expect(Object.fromEntries(e.signals.map((x) => [x.family, 1 - x.pickedSideProbability]))["Elo de séries"]).toBeCloseTo(0.47, 6);
+  });
   it("abstention with a missing input (policy p10) names the missing input", () => {
     const r = buildPickReport(op({ picked_team_id: null, outcome: "abstained", reference_odds: null, inputs: inputs({ unavailable: ["ml"] }) }), fx(), now);
     expect(r.abstentionReason).toContain("não estavam disponíveis");

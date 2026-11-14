@@ -18,7 +18,9 @@ export const PUBLICATION_DEADLINE_MS = 1 * 3600_000;
 /** The recorder never writes in the last minute before kickoff (`gt(scheduled_at, now + 60 s)`). */
 export const PUBLICATION_LAST_WRITE_MS = 60_000;
 
-export type AbstentionCause = "no_polymarket_odd" | "unavailable" | "decided";
+/** `unrecorded`: an abstention recorded before policy p10 (2026-11-13), whose row does not say whether a
+ * model input was missing (`inputs.unavailable` absent): its reason is unknown, never "decided". */
+export type AbstentionCause = "no_polymarket_odd" | "unavailable" | "decided" | "unrecorded";
 /** What the fixture's ledger row says. No side: an abstention's model side is audit-only.
  * `superseded`: the fixture HAS a row, recorded with a team that has since been replaced; the recorder
  * never writes the fixture again (one row per match) and that row is never resolved (R16), so the
@@ -43,7 +45,8 @@ export function ledgerStateFromRow(
   const gate = inputs["marketGate"] && typeof inputs["marketGate"] === "object" ? (inputs["marketGate"] as Record<string, unknown>)["reason"] : inputs["gateReason"];
   const unavailable = Array.isArray(inputs["unavailable"])
     ? (inputs["unavailable"] as unknown[]).filter((x): x is string => typeof x === "string" && MODEL_INPUTS.has(x)) : [];
-  const cause: AbstentionCause = gate === "no_polymarket_odd" ? "no_polymarket_odd" : unavailable.length ? "unavailable" : "decided";
+  const cause: AbstentionCause = gate === "no_polymarket_odd" ? "no_polymarket_odd" : unavailable.length ? "unavailable"
+    : Array.isArray(inputs["unavailable"]) ? "decided" : "unrecorded";
   return { kind: "abstained", cause, unavailable };
 }
 
@@ -55,6 +58,7 @@ export type PublicationState =
   | "abstained_no_odd"
   | "abstained_unavailable"
   | "abstained_decided"
+  | "abstained_unrecorded"
   | "superseded"
   | "loading"
   | "unavailable"
@@ -80,7 +84,8 @@ export function publicationState(x: {
   if (x.hasPick) return "pick";
   if (!x.applicable) return "not_applicable";
   if (x.ledger?.kind === "abstained")
-    return x.ledger.cause === "no_polymarket_odd" ? "abstained_no_odd" : x.ledger.cause === "unavailable" ? "abstained_unavailable" : "abstained_decided";
+    return x.ledger.cause === "no_polymarket_odd" ? "abstained_no_odd" : x.ledger.cause === "unavailable" ? "abstained_unavailable"
+      : x.ledger.cause === "unrecorded" ? "abstained_unrecorded" : "abstained_decided";
   if (x.ledger?.kind === "superseded") return "superseded";
   if (!x.read) return x.loading ? "loading" : "unavailable";
   const left = x.kickoffMs - x.now;
@@ -99,6 +104,7 @@ export const PUBLICATION_LABEL: Record<Exclude<PublicationState, "pick">, string
   abstained_no_odd: "Sem odd · sem palpite",
   abstained_unavailable: "Modelo indisponível",
   abstained_decided: "Skippar",
+  abstained_unrecorded: "Abstenção sem motivo",
   superseded: "Equipe trocada",
   loading: "Analisando histórico…",
   unavailable: "Análise indisponível",
@@ -121,6 +127,7 @@ export function publicationTitle(state: Exclude<PublicationState, "pick">, ledge
     }
     // Rows before policy p10 do not say whether a model was missing: never claim they all were.
     case "abstained_decided": return "Abstenção registrada: nenhum lado passou os limites do palpite.";
+    case "abstained_unrecorded": return "Abstenção registrada antes da política p10 (13/11): o registro não guarda se faltava algum modelo, então o motivo exato não é conhecido.";
     case "superseded": return "O registro pré-jogo deste confronto foi feito com outra equipe; ele não conta e o bot não registra o jogo de novo.";
     case "loading": return "Carregando a análise; não é uma abstenção.";
     case "unavailable": return "Não foi possível carregar a análise agora; não é uma abstenção.";
