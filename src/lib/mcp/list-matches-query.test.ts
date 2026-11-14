@@ -3,7 +3,7 @@
  * only appeared later read as "no matches". The fake applies every filter, the order and the range, so
  * a filter moved back after the limit (or a lost truncation flag) fails here.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = { teams: [], matches: [] };
@@ -40,10 +40,8 @@ function fakeDb() {
     },
   };
 }
-vi.mock("../supabase", () => ({ supabaseForUser: () => fakeDb() }));
-import tool, { likeLiteral } from "./list-matches";
+import { likeLiteral, listMatchesPage, matchesText } from "./list-matches-query";
 
-const ctx = { isAuthenticated: () => true } as never;
 const team = (id: string, name: string) => ({ id, name });
 const pad = (i: number) => String(i).padStart(4, "0");
 function seed(n: number, vitalityFrom: number, vitalityCount: number) {
@@ -55,8 +53,11 @@ function seed(n: number, vitalityFrom: number, vitalityCount: number) {
       team1_id: t1.id, team2_id: t2.id, team1: t1, team2: t2, tournament: null };
   });
 }
-const call = async (args: Record<string, unknown>) =>
-  (await (tool.handler as (a: unknown, c: unknown) => Promise<{ content: { text: string }[]; structuredContent: { matches: { id: string }[]; truncated: boolean; nextOffset: number | null } }>)(args, ctx));
+// Same answer shape as the tool (structuredContent + text), built by the runtime-neutral module.
+const call = async (args: Record<string, unknown>) => {
+  const page = await listMatchesPage<{ id: string; status: string; format: string | null; scheduled_at: string | null; team1: { name: string } | null; team2: { name: string } | null }>(fakeDb(), args);
+  return { content: [{ text: matchesText(page.rows, page) }], structuredContent: { matches: page.rows, truncated: page.truncated, nextOffset: page.nextOffset } };
+};
 
 describe("list_matches (MCP) filters the team before the limit (re-audit F10)", () => {
   it("a team that only appears beyond row 500 is found, with and without a status filter", async () => {
