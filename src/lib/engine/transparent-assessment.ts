@@ -42,6 +42,10 @@ export type TransparentAssessment={
   researchBasis?:"recorded_elo"|"verified_form"|null;
   /** V6 team1 probability used by the consensus tier (display/audit only). */
   consensusProbability1?:number|null;
+  /** Why a recorded Elo giving a side >= MODERATE_MIN_P backs no tier (display only, review
+   * 2026-11-14): the sample gates (R15: MODERATE_MIN_SERIES series per team and MODERATE_MIN_RECENT
+   * in 90 days) or a fresh Valve ranking contradiction. Null otherwise; old cached assessments omit it. */
+  eloBlock?:"short_sample"|"rank_conflict"|null;
 };
 export type AssessOptions={
   asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean;
@@ -158,6 +162,10 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   const moderate=!recommended&&!consensus&&kind==="recorded_model"&&side!==null&&
     Math.max(p,1-p)>=MODERATE_MIN_P&&sampleOk&&!rankConflict;
   const chosenSide=recommended||consensus||moderate?side:null;
+  // >= 60% with a side and still no tier: only the sample gates or the ranking can block it (the
+  // moderate tier needs nothing else), so the texts name that cause, never "no edge" (review 2026-11-14).
+  const eloBlock=kind==="recorded_model"&&side!==null&&chosenSide===null&&Math.max(p,1-p)>=MODERATE_MIN_P
+    ?!sampleOk?"short_sample" as const:rankConflict?"rank_conflict" as const:null:null;
   // An unvalidated model direction can still be useful to inspect. It must
   // remain visibly experimental: no green pick, stake, winrate or claimed
   // reliability. Historical form needs >=5 verified series per team and
@@ -194,7 +202,10 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     "7x Intelligence AI: "+(chosenSide==="team1"?team1:team2)+
     " é a seleção do modelo pré-jogo, com evidência verificada. Não há garantia de vitória.":
     "7x Intelligence AI: sem palpite recomendado. "+
-    (side?"Existe apenas uma tendência fraca ou exploratória, insuficiente para selecionar uma equipe.":
+    (eloBlock?"O Elo registrado dá "+fmtPctBr(Math.max(p,1-p))+"% para "+(side==="team1"?team1:team2)+", mas "+
+      (eloBlock==="short_sample"?"o histórico é curto para um palpite (mínimo de "+MODERATE_MIN_SERIES+" séries por equipe e "+
+        MODERATE_MIN_RECENT+" nos últimos 90 dias).":"o ranking Valve recente contradiz fortemente esse lado."):
+      side?"Existe apenas uma tendência fraca ou exploratória, insuficiente para selecionar uma equipe.":
       kind==="recorded_model"?"A previsão registrada não deu vantagem suficiente a nenhum lado."
       :"Sem previsão registrada do modelo: vantagem não avaliada.");
   const view:PublicBotView={
@@ -210,5 +221,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     evidenceGrade,validatedModel:kind==="recorded_model"&&opts.modelValidated===true,
     researchSide,researchBasis,
     consensusProbability1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
+    eloBlock,
   };
 }

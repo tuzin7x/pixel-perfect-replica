@@ -11,6 +11,7 @@
  * Display only: nothing here chooses a side, a tier or a gate (R18, R25). Pure, client-safe.
  */
 import type { PregameInsight } from "./engine/pregame";
+import { MODERATE_MIN_SERIES } from "./engine/transparent-assessment";
 
 export type EvidenceAxis = { id: "coverage" | "integrity" | "choice" | "edge" | "publication"; label: string; value: string };
 
@@ -32,7 +33,10 @@ export function evidenceAxes(insight: PregameInsight, publication: string): Evid
   const side = a?.botViews.find(v => v.mode === "ai")?.side ?? null;
   const choice = frozen?.basis ? "palpite registrado (congelado no ledger)"
     : side ? (a?.evidenceGrade?.label ?? "sem nível") + " para o candidato do modelo (não registrado)"
-    : "sem lado escolhido: não se aplica (não é falta de fontes)";
+    // Review 2026-11-14: with a short history (R15, the cut of `assessPregame`) the missing side IS partly
+    // a lack of team data, so the axis no longer claims the opposite next to "Histórico curto".
+    : "sem lado escolhido: não se aplica (" + (Math.min(insight.form1.played, insight.form2.played) < MODERATE_MIN_SERIES
+      ? "histórico curto: menos de " + MODERATE_MIN_SERIES + " séries de uma equipe" : "não é falta de fontes") + ")";
 
   const edge = frozen?.basis && frozen.percent != null ? pct(frozen.percent / 100) + " registrado para o lado do palpite"
     : a?.kind === "recorded_model" ? "previsão registrada: " + pct(Math.max(a.probability1, 1 - a.probability1)) +

@@ -13,7 +13,8 @@ import { FactSource } from "@/components/fact-source";
 import { TeamNewsBlock } from "@/components/team-news-block";
 import { DEFAULT_TZ, formatDate, formatDateTime } from "@/lib/format";
 import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
-import { FORM_MIN_SERIES, MODERATE_MIN_SERIES } from "@/lib/engine/transparent-assessment";
+import { FORM_MIN_SERIES, MODERATE_MIN_RECENT, MODERATE_MIN_SERIES } from "@/lib/engine/transparent-assessment";
+import { AGREEMENT_MIN } from "@/lib/engine/agreement-gate";
 
 function FormLine({name,wins,losses,played}:{
   name:string;wins:number;losses:number;played:number;
@@ -62,12 +63,39 @@ export function dossierFactDates(insight:PregameInsight,tz:string){
   };
 }
 
-/** No recorded Elo forecast: a short history (R15, same cut as `assessPregame`) or a model that did not
- * run. Never "não é falta de dados" for a team with almost no series (review 2026-11-14). */
+const pctBr=(x:number)=>(Math.round(x*1000)/10).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";
+/** A forecast found but not used (audit Z4 `modelGap`): it is not "no recorded Elo" (review 2026-11-14). */
+const eloUnusable=(insight:PregameInsight)=>insight.modelGap==="integrity_failed"||insight.modelGap==="invalid_probability";
+
+/** No usable Elo forecast: one found that failed the pre-game check, a short history (R15, same cut as
+ * `assessPregame`) or a model that did not run. Never "não é falta de dados" for a team with almost no
+ * series, and it speaks of the Elo alone, so it never denies a recorded ML/ensemble pick (review 2026-11-14). */
 export function eloAbsentText(insight:PregameInsight):string{
+  if(eloUnusable(insight))return "A previsão Elo encontrada "+(insight.modelGap==="integrity_failed"
+    ?"não passou na checagem pré-jogo (horário ou times)":"tem probabilidade inválida")+" e não foi usada: o Elo não avaliou a vantagem.";
   return Math.min(insight.form1.played,insight.form2.played)<MODERATE_MIN_SERIES
-    ?"Histórico curto e sem previsão Elo registrada: sem base para apontar a vantagem de um lado."
-    :"Sem previsão Elo registrada: a vantagem não foi avaliada (o histórico das equipes existe).";
+    ?"Histórico curto e sem previsão Elo registrada: o Elo não tem base para apontar a vantagem de um lado."
+    :"Sem previsão Elo registrada: o Elo não avaliou a vantagem (o histórico das equipes existe).";
+}
+
+/** The Elo's part of the "why" text when it backs no pick (reviews 2026-11-14): the agreement gate (a real
+ * disagreement, or the ensemble on the same side below AGREEMENT_MIN), a recorded Elo of >= 60% blocked
+ * by the sample gates or the ranking (`eloBlock`), a forecast without enough edge, or no usable Elo. */
+export function eloNoPickText(insight:PregameInsight,team1Name?:string,team2Name?:string):string{
+  const g=insight.agreementGate,a=insight.assessment;
+  if(g?.removed)return typeof g.ensembleSide==="number"&&g.ensembleSide>=.5
+    ?"O ensemble dá só "+pctBr(g.ensembleSide)+" ao lado do Elo (mínimo "+Math.round(AGREEMENT_MIN*100)+"%): o filtro de concordância retira o palpite do Elo."
+    :"O Elo e o ensemble discordam sobre o lado: o Elo não sustenta um palpite.";
+  if(a?.kind==="recorded_model"){
+    if(a.eloBlock){
+      const name=a.probability1>=a.probability2?team1Name:team2Name;
+      return "O Elo registrado dá "+pctBr(Math.max(a.probability1,a.probability2))+" para "+(name??"um lado")+", mas "+
+        (a.eloBlock==="short_sample"?"o histórico é curto para um palpite (mínimo de "+MODERATE_MIN_SERIES+" séries por equipe e "+
+          MODERATE_MIN_RECENT+" nos últimos 90 dias).":"o ranking Valve recente contradiz fortemente esse lado: o Elo não sustenta um palpite.");
+    }
+    return "O Elo registrado não deu a nenhum lado vantagem suficiente para um palpite.";
+  }
+  return eloAbsentText(insight);
 }
 
 /** Why the list of reasons is empty (reviews of audit Z4, R29): the real cause, never "faltam dados"
@@ -75,12 +103,8 @@ export function eloAbsentText(insight:PregameInsight):string{
  * recorded by the ML or the ensemble: the text then names that model and speaks of the Elo alone,
  * never "no side has a case" under a recorded pick (review 2026-11-14). `pickBasis` = basis of the
  * recorded pick shown above, null without one. */
-export function noStrengthText(insight:PregameInsight,pickBasis:string|null=null):string{
-  const elo=insight.agreementGate?.removed
-    ?"O Elo e o ensemble discordam sobre o lado: o Elo não sustenta um palpite."
-    :insight.assessment?.kind==="recorded_model"
-    ?"O Elo registrado não deu a nenhum lado vantagem suficiente para um palpite."
-    :eloAbsentText(insight);
+export function noStrengthText(insight:PregameInsight,pickBasis:string|null=null,team1Name?:string,team2Name?:string):string{
+  const elo=eloNoPickText(insight,team1Name,team2Name);
   if(pickBasis==="ml")return "O palpite registrado vem do modelo de Machine Learning, que não lista fatores por equipe. "+elo;
   if(pickBasis==="ensemble")return "O palpite registrado vem do ensemble de modelos, que não lista fatores por equipe. "+elo;
   if(pickBasis)return "Palpite registrado antes do jogo (acima); a análise atual não lista fatores desta equipe.";
@@ -177,9 +201,10 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
               :insight.assessment.kind==="preliminary"
               ?"Estimativa preliminar (1–2 séries por equipe): só indica um viés, sem percentual; não validada nem calibrada."
-              :Math.min(insight.form1.played,insight.form2.played)<FORM_MIN_SERIES
-              ?"Sem estimativa: nenhuma previsão Elo registrada e histórico curto demais para comparar a forma (menos de "+FORM_MIN_SERIES+" séries de uma equipe). Não interpretar como 50/50."
-              :"Sem estimativa: nenhuma previsão Elo registrada e a forma recente não separa as equipes. Não interpretar como 50/50."}
+              :"Sem estimativa: "+(eloUnusable(insight)?"a previsão Elo encontrada não foi usada":"nenhuma previsão Elo registrada")+
+                (Math.min(insight.form1.played,insight.form2.played)<FORM_MIN_SERIES
+                ?" e histórico curto demais para comparar a forma (menos de "+FORM_MIN_SERIES+" séries de uma equipe). Não interpretar como 50/50."
+                :" e a forma recente não separa as equipes. Não interpretar como 50/50.")}
           </p>
           {assessmentFact&&<FactSource source={assessmentFact.source} date={assessmentFact.date}/>}
         </div>
@@ -271,7 +296,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           <ul className="space-y-1.5 border-t border-success/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.strengths.length?
               insight.strengths.map((line,i)=><li key={i}>{line}</li>):
-              <li>{noStrengthText(insight,hasPick?insight.frozenBotPick?.basis??"recorded":null)}</li>}
+              <li>{noStrengthText(insight,hasPick?insight.frozenBotPick?.basis??"recorded":null,team1Name,team2Name)}</li>}
           </ul>
           <FactSource className="px-3 pb-2" source={PS} date={f.resultsUntil}/>
         </details>

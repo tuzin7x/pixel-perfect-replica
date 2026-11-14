@@ -67,9 +67,11 @@ describe("integrity: forecast, approval and real validation are separate (audit 
 });
 
 describe("the five axes (audit Z4)", () => {
+  // A tier-S pair: ten verified series each (the ledger-only placeholder has none).
+  const form10 = { played: 10, wins: 6, losses: 4, lastFive: [], last30Days: { played: 4, wins: 2 }, last90Days: { played: 10, wins: 6 }, trend: "stable" } as PregameInsight["form1"];
   const dossier = (o: Partial<PregameInsight>): PregameInsight => ({
     ...ledgerOnlyInsight({ side: "team1", percent: 60, source: "model", validated: false, recordedAt: "x", basis: "model" }),
-    frozenBotPick: null, coverage: cov({ recordedModel: false, modelGap: "no_prediction" }), ...o,
+    frozenBotPick: null, coverage: cov({ recordedModel: false, modelGap: "no_prediction" }), form1: form10, form2: form10, ...o,
   });
   it("tier-S without a forecast: full coverage, integrity gap, no choice, edge not evaluated, publication waiting", () => {
     const axes = Object.fromEntries(evidenceAxes(dossier({}), "Aguardando janela").map(a => [a.id, a.value]));
@@ -86,5 +88,11 @@ describe("the five axes (audit Z4)", () => {
     expect(axes["integrity"]).toBe("previsão gravada antes do jogo · modelo ainda não validado");
     expect(axes["edge"]).toContain("52%");
     expect(axes["choice"]).toContain("sem lado escolhido");
+  });
+  it("short history (R15 cut): the choice axis says so instead of 'não é falta de fontes' (review 2026-11-14)", () => {
+    const choice = (played: number) => evidenceAxes(dossier({ form2: { ...form10, played } }), "Skippar").find(a => a.id === "choice")!.value;
+    expect(choice(4)).toBe("sem lado escolhido: não se aplica (histórico curto: menos de 5 séries de uma equipe)");
+    expect(choice(4)).not.toContain("não é falta de fontes");
+    expect(choice(5)).toBe("sem lado escolhido: não se aplica (não é falta de fontes)");
   });
 });

@@ -170,3 +170,24 @@ Rejeitados: nome do lado numa abstenção sem odd (a página já mostrava esse l
 "palpite" por "candidato do modelo (não registrado)", como manda a R18) e falha de `team_aliases` sem
 cache (a próxima leitura repete o SELECT de propósito, para não congelar "sem mercado"; os chamadores
 já leem o banco antes, então o custo extra é no máximo um SELECT leve).
+
+## Terceira rodada: revisão do PR #212
+
+Revisão compacta (9 agentes; verificação cética por apontamento) do commit 6b71199: 3 confirmados,
+3 rejeitados e 7 menores não verificados. Todos os 10 aceitos foram corrigidos; cada teste novo foi
+checado por mutação (13 de 13 mutações derrubam um teste).
+
+| problema | correção |
+|---|---|
+| Elo registrado ≥ 60 % barrado só pela amostra (R15: 5 séries por equipe, 2 em 90 dias) ou pelo ranking Valve recente lia "o Elo não deu vantagem suficiente" e "tendência fraca ou exploratória" | `eloBlock` no assessment (só exibição); resumo e lista dizem "o Elo registrado dá X % para <time>, mas o histórico é curto / o ranking contradiz" |
+| ramo "Palpite registrado antes do jogo" (palpite Elo gravado antes de o filtro de concordância tirar o lado) sem teste: removê-lo voltava a negar o palpite | teste para as bases model, moderate e consensus |
+| teste do job de pesquisa dava `partial` por erro do mock (`.is()` ausente), não pela recusa | nenhum passo falha sozinho; caso sem recusas termina `success` |
+| filtro de concordância com o ensemble no mesmo lado abaixo de 55 % chamado de "discordam sobre o lado" | "o ensemble dá só X % ao lado do Elo (mínimo 55 %)" |
+| Elo encontrado mas recusado pela checagem pré-jogo lido como "sem previsão Elo registrada" | `modelGap` no dossiê; texto "não passou na checagem pré-jogo e não foi usada" |
+| sob palpite ML sem Elo, "a vantagem não foi avaliada" | "o Elo não avaliou a vantagem" |
+| eixo da escolha afirmava "não é falta de fontes" ao lado de "histórico curto" | "histórico curto: menos de 5 séries de uma equipe" abaixo do corte |
+| leitura em lotes, ordem e corte de 300 da cobertura sem teste; cortes 3/5 sem teste; teste do `shadow_registro` dependente da ordem | testes novos |
+
+Rejeitados (comportamento herdado, sem regressão): formato trocado depois do T-24h ainda conta como
+falta na cobertura; teto de 1000 linhas do PostgREST (hoje 601 linhas para 34 partidas, máximo 27 por
+partida); "discordam" já existia antes do #212 (corrigido mesmo assim, item 4).
