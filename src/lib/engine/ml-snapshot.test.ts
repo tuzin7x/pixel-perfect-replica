@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mlSnapshotDecision, readSnapshot } from "./ml-snapshot";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ML_DATA_EMBARGO_MS, mlSnapshotDecision, readSnapshot } from "./ml-snapshot";
 
 const now = Date.parse("2026-11-13T12:00:00Z");
 const kick = "2026-11-13T18:00:00Z";
@@ -23,6 +25,19 @@ describe("ML snapshot identity (audit A2)", () => {
     expect(mlSnapshotDecision(snap, { ...cur, scheduled_at: "2026-11-14T02:00:00Z" }, 0.8, cut, now)).toEqual({ ok: false, reason: "kickoff_changed" });
     expect(mlSnapshotDecision(snap, { ...cur, scheduled_at: "2026-11-13T11:00:00Z" }, 0.8, cut, now)).toEqual({ ok: false, reason: "kickoff_passed" });
     expect(mlSnapshotDecision(snap, cur, 0.8, "2026-11-13T19:00:00Z", now)).toEqual({ ok: false, reason: "cutoff_after_kickoff" });
+  });
+  // Re-audit F02 (2026-11-14): the cutoff was only checked against the kickoff.
+  it("rejects a data cutoff inside the 24 h embargo (R42), relative to the computation and to now", () => {
+    const cur = { team1_id: "A", team2_id: "B", format: "BO3", scheduled_at: kick };
+    expect(mlSnapshotDecision(snap, cur, 0.8, "2026-11-12T12:55:00Z", now)).toEqual({ ok: false, reason: "cutoff_inside_embargo" }); // 23 h before
+    expect(mlSnapshotDecision({ ...snap, computed_at: null }, cur, 0.8, "2026-11-13T11:59:00Z", now)).toEqual({ ok: false, reason: "cutoff_inside_embargo" });
+    expect(mlSnapshotDecision(snap, cur, 0.8, "2026-11-12T11:55:30Z", now)).toMatchObject({ ok: true }); // 30 s of clock jitter
+    expect(mlSnapshotDecision({ ...snap, computed_at: null }, cur, 0.8, "2026-11-12T12:05:00Z", now)).toMatchObject({ ok: true }); // runner skew
+  });
+  it("the embargo is the runner's EMBARGO (ml/cs2ml/features.py)", () => {
+    const py = readFileSync(join(process.cwd(), "ml/cs2ml/features.py"), "utf8");
+    const m = /^EMBARGO\s*=\s*([\d.]+)\s*\*\s*([\d.]+)/m.exec(py);
+    expect(m && Number(m[1]) * Number(m[2]) * 1000).toBe(ML_DATA_EMBARGO_MS);
   });
   it("rejects a row without identity (never pastes p1 on the current slots)", () => {
     expect(readSnapshot({ team1_prob: 0.8 })).toBeNull();
@@ -58,6 +73,16 @@ describe("ML writers use the runner's identity (audit A2)", () => {
     expect(r.recorded).toBe(1);
     expect(inserted[0]).toMatchObject({ team1_id: "B", team2_id: "A", team1_prob: 0.2, chosen_team_id: "A" });
     expect(inserted[0].inputs).toMatchObject({ oriented: true, snapshot: { team1_id: "A", team2_id: "B", team1_prob: 0.8 } });
+  });
+  it("every recorded forecast carries the run it came from, and the digest is in its hash (re-audit F02)", async () => {
+    const { mlRecordPredictions, mlRunRef } = await import("@/lib/ml-platform.server");
+    const run = mlRunRef({ dataHash: "73C00DB504BD5863", codeSha: "2fcf7fe3a1b2", runId: "43562080501" });
+    expect(run).toEqual({ dataHash: "73c00db504bd5863", codeSha: "2fcf7fe3a1b2", runId: "43562080501" });
+    expect(mlRunRef({ dataHash: "x;drop", codeSha: "zz", runId: "12a" })).toEqual({ dataHash: null, codeSha: null, runId: null });
+    await mlRecordPredictions(db, [row("lgbm-20261113-aaaa1111")], run);
+    expect(inserted[0].inputs.run).toEqual(run);
+    await mlRecordPredictions(db, [row("lgbm-20261113-aaaa1111")], { ...run, dataHash: "0000000000000000" });
+    expect(inserted[1].feature_hash).not.toBe(inserted[0].feature_hash);
   });
   it("mlRecordResearchForecasts rejects a replaced opponent and reports why", async () => {
     match = { ...match, team1_id: "A", team2_id: "C" };

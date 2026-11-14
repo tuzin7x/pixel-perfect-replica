@@ -14,10 +14,18 @@
  * which closes the window between this read and the write. Pure function, no I/O.
  */
 export const ML_SNAPSHOT_DRIFT_MS = 6 * 3600_000;
+/** R42: an ML forecast reads only results older than its recording minus 24 h (`EMBARGO` of
+ * ml/cs2ml/features.py, pinned by ml-snapshot.test.ts). Re-audit F02 (2026-11-14): the cutoff was only
+ * checked against the kickoff, so a runner bug sending cutoff = now would have been recorded. */
+export const ML_DATA_EMBARGO_MS = 24 * 3600_000;
+/** Clock tolerance of that check: the runner computes the cutoff and the snapshot time together
+ * (exactly 24 h apart); the server's own clock gets the runner's skew and upload time on top. */
+export const ML_CUTOFF_TOLERANCE_MS = 60_000;
+export const ML_CUTOFF_SERVER_SKEW_MS = 10 * 60_000;
 
 export type MlSnapshot = { team1_id: string; team2_id: string; format: string; scheduled_at: string; computed_at?: string | null };
 export type CurrentFixture = { team1_id: string | null; team2_id: string | null; format: string | null; scheduled_at: string | null };
-export type SnapshotReject = "snapshot_missing" | "teams_changed" | "format_changed" | "kickoff_changed" | "kickoff_passed" | "cutoff_after_kickoff" | "computed_in_future";
+export type SnapshotReject = "snapshot_missing" | "teams_changed" | "format_changed" | "kickoff_changed" | "kickoff_passed" | "cutoff_after_kickoff" | "cutoff_inside_embargo" | "computed_in_future";
 export type SnapshotDecision = { ok: true; swapped: boolean; team1Prob: number } | { ok: false; reason: SnapshotReject };
 
 const fmt = (f: string | null | undefined) => (f ?? "").toUpperCase();
@@ -44,5 +52,9 @@ export function mlSnapshotDecision(snap: MlSnapshot | null, m: CurrentFixture, t
   const cutoff = Date.parse(dataCutoffAt);
   if (!Number.isFinite(cutoff) || cutoff >= Math.min(kick, snapKick)) return { ok: false, reason: "cutoff_after_kickoff" };
   if (snap.computed_at && Date.parse(snap.computed_at) > now + 5 * 60_000) return { ok: false, reason: "computed_in_future" };
+  // The data the forecast read must end 24 h before it was computed (and before now): never inside the embargo.
+  const computed = snap.computed_at ? Date.parse(snap.computed_at) : NaN;
+  if (Number.isFinite(computed) && cutoff > computed - ML_DATA_EMBARGO_MS + ML_CUTOFF_TOLERANCE_MS) return { ok: false, reason: "cutoff_inside_embargo" };
+  if (cutoff > now - ML_DATA_EMBARGO_MS + ML_CUTOFF_SERVER_SKEW_MS) return { ok: false, reason: "cutoff_inside_embargo" };
   return { ok: true, swapped, team1Prob: swapped ? 1 - team1Prob : team1Prob };
 }

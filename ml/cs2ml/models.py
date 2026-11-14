@@ -113,7 +113,10 @@ def _swapped(X: np.ndarray) -> np.ndarray:
 #: The rev is stored in the version's params; predict skips versions of another rev.
 #: r4 = symmetric calibrator (audit A4, 2026-11-13): the Platt intercept made P(A,B)+P(B,A) != 1
 #: after an orientation-averaged model (p=0.60 and p=0.40 could both become 0.70).
-PIPELINE_REV = "r4-2026-11-13"
+#: r5 = purged calibrator (re-audit F05, 2026-11-14): each out-of-fold block is fit only on rows
+#: started >= 24 h before it, the gap of a real forecast; prospective features use only facts
+#: already fetched at the recording time (no change in production, enforced for replays).
+PIPELINE_REV = "r5-2026-11-14"
 
 
 class Calibrator:

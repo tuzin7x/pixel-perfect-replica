@@ -5,4 +5,4 @@
  * app's ML backup uses it to dispatch that train (2026-11-14: r4 had no version for ~6 h until a manual
  * train). Pinned to the Python constant by ml-rev.test.ts: bump both together.
  */
-export const ML_PIPELINE_REV = "r4-2026-11-13";
+export const ML_PIPELINE_REV = "r5-2026-11-14";

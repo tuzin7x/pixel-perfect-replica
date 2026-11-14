@@ -18,6 +18,14 @@ describe("deterministic pick report (audit)", () => {
     expect(r.context.every((c) => c.includes("não entrou no cálculo"))).toBe(true);
     expect(r.signals.map((s) => s.family)).toEqual(["Elo de séries", "V6 (consenso)", "ensemble"]);
   });
+  it("one signal per model family: correlated versions are never counted as separate evidence (re-audit item 16)", () => {
+    const r = buildPickReport(op({ picked_team_id: "B", basis: "ml", inputs: inputs({ probability1: 0.35, mlVersion: "lgbm-v2-20261114-886008b5",
+      eloProbability1: 0.45, ensembleP1: 0.4, consensusP1: 0.42, ensembleV2P1: 0.39, mlVersions: ["logreg-20261114-2fcf7fe3", "lgbm-20261114-064d5234"] }) }), fx(), now);
+    const fams = r.signals.map((s) => s.family);
+    expect(fams).toEqual(["Elo de séries", "V6 (consenso)", "ensemble", "Machine Learning"]);
+    expect(new Set(fams).size).toBe(fams.length);
+    expect(r.forPick.length + r.againstPick.filter((x) => !x.startsWith("Lacuna")).length).toBeLessThanOrEqual(fams.length + 2);
+  });
   it("ML pick on team2: probability oriented to the pick and the ML version named", () => {
     const r = buildPickReport(op({ picked_team_id: "B", basis: "ml", inputs: inputs({ probability1: 0.3, mlVersion: "lgbm-v2-20261113-aaaa", eloProbability1: 0.55 }) }), fx(), now);
     expect(r).toMatchObject({ status: "pick", team: "Bravo", model: "lgbm-v2-20261113-aaaa" });

@@ -72,16 +72,17 @@ export async function mlDataset(db: Db, now = Date.now(), opts: { mapHistory?: b
     .select("id,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,tournament:tournaments(tier)")
     .eq("status", "finished").not("scheduled_at", "is", null), { ascending: true, max: 40_000 });
   const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
-  const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster")
+  // known_at = when we fetched it (point-in-time of prospective forecasts, re-audit item 18).
+  const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster,known_at:fetched_at")
     .order("published_on", { ascending: true }).order("position", { ascending: true }).order("team_key", { ascending: true }));
   // Keyset on (played_at, id): same rows and order as the old OFFSET loop (cap 40 000).
-  const mapRows = await pageByColumn(() => db.from("liquipedia_map_results").select("id,played_at,team1_name,team2_name,map_name,score1,score2")
+  const mapRows = await pageByColumn(() => db.from("liquipedia_map_results").select("id,played_at,team1_name,team2_name,map_name,score1,score2,fetched_at")
     .gte("played_at", opts.mapHistory ? ML_MAP_HISTORY_SINCE : new Date(now - 200 * 86400_000).toISOString()),
     { column: "played_at", ascending: true, max: opts.mapHistory ? 200_000 : 40_000 }).catch(() => []);
   const { loadLiquipediaKeyOf } = await import("@/lib/team-identity.server");
   const lpKey = await loadLiquipediaKeyOf(db);
   const maps = mapRows.map((r: any) => ({ played_at: r.played_at, map_name: r.map_name, score1: r.score1, score2: r.score2,
-    key1: lpKey(r.team1_name), key2: lpKey(r.team2_name) }));
+    key1: lpKey(r.team1_name), key2: lpKey(r.team2_name), known_at: r.fetched_at ?? null }));
   const { up, versions, recorded, mlVersions } = await datasetVersionParts(db, now);
   const vnames = versions.map((v: any) => v.version);
   const settledNames = [...new Set<string>([SHADOW_CHAMPION, ...vnames, ...mlVersions.map((v: any) => v.version)])];
@@ -191,7 +192,19 @@ async function snapshotRow(r: any, m: any, now: number): Promise<{ ok: false; re
   return { ok: true, p: Math.round(d.team1Prob * 1e6) / 1e6, snapshot: { ...snap, team1_prob: r.team1_prob }, swapped: d.swapped };
 }
 
-export async function mlRecordPredictions(db: Db, rows: any[]) {
+/** Re-audit F02 / item 18 (2026-11-14): the run a forecast came from (inference-time history digest,
+ * code and GitHub run), stored with every recorded row so it can be tied to the exact data and code. */
+export type MlRunRef = { dataHash: string | null; codeSha: string | null; runId: string | null };
+export function mlRunRef(body: any): MlRunRef {
+  return {
+    dataHash: typeof body?.dataHash === "string" && /^[0-9a-f]{8,64}$/i.test(body.dataHash) ? body.dataHash.toLowerCase() : null,
+    codeSha: typeof body?.codeSha === "string" && SHA_RE.test(body.codeSha) ? body.codeSha : null,
+    runId: typeof body?.runId === "string" && /^\d{1,20}$/.test(body.runId) ? body.runId : null,
+  };
+}
+const NO_RUN: MlRunRef = { dataHash: null, codeSha: null, runId: null };
+
+export async function mlRecordPredictions(db: Db, rows: any[], run: MlRunRef = NO_RUN) {
   if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
   const versions = new Map<string, string>((await mlActiveVersions(db)).map((v: any) => [v.version, v.status]));
   const ok = rows.slice(0, 2000).filter(r => versions.has(r?.model_version) && typeof r?.match_id === "string" &&
@@ -216,8 +229,8 @@ export async function mlRecordPredictions(db: Db, rows: any[]) {
     const row = { match_id: m.id, model_version: r.model_version, model_role: versions.get(r.model_version) === "champion" ? "champion" : "challenger",
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
-      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml", snapshot: sr.snapshot, oriented: sr.swapped } };
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot, data: run.dataHash })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml", snapshot: sr.snapshot, oriented: sr.swapped, run } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else {
       recorded += (data ?? []).length;
