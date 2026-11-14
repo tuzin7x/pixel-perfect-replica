@@ -121,3 +121,93 @@ describe("query cache persistence", () => {
     expect(window.localStorage.getItem("7x-query-cache-v2")).toBeNull();
   });
 });
+
+// Re-audit F08 (2026-11-14): the saved cache belongs to the account that saved it.
+import { AMBIGUOUS_OWNER, noteCacheOwner, projectSessionKey, sessionOwner } from "./query-persist";
+describe("the saved cache is bound to the signed-in account (re-audit F08)", () => {
+  const SESSION = projectSessionKey() ?? "sb-test-auth-token";
+  const signIn = (uid: string | null) => uid === null ? window.localStorage.removeItem(SESSION)
+    : window.localStorage.setItem(SESSION, JSON.stringify({ access_token: "x", user: { id: uid } }));
+  const saveAs = (uid: string | null, data: Record<string, unknown>) => {
+    signIn(uid);
+    const c = new QueryClient();
+    persistQueryCache(c);
+    for (const [k, v] of Object.entries(data)) c.setQueryData([k], v);
+    window.dispatchEvent(new Event("pagehide"));
+    return c;
+  };
+  const boot = () => { const c = new QueryClient(); persistQueryCache(c); return c; };
+  beforeEach(() => window.localStorage.clear());
+
+  it("A's cache is never restored for B (A->B without an observed SIGNED_OUT)", () => {
+    saveAs("user-a", { me: { id: "user-a" }, notifications: ["a1"], matches: [1] });
+    signIn("user-b");
+    const b = boot();
+    expect(b.getQueryData(["me"])).toBeUndefined();
+    expect(b.getQueryData(["notifications"])).toBeUndefined();
+    expect(b.getQueryData(["matches"])).toBeUndefined();
+    expect(window.localStorage.getItem("7x-query-cache-v3")).toBeNull();
+  });
+  it("the same account keeps its cache; a signed-out visit does not get it", () => {
+    saveAs("user-a", { me: { id: "user-a" }, matches: [1] });
+    expect(boot().getQueryData(["me"])).toEqual({ id: "user-a" });
+    saveAs("user-a", { me: { id: "user-a" } });
+    signIn(null);
+    expect(boot().getQueryData(["me"])).toBeUndefined();
+  });
+  it("an expired store is dropped even for its own account", () => {
+    signIn("user-a");
+    window.localStorage.setItem("7x-query-cache-v3", JSON.stringify({ at: Date.now() - 25 * 3600_000, uid: "user-a",
+      state: { mutations: [], queries: [{ queryKey: ["me"], queryHash: '["me"]', state: { data: { id: "user-a" }, status: "success", dataUpdatedAt: 1 } }] } }));
+    expect(boot().getQueryData(["me"])).toBeUndefined();
+  });
+  it("a store from before the owner was recorded (v2) is removed, never restored", () => {
+    signIn("user-b");
+    window.localStorage.setItem("7x-query-cache-v2", JSON.stringify({ at: Date.now(), state: { mutations: [],
+      queries: [{ queryKey: ["me"], queryHash: '["me"]', state: { data: { id: "user-a" }, status: "success", dataUpdatedAt: 1 } }] } }));
+    expect(boot().getQueryData(["me"])).toBeUndefined();
+    expect(window.localStorage.getItem("7x-query-cache-v2")).toBeNull();
+  });
+  it("in memory: another user empties the cache first, the same user keeps it", () => {
+    signIn("user-a");
+    const c = boot();
+    c.setQueryData(["notifications"], ["a1"]);
+    expect(noteCacheOwner(c, "user-a")).toBe(false);
+    expect(c.getQueryData(["notifications"])).toEqual(["a1"]);
+    expect(noteCacheOwner(c, "user-b")).toBe(true);
+    expect(c.getQueryData(["notifications"])).toBeUndefined();
+    // what is saved next belongs to B
+    c.setQueryData(["notifications"], ["b1"]);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(JSON.parse(window.localStorage.getItem("7x-query-cache-v3")!).uid).toBe("user-b");
+  });
+  it("two tabs: a login as someone else in the other tab empties this tab's cache", () => {
+    signIn("user-a");
+    const tab = boot();
+    tab.setQueryData(["notifications"], ["a1"]);
+    signIn("user-b");
+    window.dispatchEvent(new StorageEvent("storage", { key: SESSION, storageArea: window.localStorage }));
+    expect(tab.getQueryData(["notifications"])).toBeUndefined();
+    // an unrelated key changing in the other tab keeps the cache
+    tab.setQueryData(["notifications"], ["b1"]);
+    window.dispatchEvent(new StorageEvent("storage", { key: "7x-other", storageArea: window.localStorage }));
+    expect(tab.getQueryData(["notifications"])).toEqual(["b1"]);
+  });
+  it("first paint: under B's session a store saved by A never mixes into B's server-drawn data", () => {
+    saveAs("user-a", { painel_first: { owner: "user-a" } });
+    signIn("user-b");
+    const b = new QueryClient();
+    b.setQueryData(["painel_first"], { owner: "user-b" }); // what B's first paint seeded
+    persistQueryCache(b);
+    expect(b.getQueryData(["painel_first"])).toEqual({ owner: "user-b" });
+  });
+  it("two sessions of different users without the project key: ambiguous, nothing restored or saved", () => {
+    const s = window.localStorage;
+    s.setItem("sb-one-auth-token", JSON.stringify({ user: { id: "user-a" } }));
+    s.setItem("sb-two-auth-token", JSON.stringify({ user: { id: "user-b" } }));
+    expect(sessionOwner(s, null)).toBe(AMBIGUOUS_OWNER);
+    s.removeItem("sb-two-auth-token");
+    expect(sessionOwner(s, null)).toBe("user-a");
+    expect(sessionOwner(s, "sb-missing-auth-token")).toBeNull();
+  });
+});

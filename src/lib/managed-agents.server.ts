@@ -16,14 +16,24 @@ export const MANAGED_AGENTS = [
 export type ManagedAgent = (typeof MANAGED_AGENTS)[number]["jobType"];
 /** Time the work may take after the 202 reply (Worker post-response window). */
 export const MANAGED_AGENT_BUDGET_MS = 22_000;
+/** Agents whose work is a multi-call cycle (cursor in `details.nextStage`): only these resume early
+ * (re-audit F09). The others have no cursor: an error there waits its interval, so a missing FACEIT
+ * credential is never retried every 20 minutes. */
+export const CYCLED_AGENTS: ReadonlySet<ManagedAgent> = new Set<ManagedAgent>(["model_agents"]);
 
 /** Pure: the agent whose last real run (skipped rows excluded) is the most overdue
- * relative to its own interval; null when none is due. Never run = most overdue. */
-export function nextManagedAgent(lastRunAt: Partial<Record<ManagedAgent, string | null>>, now: number): ManagedAgent | null {
+ * relative to its own interval; null when none is due. Never run = most overdue.
+ * Re-audit F09 (2026-11-14): an agent whose last run left its cycle INCOMPLETE (the time budget ran
+ * out mid-cycle, `details.cycleComplete === false`, or the worker died in a stage) is due again on the very next call, ahead of the
+ * agents that are merely due: each slice of the 4-hour model agents used to wait a whole interval
+ * more. Its own lease, heavy-job queue and budget still apply, and a cycle advances at least one
+ * stage per call, so the resume is bounded (5 stages); a complete cycle waits its normal interval. */
+export function nextManagedAgent(lastRunAt: Partial<Record<ManagedAgent, string | null>>, now: number,
+  incomplete: Partial<Record<ManagedAgent, boolean>> = {}): ManagedAgent | null {
   let best: ManagedAgent | null = null, bestRatio = 1;
   for (const a of MANAGED_AGENTS) {
     const last = lastRunAt[a.jobType] ? Date.parse(lastRunAt[a.jobType]!) : NaN;
-    const ratio = Number.isFinite(last) ? (now - last) / a.everyMs : Infinity;
+    const ratio = !Number.isFinite(last) ? Infinity : incomplete[a.jobType] ? Number.MAX_VALUE : (now - last) / a.everyMs;
     if (ratio >= bestRatio && (best === null || ratio > bestRatio)) { best = a.jobType; bestRatio = ratio; }
   }
   return best;
@@ -31,12 +41,20 @@ export function nextManagedAgent(lastRunAt: Partial<Record<ManagedAgent, string 
 
 export async function runManagedAgents(db: Db, now = Date.now()): Promise<{ agent: ManagedAgent | null; httpStatus: number | null }> {
   const last: Partial<Record<ManagedAgent, string | null>> = {};
+  const incomplete: Partial<Record<ManagedAgent, boolean>> = {};
   await Promise.all(MANAGED_AGENTS.map(async (a) => {
-    const { data } = await db.from("data_sync_logs").select("started_at").eq("job_type", a.jobType)
+    // Only the cycle flag of the details (re-audit F09), not the whole carried-forward object.
+    const { data } = await db.from("data_sync_logs").select("started_at,status,cycle_complete:details->cycleComplete").eq("job_type", a.jobType)
       .neq("status", "skipped").order("started_at", { ascending: false }).limit(1);
-    last[a.jobType] = (data?.[0]?.started_at as string | undefined) ?? null;
+    const row = data?.[0] as { started_at?: string; status?: string; cycle_complete?: unknown } | undefined;
+    last[a.jobType] = row?.started_at ?? null;
+    // Incomplete = the budget ran out mid-cycle, or the worker died inside a stage (status error, which
+    // the cursor skips once). Production 11/11 15:53 and 13/11 03:31: a cycle died in its first stage and
+    // the other four waited 4-5 h for the next slot.
+    incomplete[a.jobType] = CYCLED_AGENTS.has(a.jobType) && !!row && (row.status === "error" ||
+      ((row.status === "success" || row.status === "partial") && row.cycle_complete === false));
   }));
-  const agent = nextManagedAgent(last, now);
+  const agent = nextManagedAgent(last, now, incomplete);
   if (!agent) return { agent: null, httpStatus: null };
   if (agent === "faceit_auto_verify_job") {
     const { runFaceitAutoVerify } = await import("@/lib/faceit-auto-verify.server");
