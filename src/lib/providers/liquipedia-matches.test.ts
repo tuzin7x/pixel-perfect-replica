@@ -79,3 +79,21 @@ describe("Liquipedia match parser", () => {
     expect(parseMapVeto("{{Other|types=ban|t1map1=Nuke}}")).toEqual([]);
   });
 });
+
+// Re-audit item 19 (2026-11-14): 0 veto rows from 936 pages; the collectors now count veto templates in
+// the raw text so a parser gap (templates seen, 0 parsed) is told apart from a page without vetoes.
+import { vetoTemplateCount } from "./liquipedia-matches";
+describe("veto templates in the raw page text (re-audit item 19)", () => {
+  it("counts MapVeto templates and veto parameters, ignoring comments", () => {
+    expect(vetoTemplateCount("|mapveto={{MapVeto|types=ban|t1map1=Nuke}}")).toBe(2);
+    expect(vetoTemplateCount("{{Map Veto|types=ban}} <!-- {{MapVeto}} -->")).toBe(1);
+    expect(vetoTemplateCount("{{Match|map1={{Map|map=Nuke|score1=13|score2=5}}}}")).toBe(0);
+    expect(vetoTemplateCount("|veto={{Vetoes|types=pick}}")).toBe(2);
+  });
+  it("a page whose matches carry vetoes parses them (so templates seen with 0 parsed would be a parser gap)", () => {
+    const page = "{{Match|opponent1={{TeamOpponent|vitality}}|opponent2={{TeamOpponent|g2}}|date=June 1, 2026 - 15:00 {{Abbr/UTC}}" +
+      "|map1={{Map|map=Mirage|score1=13|score2=10|finished=true}}|mapveto={{MapVeto|types=ban,pick,decider|t1map1=Nuke|t2map1=Train|t1map2=Mirage|t2map2=Inferno|decider=Ancient}}}}";
+    expect(vetoTemplateCount(page)).toBeGreaterThan(0);
+    expect(parseLiquipediaMatches(page)[0]?.vetoes.length).toBe(4);
+  });
+});
