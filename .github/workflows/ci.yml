@@ -53,3 +53,15 @@ jobs:
         run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
       - name: Tests
         run: bun run test
+      # Re-audit F13 (2026-11-14): the behavioural tests of the ledger guards (triggers, append-only grants,
+      # aliases, media, OddsPapi) run on every merge, in PGlite (Postgres in WASM), never against
+      # production. PGlite stays OUT of the repo (27 MB; REGRA SUPREMA: no unneeded dependency): a pinned
+      # copy is installed in the runner's temp folder, cached there for the next runs. ~10 s.
+      - name: SQL guard behaviour tests (PGlite)
+        run: |
+          export PGLITE_DIR="${RUNNER_TEMP:-/tmp}/pglite-0.5.16"
+          mkdir -p "$PGLITE_DIR"
+          if [ ! -d "$PGLITE_DIR/node_modules/@electric-sql/pglite" ]; then
+            (cd "$PGLITE_DIR" && echo '{}' > package.json && bun add @electric-sql/pglite@0.5.16)
+          fi
+          for s in run-pglite alias-0171 media-0170 oddspapi-0172; do bun scripts/db-guards/$s.mjs; done
