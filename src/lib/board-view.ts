@@ -10,7 +10,7 @@ import type { OrientedLineOpen } from "@/lib/line-open";
 /** Short card labels; the Odds CS2 page keeps the long PRICE_LABEL texts. */
 export const MARKET_SHORT_LABEL: Record<PriceState, string> = {
   tradeable: "Negociável", stale: "Preço desatualizado", wide_spread: "Spread largo",
-  one_sided: "Só um lado", no_book: "Sem livro", resolved: "Encerrado",
+  one_sided: "Só um lado", no_book: "Sem livro", read_failed: "Leitura falhou", resolved: "Encerrado",
 };
 
 /**

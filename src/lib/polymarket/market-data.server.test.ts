@@ -61,15 +61,73 @@ describe("Polymarket server fetch (Gamma pagination + CLOB /books)",()=>{
     expect(q.team2).toBeNull();
     expect(q.tradeable).toBe(false);
   });
-  it("CLOB outage: link is kept, prices are unavailable",async()=>{
+  it("CLOB outage: link is kept, prices are unknown and the read is marked FAILED, not absent (audit Z1)",async()=>{
     fetchMock.mockImplementation(async(url:string)=>{
       if(url.includes("gamma-api"))return json([event("1")]);
       return json({error:"down"},503);
     });
     const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
-    const q=(await getPolymarketQuotesForFixtures([fixture])).quotes[fixture.id]!;
-    expect(q.liquidity).toBe("no_book");
+    const r=await getPolymarketQuotesForFixtures([fixture]);
+    const q=r.quotes[fixture.id]!;
     expect(q.team1).toBeNull();
+    expect(q.tradeable).toBe(false);
+    expect(q.readFailed).toBe(true);
+    expect(r.acquisition[fixture.id]).toBe("read_failed");
+    expect(r.bookReads).toEqual({retries:1,failedChunks:1});
+  });
+  for(const [label,reply] of [
+    ["429",()=>json({},429)],
+    ["timeout",()=>{throw new DOMException("The operation was aborted due to timeout","TimeoutError");}],
+    ["invalid payload",()=>json({not:"a list"})],
+  ] as const){
+    it(`CLOB ${label}: acquisition is a failure, never no_book (audit Z1)`,async()=>{
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        return (reply as any)();
+      });
+      const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+      const r=await getPolymarketQuotesForFixtures([fixture]);
+      expect(["read_failed","invalid_payload"]).toContain(r.acquisition[fixture.id]);
+      expect(r.acquisition[fixture.id]).toBe(label==="invalid payload"?"invalid_payload":"read_failed");
+      expect(r.quotes[fixture.id]?.liquidity==="no_book"&&!r.quotes[fixture.id]?.readFailed).toBe(false);
+    });
+  }
+  it("a failed read is NOT cached as an absence: the next call reads the network again and recovers (audit Z1)",async()=>{
+    let down=true;
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      if(url.endsWith("/books"))return down?json({},503):json([book(A,"0.55","0.53"),book(B,"0.46","0.44")]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    expect((await getPolymarketQuotesForFixtures([fixture])).acquisition[fixture.id]).toBe("read_failed");
+    down=false;
+    const r=await getPolymarketQuotesForFixtures([fixture]);
+    expect(r.acquisition[fixture.id]).toBe("ok");
+    expect(r.quotes[fixture.id]!.tradeable).toBe(true);
+  });
+  it("one transient failure is retried once inside the call and then succeeds (audit Z1)",async()=>{
+    let calls=0;
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      if(url.endsWith("/books"))return ++calls===1?json({},503):json([book(A,"0.55","0.53"),book(B,"0.46","0.44")]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const r=await getPolymarketQuotesForFixtures([fixture]);
+    expect(r.acquisition[fixture.id]).toBe("ok");
+    expect(r.bookReads).toEqual({retries:1,failedChunks:0});
+  });
+  it("a successful read with no linked market is a real absence (market_absent), with a valid book it is ok",async()=>{
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([event("1")]);
+      if(url.endsWith("/books"))return json([book(A,"0.55","0.53"),book(B,"0.46","0.44")]);
+      return json([],404);
+    });
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    const other={...fixture,id:"22222222-2222-2222-2222-222222222222",team2Name:"Vitality"};
+    const r=await getPolymarketQuotesForFixtures([fixture,other]);
+    expect(r.acquisition).toEqual({[fixture.id]:"ok",[other.id]:"market_absent"});
   });
   it("Gamma outage or rate limit surfaces an error instead of empty odds",async()=>{
     fetchMock.mockResolvedValue(json({},429));

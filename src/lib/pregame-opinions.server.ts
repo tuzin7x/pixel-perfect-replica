@@ -86,7 +86,7 @@ export function deferForEnsemble(basis:string|null,ensembleP1:number|null,schedu
     Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
 
-export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
+export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number;waitedForPriceRead?:number}>{
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
   // (scheduled_at, id) for deterministic traversal. Never record post-kickoff.
@@ -117,14 +117,21 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   // Market price of the chosen side: since p8 a pick is recorded only with one (it never
   // chooses the side, the tier or a stake).
   let quotes:Record<string,any>={};
+  let acquisition:Record<string,string>={};
   let quotesRead=true;
+  const {ACQUISITION_FAILURES}=await import("./polymarket/market-data.server");
   try{
     const {getPolymarketQuotesForFixtures}=await import("./polymarket/market-data.server");
-    quotes=(await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
+    const read=await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
       id:m.id,status:"upcoming",scheduledAt:m.scheduled_at,format:m.format,
       team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
-    })))).quotes;
-  }catch{quotes={};quotesRead=false;}
+    })));
+    quotes=read.quotes;acquisition=read.acquisition??{};
+  }catch{quotes={};acquisition={};quotesRead=false;}
+  // Audit Z1: a price is "read" for a fixture only when ITS acquisition succeeded (market absent,
+  // no book or invalid quote after a successful read count as read; a failed or unread book does not).
+  const priceRead=(id:string)=>{const a=acquisition[id];return quotesRead&&a!==undefined&&!ACQUISITION_FAILURES.has(a as any);};
+  let waitedForPriceRead=0;
   const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
   const {computePregameInsights}=await import("./pregame-insights.server");
   let recorded=0;
@@ -152,8 +159,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const wanted=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       const q=quotes[m.id];
       const wantedQuote=wanted&&verifiedPolymarketMarket(q,m.id,now)?(wanted===m.team1_id?q.team1:q.team2):null;
-      const gate=marketGate(wanted,Boolean(wantedQuote&&wantedQuote.decimalOdds>1),quotesRead,m.scheduled_at,now);
-      if(gate==="wait")continue;
+      const gate=marketGate(wanted,Boolean(wantedQuote&&wantedQuote.decimalOdds>1),priceRead(m.id),m.scheduled_at,now);
+      if(gate==="wait"){if(wanted&&!priceRead(m.id))waitedForPriceRead++;continue;}
       // p8: no Polymarket price for the chosen side = no pick (recorded as an abstention).
       const noOdd=gate==="abstain";
       const picked=noOdd?null:wanted;
@@ -241,7 +248,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       }
     }
   }
-  return {recorded,checked:fixtures.length};
+  return {recorded,checked:fixtures.length,waitedForPriceRead};
 }
 
 /** A row-level refusal by `guard_pregame_opinion` (SQLSTATE 23514 check_violation). */

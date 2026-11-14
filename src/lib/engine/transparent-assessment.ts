@@ -122,7 +122,13 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
   if(insight.rank1&&insight.rank2)
     reasons.push("Ranking Valve: #"+insight.rank1.position+
       " / #"+insight.rank2.position+" (contexto, não probabilidade).");
-  if(!side)reasons.push("Nenhuma vantagem estatística suficiente para selecionar um vencedor.");
+  // Audit Z4: an absent side names its real cause. Only an evaluated forecast can say "no edge";
+  // without one the edge was not evaluated (that is not a lack of team data).
+  const shortSample=Math.min(f1.played,f2.played)<MODERATE_MIN_SERIES;
+  if(!side)reasons.push(kind==="recorded_model"
+    ?"Previsão registrada equilibrada: nenhum lado com vantagem estatística suficiente para ser escolhido."
+    :shortSample?"Histórico curto e sem previsão registrada do modelo: sem base para escolher um lado."
+    :"Sem previsão registrada do modelo para este confronto: a vantagem estatística não foi avaliada (o histórico das equipes existe).");
   else if(kind==="preliminary")reasons.push(
     "Amostra mínima: tendência apenas para investigação, sem palpite recomendado.");
   else if(basis==="form")reasons.push(
@@ -189,7 +195,8 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     " é a seleção do modelo pré-jogo, com evidência verificada. Não há garantia de vitória.":
     "7x Intelligence AI: sem palpite recomendado. "+
     (side?"Existe apenas uma tendência fraca ou exploratória, insuficiente para selecionar uma equipe.":
-      "Nenhuma vantagem verificável suficiente foi encontrada.");
+      kind==="recorded_model"?"A previsão registrada não deu vantagem suficiente a nenhum lado."
+      :"Sem previsão registrada do modelo: vantagem não avaliada.");
   const view:PublicBotView={
     mode:"ai",side:chosenSide,label:"7x Intelligence AI",
     basis:recommended?"model":consensus?"consensus":moderate?"moderate":"hypothesis",evidence:reasons,

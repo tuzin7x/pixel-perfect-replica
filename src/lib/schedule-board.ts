@@ -1,5 +1,6 @@
 import {displayMatchStatus,visibleOnMatchBoard} from "./match-status";
 import {normalizedTeam} from "./polymarket/market-data";
+import {RESCHEDULE_EVIDENCE_FRESH_MS,confirmedReschedule} from "./engine/reschedule";
 
 /**
  * Pure board classification for the dashboard. Separates three different
@@ -11,7 +12,7 @@ export const STARTING_SOON_MS=20*60_000;
 /** After kickoff without a live signal, keep "Aguardando início oficial". */
 export const AWAITING_START_GRACE_MS=3*60*60_000;
 /** A PandaScore reschedule is trusted only while the row was rechecked recently. */
-export const RESCHEDULE_EVIDENCE_FRESH_MS=30*60_000;
+export {RESCHEDULE_EVIDENCE_FRESH_MS};
 /** Same series across PandaScore and Polymarket: kickoff tolerance. */
 export const FIXTURE_TIME_TOLERANCE_MS=3*60*60_000;
 
@@ -36,9 +37,7 @@ export function scheduleState(m:ScheduleRow,now:number):ScheduleState|null{
   if(m.status==="upcoming")return Number.isFinite(kickoff)?"confirmed":"tbd";
   if(m.status!=="postponed")return null;
   if(!Number.isFinite(kickoff))return "tbd";
-  const checked=m.fetched_at?Date.parse(m.fetched_at):NaN;
-  return Number.isFinite(checked)&&checked<=now+60_000&&
-    now-checked<=RESCHEDULE_EVIDENCE_FRESH_MS?"rescheduled":"verifying";
+  return confirmedReschedule(m,now)?"rescheduled":"verifying";
 }
 
 /**

@@ -81,7 +81,7 @@ function sampleDossier(): PregameInsight {
 
 /** Facts the dossier must show; each must sit inside a `[data-fact]` with a source and a date. */
 const EXPECTED_FACTS = [
-  "Importância da partida", "Modelo validado", "Agenda real e confrontos repetidos", "Carga 48 h", "Descanso:",
+  "Importância da partida", "Previsão do modelo", "Agenda real e confrontos repetidos", "Carga 48 h", "Descanso:",
   "Descanso e calendário", "Fase decisiva", "Elenco incompleto", "Escalação mudou", "Jogo colado na agenda",
   "Local do evento", "LAN vs online", "Ranking Valve oficial", "Valve VRS: #", "H2H:", "30 dias:", "90 dias:",
   "Últimas 5 / 10 / 20", "Notícias e entrevistas dos times", "Fundamentos da análise",
