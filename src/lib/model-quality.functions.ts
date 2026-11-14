@@ -33,7 +33,7 @@ export type ModelQuality = {
 const PAPER_LIVE_SINCE = "2026-11-09T02:40:00Z";
 
 const BASIS_LABEL: Record<string, string> = {
-  all: "Todos os palpites", consensus: "Alta confiança", model: "Validado", moderate: "Moderado", ml: "Palpite ML", ensemble: "Palpite ensemble",
+  all: "Todos os palpites", consensus: "Alta confiança", model: "Validado", moderate: "Moderado", ml: "Palpite ML", ensemble: "Palpite ensemble", lean: "Inclinação (p11)",
 };
 
 /** Admin-only: live calibration of every recorded pick and shadow model, plus
@@ -84,7 +84,7 @@ export const getModelQuality = createServerFn({ method: "GET" })
       { key: "policy_old", label: "Regras antigas (até 05/11)", report: calibrationReport(rowsBy.get("policy_old") ?? []),
         note: "Palpites antigos, a maioria entre 50% e 60%; essa política já foi substituída.",
         retro: { n: pol.old.n, accuracy: pol.old.hit, logLoss: null, source: pol.old.label } },
-      ...["consensus", "model", "moderate", "ml", "ensemble"].filter((k) => rowsBy.has(k))
+      ...["consensus", "model", "moderate", "ml", "ensemble", "lean"].filter((k) => rowsBy.has(k))
         .map((k) => ({ key: k, label: BASIS_LABEL[k] ?? k, report: calibrationReport(rowsBy.get(k)!) })),
     ];
     const byFormat = ["BO1", "BO3", "BO5"].filter((k) => fmtBy.has(k)).map((k) => ({ key: k, label: k, report: calibrationReport(fmtBy.get(k)!) }));
@@ -180,12 +180,12 @@ export const getModelQuality = createServerFn({ method: "GET" })
     const clvGroup = (key: string, xs: number[]) => ({ key, label: BASIS_LABEL[key] ?? key, n: xs.length,
       avg: xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null, beatShare: xs.length ? xs.filter((x) => x > 0).length / xs.length : null });
     const clv = [clvGroup("all", clvRows.map((r) => r.v)),
-      ...["consensus", "model", "moderate", "ml", "ensemble"].map((k) => clvGroup(k, clvRows.filter((r) => r.basis === k).map((r) => r.v))).filter((g) => g.n > 0)];
+      ...["consensus", "model", "moderate", "ml", "ensemble", "lean"].map((k) => clvGroup(k, clvRows.filter((r) => r.basis === k).map((r) => r.v))).filter((g) => g.n > 0)];
     let coverage: PaperCoverage | null = null;
     try {
       const { data: ops } = await db.from("pregame_opinions").select("id,match_id")
         .eq("kind", "recorded_model").not("picked_team_id", "is", null)
-        .in("basis", ["model", "moderate", "consensus", "ml", "ensemble"])
+        .in("basis", ["model", "moderate", "consensus", "ml", "ensemble", "lean"])
         .gte("recorded_at", PAPER_LIVE_SINCE).lte("scheduled_at", new Date(now).toISOString()).limit(2000);
       const ids = (ops ?? []).map((o: any) => o.id), mids = [...new Set((ops ?? []).map((o: any) => o.match_id))];
       if (ids.length) {

@@ -24,6 +24,8 @@ import { LATE_WINDOW_SAFETY_MS, MAX_QUOTE_AGE_MS, clv, closingFair, executableSi
   policyOf, referenceMid, unitPnl, type BookSide, type EntryPolicy } from "@/lib/engine/value-ledger";
 
 type Db = any;
+// p11 leans ("lean") are official picks but NOT value bets: the paper ledger keeps the model tiers only
+// (its DB trigger also requires model_p = inputs.probability1, which a form lean does not have).
 const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
 
 type Tick = { match_id: string; market_id: string; observed_at: string; team1_id: string; team2_id: string;

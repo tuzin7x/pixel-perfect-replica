@@ -2,7 +2,7 @@ import type { TransparentAssessment } from "@/lib/engine/transparent-assessment"
 import { consensusElite } from "@/lib/engine/consensus";
 import type { EvidenceGrade, EvidenceLevel } from "@/lib/engine/evidence-level";
 
-export type PickTier = "model" | "consensus" | "moderate" | "exploratory" | "preliminary" | "none";
+export type PickTier = "model" | "consensus" | "moderate" | "lean" | "exploratory" | "preliminary" | "none";
 
 export interface PickDisplay {
   side: "team1" | "team2" | null;
@@ -83,7 +83,9 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
  * with one, the side is the recorded side whatever a later re-analysis says. */
 export function ledgerPickDisplay(derived: PickDisplay, recorded: { side: "team1" | "team2"; kind: string } | null): PickDisplay {
   if (!recorded) return { ...derived, side: null, tier: "none", label: "Skippar", elite: false };
-  const tier: PickTier = recorded.kind === "consensus" ? "consensus" : recorded.kind === "moderate" ? "moderate" : "model";
+  const tier: PickTier = recorded.kind === "consensus" ? "consensus" : recorded.kind === "moderate" ? "moderate"
+    : recorded.kind === "lean" ? "lean" : "model";
   return derived.side === recorded.side && derived.tier === tier ? derived
-    : { ...derived, side: recorded.side, tier, label: tier === "consensus" ? "Alta confiança" : tier === "moderate" ? "Palpite moderado" : "Palpite registrado" };
+    : { ...derived, side: recorded.side, tier, label: tier === "consensus" ? "Alta confiança" : tier === "moderate" ? "Palpite moderado"
+      : tier === "lean" ? "Inclinação (p11)" : "Palpite registrado" };
 }

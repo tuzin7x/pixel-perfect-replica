@@ -47,8 +47,13 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * T-3h, an abstention was frozen at once even when a model input had not arrived yet (ML forecast
  * of the shown revision, ensemble, recorded Elo). An abstention with a missing input now waits
  * until T-1h (`abstentionWaits`) and is then recorded with `inputs.unavailable`; an abstention
- * with every input present is recorded at once ("the models decided"). Picks are unchanged. */
-export const PICK_POLICY_VERSION="p10-2026-11-13";
+ * with every input present is recorded at once ("the models decided"). Picks are unchanged.
+ * p11 (2026-11-14, owner decision, pre-registered in docs/agents/diario-decisoes.md): every fixture of the
+ * Painel tiers S, 1, 2 and 3 (PandaScore s/a/b/c) WITH a verified Polymarket price gets a pick. When the
+ * tiers above all abstain, it is recorded as a LEAN (`basis: "lean"`, engine/lean-pick.ts): the side of the
+ * champion Elo, else the ensemble, else the ML, else recent form (never the odds, R25). Like a p10 abstention,
+ * a lean waits until T-1h while a model input is missing. Without a price the p8 gate is unchanged. */
+export const PICK_POLICY_VERSION="p11-2026-11-14";
 /** p10: inputs whose absence makes an abstention "model unavailable" rather than a decision. */
 export function missingModelInputs(insight:{mlForecast?:unknown;ensembleP1?:unknown;assessment?:{kind?:string}|null}):string[]{
   return [...(!insight.mlForecast?["ml"]:[]),...(typeof insight.ensembleP1!=="number"?["ensemble"]:[]),
@@ -86,6 +91,23 @@ export function deferForEnsemble(basis:string|null,ensembleP1:number|null,schedu
     Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
 
+/** p11 texts (pt-BR, deterministic; R03: generative AI never writes a pick). */
+const pctBr=(p:number)=>String(Math.round(p*1000)/10).replace(".",",");
+function leanPercent(l:import("@/lib/engine/lean-pick").LeanPick):string|null{
+  if(!l.showPercent||l.p1===null)return null;
+  return pctBr(l.side==="team1"?l.p1:1-l.p1);
+}
+export function leanSummary(l:import("@/lib/engine/lean-pick").LeanPick):string{
+  const pct=leanPercent(l);
+  return "7x Intelligence AI: inclinação "+(l.source==="form"?"pela forma recente (nenhum modelo disponível)":"do modelo"+(pct?" ("+pct+"% para o time escolhido)":""))+
+    ". Jogo dos tiers S, 1, 2 ou 3 com odd na Polymarket: pela regra p11 todo jogo assim tem palpite. Está abaixo dos limiares de confiança dos palpites validados. Não há garantia de vitória.";
+}
+export function leanEvidence(l:import("@/lib/engine/lean-pick").LeanPick):string{
+  const label={elo:"Elo campeão",ensemble:"ensemble calibrado",ml:"Machine Learning",form:"forma recente, sem modelo"}[l.source];
+  const pct=leanPercent(l);
+  return "INCLINAÇÃO (p11): fonte "+label+(pct?" com "+pct+"%":"")+"; abaixo dos limiares (validado ≥58%, moderado ≥60%, ML ≥60%, ensemble ≥65%). Odds não escolhem o lado.";
+}
+
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number;waitedForPriceRead?:number}>{
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
@@ -94,7 +116,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   // Keyset pagination handles server-side row caps and concurrent fixture
   // inserts without skipping rows. The cutoff is frozen for this run.
   for await(const page of pendingLedgerPages<any>(()=>db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(tier)")
     .in("status",["upcoming","postponed"])
     .not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString()),
@@ -155,7 +177,15 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const {ensemblePickView}=await import("@/lib/engine/ensemble-pick");
       const ens=!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
         "",insight.agreementGate?.removed===true,sampleOk):null;
-      const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:null);
+      // p11 (owner, 2026-11-14): tiers S, 1, 2 and 3 never abstain for confidence when the market has a
+      // price: the models' lean becomes the pick (Elo > ensemble > ML > form; odds never choose).
+      const {leanPick,leanTierEligible,leanWaits,formLeanP1}=await import("@/lib/engine/lean-pick");
+      const tier=(m.tournament?.tier??null) as string|null;
+      const eloP1=a.kind==="recorded_model"?a.probability1:null;
+      const lean=!view?.side&&!ml&&!ens&&leanTierEligible(tier)?leanPick({
+        eloP1,ensembleP1:insight.ensembleP1??null,mlP1:insight.mlForecast?.p1??null,
+        formP1:formLeanP1(insight.form1 as any,insight.form2 as any),sampleOk}):null;
+      const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:lean?lean.side:null);
       const wanted=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       const q=quotes[m.id];
       const wantedQuote=wanted&&verifiedPolymarketMarket(q,m.id,now)?(wanted===m.team1_id?q.team1:q.team2):null;
@@ -168,6 +198,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       // p10: "model unavailable" is not "model decided to abstain": wait for the missing input until T-1h.
       const missing=missingModelInputs(insight as any);
       if(abstentionWaits(picked,missing,m.scheduled_at,now))continue;
+      // p11: like a p10 abstention, a lean waits (until T-1h) for any missing model input.
+      if(picked&&lean&&leanWaits(lean,missing,m.scheduled_at,now,OPINION_ABSTAIN_DEFER_MS))continue;
       // An Elo-based pick waits (until T-1h at most) for the ensemble forecast
       // the agreement gate needs; the research job records it from T-24h.
       if(deferForEnsemble(picked&&!ml?view?.basis??null:null,insight.ensembleP1??null,m.scheduled_at,now))continue;
@@ -175,21 +207,25 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
       rows.push({
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
-        kind:noOdd?a.kind:ml||ens?"recorded_model":a.kind,basis:noOdd?"hypothesis":ml?"ml":ens?"ensemble":view?.basis??null,
+        kind:noOdd?a.kind:ml||ens||lean?"recorded_model":a.kind,basis:noOdd?"hypothesis":ml?"ml":ens?"ensemble":lean?"lean":view?.basis??null,
         evidence_level:a.evidenceGrade?.level??0,
-        summary:(noOdd?"7x Intelligence AI: sem odd na Polymarket para este jogo até 1 hora antes do início. O bot só registra palpite com odd real; este jogo fica sem palpite e fora do placar.":ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
+        summary:(noOdd?"7x Intelligence AI: sem odd na Polymarket para este jogo até 1 hora antes do início. O bot só registra palpite com odd real; este jogo fica sem palpite e fora do placar.":lean?leanSummary(lean):ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
           "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
-        evidence:[...(noOdd?["SEM ODD: nenhum preço verificado da Polymarket para o lado indicado pelos modelos; palpite não registrado (regra p8)."]:[]),...(ens&&!noOdd?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml&&!noOdd?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
+        evidence:[...(noOdd?["SEM ODD: nenhum preço verificado da Polymarket para o lado indicado pelos modelos; palpite não registrado (regra p8)."]:[]),...(lean&&!noOdd?[leanEvidence(lean)]:[]),...(ens&&!noOdd?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml&&!noOdd?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           policyVersion:PICK_POLICY_VERSION,
           // p10: which model inputs were missing when an abstention was recorded (empty = decided).
           ...(!picked?{unavailable:missing}:{}),
           // p8 gate, frozen for audit: the side the models had, never shown or counted as a pick.
-          ...(noOdd?{marketGate:{reason:"no_polymarket_odd",side:wanted===m.team1_id?"team1":"team2",basis:ml?"ml":ens?"ensemble":view?.basis??null}}:{}),
+          ...(noOdd?{marketGate:{reason:"no_polymarket_odd",side:wanted===m.team1_id?"team1":"team2",basis:ml?"ml":ens?"ensemble":lean?"lean":view?.basis??null}}:{}),
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
           rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
-          probability1:ml?ml.p1:ens?ens.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          probability1:ml?ml.p1:ens?ens.p1:lean?lean.p1:a.kind==="recorded_model"?a.probability1:null,oddsUsed:false,
+          // p11 lean, frozen for audit: source model, tier, whether a % may be shown (R15) and the inputs.
+          ...(lean&&!noOdd?{leanSource:lean.source,leanTier:tier,leanShowPercent:lean.showPercent,eloProbability1:eloP1,leanMissing:missing,
+            ...(lean.formP1!==null?{formP1:lean.formP1}:{}),
+            ...(lean.source==="ml"&&insight.mlForecast?{mlVersion:insight.mlForecast.version,mlRev:insight.mlForecast.rev??null,mlRecordedAt:insight.mlForecast.recordedAt}:{})}:{}),
           eloSource:a.kind==="recorded_model"?insight.eloSource??null:null,
           ...(ens?{ensembleVersion:"ensemble-v1/elo-glicko-ctx",eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),
           ...(ml?{mlVersion:ml.version,mlRev:ml.rev??null,mlRecordedAt:ml.recordedAt,eloProbability1:a.kind==="recorded_model"?a.probability1:null}:{}),

@@ -150,7 +150,7 @@ function Categories({d}:{d:OpinionDashboard}){
   </section>;
 }
 
-type FormatF="all"|"BO1"|"BO3"|"BO5";type KindF="all"|"recorded_model"|"consensus"|"consensus_elite"|"ml"|"ensemble"|"moderate"|"exploratory_form"|"preliminary";
+type FormatF="all"|"BO1"|"BO3"|"BO5";type KindF="all"|"recorded_model"|"consensus"|"consensus_elite"|"ml"|"ensemble"|"moderate"|"lean"|"exploratory_form"|"preliminary";
 const pctS=(v:number|null)=>v===null?"—":(v*100).toFixed(1).replace(".",",")+"%";
 
 function Chips<T extends string>({label,value,onChange,options}:{label:string;value:T;onChange:(v:T)=>void;options:[T,string,number?][]}){

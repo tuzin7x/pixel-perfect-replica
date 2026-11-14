@@ -33,7 +33,7 @@ function FormLine({name,wins,losses,played}:{
  * (designer review 2026-11-09). Display only; never changes a number or a side. */
 export function eloDiffersFromPick(qualified:BotPickVisual|null,
   assessment:PregameInsight["assessment"],side:"team1"|"team2"):boolean{
-  if(!qualified||(qualified.kind!=="ml"&&qualified.kind!=="ensemble"))return false;
+  if(!qualified||(qualified.kind!=="ml"&&qualified.kind!=="ensemble"&&qualified.kind!=="lean"))return false;
   if(!assessment||assessment.kind!=="recorded_model")return false;
   if(qualified.percent==null||!Number.isFinite(qualified.percent))return false;
   const p=side==="team1"?assessment.probability1:assessment.probability2;
@@ -107,6 +107,7 @@ export function noStrengthText(insight:PregameInsight,pickBasis:string|null=null
   const elo=eloNoPickText(insight,team1Name,team2Name);
   if(pickBasis==="ml")return "O palpite registrado vem do modelo de Machine Learning, que não lista fatores por equipe. "+elo;
   if(pickBasis==="ensemble")return "O palpite registrado vem do ensemble de modelos, que não lista fatores por equipe. "+elo;
+  if(pickBasis==="lean")return "O palpite registrado é uma inclinação (regra p11): o jogo tem odd e está nos tiers S, 1, 2 ou 3, mas nenhum modelo passou dos limiares de confiança. "+elo;
   if(pickBasis)return "Palpite registrado antes do jogo (acima); a análise atual não lista fatores desta equipe.";
   return elo;
 }

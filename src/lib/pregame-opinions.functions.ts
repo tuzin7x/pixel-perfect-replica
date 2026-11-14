@@ -62,7 +62,7 @@ async function reconcileStatus(isAdmin:boolean){
 }
 
 const FORMATS=["all","BO1","BO3","BO5"] as const;
-const KINDS=["all","recorded_model","consensus","consensus_elite","ml","ensemble","moderate","exploratory_form","preliminary"] as const;
+const KINDS=["all","recorded_model","consensus","consensus_elite","ml","ensemble","moderate","lean","exploratory_form","preliminary"] as const;
 type HistoryInput={period:typeof PERIODS[number];status:OpinionStatus;page:number;
   format?:typeof FORMATS[number];kind?:typeof KINDS[number];q?:string;from?:string|null;to?:string|null};
 const isoOrNull=(v:unknown)=>{
@@ -146,7 +146,7 @@ async function opinionDashboard(supabase:any,data:HistoryData,isAdmin:boolean):P
     // (owner, 2026-11-11); `loadOpinionLites` already left the others out.
     const lites:(OpinionLite&{matchId:string})[]=loaded.rows.map((r:any)=>({
       // Moderate picks are their own group (separate WinRate from the validated model).
-      id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.basis==="moderate"?"moderate":r.basis==="consensus"?"consensus":r.basis==="ml"?"ml":r.basis==="ensemble"?"ensemble":r.kind,format:r.match?.format??null,
+      id:r.id,matchId:r.match_id,outcome:r.outcome,kind:r.basis==="moderate"?"moderate":r.basis==="consensus"?"consensus":r.basis==="ml"?"ml":r.basis==="ensemble"?"ensemble":r.basis==="lean"?"lean":r.kind,format:r.match?.format??null,
       scheduledAt:r.scheduled_at,settledAt:r.settled_at,
       team1Name:loaded.names.get(r.team1_id)??"Equipe 1",team2Name:loaded.names.get(r.team2_id)??"Equipe 2",
       tournament:r.match?.tournament?.name??null,
