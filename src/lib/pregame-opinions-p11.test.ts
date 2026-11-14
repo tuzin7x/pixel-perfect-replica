@@ -12,13 +12,16 @@ const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0
 
 type Acq = "ok" | "market_absent";
 let market: Record<string, Acq> = {};
+/** Best asks (team 1, team 2) per fixture; default 0,52 / 0,50. */
+let asks: Record<string, [number, number]> = {};
 function quote(matchId: string, kickoff: string) {
+  const [a1, a2] = asks[matchId] ?? [0.52, 0.5];
   const side = (ask: number) => ({ ask, bid: ask - 0.02, askSize: 100, decimalOdds: Math.round(100 / ask) / 100 });
   return {
     matchId, source: "Polymarket CLOB", fixtureStatus: "upcoming", verifying: false, status: "open",
     tradeable: true, simulationOnly: true, marketUrl: "https://polymarket.com/event/cs2-spirit-furia-2026-11-15",
     marketId: "m-" + matchId, eventId: "e-" + matchId, token1: "1".repeat(40), token2: "2".repeat(40),
-    team1: side(0.52), team2: side(0.50), spread1: 0.02, spread2: 0.02,
+    team1: side(a1), team2: side(a2), spread1: 0.02, spread2: 0.02,
     capturedAt: new Date(now).toISOString(), bookUpdatedAt: new Date(now).toISOString(), gameStartTime: kickoff, liquidity: "ok",
   };
 }
@@ -94,7 +97,7 @@ async function run() {
 const only = () => { expect(opinions).toHaveLength(1); return opinions[0]; };
 
 describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket price", () => {
-  beforeEach(() => { fixtures = []; opinions = []; market = {}; insightsBy = {}; });
+  beforeEach(() => { fixtures = []; opinions = []; market = {}; insightsBy = {}; asks = {}; });
 
   it("tier S, Elo 51.2% with every input present: a lean on the Elo side, with the real odd", async () => {
     fixtures = [fixture(1, 120, "s")]; market[id(1)] = "ok"; insightsBy[id(1)] = { eloP1: 0.512 };
@@ -105,6 +108,9 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     expect(o.inputs).toMatchObject({ policyVersion: "p11-2026-11-14", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
     expect(o.summary).toContain("inclinação do modelo (51,2% para o time escolhido)");
     expect(o.evidence[0]).toContain("INCLINAÇÃO (p11): fonte Elo campeão com 51,2%");
+    // fin-v1: a lean is a pick, never a financial entry.
+    expect(o.inputs.financial).toMatchObject({ version: "fin-v1", eligible: false });
+    expect(o.inputs.financial.reasons[0]).toBe("lean");
   });
 
   it("the lean follows the Elo even when the market favours the other side (odds never choose)", async () => {
@@ -127,6 +133,7 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     fixtures = [fixture(1, 50, "s")];
     await run();
     expect(only()).toMatchObject({ picked_team_id: null, basis: "hypothesis", inputs: { marketGate: { reason: "no_polymarket_odd", basis: "lean" } } });
+    expect(only().inputs.financial).toBeUndefined();                  // no pick, no financial verdict
   });
 
   it("a missing model input makes the lean wait until T-1h (a late ML may still give a real pick)", async () => {
@@ -143,6 +150,16 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     await run();
     expect(only()).toMatchObject({ picked_team_id: "t1-1", basis: "model" });
     expect(only().inputs.leanSource).toBeUndefined();
+    // fin-v1 at the recording price: odd 1,9231, fair 0,51, model 63% (12 pp), net EV with the 3 pp margin > 0.
+    expect(only().inputs.financial).toMatchObject({ version: "fin-v1", eligible: true, reasons: [], odd: 1.9231, band: "1_80_2_00", params: "b3-d15-l10" });
+  });
+
+  it("fin-v1: a validated pick at odd 1,35 stays the pick; the financial verdict says no entry (odd below 1,60)", async () => {
+    fixtures = [fixture(1, 120, "s")]; market[id(1)] = "ok"; asks[id(1)] = [0.74, 0.28];
+    insightsBy[id(1)] = { eloP1: 0.8, side: "team1", basis: "model" };
+    await run();
+    expect(only()).toMatchObject({ picked_team_id: "t1-1", basis: "model", reference_odds: 1.35 });
+    expect(only().inputs.financial).toMatchObject({ eligible: false, reasons: ["odd_below_min"], band: "abaixo_1_60" });
   });
 
   it("without the champion Elo: at T-1h the ensemble leans, and with no model at all the form leans without a %", async () => {

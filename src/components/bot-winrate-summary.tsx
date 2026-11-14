@@ -22,7 +22,7 @@ export function BotWinrateSummary({ period, format = "all" }: { period: string; 
     { key: "all", title: format === "all" ? "WinRate geral" : `WinRate ${format}`, hint: `palpites do 7x · ${label}`, won: st?.won ?? 0, lost: st?.lost ?? 0, pending: st?.pending ?? 0, icon: Gauge, tone: "text-primary-glow", bar: "bg-primary" },
   ];
   const n = (st?.won ?? 0) + (st?.lost ?? 0);
-  const clvTile = q.data?.clv ? [{ k: "CLV médio · só admin", v: q.data.clv.avg == null ? "—" : `${q.data.clv.avg >= 0 ? "+" : ""}${(q.data.clv.avg * 100).toFixed(1).replace(".", ",")}%`,
+  const clvTile = q.data?.clv ? [{ k: "CLV líquido médio (fechamento oficial) · só admin", v: q.data.clv.avg == null ? "—" : `${q.data.clv.avg >= 0 ? "+" : ""}${(q.data.clv.avg * 100).toFixed(1).replace(".", ",")}%`,
     c: q.data.clv.avg == null ? "" : q.data.clv.avg >= 0 ? "text-success" : "text-destructive",
     hint: q.data.clv.n ? `${q.data.clv.n} palpites · ${Math.round((q.data.clv.beatShare ?? 0) * 100)}% bateram o fechamento` : "aguardando odds de fechamento" }] : [];
   // One block (designer review 2026-11-09): W/L/pending/resolved and IC95 live inside it; the

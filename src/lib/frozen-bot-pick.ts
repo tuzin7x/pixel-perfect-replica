@@ -1,4 +1,5 @@
 import { consensusElite } from "./engine/consensus";
+import { parseFinVerdict, type FinVerdict } from "./engine/financial-eligibility";
 /**
  * Officially stored pregame opinions are append-only. A live match MUST reuse
  * the original side, never recompute a selection from the live score/odds.
@@ -31,6 +32,9 @@ export type FrozenBotPick = {
   basis?: "model" | "consensus" | "moderate" | "ml" | "ensemble" | "lean" | null;
   /** Consensus Elite sub-band, from the probabilities frozen in the opinion. */
   elite?: boolean;
+  /** fin-v1 financial verdict frozen at recording (`inputs.financial`); null for older records.
+   * Separate from the pick: it never changes the side or hides the pick. */
+  financial?: FinVerdict | null;
 };
 
 /** Every basis of an official recorded pick (policy p11 added "lean", the low-confidence inclination of the
@@ -88,11 +92,15 @@ export function frozenBotPickFromOpinion(
       elite = o.basis === "consensus" && typeof c === "number" && consensusElite(p, c);
     }
   }
+  const financial = o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs)
+    ? parseFinVerdict((o.inputs as Record<string, unknown>)["financial"]) : null;
   const ledgerBasis = o.kind === "recorded_model" && OFFICIAL_BASES.has(o.basis ?? "")
     ? o.basis as NonNullable<FrozenBotPick["basis"]> : null;
   return {
     side, percent, probability, source: o.kind === "recorded_model" && o.basis === "model" ?
       "model" : "form",
     validated: false, recordedAt: o.recorded_at, basis: ledgerBasis, elite,
+    // Only records made under fin-v1 carry a verdict; older ones keep their exact shape.
+    ...(financial ? { financial } : {}),
   };
 }

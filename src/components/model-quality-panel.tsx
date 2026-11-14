@@ -2,10 +2,33 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Gauge, ShieldAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { getModelQuality, type CalibGroup } from "@/lib/model-quality.functions";
+import { getModelQuality, type CalibGroup, type FinCohortView } from "@/lib/model-quality.functions";
+import type { FinMetrics } from "@/lib/engine/financial-metrics";
 import { cn } from "@/lib/utils";
 
 const pct = (x: number | null | undefined) => (x == null ? "—" : `${(x * 100).toFixed(1).replace(".", ",")}%`);
+const spct = (x: number | null | undefined) => (x == null ? "—" : `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(1).replace(".", ",")}%`);
+const ci = (lo: number | null, hi: number | null) => (lo == null || hi == null ? "" : ` [${spct(lo)}; ${spct(hi)}]`);
+const VERDICT: Record<FinMetrics["verdict"], string> = {
+  amostra_insuficiente: "amostra insuficiente (a leitura exige 150 entradas com fechamento)", positivo: "positivo", negativo: "negativo", inconclusivo: "inconclusivo",
+};
+function finLine(m: FinMetrics) {
+  return `${m.settled} decididas · WinRate ${pct(m.winRate)}${ci(m.winLo, m.winHi)} · ROI líquido ${spct(m.roi)}${ci(m.roiLo, m.roiHi)} (${m.units >= 0 ? "+" : ""}${m.units.toFixed(2).replace(".", ",")} u) · CLV líquido ${spct(m.clvMean)}${ci(m.clvLo, m.clvHi)} em ${m.clvN} · odd média ${m.meanOdd == null ? "—" : m.meanOdd.toFixed(2).replace(".", ",")} · taxa ${pct(m.meanFeeShare)} da stake · drawdown ${m.maxDrawdown.toFixed(2).replace(".", ",")} u · ${m.longestLosingStreak} derrotas seguidas`;
+}
+/** fin-v1 prospective cohort (admin): entries vs every priced pick of the SAME cohort, net of the fee, R47 close. */
+function FinCohort({ f }: { f: FinCohortView }) {
+  return (
+    <div data-fin-cohort="">
+      <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Estratégia financeira fin-v1 (simulação, stake fixa de 1 unidade)</h3>
+      <p className="text-xs"><b>Entradas:</b> {f.primary.entries} de {f.picks} palpites ({pct(f.primary.coverage)}) · {finLine(f.primary)} · <b>{VERDICT[f.primary.verdict]}</b></p>
+      <p className="mt-1 text-xs text-muted-foreground"><b>Mesma coorte, todos os palpites com odd:</b> {finLine(f.allPicks)}</p>
+      <p className="mt-1 text-[10px] text-muted-foreground">
+        Grade pré-registrada (leitura com correção de Bonferroni, nunca exibida como entrada): {f.grid.map((g) => `${g.id} ${g.metrics.settled} · ${spct(g.metrics.roi)} · ${VERDICT[g.metrics.verdict].split(" (")[0]}`).join(" | ")}.
+        Preço do momento do registro; fechamento oficial (regra R47); valores líquidos da taxa da Polymarket. Simulação: nenhuma ordem, nenhuma carteira.
+      </p>
+    </div>
+  );
+}
 const ALERT: Record<string, { label: string; cls: string }> = {
   ok: { label: "calibrado", cls: "text-success" },
   overconfident: { label: "confiante demais", cls: "text-destructive" },
@@ -95,7 +118,7 @@ export function ModelQualityPanel() {
             Quando o modelo diz 65%, o lado escolhido deveria ganhar perto de 65% das vezes. Faixas: acerto real (n). Alertas só disparam quando a diferença passa de 2 erros-padrão. "IC95 do acerto" mostra a margem real: com poucos jogos ela é larga, e é por isso que ainda não dá para concluir. O "Estudo histórico" vem de testes retrospectivos com milhares de jogos (dados que o modelo não viu); não é resultado ao vivo e não se mistura com ele.
           </p>
           <div>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">CLV do movimento (meio → meio do livro, do registro ao fechamento) · últimos 14 dias</h3>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Movimento da linha (meio → meio do livro, do registro até o último preço antes do jogo) · últimos 14 dias</h3>
             <div className="flex flex-wrap gap-2">
               {d.clv.map((g) => (
                 <div key={g.key} className="rounded-md border px-3 py-2 text-xs">
@@ -103,12 +126,13 @@ export function ModelQualityPanel() {
                   <p className={cn("text-lg font-bold tabular-nums", g.avg == null ? "" : g.avg >= 0 ? "text-success" : "text-destructive")}>
                     {g.avg == null ? "—" : `${g.avg >= 0 ? "+" : ""}${(g.avg * 100).toFixed(1).replace(".", ",")}%`}
                   </p>
-                  <p className="text-[10px] text-muted-foreground">{g.n} palpites · {g.beatShare == null ? "—" : Math.round(g.beatShare * 100) + "%"} bateram o fechamento</p>
+                  <p className="text-[10px] text-muted-foreground">{g.n} palpites · {g.beatShare == null ? "—" : Math.round(g.beatShare * 100) + "%"} com a linha a favor</p>
                 </div>
               ))}
             </div>
-            <p className="mt-1 text-[10px] text-muted-foreground">Preço justo (meio do livro, só com spread ≤ 10 centavos) do lado escolhido no registro vs último preço justo antes do jogo (Polymarket). Livros vazios são ignorados. Positivo = o mercado andou na direção do palpite. Só avaliação, nunca entra no modelo.</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">Preço justo (meio do livro, só com spread ≤ 10 centavos) do lado escolhido no registro vs último preço justo antes do jogo (Polymarket). Livros vazios são ignorados. Positivo = o mercado andou na direção do palpite. Isto é movimento de linha, não CLV: o CLV líquido contra o fechamento oficial (regra R47) fica no bloco do WinRate (só admin). Só avaliação, nunca entra no modelo.</p>
           </div>
+          {d.financial && <FinCohort f={d.financial} />}
           {d.paperCoverage && (
             <div>
               <h3 className="mb-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Cobertura do livro de papel (palpites oficiais desde 09/11)</h3>
