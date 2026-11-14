@@ -85,3 +85,44 @@ def test_the_study_is_deterministic_and_reports_every_variant_against_the_base()
         assert v["vsBase"]["n"] == a["test"] and "hiAdj" in v["vsBase"]
         assert isinstance(v["passesPreregistered"], bool)
     assert a["decision"].startswith(("gravar em sombra", "resultado negativo"))
+
+
+def live_payload(ms, now, ups):
+    iso = lambda t: dt.datetime.fromtimestamp(t, dt.timezone.utc).isoformat()
+    p = payload([m for m in ms if m.at < now])
+    p["upcoming"] = [{"id": i, "scheduled_at": iso(at), "team1_id": a, "team2_id": b, "format": "BO3"} for i, at, a, b in ups]
+    return p
+
+
+def test_the_recorded_shadow_uses_fixed_names_the_24h_cut_and_the_fixture_identity():
+    from cs2ml.contextual import LIVE, live_version, prospective
+    ms = hist(400, seed=5)
+    now = ms[-1].at + 0.5 * DAY
+    p = live_payload(ms, now, [("up1", now + 3 * 3600, "t1", "t6"), ("far", now + 40 * 3600, "t2", "t5")])
+    rows = prospective(p, now=now)
+    assert {r["model_version"] for r in rows} == {live_version(n, lam) for n, lam in LIVE.items()}
+    assert {r["match_id"] for r in rows} == {"up1"}             # beyond the 26 h horizon: nothing
+    cut = dt.datetime.fromisoformat(rows[0]["data_cutoff_at"].replace("Z", "+00:00")).timestamp()
+    assert abs(cut - (now - EMBARGO)) < 1
+    for r in rows:
+        assert 0 < r["team1_prob"] < 1 and r["snapshot"]["team1_id"] == "t1" and r["snapshot"]["team2_id"] == "t6"
+        assert r["features"]["lambda"] in LIVE.values() and r["features"]["n_fit"] >= 100
+    # already recorded pairs are not sent again
+    p["recorded"] = [{"match_id": "up1", "model_version": live_version("context", LIVE["context"])}]
+    assert {r["model_version"] for r in prospective(p, now=now)} == {live_version("both", LIVE["both"])}
+
+
+def test_the_recorded_shadow_ignores_results_inside_the_embargo_and_is_complementary():
+    from cs2ml.contextual import prospective
+    ms = hist(400, seed=6)
+    now = ms[-1].at + 0.5 * DAY
+    ups = [("ab", now + 2 * 3600, "t2", "t7"), ("ba", now + 2 * 3600, "t7", "t2")]
+    rows = prospective(live_payload(ms, now, ups), now=now)
+    late = {m.id for m in ms if m.at > now - EMBARGO}
+    assert late
+    flipped = [Match(m.id, m.at, m.a, m.b, m.fmt, m.tier, m.sb, m.sa, m.key_a, m.key_b) if m.id in late else m for m in ms]
+    assert prospective(live_payload(flipped, now, ups), now=now) == rows
+    by = {(r["match_id"], r["model_version"]): r["team1_prob"] for r in rows}
+    for (mid, v), q in by.items():
+        if mid == "ab":
+            assert abs(q + by[("ba", v)] - 1) < 2e-6

@@ -52,9 +52,10 @@ export const Route = createFileRoute("/api/cron/ml")({
           return Response.json({ status: "logged" });
         }
         case "research_forecasts": {
-          // Research shadows of the self-hosted runner (LightGBM v1 + player form and its paired
-          // base): fixed version names, never a registered ML version, never a pick.
-          return Response.json({ status: "success", ...(await ml.mlRecordResearchForecasts(db, body.rows ?? [])) });
+          // Research shadows of the self-hosted runner (LightGBM v1 + player form and its paired base;
+          // the Contextual/Critical/Final variants that passed their pre-registered test): fixed version
+          // names, never a registered ML version, never a pick. Each row keeps the run it came from.
+          return Response.json({ status: "success", ...(await ml.mlRecordResearchForecasts(db, body.rows ?? [], ml.mlRunRef(body))) });
         }
         case "faceit": {
           // Research read of the ESEA organizer for the self-hosted runner (player statistics):

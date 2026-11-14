@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|contextual|players-collect|players} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|contextual|contextual-live|players-collect|players} <dataset.json> <out.json> [code_sha]"""
 import json
 import os
 import sys
@@ -53,6 +53,14 @@ def main() -> None:
         from .contextual import study
         out = study(payload)
         print("contextual: " + out["decision"])
+    elif cmd == "contextual-live":
+        # The variants that passed that pre-registered test, recorded as research shadows of the upcoming
+        # fixtures (fixed names; never a pick, a gate or a vote). Same insert path as the players shadow.
+        from .contextual import prospective
+        rows = prospective(payload)
+        print(f"contextual (previsão): {len(rows)} linhas")
+        out = {"action": "research_forecasts", "rows": rows, "dataHash": D.data_hash(D.finished(payload)),
+               "codeSha": os.environ.get("CODE_SHA", "")[:12], "runId": os.environ.get("RUN_ID", "")}
     elif cmd == "players-collect":
         # One resumable block of the FACEIT player-statistics collection (self-hosted runner only).
         from .players import Proxy, collect, collect_summary

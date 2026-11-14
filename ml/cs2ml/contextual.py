@@ -152,3 +152,60 @@ def study(payload: dict, B: int = 20000, seed: int = 20261114) -> dict:
     winners = [n for n, v in out["variants"].items() if v["passesPreregistered"]]
     out["decision"] = ("gravar em sombra: " + ", ".join(winners)) if winners else "resultado negativo: nenhuma variante passou o critério pré-registrado"
     return out
+
+
+#: Variants that passed the pre-registered test (run 43593448896, 2026-11-14: context and both; critic
+#: failed), with the lambda chosen on validation. Their names are fixed; they are recorded as research
+#: shadows only (never a pick, a gate or a vote; promotion is the owner's decision).
+LIVE = {"context": 0.3, "both": 100.0}
+
+
+def live_version(name: str, lam: float) -> str:
+    return f"{VERSION}/{name}-l{lam:g}"
+
+
+def prospective(payload: dict, now: float | None = None, horizon_h: float = 26) -> list[dict]:
+    """Research-shadow forecasts of the upcoming fixtures by the variants that passed. Same procedure as the
+    study at each run: the weights are refit (lambda fixed) on every finished row that started >= 24 h before
+    `now` (the study's rows, warm-up included), the base is the champion Elo with the same 24 h cut, and the
+    context of a target uses only facts older than the embargo (`build` with as_of), so data_cutoff_at =
+    now - 24 h is true for every input. Already recorded (fixture, version) pairs are skipped."""
+    import time
+
+    from . import data as D
+    from .pipeline import _iso, snapshot
+    now = time.time() if now is None else now
+    names = {n: live_version(n, lam) for n, lam in LIVE.items()}
+    done = {(r.get("match_id"), r.get("model_version")) for r in payload.get("recorded", [])}
+    ups = [m for m in D.upcoming(payload) if now + 60 < m.at <= now + horizon_h * 3600
+           and any((m.id, v) not in done for v in names.values())]
+    hist = D.finished(payload)
+    if not ups or not hist:
+        return []
+    X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=D.vrs(payload), as_of=now, maps=D.maps(payload))
+    champ_h, champ_t = champion_elo(hist, targets=ups, as_of=now)
+    base = np.array([_logit(champ_h[i]) for i in ids])
+    tbase = np.array([_logit(champ_t[i]) for i in tids])
+    yv, keep = np.array(y, dtype=float), np.array(times, dtype=float) <= now - EMBARGO
+    if keep.sum() < 100:
+        return []
+    rows = [design(X[k], base[k]) for k in range(len(ids))]
+    trows = [design(tX[k], tbase[k]) for k in range(len(tids))]
+    by_id = {m.id: m for m in ups}
+    out = []
+    for name, lam in LIVE.items():
+        feats = VARIANTS[name]
+        Z = np.array([[r[f] for f in feats] for r in rows], dtype=float)
+        tZ = np.array([[r[f] for f in feats] for r in trows], dtype=float)
+        w = fit_correction(base[keep], Z[keep], yv[keep], lam)
+        p = np.clip(predict_final(tbase, tZ, w), 0.001, 0.999)
+        version = names[name]
+        for j, mid in enumerate(tids):
+            if (mid, version) in done:
+                continue
+            out.append({"match_id": mid, "model_version": version, "team1_prob": round(float(p[j]), 6),
+                        "data_cutoff_at": _iso(now - EMBARGO), "snapshot": snapshot(by_id[mid], now),
+                        "features": {"base_p": round(float(champ_t[mid]), 6), "lambda": lam, "n_fit": int(keep.sum()),
+                                     **{f: round(float(tZ[j][i]), 5) for i, f in enumerate(feats)},
+                                     **{"w_" + f: round(float(w[i]), 5) for i, f in enumerate(feats)}}})
+    return out
