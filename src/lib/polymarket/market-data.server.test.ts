@@ -97,6 +97,41 @@ describe("Polymarket server fetch (Gamma pagination + CLOB /books)",()=>{
       expect(r.quotes[fixture.id]?.liquidity==="no_book"&&!r.quotes[fixture.id]?.readFailed).toBe(false);
     });
   }
+  // Performance mission (2026-11-14): a malformed ELEMENT used to be dropped, so its token read as "absent
+  // from a successful reply" = no_book (cached) = terminal abstention at T-1h.
+  for(const [label,books] of [
+    ["element without a token id",()=>[book(A,"0.55","0.53"),{timestamp:"1",asks:[],bids:[]}]],
+    ["numeric token id",()=>[book(A,"0.55","0.53"),{...book(B,"0.47","0.45"),asset_id:Number(B.slice(0,15))}]],
+    ["levels that are not lists",()=>[book(A,"0.55","0.53"),{...book(B,"0.47","0.45"),asks:"0.47"}]],
+    ["a non-object element",()=>[book(A,"0.55","0.53"),"oops"]],
+  ] as const){
+    it(`CLOB reply with a malformed element (${label}): payload failure, retried, never no_book or a crash`,async()=>{
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        if(url.endsWith("/books"))return json((books as any)());
+        return json([],404);
+      });
+      const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+      const r=await getPolymarketQuotesForFixtures([fixture]);
+      expect(r.acquisition[fixture.id]).toBe("invalid_payload");
+      expect(r.quotes[fixture.id]?.readFailed).toBe(true);
+      expect(r.bookReads?.retries).toBe(1);                                  // a fast bad payload is retried once
+      // not cached: a good reply on the next call is used at once
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        if(url.endsWith("/books"))return json([book(A,"0.55","0.53"),book(B,"0.47","0.45")]);
+        return json([],404);
+      });
+      const again=await getPolymarketQuotesForFixtures([fixture]);
+      expect(again.acquisition[fixture.id]).toBe("ok");
+    });
+  }
+  it("a well-formed reply that simply lacks a token is still a real absence (no_book)",async()=>{
+    const {wellFormedBook}=await import("./market-data.server");
+    expect(wellFormedBook(book(A,"0.55","0.53"))).toBe(true);
+    expect(wellFormedBook({asset_id:A})).toBe(true);                         // empty sides may be omitted
+    for(const bad of [null,[],"x",{asset_id:"abc"},{asset_id:A,bids:{}}])expect(wellFormedBook(bad)).toBe(false);
+  });
   it("a failed read is NOT cached as an absence: the next call reads the network again and recovers (audit Z1)",async()=>{
     let down=true;
     fetchMock.mockImplementation(async(url:string)=>{

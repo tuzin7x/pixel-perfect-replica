@@ -34,7 +34,10 @@ export function ledgerOnlyInsight(frozen: FrozenBotPick): PregameInsight {
 /** What the ledger says about ONE open fixture, read NOW against its current identity (audit Z2):
  * `frozen` is the counted ledger pick (null when there is none or the row fails integrity), `misfit`
  * marks a row that no longer belongs to the fixture as it is now (team replaced). */
-export type LedgerReading = { frozen: FrozenBotPick | null; misfit: boolean; state?: LedgerState | null };
+export type LedgerReading = { frozen: FrozenBotPick | null; misfit: boolean; state?: LedgerState | null;
+  /** The row read now says there is NO pick to show (voided, an abstention, a row that does not count):
+   * an older dossier's frozen pick must not survive it (performance mission, 2026-11-14). */
+  invalidated?: boolean };
 
 export function ledgerReading(o: FrozenBotOpinion | null | undefined, match: FrozenFixture, now: number): LedgerReading | null {
   if (!o) return null;
@@ -48,7 +51,11 @@ export function ledgerReading(o: FrozenBotOpinion | null | undefined, match: Fro
   const recorded = Date.parse(o.recorded_at);
   const state: LedgerState | null = misfit ? { kind: "superseded" }
     : !(recorded <= now) ? null : ledgerStateFromRow(o, Boolean(counted));
-  return { frozen: counted, misfit, state };
+  // Settled rows are not "open" answers (the closed path shows them); a row recorded after `now` (clock
+  // skew) is not authoritative yet.
+  const settled = o.outcome === "won" || o.outcome === "lost";
+  const invalidated = misfit || o.outcome === "void" || (!settled && recorded <= now && !counted);
+  return { frozen: counted, misfit, state, invalidated };
 }
 
 const samePick = (a: FrozenBotPick, b: FrozenBotPick) =>
@@ -66,7 +73,7 @@ export function withLedgerPick(dossier: PregameInsight, ledger: LedgerReading | 
   if (ledger?.frozen) {
     const own = dossier.frozenBotPick;
     if (!(own?.basis && samePick(own, ledger.frozen))) out = { ...out, frozenBotPick: ledger.frozen };
-  } else if (ledger?.misfit && dossier.frozenBotPick) out = { ...out, frozenBotPick: null };
+  } else if ((ledger?.misfit || ledger?.invalidated) && dossier.frozenBotPick) out = { ...out, frozenBotPick: null };
   // Z3: the ledger state read now (a recorded abstention and its cause) is never erased by an older dossier.
   if (ledger?.state && !sameState(dossier.ledgerState, ledger.state)) out = { ...out, ledgerState: ledger.state };
   else if (ledger?.misfit && !ledger.state && dossier.ledgerState) out = { ...out, ledgerState: null };

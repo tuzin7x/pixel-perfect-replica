@@ -47,7 +47,10 @@ export function mlSnapshotDecision(snap: MlSnapshot | null, m: CurrentFixture, t
   if (!same && !swapped) return { ok: false, reason: "teams_changed" };
   if (fmt(snap.format) !== fmt(m.format)) return { ok: false, reason: "format_changed" };
   const kick = Date.parse(m.scheduled_at ?? ""), snapKick = Date.parse(snap.scheduled_at);
-  if (!Number.isFinite(kick) || kick <= now) return { ok: false, reason: "kickoff_passed" };
+  // R16: a drifted fixture is accepted only for records made before BOTH the planned (the snapshot's) and
+  // the current start. During a reschedule the current start is later; a forecast arriving after the
+  // ORIGINAL start (the series may have begun then) was accepted (performance mission, 2026-11-14).
+  if (!Number.isFinite(kick) || kick <= now || !Number.isFinite(snapKick) || snapKick <= now) return { ok: false, reason: "kickoff_passed" };
   if (Math.abs(kick - snapKick) > ML_SNAPSHOT_DRIFT_MS) return { ok: false, reason: "kickoff_changed" };
   const cutoff = Date.parse(dataCutoffAt);
   if (!Number.isFinite(cutoff) || cutoff >= Math.min(kick, snapKick)) return { ok: false, reason: "cutoff_after_kickoff" };

@@ -90,7 +90,9 @@ describe("opinion review uses only frozen pre-game evidence",()=>{
     const ab=(inputs:unknown)=>reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,matchStatus:"finished",inputs})!.headline;
     expect(ab({marketGate:{reason:"no_polymarket_odd",side:"team1"}})).toContain("sem odd verificada na Polymarket");
     expect(ab({unavailable:["ml","elo"]})).toContain("modelo indisponível até 1 h antes (ML, Elo)");
-    expect(ab({})).toContain("nenhum lado passou os limites do palpite");
+    expect(ab({unavailable:[]})).toContain("nenhum lado passou os limites do palpite");      // p10: all models present
+    expect(ab({})).toContain("não guarda o motivo da abstenção");                              // before p10: unknown
+    expect(ab({})).not.toContain("nenhum lado passou");
     for(const h of [ab({marketGate:{reason:"no_polymarket_odd"}}),ab({unavailable:["ml"]}),ab({})])
       expect(h).not.toMatch(/por falta de dado/);
     expect(ab({marketGate:{reason:"no_polymarket_odd",side:"team1"}})).not.toMatch(/TYLOO \(|team1/); // never the audit side

@@ -91,10 +91,12 @@ describe("match page: the same rule through withLedgerPick / ledgerReading (audi
     expect(shown(merged)).toEqual(recordedOpenPick(row, match, "Spirit", "MOUZ", now));
     expect(withLedgerPick(staleDossier(), null).frozenBotPick).toBeNull();
     expect(ledgerReading(undefined, match, now)).toBeNull();
-    expect(ledgerReading({ ...row, picked_team_id: null, outcome: "pending", inputs: {} }, match, now))
-      .toEqual({ frozen: null, misfit: false, state: { kind: "abstained", cause: "decided", unavailable: [] } });
+    expect(ledgerReading({ ...row, picked_team_id: null, outcome: "pending", inputs: { unavailable: [] } }, match, now))
+      .toMatchObject({ frozen: null, misfit: false, state: { kind: "abstained", cause: "decided", unavailable: [] } });
+    expect(ledgerReading({ ...row, picked_team_id: null, outcome: "pending", inputs: {} }, match, now)!.state)
+      .toEqual({ kind: "abstained", cause: "unrecorded", unavailable: [] });
     // review of audit Z3: a replaced team's row is "superseded", never a promise of a record to come
-    expect(ledgerReading(row, { ...match, team2_id: "falcons" }, now)).toEqual({ frozen: null, misfit: true, state: { kind: "superseded" } });
+    expect(ledgerReading(row, { ...match, team2_id: "falcons" }, now)).toEqual({ frozen: null, misfit: true, state: { kind: "superseded" }, invalidated: true });
   });
   it("a replaced team reads 'Equipe trocada' on the card, never 'Aguardando registro' (review of audit Z3)", async () => {
     const { withLedgerPick, ledgerReading } = await import("./recorded-insights");
@@ -104,5 +106,20 @@ describe("match page: the same rule through withLedgerPick / ledgerReading (audi
     expect(merged.ledgerState).toEqual({ kind: "superseded" });
     expect(pickPendingText({ hasPick: false, eligible: true, teamsKnown: true, hasInsight: true, insightLoading: false,
       kickoffMs: Date.parse(row.scheduled_at), now, ledger: merged.ledgerState ?? null })).toBe("Equipe trocada");
+  });
+});
+
+describe("an authoritative ledger row beats an older dossier's frozen pick (performance mission, 2026-11-14)", () => {
+  const withPick = (): PregameInsight => ({ ...ledgerOnlyInsight(frozenBotPickFromOpinion(row, match, now)!), title: "dossiê com palpite" });
+  it("a voided, abstained or non-counted row drops the dossier's pick; a settled row, a missing row or a future row does not", async () => {
+    const { ledgerReading, withLedgerPick } = await import("./recorded-insights");
+    expect(withPick().frozenBotPick).not.toBeNull();
+    const drop = [{ ...row, outcome: "void" }, { ...row, picked_team_id: null, outcome: "pending", inputs: { unavailable: [] } },
+      { ...row, picked_team_id: null, outcome: "abstained", inputs: {} }, { ...row, kind: "preliminary", basis: "form" }];
+    for (const r of drop) expect(withLedgerPick(withPick(), ledgerReading(r as FrozenBotOpinion, match, now)).frozenBotPick, JSON.stringify(r).slice(0, 80)).toBeNull();
+    const keep = [{ ...row, outcome: "won" }, { ...row, recorded_at: "2026-11-14T07:00:00Z" }];
+    for (const r of keep) expect(withLedgerPick(withPick(), ledgerReading(r as FrozenBotOpinion, match, now)).frozenBotPick).not.toBeNull();
+    expect(withLedgerPick(withPick(), null).frozenBotPick).not.toBeNull();             // nothing read: the dossier stands
+    expect(withLedgerPick(withPick(), ledgerReading(row, match, now)).frozenBotPick).not.toBeNull(); // the valid pick itself
   });
 });
