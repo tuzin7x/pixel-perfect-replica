@@ -1360,3 +1360,36 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - O acerto alto aparece onde o mercado é confiante, não onde o modelo é. Prospectivo: favorito do mercado ≥ 85% foi 21/21; o Elo ficou ≥ 80% em só 3 de 346.
 - **Pré-registro:** `docs/research/selecao-85-preregistro.md`, commitado antes de rodar (`4fcb1d2`).
   - A primeira tentativa no runner a partir da branch recebeu 401 do app: o OIDC só aceita a main, o que é proteção. O estudo roda depois da integração, com o teste ainda não lido.
+
+## 2026-11-14 (~19h30 UTC): Claude — dataset do ML truncado (defeito 8), revisão r6 e execução 1 do recorte de 85%
+- **Achado:** a execução 1 do estudo `selecao-85-v1` (run 43629196868) não encontrou preço para nenhum jogo do teste. A causa é um defeito de funcionamento, não do estudo.
+  - `mlDataset` lia as partidas finalizadas em ordem crescente com teto de 40 000.
+  - O backfill de histórico antigo (desde 02/11, voltando no tempo) levou a tabela a 46 985 finalizadas. A leitura passou a guardar as **mais antigas**: em 14/11, nada depois de 22/05/2026 chegava ao runner.
+- **Prova:**
+  - `ml_runs.finishedN` subiu até 39 922 em 11/11 ~11h UTC e depois só caiu (39 826 em 14/11).
+  - Previsões do ML com os dois times sem jogo em 90 dias (`recent90` = 0):
+
+    | Período | Previsões afetadas | Descanso médio |
+    |---|---|---|
+    | 05–09/11 | ~0 | 4–10 dias |
+    | 11/11 | 32 de 500 | 18 dias |
+    | 12/11 | 68 de 618 | 25 dias |
+    | 13/11 | 108 de 444 | 59 dias |
+    | 14/11 | 408 de 416 | 60 dias (o teto) |
+- **Efeito nos palpites oficiais com odd:**
+  - Base ML: antes do corte 21/34 (61,8%, confiança média 68,5%); depois 8/18 (44,4%, confiança 69,2%). A superconfiança do ML medida às 17h vinha em boa parte daí. A amostra é pequena (diferença não significativa), mas o mecanismo está provado pelas features gravadas.
+  - Elo, V5/V6/V7, ensemble e campeão TS: sem efeito. Leem as linhas mais novas (`finishedHistory`, decrescente). Desde o corte o Elo está 9–1.
+- **Correção (PR seguinte):**
+  - `pageAllByKickoff`: histórico inteiro desde `FINISHED_HISTORY_SINCE` (2023-08-07, um ano de aquecimento antes de `SCORED_FROM`, perto do lançamento do CS2), ou erro acima de 120 000. Nunca há corte silencioso.
+  - O mesmo vale para o backtest da política (`/historico`), que tinha o mesmo corte.
+  - Python: `history_problem` faz train/predict/contextual-live/players-live recusarem um histórico cuja partida finalizada mais recente tem mais de 4 dias. Nada é treinado ou gravado.
+  - `PIPELINE_REV` r6: as versões r5 (treinadas no histórico truncado) param de gravar, e os checkpoints da família recomeçam.
+  - Nada foi apagado: as previsões r5 e os palpites de 11–14/11 ficam nos ledgers como gravados. Não há mudança de regra de palpite (sem `policyVersion` novo).
+- **Correção do diagnóstico das 17h:** "gargalo é informação, não funcionamento" vale para Elo/V6 e para o mercado. **Para o ML desde 11/11, havia também um defeito de funcionamento.**
+- **Execução 1 do recorte de 85%** (detalhes no pré-registro):
+  - Elo e concordância: reprovados na validação.
+  - Contextual "both": 298/346 = 86,1% (IC95 82,1–89,4%), cobertura de 6,35%, limiar 0,825 escolhido na validação. É calibrado: são favoritos fortes.
+  - Lucro não medido. O período de teste não é virgem: o estudo contextual já o tinha lido.
+- **Emendas:** escritas antes da execução 2 e de qualquer leitura prospectiva.
+  - Seleção: a decisão vem da execução 2, no histórico completo e com preço.
+  - Contextual: a leitura dos 300 conta só linhas gravadas depois da publicação da correção.

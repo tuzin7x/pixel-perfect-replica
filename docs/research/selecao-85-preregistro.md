@@ -39,4 +39,51 @@ Passar no primeiro critério sem passar no segundo significa acertar muito em fa
 - **Se nenhum passar,** o resultado é negativo e fica registrado aqui e no diário.
 
 ## Resultado
-(preenchido depois da execução; o teste é lido uma única vez)
+
+### Execução 1 — histórico truncado (2026-11-14 ~18h55 UTC, run 43629196868, código `fc5405c`)
+**Defeito descoberto por esta execução.** Nenhum jogo do teste tinha preço (`priced` = 0 em todos os candidatos, e faltava a referência de mercado). Motivo: a leitura do dataset do ML guardava as 40 000 partidas finalizadas **mais antigas**. Desde 11/11, o backfill de histórico antigo levou a tabela acima disso (46 985 em 14/11), e o histórico passou a terminar em ~22/05/2026. A planilha de preços cobre 26/09–09/11. Corrigido no PR seguinte (histórico completo desde 2023-08-07 ou erro).
+
+Os números abaixo valem para o período que o dataset continha. O teste vai até ~mai/2026; as datas exatas não estavam na saída.
+
+- **Dados:** 27 414 jogos pontuados: treino 16 448, validação 5 443 e teste 5 447.
+- **A. Elo campeão: reprovado já na validação.** Nenhum limiar teve acerto ≥ 85% com cobertura ≥ 5%.
+  - Calibração no teste:
+    - 0,80–0,85: 84,2% (n = 171);
+    - 0,85–0,90: 85,0% (n = 60);
+    - ≥ 0,90: 89,5% (n = 19).
+  - Só 4,6% dos jogos ficam com confiança ≥ 0,80.
+- **C. Concordância: reprovada na validação.** A confiança é a menor das duas, e o Elo raramente fica confiante.
+- **B. Contextual "both": aprovado no critério de acerto.**
+  - Limiar 0,825, escolhido na validação: 247/290 = 85,2%, com cobertura de 5,3%.
+  - **Teste: 298/346 = 86,1% (IC95 82,1–89,4%), cobertura de 6,35%.**
+  - Por formato:
+    - BO3: 236/271 = 87,1% (IC95 82,6–90,6%);
+    - BO1: 59/72 = 81,9% (IC95 71,5–89,1%);
+    - BO5: 3/3.
+  - Calibração no teste:
+
+    | Faixa de confiança | Acerto | Confiança média |
+    |---|---|---|
+    | 0,80–0,85 | 82,4% | 82,2% |
+    | 0,85–0,90 | 88,6% | 87,1% |
+    | ≥ 0,90 | 89,1% | 92,7% |
+
+  - Os 86% vêm de o modelo estar calibrado e muito confiante nesses jogos, que são favoritos fortes. Não é uma "regra mágica".
+- **Lucro: não medido** (sem preço no período).
+- **Ressalva:** este período de teste já tinha sido lido uma vez pelo estudo contextual (log loss), que escolheu a variante "both". Não é um teste virgem.
+
+### Emenda (2026-11-14 ~19h30 UTC, escrita antes da execução 2)
+- **Execução 2:** mesmo código e mesmas regras, no histórico completo depois da correção da leitura. Ficam iguais:
+  - a grade, o alvo, a cobertura mínima e o limite inferior;
+  - λ = 100, a semente e os candidatos;
+  - o preço e o custo.
+- **Só a saída ganha campos:** `lastFinishedAt`, `testFrom`, `testTo` e `pricedTest`, para mostrar as janelas.
+- **O limiar é escolhido de novo, mecanicamente, na nova validação.** Ela cobre parte do teste da execução 1, que já foi lido; a regra é automática e não deixa escolha ao analista.
+- **A decisão vem da execução 2,** que usa os dados que este pré-registro pretendia e é a única com preço no teste. A execução 1 fica como verificação num período anterior e não "salva" uma execução 2 reprovada. As duas são relatadas.
+- **Prospectivo, fixado agora e antes de qualquer jogo:** se a execução 2 aprovar um candidato, ele é acompanhado nas previsões gravadas antes do jogo.
+  - Para o contextual "both": a sombra `contextual-critic-v1/both-l100`, só as gravadas depois da publicação da correção.
+  - Recorte: confiança ≥ o limiar da execução 2.
+  - Leitura única aos 100 jogos qualificados liquidados:
+    - acerto com IC95 de Wilson;
+    - nos jogos com odd de referência da Polymarket (`reference_odds` > 1 ou fechamento `closingFromTicks`): ROI ao preço líquido com IC95 por bootstrap (B = 20 000, semente 20261114) e o acerto do favorito do mercado.
+  - Passar só PROPÕE à dona; nunca vira palpite, gate ou política sozinho (R04/R23/R27).

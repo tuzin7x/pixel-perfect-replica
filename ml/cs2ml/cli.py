@@ -19,6 +19,11 @@ def main() -> None:
     # Market prices are for evaluate only: they never reach train or predict (odds independence).
     if cmd != "evaluate":
         payload.pop("marketClose", None)
+    # Incident 2026-11-14: a truncated or stale history must never feed a model or a recorded forecast.
+    if cmd in ("train", "predict", "contextual-live", "players-live"):
+        problem = D.history_problem(payload)
+        if problem:
+            raise SystemExit(f"cs2ml {cmd}: {problem}; nada foi treinado ou gravado")
     if cmd == "train":
         out = train(payload, sys.argv[4] if len(sys.argv) > 4 else "0000000")
     elif cmd == "predict":

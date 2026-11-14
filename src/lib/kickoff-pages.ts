@@ -60,6 +60,30 @@ export async function pageByKickoff(q: () => any, opts: KickoffPageOptions): Pro
 }
 
 /**
+ * First kickoff of the finished-history reads that replay the whole record (ML dataset, pick-policy
+ * backtest): one year of warm-up before the scored era (`SCORED_FROM` 2024-08-07 in
+ * ml/cs2ml/pipeline.py), about the CS2 release. Fixed, so the old-history backfill (from 2026-11-02,
+ * going back in time) can no longer change what these reads contain.
+ */
+export const FINISHED_HISTORY_SINCE = "2023-08-07T00:00:00Z";
+/** Hard bound of those reads: reaching it is an error, never a silently shorter history. */
+export const FINISHED_HISTORY_MAX = 120_000;
+
+/**
+ * Every row of an ascending keyset read, or an error: a history read is never silently shorter.
+ * Incident 2026-11-14: the ML dataset read the finished history ascending with `max: 40 000`, so once
+ * the backfill took the table past 40 000 finished rows (2026-11-11) it kept the OLDEST rows and
+ * dropped the newest. By 2026-11-14 every result after 2026-05-22 was missing and the ML forecasts
+ * were computed with form and rest days months old.
+ */
+export async function pageAllByKickoff(q: () => any, max: number, pageSize?: number): Promise<any[]> {
+  if (!Number.isInteger(max) || max < 1) throw new Error("Limite inválido da leitura do histórico.");
+  const rows = await pageByKickoff(q, { ascending: true, max: max + 1, ...(pageSize ? { pageSize } : {}) });
+  if (rows.length > max) throw new Error(`Histórico acima do limite de leitura (${max} linhas): a leitura não é cortada em silêncio.`);
+  return rows;
+}
+
+/**
  * Same keyset as `pageByKickoff`, on any non-null timestamp column plus `id`
  * (e.g. `liquipedia_map_results.played_at`). Same rows and order as an OFFSET
  * loop ordered by (column, id). `q()` must exclude null values of `column`.
