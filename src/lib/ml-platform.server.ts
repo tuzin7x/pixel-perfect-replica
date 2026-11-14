@@ -9,6 +9,7 @@
  * - evaluate: champion/challenger decisions taken by the prospective rule.
  */
 import { sha256Hex, SHADOW_CHAMPION } from "@/lib/engine/shadow-forecast";
+import { RESEARCH_SHADOW_VERSIONS } from "@/lib/engine/research-shadows";
 import { teamKey, liquipediaTeamKey } from "@/lib/team-key";
 import { mlRevOf } from "@/lib/engine/ml-pick";
 
@@ -251,12 +252,15 @@ export async function mlRecordPredictions(db: Db, rows: any[], run: MlRunRef = N
   return { recorded, rejected, rejectedByReason: reasons };
 }
 
-/** Research shadows recorded by the owner's runner (pre-registered 2026-11-11): LightGBM v1 +
- * player form and its paired base trained on the same data at the same moment. Fixed names, not
- * ML versions: they are outside the family record, the promotion gate and the ML pick (which read
- * only registered versions). Same insert as the ML forecasts: the trigger refuses a row after kickoff. */
-export const RESEARCH_SHADOW_VERSIONS = ["lgbm-players-v1", "lgbm-players-v1/base"] as const;
-export async function mlRecordResearchForecasts(db: Db, rows: any[]) {
+/** Research shadows recorded by the owner's runner: LightGBM v1 + player form and its paired base
+ * trained on the same data at the same moment (pre-registered 2026-11-11), and the two variants of the
+ * Contextual/Critical/Final hypothesis that passed its pre-registered test (re-audit item 20, 2026-11-14;
+ * docs/research/contextual-critic-preregistro.md). Fixed names, not ML versions: they are outside the
+ * family record, the promotion gate and the ML pick (which read only registered versions). Same insert
+ * as the ML forecasts (identity and 24 h embargo checks); the trigger refuses a row after kickoff. */
+export { RESEARCH_SHADOW_VERSIONS } from "@/lib/engine/research-shadows";
+const researchSource = (version: string) => (version.startsWith("contextual-critic-v1/") ? "github-actions-ml-contextual" : "github-actions-ml-players");
+export async function mlRecordResearchForecasts(db: Db, rows: any[], run: MlRunRef = NO_RUN) {
   if (!Array.isArray(rows)) throw new Error("Previsões inválidas.");
   const ok = rows.slice(0, 400).filter(r => (RESEARCH_SHADOW_VERSIONS as readonly string[]).includes(r?.model_version) && typeof r?.match_id === "string" &&
     Number.isFinite(r?.team1_prob) && r.team1_prob > 0 && r.team1_prob < 1 && Number.isFinite(Date.parse(r?.data_cutoff_at)));
@@ -276,8 +280,8 @@ export async function mlRecordResearchForecasts(db: Db, rows: any[]) {
     const row = { match_id: m.id, model_version: r.model_version, model_role: "challenger",
       team1_id: m.team1_id, team2_id: m.team2_id, format: m.format.toUpperCase(), scheduled_at: m.scheduled_at,
       data_cutoff_at: r.data_cutoff_at, team1_prob: p, chosen_team_id: p > 0.5 ? m.team1_id : p < 0.5 ? m.team2_id : null,
-      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot })),
-      coverage: {}, inputs: { features, oddsUsed: false, source: "github-actions-ml-players", snapshot: sr.snapshot, oriented: sr.swapped } };
+      feature_hash: await sha256Hex(JSON.stringify({ v: r.model_version, m: m.id, f: features, p, snapshot: sr.snapshot, data: run.dataHash })),
+      coverage: {}, inputs: { features, oddsUsed: false, source: researchSource(r.model_version), snapshot: sr.snapshot, oriented: sr.swapped, run } };
     const { data, error: insErr } = await db.from("shadow_forecasts").upsert([row], { onConflict: "match_id,model_version", ignoreDuplicates: true }).select("id");
     if (insErr) rejected++; else recorded += (data ?? []).length;
   }

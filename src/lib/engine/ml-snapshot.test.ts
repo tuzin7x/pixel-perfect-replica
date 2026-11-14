@@ -91,4 +91,18 @@ describe("ML writers use the runner's identity (audit A2)", () => {
     expect(r).toMatchObject({ recorded: 0, rejected: 1, rejectedByReason: { teams_changed: 1 } });
     expect(inserted).toHaveLength(0);
   });
+  it("the contextual research shadows (re-audit item 20) go through the same checks, with their source and run", async () => {
+    match = { id: "m1", team1_id: "B", team2_id: "A", format: "BO3", scheduled_at: kick };
+    const { mlRecordResearchForecasts, mlRunRef, RESEARCH_SHADOW_VERSIONS } = await import("@/lib/ml-platform.server");
+    const run = mlRunRef({ dataHash: "30c2e775aaecf7bb", codeSha: "6c9b56c61470", runId: "43593448896" });
+    const r = await mlRecordResearchForecasts(db, [row("contextual-critic-v1/both-l100"), row("contextual-critic-v1/critic-l100")], run);
+    expect(r).toMatchObject({ recorded: 1, rejected: 1 });            // the variant that failed is never recorded
+    expect(inserted[0]).toMatchObject({ model_version: "contextual-critic-v1/both-l100", team1_prob: 0.2, model_role: "challenger" });
+    expect(inserted[0].inputs).toMatchObject({ source: "github-actions-ml-contextual", oddsUsed: false, run });
+    // The Python runner sends exactly the allowed names (contextual.LIVE + live_version).
+    const py = readFileSync(join(process.cwd(), "ml/cs2ml/contextual.py"), "utf8");
+    const live = /^LIVE = \{([^}]*)\}/m.exec(py)![1]!;
+    const names = [...live.matchAll(/"(\w+)":\s*([\d.]+)/g)].map(([, n, lam]) => `contextual-critic-v1/${n}-l${Number(lam)}`);
+    expect(names.sort()).toEqual(RESEARCH_SHADOW_VERSIONS.filter((v) => v.startsWith("contextual-critic-v1/")).sort());
+  });
 });

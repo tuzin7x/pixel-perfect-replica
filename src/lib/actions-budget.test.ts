@@ -72,4 +72,14 @@ describe("GitHub Actions budget", () => {
       expect(on).not.toMatch(/^\s*push:/m);
     }
   });
+  it("the contextual research shadow runs only on the owner's runner, inside the guard (never a billed minute)", () => {
+    const ml = workflows.find((w) => w.file === "cs2-ml.yml")!.text;
+    const at = ml.indexOf("cs2ml.cli contextual-live");
+    expect(at).toBeGreaterThan(0);
+    const guard = ml.lastIndexOf('if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then', at);
+    expect(guard).toBeGreaterThan(0);
+    // No `fi` at the guard's indentation between the guard and the step: still inside it.
+    const indent = ml.slice(ml.lastIndexOf("\n", guard) + 1, guard);
+    expect(ml.slice(guard, at)).not.toContain("\n" + indent + "fi\n");
+  });
 });

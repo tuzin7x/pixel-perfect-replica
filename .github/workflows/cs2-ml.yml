@@ -193,6 +193,17 @@ jobs:
               echo "::warning::previsão com jogadores não calculada"
             fi
           fi
+          # Research shadow (re-audit item 20; the pre-registered study passed on 2026-11-14, run 43593448896):
+          # the Contextual/Critical/Final variants context-l0.3 and both-l100 (ml/cs2ml/contextual.py), refit
+          # at each run on this same dataset. Only on the owner's runner (never a billed minute), at low
+          # priority, and it never fails the predict job. Never a pick, a gate or a vote.
+          if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
+            if nice -n 15 python -m cs2ml.cli contextual-live ../dataset.json ../contextual-live.json; then
+              if call ../contextual-live.json ../contextual-live.out; then cat ../contextual-live.out; echo; else echo "::warning::previsão contextual não gravada"; fi
+            else
+              echo "::warning::previsão contextual não calculada"
+            fi
+          fi
       - name: Keep the walk-forward report
         if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward' }}
         uses: actions/upload-artifact@v4
