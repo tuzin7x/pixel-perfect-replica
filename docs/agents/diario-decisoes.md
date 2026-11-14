@@ -1393,3 +1393,15 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Emendas:** escritas antes da execução 2 e de qualquer leitura prospectiva.
   - Seleção: a decisão vem da execução 2, no histórico completo e com preço.
   - Contextual: a leitura dos 300 conta só linhas gravadas depois da publicação da correção.
+
+## 2026-11-14 (~19h40 UTC): Claude — correção publicada, execução 2 do recorte de 85% (negativa) e treino r6
+- **Publicação:** PR #221 integrado (main `cdc3442`, CI verde). O deploy `ac7da3d2` é servido desde **2026-11-14 19:18:43 UTC**: esse é o marco da emenda do contextual, cuja leitura conta só linhas gravadas depois dele.
+- **Treino r6:** disparado à mão na main logo depois, porque o backup ainda não tinha disparado.
+- **Execução 2 do `selecao-85-v1`** (run 43631415070): histórico completo, teste de 25/05 a 14/11, 6 838 jogos, 1 345 com preço.
+  - Contextual "both" no limiar 0,825 (escolhido na validação): 325/391 = **83,1% (IC95 79,1–86,5%)**. **Reprovado** no critério pré-registrado.
+  - ROI nos 94 jogos com preço: +2,7% (IC95 −7% a +12%).
+  - Elo e concordância: reprovados na validação.
+  - **Conclusão: não há recorte de 85% comprovado nos nossos modelos.**
+- **Referência de mercado (descritiva):** o favorito com preço ≥ 0,80 acertou 90,1% (IC95 85,5–93,4%, 223 jogos). É informação do mercado, que já está no preço.
+  - O fechamento oficial (ticks desde 06/11) deu 36/36 a ~0,88: amostra pequena demais para dizer que há lucro.
+  - Hipótese para a dona: viés favorito–azarão, a testar em papel com pré-registro. Hoje odd não escolhe vencedor (R25).

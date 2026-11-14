@@ -87,3 +87,46 @@ Os números abaixo valem para o período que o dataset continha. O teste vai at�
     - acerto com IC95 de Wilson;
     - nos jogos com odd de referência da Polymarket (`reference_odds` > 1 ou fechamento `closingFromTicks`): ROI ao preço líquido com IC95 por bootstrap (B = 20 000, semente 20261114) e o acerto do favorito do mercado.
   - Passar só PROPÕE à dona; nunca vira palpite, gate ou política sozinho (R04/R23/R27).
+
+### Execução 2 — histórico completo (2026-11-14 ~19h19 UTC, run 43631415070, código `cdc3442`): **resultado negativo**
+- **Dados:** 34 391 jogos pontuados (treino 20 634, validação 6 819, teste 6 838). O teste vai de 25/05 a 14/11/2026. A última partida finalizada é de 14/11 18h10, e todos os 1 345 jogos com preço caem no teste.
+- **Elo campeão e concordância:** reprovados já na validação.
+- **Contextual "both":** limiar 0,825 escolhido na validação (365/428 = 85,3%, cobertura de 6,3%).
+  - **Teste: 325/391 = 83,1% (IC95 79,1–86,5%), cobertura de 5,7%. Não passa:** o acerto fica abaixo de 85% e o limite inferior abaixo de 80%.
+  - Por formato:
+    - BO1: 57/66 = 86,4% (IC95 76,1–92,7%);
+    - BO3: 265/322 = 82,3% (IC95 77,8–86,1%);
+    - BO5: 3/3.
+  - **Valor nos 94 jogos do recorte com preço:**
+    - acerto de 85,1%, contra preço implícito médio do lado escolhido de 81,8%;
+    - o favorito do mercado acertou 84,0% nesses mesmos jogos;
+    - **ROI +2,7% (IC95 −7,0% a +12,2%)**: não significativo.
+  - Calibração no teste:
+
+    | Faixa de confiança | Acerto | Confiança média |
+    |---|---|---|
+    | 0,80–0,85 | 82,0% | 82,3% |
+    | 0,85–0,90 | 84,3% | 87,2% |
+    | ≥ 0,90 | 84,2% | 92,6% |
+
+    Acima de 0,85 o modelo fica um pouco confiante demais nesse período.
+- **Elo, calibração no teste:**
+  - 0,80–0,85: 85,1% (n = 202);
+  - 0,85–0,90: 86,7% (n = 75);
+  - ≥ 0,90: 84,6% (n = 13).
+- **Referência de mercado (descritiva; nunca política, R04/R25),** favorito com preço ≥ m nos 1 345 jogos com preço:
+
+  | m | Acerto | IC95 | Jogos | Parte dos jogos com preço |
+  |---|---|---|---|---|
+  | 0,70 | 84,5% | 81,0–87,4% | 489 | — |
+  | 0,75 | 87,4% | 83,3–90,5% | 332 | — |
+  | 0,80 | 90,1% | 85,5–93,4% | 223 | 16,6% |
+  | 0,85 | 92,7% | 86,8–96,1% | 124 | — |
+  | 0,90 | 96,2% | — | 52 | — |
+
+### Conclusão
+- **Pelo critério pré-registrado, nenhum dos nossos modelos tem recorte de 85% comprovado fora da amostra.** O 86,1% da execução 1 (período até mai/2026) não se repetiu no período mais recente (83,1%). Também não há recorte lucrativo comprovado.
+- **Acerto de 85% ou mais só aparece nos favoritos fortes do mercado** (≥ 0,80: ~90%). Esse acerto é informação do mercado, que já cobra por ela: com preço médio ~0,87 mais taxa, o empate fica em ~88–89% de acerto.
+  - **Exploratório, não pré-registrado:** no fechamento oficial (ticks desde 06/11, só 8 dias), o favorito ≥ 0,80 foi 36/36, com preço médio de compra de 0,88. A amostra é pequena demais para afirmar lucro; o IC95 de Wilson do acerto vai de 90,4% a 100%.
+  - **Hipótese possível:** viés favorito–azarão. Exigiria um teste prospectivo pré-registrado em papel, e a decisão é da dona. Hoje é vedado: odd nunca escolhe vencedor (R25), e um modelo ancorado ao mercado precisa de teste próprio (R04).
+- **Nada muda em palpites, gates ou políticas.** A sombra contextual continua com sua leitura própria aos 300 jogos.
