@@ -118,7 +118,11 @@ describe("FACEIT webhook handler",()=>{
     expect(await handleFaceitEvent(parsed("match_status_finished"),async()=>{throw new TypeError("fetch failed");}))
       .toBe("verification_failed");
     expect(db.rows[0]?.error_code).toBe("network_error");
+    // Re-audit F11: the failed check is attempt 1 and has a retry slot (FACEIT itself may never resend).
+    expect(db.rows[0]?.verify_attempts).toBe(1);
+    expect(typeof db.rows[0]?.next_verify_at).toBe("string");
     expect(await handleFaceitEvent(parsed("match_status_finished"),async()=>finished)).toBe("verified");
+    expect(db.rows[0]?.next_verify_at).toBeNull();
   });
   it("flags an API answer that is not FINISHED as mismatch",async()=>{
     const {handleFaceitEvent}=await import("./faceit-webhook.server");

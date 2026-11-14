@@ -28,6 +28,7 @@ export async function runFaceitAutoVerify(db:Db):Promise<Response>{
       return Response.json({status:"skipped",reason:"queued",detail:q.reason},{status:202});
     }
   }
+  const jobStart=Date.now();
   try {
     const {discoverFaceitPlayerCandidates}=await import(
       "@/lib/engine/faceit-discovery.server");
@@ -36,14 +37,21 @@ export async function runFaceitAutoVerify(db:Db):Promise<Response>{
     const result=await discoverFaceitPlayerCandidates(db,{
       regularLimit:3,priorityLimit:3,
     });
-    const status=result.failures?"partial":"success";
+    // Re-audit F11: the webhook receipts whose result check failed (network / rate limit) are re-checked
+    // here, a few per run with growing waits and a cap (never more than the managed window allows).
+    let webhookRetry:Record<string,unknown>;
+    try{
+      const {retryFaceitVerifications}=await import("@/lib/faceit-webhook.server");
+      webhookRetry=await retryFaceitVerifications(db,{deadline:jobStart+18_000});
+    }catch(e){webhookRetry={error:e instanceof Error?e.message.slice(0,120):"erro"};}
+    const status=result.failures||"error" in webhookRetry?"partial":"success";
     const {error:writeError}=await db.from("data_sync_logs").update({
       status,finished_at:new Date().toISOString(),
       items_fetched:result.scanned,items_upserted:result.automaticallyVerified,
       error_message:result.reason,
       details:{
         ...result,verification:"independent_official_steamid64_only",
-        nicknameOnlyAutoApproved:0,manualReviewRequired:false,
+        nicknameOnlyAutoApproved:0,manualReviewRequired:false,webhookRetry,
       },
     }).eq("id",job.id);
     if(writeError)throw new Error("Falha ao registrar auditoria FACEIT.");
