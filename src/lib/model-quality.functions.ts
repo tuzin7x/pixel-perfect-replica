@@ -26,7 +26,17 @@ export type ModelQuality = {
   clv: { key: string; label: string; n: number; avg: number | null; beatShare: number | null }[];
   /** Official picks (kickoff since the live-book paper ledger started) that got a paper entry, and why not. */
   paperCoverage: PaperCoverage | null;
+  /** fin-v1 prospective cohort (pre-registered 2026-11-14): settled picks with a frozen verdict; entries of
+   * the primary cell vs every priced pick of the SAME cohort, net of the fee, R47 close. Admin only. */
+  financial: FinCohortView | null;
   checkedAt: string;
+};
+
+export type FinCohortView = {
+  picks: number;
+  primary: import("@/lib/engine/financial-metrics").FinMetrics;
+  allPicks: import("@/lib/engine/financial-metrics").FinMetrics;
+  grid: { id: string; metrics: import("@/lib/engine/financial-metrics").FinMetrics }[];
 };
 
 /** The live-book paper ledger started on 2026-11-09 (~02:40 UTC); coverage is measured from then. */
@@ -152,7 +162,8 @@ export const getModelQuality = createServerFn({ method: "GET" })
         { name: "Previsão ML (predict a cada 2 h)", last: mlPredict, maxHours: 3 },
       ],
     });
-    // CLV: chosen side's ask at recording vs the last pre-kickoff ask (14 days).
+    // LINE MOVEMENT (not CLV): chosen side's book midpoint at recording vs the last real midpoint before
+    // kickoff (14 days). The CLV against the R47 close, net of the fee, is the history endpoint's admin tile.
     const clvRows: { basis: string; v: number }[] = [];
     try {
       const { pickClvFromTicks } = await import("@/lib/engine/clv");
@@ -201,5 +212,26 @@ export const getModelQuality = createServerFn({ method: "GET" })
         coverage = paperCoverage((ops ?? []).map((o: any) => ({ hasPaper: has.has(o.id), status: String(st.get(o.match_id) ?? ""), ticks: tk.get(o.match_id) ?? 0 })));
       }
     } catch { coverage = null; }
-    return { official, byFormat, shadow, issues, clv, paperCoverage: coverage, checkedAt: new Date(now).toISOString() };
+    let financial: FinCohortView | null = null;
+    try {
+      const { parseFinVerdict, FIN_GRID } = await import("@/lib/engine/financial-eligibility");
+      const { finCohortMetrics, FIN_GRID_LEVEL } = await import("@/lib/engine/financial-metrics");
+      const withFin = ops.map((o) => ({ o, f: parseFinVerdict(o.inputs?.financial) }))
+        .filter((x): x is { o: any; f: NonNullable<ReturnType<typeof parseFinVerdict>> } => !!x.f && !!x.o.picked_team_id && typeof x.f.ask === "number");
+      if (withFin.length) {
+        const { loadMarketCloses } = await import("@/lib/market-close.server");
+        const { closePForTeam } = await import("@/lib/engine/market-close");
+        const closes = await loadMarketCloses(db, withFin.map((x) => x.o.match_id));
+        const row = (x: (typeof withFin)[number]) => ({ recordedAt: x.o.recorded_at, outcome: x.o.outcome, ask: x.f.ask as number,
+          closeFair: closePForTeam(closes.get(x.o.match_id), x.o.picked_team_id) });
+        const picks = withFin.length;
+        financial = {
+          picks,
+          primary: finCohortMetrics(withFin.filter((x) => x.f.eligible).map(row), { picks }),
+          allPicks: finCohortMetrics(withFin.map(row), { picks }),
+          grid: FIN_GRID.map((c) => ({ id: c.id, metrics: finCohortMetrics(withFin.filter((x) => x.f.grid?.[c.id] === true).map(row), { picks, level: FIN_GRID_LEVEL }) })),
+        };
+      }
+    } catch { financial = null; }
+    return { official, byFormat, shadow, issues, clv, paperCoverage: coverage, financial, checkedAt: new Date(now).toISOString() };
   });

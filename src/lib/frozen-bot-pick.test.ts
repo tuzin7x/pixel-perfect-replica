@@ -58,3 +58,13 @@ describe("ledger basis and elite", () => {
     expect(legacy?.basis).toBeNull();
   });
 });
+
+describe("fin-v1 verdict travels with the frozen pick", () => {
+  it("a record made under fin-v1 carries its frozen financial verdict; others carry none", () => {
+    const fin = { version: "fin-v1", eligible: false, reasons: ["odd_below_min"], params: "b3-d15-l10", odd: 1.35, grid: {} };
+    const f = frozenBotPickFromOpinion({ ...base, inputs: { ...(base.inputs as object), financial: fin } }, match, now);
+    expect(f?.financial).toMatchObject({ version: "fin-v1", eligible: false, reasons: ["odd_below_min"] });
+    expect(frozenBotPickFromOpinion(base, match, now)).not.toHaveProperty("financial");
+    expect(frozenBotPickFromOpinion({ ...base, inputs: { ...(base.inputs as object), financial: { version: "x" } } }, match, now)).not.toHaveProperty("financial");
+  });
+});

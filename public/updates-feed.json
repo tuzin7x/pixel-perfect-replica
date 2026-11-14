@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.19.0",
+      "releasedAt": "2026-11-14T23:30:00Z",
+      "title": "Condição financeira separada do palpite",
+      "summary": "Cada palpite novo mostra, ao lado, se ele também seria uma entrada financeira na simulação (odd mínima 1,60, livro, taxa e margem de incerteza) ou o motivo de não ser. O palpite continua sempre.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Entrada ou motivo",
+          "summary": "O selo diz \"entrada (simulação)\" com a odd e o valor esperado líquido da taxa, ou \"sem entrada\" com o motivo, como odd abaixo de 1,60 ou livro sem liquidez. É só simulação, e nenhuma entrada está validada ainda."
+        },
+        {
+          "kind": "fix",
+          "title": "CLV com o fechamento oficial",
+          "summary": "O CLV do administrador agora usa o fechamento oficial e desconta a taxa da Polymarket. O antigo \"CLV do movimento\" passou a se chamar movimento da linha."
+        }
+      ]
+    },
+    {
       "version": "v1.18.0",
       "releasedAt": "2026-11-14T22:00:00Z",
       "title": "Todo jogo dos tiers S, 1, 2 e 3 com odd tem palpite",

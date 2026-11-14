@@ -193,37 +193,27 @@ async function opinionDashboard(supabase:any,data:HistoryData,isAdmin:boolean):P
     if(full.error)throw new Error("Não foi possível ler os palpites registrados.");
     const byId=new Map<string,any>((full.data??[]).map((r:any)=>[r.id,r]));
     const match=new Map<string,any>((matches.data??[]).map((m:any)=>[m.id,m]));
-    // CLV: recorded odd vs the last pre-kickoff Polymarket tick of the same side.
+    // CLV, NET of the Polymarket taker fee paid at entry, against the ONE closing price of R47
+    // (`loadMarketCloses` = `closingFromTicks`: last tradeable tick <= 30 min before the real start, de-vigged,
+    // T-30 snapshot fallback). Entry = recorded executable odd (1/ask). The old reading used its own close
+    // (raw side midpoint of the last tick, no 30-min window, a 5 000-row cap that could cut fixtures) and no fee.
     // Aggregate only, read server-side (the ticks table is admin-only plumbing).
     // Owner-only metric: the public product shows the all-picks WinRate without ROI.
     let clvSummary:import("@/lib/engine/clv").ClvSummary|null=null;
     if(isAdmin)try{
       const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-      const {clv,summarizeClv,fairPrice}=await import("@/lib/engine/clv");
+      const {summarizeClv}=await import("@/lib/engine/clv");
+      const {loadMarketCloses}=await import("@/lib/market-close.server");
+      const {closePForTeam}=await import("@/lib/engine/market-close");
+      const {clvNet}=await import("@/lib/engine/value-ledger");
       const byMatch=new Map<string,any>(loaded.rows.filter((r:any)=>Number(r.reference_odds)>1&&(r.outcome==="won"||r.outcome==="lost")).map((r:any)=>[r.match_id,r]));
       const scopedIds=new Set(scoped.map(x=>x.matchId));
       const ids=[...byMatch.keys()].filter(id=>scopedIds.has(id));
-      const vals:(number|null)[]=[];
-      for(let i=0;i<ids.length;i+=150){
-        const [{data:ticks},{data:kicks}]=await Promise.all([
-          (supabaseAdmin as any).from("polymarket_odds_ticks").select("match_id,observed_at,team1_id,team1_ask,team2_ask,team1_bid,team2_bid")
-            .in("match_id",ids.slice(i,i+150)).order("observed_at",{ascending:false}).limit(5000),
-          (supabaseAdmin as any).from("matches").select("id,scheduled_at").in("id",ids.slice(i,i+150))]);
-        // Real start (PandaScore begin_at): ticks of a late start (migration 0070) after it never close.
-        const kickOf=new Map<string,number>((kicks??[]).map((m:any)=>[m.id,Date.parse(m.scheduled_at??"")]));
-        // Closing price = last REAL book (midpoint, tight spread); empty books are not prices.
-        const close=new Map<string,number>();
-        for(const t of ticks??[]){
-          if(close.has(t.match_id))continue;
-          const k=kickOf.get(t.match_id);
-          if(!(k!==undefined&&Number.isFinite(k)&&Date.parse(t.observed_at)<k))continue;
-          const r=byMatch.get(t.match_id);if(!r)continue;
-          const one=r.picked_team_id===t.team1_id;
-          const p=fairPrice({at:0,bid:Number(one?t.team1_bid:t.team2_bid),ask:Number(one?t.team1_ask:t.team2_ask)});
-          if(p!=null)close.set(t.match_id,p);
-        }
-        for(const [id,p] of close)vals.push(clv(Number(byMatch.get(id).reference_odds),p));
-      }
+      const closes=await loadMarketCloses(supabaseAdmin as any,ids);
+      const vals:(number|null)[]=ids.map(id=>{
+        const r=byMatch.get(id),fair=closePForTeam(closes.get(id),r.picked_team_id);
+        return fair===null?null:clvNet(1/Number(r.reference_odds),fair);
+      });
       clvSummary=summarizeClv(vals);
     }catch{clvSummary=null;}
     return {ready:true,withoutOdd:loaded.withoutOdd,stats,clv:clvSummary,totalRows:listed.length,page:data.page,byFormat,byKind:statsByKind(scoped),byConfidence:statsByProbabilityBand(scoped),

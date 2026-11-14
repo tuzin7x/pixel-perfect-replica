@@ -6,6 +6,7 @@ import { BotPickSignal, pendingFallback } from "@/components/bot-pick-signal";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { TeamLogo } from "@/components/pick-card";
 import type { PickOddsView } from "@/lib/board-view";
+import { financialLabel } from "@/lib/engine/financial-eligibility";
 
 // One formatter for the module: `toLocaleString` with options builds a new one on every call
 // (34 ms of the Painel's renders on a phone; performance v2, 2026-11-10). Same text.
@@ -22,8 +23,10 @@ const MIN_BANK_STAKE_USD = 10;
  * ONE value reading shared by the Painel card, the Painel highlight and the match page. At most
  * THREE chips (designer v1: a phone card showed up to 6 chips; the limit is 4 per card counting
  * the red-flag chip), with the same texts and numbers as before, only grouped:
- *  1. main: the MARKET EV (fair price without margin / (ask + fee) - 1) or the paper ledger's
- *     "spread largo" guard, with the user's odds window "odd 1,60–2,20" inside the same chip;
+ *  1. main: for a pick recorded under fin-v1, the FINANCIAL CONDITION frozen at recording (entry in
+ *     simulation, or "sem entrada" with the first auditable reason; all reasons in the title), separate
+ *     from the pick and never hiding it; for older records the MARKET EV (fair price without margin /
+ *     (ask + fee) - 1) or the paper ledger's "spread largo" guard, with the odds window "odd 1,60–2,20";
  *  2. secondary: the model's EV labelled "modelo, não validado (β=0)", or "diverge do mercado"
  *     (wide spread hides both numbers; model too far from the market hides the model's);
  *  3. book: the US$ at the best ask (does a stake fit the book?) and the line move since the
@@ -43,9 +46,15 @@ export function ValueBadge({ v, className, compact = false }: { v: PickOddsView 
   const sep = <span aria-hidden="true" className="text-muted-foreground"> · </span>;
   const lowBook = v.askUsd !== null && v.askUsd < MIN_BANK_STAKE_USD;
   const lineAgainst = v.lineMove !== null && v.lineMove <= -0.02;
+  const fin = v.financial ? financialLabel(v.financial) : null;
   return (
     <p className={"mt-1 flex gap-1 text-[10px] font-semibold " + (compact ? VALUE_SLOT_CLASS + " flex-nowrap overflow-hidden @md:h-auto @md:min-h-6 @md:flex-wrap" : "flex-wrap") + (className ? " " + className : "")} data-value-badge="">
-      {v.guard === "spread" ? (
+      {fin ? (
+        <span data-chip="" data-financial={fin.eligible ? "entry" : "none"} title={fin.title}
+          className={"rounded px-1.5 py-0.5 " + (fin.eligible ? "bg-success/10 text-success" : "bg-muted font-normal text-muted-foreground") + main}>
+          {fin.short}
+        </span>
+      ) : v.guard === "spread" ? (
         <span data-chip="" className={"rounded bg-warning/10 px-1.5 py-0.5 text-warning" + main}
           title="Diferença entre compra e venda acima de 5 centavos: o preço não é confiável e o livro de papel não aposta.">
           spread largo{windowText && <>{sep}{windowText}</>}

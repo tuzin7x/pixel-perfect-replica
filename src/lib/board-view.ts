@@ -3,6 +3,7 @@ import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { priceState, showsOdds, type PriceState } from "@/lib/polymarket/odds-board";
 import { pickDisplay } from "@/lib/pick-display";
 import type { FrozenBotPick } from "@/lib/frozen-bot-pick";
+import type { FinVerdict } from "@/lib/engine/financial-eligibility";
 import { BET_MAX_SPREAD, edgeNet, executableSide, lineMove, marketFair1, minOddsFor, minOddsNetFor, valueGuard } from "@/lib/engine/value-ledger";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { OrientedLineOpen } from "@/lib/line-open";
@@ -106,6 +107,9 @@ export type PickOddsView = {
   /** Picked-side book midpoint now minus at the first executable tick of the market
    * (`lineSince`); null when either is unknown. Display only. */
   lineMove: number | null; lineSince: string | null;
+  /** fin-v1 verdict frozen when the pick was recorded (decision-time price); null = none recorded.
+   * Shown as the financial condition, separate from the pick; never changes it. */
+  financial?: FinVerdict | null;
 };
 
 /**
@@ -148,7 +152,7 @@ export function pickOddsView(
   const exNow = qs ? executableSide({ ask: qs.ask, bid: qs.bid }) : null;
   const open = ctx.lineOpen ? (side === "team1" ? ctx.lineOpen.team1 : ctx.lineOpen.team2) : null;
   const move = exNow && open ? lineMove(open.mid, (exNow.ask + exNow.bid) / 2) : null;
-  const book = { askUsd, lineMove: move, lineSince: move === null ? null : open!.at };
+  const book = { askUsd, lineMove: move, lineSince: move === null ? null : open!.at, financial: frozen?.financial ?? null };
   const ask = qs && qs.ask > 0 && qs.ask < 1 ? qs.ask : 1 / odd;
   const fair1 = q && q.team1 && q.team2 ? marketFair1({ ask: q.team1.ask, bid: q.team1.bid }, { ask: q.team2.ask, bid: q.team2.bid }) : null;
   const fair = fair1 === null ? null : side === "team1" ? fair1 : 1 - fair1;

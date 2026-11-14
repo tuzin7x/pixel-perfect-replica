@@ -1465,3 +1465,26 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - O WinRate cai, e o ROI simulado das inclinações tende a ficar perto de zero ou negativo, porque são jogos equilibrados com margem do mercado.
   - Leitura prevista: por base (`lean`) no histórico. Nada esconde as inclinações do placar.
   - **Para desfazer:** volta à p10 trocando a versão e removendo o passo da inclinação. Os registros já gravados ficam como estão (ledger append-only).
+
+## 2026-11-14 (~23h UTC): Claude — missão de rentabilidade: perda confirmada, defeitos de CLV corrigidos e PRÉ-REGISTRO da regra financeira fin-v1
+- **Pedido da dona (14/11):** lucro líquido com acerto alto e odds que compensem, odd mínima 1,60, palpite mantido em todo jogo, indicação financeira separada, só simulação, custo zero.
+- **Perda confirmada** (detalhes em `docs/research/rentabilidade-2026-11-14.md`):
+  - 67 palpites oficiais decididos com odd e probabilidade, 38 vitórias (56,7%);
+  - ROI líquido da taxa −21,5% (IC95 −38,5% a −4,2%), −14,39 u;
+  - CLV líquido contra o fechamento R47 −6,5% (IC95 −10,0% a −3,4%, n = 56).
+  - Simulação; nenhuma execução real. Nenhum palpite r6 pós-correção nem inclinação p11 decididos ainda.
+- **Causas medidas:** odd < 1,60 (42 palpites, −15,4%); odd ≥ 2,00 (8, todos perdidos, divergência de 16 a 50 pp); livros que não cabem a stake; spread > 5 c; registros sem cotação congelada; janela do defeito do ML (já corrigida, PR #221); registro cedo (já corrigido pela p9).
+  - Sem defeito em orientação, odd (1/ask), frescor, mercado de série ou reagendamento.
+- **Defeitos de métrica corrigidos:**
+  - o "CLV médio · só admin" usava fechamento próprio, bruto e com teto de linhas: agora R47 + líquido;
+  - o "CLV do movimento" era movimento de linha: rótulo corrigido.
+  - Regressão: `clv-r47-unified.test.ts`.
+- **PRÉ-REGISTRO fin-v1** (`engine/financial-eligibility.ts`, regra R53), antes de qualquer resultado prospectivo:
+  - **Entrada só com:** palpite qualificado (nunca inclinação p11), p numérico, mercado de série verificado com início a ±6 h, odd ≥ 1,60, spread ≤ 5 c, US$ 10 no melhor preço, divergência ≤ 15 pp, e (p − 0,03)/(ask + taxa) − 1 > 0.
+  - **Taxa:** a de esportes conferida na documentação e num mercado CS2 ao vivo, 0,05 × p × (1 − p) por share.
+  - **Registro:** congelada em `inputs.financial` no registro e nunca mudando o palpite.
+  - **Grade:** {3, 5} pp × {15, 10} pp × {US$ 10, 25}, primária `b3-d15-l10`.
+  - **Leitura:** `engine/financial-metrics.ts`, líquida e com fechamento R47. Olhadas só de dano com 50 e 100 entradas; confirmação com 150 entradas com fechamento (IC95 inferior do ROI E do CLV líquidos > 0); grade com Bonferroni.
+- **Descritivo** (os mesmos 67 palpites, já examinados, NÃO é teste): a fin-v1 teria feito 2 entradas (2 vitórias, +1,30 u) contra −14,39 u apostando em todos. Amostra sem valor: **nenhuma entrada financeira está validada**, os palpites continuam.
+- **Coorte prospectiva:** começa no deploy desta regra (horário abaixo, na publicação). Qualquer mudança de parâmetro = `fin-v2` com coorte nova.
+

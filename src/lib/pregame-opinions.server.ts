@@ -10,6 +10,11 @@ import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {voidAudit} from "./engine/void-audit";
 import {updatePendingOpinion} from "./void-audit.server";
+import {financialEligibility} from "./engine/financial-eligibility";
+
+/** Probability of the picked side from team 1's frozen probability (null when it is not one). */
+const pickedProbability=(p1:number|null|undefined,team1Picked:boolean):number|null=>
+  typeof p1==="number"&&Number.isFinite(p1)&&p1>0&&p1<1?(team1Picked?p1:1-p1):null;
 
 type Db=any;
 export const OPINION_ANALYSIS_VERSION="cs2-intel-pregame-v2";
@@ -251,6 +256,16 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
             tradeable:okQuote.tradeable,liquidity:okQuote.liquidity,
             link:"verifiedPolymarketMarket",edgeComputed:false,
           }:null,
+          // fin-v1 (pre-registered 2026-11-14): is this already-chosen side ALSO a simulated financial entry at
+          // the recording price? Frozen for audit and the prospective cohort; never changes the side, the pick
+          // or the WinRate (odds never choose, R25). Abstentions have none.
+          ...(okQuote&&sideQuote?{financial:financialEligibility({
+            basis:ml?"ml":ens?"ensemble":lean?"lean":view?.basis??null,
+            probability:pickedProbability(ml?ml.p1:ens?ens.p1:lean?lean.p1:a.kind==="recorded_model"?a.probability1:null,picked===m.team1_id),
+            side:{ask:sideQuote.ask,bid:sideQuote.bid,askSize:sideQuote.askSize},
+            other:picked===m.team1_id?okQuote.team2:okQuote.team1,
+            marketVerified:true,marketStart:okQuote.gameStartTime,fixtureStart:m.scheduled_at,
+          })}:{}),
         },
         analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
         reference_odds:sideQuote&&sideQuote.decimalOdds>1?sideQuote.decimalOdds:null,

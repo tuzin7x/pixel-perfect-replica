@@ -6,6 +6,7 @@ import { firstExecutableMids, orientLineOpen } from "./line-open";
 import { ValueBadge } from "@/components/match-row";
 import type { QuoteResult } from "./polymarket/market-data";
 import { BANKS } from "./engine/bankrolls";
+import { financialEligibility } from "./engine/financial-eligibility";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const quote = (t1: { ask: number; bid: number; askSize?: number }, t2: { ask: number; bid: number; askSize?: number }): QuoteResult => ({
@@ -107,6 +108,26 @@ describe("EV de mercado is the main number; the model EV is secondary (quant rev
     expect(out).toContain("EV de mercado");
     expect(out).toContain("diverge do mercado");
     expect(out).not.toContain("modelo, não validado");
+  });
+  it("fin-v1: the financial condition frozen at recording is the main chip, separate from the pick (<= 3 chips)", () => {
+    const q = quote({ ask: 0.57, bid: 0.55, askSize: 100 }, { ask: 0.45, bid: 0.43, askSize: 100 });
+    const withFin = (fin: unknown) => ({ ...(insight(0.66) as any), frozenBotPick: { ...(insight(0.66) as any).frozenBotPick, financial: fin } }) as never;
+    const entry = financialEligibility({ basis: "model", probability: 0.66, side: { ask: 0.57, bid: 0.55, askSize: 100 }, other: { ask: 0.45, bid: 0.43 },
+      marketVerified: true, marketStart: "2026-11-09T15:00:00Z", fixtureStart: "2026-11-09T15:00:00Z" });
+    const out = html(pickValueView(withFin(entry), q, "m1", NOW));
+    expect(out).toContain('data-financial="entry"');
+    expect(out).toContain("entrada (simulação) @ 1,75");
+    expect(out).not.toContain("EV de mercado");
+    const none = financialEligibility({ basis: "model", probability: 0.8, side: { ask: 0.74, bid: 0.72, askSize: 100 }, other: { ask: 0.28, bid: 0.26 },
+      marketVerified: true, marketStart: "2026-11-09T15:00:00Z", fixtureStart: "2026-11-09T15:00:00Z" });
+    const v = pickValueView(withFin(none), quote({ ask: 0.74, bid: 0.72, askSize: 100 }, { ask: 0.28, bid: 0.26 }), "m1", NOW)!;
+    const out2 = html(v);
+    expect(out2).toContain('data-financial="none"');
+    expect(out2).toContain("sem entrada: odd 1,35 &lt; 1,60");
+    expect(out2).toContain("o palpite continua");
+    expect((out2.match(/data-chip=""/g) ?? []).length).toBeLessThanOrEqual(3);
+    // An older record without a verdict keeps the market-EV chip.
+    expect(html(pickValueView(insight(0.66), q, "m1", NOW))).toContain("EV de mercado");
   });
   it("the controlled bank is labelled 'sem vantagem validada'", () => {
     const ctl = BANKS.find((b) => b.id === "controlada-v2");
