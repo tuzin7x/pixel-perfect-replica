@@ -14,6 +14,8 @@ export type SettlementRun={
   predictionsResolved:number;predictionsSkipped:Record<string,number>;
   botPicksSettled:number;catalogSettled:number;staleJobsClosed:number;
   opinionsRecorded:number;opinionsSettled:number;analysesSnapshotted:number;
+  /** Audit Z1: fixtures that waited because their price read failed (retried next run, never abstained). */
+  opinionsWaitedPriceRead?:number;
   /** Prediction Arena picks settled or voided (virtual units only). */
   arenaPicksSettled?:number;
   /** Prospective shadow forecasts (Elo champion vs V5) recorded / settled+voided. */
@@ -166,7 +168,8 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   });
   await step("registro",async()=>{
     const {recordPregameOpinions}=await import("./pregame-opinions.server");
-    out.opinionsRecorded=(await recordPregameOpinions(db)).recorded;
+    const rec=await recordPregameOpinions(db);
+    out.opinionsRecorded=rec.recorded;out.opinionsWaitedPriceRead=rec.waitedForPriceRead??0;
   });
   await step("analises",async()=>{
     const {snapshotPregameAnalyses}=await import("./pregame-opinions.server");
@@ -186,7 +189,7 @@ export function mergeSettlementRuns(a:SettlementRun,b:SettlementRun|null):Settle
   return {
     predictionsResolved:a.predictionsResolved+b.predictionsResolved,predictionsSkipped:skipped,
     botPicksSettled:a.botPicksSettled+b.botPicksSettled,catalogSettled:a.catalogSettled+b.catalogSettled,
-    staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,
+    staleJobsClosed:a.staleJobsClosed+b.staleJobsClosed,opinionsRecorded:a.opinionsRecorded+b.opinionsRecorded,opinionsWaitedPriceRead:(a.opinionsWaitedPriceRead??0)+(b.opinionsWaitedPriceRead??0),
     opinionsSettled:a.opinionsSettled+b.opinionsSettled,arenaPicksSettled:(a.arenaPicksSettled??0)+(b.arenaPicksSettled??0),
     shadowRecorded:(a.shadowRecorded??0)+(b.shadowRecorded??0),shadowSettled:(a.shadowSettled??0)+(b.shadowSettled??0),marketSnapshots:(a.marketSnapshots??0)+(b.marketSnapshots??0),analysesSnapshotted:a.analysesSnapshotted+b.analysesSnapshotted,
     issues:[...new Set([...a.issues,...b.issues])],
