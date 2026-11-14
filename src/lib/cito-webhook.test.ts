@@ -156,6 +156,25 @@ describe("Cito webhook route", () => {
     expect(r.status).toBe(200);
     expect(mocks.record).not.toHaveBeenCalled();
   });
+  // Re-audit F12: the old single limiter (600/min) ran before the signature check, so 650 forged requests
+  // left the real delivery with a 429. Now the forger is refused on its own budget and Cito goes through.
+  it("forged signatures from one client never block a valid delivery from another (re-audit F12)", async () => {
+    const raw = JSON.stringify(completed());
+    const codes = new Map<number, number>();
+    let refusedUnread = 0;
+    for (let i = 0; i < 650; i++) {
+      const forged = req(raw, { "x-cito-signature": sign(raw, SECRET + "x"), "cf-connecting-ip": "6.6.6.6" });
+      const r = await post({ request: forged });
+      codes.set(r.status, (codes.get(r.status) ?? 0) + 1);
+      if (r.status === 429 && !forged.bodyUsed) refusedUnread++;
+    }
+    expect(codes.get(401)).toBe(30);
+    expect(codes.get(429)).toBe(620);
+    expect(refusedUnread).toBe(620); // refused before reading the body
+    const r = await post({ request: req(raw, { "x-cito-signature": sign(raw), "cf-connecting-ip": "34.1.2.3" }) });
+    expect(r.status).toBe(202);
+    expect(mocks.record).toHaveBeenCalledTimes(1);
+  });
   it("asks Cito to retry (503) when the receipt cannot be stored", async () => {
     mocks.record.mockRejectedValueOnce(new Error("store_failed"));
     const raw = JSON.stringify(completed());

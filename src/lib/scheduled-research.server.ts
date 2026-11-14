@@ -28,25 +28,56 @@ export function shouldDispatchMl(lastPredictAt: string | null, lastDispatchAt: s
   return stale && cooled;
 }
 
-/** Backup for GitHub's unreliable schedule: dispatch cs2-ml.yml (predict) when stale. */
+/** A train is heavy (the owner's runner, free but shared): at most one backup train per 6 h, and none
+ * within 6 h of a train run (the daily schedule included). */
+export const ML_TRAIN_COOLDOWN_MS = 6 * 3600_000;
+
+/**
+ * Pure: which job the ML backup dispatches (2026-11-14). After a PIPELINE_REV bump the current revision
+ * has no registered version and every predict records nothing until a train registers new ones (r4 on
+ * 2026-11-13: ~6 h without ML forecasts, trained by hand); `train` (which also evaluates and predicts in
+ * the same run) is dispatched then, once per cooldown. Otherwise the stale-predict rule as before.
+ * `currentRevVersions` null = the registry read failed: never a train on a guess.
+ */
+export function mlBackupJob(s: { lastPredictAt: string | null; lastDispatchAt: string | null; lastTrainAt: string | null;
+  currentRevVersions: number | null; now: number; hasToken: boolean }): "train" | "predict" | null {
+  if (!s.hasToken) return null;
+  const trainCooled = !s.lastTrainAt || s.now - Date.parse(s.lastTrainAt) > ML_TRAIN_COOLDOWN_MS;
+  if (s.currentRevVersions === 0 && trainCooled) return "train";
+  return shouldDispatchMl(s.lastPredictAt, s.lastDispatchAt, s.now, true) ? "predict" : null;
+}
+
+const latest = (...isos: (string | null | undefined)[]) =>
+  isos.filter((x): x is string => typeof x === "string" && Number.isFinite(Date.parse(x)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+
+/** Backup for GitHub's unreliable schedule: dispatch cs2-ml.yml (predict, or train after a revision bump). */
 export async function maybeDispatchMl(db: Db, now = Date.now()): Promise<string> {
   const token = process.env.GITHUB_ACTIONS_TOKEN;
-  const [{ data: lp }, { data: ld }] = await Promise.all([
+  const { ML_PIPELINE_REV } = await import("./engine/ml-rev");
+  const [{ data: lp }, { data: ld }, { data: lt }, { data: ltd }, revRead] = await Promise.all([
     db.from("ml_runs").select("started_at").eq("kind", "predict").eq("status", "success").order("started_at", { ascending: false }).limit(1),
     db.from("data_sync_logs").select("started_at").eq("job_type", "ml_dispatch").order("started_at", { ascending: false }).limit(1),
+    db.from("ml_runs").select("started_at").eq("kind", "train").order("started_at", { ascending: false }).limit(1),
+    db.from("data_sync_logs").select("started_at").eq("job_type", "ml_dispatch").eq("details->>job", "train").order("started_at", { ascending: false }).limit(1),
+    db.from("ml_model_versions").select("version", { count: "exact", head: true }).eq("params->>rev", ML_PIPELINE_REV),
   ]);
   const lastPredict = lp?.[0]?.started_at ?? null, lastDispatch = ld?.[0]?.started_at ?? null;
-  if (!shouldDispatchMl(lastPredict, lastDispatch, now, Boolean(token))) return token ? "fresh" : "no_token";
+  const job = mlBackupJob({ lastPredictAt: lastPredict, lastDispatchAt: lastDispatch,
+    lastTrainAt: latest(lt?.[0]?.started_at, ltd?.[0]?.started_at),
+    currentRevVersions: revRead?.error || typeof revRead?.count !== "number" ? null : revRead.count, now, hasToken: Boolean(token) });
+  if (!job) return token ? "fresh" : "no_token";
   const r = await fetch("https://api.github.com/repos/tuzin7x/pixel-perfect-replica/actions/workflows/cs2-ml.yml/dispatches", {
     method: "POST", signal: AbortSignal.timeout(8000),
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "7x-intelligence-ml-backup" },
-    body: JSON.stringify({ ref: "main", inputs: { job: "predict" } }),
+    body: JSON.stringify({ ref: "main", inputs: { job } }),
   });
   const ok = r.status === 204;
   await db.from("data_sync_logs").insert({ source_id: "pandascore", job_type: "ml_dispatch", status: ok ? "success" : "error",
     started_at: new Date(now).toISOString(), finished_at: new Date().toISOString(),
-    error_message: ok ? null : `GitHub respondeu ${r.status}`, details: { lastPredict } });
-  return ok ? "dispatched" : `error_${r.status}`;
+    error_message: ok ? null : `GitHub respondeu ${r.status}`,
+    details: job === "train" ? { lastPredict, job, rev: ML_PIPELINE_REV } : { lastPredict, job } });
+  return ok ? (job === "train" ? "dispatched_train" : "dispatched") : `error_${r.status}`;
 }
 
 export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs?: number } = {}): Promise<{ status: string; steps?: Record<string, string>; issues?: string[] }> {

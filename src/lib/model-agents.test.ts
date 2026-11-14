@@ -84,3 +84,9 @@ describe("incremental data agents", () => {
     expect(writes.some((w) => w.update?.status === "skipped")).toBe(true);
   });
 });
+
+it("the managed scheduler allows one early resume per stage (MAX_EARLY_RESUMES = AGENT_STAGES.length)", async () => {
+  const { MAX_EARLY_RESUMES } = await import("./managed-agents.server");
+  const { AGENT_STAGES } = await import("./model-agents.server");
+  expect(MAX_EARLY_RESUMES).toBe(AGENT_STAGES.length);
+});

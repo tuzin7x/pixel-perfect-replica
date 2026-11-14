@@ -2,11 +2,11 @@ import {createFileRoute} from "@tanstack/react-router";
 import {
   CITO_ATTEMPT_HEADER,CITO_SIGNATURE_HEADER,CITO_WEBHOOK_MAX_BYTES,citoSignatureValid,deliveryAttempt,parseCitoWebhook,
 } from "@/lib/cito-webhook";
-import {createRateLimiter} from "@/lib/faceit-webhook";
+import {citoClientKey,createCitoGate} from "@/lib/cito-webhook-gate";
 import {parseCitoProFlag} from "@/lib/engine/cito-pro";
 import {readWebhookBody,WebhookBodyError} from "@/lib/webhook-body";
 
-const allow=createRateLimiter(600,60_000);
+const gate=createCitoGate();
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 const notAllowed=()=>new Response(null,{status:405,headers:{Allow:"POST"}});
 
@@ -27,17 +27,22 @@ export const Route=createFileRoute("/api/public/webhooks/cito")({
         if(!parseCitoProFlag(process.env["CITO_PRO_ENABLED"]))return json({error:"Webhook not enabled"},503);
         const secret=process.env["CITO_WEBHOOK_SECRET"]?.trim();
         if(!secret||secret.length<16)return json({error:"Webhook not configured"},503);
+        // Re-audit F12: two budgets. A client that keeps failing authentication is refused before its body
+        // is read (anonymous budget, per client IP); the delivery quota is charged only after a valid
+        // signature, so forged traffic can never use up the budget of the real Cito deliveries.
+        const client=citoClientKey(request.headers);
+        if(gate.refused(client))return json({error:"Too many requests"},429);
         const signature=request.headers.get(CITO_SIGNATURE_HEADER);
         // Cheap header check first: unsigned traffic never makes us read a body.
-        if(!signature||!/^[0-9a-fA-F]{64}$/.test(signature.trim()))return json({error:"Unauthorized"},401);
-        if(!allow())return json({error:"Too many requests"},429);
+        if(!signature||!/^[0-9a-fA-F]{64}$/.test(signature.trim())){gate.invalid(client);return json({error:"Unauthorized"},401);}
         let raw:string;
         try{raw=await readWebhookBody(request,CITO_WEBHOOK_MAX_BYTES);}
         catch(error){
-          if(error instanceof WebhookBodyError)return json({error:error.message},error.status);
+          if(error instanceof WebhookBodyError){gate.invalid(client);return json({error:error.message},error.status);}
           throw error;
         }
-        if(!citoSignatureValid(raw,signature,secret))return json({error:"Unauthorized"},401);
+        if(!citoSignatureValid(raw,signature,secret)){gate.invalid(client);return json({error:"Unauthorized"},401);}
+        if(!gate.delivery())return json({error:"Too many requests"},429);
         let body:unknown;
         try{body=JSON.parse(raw);}catch{return json({error:"Invalid JSON"},400);}
         const parsed=parseCitoWebhook(body);

@@ -17,6 +17,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { friendlyErrorMessage } from "@/lib/friendly-error";
 import { prepareFirstPaint } from "@/lib/first-paint/prepare";
 import { installSessionMirror } from "@/lib/first-paint/session-mirror";
+import { noteCacheOwner } from "@/lib/query-persist";
 
 function NotFoundComponent() {
   return (
@@ -153,8 +154,15 @@ function RootComponent() {
       // The cookie only mirrors the session kept in localStorage (first-paint/cookie.ts): on
       // every auth event (login, token refresh, logout) and once for the session found at boot.
       const stopMirror = installSessionMirror(supabase.auth);
-      const { data } = supabase.auth.onAuthStateChange((event) => {
-        if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        // Re-audit F08: the cached data belongs to one account. Any event whose session user differs
+        // from the cache's owner (A->B without an observed SIGNED_OUT, an expired session replaced by
+        // another account) empties the cache before anything renders; the same user keeps it.
+        const switched = noteCacheOwner(queryClient, session?.user?.id ?? null);
+        if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") {
+          if (switched) void router.invalidate();
+          return;
+        }
         // Never keep a verified-user cache after a session or identity change.
         if (event === "SIGNED_OUT") {
           queryClient.clear();

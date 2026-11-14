@@ -51,6 +51,19 @@ describe("GitHub Actions budget", () => {
     expect(total).toBeLessThanOrEqual(SCHEDULED_CEILING);
   });
 
+  // Re-audit F13 (2026-11-14): the SQL guard harness is part of the existing CI job (no new workflow,
+  // trigger or schedule), PGlite stays out of the repository and every harness script is run.
+  it("the SQL guard harness runs in the one CI job, with PGlite outside the repo", () => {
+    const ci = workflows.find((w) => w.file === "ci.yml")!.text;
+    expect(ci).toMatch(/name: SQL guard behaviour tests \(PGlite\)/);
+    for (const s of ["run-pglite", "alias-0171", "media-0170", "oddspapi-0172"]) expect(ci).toContain(s);
+    const harnesses = readdirSync(path.join(process.cwd(), "scripts/db-guards")).filter((f) => f.endsWith(".mjs")).map((f) => f.replace(/\.mjs$/, ""));
+    for (const h of harnesses) expect(ci, h + " missing from CI").toContain(h);
+    const pkg = readFileSync(path.join(process.cwd(), "package.json"), "utf8");
+    expect(pkg).not.toContain("@electric-sql/pglite");
+    // Block keys at the second level are only the two triggers and the one job: no new trigger or job.
+    expect((ci.match(/^ {2}[a-z][\w-]*:\s*$/gm) ?? []).filter((l) => !/^ {2}(push|workflow_dispatch|verify):/.test(l))).toEqual([]);
+  });
   it("CI runs once per merge and no data workflow runs on push", () => {
     const ci = workflows.find((w) => w.file === "ci.yml")!.text;
     expect(ci).not.toMatch(/^\s*pull_request:/m);
