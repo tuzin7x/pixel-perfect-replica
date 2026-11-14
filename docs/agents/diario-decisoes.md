@@ -1332,3 +1332,31 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
     - o canal manda enquanto entrega o jogo, e a REST passa a cada 3 min sem sobrescrever;
     - texto do `000-000` (fim de mapa ou sem cobertura);
     - testes com as mensagens reais.
+## 2026-11-14 (~17h UTC): Claude — missão de desempenho: medição, 7 defeitos, rastreio, gargalo e pré-registro do recorte de 85%
+- **Medição (só SELECT, palpites oficiais gravados antes do jogo):**
+  - 117–64 (64,6%, IC95 57–71%, n = 181; 46 anulados, 8 pendentes).
+  - Por política: p0 (antes de 09/11) 73–43; p3–p7 24–8; p8–p10 (odd obrigatória) 20–13 (60,6%, IC95 44–75%).
+  - Placar público (só com odd, R24): 36–24 (60%, IC95 47–71%), ROI simulado −16,1% (IC95 −34% a +1,6%), CLV −2,0% (IC95 −5,8% a +1,8%).
+  - Nos mesmos 60 palpites, Brier do modelo 0,240 contra 0,193 do mercado.
+  - BO1 13–15 (46%) e BO3 103–49 (68%); tier C 77% e tier D 58,5%.
+  - ML superconfiante (prob. média 68,7% contra 57,1% de acerto); Elo subconfiante (60,9% contra 68,4%).
+  - Contra o mercado (odd implícita < 50%): 0–7. Favorito do mercado ≥ 80%: 14–0.
+- **Defeitos da revisão anterior:** os 7 estavam presentes na main `3a50a08`. Cada um foi reproduzido por teste que falha no código antigo e corrigido:
+  1. Elemento malformado no `/books` virava "sem livro" e abstenção terminal.
+  2. Snapshot ML era aceito depois do início original durante reagendamento.
+  3. Abstenção anterior à p10 aparecia como "decidida".
+  4. Probabilidade do ML aparecia como do Elo na explicação de abstenção sem odd.
+  5. Dossiê antigo mantinha palpite congelado depois de anulação ou abstenção.
+  6. A V6q2 tirava o prior de tier do primeiro resultado aplicado. A correção vira a nova sombra `v6q3`; a q2 fica como histórico.
+  7. Helper Python com alvos lendo estado posterior ao corte. Em produção era idêntico (as_of = agora); afetava replays.
+- **Rastreio desde 11/11** (171 confrontos elegíveis já iniciados):
+  - 57 palpites (33%).
+  - Abstenções: 41 por limites, 37 "neutral" (Elo perto de 50/50) e 10 sem odd; nenhuma por modelo ausente.
+  - 13 de partida fria, 6 deles do incidente tier S (Z0, já corrigido). Os jogos S de 12–13/11 não tinham nenhuma sombra; os de 14/11 tiveram todos os modelos.
+  - 13 sem linha: 6 cancelados, 5 de qualificatória com horário remarcado 3 a 5 vezes (reagendamento não confirmado não tem leitura) e 2 sem causa determinável pelos dados gravados (ABT x DINERO, KUUSAMO x maybe).
+- **Gargalo:** informação, não técnica nem funcionamento.
+  - Todos os modelos perdem do fechamento por ≥ 0,06 de log loss; o contexto gratuito (mapas, ranking) recupera só ~0,01.
+  - Faltam forma de jogadores (FACEIT sem credencial), veto e cobertura de elenco/mapas no tier D.
+  - O acerto alto aparece onde o mercado é confiante, não onde o modelo é. Prospectivo: favorito do mercado ≥ 85% foi 21/21; o Elo ficou ≥ 80% em só 3 de 346.
+- **Pré-registro:** `docs/research/selecao-85-preregistro.md`, commitado antes de rodar (`4fcb1d2`).
+  - A primeira tentativa no runner a partir da branch recebeu 401 do app: o OIDC só aceita a main, o que é proteção. O estudo roda depois da integração, com o teste ainda não lido.
