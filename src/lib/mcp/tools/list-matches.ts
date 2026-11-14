@@ -1,16 +1,7 @@
 import { defineTool, ToolError } from "@lovable.dev/mcp-js";
 import { z } from "zod";
 import { supabaseForUser } from "../supabase";
-
-const SELECT =
-  "id, status, format, scheduled_at, stage, is_lan, team1_score, team2_score, source_id, source_url, fetched_at, tournament:tournaments(name), team1:teams!matches_team1_id_fkey(id,name), team2:teams!matches_team2_id_fkey(id,name)";
-/** Teams matched by the name filter before the match query (re-audit F10). More = ask to refine,
- * never a silent partial answer; keeps the PostgREST `in.(...)` list well under URL limits. */
-export const MAX_TEAM_MATCHES = 100;
-const DEFAULT_LIMIT = 25;
-
-/** Literal text for ILIKE: `%`, `_` and PostgREST's `*` wildcard are dropped, so "a_b" never widens the search. */
-export const likeLiteral = (s: string) => s.replace(/[%_*]/g, "").trim();
+import { ListMatchesError, listMatchesPage, matchesText } from "../list-matches-query";
 
 export default defineTool({
   name: "list_matches",
@@ -27,39 +18,14 @@ export default defineTool({
   handler: async ({ status, team, limit, offset }, ctx) => {
     if (!ctx.isAuthenticated()) throw new ToolError("Não autenticado.");
     const supabase = supabaseForUser(ctx);
-    const size = limit ?? DEFAULT_LIMIT;
-    const from = offset ?? 0;
-    // Re-audit F10: the team filter used to run on the first 500 rows AFTER the limit, so a team that only
-    // appeared later read as "no matches". The name now resolves to team ids first and the filter runs in
-    // the query, before the limit; one extra row says whether the page was cut.
-    let teamIds: string[] | null = null;
-    if (team) {
-      const text = likeLiteral(team);
-      if (!text) throw new ToolError("Informe parte do nome de uma equipe.");
-      const { data: teams, error: teamError } = await supabase.from("teams").select("id")
-        .ilike("name", `%${text}%`).order("name").limit(MAX_TEAM_MATCHES + 1);
-      if (teamError) throw new ToolError(`Erro ao ler equipes: ${teamError.message}`);
-      if ((teams ?? []).length > MAX_TEAM_MATCHES)
-        throw new ToolError(`Mais de ${MAX_TEAM_MATCHES} equipes contêm "${text}": refine o nome da equipe.`);
-      teamIds = (teams ?? []).map((t) => t.id);
-      if (!teamIds.length) {
-        return { content: [{ type: "text", text: `Nenhuma equipe registrada com "${text}" no nome.` }],
-          structuredContent: { matches: [], truncated: false, nextOffset: null } };
-      }
+    // Re-audit F10: the team filter runs in the query, before the limit (list-matches-query.ts).
+    let page;
+    try {
+      page = await listMatchesPage<any>(supabase, { status, team, limit, offset });
+    } catch (e) {
+      throw new ToolError(e instanceof ListMatchesError || e instanceof Error ? e.message : "Erro ao ler partidas.");
     }
-    let q = supabase.from("matches").select(SELECT);
-    if (teamIds) {
-      const list = teamIds.join(",");
-      q = q.or(`team1_id.in.(${list}),team2_id.in.(${list})`);
-    }
-    if (status) q = q.eq("status", status);
-    const { data, error } = await q.order("scheduled_at", { ascending: true }).order("id", { ascending: true })
-      .range(from, from + size);
-    if (error) throw new ToolError(`Erro ao ler partidas: ${error.message}`);
-    const page = data ?? [];
-    const truncated = page.length > size;
-    const rows = page.slice(0, size);
-    const nextOffset = truncated ? from + size : null;
+    const { rows, truncated, nextOffset } = page;
     const matches = rows.map((m) => ({
       id: m.id,
       status: m.status,
@@ -76,14 +42,7 @@ export default defineTool({
       source_url: m.source_url,
       fetched_at: m.fetched_at,
     }));
-    const text =
-      matches.length === 0
-        ? from > 0
-          ? "Nenhuma partida nesta página (offset além do fim da lista)."
-          : "Nenhuma partida registrada. Nenhuma fonte de dados conectada ainda ou nenhum resultado para o filtro."
-        : matches
-            .map((m) => `${m.id}: ${m.team1?.name ?? "?"} vs ${m.team2?.name ?? "?"} · ${m.status} · ${m.format ?? "—"} · ${m.scheduled_at ?? "sem data"}`)
-            .join("\n") + (truncated ? `\n… há mais partidas: repita com offset=${nextOffset}.` : "");
+    const text = matchesText(matches, page);
     return { content: [{ type: "text", text }], structuredContent: { matches, truncated, nextOffset } };
   },
 });
