@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|players-collect|players} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|contextual|players-collect|players} <dataset.json> <out.json> [code_sha]"""
 import json
 import os
 import sys
@@ -47,6 +47,12 @@ def main() -> None:
         market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
         out = run(payload, market, folds=int(os.environ.get("MK_FOLDS") or MK_FOLDS), trials=int(os.environ.get("MK_TRIALS") or MK_TRIALS))
         print(summary(out))
+    elif cmd == "contextual":
+        # Pre-registered ablation of the Contextual/Critical/Final hypothesis (re-audit item 20; a report,
+        # never a model; docs/research/contextual-critic-preregistro.md). Test read once.
+        from .contextual import study
+        out = study(payload)
+        print("contextual: " + out["decision"])
     elif cmd == "players-collect":
         # One resumable block of the FACEIT player-statistics collection (self-hosted runner only).
         from .players import Proxy, collect, collect_summary
