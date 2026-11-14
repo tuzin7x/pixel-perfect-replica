@@ -1073,9 +1073,9 @@ function PickOddLine({ visual, team1, cell, value }: { visual: { name: string; p
 /** Data-based explanation of the evidence bars; level is not a probability. */
 function EvidenceDetails({ pick }: { pick: ReturnType<typeof pickDisplay> }) {
   // Consensus and moderate picks are also recorded model forecasts: never call them exploratory.
-  const recorded = pick.tier === "model" || pick.tier === "consensus" || pick.tier === "moderate";
+  const recorded = pick.tier === "model" || pick.tier === "consensus" || pick.tier === "moderate" || pick.tier === "lean";
   return <div className="space-y-1 px-1 text-[10px] leading-4 text-muted-foreground">
-    <p>Cobertura de dados: <strong className="text-foreground">{EVIDENCE_TEXT[pick.level].toLowerCase()}</strong> · origem: {recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
+    <p>Cobertura de dados: <strong className="text-foreground">{EVIDENCE_TEXT[pick.level].toLowerCase()}</strong> · origem: {pick.tier === "lean" ? "inclinação registrada antes do jogo pela regra p11 (abaixo dos limiares de confiança)" : recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
     {pick.evidence?.reasons.map((r) => <p key={r}>{r}</p>)}
     {!recorded && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
   </div>;

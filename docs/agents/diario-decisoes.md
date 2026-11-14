@@ -1437,3 +1437,31 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - a execução 2 foi criada às 19:18:56Z;
   - a documentação dela é o commit `8d2dd22`, às 19:23:33Z. As entradas de diário "~19h30" e "~19h40" eram aproximadas e ficam como estão.
 - **Registro:** os reparos de 14/11 (#220, #221) **melhoram funcionamento**. **Aumento de acerto e de lucro continua sem comprovação prospectiva.** Nada mudou em thresholds, política, campeão ou ledgers.
+
+## 2026-11-14 (~21h15 UTC): Claude — PRÉ-REGISTRO da política p11 (decisão da dona): todo jogo dos tiers S, 1, 2 e 3 com odd tem palpite
+- **Pedido da dona (14/11):** "quero palpite pronto pra todos os jogos tier S, 1, 2, 3 (se o jogo tiver odd na Polymarket, tem que ter palpite)". O Painel chama os tiers PandaScore assim: s = Tier S, a = Tier 1, b = Tier 2, c = Tier 3. O tier D fica fora.
+- **Situação medida antes** (gravados desde 11/11 12h, só SELECT):
+  - Tier S: 8 jogos, todos com preço na Polymarket e **todos sem palpite**.
+    - 6 sem previsão do Elo (incidente Z0 de 12–13/11, já corrigido);
+    - 2 com Elo equilibrado (54,1% e 55,9%, abaixo de 58%).
+  - Tier C: 17 jogos com preço ficaram sem palpite: 10 com Elo abaixo dos limiares, 3 neutros, 2 com modelo ausente e 2 sem preço no registro.
+  - Na faixa sem palpite (70 abstenções com Elo e ensemble e resultado conhecido), o lado do Elo acertou 39/70 (55,7%). Quando Elo e ensemble discordam, os dois ficam perto de 50% (12/23 e 11/23).
+  - **Expectativa honesta:** essas inclinações devem acertar ~55% e baixar o WinRate geral.
+- **Regra p11** (`PICK_POLICY_VERSION = "p11-2026-11-14"`, `engine/lean-pick.ts`):
+  - **Quando vale:** só tiers s/a/b/c, e só quando a cascata atual se abstém (validado ≥ 58%, moderado ≥ 60%, consenso, ML ≥ 60%, ensemble ≥ 65%, todos inalterados).
+  - **Lado** (ordem fixa, nunca a odd, R25): Elo campeão `elo-series-v1/k24` > ensemble > ML da revisão exibida > forma recente.
+  - **Como grava:** `kind = recorded_model`, `basis = "lean"`, com `leanSource`, `leanTier`, `leanShowPercent`, `leanMissing` e `eloProbability1` congelados. `probability1` é o do modelo da inclinação; é nulo na forma.
+  - **Odd:** a p8 não muda. Só grava com preço verificado do lado escolhido; sem preço até T-1h, é abstenção "sem odd" (`marketGate.basis = "lean"`).
+  - **Tempo:**
+    - a janela de T-3h (p9) não muda;
+    - como na p10, a inclinação espera até T-1h enquanto faltar alguma entrada de modelo, porque um ML ou ensemble tardio ainda pode virar palpite de verdade;
+    - com tudo presente, grava na hora.
+  - **Exibição:** mesma célula do palpite, com o rótulo "Palpite 7x · inclinação (baixa confiança)", nunca "Qualificado". O % só aparece com modelo e amostra mínima (R15); a forma não tem %.
+  - **Placares:** a inclinação entra no WinRate público (R24: um WinRate só, toda escolha oficial com odd), com grupo próprio "Inclinação (p11)" no histórico.
+    - Entra também no banner contra o mercado e no painel de qualidade.
+    - **Não** entra no ledger de papel de apostas de valor: inclinação não é aposta de valor, e o gatilho exige `model_p` = `probability1`.
+- **Testes:** `lean-pick.test.ts`, `pregame-opinions-p11.test.ts` (o gravador real com mercado simulado) e `p11-lean-display.test.ts`.
+- **O que pode dar errado e como se mede:**
+  - O WinRate cai, e o ROI simulado das inclinações tende a ficar perto de zero ou negativo, porque são jogos equilibrados com margem do mercado.
+  - Leitura prevista: por base (`lean`) no histórico. Nada esconde as inclinações do placar.
+  - **Para desfazer:** volta à p10 trocando a versão e removendo o passo da inclinação. Os registros já gravados ficam como estão (ledger append-only).

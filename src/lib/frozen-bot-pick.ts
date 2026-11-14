@@ -27,11 +27,15 @@ export type FrozenBotPick = {
   /** Snapshot is historical, not necessarily validated by the current Elo rubric. */
   validated: false;
   recordedAt: string;
-  /** Ledger tier of the recorded pick (model/consensus/moderate/ml); null for legacy opinions. */
-  basis?: "model" | "consensus" | "moderate" | "ml" | "ensemble" | null;
+  /** Ledger tier of the recorded pick (model/consensus/moderate/ml/ensemble/lean); null for legacy opinions. */
+  basis?: "model" | "consensus" | "moderate" | "ml" | "ensemble" | "lean" | null;
   /** Consensus Elite sub-band, from the probabilities frozen in the opinion. */
   elite?: boolean;
 };
+
+/** Every basis of an official recorded pick (policy p11 added "lean", the low-confidence inclination of the
+ * tiers S/1/2/3 with a Polymarket price). One list for display and ledger readers. */
+export const OFFICIAL_BASES: ReadonlySet<string> = new Set(["model", "consensus", "moderate", "ml", "ensemble", "lean"]);
 
 export type FrozenFixture = {
   id: string;
@@ -68,7 +72,10 @@ export function frozenBotPickFromOpinion(
   let elite = false;
   // Numeric probabilities exist only for independently saved model forecasts.
   // Preliminary form or an old hypothesis must not inherit the market price.
-  if (o.kind === "recorded_model" && (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml" || o.basis === "ensemble") &&
+  // p11 lean: a % only when the lean came from a model with the sample gate met (R15, `leanShowPercent`).
+  const leanHidden = o.basis === "lean" && o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs) &&
+    (o.inputs as Record<string, unknown>)["leanShowPercent"] !== true;
+  if (o.kind === "recorded_model" && OFFICIAL_BASES.has(o.basis ?? "") && !leanHidden &&
     o.inputs && typeof o.inputs === "object" && !Array.isArray(o.inputs)) {
     const raw = (o.inputs as Record<string, unknown>)["probability1"];
     const p = typeof raw === "number" ? raw :
@@ -81,9 +88,8 @@ export function frozenBotPickFromOpinion(
       elite = o.basis === "consensus" && typeof c === "number" && consensusElite(p, c);
     }
   }
-  const ledgerBasis = o.kind === "recorded_model" &&
-    (o.basis === "model" || o.basis === "consensus" || o.basis === "moderate" || o.basis === "ml" || o.basis === "ensemble")
-    ? o.basis : null;
+  const ledgerBasis = o.kind === "recorded_model" && OFFICIAL_BASES.has(o.basis ?? "")
+    ? o.basis as NonNullable<FrozenBotPick["basis"]> : null;
   return {
     side, percent, probability, source: o.kind === "recorded_model" && o.basis === "model" ?
       "model" : "form",

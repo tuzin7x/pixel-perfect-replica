@@ -56,7 +56,8 @@ export function BotPickSignal({
         </span>
       )}
       </span>
-      <span className={"block max-w-full text-[9px] font-medium text-success " + (fill ? "w-full truncate" : "")}>Palpite Qualificado por 7x</span>
+      <span className={"block max-w-full text-[9px] font-medium " + (visual.kind === "lean" ? "text-muted-foreground " : "text-success ") + (fill ? "w-full truncate" : "")}>
+        {visual.kind === "lean" ? "Palpite 7x · inclinação (baixa confiança)" : "Palpite Qualificado por 7x"}</span>
       <span className="sr-only">{visual.title}</span>
     </span>
   );

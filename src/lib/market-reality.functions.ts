@@ -20,7 +20,7 @@ export type MarketReality = MarketScoreboard & {
   checkedAt: string;
 };
 
-const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble"];
+const OFFICIAL = ["model", "moderate", "consensus", "ml", "ensemble", "lean"];
 
 async function pageAll(q: () => any, max = 20_000) {
   const out: any[] = [];

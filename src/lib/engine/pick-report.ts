@@ -44,6 +44,7 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 const BASIS_LABEL: Record<string, string> = {
   model: "Elo de séries (modelo validado)", moderate: "Elo de séries (faixa moderada)", consensus: "consenso Elo + V6",
   ml: "Machine Learning", ensemble: "ensemble calibrado",
+  lean: "inclinação da regra p11, abaixo dos limiares de confiança",
 };
 
 export function buildPickReport(o: OpinionForReport | null, fx: ReportFixture, now: number): PickReport {
@@ -76,7 +77,11 @@ export function buildPickReport(o: OpinionForReport | null, fx: ReportFixture, n
   // the Elo in `eloProbability1` also when the fallback side ends as a no-odd abstention (basis
   // "hypothesis"): the version fields say which model it was, the row's basis does not (performance
   // mission, 2026-11-14: the ML probability was shown as the Elo's).
-  const fallback = o.basis === "ml" || typeof inputs["mlVersion"] === "string" ? "ml"
+  // p11 lean: `leanSource` names the model behind `probability1` (Elo, ensemble, ML) or form (no model,
+  // probability1 null); the Elo is always in `eloProbability1`.
+  const leanSource = o.basis === "lean" && typeof inputs["leanSource"] === "string" ? (inputs["leanSource"] as string) : null;
+  const fallback = leanSource ? (leanSource === "elo" ? null : leanSource === "ml" ? "ml" : leanSource === "ensemble" ? "ensemble" : "form")
+    : o.basis === "ml" || typeof inputs["mlVersion"] === "string" ? "ml"
     : o.basis === "ensemble" || typeof inputs["ensembleVersion"] === "string" ? "ensemble" : null;
   const eloP = fallback ? num(inputs["eloProbability1"]) : (o.kind === "recorded_model" ? p1raw : NaN);
   const sigs = [

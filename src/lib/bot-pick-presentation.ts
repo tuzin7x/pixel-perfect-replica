@@ -6,7 +6,7 @@ export type BotPickVisual = {
   /** Unrounded fraction from the recorded model, separate from display %. */
   recordedProbability?: number | null;
   /** Display context only; never stored as betting advice or stake. */
-  kind: "frozen" | "validated" | "consensus" | "moderate" | "ml" | "ensemble" | "experimental";
+  kind: "frozen" | "validated" | "consensus" | "moderate" | "ml" | "ensemble" | "lean" | "experimental";
   title: string;
   /** Elite consensus sub-band (both models >= 70%). */
   elite?: boolean;
@@ -52,12 +52,13 @@ const TITLES = {
   validated: "Palpite do modelo validado com evidência média ou alta.",
   ml: "Palpite do modelo de Machine Learning, gravado antes do jogo. WinRate próprio em Bot WinRate.",
   ensemble: "Palpite do ensemble calibrado (Elo + Glicko + contexto) com 65% ou mais, gravado antes do jogo; os outros modelos se abstiveram.",
+  lean: "Inclinação (regra p11): jogo dos tiers S, 1, 2 ou 3 com odd na Polymarket, registrado mesmo abaixo dos limiares de confiança. Lado do Elo campeão (ou do ensemble, do ML ou da forma, nessa ordem); odds nunca escolhem. Baixa confiança. WinRate separado.",
 } as const;
 
 /** Render the recorded ledger pick exactly as frozen before kickoff. */
 export function ledgerPickVisual(frozen: NonNullable<PregameInsight["frozenBotPick"]>, team1: string, team2: string): BotPickVisual {
   const kind = frozen.basis === "consensus" ? "consensus" : frozen.basis === "moderate" ? "moderate"
-    : frozen.basis === "ml" ? "ml" : frozen.basis === "ensemble" ? "ensemble" : "validated";
+    : frozen.basis === "ml" ? "ml" : frozen.basis === "ensemble" ? "ensemble" : frozen.basis === "lean" ? "lean" : "validated";
   return {
     name: frozen.side === "team1" ? team1 : team2,
     percent: frozen.percent,

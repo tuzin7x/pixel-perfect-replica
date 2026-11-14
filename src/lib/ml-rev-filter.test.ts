@@ -59,12 +59,12 @@ describe("mlDisplayVersion (policy p7)", () => {
 });
 
 describe("pick policy version", () => {
-  it("is p10, ranks 10 and records only from T-3h", async () => {
+  it("is p11 (owner, 2026-11-14), ranks 11 and records only from T-3h", async () => {
     const { PICK_POLICY_VERSION, OPINION_RECORD_WINDOW_MS } = await import("./pregame-opinions.server");
     expect(OPINION_RECORD_WINDOW_MS).toBe(3 * 3600_000);
     const { policyRank } = await import("./engine/calibration");
-    expect(PICK_POLICY_VERSION).toBe("p10-2026-11-13");
-    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(10);
+    expect(PICK_POLICY_VERSION).toBe("p11-2026-11-14");
+    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(11);
   });
 });
 

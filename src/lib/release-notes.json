@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "v1.18.0",
+      "releasedAt": "2026-11-14T22:00:00Z",
+      "title": "Todo jogo dos tiers S, 1, 2 e 3 com odd tem palpite",
+      "summary": "Jogos dos tiers S, 1, 2 e 3 com odd na Polymarket sempre recebem palpite. Quando nenhum modelo passa dos limiares de confiança, o palpite é uma inclinação do modelo, marcada como baixa confiança.",
+      "items": [
+        {
+          "kind": "feature",
+          "title": "Inclinação nos jogos com odd",
+          "summary": "Abaixo dos limiares, o lado vem do Elo do bot (ou do ensemble, do ML ou da forma, nessa ordem). A odd nunca escolhe o lado."
+        },
+        {
+          "kind": "improvement",
+          "title": "Rótulo honesto",
+          "summary": "A inclinação aparece no mesmo lugar do palpite, com o aviso de baixa confiança e um WinRate separado no histórico."
+        },
+        {
+          "kind": "fix",
+          "title": "Previsões do ML com histórico completo",
+          "summary": "O ML voltou a usar todas as partidas recentes; antes ele lia só as partidas mais antigas e errava a forma dos times."
+        }
+      ]
+    },
+    {
       "version": "v1.17.0",
       "releasedAt": "2026-11-08T20:30:00Z",
       "title": "Palpites válidos deixam de ser anulados e ML pronto para promoção",
