@@ -288,9 +288,10 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     let settlementIssue:string|null=null;
     // Recording picks needs a few seconds: start it only with >= 6 s left (the next run, a minute
     // later, records what this one deferred; every record is still made before kickoff).
-    if (outOfTime() || (deadline!==null && deadline-Date.now()<RECORD_MIN_LEFT_MS)) deferred.push("liquidação final e registro de palpites");
+    const {RECONCILER_STAGE,deferralIssues}=await import("@/lib/sync-deferral");
+    if (outOfTime() || (deadline!==null && deadline-Date.now()<RECORD_MIN_LEFT_MS)) deferred.push(RECONCILER_STAGE);
     else try {
-      await mark("liquidação final e registro de palpites");
+      await mark(RECONCILER_STAGE);
       const { settleOfficialRecords } = await import("@/lib/settlement.server");
       settlement = await settleOfficialRecords(supabaseAdmin,{skipSettle:earlySettlement!==null});
     } catch(error) {
@@ -322,7 +323,9 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
       ...(earlySettlementIssue?["Falha na liquidação inicial: "+earlySettlementIssue]:[]),
       ...(settlementIssue?["Falha na liquidação: "+settlementIssue]:[]),
       ...(settlement?.issues??[]).map(issue=>"Liquidação parcial: "+issue),
-      ...deferred.map(stage=>"Adiado por limite de tempo: "+stage),
+      // A heavy mode handing the final reconciler to the live job (every 3 min) is an expected
+      // hand-off, kept in the details, not a failure (sync-deferral.ts, 2026-11-14).
+      ...deferralIssues(mode,deferred).issues,
     ];
     const status=issues.length?"partial":"success";
     const finishedAt = new Date().toISOString();
@@ -378,6 +381,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           settlementIssue,
           issues,
           deferred,
+          handedOffToLive: deferralIssues(mode,deferred).handedOffToLive,
           durationMs: Date.now()-runStart,
           modelIssue,
           titleStatusJson: titleStatus ? JSON.stringify(titleStatus) : null,
