@@ -74,20 +74,26 @@ export async function loadClosedEvents(pages=3,limit=40):Promise<GammaEvent[]>{
 
 /** Polymarket label aliases (team_aliases, source polymarket), 10-min cache. Identity
  * data, identical for every viewer; read with the service role. Any failure = no
- * aliases (plain normalized labels, the previous behaviour: fails closed). */
+ * aliases (plain normalized labels, the previous behaviour: fails closed). A failed read is
+ * reported (`ok:false`) and NOT cached (review of audit Z1, 2026-11-14): with the empty map a
+ * fixture whose label only matches through an alias would read as "market absent" and freeze a
+ * "sem odd" abstention from T-1h. */
 const ALIAS_CACHE_MS=10*60_000;
 let aliasCache:{at:number;data:LabelAliases}|null=null;
-export async function loadPolymarketAliases():Promise<LabelAliases>{
-  if(aliasCache&&Date.now()-aliasCache.at<ALIAS_CACHE_MS)return aliasCache.data;
-  let data:LabelAliases=new Map();
+export async function loadPolymarketAliasesRead():Promise<{data:LabelAliases;ok:boolean}>{
+  if(aliasCache&&Date.now()-aliasCache.at<ALIAS_CACHE_MS)return {data:aliasCache.data,ok:true};
   try{
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
     const {data:rows,error}=await (supabaseAdmin as any).from("team_aliases")
       .select("alias,team:teams(name)").eq("source","polymarket").limit(5000);
-    if(!error)data=buildLabelAliases((rows??[]).map((r:any)=>({alias:r.alias,teamName:r.team?.name})));
-  }catch{/* no aliases */}
-  aliasCache={at:Date.now(),data};
-  return data;
+    if(error)return {data:new Map(),ok:false};
+    const data=buildLabelAliases((rows??[]).map((r:any)=>({alias:r.alias,teamName:r.team?.name})));
+    aliasCache={at:Date.now(),data};
+    return {data,ok:true};
+  }catch{return {data:new Map(),ok:false};}
+}
+export async function loadPolymarketAliases():Promise<LabelAliases>{
+  return (await loadPolymarketAliasesRead()).data;
 }
 
 /** Outcome of reading one CLOB book (audit Z1, 2026-11-14). `read_failed` (HTTP 4xx/5xx, 429,
@@ -96,16 +102,25 @@ export async function loadPolymarketAliases():Promise<LabelAliases>{
 export type BookRead={at:number;value:CLOBBook|null;failure?:"read_failed"|"invalid_payload"};
 /** One quick retry of a failed /books batch inside the same call (counted in diagnostics). */
 const BOOKS_RETRY_DELAY_MS=400;
+/** Only a FAST failure is retried (HTTP 5xx, refused connection, bad payload): a timeout already
+ * spent the 12 s deadline and a second one would push the managed sync past its ~30 s `waitUntil`
+ * (review of audit Z1, 2026-11-14), and a 429 retried 400 ms later lands in the same rate window. */
+const BOOKS_RETRY_FAST_MS=3000;
 
-async function fetchBooksChunk(chunk:string[]):Promise<{byToken:Map<string,CLOBBook>;failure?:"read_failed"|"invalid_payload"}>{
+async function fetchBooksChunk(chunk:string[]):Promise<{byToken:Map<string,CLOBBook>;failure?:"read_failed"|"invalid_payload";retryable?:boolean}>{
   let result:unknown;
+  const t0=Date.now();
   try{
     result=await getPublicJson(CLOB+"/books",12000,{method:"POST",
       body:JSON.stringify(chunk.map(token_id=>({token_id})))});
   }catch(e){
-    return {byToken:new Map(),failure:e instanceof Error&&/dados inválidos|excedeu o limite/.test(e.message)?"invalid_payload":"read_failed"};
+    const err=e as {name?:unknown;message?:unknown}|null;
+    const msg=String(err?.message??"");
+    const slow=err?.name==="TimeoutError"||err?.name==="AbortError"||Date.now()-t0>=BOOKS_RETRY_FAST_MS;
+    return {byToken:new Map(),failure:/dados inválidos|excedeu o limite/.test(msg)?"invalid_payload":"read_failed",
+      retryable:!slow&&!/limite temporário/.test(msg)};
   }
-  if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload"};
+  if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload",retryable:true};
   return {byToken:new Map(result
     .filter((b):b is CLOBBook=>!!b&&typeof b==="object"&&typeof (b as CLOBBook).asset_id==="string")
     .map(b=>[b.asset_id!,b]))};
@@ -128,7 +143,7 @@ async function loadBooks(tokens:string[],stats:{retries:number;failedChunks:numb
     const chunk=todo.slice(i,i+BOOKS_BATCH);
     let at=Date.now();
     let read=await fetchBooksChunk(chunk);
-    if(read.failure){
+    if(read.failure&&read.retryable){
       stats.retries++;
       await new Promise(r=>setTimeout(r,BOOKS_RETRY_DELAY_MS));
       at=Date.now();
@@ -201,15 +216,17 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[],
   const empty={quotes:{},acquisition:{},bookReads:{retries:0,failedChunks:0},coverage:{requested:0,matched:0,withBooks:0},unlinked:[],
     diagnostics:null,checkedAt,source:"Polymarket Gamma + CLOB" as const};
   if(!rows.length&&!opts.withUnlinked)return empty;
-  const [markets,aliases]=await Promise.all([loadMarkets(),loadPolymarketAliases()]);
+  const [markets,aliasRead]=await Promise.all([loadMarkets(),loadPolymarketAliasesRead()]);
+  const aliases=aliasRead.data;
   const report=linkFixturesToMarkets(markets,rows,now,aliases);
   const matches=report.links.slice(0,MAX_OPEN_MARKETS);
   const bookReads={retries:0,failedChunks:0};
   const books=await loadBooks(matches.flatMap(m=>[m.token1,m.token2]),bookReads);
   const quotes:Record<string,QuoteResult>={};
   const acquisition:Record<string,QuoteAcquisition>={};
-  // A successful Gamma read: fixtures without a linked (or with an ambiguous) market really have none.
-  for(const r of rows)acquisition[r.id]="market_absent";
+  // A successful Gamma read: fixtures without a linked (or with an ambiguous) market really have none,
+  // unless the alias table could not be read (a label matching only through an alias would be missed).
+  for(const r of rows)acquisition[r.id]=aliasRead.ok?"market_absent":"read_failed";
   // Links past the per-call cap were NOT read this time: not an absence.
   for(const link of report.links.slice(MAX_OPEN_MARKETS))acquisition[link.fixtureId]="read_failed";
   let withBooks=0,tradeable=0,noBook=0;
