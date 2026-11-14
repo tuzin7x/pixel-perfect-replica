@@ -53,7 +53,7 @@ export function MatchPageView({ matchId }: { matchId: string }) {
         </p>
       )}
       <MatchLiveWorkspace match={match} tz={tz} showCito={Boolean(me?.id && citoEligible)} />
-      {me?.id&&match.status!=="finished"&&<AiPickExplainer matchId={match.id}/>}
+      {me?.id&&<AiPickExplainer matchId={match.id}/>}
       {me?.id&&match.team1&&match.team2&&<MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>}
       {me?.id&&match.team1&&match.team2&&<PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>}
       {me?.id&&<ArenaPickPanel match={match} tz={tz}/>}

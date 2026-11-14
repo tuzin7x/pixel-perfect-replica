@@ -5,7 +5,8 @@
  * ignoreDuplicates for inserts, fill-once outcome for settlement (DB trigger).
  * Never changes picks, odds, stakes or the production model.
  */
-import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
+import {forecastableStatus} from "./engine/reschedule";
+import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_Q2,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
 import {pendingLedgerPages} from "./pending-ledger-pages";
@@ -13,6 +14,9 @@ import {pageByKickoff} from "./kickoff-pages";
 import {pageById} from "./id-pages";
 
 type Db=any;
+/** Statuses the recorders read; a `postponed` row is kept only as a CONFIRMED reschedule
+ * (`forecastableStatus`, engine/reschedule.ts; audit F07/Z0, 2026-11-14). */
+const FORECASTABLE_STATUSES=["upcoming","postponed"];
 const HISTORY_COLS="id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score,tournament_id,stage";
 /** V6 also reads the event tier (pre-game listing data) through the FK embed. */
 export const V6_COLS=HISTORY_COLS+",tournament:tournaments(tier)";
@@ -112,9 +116,9 @@ async function liquipediaMapRows(db:Db,from:string,before:string):Promise<any[]>
     .gte("played_at",from).lt("played_at",before),{max:40_000});
 }
 
-export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
-  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
+  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS+",fetched_at")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
@@ -134,44 +138,65 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
   // The engine repeats the same check, independently of this DB filter.
   const history=await finishedHistory(db,new Date(now-V4_EMBARGO_MS).toISOString());
   const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
-  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
+  return {...await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 
-async function insertDrafts(db:Db,drafts:ShadowForecastDraft[]):Promise<number>{
+/** A row-level refusal by `guard_shadow_forecast` (check_violation, message `shadow_*`). */
+export function shadowGuardRefusal(e:unknown):string|null{
+  const err=e as {code?:unknown;message?:unknown}|null;
+  const msg=String(err?.message??"");
+  const code=/shadow_[a-z_]+/.exec(msg)?.[0]??null;
+  return code&&(err?.code==="23514"||msg.startsWith(code))?code:null;
+}
+
+/** Batches of 100; when the guard refuses ONE row (e.g. a confirmed reschedule while migration 0177 is
+ * not applied yet), the batch is retried row by row so the other fixtures are still recorded, and every
+ * refusal is counted by reason, never silent (R22, audit 2026-11-14). Any other error still throws. */
+export async function insertDrafts(db:Db,drafts:ShadowForecastDraft[]):Promise<{recorded:number;refused?:number;refusedByReason?:Record<string,number>}>{
   const rows=await Promise.all(drafts.map(async({hashInput,...d})=>({...d,feature_hash:await sha256Hex(hashInput)})));
-  let recorded=0;
+  let recorded=0,refused=0;
+  const refusedByReason:Record<string,number>={};
+  const put=(batch:typeof rows)=>db.from("shadow_forecasts")
+    .upsert(batch,{onConflict:"match_id,model_version",ignoreDuplicates:true}).select("id");
   for(let i=0;i<rows.length;i+=100){
-    const {data,error:insErr}=await db.from("shadow_forecasts")
-      .upsert(rows.slice(i,i+100),{onConflict:"match_id,model_version",ignoreDuplicates:true}).select("id");
-    if(insErr)throw insErr;
-    recorded+=(data??[]).length;
+    const batch=rows.slice(i,i+100);
+    const {data,error:insErr}=await put(batch);
+    if(!insErr){recorded+=(data??[]).length;continue;}
+    if(!shadowGuardRefusal(insErr))throw insErr;
+    for(const row of batch){
+      const one=await put([row]);
+      const why=one.error?shadowGuardRefusal(one.error):null;
+      if(one.error&&!why)throw one.error;
+      if(why){refused++;refusedByReason[why]=(refusedByReason[why]??0)+1;console.warn("shadow_forecasts recusou",row.model_version,row.match_id,why);continue;}
+      recorded+=(one.data??[]).length;
+    }
   }
-  return recorded;
+  return refused?{recorded,refused,refusedByReason}:{recorded};
 }
 
 /** V6 challenger: kickoff in (now+1min, now+6h], one row per fixture, same
  * append-only table and trigger. History = results already finished in the DB
  * before the stored cutoff (the engine also drops series still within their
  * conservative duration). Never touches the Elo/V5 rows. */
-export async function recordShadowV6Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
-  const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+export async function recordShadowV6Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
+  const {data:fixtures,error}=await db.from("matches").select(V6_COLS+",fetched_at")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_V6_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
   if(!fixtures?.length)return {recorded:0,eligible:0};
-  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id")
-    .eq("model_version",SHADOW_V6).in("match_id",fixtures.map((m:any)=>m.id));
+  const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
+    .in("model_version",[SHADOW_V6,SHADOW_V6_Q2]).in("match_id",fixtures.map((m:any)=>m.id));
   if(exErr)throw exErr;
-  const have=new Set((existing??[]).map((r:any)=>r.match_id));
-  const todo=fixtures.filter((m:any)=>!have.has(m.id));
+  const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
+  const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_V6)||!have.has(m.id+"|"+SHADOW_V6_Q2));
   // Skip the history read when no pending fixture is eligible (the builder's own rule).
   if(!todo.some((m:any)=>shadowEligible(m,now,SHADOW_V6_WINDOW_MS)))return {recorded:0,eligible:fixtures.length};
   const before=new Date(now-SHADOW_CLOCK_MARGIN_MS).toISOString();
   const history=ctx?await ctx.history(before,V6_COLS,20_000):await finishedHistory(db,before,20_000,1000,V6_COLS);
-  const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id));
-  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
+  const drafts=buildV6ShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
+  return {...await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 
 /** Service-side, bounded and paged evidence snapshot. Never requests provider
@@ -226,10 +251,10 @@ export async function loadV7Evidence(db:Db,teamIds:readonly string[],cutoff:numb
 
 /** Third challenger, immutable append-only snapshots; never writes production
  * picks, parameters or historical roster observations. T-24h, series Elo k24. */
-export async function recordShadowV7Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowV7Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
   const deadline=Date.now()+V7_READ_BUDGET_MS;
-  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS)
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+  const {data:fixtures,error}=await db.from("matches").select(HISTORY_COLS+",fetched_at")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
@@ -251,7 +276,7 @@ export async function recordShadowV7Forecasts(db:Db,now=Date.now(),ctx?:ShadowRu
   checkReadBudget(deadline);
   const evidenceHash=await sha256Hex(JSON.stringify(events));
   const drafts=buildV7ShadowForecasts(history,todo,now,events,evidenceHash).filter(d=>!have.has(d.match_id));
-  return {recorded:await insertDrafts(db,drafts),eligible:fixtures.length};
+  return {...await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 
 /** Idempotent: pending rows whose kickoff passed; outcome filled once. */
@@ -285,18 +310,18 @@ export async function settleShadowForecasts(db:Db):Promise<{settled:number;voide
 
 /** Map-model challenger (research): T-24h window, Liquipedia map results with
  * a 24h embargo, team identity via team_aliases. Same append-only table. */
-export async function recordShadowMapForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowMapForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
   const {mapShadowForecasts,SHADOW_MAP,MAP_SHADOW_EMBARGO_MS,MAP_MODEL_PARAMS}=await import("./engine/map-model");
   const {loadLiquipediaKeyOf}=await import("./team-identity.server");
   const {teamKey}=await import("./team-key");
   const {data:fixtures,error}=await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .select("id,status,scheduled_at,fetched_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
-  const valid=(fixtures??[]).filter((m:any)=>m.team1?.name&&m.team2?.name&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
+  const valid=(fixtures??[]).filter((m:any)=>forecastableStatus(m,now)&&m.team1?.name&&m.team2?.name&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
   if(!valid.length)return {recorded:0,eligible:0};
   const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id").eq("model_version",SHADOW_MAP).in("match_id",valid.map((m:any)=>m.id));
   if(exErr)throw exErr;
@@ -321,24 +346,24 @@ export async function recordShadowMapForecasts(db:Db,now=Date.now(),ctx?:ShadowR
       coverage:{mapsTeam1:r.mapsA,mapsTeam2:r.mapsB},
       inputs:{source:"liquipedia_map_results",embargoHours:24,recordWindowHours:24,params:MAP_MODEL_PARAMS,mapPool:r.pool,historyMaps:games.length,oddsUsed:false}};
   });
-  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+  return {...await insertDrafts(db,drafts),eligible:valid.length};
 }
 
 /** Map-model v2 challenger (round margin + data pool), same gates as map-v1.
  * Inputs keep the full score distribution and per-map probabilities, which
  * the match page shows as research (never a pick). */
-export async function recordShadowMapV2Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowMapV2Forecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
   const {mapV2ShadowForecasts,SHADOW_MAP_V2,MAP_V2_EMBARGO_MS,MAP_MODEL_V2_PARAMS}=await import("./engine/map-model-v2");
   const {loadLiquipediaKeyOf}=await import("./team-identity.server");
   const {teamKey}=await import("./team-key");
   const {data:fixtures,error}=await db.from("matches")
-    .select("id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+    .select("id,status,scheduled_at,fetched_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
-  const valid=(fixtures??[]).filter((m:any)=>m.team1?.name&&m.team2?.name&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
+  const valid=(fixtures??[]).filter((m:any)=>forecastableStatus(m,now)&&m.team1?.name&&m.team2?.name&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
   if(!valid.length)return {recorded:0,eligible:0};
   const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id").eq("model_version",SHADOW_MAP_V2).in("match_id",valid.map((m:any)=>m.id));
   if(exErr)throw exErr;
@@ -365,27 +390,27 @@ export async function recordShadowMapV2Forecasts(db:Db,now=Date.now(),ctx?:Shado
       inputs:{source:"liquipedia_map_results",embargoHours:24,recordWindowHours:24,params:MAP_MODEL_V2_PARAMS,pool:r.pool,
         mapProbs:r.mapProbs,scores:r.scores,historyMaps:games.length,oddsUsed:false}};
   });
-  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+  return {...await insertDrafts(db,drafts),eligible:valid.length};
 }
 
 /** Glicko + calibrated-ensemble challengers (docs/research/series-lab.md):
  * T-24h, one row per fixture and version, history already finished before the
  * cutoff (the engine also applies conservative result durations). */
-export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number}>{
-  const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE}=await import("./engine/series-lab");
-  const {data:fixtures,error}=await db.from("matches").select(V6_COLS)
-    .eq("status","upcoming").not("team1_id","is",null).not("team2_id","is",null)
+export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:ShadowRunContext):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
+  const {buildSeriesLabForecasts,SHADOW_GLICKO,SHADOW_ENSEMBLE,SHADOW_ENSEMBLE_V2}=await import("./engine/series-lab");
+  const {data:fixtures,error}=await db.from("matches").select(V6_COLS+",fetched_at")
+    .in("status",FORECASTABLE_STATUSES).not("team1_id","is",null).not("team2_id","is",null)
     .gt("scheduled_at",new Date(now+60_000).toISOString())
     .lte("scheduled_at",new Date(now+SHADOW_RECORD_WINDOW_MS).toISOString())
     .order("scheduled_at",{ascending:true}).limit(300);
   if(error)throw error;
-  const valid=(fixtures??[]).filter((m:any)=>["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
+  const valid=(fixtures??[]).filter((m:any)=>forecastableStatus(m,now)&&["BO1","BO3","BO5"].includes(String(m.format??"").toUpperCase()));
   if(!valid.length)return {recorded:0,eligible:0};
   const {data:existing,error:exErr}=await db.from("shadow_forecasts").select("match_id,model_version")
-    .in("model_version",[SHADOW_GLICKO,SHADOW_ENSEMBLE]).in("match_id",valid.map((m:any)=>m.id));
+    .in("model_version",[SHADOW_GLICKO,SHADOW_ENSEMBLE,SHADOW_ENSEMBLE_V2]).in("match_id",valid.map((m:any)=>m.id));
   if(exErr)throw exErr;
   const have=new Set((existing??[]).map((r:any)=>r.match_id+"|"+r.model_version));
-  const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE));
+  const todo=valid.filter((m:any)=>!have.has(m.id+"|"+SHADOW_GLICKO)||!have.has(m.id+"|"+SHADOW_ENSEMBLE)||!have.has(m.id+"|"+SHADOW_ENSEMBLE_V2));
   if(!todo.length)return {recorded:0,eligible:valid.length};
   const cutoff=now-SHADOW_CLOCK_MARGIN_MS;
   const history=ctx?await ctx.history(new Date(cutoff).toISOString(),V6_COLS,20_000):await finishedHistory(db,new Date(cutoff).toISOString(),20_000,1000,V6_COLS);
@@ -394,24 +419,24 @@ export async function recordShadowSeriesLabForecasts(db:Db,now=Date.now(),ctx?:S
   const drafts:ShadowForecastDraft[]=[];
   for(const r of out){
     const m=byId.get(r.id);const format=String(m.format).toUpperCase() as any;
-    for(const [version,p] of [[SHADOW_GLICKO,r.glicko],[SHADOW_ENSEMBLE,r.ensemble]] as const){
+    for(const [version,p,feat] of [[SHADOW_GLICKO,r.glicko,r.features],[SHADOW_ENSEMBLE,r.ensemble,r.features],[SHADOW_ENSEMBLE_V2,r.ensembleV2,r.featuresV2]] as const){
       if(have.has(m.id+"|"+version))continue;
       drafts.push({match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,format,scheduled_at:m.scheduled_at,
         data_cutoff_at:new Date(cutoff).toISOString(),model_version:version,model_role:"challenger" as const,
         team1_prob:p,chosen_team_id:p>0.5?m.team1_id:p<0.5?m.team2_id:null,
         hashInput:`${version}|${m.id}|${m.team1_id}|${m.team2_id}|${format}|${m.scheduled_at}|${cutoff}|${history.length}|${p}`,
         coverage:{historySeries:history.length,trainRows:r.trainRows,rdTeam1:r.rdA,rdTeam2:r.rdB},
-        inputs:{features:r.features,resultDurationsHours:{BO1:2,BO3:5,BO5:8},oddsUsed:false}});
+        inputs:{features:feat,resultDurationsHours:{BO1:2,BO3:5,BO5:8},oddsUsed:false}});
     }
   }
-  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+  return {...await insertDrafts(db,drafts),eligible:valid.length};
 }
 
 /** Market reference `market-correction-v1/beta0` (engine/market-correction-shadow.ts): T-24h until
  * kickoff, once per fixture (`upcoming`, or `postponed` with a known time: only this shadow), from the latest tradeable tick <= 30 min old observed before now and
  * before kickoff. Bounded reads: only pending fixtures, minimal columns, ordered pages, explicit
  * error at the cap. Runs right after `odds_serie` in the research job. Never a pick, gate, stake or vote. */
-export async function recordShadowMarketCorrectionForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number}>{
+export async function recordShadowMarketCorrectionForecasts(db:Db,now=Date.now()):Promise<{recorded:number;eligible:number;refused?:number;refusedByReason?:Record<string,number>}>{
   const {marketCorrectionDraft,MARKET_SHADOW_PARAMS,SHADOW_MARKET_CORRECTION_VERSION}=await import("./engine/market-correction-shadow");
   const {data:fixtures,error}=await db.from("matches").select("id,status,scheduled_at,format,team1_id,team2_id")
     .in("status",["upcoming","postponed"]).not("team1_id","is",null).not("team2_id","is",null)
@@ -455,5 +480,5 @@ export async function recordShadowMarketCorrectionForecasts(db:Db,now=Date.now()
     const d=marketCorrectionDraft(m,byMatch.get(m.id)!,eloBy.get(m.id)??null,now);
     if(d)drafts.push(d);
   }
-  return {recorded:await insertDrafts(db,drafts),eligible:valid.length};
+  return {...await insertDrafts(db,drafts),eligible:valid.length};
 }

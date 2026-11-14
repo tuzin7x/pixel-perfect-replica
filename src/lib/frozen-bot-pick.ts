@@ -39,17 +39,23 @@ export type FrozenFixture = {
   team2_id: string | null;
 };
 
+/** The ledger row belongs to THIS fixture as it is now: same id and the same two teams (slots may
+ * be swapped). A replaced team never fits (R16). Identity only, no clock (audit Z2). */
+export function ledgerRowFitsFixture(o: FrozenBotOpinion | null | undefined, match: FrozenFixture): boolean {
+  return !!o && !!match.team1_id && !!match.team2_id && match.team1_id !== match.team2_id &&
+    o.match_id === match.id && !!o.team1_id && !!o.team2_id &&
+    (o.team1_id === match.team1_id && o.team2_id === match.team2_id ||
+      o.team1_id === match.team2_id && o.team2_id === match.team1_id);
+}
+
 export function frozenBotPickFromOpinion(
   o: FrozenBotOpinion | null | undefined,
   match: FrozenFixture,
   now: number,
 ): FrozenBotPick | null {
-  if (!o || !match.team1_id || !match.team2_id ||
-    match.team1_id === match.team2_id || o.match_id !== match.id ||
+  if (!o || !ledgerRowFitsFixture(o, match) ||
     !Number.isFinite(now) || o.outcome === "void" || o.outcome === "abstained" ||
-    !o.picked_team_id || !o.team1_id || !o.team2_id ||
-    !(o.team1_id === match.team1_id && o.team2_id === match.team2_id ||
-      o.team1_id === match.team2_id && o.team2_id === match.team1_id)) return null;
+    !o.picked_team_id) return null;
   const recorded = Date.parse(o.recorded_at), kickoff = Date.parse(o.scheduled_at);
   if (!Number.isFinite(recorded) || !Number.isFinite(kickoff) ||
     recorded >= kickoff || recorded > now) return null;

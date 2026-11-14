@@ -9,18 +9,20 @@
  * of the same history (features computed before each series). Odds never enter.
  */
 import { Glicko, GLICKO_PARAMS, GLICKO_VERSION } from "./glicko";
-import { fitLogistic, predictLogistic, logit, contextFeatures, CONTEXT_NAMES, ENSEMBLE_VERSION } from "./ensemble";
+import { fitLogistic, predictLogistic, logit, contextFeatures, CONTEXT_NAMES, ENSEMBLE_VERSION, ENSEMBLE_V2_VERSION, ENSEMBLE_V2_NAMES, v2Row, fitSymmetric } from "./ensemble";
 
 export const SHADOW_GLICKO = `${GLICKO_VERSION}/c12-rd350`;
 export const SHADOW_ENSEMBLE = `${ENSEMBLE_VERSION}/elo-glicko-ctx`;
 export const ENSEMBLE_FEATURES = ["elo", "glicko", ...CONTEXT_NAMES];
+/** Audit A3: symmetric ensemble, recorded in parallel as a new shadow (v1 is never changed in place). */
+export const SHADOW_ENSEMBLE_V2 = `${ENSEMBLE_V2_VERSION}/sym-elo-glicko-ctx`;
 
 export type LabMatch = {
   id: string; scheduled_at: string; format: string | null; team1_id: string | null; team2_id: string | null;
   team1_score: number | null; team2_score: number | null; tournament?: { tier?: string | null } | null;
 };
 export type LabTarget = { id: string; scheduled_at: string; format: string | null; team1_id: string; team2_id: string; tournament?: { tier?: string | null } | null };
-export type LabForecast = { id: string; glicko: number; ensemble: number; features: Record<string, number>; rdA: number; rdB: number; trainRows: number };
+export type LabForecast = { id: string; glicko: number; ensemble: number; ensembleV2: number; features: Record<string, number>; featuresV2: Record<string, number>; rdA: number; rdB: number; trainRows: number };
 
 const need = (f: string) => (f === "BO1" ? 1 : f === "BO5" ? 3 : 2);
 const durMs = (f: string) => (f === "BO1" ? 2 : f === "BO5" ? 8 : 5) * 3600_000;
@@ -70,6 +72,7 @@ export function buildSeriesLabForecasts(history: readonly LabMatch[], targets: r
   }
   apply(cutoff);
   const model = fitLogistic(X, Y, ENSEMBLE_FEATURES);
+  const modelV2 = fitSymmetric(X.map((x) => v2Row(x[0]!, x[1]!, x.slice(2))), Y);
   return targets.map((t) => {
     const at = Date.parse(t.scheduled_at);
     const asOf = Math.min(at, cutoff);
@@ -77,9 +80,12 @@ export function buildSeriesLabForecasts(history: readonly LabMatch[], targets: r
     const pGl = gl.win(t.team1_id, t.team2_id, asOf);
     const x = [logit(pElo), logit(pGl), ...ctxFor(t.team1_id, t.team2_id, at, t.tournament?.tier ?? null, String(t.format ?? "").toUpperCase())];
     const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+    const x2 = v2Row(x[0]!, x[1]!, x.slice(2));
     return {
       id: t.id, glicko: r6(Math.min(0.99, Math.max(0.01, pGl))), ensemble: r6(predictLogistic(model, x)),
+      ensembleV2: r6(predictLogistic(modelV2, x2)),
       features: Object.fromEntries(ENSEMBLE_FEATURES.map((nm, i) => [nm, r6(x[i]!)])),
+      featuresV2: Object.fromEntries(ENSEMBLE_V2_NAMES.map((nm, i) => [nm, r6(x2[i]!)])),
       rdA: Math.round(gl.get(t.team1_id, asOf).rd), rdB: Math.round(gl.get(t.team2_id, asOf).rd), trainRows: X.length,
     };
   });

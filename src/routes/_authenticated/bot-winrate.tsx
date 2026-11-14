@@ -276,7 +276,7 @@ function BotWinratePage(){
           <LedgerTile icon={Database} label="Previsões do modelo" value={String(result.ledger.predictions.total)}
             note={result.ledger.predictions.resolved+" resolvidas · "+result.ledger.predictions.pending+" aguardando resultado. Base dos picks, não são apostas."}/>
           <LedgerTile icon={Eye} label="Sinais observacionais" value={String(result.ledger.catalog.selections)} note="Mercados só-Polymarket com equipe escolhida. Sem stake."/>
-          <LedgerTile icon={UserCheck} label="Abstenções" value={String(result.ledger.catalog.abstained)} note="Sem evidência suficiente: nenhum lado forçado."/>
+          <LedgerTile icon={UserCheck} label="Abstenções" value={String(result.ledger.catalog.abstained)} note="Nenhum lado passou as regras do palpite (ou faltou odd/modelo): nenhum lado forçado."/>
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">
           O winrate principal está na aba "Todos os palpites". Aqui ficam só os registros com regra de stake, que são um subconjunto.

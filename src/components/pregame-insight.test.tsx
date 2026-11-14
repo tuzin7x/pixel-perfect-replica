@@ -47,3 +47,30 @@ describe("Elo identificado na análise pré-jogo", () => {
     expect(eloDiffersFromPick(null, assessment, "team1")).toBe(false);
   });
 });
+
+describe("audit Z3/Z4: no unrecorded candidate is shown as a pick, and the header says why", () => {
+  const kickoff = Date.parse("2099-01-01T12:00:00Z");
+  const candidate = (): PregameInsight => ({
+    ...insight("model", 60), frozenBotPick: null, ledgerState: null,
+    assessment: { ...assessment, probability1: 0.7, probability2: 0.3,
+      botViews: [{ mode: "ai", side: "team1", label: "7x Intelligence AI", basis: "model", evidence: ["Elo 70%."] }] },
+  } as unknown as PregameInsight);
+
+  it("a model side without a ledger record is a 'candidate (not recorded)', never 'PALPITE:'", () => {
+    const { container } = render(<PregameInsightPanel insight={candidate()} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />);
+    expect(container.textContent).toContain("Candidato do modelo (não registrado): Spirit");
+    expect(container.textContent).not.toContain("PALPITE:");
+    expect(container.querySelector("[data-bot-signal]")).toBeNull(); // no green pick signal
+    // far from kickoff: waiting for the window, not "Skippar" and not "evidência insuficiente"
+    expect(container.textContent).toContain("Aguardando janela");
+    expect(container.textContent).not.toMatch(/evidência insuficiente/);
+    expect(container.querySelector("[data-axes]")!.textContent).toContain("Publicação");
+  });
+
+  it("a recorded no-odd abstention keeps its reason on the match page", () => {
+    const ins = { ...candidate(), ledgerState: { kind: "abstained", cause: "no_polymarket_odd", unavailable: [] } } as PregameInsight;
+    const { container } = render(<PregameInsightPanel insight={ins} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />);
+    expect(container.textContent).toContain("Sem odd · sem palpite");
+    expect(container.textContent).toContain("sem odd verificada na Polymarket até 1 h antes");
+  });
+});

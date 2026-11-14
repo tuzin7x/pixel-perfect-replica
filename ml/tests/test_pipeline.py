@@ -861,3 +861,64 @@ def test_predict_sends_the_identity_it_computed_for(monkeypatch):
     assert (s["team1_id"], s["team2_id"], s["format"]) == ("t1", "t2", "BO1")
     assert _dt.datetime.fromisoformat(s["scheduled_at"]).timestamp() == now + 5 * 3600
     assert _dt.datetime.fromisoformat(rows[0]["data_cutoff_at"]).timestamp() < now + 5 * 3600
+
+
+def test_calibrator_is_symmetric_and_never_maps_opposite_sides_to_the_same_value():
+    """Audit A4: the old Platt fit could return 0.70 for p=0.60 AND for p=0.40 (intercept)."""
+    import numpy as np
+    from cs2ml.models import Calibrator
+    rng = np.random.default_rng(3)
+    p = rng.uniform(0.2, 0.8, 600)
+    y = (rng.uniform(size=600) < 0.75).astype(float)   # slot-1 heavy labels: what fed the old intercept
+    c = Calibrator().fit(p, y)
+    assert c.b == 0.0 and c.a >= 0
+    for v in (0.6, 0.55, 0.9):
+        assert abs(c(np.array([v]))[0] + c(np.array([1 - v]))[0] - 1) < 1e-12
+    assert c(np.array([0.6]))[0] >= 0.5 >= c(np.array([0.4]))[0]
+
+
+def test_calibrator_keeps_the_slope_only_when_it_helps():
+    import numpy as np
+    from cs2ml.models import Calibrator
+    rng = np.random.default_rng(5)
+    true = rng.uniform(0.1, 0.9, 2000)
+    y = (rng.uniform(size=2000) < true).astype(float)
+    over = 1 / (1 + np.exp(-2.5 * np.log(true / (1 - true))))   # overconfident model
+    c = Calibrator().fit(over, y)
+    assert c.choice == "symmetric_slope" and 0.25 < c.a < 0.6
+    assert Calibrator().fit(true, y).choice in ("identity", "symmetric_slope")
+
+
+def test_predict_payload_is_complementary_when_the_slots_are_swapped(monkeypatch):
+    """Final predict payload (model + calibrator): (t1, t2) and (t2, t1) sum to 1."""
+    import datetime as _dt
+    import cs2ml.pipeline as P
+    ms = hist(160, seed=11)
+    now = ms[-1].at + 2 * DAY
+    iso = lambda t: _dt.datetime.fromtimestamp(t, _dt.timezone.utc).isoformat()
+    fin = [{"id": m.id, "scheduled_at": iso(m.at), "team1_id": m.a, "team2_id": m.b, "format": "BO3",
+            "team1_score": int(m.sa), "team2_score": int(m.sb)} for m in ms]
+    a, b = ms[-1].a, ms[-1].b
+    up = [{"id": "u1", "scheduled_at": iso(now + 5 * 3600), "team1_id": a, "team2_id": b, "format": "BO3"},
+          {"id": "u2", "scheduled_at": iso(now + 5 * 3600), "team1_id": b, "team2_id": a, "format": "BO3"}]
+    monkeypatch.setattr(P.time, "time", lambda: now)
+    monkeypatch.setattr(P, "SCORED_FROM", 0)
+    for fam in ("logreg", "lgbm"):
+        params = {"calib": "oof", "rev": PIPELINE_REV, **({"C": 0.3} if fam == "logreg" else {"num_boost_round": 40})}
+        rows = {r["match_id"]: r["team1_prob"] for r in P.predict({"finished": fin, "upcoming": up}, [{"version": fam, "family": fam, "params": params}])}
+        assert abs(rows["u1"] + rows["u2"] - 1) < 2e-6, (fam, rows)
+
+
+def test_champion_elo_twin_matches_the_shared_parity_fixture():
+    """Audit A6: same numbers as the TS champion (src/lib/engine/elo-parity.test.ts reads this file)."""
+    import datetime as _dt, json, os
+    from cs2ml.features import Match, champion_elo
+    d = json.load(open(os.path.join(os.path.dirname(__file__), "data", "elo_parity.json")))
+    ts = lambda s: _dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    hist = [Match(r["id"], ts(r["scheduled_at"]), r["team1_id"], r["team2_id"], r["format"], None, r["team1_score"], r["team2_score"]) for r in d["history"]]
+    tg = [Match(r["id"], ts(r["scheduled_at"]), r["team1_id"], r["team2_id"], r["format"], None) for r in d["targets"]]
+    h, t = champion_elo(hist, tg, as_of=ts(d["asOf"]))
+    for k, v in d["expectedTargets"].items():
+        assert abs(t[k] - v) < 1e-12
+    for k, v in d["expectedHistory"].items():
+        assert abs(h[k] - v) < 1e-12

@@ -1,7 +1,7 @@
 import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 
 export const EVIDENCE_TEXT: Record<EvidenceLevel, string> = {
-  0: "Sem evidência", 1: "Baixa evidência", 2: "Média evidência", 3: "Alta evidência",
+  0: "Sem nível de evidência", 1: "Baixa evidência", 2: "Média evidência", 3: "Alta evidência",
 };
 const SHORT: Record<EvidenceLevel, string> = { 0: "", 1: "Baixa", 2: "Média", 3: "Alta" };
 const HEIGHTS = ["h-1.5", "h-2.5", "h-3.5"] as const;
