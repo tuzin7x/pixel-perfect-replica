@@ -1,11 +1,13 @@
 import { Wifi, WifiOff } from "lucide-react";
 import type { BotPickVisual } from "@/lib/bot-pick-presentation";
+import { PUBLICATION_LABEL, publicationTitleForLabel } from "@/lib/publication-state";
 
-const PENDING_STATES = new Set(["Analisando histórico…", "Análise indisponível"]);
-/** A dossier still loading or that failed is NOT an abstention: show that state instead of
- * "Skippar", so a game with a pick is never skipped by mistake (designer review round 6). */
+const PUBLICATION_TEXTS = new Set<string>(Object.values(PUBLICATION_LABEL));
+/** The bot cell without a pick shows the fixture's publication state (audit Z3): loading, failed,
+ * waiting for the window or the record, and each kind of recorded abstention read differently, so a
+ * game is never "skipped" by mistake (designer review round 6). Unknown text falls back to "Skippar". */
 export function pendingFallback(pickPending: string | null | undefined): string | undefined {
-  return pickPending && PENDING_STATES.has(pickPending) ? pickPending : undefined;
+  return pickPending && PUBLICATION_TEXTS.has(pickPending) ? pickPending : undefined;
 }
 
 /** Same compact neon signal everywhere: cards, live list and ledger.
@@ -22,7 +24,7 @@ export function BotPickSignal({
   fill?: boolean;
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground"
-    title={fallback === "Skippar" ? "Nenhuma equipe selecionada antes do jogo" : fallback === "Análise indisponível" ? "Não foi possível carregar a análise agora; não é uma abstenção" : PENDING_STATES.has(fallback) ? "Carregando a análise" : fallback}>{fallback}</span>;
+    title={publicationTitleForLabel(fallback) ?? fallback}>{fallback}</span>;
   // One pick per fixture, one look (owner-requested 2026-11-06): whatever tier
   // or model produced it, the card shows just "the 7x pick" in the same style.
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&

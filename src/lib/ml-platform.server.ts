@@ -116,11 +116,16 @@ const flat = (r: any) => ({ ...r, tier: r.tournament?.tier ?? null, tournament: 
 
 /** The dataset parts a register or evaluate can change within one workflow run. */
 async function datasetVersionParts(db: Db, now: number) {
-  const { data: up, error: upErr } = await db.from("matches")
-    .select("id,scheduled_at,format,team1_id,team2_id,tournament:tournaments(tier)")
-    .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
+  const { data: upRows, error: upErr } = await db.from("matches")
+    .select("id,status,scheduled_at,fetched_at,format,team1_id,team2_id,tournament:tournaments(tier)")
+    .in("status", ["upcoming", "postponed"]).not("team1_id", "is", null).not("team2_id", "is", null)
     .gt("scheduled_at", new Date(now + 60_000).toISOString()).lte("scheduled_at", new Date(now + 26 * 3600_000).toISOString()).limit(500);
   if (upErr) throw new Error("Falha ao listar próximas partidas.");
+  // Audit F07/Z0: a confirmed reschedule is forecast like an upcoming fixture (engine/reschedule.ts);
+  // status/fetched_at stay on the server (the runner only needs ids, time, format and tier).
+  const { forecastableStatus } = await import("@/lib/engine/reschedule");
+  const up = (upRows ?? []).filter((m: any) => forecastableStatus(m, now))
+    .map(({ status: _s, fetched_at: _f, ...m }: any) => m);
   const versions = await mlActiveVersions(db);
   const vnames = versions.map((v: any) => v.version);
   const recorded = vnames.length && up?.length ? (await db.from("shadow_forecasts").select("match_id,model_version")

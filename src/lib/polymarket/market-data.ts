@@ -66,6 +66,8 @@ export type QuoteResult={
   resolved?:true;
   /** Raw prices are informational, gross of fees/slippage. */
   simulationOnly:true;
+  /** Audit Z1: the CLOB read FAILED (HTTP/timeout/invalid payload); prices unknown, not absent. */
+  readFailed?:boolean;
 };
 export type CLOBBook={
   asset_id?:string;timestamp?:string|number;min_order_size?:string|number;

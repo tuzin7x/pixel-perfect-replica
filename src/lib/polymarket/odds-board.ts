@@ -7,7 +7,7 @@ import {QUOTE_STALE_MS,quoteAgeMs,type QuoteResult} from "./market-data";
  */
 export type OddsFilter="all"|"upcoming"|"live"|"verifying"|"tradeable"|"finished"|"unlinked";
 export type FixturePhase="upcoming"|"live"|"verifying";
-export type PriceState="tradeable"|"stale"|"wide_spread"|"one_sided"|"no_book"|"resolved";
+export type PriceState="tradeable"|"stale"|"wide_spread"|"one_sided"|"no_book"|"read_failed"|"resolved";
 
 export function fixturePhase(q:Pick<QuoteResult,"fixtureStatus"|"verifying">):FixturePhase{
   if(q.verifying)return "verifying";
@@ -17,6 +17,8 @@ export function fixturePhase(q:Pick<QuoteResult,"fixtureStatus"|"verifying">):Fi
 /** Price state at `now`. A stale or resolved book never shows an odd. */
 export function priceState(q:QuoteResult,now:number,wsConfirmedAt:number|null):PriceState{
   if(q.resolved)return "resolved";
+  // Audit Z1: a failed CLOB read is not an empty book.
+  if(q.readFailed)return "read_failed";
   const age=quoteAgeMs(q,now,wsConfirmedAt);
   if(q.liquidity==="no_book")return "no_book";
   if(age===null||age>QUOTE_STALE_MS)return "stale";
@@ -29,6 +31,7 @@ export const PRICE_LABEL:Record<PriceState,string>={
   wide_spread:"Spread largo · sem odd",
   one_sided:"Oferta de um lado só",
   no_book:"Sem livro de ofertas",
+  read_failed:"Falha temporária na leitura de odds",
   resolved:"Mercado encerrado",
 };
 export const PHASE_LABEL:Record<FixturePhase,string>={

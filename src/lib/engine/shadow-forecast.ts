@@ -1,3 +1,4 @@
+import { forecastableStatus } from "./reschedule";
 /**
  * Prospective shadow forecasts: champion Elo vs challenger V5, both computed
  * from the SAME history snapshot strictly before the recording time. Pure
@@ -45,15 +46,20 @@ export const SHADOW_MIN_N = 30;
 
 export type ShadowTarget = {
   id: string; status: string; scheduled_at: string | null; format: string | null;
+  /** Last recheck by id; a postponed fixture is forecastable only as a confirmed reschedule. */
+  fetched_at?: string | null;
   team1_id: string | null; team2_id: string | null; tournament_id?: string | null; stage?: string | null;
 };
 
-/** Eligible = upcoming, both teams known and distinct, BO1/3/5, kickoff in (now, now+window]. */
-/** `allowPostponed` (owner decision 2026-11-11, pre-registered in the diário): ONLY the market
- * reference shadow also records a fixture the provider marks `postponed` (a same-day delay with
- * a known new time); every result model stays on `upcoming`. Mirror: guard_shadow_forecast (0173). */
+/** Eligible = forecastable (upcoming, or a CONFIRMED reschedule: `engine/reschedule.ts`), both
+ * teams known and distinct, BO1/3/5, kickoff in (now, now+window].
+ * History: on 2026-11-11 only the market reference shadow recorded `postponed` fixtures; on
+ * 2026-11-14 (owner audit F07/Z0) every model also records a confirmed reschedule, because whole
+ * tier-S events arrive `postponed` with an announced time and were never forecast (10/10 BLAST
+ * Rivals fixtures, 11-13/11). `allowPostponed` keeps the market shadow's wider rule (any postponed
+ * fixture with a known time). Mirror: guard_shadow_forecast (migration 0177). */
 export function shadowEligible(t: ShadowTarget, now: number, windowMs = SHADOW_RECORD_WINDOW_MS, allowPostponed = false): boolean {
-  if (!(t.status === "upcoming" || (allowPostponed && t.status === "postponed")) || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
+  if (!(forecastableStatus(t, now) || (allowPostponed && t.status === "postponed")) || !t.team1_id || !t.team2_id || t.team1_id === t.team2_id) return false;
   const f = (t.format ?? "").toUpperCase();
   if (f !== "BO1" && f !== "BO3" && f !== "BO5") return false;
   const at = t.scheduled_at ? Date.parse(t.scheduled_at) : NaN;

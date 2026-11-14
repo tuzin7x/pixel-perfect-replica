@@ -201,3 +201,23 @@ DO $$ DECLARE mid uuid; t1 uuid := '00000000-0000-0000-0000-a2a2a2a2a2a1'; t2 uu
   PERFORM expect_sql('shadow:a2_insert_after_format_change', format($q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
     SELECT %L, 'a2b', 'challenger', %L, %L, 'BO3', scheduled_at, now() - interval '1 day', 0.2, 'h' FROM matches WHERE id = %L$q$, mid, t2, t1, mid), false);
 END $$;
+
+-- Migration 0177 (audit F07/Z0): a CONFIRMED reschedule (postponed, known time, rechecked by id within
+-- 30 minutes) is forecastable by every model; a stale recheck or an unannounced delay is still refused.
+DO $$ DECLARE mid uuid; t1 uuid := '00000000-0000-0000-0000-000000017701'; t2 uuid := '00000000-0000-0000-0000-000000017702';
+  ins text := $q$INSERT INTO shadow_forecasts (match_id, model_version, model_role, team1_id, team2_id, format, scheduled_at, data_cutoff_at, team1_prob, feature_hash)
+    SELECT id, %L, 'challenger', team1_id, team2_id, 'BO3', scheduled_at, now() - interval '5 minutes', 0.6, %L FROM matches WHERE id = %L$q$;
+BEGIN
+  INSERT INTO matches (team1_id, team2_id, scheduled_at, format, status, fetched_at) VALUES (t1, t2, date_trunc('second', now()) + interval '5 hours', 'BO3', 'postponed', now() - interval '3 minutes') RETURNING id INTO mid;
+  PERFORM expect_sql('shadow:0177_confirmed_reschedule_champion_ok', format(ins, 'elo-series-v1/k24', 'r1', mid), true);
+  PERFORM expect_sql('shadow:0177_confirmed_reschedule_ensemble_ok', format(ins, 'ensemble-v1/elo-glicko-ctx', 'r2', mid), true);
+  UPDATE matches SET fetched_at = now() - interval '45 minutes' WHERE id = mid;
+  PERFORM expect_sql('shadow:0177_stale_recheck_refused', format(ins, 'v6-tier-fast-2026-11-04/k16-t50-b1.5-dur', 'r3', mid), false);
+  PERFORM expect_sql('shadow:0177_stale_recheck_market_reference_ok', format(ins, 'market-correction-v1/beta0', 'r4', mid), true);
+  UPDATE matches SET fetched_at = now() + interval '10 minutes' WHERE id = mid;
+  PERFORM expect_sql('shadow:0177_future_recheck_refused', format(ins, 'glicko-v1/c12-rd350', 'r5', mid), false);
+  UPDATE matches SET fetched_at = now(), scheduled_at = NULL WHERE id = mid;
+  PERFORM expect_sql('shadow:0177_unannounced_delay_refused', format(ins, 'lgbm-20261114-aaaa1111', 'r6', mid), false);
+  UPDATE matches SET scheduled_at = now() - interval '1 minute' WHERE id = mid;
+  PERFORM expect_sql('shadow:0177_confirmed_after_kickoff_refused', format(ins, 'lgbm-20261114-aaaa1111', 'r7', mid), false);
+END $$;

@@ -5,7 +5,7 @@ import type { EvidenceLevel } from "@/lib/engine/evidence-level";
 
 const grade=(level:EvidenceLevel)=>({
   level,
-  label: level===0?"Sem evidência" as const:
+  label: level===0?"Sem nível de evidência" as const:
     level===1?"Baixa evidência" as const:
     level===2?"Média evidência" as const:"Alta evidência" as const,
   reasons:[],
