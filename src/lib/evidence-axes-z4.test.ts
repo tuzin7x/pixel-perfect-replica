@@ -57,7 +57,8 @@ describe("integrity: forecast, approval and real validation are separate (audit 
     expect(none.status).toBe("missing");
     expect(none.detail).toBe("Nenhuma previsão registrada para este jogo");
     expect(none.detail).not.toMatch(/holdout/i);
-    expect(modelFactor({ recordedModel: false, modelGap: "integrity_failed" }).detail).toContain("sem integridade pré-jogo");
+    expect(modelFactor({ recordedModel: false, modelGap: "integrity_failed" }).detail).toContain("não passou na checagem pré-jogo (horário ou identidade/ordem dos times)");
+    expect(modelFactor({ recordedModel: false, modelGap: "integrity_failed" }).detail).not.toContain("outros times");
     expect(modelFactor({ recordedModel: false, modelGap: "invalid_probability" }).detail).toContain("probabilidade inválida");
   });
   it("coverage percent is unchanged by the approval (it counts sources, never a chance to win)", () => {

@@ -66,3 +66,15 @@ describe("upcoming V5 vs Elo coverage", () => {
     ], NOW, ELO, V5)).toMatchObject({ paired: 1 });
   });
 });
+
+describe("confirmed reschedules count as coverage gaps (review of audit Z0)", () => {
+  it("a postponed fixture rechecked within 30 min is eligible (the tier-S gap alarms); a stale or timeless one is not", () => {
+    const fresh = new Date(NOW - 5 * 60_000).toISOString(), stale = new Date(NOW - 45 * 60_000).toISOString();
+    const fs = [fixture("blast", 20, { status: "postponed", fetched_at: fresh }),
+      fixture("stale", 40, { status: "postponed", fetched_at: stale }),
+      fixture("noTime", 40, { status: "postponed", fetched_at: fresh, scheduled_at: null })];
+    expect(summarizeShadowCoverage(fs, [], NOW, ELO, V5)).toEqual({
+      eligible: 1, paired: 0, partial: 0, missing: 1, missingWithin30Min: 1, truncated: false,
+    });
+  });
+});

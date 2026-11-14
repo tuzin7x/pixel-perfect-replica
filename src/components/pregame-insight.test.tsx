@@ -73,4 +73,31 @@ describe("audit Z3/Z4: no unrecorded candidate is shown as a pick, and the heade
     expect(container.textContent).toContain("Sem odd · sem palpite");
     expect(container.textContent).toContain("sem odd verificada na Polymarket até 1 h antes");
   });
+
+  // Review of audit Z3/Z4 (2026-11-14): the real summary text, not an empty reason.
+  const PICK_WORDS = /palpite (moderado|de alta confiança) em|é a seleção do modelo/;
+  it("without a recorded pick the summary never calls the candidate a 'palpite' (R18), with or without an abstention", () => {
+    const real = { ...candidate(), reason: "7x Intelligence AI: palpite moderado em Spirit (modelo pré-jogo, evidência baixa). Não há garantia de vitória." } as PregameInsight;
+    for (const ins of [real, { ...real, ledgerState: { kind: "abstained", cause: "no_polymarket_odd", unavailable: [] } } as PregameInsight]) {
+      const { container } = render(<PregameInsightPanel insight={ins} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />);
+      const pick = container.querySelector("[data-fact='pick']")!.textContent!;
+      expect(pick).not.toMatch(PICK_WORDS);
+      expect(pick).toContain("candidato do modelo em Spirit (não registrado)");
+    }
+  });
+  it("no side: the strengths and the legend give the real cause, never 'faltam dados' / 'dados insuficientes' (R29)", () => {
+    const balanced = { ...candidate(), strengths: [], reason: "7x Intelligence AI: sem palpite recomendado. A previsão registrada não deu vantagem suficiente a nenhum lado.",
+      assessment: { ...assessment, kind: "recorded_model", probability1: 0.52, probability2: 0.48,
+        botViews: [{ mode: "ai", side: null, label: "7x Intelligence AI", basis: "hypothesis", evidence: [] }] } } as unknown as PregameInsight;
+    const a = render(<PregameInsightPanel insight={balanced} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent!;
+    expect(a).toContain("A previsão registrada não deu a nenhum lado vantagem suficiente para o palpite.");
+    expect(a).not.toMatch(/Faltam dados|Dados insuficientes/);
+    const gate = { ...balanced, agreementGate: { removed: true, ensembleSide: 0.4, reason: "x" } } as PregameInsight;
+    expect(render(<PregameInsightPanel insight={gate} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent)
+      .toContain("Os modelos discordam sobre o lado");
+    const neutral = { ...balanced, assessment: { ...balanced.assessment!, kind: "neutral" } } as PregameInsight;
+    const n = render(<PregameInsightPanel insight={neutral} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent!;
+    expect(n).toContain("Sem previsão registrada do modelo: a vantagem não foi avaliada");
+    expect(n).not.toMatch(/Faltam dados|Dados insuficientes/);
+  });
 });

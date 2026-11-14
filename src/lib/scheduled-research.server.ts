@@ -98,16 +98,16 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // One clock and one read of the finished history / Liquipedia window for all
   // shadow steps of this run (were up to 3 + 2 identical reads per run).
   const ctx = (await sf()).shadowRunContext(db);
-  await step("shadow_v6", async () => String((await (await sf()).recordShadowV6Forecasts(db, ctx.now, ctx)).recorded));
-  await step("shadow_v7", async () => String((await (await sf()).recordShadowV7Forecasts(db, ctx.now, ctx)).recorded));
-  await step("shadow_mapas", async () => String((await (await sf()).recordShadowMapForecasts(db, ctx.now, ctx)).recorded));
-  await step("shadow_glicko_ensemble", async () => String((await (await sf()).recordShadowSeriesLabForecasts(db, ctx.now, ctx)).recorded));
-  await step("shadow_mapas_v2", async () => String((await (await sf()).recordShadowMapV2Forecasts(db, ctx.now, ctx)).recorded));
+  await step("shadow_v6", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowV6Forecasts(db, ctx.now, ctx)); });
+  await step("shadow_v7", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowV7Forecasts(db, ctx.now, ctx)); });
+  await step("shadow_mapas", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowMapForecasts(db, ctx.now, ctx)); });
+  await step("shadow_glicko_ensemble", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowSeriesLabForecasts(db, ctx.now, ctx)); });
+  await step("shadow_mapas_v2", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowMapV2Forecasts(db, ctx.now, ctx)); });
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
   // Market reference shadow (market-correction-v1/beta0) from the fresh ticks (own clock: the ticks
   // were written after ctx.now): evaluation only, never a pick.
-  await step("shadow_mercado", async () => String((await (await sf()).recordShadowMarketCorrectionForecasts(db, Date.now())).recorded));
+  await step("shadow_mercado", async () => { const m = await sf(); return m.shadowStepOutput(await m.recordShadowMarketCorrectionForecasts(db, Date.now())); });
   // Paper value bets right after the fresh ticks: entry before kickoff, then CLV and result.
   await step("apostas_papel", async () => {
     const v = await import("./value-ledger.server");

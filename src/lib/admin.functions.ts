@@ -211,8 +211,8 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
       supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "void"),
       // Read one extra to signal that the preview is capped. Never imply
       // coverage of every fixture if more than 300 are currently eligible.
-      supabaseAdmin.from("matches").select("id,status,scheduled_at,format,team1_id,team2_id")
-        .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
+      supabaseAdmin.from("matches").select("id,status,scheduled_at,fetched_at,format,team1_id,team2_id")
+        .in("status", ["upcoming", "postponed"]).not("team1_id", "is", null).not("team2_id", "is", null)
         .gt("scheduled_at", new Date(now + 60_000).toISOString())
         .lte("scheduled_at", new Date(now + 24 * 3_600_000).toISOString())
         .order("scheduled_at", { ascending: true }).order("id", { ascending: true }).limit(301),

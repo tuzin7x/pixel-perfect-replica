@@ -19,8 +19,14 @@ export const PUBLICATION_DEADLINE_MS = 1 * 3600_000;
 export const PUBLICATION_LAST_WRITE_MS = 60_000;
 
 export type AbstentionCause = "no_polymarket_odd" | "unavailable" | "decided";
-/** What the fixture's ledger row says. No side: an abstention's model side is audit-only. */
-export type LedgerState = { kind: "pick" } | { kind: "abstained"; cause: AbstentionCause; unavailable: string[] };
+/** What the fixture's ledger row says. No side: an abstention's model side is audit-only.
+ * `superseded`: the fixture HAS a row, recorded with a team that has since been replaced; the recorder
+ * never writes the fixture again (one row per match) and that row is never resolved (R16), so the
+ * fixture is not "waiting" for anything (review of audit Z3, 2026-11-14). */
+export type LedgerState =
+  | { kind: "pick" }
+  | { kind: "abstained"; cause: AbstentionCause; unavailable: string[] }
+  | { kind: "superseded" };
 
 const MODEL_INPUTS = new Set(["ml", "ensemble", "elo"]);
 
@@ -49,6 +55,7 @@ export type PublicationState =
   | "abstained_no_odd"
   | "abstained_unavailable"
   | "abstained_decided"
+  | "superseded"
   | "loading"
   | "unavailable"
   | "no_record"
@@ -74,6 +81,7 @@ export function publicationState(x: {
   if (!x.applicable) return "not_applicable";
   if (x.ledger?.kind === "abstained")
     return x.ledger.cause === "no_polymarket_odd" ? "abstained_no_odd" : x.ledger.cause === "unavailable" ? "abstained_unavailable" : "abstained_decided";
+  if (x.ledger?.kind === "superseded") return "superseded";
   if (!x.read) return x.loading ? "loading" : "unavailable";
   const left = x.kickoffMs - x.now;
   if (!Number.isFinite(left)) return "not_applicable";
@@ -91,6 +99,7 @@ export const PUBLICATION_LABEL: Record<Exclude<PublicationState, "pick">, string
   abstained_no_odd: "Sem odd · sem palpite",
   abstained_unavailable: "Modelo indisponível",
   abstained_decided: "Skippar",
+  superseded: "Equipe trocada",
   loading: "Analisando histórico…",
   unavailable: "Análise indisponível",
   no_record: "Sem palpite registrado",
@@ -110,7 +119,9 @@ export function publicationTitle(state: Exclude<PublicationState, "pick">, ledge
       const names = ledger?.kind === "abstained" ? ledger.unavailable.map(n => INPUT_NAME[n] ?? n) : [];
       return "Abstenção registrada com modelo indisponível" + (names.length ? " (" + names.join(", ") + ")" : "") + " até 1 h antes. Não é falta de evidência dos times.";
     }
-    case "abstained_decided": return "Abstenção registrada: com todos os modelos disponíveis, nenhum lado passou os limites do palpite.";
+    // Rows before policy p10 do not say whether a model was missing: never claim they all were.
+    case "abstained_decided": return "Abstenção registrada: nenhum lado passou os limites do palpite.";
+    case "superseded": return "O registro pré-jogo deste confronto foi feito com outra equipe; ele não conta e o bot não registra o jogo de novo.";
     case "loading": return "Carregando a análise; não é uma abstenção.";
     case "unavailable": return "Não foi possível carregar a análise agora; não é uma abstenção.";
     case "no_record": return "Nenhum palpite foi registrado antes do início.";

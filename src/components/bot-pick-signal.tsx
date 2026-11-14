@@ -3,6 +3,7 @@ import type { BotPickVisual } from "@/lib/bot-pick-presentation";
 import { PUBLICATION_LABEL, publicationTitleForLabel } from "@/lib/publication-state";
 
 const PUBLICATION_TEXTS = new Set<string>(Object.values(PUBLICATION_LABEL));
+const NEUTRAL_TITLE = "Nenhuma equipe selecionada antes do jogo";
 /** The bot cell without a pick shows the fixture's publication state (audit Z3): loading, failed,
  * waiting for the window or the record, and each kind of recorded abstention read differently, so a
  * game is never "skipped" by mistake (designer review round 6). Unknown text falls back to "Skippar". */
@@ -15,16 +16,19 @@ export function pendingFallback(pickPending: string | null | undefined): string 
  * or a claim that the probability is calibrated.
  */
 export function BotPickSignal({
-  visual, compact = false, fallback = "Skippar", fill = false,
+  visual, compact = false, fallback, fill = false,
 }:{
   visual: BotPickVisual | null | undefined;
   compact?: boolean;
+  /** The publication state's short text (`pendingFallback`) or another caller label. Without one the
+   * cell reads "Skippar" with a neutral title: the history lists and the catalog cards that land here
+   * know nothing about the cause, so they never claim one (review of audit Z3). */
   fallback?: string | undefined;
   /** Use the full available column width while keeping probability visible. */
   fill?: boolean;
 }) {
   if (!visual) return <span className="text-xs font-medium text-muted-foreground"
-    title={publicationTitleForLabel(fallback) ?? fallback}>{fallback}</span>;
+    title={fallback === undefined ? NEUTRAL_TITLE : publicationTitleForLabel(fallback) ?? fallback}>{fallback ?? "Skippar"}</span>;
   // One pick per fixture, one look (owner-requested 2026-11-06): whatever tier
   // or model produced it, the card shows just "the 7x pick" in the same style.
   const valid = visual.percent !== null && Number.isFinite(visual.percent) &&

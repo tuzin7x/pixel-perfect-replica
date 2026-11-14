@@ -163,8 +163,11 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   // Champion shadow BEFORE the pick (policy p6): the Elo pick freezes the
   // champion's own T-24h number, so the row must exist when the pick is recorded.
   await step("shadow_registro",async()=>{
-    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
+    const {recordShadowForecasts,shadowStepOutput}=await import("./shadow-forecasts.server");
+    const r=await recordShadowForecasts(db);
+    out.shadowRecorded=r.recorded;
+    // A guard refusal (e.g. a TS/SQL divergence on confirmed reschedules) is never silent (R22).
+    for(const i of shadowStepOutput(r).issues)out.issues.push("shadow_registro: "+i);
   });
   await step("registro",async()=>{
     const {recordPregameOpinions}=await import("./pregame-opinions.server");

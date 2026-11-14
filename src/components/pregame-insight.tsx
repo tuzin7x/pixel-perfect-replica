@@ -61,6 +61,14 @@ export function dossierFactDates(insight:PregameInsight,tz:string){
   };
 }
 
+/** Why no side has a case (review of audit Z4, R29): the real cause, never "faltam dados" when the data
+ * exist (balanced forecast, models disagreeing or no recorded forecast at all). */
+export function noStrengthText(insight:PregameInsight):string{
+  if(insight.agreementGate?.removed)return "Os modelos discordam sobre o lado: nenhum lado tem vantagem que sustente um palpite.";
+  if(insight.assessment?.kind==="recorded_model")return "A previsão registrada não deu a nenhum lado vantagem suficiente para o palpite.";
+  return "Sem previsão registrada do modelo: a vantagem não foi avaliada (não é falta de dados dos times).";
+}
+
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
 export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,kickoffMs,priceReadFailed=false}:{
   insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
@@ -75,6 +83,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
     ledger:insight.ledgerState,read:true,loading:false,priceReadFailed});
   const pubLabel=pub==="pick"?null:pub==="not_applicable"?"Skippar":PUBLICATION_LABEL[pub];
   const pubTitle=pub==="pick"||pub==="not_applicable"?null:publicationTitle(pub,insight.ledgerState);
+  const candidateSide=insight.assessment?.botViews.find(v=>v.mode==="ai")?.side??null;
+  const candidateTeam=candidateSide==="team1"?team1Name:candidateSide==="team2"?team2Name:null;
   const anyForm=insight.form1.played>0||insight.form2.played>0;
   const pickSide=insight.frozenBotPick?.side??(qualified?.name===team1Name?"team1":"team2");
   const otherModel=eloDiffersFromPick(qualified,insight.assessment,pickSide);
@@ -107,7 +117,11 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           date={insight.frozenBotPick?.recordedAt?"gravado em "+formatDateTime(insight.frozenBotPick.recordedAt,tz):f.computed}/>
       </div> : <div data-fact="pick">
         {pubTitle&&<p data-publication="" className="text-xs font-medium leading-5">{pubTitle}</p>}
-        <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
+        {/* R18 / review of audit Z3: without a recorded pick the summary never calls a model side a
+            "palpite" ("palpite moderado em X"): a candidate is named as a candidate. */}
+        <p className="text-xs leading-5 text-muted-foreground">{candidateTeam
+          ?"7x Intelligence AI: candidato do modelo em "+candidateTeam+" (não registrado). Não é palpite oficial: só conta o palpite registrado com odd verificada."
+          :insight.reason}</p>
         <FactSource source="7x · regras do palpite" date={f.computed}/>
       </div>}
       {/* Audit Z4: the five axes stay apart (coverage, integrity, choice evidence, edge, publication). */}
@@ -145,7 +159,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
               :insight.assessment.kind==="preliminary"
               ?"Estimativa preliminar (1–2 séries por equipe): só indica um viés, sem percentual; não validada nem calibrada."
-              :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
+              :"Sem estimativa: nenhuma previsão registrada do modelo e a forma recente não separa as equipes. Não interpretar como 50/50."}
           </p>
           {assessmentFact&&<FactSource source={assessmentFact.source} date={assessmentFact.date}/>}
         </div>
@@ -237,7 +251,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           <ul className="space-y-1.5 border-t border-success/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.strengths.length?
               insight.strengths.map((line,i)=><li key={i}>{line}</li>):
-              <li>Faltam dados para sustentar uma vantagem estatística.</li>}
+              <li>{noStrengthText(insight)}</li>}
           </ul>
           <FactSource className="px-3 pb-2" source={PS} date={f.resultsUntil}/>
         </details>

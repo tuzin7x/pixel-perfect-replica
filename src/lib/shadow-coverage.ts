@@ -1,10 +1,14 @@
 /** Read-only prospective coverage audit. This never creates model predictions.
  * Counts distinct eligible fixture IDs, not forecast rows, so Elo+V5
  * together count as ONE covered match. All times are server UTC instants. */
+import { forecastableStatus } from "./engine/reschedule";
+
 export type ShadowCoverageFixture = {
   id: string;
   status: string;
   scheduled_at: string | null;
+  /** Last recheck by id: a `postponed` fixture with a confirmed new time is forecastable (audit F07/Z0). */
+  fetched_at?: string | null;
   format: string | null;
   team1_id: string | null;
   team2_id: string | null;
@@ -38,7 +42,9 @@ export function summarizeShadowCoverage(
   const eligible = new Map<string, ShadowCoverageFixture>();
   for (const f of fixtures) {
     const at = f.scheduled_at ? Date.parse(f.scheduled_at) : NaN;
-    if (f.status !== "upcoming" || !f.team1_id || !f.team2_id ||
+    // Same rule as every recorder (`forecastableStatus`): upcoming, or a confirmed reschedule
+    // (review of audit Z0: this copy still read only `upcoming`, so the tier-S gap never alarmed).
+    if (!forecastableStatus(f, now) || !f.team1_id || !f.team2_id ||
       f.team1_id === f.team2_id || !["BO1", "BO3", "BO5"].includes((f.format ?? "").toUpperCase()) ||
       !Number.isFinite(at) || at <= now + 60_000 || at > horizon) continue;
     eligible.set(f.id, f);
