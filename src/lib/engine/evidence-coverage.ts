@@ -146,7 +146,9 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
     x.recordedModel
       ?"Previsão gravada antes do jogo · "+(x.modelApproved===true?"modelo validado (holdout temporal ou teste prospectivo)":
         x.modelApproved===false?"modelo ainda não validado":"validação não avaliada")
-      :x.modelGap==="integrity_failed"?"Previsão encontrada sem integridade pré-jogo (gravada tarde ou com outros times): não usada"
+      // Neutral cause (review of audit Z4): the check covers the time AND the identity/order of the teams,
+      // so a slot swap of the same two teams is not reported as "outros times".
+      :x.modelGap==="integrity_failed"?"Previsão encontrada que não passou na checagem pré-jogo (horário ou identidade/ordem dos times): não usada"
       :x.modelGap==="invalid_probability"?"Previsão encontrada com probabilidade inválida: não usada"
       :"Nenhuma previsão registrada para este jogo",
     "7x Intelligence"+(x.recordedModel&&x.modelVersion?" · "+x.modelVersion:""),

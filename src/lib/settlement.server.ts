@@ -8,6 +8,7 @@ import {brierScore,logLoss} from "./engine/metrics";
 import {predictionResolution,staleJobsByType} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {errorText} from "./error-text";
+import {shadowStepOutput} from "./shadow-step-output";
 
 type Db=any;
 export type SettlementRun={
@@ -164,7 +165,10 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   // champion's own T-24h number, so the row must exist when the pick is recorded.
   await step("shadow_registro",async()=>{
     const {recordShadowForecasts}=await import("./shadow-forecasts.server");
-    out.shadowRecorded=(await recordShadowForecasts(db)).recorded;
+    const r=await recordShadowForecasts(db);
+    out.shadowRecorded=r.recorded;
+    // A guard refusal (e.g. a TS/SQL divergence on confirmed reschedules) is never silent (R22).
+    for(const i of shadowStepOutput(r).issues)out.issues.push("shadow_registro: "+i);
   });
   await step("registro",async()=>{
     const {recordPregameOpinions}=await import("./pregame-opinions.server");

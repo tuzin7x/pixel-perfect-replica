@@ -174,6 +174,8 @@ export async function insertDrafts(db:Db,drafts:ShadowForecastDraft[]):Promise<{
   return refused?{recorded,refused,refusedByReason}:{recorded};
 }
 
+export { shadowStepOutput } from "./shadow-step-output";
+
 /** V6 challenger: kickoff in (now+1min, now+6h], one row per fixture, same
  * append-only table and trigger. History = results already finished in the DB
  * before the stored cutoff (the engine also drops series still within their

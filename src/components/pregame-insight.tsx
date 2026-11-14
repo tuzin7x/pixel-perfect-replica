@@ -13,6 +13,7 @@ import { FactSource } from "@/components/fact-source";
 import { TeamNewsBlock } from "@/components/team-news-block";
 import { DEFAULT_TZ, formatDate, formatDateTime } from "@/lib/format";
 import { VENUE_LABEL } from "@/lib/engine/evidence-coverage";
+import { FORM_MIN_SERIES, MODERATE_MIN_SERIES } from "@/lib/engine/transparent-assessment";
 
 function FormLine({name,wins,losses,played}:{
   name:string;wins:number;losses:number;played:number;
@@ -61,6 +62,31 @@ export function dossierFactDates(insight:PregameInsight,tz:string){
   };
 }
 
+/** No recorded Elo forecast: a short history (R15, same cut as `assessPregame`) or a model that did not
+ * run. Never "não é falta de dados" for a team with almost no series (review 2026-11-14). */
+export function eloAbsentText(insight:PregameInsight):string{
+  return Math.min(insight.form1.played,insight.form2.played)<MODERATE_MIN_SERIES
+    ?"Histórico curto e sem previsão Elo registrada: sem base para apontar a vantagem de um lado."
+    :"Sem previsão Elo registrada: a vantagem não foi avaliada (o histórico das equipes existe).";
+}
+
+/** Why the list of reasons is empty (reviews of audit Z4, R29): the real cause, never "faltam dados"
+ * when the data exist. The list holds only the Elo side's case, so it is also empty under a pick
+ * recorded by the ML or the ensemble: the text then names that model and speaks of the Elo alone,
+ * never "no side has a case" under a recorded pick (review 2026-11-14). `pickBasis` = basis of the
+ * recorded pick shown above, null without one. */
+export function noStrengthText(insight:PregameInsight,pickBasis:string|null=null):string{
+  const elo=insight.agreementGate?.removed
+    ?"O Elo e o ensemble discordam sobre o lado: o Elo não sustenta um palpite."
+    :insight.assessment?.kind==="recorded_model"
+    ?"O Elo registrado não deu a nenhum lado vantagem suficiente para um palpite."
+    :eloAbsentText(insight);
+  if(pickBasis==="ml")return "O palpite registrado vem do modelo de Machine Learning, que não lista fatores por equipe. "+elo;
+  if(pickBasis==="ensemble")return "O palpite registrado vem do ensemble de modelos, que não lista fatores por equipe. "+elo;
+  if(pickBasis)return "Palpite registrado antes do jogo (acima); a análise atual não lista fatores desta equipe.";
+  return elo;
+}
+
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
 export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,kickoffMs,priceReadFailed=false}:{
   insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
@@ -75,6 +101,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
     ledger:insight.ledgerState,read:true,loading:false,priceReadFailed});
   const pubLabel=pub==="pick"?null:pub==="not_applicable"?"Skippar":PUBLICATION_LABEL[pub];
   const pubTitle=pub==="pick"||pub==="not_applicable"?null:publicationTitle(pub,insight.ledgerState);
+  const candidateSide=insight.assessment?.botViews.find(v=>v.mode==="ai")?.side??null;
+  const candidateTeam=candidateSide==="team1"?team1Name:candidateSide==="team2"?team2Name:null;
   const anyForm=insight.form1.played>0||insight.form2.played>0;
   const pickSide=insight.frozenBotPick?.side??(qualified?.name===team1Name?"team1":"team2");
   const otherModel=eloDiffersFromPick(qualified,insight.assessment,pickSide);
@@ -107,7 +135,11 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           date={insight.frozenBotPick?.recordedAt?"gravado em "+formatDateTime(insight.frozenBotPick.recordedAt,tz):f.computed}/>
       </div> : <div data-fact="pick">
         {pubTitle&&<p data-publication="" className="text-xs font-medium leading-5">{pubTitle}</p>}
-        <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
+        {/* R18 / review of audit Z3: without a recorded pick the summary never calls a model side a
+            "palpite" ("palpite moderado em X"): a candidate is named as a candidate. */}
+        <p className="text-xs leading-5 text-muted-foreground">{candidateTeam
+          ?"7x Intelligence AI: candidato do modelo em "+candidateTeam+" (não registrado). Não é palpite oficial: só conta o palpite registrado com odd verificada."
+          :insight.reason}</p>
         <FactSource source="7x · regras do palpite" date={f.computed}/>
       </div>}
       {/* Audit Z4: the five axes stay apart (coverage, integrity, choice evidence, edge, publication). */}
@@ -145,7 +177,9 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
               ?"Índice exploratório de forma recente, não calibrado e não validado como probabilidade."
               :insight.assessment.kind==="preliminary"
               ?"Estimativa preliminar (1–2 séries por equipe): só indica um viés, sem percentual; não validada nem calibrada."
-              :"Dados insuficientes: sem percentual confiável. Não interpretar como 50/50."}
+              :Math.min(insight.form1.played,insight.form2.played)<FORM_MIN_SERIES
+              ?"Sem estimativa: nenhuma previsão Elo registrada e histórico curto demais para comparar a forma (menos de "+FORM_MIN_SERIES+" séries de uma equipe). Não interpretar como 50/50."
+              :"Sem estimativa: nenhuma previsão Elo registrada e a forma recente não separa as equipes. Não interpretar como 50/50."}
           </p>
           {assessmentFact&&<FactSource source={assessmentFact.source} date={assessmentFact.date}/>}
         </div>
@@ -166,7 +200,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
               Com os modelos disponíveis, nenhum lado passou os limites do palpite; a IA não inventa confiança.
             </p>}
             {!bot.side&&insight.assessment?.kind!=="recorded_model"&&<p className="text-[10px] font-semibold text-warning">
-              Sem previsão registrada do modelo para este confronto: modelo indisponível, não falta de evidência dos times.
+              {eloAbsentText(insight)}
             </p>}
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}
@@ -237,7 +271,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           <ul className="space-y-1.5 border-t border-success/20 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
             {insight.strengths.length?
               insight.strengths.map((line,i)=><li key={i}>{line}</li>):
-              <li>Faltam dados para sustentar uma vantagem estatística.</li>}
+              <li>{noStrengthText(insight,hasPick?insight.frozenBotPick?.basis??"recorded":null)}</li>}
           </ul>
           <FactSource className="px-3 pb-2" source={PS} date={f.resultsUntil}/>
         </details>

@@ -4,6 +4,7 @@
  * kickoff) plus the official final score. It never recomputes the pick with
  * later data, never edits the original record and never asserts causes.
  */
+import {ledgerStateFromRow} from "../publication-state";
 import {brierScore,logLoss,accuracy} from "./metrics";
 import {normalizeFormat,summarize,SERIES_FORMATS,type FormatSummary} from "./ledger-summary";
 import {snapshotTeam1Outcome} from "./forecast-integrity";
@@ -100,6 +101,8 @@ export function postgameReport(opinions:OpinionRow[],forecasts:ForecastRow[]):{
   return {all:build(opinions,forecasts,"unknown"),formats};
 }
 
+const INPUT_LABEL:Record<string,string>={ml:"ML",ensemble:"ensemble",elo:"Elo"};
+
 export type ReviewInput={
   outcome:string;pickedTeamId:string|null;team1Id:string;team2Id:string;
   team1Name:string;team2Name:string;kind:string;evidenceLevel:number;
@@ -134,10 +137,20 @@ export function reviewOpinion(x:ReviewInput):OpinionReview|null{
   gaps.push("Sem escalação datada, veto de mapas ou estatísticas FACEIT vinculadas a esta série.");
   const caution="Avaliação feita só com o que estava gravado antes do início e o placar oficial; não indica causa do resultado.";
   const base={version:POSTGAME_VERSION,preGameEvidence:evidence,gaps,caution,awaitingResult:false};
-  if(x.outcome==="abstained")return officialFinal?{...base,verdict:"abstained",
-    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. Placar oficial: "+score+"."}:
-    {...base,verdict:"abstained",awaitingResult:true,
-    headline:"Sem lado escolhido antes do jogo por falta de dado que diferenciasse as equipes. O jogo ainda não tem placar oficial."};
+  if(x.outcome==="abstained"){
+    // The cause recorded with the row (review of audit Z4, R29): no verified odd, a model unavailable,
+    // or no side passing the limits. Never "falta de dado" for a row whose models had a side, and never
+    // "não é falta de dados" either: an Elo missing for a short history IS a lack of team data (review 2026-11-14).
+    const st=ledgerStateFromRow({picked_team_id:null,outcome:"pending",inputs:x.inputs},false);
+    const cause=st?.kind==="abstained"?st.cause:"decided";
+    const why=cause==="no_polymarket_odd"
+      ?"Sem palpite registrado antes do jogo: sem odd verificada na Polymarket até 1 h antes (o bot só registra palpite com odd real)."
+      :cause==="unavailable"
+      ?"Sem palpite registrado antes do jogo: modelo indisponível até 1 h antes ("+(st?.kind==="abstained"?st.unavailable.map(n=>INPUT_LABEL[n]??n).join(", "):"")+")."
+      :"Sem lado escolhido antes do jogo: nenhum lado passou os limites do palpite.";
+    return officialFinal?{...base,verdict:"abstained",headline:why+" Placar oficial: "+score+"."}:
+      {...base,verdict:"abstained",awaitingResult:true,headline:why+" O jogo ainda não tem placar oficial."};
+  }
   if(x.outcome==="void")return {...base,verdict:"void",
     headline:"Anulado: jogo cancelado, adversário trocado ou horário alterado de verdade. Nenhum acerto ou erro atribuído."};
   if(!picked)return null;

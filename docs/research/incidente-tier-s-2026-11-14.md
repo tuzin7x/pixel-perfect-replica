@@ -108,3 +108,65 @@ vantagem só diz "sem vantagem" quando uma previsão registrada foi avaliada. Pr
 - Pendências: ligar o runner; ajustar a consulta "modelo vs mercado" da rotina diária (já anotada);
   F02 (digest do dataset no snapshot do ML), F05 (purga do embargo dentro do calibrador), F03/F06 (testes
   de ordem do histórico e empate no V6); grupos 3 (F08–F15) e 4 nos próximos dias.
+
+## Implantação e acompanhamento (14/11, horários UTC)
+
+- **04:12–04:13:** merge #210 → #209 → #208 com aprovação da dona (main `06e3f58`, árvore idêntica ao
+  código testado), migrações 0176 e 0177 aplicadas e conferidas (`guard_shadow_forecast` com a regra de
+  30 min; índice `data_sync_logs_status_started`), deploy no Lovable.
+- **04:15:12:** primeiras sombras de resultado nos dois tier S (campeão `elo-series-v1/k24` e V5); 04:17
+  ensemble, V6, V7, mapas e glicko; 04:22 Elo em `predictions`. Nenhum job em erro depois do deploy.
+- **ML apagado pela revisão r4:** o grupo 2 (A4) trocou `PIPELINE_REV` de r3 para r4. Por regra, as
+  versões r3 deixam de prever até um treino registrar versões r4, e o agendamento diário de treino do
+  GitHub falhou. O backup do app só dispara `predict`. Treino disparado às 05:33 no runner próprio
+  (custo zero): 4 versões r4 registradas às 05:35:43 e 33 previsões às 05:36.
+- **Spirit × MOUZ:** abstenção p10 decidida às 05:36:09 com todos os insumos (Elo 54,1 %, ensemble
+  57,6 %, ML 51 %, todos para MOUZ; limites 58 %, 65 % e 60 %), 0,2 s depois da primeira previsão r4.
+  Sem palpite pela regra, não por falta de dado. FURIA × Team Falcons entra na janela às 07:30.
+
+## Revisão adversarial do Z0–Z4 e correções
+
+5 revisores e 2–3 verificadores céticos por apontamento: 27 apontamentos (com repetições), 13
+problemas distintos confirmados, todos corrigidos com teste (o teste novo falha no código anterior):
+
+| problema confirmado | correção |
+|---|---|
+| nova tentativa do `/books` após timeout (até ~24 s por bloco, além do `waitUntil`) e após 429 | só repete falha rápida (5xx, rede, payload) |
+| falha ao ler `team_aliases` em cache por 10 min, jogo só casável por alias virava "sem mercado" | falha não cacheada; jogos sem link ficam `read_failed` (o registrador espera) |
+| card mostrava "Mercado suspenso" numa leitura falha | "Leitura falhou" |
+| "Skippar" padrão (histórico, catálogo) alegava abstenção "com todos os modelos" | título neutro; abstenção decidida sem alegar modelos disponíveis |
+| time substituído aparecia como "Aguardando registro" | estado próprio "Equipe trocada" |
+| recusas do gatilho das sombras viravam "0" com job `success` | viram issues (job `partial`), `shadowStepOutput` |
+| auditoria de cobertura do admin ignorava reagendados | usa `forecastableStatus` |
+| página da partida chamava o candidato de "palpite moderado em X"; gate não reescrevia o resumo | candidato nomeado como candidato; gate reescreve o resumo |
+| "Faltam dados"/"Dados insuficientes" sem lado | a causa real (equilibrada, modelos discordam, sem previsão) |
+| relatório pós-jogo: toda abstenção "por falta de dado" | causa gravada (sem odd, modelo indisponível, nenhum lado passou) |
+| `integrity_failed` dizia "outros times" numa troca de slots | texto neutro (horário ou identidade/ordem) |
+| teste do dataset de ML passava com `.eq("status","upcoming")` | mock aplica os filtros |
+
+Rejeitados pela verificação (sem mudança): leitura de abstenções no Painel, eixos com palpite ML, payload
+`/books` fora do esquema, `fetched_at` renovado pela sync completa, CHECK de tabela como recusa, trava de
+texto TS×SQL da 0173, texto "vantagem não avaliada" do ledger.
+
+## Segunda rodada: revisão das correções (PR #212)
+
+**FURIA × Team Falcons:** abstenção p10 decidida às 07:33:08 com todos os insumos (Elo campeão 55,9 %
+FURIA, ensemble 57,5 % FURIA, ML r4 abaixo de 60 % nas quatro famílias; limites 58 %, 65 % e 60 %).
+
+A revisão adversarial das correções acima (27 agentes; 2 verificadores céticos por apontamento)
+confirmou 10 apontamentos (7 problemas distintos) e rejeitou 2. Todos corrigidos com teste que falha no
+código anterior:
+
+| problema confirmado | correção |
+|---|---|
+| "Por que esta equipe pode vencer?" dizia que nenhum lado tinha vantagem logo abaixo de um palpite ML/ensemble registrado (a lista só traz o caso do lado Elo) | nomeia o modelo do palpite e fala só do Elo |
+| histórico curto (0–4 séries): "não é falta de dados dos times" e "a forma recente não separa as equipes" | "histórico curto", com o mesmo corte do `assessPregame` (R15) |
+| pós-jogo e título "modelo indisponível" afirmavam "não é falta de dados" (o Elo falta justamente com histórico curto) | sem afirmação nos dois sentidos |
+| cobertura shadow: atraso de rotina depois do T-24h virava "sem nenhum registro" e alarme de 30 min permanente | mesma regra da liquidação (deriva ≤ 6 h gravada antes dos dois inícios, mesmos dois times em qualquer slot); consulta em `shadow-coverage.server.ts` com teste que aplica filtros e colunas |
+| payload inválido do `/books` repetido mesmo depois de uma resposta lenta | só repete se veio rápido (< 3 s), como as outras falhas |
+| mock do teste do job de pesquisa sem `shadowStepOutput`: os 6 passos shadow davam erro com o teste verde | `shadowStepOutput` em módulo puro; testes do job e do `shadow_registro` exercitam a ligação real |
+
+Rejeitados: nome do lado numa abstenção sem odd (a página já mostrava esse lado; a correção só trocou
+"palpite" por "candidato do modelo (não registrado)", como manda a R18) e falha de `team_aliases` sem
+cache (a próxima leitura repete o SELECT de propósito, para não congelar "sem mercado"; os chamadores
+já leem o banco antes, então o custo extra é no máximo um SELECT leve).

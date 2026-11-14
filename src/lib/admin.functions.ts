@@ -195,10 +195,10 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { assessJob } = await import("@/lib/engine/integration-health");
     const { SHADOW_CHAMPION, SHADOW_CHALLENGER } = await import("@/lib/engine/shadow-forecast");
-    const { summarizeShadowCoverage } = await import("@/lib/shadow-coverage");
+    const { loadShadowCoverage } = await import("@/lib/shadow-coverage.server");
     const now = Date.now();
     const types = ["scheduled_full", "scheduled_live", "scheduled_settlement"];
-    const [logResult, latest, pending, settled, voided, windowRows] = await Promise.all([
+    const [logResult, latest, pending, settled, voided, shadowCoverage] = await Promise.all([
       supabaseAdmin.from("data_sync_logs")
         .select("job_type,status,started_at,finished_at,error_message")
         .eq("source_id", "pandascore").in("job_type", types)
@@ -209,32 +209,10 @@ export const getAutomationSetupStatus = createServerFn({ method: "GET" })
       supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "pending"),
       supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "settled"),
       supabaseAdmin.from("shadow_forecasts").select("id", { count: "exact", head: true }).eq("outcome", "void"),
-      // Read one extra to signal that the preview is capped. Never imply
-      // coverage of every fixture if more than 300 are currently eligible.
-      supabaseAdmin.from("matches").select("id,status,scheduled_at,format,team1_id,team2_id")
-        .eq("status", "upcoming").not("team1_id", "is", null).not("team2_id", "is", null)
-        .gt("scheduled_at", new Date(now + 60_000).toISOString())
-        .lte("scheduled_at", new Date(now + 24 * 3_600_000).toISOString())
-        .order("scheduled_at", { ascending: true }).order("id", { ascending: true }).limit(301),
+      // Eligible fixtures of the next 24 h and their Elo/V5 rows (tested in shadow-coverage.server.test.ts).
+      loadShadowCoverage(supabaseAdmin, now, SHADOW_CHAMPION, SHADOW_CHALLENGER),
     ]);
     if (logResult.error) throw new Error("Não foi possível conferir os jobs automáticos.");
-    const windowFixtures = (windowRows.data ?? []).slice(0, 300);
-    const registered: Array<{ match_id: string; model_version: string; team1_id: string; team2_id: string; format: string; scheduled_at: string; outcome: string }> = [];
-    let coverageError = Boolean(windowRows.error);
-    if (!coverageError) {
-      // Avoid exceeding URL/query parameter limits with a single large IN.
-      for (let offset = 0; offset < windowFixtures.length; offset += 75) {
-        const ids = windowFixtures.slice(offset, offset + 75).map(f => f.id);
-        const { data, error } = await supabaseAdmin.from("shadow_forecasts")
-          .select("match_id,model_version,team1_id,team2_id,format,scheduled_at,outcome").in("match_id", ids);
-        if (error) { coverageError = true; break; }
-        registered.push(...(data ?? []));
-      }
-    }
-    const shadowCoverage = coverageError ? null : summarizeShadowCoverage(
-      windowFixtures, registered, now, SHADOW_CHAMPION, SHADOW_CHALLENGER,
-      (windowRows.data?.length ?? 0) > 300,
-    );
     const rows = logResult.data ?? [];
     const by = (jobType: string) => rows.filter(r => r.job_type === jobType);
     const jobs = [

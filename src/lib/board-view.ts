@@ -71,6 +71,9 @@ export type MarketCell =
 /** Market cell: decimal odds only for a fresh, tradeable CLOB quote of this fixture. */
 export function marketCell(quote: QuoteResult | null | undefined, fixtureId: string, now: number): MarketCell {
   if (!quote || quote.matchId !== fixtureId) return { kind: "none", label: "Sem mercado" };
+  // A failed read is built with empty books (status "suspended"): it says nothing about the market
+  // itself, so it is labelled as the failure it is, before the suspended branch (review of audit Z1).
+  if (quote.readFailed) return { kind: "none", label: MARKET_SHORT_LABEL.read_failed };
   if (quote.status === "suspended") return { kind: "none", label: "Mercado suspenso" };
   const state = priceState(quote, now, null);
   if (showsOdds(state) && quote.team1 && quote.team2 &&

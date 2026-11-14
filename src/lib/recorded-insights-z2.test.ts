@@ -93,6 +93,16 @@ describe("match page: the same rule through withLedgerPick / ledgerReading (audi
     expect(ledgerReading(undefined, match, now)).toBeNull();
     expect(ledgerReading({ ...row, picked_team_id: null, outcome: "pending", inputs: {} }, match, now))
       .toEqual({ frozen: null, misfit: false, state: { kind: "abstained", cause: "decided", unavailable: [] } });
-    expect(ledgerReading(row, { ...match, team2_id: "falcons" }, now)).toEqual({ frozen: null, misfit: true, state: null });
+    // review of audit Z3: a replaced team's row is "superseded", never a promise of a record to come
+    expect(ledgerReading(row, { ...match, team2_id: "falcons" }, now)).toEqual({ frozen: null, misfit: true, state: { kind: "superseded" } });
+  });
+  it("a replaced team reads 'Equipe trocada' on the card, never 'Aguardando registro' (review of audit Z3)", async () => {
+    const { withLedgerPick, ledgerReading } = await import("./recorded-insights");
+    const { pickPendingText } = await import("@/components/match-card");
+    const replaced = { ...match, team2_id: "falcons" };
+    const merged = withLedgerPick({ ...staleDossier(), ledgerState: { kind: "abstained", cause: "decided", unavailable: [] } }, ledgerReading(row, replaced, now));
+    expect(merged.ledgerState).toEqual({ kind: "superseded" });
+    expect(pickPendingText({ hasPick: false, eligible: true, teamsKnown: true, hasInsight: true, insightLoading: false,
+      kickoffMs: Date.parse(row.scheduled_at), now, ledger: merged.ledgerState ?? null })).toBe("Equipe trocada");
   });
 });

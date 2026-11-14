@@ -23,8 +23,13 @@ const book=(asset:string,ask:string,bid:string)=>({asset_id:asset,timestamp:Stri
 const fixture={id:"11111111-1111-1111-1111-111111111111",team1Name:"FURIA",team2Name:"NAVI",
   scheduledAt:kickoff.toISOString(),format:"BO3",status:"upcoming"};
 
+/** team_aliases read (service role), switchable per test. */
+const aliasReply:{value:{data:unknown;error:unknown}}={value:{data:[],error:null}};
+vi.mock("@/integrations/supabase/client.server",()=>({supabaseAdmin:{from:()=>({select:()=>({eq:()=>({
+  limit:async()=>aliasReply.value})})})}}));
+
 let fetchMock:ReturnType<typeof vi.fn>;
-beforeEach(()=>{vi.resetModules();fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);});
+beforeEach(()=>{vi.resetModules();fetchMock=vi.fn();vi.stubGlobal("fetch",fetchMock);aliasReply.value={data:[],error:null};});
 afterEach(()=>{vi.unstubAllGlobals();});
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
 
@@ -128,6 +133,66 @@ describe("Polymarket server fetch (Gamma pagination + CLOB /books)",()=>{
     const other={...fixture,id:"22222222-2222-2222-2222-222222222222",team2Name:"Vitality"};
     const r=await getPolymarketQuotesForFixtures([fixture,other]);
     expect(r.acquisition).toEqual({[fixture.id]:"ok",[other.id]:"market_absent"});
+  });
+  it("a timeout or a 429 is NOT retried (one /books call); a fast 503 still is (review of audit Z1)",async()=>{
+    for(const [reply,calls,retries] of [
+      [()=>{throw new DOMException("The operation was aborted due to timeout","TimeoutError");},1,0],
+      [()=>json({},429),1,0],
+      [()=>json({},503),2,1],
+    ] as const){
+      vi.resetModules();
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        return (reply as any)();
+      });
+      const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+      const r=await getPolymarketQuotesForFixtures([fixture]);
+      expect(r.acquisition[fixture.id]).toBe("read_failed");
+      expect(fetchMock.mock.calls.filter(c=>String(c[0]).endsWith("/books"))).toHaveLength(calls);
+      expect(r.bookReads).toEqual({retries,failedChunks:1});
+    }
+  });
+  it("a bad /books payload is retried only when it came back fast (review 2026-11-14)",async()=>{
+    const realNow=Date.now.bind(Date);
+    for(const [delayMs,calls,retries] of [[5000,1,0],[0,2,1]] as const){
+      vi.resetModules();
+      fetchMock.mockReset();
+      let offset=0;
+      const clock=vi.spyOn(Date,"now").mockImplementation(()=>realNow()+offset);
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        offset+=delayMs; // the CLOB answers 200 with an object body after `delayMs`
+        return json({error:"x"});
+      });
+      try{
+        const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+        const r=await getPolymarketQuotesForFixtures([fixture]);
+        expect(r.acquisition[fixture.id]).toBe("invalid_payload");
+        expect(fetchMock.mock.calls.filter(c=>String(c[0]).endsWith("/books"))).toHaveLength(calls);
+        expect(r.bookReads).toEqual({retries,failedChunks:1});
+      }finally{clock.mockRestore();}
+    }
+  });
+  it("alias table unreadable: an unlinked fixture is read_failed (never market_absent) and the failure is not cached (review of audit Z1)",async()=>{
+    const rounds=event("7",{title:"Counter-Strike: FURIA vs RoundsGG (BO3) - IEM Beijing",markets:[
+      {id:"mw-7",groupItemTitle:"Match Winner",sportsMarketType:"moneyline",
+        question:"Counter-Strike: FURIA vs RoundsGG (BO3) - IEM Beijing",
+        outcomes:'["FURIA","RoundsGG"]',clobTokenIds:'["'+A+'","'+B+'"]',
+        acceptingOrders:true,closed:false,gameStartTime:pgTime}]});
+    fetchMock.mockImplementation(async(url:string)=>{
+      if(url.includes("gamma-api"))return json([rounds]);
+      if(url.endsWith("/books"))return json([book(A,"0.55","0.53"),book(B,"0.46","0.44")]);
+      return json([],404);
+    });
+    const f={...fixture,team2Name:"ROUNDS"};
+    aliasReply.value={data:null,error:{code:"57014",message:"canceling statement due to statement timeout"}};
+    const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+    expect((await getPolymarketQuotesForFixtures([f])).acquisition[f.id]).toBe("read_failed");
+    aliasReply.value={data:[{alias:"RoundsGG",team:{name:"ROUNDS"}}],error:null};
+    const r=await getPolymarketQuotesForFixtures([f]);
+    expect(r.acquisition[f.id]).toBe("ok");
+    expect(r.quotes[f.id]!.tradeable).toBe(true);
   });
   it("Gamma outage or rate limit surfaces an error instead of empty odds",async()=>{
     fetchMock.mockResolvedValue(json({},429));

@@ -63,6 +63,10 @@ describe("market cell", () => {
     expect(marketCell(q({ liquidity: "wide_spread" }), "m1", NOW)).toEqual({ kind: "none", label: "Spread largo" });
     expect(marketCell(q({ status: "suspended" }), "m1", NOW)).toEqual({ kind: "none", label: "Mercado suspenso" });
   });
+  it("a failed read (built with empty books, status suspended) reads as a failure, never as a suspended market (review of audit Z1)", () => {
+    const failed = q({ status: "suspended", liquidity: "no_book", team1: null, team2: null, tradeable: false, readFailed: true } as never);
+    expect(marketCell(failed, "m1", NOW)).toEqual({ kind: "none", label: "Leitura falhou" });
+  });
 });
 
 import { pickOddsView } from "./board-view";

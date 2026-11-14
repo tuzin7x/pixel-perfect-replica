@@ -494,6 +494,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
           insight.pickTeamId=null;insight.pickTeamName=null;
           insight.title="Skippar";
           insight.confidenceLabel="Abstenção · modelos discordam";
+          // The summary was written before the gate and named the removed side (review of audit Z3).
+          insight.reason="7x Intelligence AI: sem palpite recomendado. "+d.reason!;
           insight.strengths=[];
           insight.risks=[d.reason!,...insight.risks];
         }

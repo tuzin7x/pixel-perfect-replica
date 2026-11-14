@@ -86,6 +86,17 @@ describe("opinion review uses only frozen pre-game evidence",()=>{
     expect(r.awaitingResult).toBe(false);
     expect(r.headline).toContain("TYLOO 0–2 9z");
   });
+  it("the abstention headline gives the recorded cause, never 'falta de dado' (review of audit Z4, R29)",()=>{
+    const ab=(inputs:unknown)=>reviewOpinion({...base,outcome:"abstained",pickedTeamId:null,matchStatus:"finished",inputs})!.headline;
+    expect(ab({marketGate:{reason:"no_polymarket_odd",side:"team1"}})).toContain("sem odd verificada na Polymarket");
+    expect(ab({unavailable:["ml","elo"]})).toContain("modelo indisponível até 1 h antes (ML, Elo)");
+    expect(ab({})).toContain("nenhum lado passou os limites do palpite");
+    for(const h of [ab({marketGate:{reason:"no_polymarket_odd"}}),ab({unavailable:["ml"]}),ab({})])
+      expect(h).not.toMatch(/por falta de dado/);
+    expect(ab({marketGate:{reason:"no_polymarket_odd",side:"team1"}})).not.toMatch(/TYLOO \(|team1/); // never the audit side
+    // An Elo missing for a short history IS a lack of team data: no claim either way (review 2026-11-14).
+    expect(ab({unavailable:["elo"]})).not.toMatch(/falta de dados/);
+  });
 });
 
 // The report used to read the outcome from the fixture's slot 1

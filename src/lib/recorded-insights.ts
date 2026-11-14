@@ -43,8 +43,11 @@ export function ledgerReading(o: FrozenBotOpinion | null | undefined, match: Fro
   const counted = frozen?.basis ? frozen : null;
   // Only ledger tiers render as the 7x pick (same rule as `botPickVisual`). The ledger state (Z3) needs
   // the row to belong to the fixture and to be recorded by now, like the pick.
+  // A row of a replaced team is never an answer for this fixture, but it is not "waiting" either: the
+  // recorder never writes the fixture again (review of audit Z3), so it reads as `superseded`.
   const recorded = Date.parse(o.recorded_at);
-  const state = misfit || !(recorded <= now) ? null : ledgerStateFromRow(o, Boolean(counted));
+  const state: LedgerState | null = misfit ? { kind: "superseded" }
+    : !(recorded <= now) ? null : ledgerStateFromRow(o, Boolean(counted));
   return { frozen: counted, misfit, state };
 }
 
@@ -66,12 +69,13 @@ export function withLedgerPick(dossier: PregameInsight, ledger: LedgerReading | 
   } else if (ledger?.misfit && dossier.frozenBotPick) out = { ...out, frozenBotPick: null };
   // Z3: the ledger state read now (a recorded abstention and its cause) is never erased by an older dossier.
   if (ledger?.state && !sameState(dossier.ledgerState, ledger.state)) out = { ...out, ledgerState: ledger.state };
-  else if (ledger?.misfit && dossier.ledgerState) out = { ...out, ledgerState: null };
+  else if (ledger?.misfit && !ledger.state && dossier.ledgerState) out = { ...out, ledgerState: null };
   return out;
 }
 
 const sameState = (a: LedgerState | null | undefined, b: LedgerState) =>
-  !!a && a.kind === b.kind && (a.kind === "pick" || (b.kind === "abstained" && a.cause === b.cause && a.unavailable.join() === b.unavailable.join()));
+  !!a && a.kind === b.kind && (a.kind !== "abstained" ||
+    (b.kind === "abstained" && a.cause === b.cause && a.unavailable.join() === b.unavailable.join()));
 
 export function recordedInsights(
   matches: readonly FrozenFixture[],
