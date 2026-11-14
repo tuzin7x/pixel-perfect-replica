@@ -42,8 +42,22 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * p9 (2026-11-13, owner decision, pre-registered in docs/agents/diario-decisoes.md): a fixture is
  * recorded only from T-3h (`OPINION_RECORD_WINDOW_MS`). Picks recorded at first sight sat on
  * average 17.9 h before the start, where the Polymarket price is stale and moved 7.6% against
- * the pick until the close (CLV -4.6%, n = 28); entering 1-3 h before had the best CLV. */
-export const PICK_POLICY_VERSION="p9-2026-11-13";
+ * the pick until the close (CLV -4.6%, n = 28); entering 1-3 h before had the best CLV.
+ * p10 (2026-11-13, owner-requested audit, pre-registered in the diário): with the window opening at
+ * T-3h, an abstention was frozen at once even when a model input had not arrived yet (ML forecast
+ * of the shown revision, ensemble, recorded Elo). An abstention with a missing input now waits
+ * until T-1h (`abstentionWaits`) and is then recorded with `inputs.unavailable`; an abstention
+ * with every input present is recorded at once ("the models decided"). Picks are unchanged. */
+export const PICK_POLICY_VERSION="p10-2026-11-13";
+/** p10: inputs whose absence makes an abstention "model unavailable" rather than a decision. */
+export function missingModelInputs(insight:{mlForecast?:unknown;ensembleP1?:unknown;assessment?:{kind?:string}|null}):string[]{
+  return [...(!insight.mlForecast?["ml"]:[]),...(typeof insight.ensembleP1!=="number"?["ensemble"]:[]),
+    ...(insight.assessment?.kind!=="recorded_model"?["elo"]:[])];
+}
+/** p10: an abstention waits for missing inputs until T-1h (never reopens a recorded opinion). */
+export function abstentionWaits(picked:string|null,missing:readonly string[],scheduledAt:string,now:number):boolean{
+  return !picked&&missing.length>0&&Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
+}
 /** p8: what a fixture without a Polymarket price does. `wait` until T-1h, then `abstain`. */
 export function marketGate(picked:string|null,hasOdd:boolean,quotesRead:boolean,scheduledAt:string,now:number):"record"|"wait"|"abstain"{
   if(!picked||hasOdd)return "record";
@@ -72,7 +86,7 @@ export function deferForEnsemble(basis:string|null,ensembleP1:number|null,schedu
     Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
 
-export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number}>{
+export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number;waitedForPriceRead?:number}>{
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
   // (scheduled_at, id) for deterministic traversal. Never record post-kickoff.
@@ -103,14 +117,21 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   // Market price of the chosen side: since p8 a pick is recorded only with one (it never
   // chooses the side, the tier or a stake).
   let quotes:Record<string,any>={};
+  let acquisition:Record<string,string>={};
   let quotesRead=true;
+  const {ACQUISITION_FAILURES}=await import("./polymarket/market-data.server");
   try{
     const {getPolymarketQuotesForFixtures}=await import("./polymarket/market-data.server");
-    quotes=(await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
+    const read=await getPolymarketQuotesForFixtures(todo.map((m:any)=>({
       id:m.id,status:"upcoming",scheduledAt:m.scheduled_at,format:m.format,
       team1Name:m.team1?.name??"",team2Name:m.team2?.name??"",
-    })))).quotes;
-  }catch{quotes={};quotesRead=false;}
+    })));
+    quotes=read.quotes;acquisition=read.acquisition??{};
+  }catch{quotes={};acquisition={};quotesRead=false;}
+  // Audit Z1: a price is "read" for a fixture only when ITS acquisition succeeded (market absent,
+  // no book or invalid quote after a successful read count as read; a failed or unread book does not).
+  const priceRead=(id:string)=>{const a=acquisition[id];return quotesRead&&a!==undefined&&!ACQUISITION_FAILURES.has(a as any);};
+  let waitedForPriceRead=0;
   const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
   const {computePregameInsights}=await import("./pregame-insights.server");
   let recorded=0;
@@ -138,12 +159,15 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       const wanted=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       const q=quotes[m.id];
       const wantedQuote=wanted&&verifiedPolymarketMarket(q,m.id,now)?(wanted===m.team1_id?q.team1:q.team2):null;
-      const gate=marketGate(wanted,Boolean(wantedQuote&&wantedQuote.decimalOdds>1),quotesRead,m.scheduled_at,now);
-      if(gate==="wait")continue;
+      const gate=marketGate(wanted,Boolean(wantedQuote&&wantedQuote.decimalOdds>1),priceRead(m.id),m.scheduled_at,now);
+      if(gate==="wait"){if(wanted&&!priceRead(m.id))waitedForPriceRead++;continue;}
       // p8: no Polymarket price for the chosen side = no pick (recorded as an abstention).
       const noOdd=gate==="abstain";
       const picked=noOdd?null:wanted;
       if(deferAbstention(wanted,m.scheduled_at,now))continue;
+      // p10: "model unavailable" is not "model decided to abstain": wait for the missing input until T-1h.
+      const missing=missingModelInputs(insight as any);
+      if(abstentionWaits(picked,missing,m.scheduled_at,now))continue;
       // An Elo-based pick waits (until T-1h at most) for the ensemble forecast
       // the agreement gate needs; the research job records it from T-24h.
       if(deferForEnsemble(picked&&!ml?view?.basis??null:null,insight.ensembleP1??null,m.scheduled_at,now))continue;
@@ -159,6 +183,8 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
         inputs:{
           policyVersion:PICK_POLICY_VERSION,
+          // p10: which model inputs were missing when an abstention was recorded (empty = decided).
+          ...(!picked?{unavailable:missing}:{}),
           // p8 gate, frozen for audit: the side the models had, never shown or counted as a pick.
           ...(noOdd?{marketGate:{reason:"no_polymarket_odd",side:wanted===m.team1_id?"team1":"team2",basis:ml?"ml":ens?"ensemble":view?.basis??null}}:{}),
           form1:insight.form1,form2:insight.form2,h2h:insight.h2h,
@@ -222,7 +248,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       }
     }
   }
-  return {recorded,checked:fixtures.length};
+  return {recorded,checked:fixtures.length,waitedForPriceRead};
 }
 
 /** A row-level refusal by `guard_pregame_opinion` (SQLSTATE 23514 check_violation). */

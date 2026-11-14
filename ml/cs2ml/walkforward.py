@@ -82,7 +82,11 @@ def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, w
             done = list(pool.map(_one, jobs))
     lo0 = blocks[0][0]
     yte = y[lo0:]
-    elo = make("elo").predict(X[lo0:])
+    # Reference = the official champion elo-series-v1/k24 (audit A6), not the map-converted `elo_p`
+    # feature that this report used to call "elo".
+    from .features import champion_elo
+    champ = champion_elo(hist)[0]
+    elo = np.array([champ[str(i)] for i in ids[lo0:]], dtype=float)
     alpha = 0.025 / max(1, len(families))
     out = {"rows": int(n), "scoredFrom": _iso(t[0]), "outOfSample": int(len(yte)), "folds": spans, "trials": trials,
            "pipelineRev": PIPELINE_REV, "B": B, "seed": WF_SEED, "alphaAdj": alpha,

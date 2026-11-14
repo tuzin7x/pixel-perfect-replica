@@ -10,7 +10,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 
 CREATE TABLE teams (id uuid PRIMARY KEY);
 CREATE TABLE matches (id uuid DEFAULT gen_random_uuid() PRIMARY KEY, team1_id uuid, team2_id uuid, scheduled_at timestamptz,
-  format text, status text DEFAULT 'upcoming', team1_score integer, team2_score integer, winner_team_id uuid);
+  format text, status text DEFAULT 'upcoming', team1_score integer, team2_score integer, winner_team_id uuid, fetched_at timestamptz);
 CREATE OR REPLACE FUNCTION public.derive_match_winner() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'public' AS $function$
 DECLARE needed integer; hi integer; lo integer;
 BEGIN

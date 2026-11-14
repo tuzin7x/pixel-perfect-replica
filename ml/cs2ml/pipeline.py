@@ -109,6 +109,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
     ups = [m for m in D.upcoming(payload) if now + 60 < m.at <= now + horizon_h * 3600]
     if not ups or not versions:
         return []
+    by_id = {m.id: m for m in ups}
     vrs = D.vrs(payload)
     X, y, ids, times, tX, tids = build(hist, targets=ups, vrs=vrs, as_of=now, maps=D.maps(payload))
     X, y, times, tX = np.array(X, dtype=float), np.array(y, dtype=float), np.array(times), np.array(tX, dtype=float)
@@ -132,8 +133,15 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
         p = cal(full.predict(tX[todo]))
         for j, i in enumerate(todo):
             out.append({"match_id": tids[i], "model_version": v["version"], "team1_prob": round(float(p[j]), 6),
-                        "data_cutoff_at": _iso(now - EMBARGO), "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
+                        "data_cutoff_at": _iso(now - EMBARGO), "snapshot": snapshot(by_id[tids[i]], now),
+                        "features": {n: round(float(tX[i][k]), 5) for k, n in enumerate(FEATURE_NAMES)}})
     return out
+
+
+def snapshot(m, now: float) -> dict:
+    """Identity the probability was computed for (audit A2): team1_prob is P(team1_id wins).
+    The server records it only for this pair/format/kickoff and orients only a swap of the same teams."""
+    return {"team1_id": m.a, "team2_id": m.b, "format": m.fmt, "scheduled_at": _iso(m.at), "computed_at": _iso(now)}
 
 
 def version_current(v: dict) -> bool:

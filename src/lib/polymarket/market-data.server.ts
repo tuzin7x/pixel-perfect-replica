@@ -90,13 +90,35 @@ export async function loadPolymarketAliases():Promise<LabelAliases>{
   return data;
 }
 
+/** Outcome of reading one CLOB book (audit Z1, 2026-11-14). `read_failed` (HTTP 4xx/5xx, 429,
+ * timeout, network) and `invalid_payload` are FAILURES, never "no book": they are not cached and
+ * the recorder waits and tries again before kickoff instead of freezing a "sem odd" abstention. */
+export type BookRead={at:number;value:CLOBBook|null;failure?:"read_failed"|"invalid_payload"};
+/** One quick retry of a failed /books batch inside the same call (counted in diagnostics). */
+const BOOKS_RETRY_DELAY_MS=400;
+
+async function fetchBooksChunk(chunk:string[]):Promise<{byToken:Map<string,CLOBBook>;failure?:"read_failed"|"invalid_payload"}>{
+  let result:unknown;
+  try{
+    result=await getPublicJson(CLOB+"/books",12000,{method:"POST",
+      body:JSON.stringify(chunk.map(token_id=>({token_id})))});
+  }catch(e){
+    return {byToken:new Map(),failure:e instanceof Error&&/dados inválidos|excedeu o limite/.test(e.message)?"invalid_payload":"read_failed"};
+  }
+  if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload"};
+  return {byToken:new Map(result
+    .filter((b):b is CLOBBook=>!!b&&typeof b==="object"&&typeof (b as CLOBBook).asset_id==="string")
+    .map(b=>[b.asset_id!,b]))};
+}
+
 /**
- * Batch POST /books (public, read-only). Tokens absent from the reply have no
- * order book ("no_book"); a failed batch caches null briefly — no stale price
- * is ever reused as if it were new.
+ * Batch POST /books (public, read-only). A token absent from a SUCCESSFUL reply has no order book
+ * (`value: null`, cached briefly). A failed batch is retried once; if it still fails its tokens carry
+ * `failure` and are NOT cached, so a failure is never reused as "no book" and no stale price is ever
+ * reused as if it were new.
  */
-async function loadBooks(tokens:string[]):Promise<Map<string,{at:number;value:CLOBBook|null}>>{
-  const out=new Map<string,{at:number;value:CLOBBook|null}>();
+async function loadBooks(tokens:string[],stats:{retries:number;failedChunks:number}={retries:0,failedChunks:0}):Promise<Map<string,BookRead>>{
+  const out=new Map<string,BookRead>();
   const todo:string[]=[];
   for(const t of new Set(tokens)){
     const c=bookCache.get(t);
@@ -104,17 +126,18 @@ async function loadBooks(tokens:string[]):Promise<Map<string,{at:number;value:CL
   }
   for(let i=0;i<todo.length;i+=BOOKS_BATCH){
     const chunk=todo.slice(i,i+BOOKS_BATCH);
-    const at=Date.now();
-    let byToken=new Map<string,CLOBBook>();
-    try{
-      const result=await getPublicJson(CLOB+"/books",12000,{method:"POST",
-        body:JSON.stringify(chunk.map(token_id=>({token_id})))});
-      if(Array.isArray(result))byToken=new Map(result
-        .filter((b):b is CLOBBook=>!!b&&typeof b==="object"&&typeof (b as CLOBBook).asset_id==="string")
-        .map(b=>[b.asset_id!,b]));
-    }catch{/* every token in the chunk becomes unavailable */}
+    let at=Date.now();
+    let read=await fetchBooksChunk(chunk);
+    if(read.failure){
+      stats.retries++;
+      await new Promise(r=>setTimeout(r,BOOKS_RETRY_DELAY_MS));
+      at=Date.now();
+      read=await fetchBooksChunk(chunk);
+    }
+    if(read.failure)stats.failedChunks++;
     for(const t of chunk){
-      const entry={at,value:byToken.get(t)??null};
+      if(read.failure){out.set(t,{at,value:null,failure:read.failure});continue;}
+      const entry={at,value:read.byToken.get(t)??null};
       bookCache.set(t,entry);out.set(t,entry);
     }
   }
@@ -124,6 +147,8 @@ async function loadBooks(tokens:string[]):Promise<Map<string,{at:number;value:CL
   }
   return out;
 }
+/** Test hook: empty the in-memory caches (module state survives between tests). */
+export function __resetPolymarketCachesForTests():void{bookCache.clear();marketCache=null;marketPromise=null;aliasCache=null;}
 export type PolymarketCatalogResponse={
   games:PolymarketCatalogGame[];
   total:number;checkedAt:string;horizonDays:number;
@@ -147,8 +172,18 @@ export type OddsDiagnostics={
   linked:number;ambiguous:number;noMarket:number;
   withBooks:number;tradeable:number;noBook:number;
 };
+/** Per-fixture result of the price acquisition (audit Z1). Only `ok` carries a verified quote;
+ * `market_absent`/`no_book`/`invalid_quote` come from a SUCCESSFUL read (the market or a usable quote
+ * really is not there); `read_failed`/`invalid_payload` are failures and must never be treated as an
+ * absence (the caller retries before kickoff). */
+export type QuoteAcquisition="ok"|"market_absent"|"no_book"|"invalid_quote"|"read_failed"|"invalid_payload";
+export const ACQUISITION_FAILURES:ReadonlySet<QuoteAcquisition>=new Set<QuoteAcquisition>(["read_failed","invalid_payload"]);
 export type PolymarketFetchStats={
   quotes:Record<string,QuoteResult>;
+  /** Every requested fixture's acquisition state (absent key = not requested / not eligible). */
+  acquisition:Record<string,QuoteAcquisition>;
+  /** Transient CLOB failures retried / chunks still failed after the retry. */
+  bookReads:{retries:number;failedChunks:number};
   coverage:{requested:number;matched:number;withBooks:number};
   /** Gamma series markets in the window that no official fixture claims. */
   unlinked:PolymarketCatalogGame[];
@@ -163,22 +198,37 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[],
   const unique=new Map(fixtures.map(m=>[m.id,m]));
   const rows=[...unique.values()].filter(m=>m.team1Name&&m.team2Name&&m.scheduledAt&&
     ["upcoming","live"].includes(m.status));
-  const empty={quotes:{},coverage:{requested:0,matched:0,withBooks:0},unlinked:[],
+  const empty={quotes:{},acquisition:{},bookReads:{retries:0,failedChunks:0},coverage:{requested:0,matched:0,withBooks:0},unlinked:[],
     diagnostics:null,checkedAt,source:"Polymarket Gamma + CLOB" as const};
   if(!rows.length&&!opts.withUnlinked)return empty;
   const [markets,aliases]=await Promise.all([loadMarkets(),loadPolymarketAliases()]);
   const report=linkFixturesToMarkets(markets,rows,now,aliases);
   const matches=report.links.slice(0,MAX_OPEN_MARKETS);
-  const books=await loadBooks(matches.flatMap(m=>[m.token1,m.token2]));
+  const bookReads={retries:0,failedChunks:0};
+  const books=await loadBooks(matches.flatMap(m=>[m.token1,m.token2]),bookReads);
   const quotes:Record<string,QuoteResult>={};
+  const acquisition:Record<string,QuoteAcquisition>={};
+  // A successful Gamma read: fixtures without a linked (or with an ambiguous) market really have none.
+  for(const r of rows)acquisition[r.id]="market_absent";
+  // Links past the per-call cap were NOT read this time: not an absence.
+  for(const link of report.links.slice(MAX_OPEN_MARKETS))acquisition[link.fixtureId]="read_failed";
   let withBooks=0,tradeable=0,noBook=0;
   for(const match of matches){
     const b1=books.get(match.token1),b2=books.get(match.token2);
+    const failure=b1?.failure??b2?.failure??(!b1||!b2?"read_failed":undefined);
+    if(failure){
+      // Link kept, prices unknown: an explicit read failure, never a "no book" observation.
+      const q=buildQuoteResult(match,null,null,new Date(now).toISOString(),Date.now());
+      quotes[q.matchId]={...q,tradeable:false,readFailed:true};
+      acquisition[match.fixtureId]=failure;
+      continue;
+    }
     // Honor the time the OLDEST of the two snapshots was observed.
-    const observedAt=Math.min(b1?.at??now,b2?.at??now);
-    const q=buildQuoteResult(match,b1?.value??null,b2?.value??null,
+    const observedAt=Math.min(b1!.at,b2!.at);
+    const q=buildQuoteResult(match,b1!.value,b2!.value,
       new Date(observedAt).toISOString(),Date.now());
     quotes[q.matchId]=q;
+    acquisition[match.fixtureId]=q.tradeable?"ok":q.liquidity==="no_book"?"no_book":"invalid_quote";
     if(q.status==="open")withBooks++;
     if(q.tradeable)tradeable++;
     if(q.liquidity==="no_book")noBook++;
@@ -207,6 +257,6 @@ export async function getPolymarketQuotesForFixtures(fixtures:LocalFixture[],
       linked:matches.length,ambiguous:report.ambiguousFixtureIds.length,
       noMarket:report.noMarketFixtureIds.length,withBooks,tradeable,noBook};
   }
-  return {quotes,coverage:{requested:rows.length,matched:matches.length,withBooks},
+  return {quotes,acquisition,bookReads,coverage:{requested:rows.length,matched:matches.length,withBooks},
     unlinked,diagnostics,checkedAt,source:"Polymarket Gamma + CLOB"};
 }

@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { PUBLICATION_LABEL, publicationState, type LedgerState } from "@/lib/publication-state";
 import { mlPickView } from "@/lib/engine/ml-pick";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { ensemblePickView } from "@/lib/engine/ensemble-pick";
@@ -115,6 +116,7 @@ function MatchCardView({
     hasPick: Boolean(botVisual), eligible, teamsKnown: Boolean(match.team1_id && match.team2_id),
     hasInsight: Boolean(insight), insightLoading: Boolean(insightLoading), side: Boolean(pick.side),
     lean: experimental && readingName ? readingName : null,
+    kickoffMs: kickoff, now, ledger: insight?.ledgerState ?? null, priceReadFailed: quote?.readFailed === true,
   });
   // Red flags: display only, frozen with the recorded pick; hidden once the fixture started.
   const chips = !started && (match.team1_id && match.team2_id) ? redFlagChips(insight?.redFlags, t1, t2) : [];
@@ -383,14 +385,17 @@ function MatchCardView({
   );
 }
 
-/** Text shown in the bot cell when there is no pick. A fixture without both teams is never
- * sent to the dossier, so it is a plain "—", never "loading" or "unavailable" (designer
- * review round 8); loading is only a request really in flight. */
+/** Text shown in the bot cell when there is no pick: the fixture's publication state (audit Z3,
+ * `publication-state.ts`), so waiting for the T-3h window, waiting for the record, a failed odds
+ * read and each kind of recorded abstention read differently (all used to read "Skippar"). A fixture
+ * without both teams is never sent to the dossier, so it is a plain "—", never "loading" or
+ * "unavailable" (designer review round 8); loading is only a request really in flight. */
 export function pickPendingText(x: { hasPick: boolean; eligible: boolean; teamsKnown: boolean; hasInsight: boolean;
-  insightLoading: boolean; side: boolean; lean: string | null }): string | null {
+  insightLoading: boolean; side?: boolean; lean?: string | null; kickoffMs?: number; now?: number;
+  ledger?: LedgerState | null; priceReadFailed?: boolean }): string | null {
   if (x.hasPick) return null;
   if (!x.eligible || !x.teamsKnown) return "—";
-  if (!x.hasInsight) return x.insightLoading ? "Analisando histórico…" : "Análise indisponível";
-  if (!x.side) return x.lean ? "Tendência: " + x.lean + " · não validada" : "—";
-  return null;
+  const state = publicationState({ hasPick: false, applicable: true, kickoffMs: x.kickoffMs ?? NaN, now: x.now ?? Date.now(),
+    ledger: x.ledger, read: x.hasInsight, loading: x.insightLoading, priceReadFailed: x.priceReadFailed === true });
+  return state === "pick" ? null : PUBLICATION_LABEL[state];
 }

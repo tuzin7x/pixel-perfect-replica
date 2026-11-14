@@ -11,6 +11,7 @@ import {redFlags,isRedFlagsReport,recheckFrozenRoster,seriesDurationMs} from "@/
 import {MAP_STATS_DAYS} from "@/lib/engine/map-stats";
 import {teamKey} from "@/lib/team-key";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
+import {ledgerReading} from "@/lib/recorded-insights";
 /** Recorded models that ARE the study's fixed Elo K=24 (consensus needs that exact first model). */
 const CONSENSUS_ELO_VERSIONS=new Set(["elo-series-v1",ODDSMAKER_BO3_VERSION]);
 
@@ -364,30 +365,13 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       };
       insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
-      insight.coverage=buildCoverageMatrix({
-        team1Id:match.team1_id!,team2Id:match.team2_id!,
-        team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
-        format:match.format,kickoff,history:historyAsOf,rankOf,
-        rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
-        h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
-        rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
-        restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
-        load48h1:agendaLoaded?calendar.team1.last48h??null:null,load48h2:agendaLoaded?calendar.team2.last48h??null:null,
-        recordedModel:Boolean(prediction),modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
-        mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
-        playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
-        venueObservedAt:insight.venue.observedAt??null,
-      });
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;
       const enriched=recorded?.model_version_id==="cs2-enriched-evidence-v2";
       const oddsMaker=recorded?.model_version_id===ODDSMAKER_BO3_VERSION;
-      const rosterVerified=verifiedRosterPairAt(
-        rosterSnapshots,match.team1_id!,match.team2_id!,baselineAt);
-      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
-        // All qualification evidence must predate the original saved forecast.
-        asOf:baselineAt,rostersVerified:rosterVerified,
-        modelValidated:Boolean(prediction)&&(
+      // Approval of the model behind the forecast, evaluated once and used by the coverage (shown apart
+      // from the forecast's existence, audit Z4) and by the assessment (unchanged rule).
+      const modelValidated=Boolean(prediction)&&(
           oddsMaker
             ?validateBo3Evidence({
               method:quality["oddsMakerMethod"],
@@ -405,7 +389,29 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
             :modelPassedHoldout(
               enriched?quality["enrichmentHoldoutSize"]:quality["learningHoldoutSize"]??null,
               enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null)
-        ),
+        );
+      const modelGap=prediction?null:!recorded?"no_prediction" as const:!pregameIntegrity?"integrity_failed" as const:"invalid_probability" as const;
+      insight.coverage=buildCoverageMatrix({
+        team1Id:match.team1_id!,team2Id:match.team2_id!,
+        team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
+        format:match.format,kickoff,history:historyAsOf,rankOf,
+        rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
+        h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
+        rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
+        restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
+        load48h1:agendaLoaded?calendar.team1.last48h??null:null,load48h2:agendaLoaded?calendar.team2.last48h??null:null,
+        recordedModel:Boolean(prediction),modelApproved:prediction?modelValidated:null,modelGap,
+        modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
+        mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
+        playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
+        venueObservedAt:insight.venue.observedAt??null,
+      });
+      const rosterVerified=verifiedRosterPairAt(
+        rosterSnapshots,match.team1_id!,match.team2_id!,baselineAt);
+      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
+        // All qualification evidence must predate the original saved forecast.
+        asOf:baselineAt,rostersVerified:rosterVerified,
+        modelValidated,
       });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
@@ -414,6 +420,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         frozenRows.get(match.id)??null,
         {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now,
       );
+      // Audit Z3: the publication state's ledger part (pick / abstention and its cause), read with the
+      // same identity and clock rules as the pick (`ledgerReading`, shared with the browser).
+      insight.ledgerState=ledgerReading(frozenRows.get(match.id)??null,
+        {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now)?.state??null;
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
       const ai=estimate.botViews.find(b=>b.mode==="ai");
       const side=ai?.side??null;
@@ -446,9 +456,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.evidence.push(...calendar.evidence);
         insight.risks.push(...calendar.uncertainties);
       }
+      // Audit Z4: "Modelo validado" only for an approved model; an abstention names its real cause.
       insight.confidenceLabel=!side
-        ? tentativeTeam?"Leitura experimental · sem validação":"Abstenção · evidência insuficiente"
-        : estimate.kind==="recorded_model"?"Modelo validado":
+        ? tentativeTeam?"Leitura experimental · sem validação"
+          :estimate.kind==="recorded_model"?"Abstenção · nenhum lado passou os limites":"Sem previsão registrada · modelo indisponível"
+        : estimate.kind==="recorded_model"?(estimate.validatedModel?"Modelo validado":"Modelo registrado · não validado"):
           "Exploratório · não calibrado";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";
@@ -538,23 +550,30 @@ async function consensusProbabilities(db:Db,fixtures:any[],now:number){
 /** Champion shadow rows (elo-series-v1/k24) per fixture, oriented to the
  * fixture's current team ids. Service role (shadow_forecasts is admin-only);
  * identical for every viewer, only the recorded number and time are used. */
-async function championShadowFor(fixtures:readonly {id:string;team1_id:string|null;team2_id:string|null}[]){
+async function championShadowFor(fixtures:readonly {id:string;team1_id:string|null;team2_id:string|null;format?:string|null;scheduled_at?:string|null;status?:string|null}[]){
   const out=new Map<string,{model_version:string;team1_prob:unknown;created_at:string}>();
   if(!fixtures.length)return out;
   const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
   const {SHADOW_CHAMPION}=await import("@/lib/engine/shadow-forecast");
   const db:any=supabaseAdmin;
-  const byId=new Map<string,{team1_id:string;team2_id:string}>();
-  for(const f of fixtures)if(f.team1_id&&f.team2_id)byId.set(f.id,{team1_id:f.team1_id,team2_id:f.team2_id});
+  const byId=new Map<string,any>();
+  for(const f of fixtures)if(f.team1_id&&f.team2_id)byId.set(f.id,f);
   const ids=[...byId.keys()];
   for(let i=0;i<ids.length;i+=100){
     const {data,error}=await db.from("shadow_forecasts")
-      .select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
+      .select(FORECAST_COLS)
       .eq("model_version",SHADOW_CHAMPION).in("match_id",ids.slice(i,i+100));
     if(error)throw error;
-    for(const r of orientToFixture(data??[],byId))out.set(r.match_id,r as any);
+    for(const r of orientToFixture(await usableFor<any>(data??[],byId),byId))out.set(r.match_id,r as any);
   }
   return out;
+}
+
+const FORECAST_COLS="match_id,model_version,team1_id,team2_id,team1_prob,created_at,outcome,format,scheduled_at,data_cutoff_at";
+/** Audit A5: lifecycle, format, kickoff (+-6 h rule) and times checked before orientation. */
+async function usableFor<T extends {match_id:string}>(rows:readonly T[],fixtures:ReadonlyMap<string,any>):Promise<T[]>{
+  const {forecastUsable}=await import("@/lib/engine/forecast-eligibility");
+  return rows.filter(r=>{const f=fixtures.get(r.match_id);return !!f&&forecastUsable(r as any,f);});
 }
 
 /** Family = the display version's family (champion if any, else the newest
@@ -584,16 +603,15 @@ export async function mlForecastsFor(matchIds:string[]){
   if(!versions.length)return out;
   const rev=mlRevOf(registry.find(v=>v.version===shown));
   const rows:any[]=[];
-  const fixtures=new Map<string,{team1_id:string;team2_id:string}>();
+  const fixtures=new Map<string,{team1_id:string;team2_id:string;format:string|null;scheduled_at:string|null;status:string|null}>();
   for(let i=0;i<matchIds.length;i+=100){
     const ids=matchIds.slice(i,i+100);
     const [{data},{data:ms}]=await Promise.all([
-      db.from("shadow_forecasts").select("match_id,model_version,team1_id,team2_id,team1_prob,created_at")
-        .in("model_version",versions).in("match_id",ids),
-      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+      db.from("shadow_forecasts").select(FORECAST_COLS).in("model_version",versions).in("match_id",ids),
+      db.from("matches").select("id,team1_id,team2_id,format,scheduled_at,status").in("id",ids),
     ]);
-    rows.push(...(data??[]));
-    for(const m of ms??[])fixtures.set(m.id,{team1_id:m.team1_id,team2_id:m.team2_id});
+    for(const m of ms??[])fixtures.set(m.id,m);
+    rows.push(...await usableFor<any>(data??[],fixtures));
   }
   // Defensive: the query already filters by version; keep only current-revision rows anyway.
   const ok=new Set(versions);
@@ -638,12 +656,12 @@ async function ensembleForecastsFor(matchIds:string[]){
   for(let i=0;i<matchIds.length;i+=100){
     const ids=matchIds.slice(i,i+100);
     const [{data:rows},{data:ms}]=await Promise.all([
-      db.from("shadow_forecasts").select("match_id,team1_id,team2_id,team1_prob,created_at,scheduled_at")
+      db.from("shadow_forecasts").select(FORECAST_COLS)
         .eq("model_version",SHADOW_ENSEMBLE_VERSION).in("match_id",ids),
-      db.from("matches").select("id,team1_id,team2_id").in("id",ids),
+      db.from("matches").select("id,team1_id,team2_id,format,scheduled_at,status").in("id",ids),
     ]);
     const m=new Map<string,any>((ms??[]).map((x:any)=>[x.id,x]));
-    for(const r of rows??[]){
+    for(const r of await usableFor<any>(rows??[],m)){
       const f=m.get(r.match_id);const p=Number(r.team1_prob);
       if(!f||!Number.isFinite(p)||r.created_at>=r.scheduled_at)continue;
       if(r.team1_id===f.team1_id&&r.team2_id===f.team2_id)out.set(r.match_id,p);

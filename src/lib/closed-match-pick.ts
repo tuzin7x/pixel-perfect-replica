@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { matchOpinionQuery } from "./queries";
 import { frozenBotPickFromOpinion, type FrozenBotOpinion, type FrozenFixture } from "./frozen-bot-pick";
 import { ledgerPickVisual, type BotPickVisual } from "./bot-pick-presentation";
+import { ledgerReading, type LedgerReading } from "./recorded-insights";
 
 export type ClosedMatchPick = {
   /** The recorded pick, rendered exactly as frozen; null when none counts. */
@@ -66,17 +67,18 @@ export function useClosedMatchPick(match: FrozenFixture & { status: string | nul
  * for the dossier as before). Same frozen rendering as the dossier's own (R18). */
 export function recordedOpenPick(o: FrozenBotOpinion | null | undefined, match: FrozenFixture,
   team1: string, team2: string, now: number): BotPickVisual | null {
-  if (!o || !o.picked_team_id || (o.outcome && o.outcome !== "pending")) return null;
-  const frozen = frozenBotPickFromOpinion(o, match, now);
-  return frozen?.basis ? ledgerPickVisual(frozen, team1, team2) : null;
+  const frozen = ledgerReading(o, match, now)?.frozen;
+  return frozen ? ledgerPickVisual(frozen, team1, team2) : null;
 }
 
 /** Performance v1 (2026-11-10): the match page showed its pick only after the whole dossier
  * (~5 s on a phone). The recorded pick is one indexed ledger row, so it is read at once and
  * shown until the dossier, which renders the same frozen pick, arrives. */
-export function useRecordedOpenPick(match: FrozenFixture & { status: string | null }, team1: string, team2: string, enabled: boolean) {
+export function useRecordedOpenLedger(match: FrozenFixture & { status: string | null }, enabled: boolean) {
   const { id, team1_id, team2_id } = match;
-  const select = useCallback((o: FrozenBotOpinion | null): BotPickVisual | null =>
-    recordedOpenPick(o, { id, team1_id, team2_id }, team1, team2, Date.now()), [id, team1_id, team2_id, team1, team2]);
+  // Audit Z2: the reading (ledger pick validated now + identity), grafted into the dossier by
+  // `withLedgerPick`, so a dossier cached before the recording never erases the recorded pick.
+  const select = useCallback((o: FrozenBotOpinion | null): LedgerReading | null =>
+    ledgerReading(o, { id, team1_id, team2_id }, Date.now()), [id, team1_id, team2_id]);
   return useQuery({ ...matchOpinionQuery(id), enabled: enabled && !isClosedFixture(match.status), staleTime: 60_000, retry: 0, select });
 }

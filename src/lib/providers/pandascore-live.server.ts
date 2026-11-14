@@ -1,6 +1,7 @@
 import { normalizePandascoreMatches } from "./pandascore";
 import type { NormalizedMatch } from "./types";
 import { liveRowDiff } from "./live-diff";
+import { alignLiveScore, type LiveAlignReject } from "./live-align";
 
 /** Pequena consulta de status para manter o painel atualizado sem publicar o site. */
 async function readStatus(endpoint: "running" | "past", apiKey: string, at: string) {
@@ -172,14 +173,27 @@ export async function refreshPandascoreLiveMatches() {
   const current = new Map<string, {
     id: string; status: string; scheduled_at: string | null;
     team1_score: number | null; team2_score: number | null;
+    team1_id: string | null; team2_id: string | null; format: string | null;
   }>();
   for (let offset = 0; offset < ids.length; offset += 100) {
     const { data, error } = await supabaseAdmin.from("matches")
-      .select("id,status,scheduled_at,team1_score,team2_score")
+      .select("id,status,scheduled_at,team1_score,team2_score,team1_id,team2_id,format")
       .in("id", ids.slice(offset, offset + 100));
     if (error) throw new Error("Falha ao consultar status armazenados.");
-    for (const row of data ?? []) current.set(row.id, row);
+    for (const row of data ?? []) current.set(row.id, row as any);
   }
+  // PandaScore ids of the stored teams: the score is attached by team id, not by position (audit A1).
+  const teamIds = [...new Set([...current.values()].flatMap(r => [r.team1_id, r.team2_id]).filter((x): x is string => !!x))];
+  const teamExternal = new Map<string, string[]>();
+  for (let offset = 0; offset < teamIds.length; offset += 100) {
+    const { data, error } = await supabaseAdmin.from("external_ids")
+      .select("external_id,entity_id")
+      .eq("source_id", "pandascore").eq("entity_type", "team")
+      .in("entity_id", teamIds.slice(offset, offset + 100));
+    if (error) throw new Error("Falha ao localizar equipes das partidas.");
+    for (const row of data ?? []) teamExternal.set(row.entity_id, [...(teamExternal.get(row.entity_id) ?? []), row.external_id]);
+  }
+  const rejected: Array<{ id: string; externalId: string; reason: LiveAlignReject | "concurrent_change" }> = [];
 
   const changes: Array<{ id: string; match: NormalizedMatch }> = [];
   for (const [externalId, match] of byExternalId) {
@@ -193,11 +207,18 @@ export async function refreshPandascoreLiveMatches() {
     // A postponed game cannot silently become upcoming at its OLD time.
     // PandaScore's new schedule has rescheduled=true and normalizes to postponed.
     if(row.status==="postponed" && match.status==="upcoming")continue;
-    const {stateChanged,scheduleChanged,scoreChanged}=liveRowDiff(row,match);
+    const aligned = alignLiveScore({
+      team1: row.team1_id ? teamExternal.get(row.team1_id) ?? null : null,
+      team2: row.team2_id ? teamExternal.get(row.team2_id) ?? null : null,
+      format: row.format,
+    }, match);
+    if (!aligned.ok) { rejected.push({ id, externalId, reason: aligned.reason }); continue; }
+    const slotted: NormalizedMatch = { ...match, team1Score: aligned.team1Score, team2Score: aligned.team2Score };
+    const {stateChanged,scheduleChanged,scoreChanged}=liveRowDiff(row,slotted);
     // Refresh freshness on each individual detail check, even if its
     // postponement still has no confirmed new time.
-    if (stateChanged || scheduleChanged || scoreChanged || match.status==="live" ||
-        individuallyChecked.has(externalId)) changes.push({ id, match });
+    if (stateChanged || scheduleChanged || scoreChanged || slotted.status==="live" ||
+        individuallyChecked.has(externalId)) changes.push({ id, match: slotted });
   }
 
   // Trigger a forecast refresh only after a stored game becomes
@@ -221,8 +242,16 @@ export async function refreshPandascoreLiveMatches() {
         live_updated_at:match.status==="live"?fetchedAt:null,
         team1_score:match.team1Score,team2_score:match.team2Score,
       };
-      const { error } = await supabaseAdmin.from("matches").update(values).eq("id", id);
+      // Guarded write: the row must still have the identity and format the score was aligned to
+      // (a concurrent full sync may have replaced a team or the format meanwhile).
+      const row = current.get(id)!;
+      let q = supabaseAdmin.from("matches").update(values).eq("id", id);
+      q = row.team1_id === null ? q.is("team1_id", null) : q.eq("team1_id", row.team1_id);
+      q = row.team2_id === null ? q.is("team2_id", null) : q.eq("team2_id", row.team2_id);
+      q = row.format === null ? q.is("format", null) : q.eq("format", row.format as any);
+      const { data, error } = await q.select("id");
       if (error) throw new Error("Falha ao atualizar status de uma partida.");
+      if (!data?.length) { rejected.push({ id, externalId: match.externalId, reason: "concurrent_change" }); return; }
       updated++;
     }));
   }
@@ -234,7 +263,12 @@ export async function refreshPandascoreLiveMatches() {
     changes.map(({id,match})=>({id,status:match.status,scheduled_at:match.scheduledAt,
       source_url:match.sourceUrl,fetched_at:fetchedAt}))));
 
+  // Integrity rejections stay visible in the sync log (audit A1); nothing is written for them.
+  const rejectedByReason: Record<string, number> = {};
+  for (const r of rejected) rejectedByReason[r.reason] = (rejectedByReason[r.reason] ?? 0) + 1;
+  if (rejected.length) console.warn("live refresh rejected", rejectedByReason);
   return { checked: byExternalId.size, running: running.length,
     individuallyChecked:confirmed.length,scheduleRechecked:pending.length,
-    newlyFinished,updated,fetchedAt,scheduleChanges };
+    newlyFinished,updated,fetchedAt,scheduleChanges,
+    integrityRejected: rejected.length, rejectedByReason, rejectedSample: rejected.slice(0, 10) };
 }

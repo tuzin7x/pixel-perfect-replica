@@ -11,15 +11,15 @@ const tables: Record<string, Row[]> = {
     { version: "lgbm-v2-older", family: "lgbm_v2", status: "retired", created_at: "2026-11-08T20:46:00Z", params: null },
   ],
   matches: [
-    { id: "m1", team1_id: "a", team2_id: "b" },
-    { id: "m2", team1_id: "c", team2_id: "d" },
+    { id: "m1", team1_id: "a", team2_id: "b", format: "BO3", scheduled_at: "2026-11-09T20:00:00Z", status: "upcoming" },
+    { id: "m2", team1_id: "c", team2_id: "d", format: "BO3", scheduled_at: "2026-11-09T20:00:00Z", status: "upcoming" },
   ],
   shadow_forecasts: [
     // m1: first forecast from a pre-revision version (65%), the r3 one later (55%).
-    { match_id: "m1", model_version: "lgbm-v2-older", team1_id: "a", team2_id: "b", team1_prob: 0.65, created_at: "2026-11-08T21:00:00Z" },
-    { match_id: "m1", model_version: "lgbm-v2-r3", team1_id: "a", team2_id: "b", team1_prob: 0.55, created_at: "2026-11-09T13:10:00Z" },
+    { match_id: "m1", model_version: "lgbm-v2-older", team1_id: "a", team2_id: "b", team1_prob: 0.65, created_at: "2026-11-08T21:00:00Z", outcome: "pending", format: "BO3", scheduled_at: "2026-11-09T20:00:00Z" },
+    { match_id: "m1", model_version: "lgbm-v2-r3", team1_id: "a", team2_id: "b", team1_prob: 0.55, created_at: "2026-11-09T13:10:00Z", outcome: "pending", format: "BO3", scheduled_at: "2026-11-09T20:00:00Z" },
     // m2: only a pre-revision forecast -> no ML forecast at all.
-    { match_id: "m2", model_version: "lgbm-v2-old", team1_id: "c", team2_id: "d", team1_prob: 0.7, created_at: "2026-11-09T12:00:00Z" },
+    { match_id: "m2", model_version: "lgbm-v2-old", team1_id: "c", team2_id: "d", team1_prob: 0.7, created_at: "2026-11-09T12:00:00Z", outcome: "pending", format: "BO3", scheduled_at: "2026-11-09T20:00:00Z" },
   ],
 };
 function from(name: string) {
@@ -59,12 +59,12 @@ describe("mlDisplayVersion (policy p7)", () => {
 });
 
 describe("pick policy version", () => {
-  it("is p9, ranks 9 and records only from T-3h", async () => {
+  it("is p10, ranks 10 and records only from T-3h", async () => {
     const { PICK_POLICY_VERSION, OPINION_RECORD_WINDOW_MS } = await import("./pregame-opinions.server");
     expect(OPINION_RECORD_WINDOW_MS).toBe(3 * 3600_000);
     const { policyRank } = await import("./engine/calibration");
-    expect(PICK_POLICY_VERSION).toBe("p9-2026-11-13");
-    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(9);
+    expect(PICK_POLICY_VERSION).toBe("p10-2026-11-13");
+    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(10);
   });
 });
 
