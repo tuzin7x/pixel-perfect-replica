@@ -1321,3 +1321,14 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - O vínculo de mercado passa a levar o `gameId` oficial da série.
 - **Isolamento:** é só exibição, sem efeito em palpite, resultado, liquidação ou WinRate; eventos esportivos nunca entram no livro CLOB (testado). Não é ganho de acerto.
 - **Pendente da dona:** rodar `scripts/research/sports-ws-capture.mjs` uma vez para confirmar o contrato e o volume do WS. Abates/bomba só com contrato pago (decisão R00).
+- **Captura do Sports WS (pedido da dona: "captura do ws antes", antes do merge):**
+  - Rodou 10 min no runner da dona (modo manual `sports-capture`, run 43600206275, só leitura).
+  - **Volume:** ~58 mensagens e ~10 KB por minuto.
+  - **Formato real:** `gameId`/`homeTeam`/`awayTeam`/`status`, sem `slug`, sem `last_update` e sem ping em texto.
+  - **Identidade:** `gameId` igual ao da Gamma e `homeTeam` = `teams[0]` nas 7 séries CS2 ao vivo; 2 tinham um time com outro nome.
+  - **Ajustes feitos por causa dela:**
+    - basta um lado reconhecido na ordem do evento;
+    - watchdog de 60 s;
+    - o canal manda enquanto entrega o jogo, e a REST passa a cada 3 min sem sobrescrever;
+    - texto do `000-000` (fim de mapa ou sem cobertura);
+    - testes com as mensagens reais.

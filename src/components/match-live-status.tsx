@@ -92,7 +92,7 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
               </span>
               <span className="min-w-0 break-words font-semibold text-team-b [overflow-wrap:anywhere]">{team2}</span>
             </p>
-            {!s.rounds && <p className="text-muted-foreground">Rounds: a fonte não publica o placar de rounds desta série.</p>}
+            {!s.rounds && <p className="text-muted-foreground">Rounds: a fonte não traz o placar de rounds agora (fim de mapa ou série sem cobertura de rounds).</p>}
             {live.problem && <p role="status" className="text-warning">{PROBLEM[live.problem]}</p>}
             <p className="text-[11px] text-muted-foreground">
               {s.ended ? "Encerrada na fonte" : s.live === false ? "Fonte sem jogo em andamento agora" : "Em andamento"}

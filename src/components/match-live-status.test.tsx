@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QuoteResult } from "@/lib/polymarket/market-data";
 import { EMPTY_LIVE, reduceLive, snapshotFromGammaEvent, type LiveState } from "@/lib/polymarket/sports-live";
-import { gammaEventUrl, SPORTS_POLL_MS, type SportsLiveDeps, type SportsLiveView } from "@/lib/polymarket/use-sports-live";
+import { gammaEventUrl, SPORTS_POLL_MS, SPORTS_POLL_WHILE_REALTIME_MS, type SportsLiveDeps, type SportsLiveView } from "@/lib/polymarket/use-sports-live";
 import { LiveStatusCard, liveIdentityFromQuote, MatchLiveStatus } from "./match-live-status";
 
 const quote = { eventId: "1379578", marketUrl: "https://polymarket.com/event/cs2-furia-fal2-2026-11-14", gameId: "1762448",
@@ -55,6 +55,29 @@ describe("live tracking panel (container)", () => {
     await act(async () => { vi.advanceTimersByTime(SPORTS_POLL_MS); });
     await flush();
     expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("while the channel delivers this game, the cached REST read never overrides it and is read every 3 min", async () => {
+    // The 2nd read carries an OLDER score with a NEWER source time than the browser's receive time: applied,
+    // it would fake a correction. While the channel is live it is not applied.
+    const h = harness([async () => ok(event()), async () => ok(event({ score: "3-4|1-0|Bo3", updatedAt: "2026-11-14T13:09:30Z" })), async () => ok(event())]);
+    show(h);
+    await flush();
+    const frame = { gameId: 1762448, leagueAbbreviation: "cs2", homeTeam: "FURIA", awayTeam: "Team Falcons", status: "running",
+      score: "5-4|1-0|Bo3", period: "2/3", live: true, ended: false };
+    act(() => { h.sub.l!.onMessage(frame, Date.now()); });
+    expect(screen.getByText("5 – 4")).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(SPORTS_POLL_MS); });   // the read scheduled before the channel spoke
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("5 – 4")).toBeTruthy();
+    expect(screen.queryByText(/corrigidos pela fonte/)).toBeNull();
+    act(() => { h.sub.l!.onMessage(frame, Date.now()); });               // re-sent about every 20 s
+    await act(async () => { vi.advanceTimersByTime(SPORTS_POLL_WHILE_REALTIME_MS - 1_000); });
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+    await act(async () => { vi.advanceTimersByTime(2_000); });
+    await flush();
+    expect(h.fetch).toHaveBeenCalledTimes(3);
   });
 
   it("leaving the page (or changing fixture, which remounts it) leaves no socket and no timer", async () => {
@@ -141,7 +164,7 @@ describe("live tracking card (presentational)", () => {
 
   it("says when the source has no round data instead of showing 0-0", () => {
     card({ ...base, state: withState({ score: "000-000|0-1|Bo3", period: "2/3", updatedAt: "2026-11-14T12:00:00Z" }) });
-    expect(screen.getByText(/a fonte não publica o placar de rounds/)).toBeTruthy();
+    expect(screen.getByText(/fim de mapa ou série sem cobertura de rounds/)).toBeTruthy();
     expect(screen.queryByText("0 – 0")).toBeNull();
   });
   it("team names are text, never markup; the source link opens safely", () => {

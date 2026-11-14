@@ -12,8 +12,12 @@
  * - `period` = "<current map>/<N>" ("0/N" before the first map);
  * - `updatedAt` = when the source last changed the event; `gameId` = official sports game id, equal to
  *   the series market's `gameId` (the cross id carried by the fail-closed market link).
- * The Sports WebSocket documents the same `score`/`period`/`live`/`ended` (plus `slug`); its messages
- * are applied only after the event's identity and team order were verified on the REST snapshot.
+ * The Sports WebSocket carries the same `score`/`period`/`live`/`ended` with the same `gameId`, verified on a
+ * 10-min capture (2026-11-14, owner's runner, 7 live CS2 series): `{gameId, leagueAbbreviation:"cs2",
+ * homeTeam, awayTeam, status:"running", score, period, live, ended}`, no `slug`, no `last_update`, home =
+ * the event's `teams[0]`, each live game re-sent about every 20 s; at the end of a map the rounds turn
+ * "000-000" before the maps go up. Its messages are applied only after the event's identity and team order
+ * were verified on the REST snapshot.
  * Pure, deterministic and side-effect free; nothing here is stored.
  */
 import { normalizedTeam, officialGameId } from "./market-data";
@@ -139,9 +143,11 @@ const sameTeam = (v: unknown, t: { name: string; abbr: string | null }) => typeo
   && (normalizedTeam(v) === normalizedTeam(t.name) || (t.abbr !== null && v.trim().toLowerCase() === t.abbr));
 
 /** Pure: one Sports WS message -> an oriented snapshot, only for THIS game (slug or official game id)
- * and only once the REST snapshot verified the event's teams. When the message names its teams they
- * must be the event's teams in the event's order (home = side A); a swapped or different pair is refused
- * (the order of its score would be unproven). Unknown fields are ignored, never interpreted. */
+ * and only once the REST snapshot verified the event's teams. The channel may name a team differently from
+ * the event (seen: "Hype Tech" for "ex-Zero Tenacity", "Team WorldEdit" for "WorldEdit Club"), so one side
+ * recognised in the event's order is enough (home = side A); any sign of the swapped order, or no side
+ * recognised, is refused (the order of its score would be unproven). Unknown fields (`status`, ...) are
+ * ignored, never interpreted. */
 export function snapshotFromSportsMessage(msg: unknown, id: LiveIdentity, teams: EventTeams, receivedAt: number): SnapshotResult<LiveSnapshot> {
   if (!msg || typeof msg !== "object" || Array.isArray(msg)) return { ok: false, reason: "malformed" };
   const m = msg as Record<string, unknown>;
@@ -149,9 +155,10 @@ export function snapshotFromSportsMessage(msg: unknown, id: LiveIdentity, teams:
   const gid = officialGameId(m.gameId);
   if (!bySlug && !(gid !== undefined && gid === id.gameId)) return { ok: false, reason: "other_event" };
   if (gid !== undefined && id.gameId && gid !== id.gameId) return { ok: false, reason: "game_mismatch" };
-  const named = m.homeTeam !== undefined || m.awayTeam !== undefined;
-  if (named && !(sameTeam(m.homeTeam, teams.a) && sameTeam(m.awayTeam, teams.b)))
-    return { ok: false, reason: sameTeam(m.homeTeam, teams.b) && sameTeam(m.awayTeam, teams.a) ? "orientation_unproven" : "teams_mismatch" };
+  if (m.homeTeam !== undefined || m.awayTeam !== undefined) {
+    if (sameTeam(m.homeTeam, teams.b) || sameTeam(m.awayTeam, teams.a)) return { ok: false, reason: "orientation_unproven" };
+    if (!sameTeam(m.homeTeam, teams.a) && !sameTeam(m.awayTeam, teams.b)) return { ok: false, reason: "teams_mismatch" };
+  }
   return snapshotFrom("sports_ws", m, id, teams.orientation, receivedAt, m.last_update);
 }
 

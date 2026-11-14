@@ -80,31 +80,61 @@ describe("identity of the linked event", () => {
   });
 });
 
-describe("Sports WebSocket messages (documented + observed shapes)", () => {
+describe("Sports WebSocket messages (documented shape + the real capture of 2026-11-14)", () => {
   const verified = (() => { const r = snapshotFromGammaEvent(event(), id, T); if (!r.ok) throw new Error(); return r.value.teams; })();
   it("documented shape: by slug, versioned by last_update; the soccer-style elapsed clock is never used", () => {
     const r = snapshotFromSportsMessage({ slug: id.slug, live: true, ended: false, score: "8-5|1-0|Bo3", period: "2/3",
       elapsed: "00:05", last_update: "2026-11-14T13:10:00Z" }, id, verified, T + 60_000);
     expect(r).toMatchObject({ ok: true, value: { source: "sports_ws", rounds: { t1: 8, t2: 5 }, version: Date.parse("2026-11-14T13:10:00Z") } });
   });
-  it("observed shape: by official game id with home/away names in the event's order", () => {
+  it("real shape: by official game id, home = the event's first team, status ignored, received time as version", () => {
     const r = snapshotFromSportsMessage({ gameId: 1762448, leagueAbbreviation: "cs2", homeTeam: "FURIA", awayTeam: "Team Falcons",
-      status: "inprogress", score: "8-5|1-0|Bo3", period: "2/3", live: true, ended: false }, id, verified, T);
+      status: "running", score: "8-5|1-0|Bo3", period: "2/3", live: true, ended: false }, id, verified, T);
     expect(r).toMatchObject({ ok: true, value: { rounds: { t1: 8, t2: 5 }, versionKnown: false, version: T } });
-    expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "furia", awayTeam: "fal2", score: "8-5|1-0|Bo3" }, id, verified, T).ok).toBe(true);
   });
-  it("other games, swapped or substituted teams and unknown event types are refused (never a kill)", () => {
+  it("a team named differently by the channel is accepted when the other side is the event's in the same order", () => {
+    // Real: event 1383040 teams ["Phantom", "ex-Zero Tenacity"]; the channel calls the away team "Hype Tech".
+    const pha: LiveIdentity = { eventId: "1383040", slug: "cs2-pha-zerote-2026-11-15", gameId: "1796496", team1Label: "Phantom", team2Label: "ex-Zero Tenacity", format: "BO3" };
+    const t = eventTeams([{ name: "Phantom", abbreviation: "pha" }, { name: "ex-Zero Tenacity", abbreviation: "zerote" }], pha)!;
+    const msg = { gameId: 1796496, leagueAbbreviation: "cs2", homeTeam: "Phantom", awayTeam: "Hype Tech", status: "running", score: "000-000|0-1|Bo3", period: "2/3", live: true, ended: false };
+    expect(snapshotFromSportsMessage(msg, pha, t, T)).toMatchObject({ ok: true, value: { rounds: null, maps: { t1: 0, t2: 1 }, map: 2 } });
+  });
+  it("other games (Valorant/Dota share the grammar), any sign of a swapped order, no side recognised and unknown types are refused", () => {
+    expect(snapshotFromSportsMessage({ gameId: 1805916, leagueAbbreviation: "val", homeTeam: "LGD Gaming", awayTeam: "XJG", status: "running",
+      score: "000-000|0-1|Bo3", period: "2/3", live: true, ended: false }, id, verified, T)).toEqual({ ok: false, reason: "other_event" });
     expect(snapshotFromSportsMessage({ gameId: 555, score: "1-0", period: "1H" }, id, verified, T)).toEqual({ ok: false, reason: "other_event" });
     expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "Team Falcons", awayTeam: "FURIA", score: "5-8|0-1|Bo3" }, id, verified, T))
       .toEqual({ ok: false, reason: "orientation_unproven" });
-    expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "FURIA", awayTeam: "Team Liquid", score: "8-5|1-0|Bo3" }, id, verified, T))
+    expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "Team Liquid", awayTeam: "FURIA", score: "5-8|0-1|Bo3" }, id, verified, T))
+      .toEqual({ ok: false, reason: "orientation_unproven" });
+    expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "Team Liquid", awayTeam: "Team Spirit", score: "8-5|1-0|Bo3" }, id, verified, T))
       .toEqual({ ok: false, reason: "teams_mismatch" });
+    expect(snapshotFromSportsMessage({ gameId: 1762448, homeTeam: "FURIA", awayTeam: "Falcons Academy", score: "8-5|1-0|Bo3" }, id, verified, T).ok).toBe(true);
     expect(snapshotFromSportsMessage({ gameId: 1762448, type: "kill", killer: "KSCERATO", victim: "m0NESY" }, id, verified, T))
       .toEqual({ ok: false, reason: "no_score" });
     expect(snapshotFromSportsMessage([1, 2], id, verified, T)).toEqual({ ok: false, reason: "malformed" });
   });
+  it("the real end of a map: rounds turn 000-000 before the maps go up; nothing is invented in between", () => {
+    const ax: LiveIdentity = { eventId: "1382370", slug: "cs2-axorfy-tdp-2026-11-14", gameId: "1786741", team1Label: "Axorfy Gaming", team2Label: "Turma do Pagode", format: "BO3" };
+    const t = eventTeams([{ name: "Axorfy Gaming", abbreviation: "axorfy" }, { name: "Turma do Pagode", abbreviation: "tdp" }], ax)!;
+    const frame = (score: string, period: string) => ({ gameId: 1786741, leagueAbbreviation: "cs2", homeTeam: "Axorfy Gaming", awayTeam: "Turma do Pagode",
+      status: "running", score, period, live: true, ended: false });
+    const seq: [string, string, string][] = [["11-4|0-0|Bo3", "1/3", "2026-11-14T13:36:39.270Z"], ["11-4|0-0|Bo3", "1/3", "2026-11-14T13:36:58.900Z"],
+      ["12-4|0-0|Bo3", "1/3", "2026-11-14T13:37:19.064Z"], ["000-000|0-0|Bo3", "1/3", "2026-11-14T13:39:41.505Z"], ["000-000|1-0|Bo3", "2/3", "2026-11-14T13:42:23.903Z"]];
+    let s = EMPTY_LIVE;
+    for (const [score, period, at] of seq) {
+      const r = snapshotFromSportsMessage(frame(score, period), ax, t, Date.parse(at));
+      if (r.ok) s = reduceLive(s, r.value, { t1: "Axorfy Gaming", t2: "Turma do Pagode" });
+    }
+    expect(s.entries.map((e) => e.text)).toEqual([
+      "Acompanhamento iniciado: mapa 1 de 3, mapas 0–0, rounds 11–4",
+      "Mapa 1 · round 16: Axorfy Gaming (12–4)",
+      "Mapa 1 encerrado: Axorfy Gaming (mapas 1–0)",
+    ]);
+    expect(s.snapshot).toMatchObject({ rounds: null, maps: { t1: 1, t2: 0 }, map: 2 });
+  });
   it("the pre-filter is cheap on a broadcast of other sports", () => {
-    const other = JSON.stringify({ gameId: 9_000_001, homeTeam: "Arsenal", awayTeam: "Chelsea", score: "2-1", period: "2H", elapsed: "71:12" });
+    const other = JSON.stringify({ gameId: 90123806, leagueAbbreviation: "cde", homeTeam: "FC Balagne", awayTeam: "Montpellier HSC", status: "InProgress", score: "0-1", elapsed: "37", period: "1H", live: true, ended: false });
     expect(mentionsGame(other, id)).toBe(false);
     expect(mentionsGame('{"gameId":1762448}', id)).toBe(true);
     const t0 = performance.now();

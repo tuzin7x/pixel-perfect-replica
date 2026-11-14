@@ -9,6 +9,11 @@ import {
 export const gammaEventUrl = (eventId: string) => "https://gamma-api.polymarket.com/events/" + encodeURIComponent(eventId);
 /** The source caches each read up to ~5 min (cache-control max-age=300): reading faster adds nothing. */
 export const SPORTS_POLL_MS = 45_000;
+/** While the Sports channel delivers this game (it re-sends each live game about every 20 s), the channel
+ * is the source of truth: the cached REST read only re-checks identity, every 3 min, and its snapshot is
+ * not applied (mixing the browser's receive clock with the source's update clock could reorder them). */
+export const SPORTS_POLL_WHILE_REALTIME_MS = 180_000;
+export const SPORTS_REALTIME_WINDOW_MS = 60_000;
 const MAX_POLL_BACKOFF_MS = 180_000;
 const READ_TIMEOUT_MS = 10_000;
 
@@ -48,9 +53,11 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
   const idRef = useRef(identity);
   idRef.current = identity;
   const ended = state.snapshot?.ended === true;
+  const wsAtRef = useRef<number | null>(null);
+  const realtime = () => wsAtRef.current !== null && deps.now() - wsAtRef.current <= SPORTS_REALTIME_WINDOW_MS;
 
   // A different fixture or link starts from nothing (the panel is also keyed by fixture).
-  useEffect(() => { dispatch("reset"); setTeams(null); setWaiting(false); setProblem(null); setRest({ readAt: null, failing: false }); }, [key]);
+  useEffect(() => { dispatch("reset"); wsAtRef.current = null; setTeams(null); setWaiting(false); setProblem(null); setRest({ readAt: null, failing: false }); }, [key]);
 
   useEffect(() => {
     const id = idRef.current;
@@ -80,7 +87,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
           setProblem(null);
           setTeams((t) => (t && t.orientation === r.value.teams.orientation && t.a.name === r.value.teams.a.name && t.b.name === r.value.teams.b.name ? t : r.value.teams));
           setWaiting(r.value.waiting);
-          if (r.value.snapshot) dispatch(r.value.snapshot);
+          if (r.value.snapshot && !realtime()) dispatch(r.value.snapshot);
           if (r.value.snapshot?.ended === true) return; // final state: stop reading
         }
       } catch {
@@ -91,7 +98,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
         clearTimeout(timeout);
         if (inflight === ctrl) inflight = null;
       }
-      schedule(delay);
+      schedule(delay === SPORTS_POLL_MS && realtime() ? SPORTS_POLL_WHILE_REALTIME_MS : delay);
     }
     const onVisibility = () => {
       if (hidden()) { if (timer) { clearTimeout(timer); timer = null; } }
@@ -115,7 +122,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
       filter: (raw) => mentionsGame(raw, id),
       onMessage: (msg, at) => {
         const r = snapshotFromSportsMessage(msg, id, teams, at);
-        if (r.ok) { dispatch(r.value); setWs((w) => ({ ...w, messageAt: at })); }
+        if (r.ok) { wsAtRef.current = at; dispatch(r.value); setWs((w) => ({ ...w, messageAt: at })); }
       },
     }, (status) => setWs((w) => (w.status === status ? w : { ...w, status })));
     return unsubscribe;

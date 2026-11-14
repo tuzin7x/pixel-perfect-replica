@@ -23,7 +23,7 @@ Regra R52.
 | Mapa atual | Gamma `period` | `"2/3"` (`"0/3"` antes do 1º mapa) | Verificado (série BO3 e BO1 `1/1`) | idem | nenhuma | 0 |
 | Rounds do mapa atual | Gamma `score` segmento 1 | `"3-4"` → `"6-4"` → `"7-4"` (`updatedAt` 13:05:53) → `"7-5"` (13:08:56), +1 por vez | **Parcial**: só algumas séries (ex.: BLAST Rivals). `"000-000"` aparece até em jogos ao vivo e significa *sem dado de round*, não 0-0 | idem | nenhuma | 0 |
 | Ao vivo / encerrado | Gamma `live`, `ended` | booleanos | Verificado. **Encerrado com mapas 0-0 = cancelado** (ALKA x Low Cortisol: `"000-000\|0-0\|Bo3"` encerrado; no banco, `cancelled`). Nunca vira resultado. | idem | nenhuma | 0 |
-| Os mesmos campos, em tempo real | Polymarket Sports WS | Doc: `slug`, `score`, `period`, `live`, `ended`, `last_update`. A dona observou `gameId`, `leagueAbbreviation`, `homeTeam`, `awayTeam`, `status`, `score`, `period`, `live`, `ended`, sem `slug`. | **Não verificável deste ambiente**: o proxy da sessão bloqueia WebSocket (regra: não contornar). | idem (canal público documentado, sem autenticação) | nenhuma | 0 (volume do broadcast desconhecido; ver limites) |
+| Os mesmos campos, em tempo real | Polymarket Sports WS | Doc: `slug`, `score`, `period`, `live`, `ended`, `last_update`. **Real (captura de 10 min em 14/11, run 43600206275 no runner da dona):** `{gameId, leagueAbbreviation:"cs2", homeTeam, awayTeam, status:"running", score, period, live, ended}`, sem `slug`, sem `last_update` e sem "ping" em texto (o ping é de protocolo e o navegador responde sozinho). | **Verificado em 7 séries CS2 ao vivo:** `gameId` igual ao do evento da Gamma, `homeTeam` = `teams[0]`, mesmo placar e mesmo período; cada jogo é reenviado a cada ~20 s; no fim do mapa os rounds viram `000-000` antes de o placar de mapas subir. Em 2 dos 7 jogos, um time tem outro nome ("Hype Tech" × "ex-Zero Tenacity"; "Team WorldEdit" × "WorldEdit Club"). Valorant e Dota usam a mesma gramática; quem separa é o `gameId`. | idem (canal público documentado, sem autenticação) | nenhuma | 0; volume medido: ~58 mensagens e ~10 KB por minuto (≈ 0,6 MB/h) |
 | Identidade cruzada | Gamma Market `gameId` (série) = Event `gameId` | `"1762448"` (string no mercado, número no evento); mercados de mapa têm ids próprios (`236653`, `236654`) | Verificado no evento de referência | — | — | — |
 
 Outras observações:
@@ -58,8 +58,11 @@ O `ended` do feed nunca liquida nada, e os eventos esportivos nunca entram no li
 
 ## Para ter "Live Log" de verdade (decisão da dona)
 1. **Abates e bomba:** só com contrato GRID (oficial; uso ligado a apostas exige acordo próprio; preço sob consulta) ou PandaScore Live Pro (≥ 1000 €/mês por jogo + contato comercial para uso de previsão). Ambos são custo novo e precisam de autorização (R00). Nada foi contratado.
-2. **Confirmar o contrato real do Sports WS para CS2 e o volume do broadcast:**
-   - rode `node scripts/research/sports-ws-capture.mjs 180 > sports-ws-cs2.json` no seu PC (Node 22+, só leitura, não precisa de chave);
-   - ele grava só as mensagens CS2 e o volume por minuto;
-   - com o arquivo, os testes passam a usar o payload real e o limite de volume é calibrado.
-   - Até lá, o painel só diz "Tempo real" depois de receber uma mensagem que casa com o jogo. Sem isso, continua na consulta periódica.
+2. **Contrato real do Sports WS: confirmado** pela captura de 10 min de 14/11 (pedido da dona, antes do merge; modo manual `sports-capture` do `cs2-ml.yml`, só no runner próprio). O que mudou no código por causa dela:
+   - **Nomes:** basta um lado reconhecido na ordem do evento; qualquer sinal de ordem trocada é recusado.
+   - **Watchdog:** 60 s, porque não chega ping de texto.
+   - **Canal manda:** enquanto o canal entrega o jogo (mensagem há menos de 1 min), a leitura REST em cache não o sobrescreve e cai para uma a cada 3 min.
+   - **Texto:** `000-000` na tela agora diz "fim de mapa ou sem cobertura".
+   - **Testes:** usam as mensagens reais.
+   - **Orçamento:** 256 KB ou 1 500 mensagens/min fica ~25× acima do medido.
+   - **Reprodução:** `node scripts/research/sports-ws-capture.mjs 600 > sports-ws.json` (Node 22+ ou Bun, só leitura).

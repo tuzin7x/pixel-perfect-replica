@@ -2,13 +2,16 @@
  * One shared connection per page to Polymarket's public Sports channel
  * (wss://sports-api.polymarket.com/ws; docs: api-reference/wss/sports, asyncapi-sports.json).
  * The channel is a broadcast of every active sports event, with no subscription message (none is
- * sent); the server sends the text "ping" every 5 s and expects "pong" within 10 s.
+ * sent). Its documented 5-s ping is a protocol ping the browser answers by itself: the 10-min capture of
+ * 2026-11-14 saw no text "ping" (a text one would still get "pong"). Measured volume: about 58 messages
+ * and 10 KB a minute in total, each live game re-sent about every 20 s.
  * - Only while at least one panel listens AND the page is visible (closed 15 s after it is hidden).
  * - Frames are pre-filtered by the listener's own ids before any JSON.parse; frames above 16 KB dropped.
- * - Watchdog: no frame (ping included) for 20 s = dead socket, reconnect. Reconnects back off with
+ * - Watchdog: no message at all for 60 s (about 58 a minute were measured) = dead socket, reconnect. Reconnects back off with
  *   jitter up to 60 s and stop after 8 failures in a row (until the page is shown again).
- * - Volume budget: the broadcast carries every sport. Above 256 KB or 1 500 frames in a minute the
- *   socket is closed for this page view ("paused_volume") and the panel keeps its periodic read.
+ * - Volume budget: the broadcast carries every sport. Above 256 KB or 1 500 frames in a minute (about 25x
+ *   the measured rate) the socket is closed for this page view ("paused_volume") and the panel keeps its
+ *   periodic read.
  * Never a wallet, an order or the CLOB book: sports state only, display only (R52).
  */
 export type SportsSocketStatus = "idle" | "connecting" | "open" | "reconnecting" | "paused_hidden" | "paused_volume" | "unavailable";
@@ -17,7 +20,7 @@ type StatusListener = (s: SportsSocketStatus) => void;
 
 export const SPORTS_WS_URL = "wss://sports-api.polymarket.com/ws";
 export const SPORTS_LIMITS = { maxFrameBytes: 16_384, budgetBytesPerMin: 262_144, budgetFramesPerMin: 1_500,
-  watchdogMs: 20_000, connectTimeoutMs: 10_000, hiddenGraceMs: 15_000, maxBackoffMs: 60_000, maxFailures: 8 } as const;
+  watchdogMs: 60_000, connectTimeoutMs: 10_000, hiddenGraceMs: 15_000, maxBackoffMs: 60_000, maxFailures: 8 } as const;
 
 /** Pure: next reconnect delay, exponential from 1 s with +-30 % jitter (`rand` in [0, 1)). */
 export function sportsBackoffMs(failures: number, rand: number): number {
