@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "train | predict | walkforward | search | market | contextual | players | players-train | sports-capture (pesados e captura: só no runner próprio)"
+        description: "train | predict | walkforward | search | market | contextual | selection | players | players-train | sports-capture (pesados e captura: só no runner próprio)"
         default: "predict"
       folds:
         description: "walkforward: blocos (padrão 10)"
@@ -36,8 +36,8 @@ jobs:
     # runner (hours of CPU; never a billed GitHub minute) and gets a long timeout.
     # job = search: the heavy feature search (ml/cs2ml/search.py), in resumable blocks of about
     # 105 minutes with a 3 h safety timeout each and a TOTAL budget of 8 h kept in its state file.
-    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market' || inputs.job == 'contextual' || inputs.job == 'players' || inputs.job == 'players-train' || inputs.job == 'sports-capture')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'market' || inputs.job == 'players' || inputs.job == 'players-train')) && 170 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'contextual') && 60 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'sports-capture') && 20 || 15)))) }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'walkforward' || inputs.job == 'search' || inputs.job == 'market' || inputs.job == 'contextual' || inputs.job == 'selection' || inputs.job == 'players' || inputs.job == 'players-train' || inputs.job == 'sports-capture')) && 'self-hosted' || vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.job == 'walkforward') && 480 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'search') && 180 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'market' || inputs.job == 'players' || inputs.job == 'players-train')) && 170 || ((github.event_name == 'workflow_dispatch' && (inputs.job == 'contextual' || inputs.job == 'selection')) && 60 || ((github.event_name == 'workflow_dispatch' && inputs.job == 'sports-capture') && 20 || 15)))) }}
     env:
       APP: https://screenshot-to-story-504.lovable.app/api/cron/ml
       CODE_SHA: ${{ github.sha }}
@@ -172,6 +172,15 @@ jobs:
             nice -n 15 python -m cs2ml.cli contextual ../dataset.json ../contextual.json
             exit 0
           fi
+          if [[ "$MODE" == "selection" ]]; then
+            # Pre-registered 85 % selection study (docs/research/selecao-85-preregistro.md): same dataset read
+            # as the contextual study, minutes of CPU at low priority, the test read once. Reports only.
+            trap - ERR
+            jq -n --arg r "$RUN_ID" '{action:"dataset",maps:"history",runId:$r}' > ../req-history.json
+            call ../req-history.json ../dataset.json 6
+            nice -n 15 python -m cs2ml.cli selection ../dataset.json ../selection.json
+            exit 0
+          fi
           if [[ "$MODE" == "market" ]]; then
             # Market-anchored correction (ml/cs2ml/market.py): one dataset read, about an hour of
             # CPU on 6 processes at low priority. It reports only: nothing is registered or shown.
@@ -222,6 +231,14 @@ jobs:
         with:
           name: walkforward-${{ github.run_id }}
           path: walkforward.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Keep the selection report
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.job == 'selection' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: selection-${{ github.run_id }}
+          path: selection.json
           if-no-files-found: warn
           retention-days: 30
       - name: Keep the Sports channel capture

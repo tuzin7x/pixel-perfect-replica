@@ -1,4 +1,4 @@
-"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|contextual|contextual-live|players-collect|players} <dataset.json> <out.json> [code_sha]"""
+"""python -m cs2ml.cli {train|predict|evaluate|walkforward|search|market|contextual|contextual-live|selection|players-collect|players} <dataset.json> <out.json> [code_sha]"""
 import json
 import os
 import sys
@@ -53,6 +53,13 @@ def main() -> None:
         from .contextual import study
         out = study(payload)
         print("contextual: " + out["decision"])
+    elif cmd == "selection":
+        # Pre-registered study: is there a useful segment with 85 % accuracy, and is it profitable at the
+        # real price? (docs/research/selecao-85-preregistro.md; a report, never a model; test read once).
+        from .selection import study as selection_study
+        market = os.environ.get("WF_MARKET") or "../docs/research/data/polymarket-linked-fixtures-2026-09-26_2026-11-09.csv"
+        out = selection_study(payload, market if os.path.exists(market) else None)
+        print("seleção 85%: " + out["decision"])
     elif cmd == "contextual-live":
         # The variants that passed that pre-registered test, recorded as research shadows of the upcoming
         # fixtures (fixed names; never a pick, a gate or a vote). Same insert path as the players shadow.
