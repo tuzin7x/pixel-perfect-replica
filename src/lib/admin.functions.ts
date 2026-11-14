@@ -255,3 +255,13 @@ export const runPredictionEvaluation = createServerFn({method:"POST"})
     const {updatePredictionHistory}=await import("@/lib/engine/prediction-jobs.server");
     return updatePredictionHistory();
   });
+
+/** Coverage of the free data per week and tier, and its drift (re-audit item 19; admin only, R11). */
+export const getDataCoverageReport = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { loadDataCoverage } = await import("@/lib/data-coverage.server");
+    return { report: await loadDataCoverage(supabaseAdmin, Date.now()) };
+  });

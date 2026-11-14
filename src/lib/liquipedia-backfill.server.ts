@@ -9,7 +9,7 @@
  * (`LIQUIPEDIA_BACKFILL=off` pauses it). Research data only: nothing here chooses a pick.
  * Source attribution: Liquipedia contributors, CC BY-SA 3.0.
  */
-import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+import { parseLiquipediaMatches, vetoTemplateCount, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
 
 type Db = any;
 type Query = (params: Record<string, string>) => Promise<any>;
@@ -64,7 +64,7 @@ export async function runLiquipediaBackfill(db: Db, now = Date.now(), deadline =
     const lp = new LiquipediaProvider(db, { deadline: deadline - 1_000, maxRequests: BACKFILL_MAX_REQUESTS });
     query = (p) => lp.query(p);
   }
-  let asked = 0, discovered = 0, pages = 0, series = 0, maps = 0, vetoes = 0;
+  let asked = 0, discovered = 0, pages = 0, series = 0, maps = 0, vetoes = 0, vetoTemplates = 0;
   const canAsk = () => asked < BACKFILL_MAX_REQUESTS && Date.now() < deadline - REQUEST_MARGIN_MS;
   const sinceMs = Date.parse(BACKFILL_SINCE);
   let stopped = "";
@@ -116,6 +116,7 @@ export async function runLiquipediaBackfill(db: Db, now = Date.now(), deadline =
         if (typeof content !== "string") continue;
         seen.add(meta.title);
         const matches = parseLiquipediaMatches(content);
+        vetoTemplates += vetoTemplateCount(content);
         const status = backfillPageStatus(matches.map((m) => m.playedAt), sinceMs, Date.now());
         const sourceUrl = `https://liquipedia.net/counterstrike/index.php?curid=${page.pageid}&oldid=${rev.revid}`;
         const wanted = matches.filter((m) => m.playedAt && Date.parse(m.playedAt) >= sinceMs && Date.parse(m.playedAt) <= Date.now());
@@ -156,7 +157,7 @@ export async function runLiquipediaBackfill(db: Db, now = Date.now(), deadline =
     stopped = e instanceof Error ? e.message.slice(0, 90) : "falha";
   }
   const left = await db.from("liquipedia_backfill_pages").select("title", { count: "exact", head: true }).is("fetched_at", null);
-  const text = `${asked} pedidos, ${pages} páginas, ${series} séries, ${maps} mapas, ${vetoes} vetos` + (discovered ? `, ${discovered} títulos novos` : "") +
+  const text = `${asked} pedidos, ${pages} páginas, ${series} séries, ${maps} mapas, ${vetoes} vetos (${vetoTemplates} modelos de veto no texto)` + (discovered ? `, ${discovered} títulos novos` : "") +
     `; fila ${left?.count ?? "?"}, categorias pendentes ${pendingCats.length}`;
   return stopped ? `${text}; parou: ${stopped}` : text;
 }

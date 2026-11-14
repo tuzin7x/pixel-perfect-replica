@@ -15,7 +15,7 @@
  * Source attribution: Liquipedia contributors, CC BY-SA 3.0.
  */
 import { LiquipediaProvider } from "@/lib/providers/liquipedia.server";
-import { parseLiquipediaMatches, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
+import { parseLiquipediaMatches, vetoTemplateCount, LIQUIPEDIA_MAPS_PARSER_VERSION } from "@/lib/providers/liquipedia-matches";
 import { parseExternalMediaLinks, LIQUIPEDIA_MEDIA_PARSER_VERSION } from "@/lib/providers/liquipedia-media";
 import { writeWithNewColumns } from "@/lib/provenance-write";
 import { canonicalTeamNames, canonicalFromMainspace, TEAMSHORT_PREFIX } from "@/lib/providers/liquipedia-aliases";
@@ -52,6 +52,8 @@ const LOCAL_LINKS_PER_RUN = 25;
 
 export type MapCollectionResult = { requests: number; discovered: number; pagesFetched: number; matches: number; maps: number; aliasesResolved?: number;
   status: "success" | "partial" | "skipped" | "error"; message: string; sample?: string; vetoSample?: string; vetoes?: number;
+  /** Veto templates seen in the raw text (re-audit item 19): with 0 vetoes parsed, a parser gap. */
+  vetoTemplates?: number;
   /** Category read by this run's discovery (rotation), or null when the timer had not expired. */
   discoveryTier?: string | null; linked?: number; eventTypes?: number;
   /** Links made without a request (title already stored or among the last search's results). */
@@ -215,6 +217,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
           continue;
         }
         const matches = parseLiquipediaMatches(content);
+        res.vetoTemplates = (res.vetoTemplates ?? 0) + vetoTemplateCount(content);
         // LAN / online from the infobox of a page already downloaded (no extra request).
         const eventType = parseInfoboxEventType(content);
         if (eventType && !eventTypeIssue) {
@@ -306,7 +309,7 @@ export async function collectLiquipediaMaps(db: Db, opts: { deadline: number; ma
         res.aliasesResolved = found.size;
       }
     }
-    res.message = `Mapas Liquipedia: ${res.pagesFetched} páginas lidas, ${res.matches} séries, ${res.maps} mapas, ${res.vetoes ?? 0} vetos.`;
+    res.message = `Mapas Liquipedia: ${res.pagesFetched} páginas lidas, ${res.matches} séries, ${res.maps} mapas, ${res.vetoes ?? 0} vetos (${res.vetoTemplates ?? 0} modelos de veto no texto).`;
     if (res.issues.length) res.status = "partial";
   } catch (e) {
     res.status = res.pagesFetched || res.discovered ? "partial" : "error";

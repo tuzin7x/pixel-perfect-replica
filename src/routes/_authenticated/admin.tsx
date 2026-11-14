@@ -15,6 +15,7 @@ import { currentUserQuery, dataSourcesQuery, matchesQuery, predictionsQuery, mod
 import { getProviderEnvStatus, getAutomationSetupStatus, runManualSync, importHistoricalMatches, runPredictionEvaluation } from "@/lib/admin.functions";
 import { LiquipediaRosterResearchPanel } from "@/components/liquipedia-roster-research-panel";
 import { MapDataProbePanel } from "@/components/map-data-probe-panel";
+import { DataCoveragePanel } from "@/components/data-coverage-panel";
 import { MlAdminPanel } from "@/components/ml-admin-panel";
 import { MembersAdminPanel } from "@/components/members-admin-panel";
 import { SystemHealthPanel } from "@/components/system-health-panel";
@@ -157,6 +158,7 @@ function Admin() {
       <MlAdminPanel />
       <ActivePlayersPanel />
       <MapDataProbePanel />
+      <DataCoveragePanel />
 
       <section className="mb-10">
         <SectionTitle eyebrow="Provedores" title="Integrações" />

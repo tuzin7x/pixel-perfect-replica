@@ -172,6 +172,13 @@ export function seriesBestOf(own: number | null, container: number | null, slots
   return Math.max(w1, w2) === (slots + 1) / 2 && Math.min(w1, w2) < (slots + 1) / 2 ? slots : null;
 }
 
+/** Veto templates present in the raw page text (re-audit item 19, 2026-11-14): 0 veto rows were ever stored
+ * from 936 pages, so the collectors log this next to the parsed vetoes. Templates seen with 0 parsed =
+ * a parser gap; no template = the source page carries no inline veto. Counts only; no extra request. */
+export function vetoTemplateCount(wikitext: string): number {
+  return (stripComments(wikitext).match(/\{\{\s*(Map ?Veto|Vetoes)\b|\|\s*(map)?veto\s*=/gi) ?? []).length;
+}
+
 /** Every Match template with two named opponents and at least one finished map. */
 export function parseLiquipediaMatches(wikitext: string): LpMatch[] {
   const text = stripComments(wikitext);
