@@ -108,3 +108,21 @@ describe("an incomplete model-agents cycle resumes on the next call (re-audit F0
     expect(modelCalls[5]).toBeGreaterThanOrEqual(4 + 12);     // then the 4-hour interval (12 calls of 20 min)
   });
 });
+
+describe("early resumes are bounded (a cycle that keeps failing never starves the others)", () => {
+  it("resumes while the incomplete streak is shorter than one per stage, then waits its interval", async () => {
+    const { resumesEarly, MAX_EARLY_RESUMES } = await import("./managed-agents.server");
+    const err = { status: "error" }, cut = { status: "success", cycle_complete: false }, done = { status: "success", cycle_complete: true };
+    expect(resumesEarly([err, done])).toBe(true);
+    expect(resumesEarly([cut, err, cut, done])).toBe(true);
+    expect(resumesEarly(Array.from({ length: MAX_EARLY_RESUMES }, () => err))).toBe(false);
+    expect(resumesEarly([done, err])).toBe(false);
+    expect(resumesEarly([])).toBe(false);
+  });
+  it("five failing slices in a row: the next call is for the agent most overdue, not the model agents", async () => {
+    const rows = [...Array.from({ length: 5 }, (_, i) => ({ job_type: "model_agents", status: "error", started_at: ago(20 * (i + 1)), details: {} })),
+      { job_type: "faceit_auto_verify_job", status: "success", started_at: ago(90), details: {} },
+      { job_type: "roster_backfill_job", status: "success", started_at: ago(60), details: {} }];
+    expect((await runManagedAgents(logDb(rows), now)).agent).toBe("faceit_auto_verify_job");
+  });
+});

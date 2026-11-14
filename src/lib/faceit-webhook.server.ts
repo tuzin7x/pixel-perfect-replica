@@ -59,7 +59,7 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
     // A FACEIT retry may re-attempt a verification that failed on the network.
     // Claim it atomically so concurrent retries never verify twice.
     const {data:claimed}=await supabaseAdmin.from("faceit_webhook_events")
-      .update({processing_status:"received",error_code:null})
+      .update({processing_status:"received",error_code:null,fetched_at:new Date().toISOString()})
       .eq("dedupe_key",ev.dedupeKey).eq("processing_status","verification_failed")
       .select("id").maybeSingle();
     if(!claimed)return "duplicate";
@@ -127,12 +127,37 @@ export async function verifyReceipt(db:Db,rowId:string,entityId:string,attemptsB
 }
 
 export type FaceitRetrySummary={due:number;retried:number;verified:number;mismatch:number;failed:number;
-  exhausted:number|null;skipped?:"faceit_key_missing"|"migration_pending"};
+  exhausted:number|null;requeued?:number;skipped?:"faceit_key_missing"|"migration_pending"};
 
 /** Re-checks the receipts whose result check failed and whose next slot is due (at most `limit`), each
  * claimed atomically like a FACEIT retry (never verified twice). `exhausted` = receipts at the cap. */
 /** Time a re-check may take (the API timeout plus the write): none starts with less than this left. */
 export const FACEIT_RETRY_STEP_MS=7_000;
+/** A claim (status `received`, claim time in fetched_at) nobody finished in this long is dead: a check takes <= 6 s. */
+export const FACEIT_CLAIM_STALE_MS=10*60_000;
+
+/** A worker that died between a claim and its result left the receipt `received` for good: such a claim
+ * goes back to the retry queue as an interrupted attempt (counted, so it cannot loop). Compare-and-set on
+ * the claim time: a live claim (newer) is never touched. Returns how many were requeued. */
+async function requeueDeadClaims(db:Db,now:number):Promise<number>{
+  const before=new Date(now-FACEIT_CLAIM_STALE_MS).toISOString();
+  const base=()=>db.from("faceit_webhook_events").select("id,verify_attempts,fetched_at")
+    .eq("event","match_status_finished").eq("processing_status","received");
+  const [claimed,neverChecked]=await Promise.all([
+    base().lt("fetched_at",before).limit(FACEIT_RETRY_BATCH),
+    base().is("fetched_at",null).lt("received_at",before).limit(FACEIT_RETRY_BATCH),
+  ]);
+  let n=0;
+  for(const r of [...(claimed.data??[]),...(neverChecked.data??[])] as {id:string;verify_attempts:number|null;fetched_at:string|null}[]){
+    const attempts=Math.max(0,Number(r.verify_attempts)||0)+1;
+    let q=db.from("faceit_webhook_events").update({processing_status:"verification_failed",error_code:"interrupted",
+      verify_attempts:attempts,next_verify_at:nextVerifyAt(attempts,now)}).eq("id",r.id).eq("processing_status","received");
+    q=r.fetched_at===null?q.is("fetched_at",null):q.eq("fetched_at",r.fetched_at);
+    const {data:moved}=await q.select("id").maybeSingle();
+    if(moved)n++;
+  }
+  return n;
+}
 export async function retryFaceitVerifications(db:Db,opts:{now?:number;limit?:number;fetchMatch?:FetchMatch;
   deadline?:number;clock?:()=>number}={}):Promise<FaceitRetrySummary>{
   const now=opts.now??Date.now();
@@ -141,6 +166,7 @@ export async function retryFaceitVerifications(db:Db,opts:{now?:number;limit?:nu
     .eq("processing_status","verification_failed").gte("verify_attempts",FACEIT_VERIFY_MAX_ATTEMPTS);
   out.exhausted=typeof count==="number"?count:null;
   if(!opts.fetchMatch&&!process.env["FACEIT_API_KEY"])return {...out,skipped:"faceit_key_missing"};
+  out.requeued=await requeueDeadClaims(db,now).catch(()=>0);
   const {data,error}=await db.from("faceit_webhook_events").select("id,entity_id,verify_attempts")
     .eq("event","match_status_finished").eq("processing_status","verification_failed")
     .lt("verify_attempts",FACEIT_VERIFY_MAX_ATTEMPTS).lte("next_verify_at",new Date(now).toISOString())
@@ -155,7 +181,9 @@ export async function retryFaceitVerifications(db:Db,opts:{now?:number;limit?:nu
   for(const r of (data??[]) as {id:string;entity_id:string;verify_attempts:number|null}[]){
     out.due++;
     if(opts.deadline!==undefined&&clock()>opts.deadline-FACEIT_RETRY_STEP_MS)continue; // next run
-    const {data:claimed}=await db.from("faceit_webhook_events").update({processing_status:"received"})
+    // The claim time is kept in fetched_at (overwritten by the result moments later): a claim that never
+    // finishes is requeued by requeueDeadClaims on a later run.
+    const {data:claimed}=await db.from("faceit_webhook_events").update({processing_status:"received",fetched_at:new Date(clock()).toISOString()})
       .eq("id",r.id).eq("processing_status","verification_failed").select("id").maybeSingle();
     if(!claimed)continue; // a FACEIT retry or another run took it
     out.retried++;

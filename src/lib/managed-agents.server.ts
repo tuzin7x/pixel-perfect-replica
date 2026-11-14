@@ -20,6 +20,22 @@ export const MANAGED_AGENT_BUDGET_MS = 22_000;
  * (re-audit F09). The others have no cursor: an error there waits its interval, so a missing FACEIT
  * credential is never retried every 20 minutes. */
 export const CYCLED_AGENTS: ReadonlySet<ManagedAgent> = new Set<ManagedAgent>(["model_agents"]);
+/** Early resumes in a row at most: one per stage of a cycle (`AGENT_STAGES.length`, pinned by
+ * model-agents.test.ts). A cycle that keeps failing then waits its normal interval again instead of
+ * running every call and starving the other agents. */
+export const MAX_EARLY_RESUMES = 5;
+
+type AgentRow = { started_at?: string; status?: string; cycle_complete?: unknown };
+/** Pure: the newest row left its cycle incomplete (budget out, or the worker died in a stage). */
+export const leftCycleIncomplete = (row: AgentRow | undefined): boolean => !!row && (row.status === "error" ||
+  ((row.status === "success" || row.status === "partial") && row.cycle_complete === false));
+/** Pure: resume early only while the incomplete streak (newest first) is shorter than MAX_EARLY_RESUMES. */
+export function resumesEarly(rowsNewestFirst: readonly AgentRow[]): boolean {
+  if (!leftCycleIncomplete(rowsNewestFirst[0])) return false;
+  let streak = 0;
+  for (const r of rowsNewestFirst) { if (!leftCycleIncomplete(r)) break; streak++; }
+  return streak < MAX_EARLY_RESUMES;
+}
 
 /** Pure: the agent whose last real run (skipped rows excluded) is the most overdue
  * relative to its own interval; null when none is due. Never run = most overdue.
@@ -44,15 +60,15 @@ export async function runManagedAgents(db: Db, now = Date.now()): Promise<{ agen
   const incomplete: Partial<Record<ManagedAgent, boolean>> = {};
   await Promise.all(MANAGED_AGENTS.map(async (a) => {
     // Only the cycle flag of the details (re-audit F09), not the whole carried-forward object.
+    const cycled = CYCLED_AGENTS.has(a.jobType);
     const { data } = await db.from("data_sync_logs").select("started_at,status,cycle_complete:details->cycleComplete").eq("job_type", a.jobType)
-      .neq("status", "skipped").order("started_at", { ascending: false }).limit(1);
-    const row = data?.[0] as { started_at?: string; status?: string; cycle_complete?: unknown } | undefined;
-    last[a.jobType] = row?.started_at ?? null;
+      .neq("status", "skipped").order("started_at", { ascending: false }).limit(cycled ? MAX_EARLY_RESUMES : 1);
+    const rows = (data ?? []) as AgentRow[];
+    last[a.jobType] = rows[0]?.started_at ?? null;
     // Incomplete = the budget ran out mid-cycle, or the worker died inside a stage (status error, which
     // the cursor skips once). Production 11/11 15:53 and 13/11 03:31: a cycle died in its first stage and
-    // the other four waited 4-5 h for the next slot.
-    incomplete[a.jobType] = CYCLED_AGENTS.has(a.jobType) && !!row && (row.status === "error" ||
-      ((row.status === "success" || row.status === "partial") && row.cycle_complete === false));
+    // the other four waited 4-5 h for the next slot. Bounded by MAX_EARLY_RESUMES in a row.
+    incomplete[a.jobType] = cycled && resumesEarly(rows);
   }));
   const agent = nextManagedAgent(last, now, incomplete);
   if (!agent) return { agent: null, httpStatus: null };

@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FACEIT_VERIFY_MAX_ATTEMPTS, nextVerifyAt, retryFaceitVerifications, verifyReceipt } from "./faceit-webhook.server";
 
 type Row = { id: string; entity_id: string; event: string; processing_status: string; verify_attempts: number;
-  next_verify_at: string | null; received_at: string; verified_result?: unknown; error_code?: string | null };
+  next_verify_at: string | null; received_at: string; verified_result?: unknown; error_code?: string | null; fetched_at?: string | null };
 const cmp = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b)));
 
 function fakeDb(rows: Row[], o: { missingColumns?: boolean; beforeClaim?: () => void } = {}) {
@@ -21,6 +21,7 @@ function fakeDb(rows: Row[], o: { missingColumns?: boolean; beforeClaim?: () => 
         select(_c?: string, opt?: { head?: boolean }) { if (opt?.head) head = true; return q; },
         update(p: Partial<Row>) { op = "update"; payload = p; return q; },
         eq(k: keyof Row, v: unknown) { filters.push(r => r[k] === v); return q; },
+        is(k: keyof Row, v: unknown) { filters.push(r => (r[k] ?? null) === v); return q; },
         lt: (k: keyof Row, v: unknown) => f(k, x => cmp(x, v) < 0),
         lte: (k: keyof Row, v: unknown) => f(k, x => cmp(x, v) <= 0),
         gte: (k: keyof Row, v: unknown) => f(k, x => cmp(x, v) >= 0),
@@ -120,6 +121,20 @@ describe("FACEIT result re-check after a failed verification (re-audit F11)", ()
     expect((await retryFaceitVerifications(fakeDb(old), { now: T + 60_000, fetchMatch })).due).toBe(0);
   });
 
+  it("a claim that never finished (worker died) is requeued and counted; a live claim is untouched", async () => {
+    const rows = [
+      failed({ id: "dead", processing_status: "received", verify_attempts: 2, next_verify_at: null, fetched_at: iso(T - 20 * 60_000) }),
+      failed({ id: "never", processing_status: "received", verify_attempts: 0, next_verify_at: null, fetched_at: null, received_at: iso(T - 30 * 60_000) }),
+      failed({ id: "live", processing_status: "received", verify_attempts: 1, next_verify_at: null, fetched_at: iso(T - 60_000) }),
+    ];
+    const fetchMatch = vi.fn(async () => finished);
+    const r = await retryFaceitVerifications(fakeDb(rows), { now: T, fetchMatch });
+    expect(r.requeued).toBe(2);
+    expect(rows.find(x => x.id === "dead")).toMatchObject({ processing_status: "verification_failed", error_code: "interrupted", verify_attempts: 3 });
+    expect(rows.find(x => x.id === "never")).toMatchObject({ processing_status: "verification_failed", verify_attempts: 1 });
+    expect(rows.find(x => x.id === "live")).toMatchObject({ processing_status: "received", verify_attempts: 1 });
+    expect(fetchMatch).not.toHaveBeenCalled(); // requeued with a wait, not re-checked in the same breath
+  });
   it("migration 0178 pending: skipped, nothing touched", async () => {
     const rows = [failed({ next_verify_at: iso(T) })];
     const r = await retryFaceitVerifications(fakeDb(rows, { missingColumns: true }), { now: T + 60_000, fetchMatch: async () => finished });
