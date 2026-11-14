@@ -97,7 +97,8 @@ describe("boardInsightsNow (what the Painel calls)", () => {
   it("puts the dossiers already received over the ledger-only entries", () => {
     vi.useFakeTimers();
     vi.setSystemTime(now);
-    const dossier = { ...ledgerOnlyInsight(frozenBotPickFromOpinion(row, match, now)!), title: "dossiê" };
+    // as the server builds it: the same frozen row, with its ledger state (audit Z3)
+    const dossier = { ...ledgerOnlyInsight(frozenBotPickFromOpinion(row, match, now)!), title: "dossiê", ledgerState: { kind: "pick" as const } };
     const merged = boardInsightsNow([match], { m1: row }, { m1: dossier, m3: dossier });
     expect(merged.get("m1")).toBe(dossier);
     expect(merged.get("m3")).toBe(dossier);

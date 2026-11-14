@@ -11,6 +11,7 @@ import {redFlags,isRedFlagsReport,recheckFrozenRoster,seriesDurationMs} from "@/
 import {MAP_STATS_DAYS} from "@/lib/engine/map-stats";
 import {teamKey} from "@/lib/team-key";
 import {frozenBotPickFromOpinion} from "@/lib/frozen-bot-pick";
+import {ledgerReading} from "@/lib/recorded-insights";
 /** Recorded models that ARE the study's fixed Elo K=24 (consensus needs that exact first model). */
 const CONSENSUS_ELO_VERSIONS=new Set(["elo-series-v1",ODDSMAKER_BO3_VERSION]);
 
@@ -364,30 +365,13 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       };
       insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
-      insight.coverage=buildCoverageMatrix({
-        team1Id:match.team1_id!,team2Id:match.team2_id!,
-        team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
-        format:match.format,kickoff,history:historyAsOf,rankOf,
-        rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
-        h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
-        rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
-        restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
-        load48h1:agendaLoaded?calendar.team1.last48h??null:null,load48h2:agendaLoaded?calendar.team2.last48h??null:null,
-        recordedModel:Boolean(prediction),modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
-        mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
-        playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
-        venueObservedAt:insight.venue.observedAt??null,
-      });
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;
       const enriched=recorded?.model_version_id==="cs2-enriched-evidence-v2";
       const oddsMaker=recorded?.model_version_id===ODDSMAKER_BO3_VERSION;
-      const rosterVerified=verifiedRosterPairAt(
-        rosterSnapshots,match.team1_id!,match.team2_id!,baselineAt);
-      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
-        // All qualification evidence must predate the original saved forecast.
-        asOf:baselineAt,rostersVerified:rosterVerified,
-        modelValidated:Boolean(prediction)&&(
+      // Approval of the model behind the forecast, evaluated once and used by the coverage (shown apart
+      // from the forecast's existence, audit Z4) and by the assessment (unchanged rule).
+      const modelValidated=Boolean(prediction)&&(
           oddsMaker
             ?validateBo3Evidence({
               method:quality["oddsMakerMethod"],
@@ -405,7 +389,29 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
             :modelPassedHoldout(
               enriched?quality["enrichmentHoldoutSize"]:quality["learningHoldoutSize"]??null,
               enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null)
-        ),
+        );
+      const modelGap=prediction?null:!recorded?"no_prediction" as const:!pregameIntegrity?"integrity_failed" as const:"invalid_probability" as const;
+      insight.coverage=buildCoverageMatrix({
+        team1Id:match.team1_id!,team2Id:match.team2_id!,
+        team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",
+        format:match.format,kickoff,history:historyAsOf,rankOf,
+        rank1:insight.rank1?.position??null,rank2:insight.rank2?.position??null,rankingDate:insight.rankingDate,
+        h2h:insight.h2h,rosterPlayers1:rosterCount.get(match.team1_id!)??0,rosterPlayers2:rosterCount.get(match.team2_id!)??0,
+        rosterObservedAt1:insight.evidenceDates.rosterObservedAt1,rosterObservedAt2:insight.evidenceDates.rosterObservedAt2,
+        restHours1:calendar.team1.hoursSincePrevious,restHours2:calendar.team2.hoursSincePrevious,
+        load48h1:agendaLoaded?calendar.team1.last48h??null:null,load48h2:agendaLoaded?calendar.team2.last48h??null:null,
+        recordedModel:Boolean(prediction),modelApproved:prediction?modelValidated:null,modelGap,
+        modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
+        mapResults1:maps1.n,mapResults2:maps2.n,mapsObservedAt:insight.evidenceDates.mapsLatest,
+        playerStatRows:playerRows??0,venue:insight.venue.type,venueSource:insight.venue.type?insight.venue.source:null,
+        venueObservedAt:insight.venue.observedAt??null,
+      });
+      const rosterVerified=verifiedRosterPairAt(
+        rosterSnapshots,match.team1_id!,match.team2_id!,baselineAt);
+      const estimate=assessPregame(insight,match.team1?.name??"Equipe A",match.team2?.name??"Equipe B",{
+        // All qualification evidence must predate the original saved forecast.
+        asOf:baselineAt,rostersVerified:rosterVerified,
+        modelValidated,
       });
       insight.assessment=estimate;
       insight.isLiveAnalysis=match.status==="live";
@@ -414,6 +420,10 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         frozenRows.get(match.id)??null,
         {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now,
       );
+      // Audit Z3: the publication state's ledger part (pick / abstention and its cause), read with the
+      // same identity and clock rules as the pick (`ledgerReading`, shared with the browser).
+      insight.ledgerState=ledgerReading(frozenRows.get(match.id)??null,
+        {id:match.id,team1_id:match.team1_id,team2_id:match.team2_id},now)?.state??null;
       // Do not let a VRS-only heuristic masquerade as a data-driven pick.
       const ai=estimate.botViews.find(b=>b.mode==="ai");
       const side=ai?.side??null;
@@ -446,9 +456,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.evidence.push(...calendar.evidence);
         insight.risks.push(...calendar.uncertainties);
       }
+      // Audit Z4: "Modelo validado" only for an approved model; an abstention names its real cause.
       insight.confidenceLabel=!side
-        ? tentativeTeam?"Leitura experimental · sem validação":"Abstenção · evidência insuficiente"
-        : estimate.kind==="recorded_model"?"Modelo validado":
+        ? tentativeTeam?"Leitura experimental · sem validação"
+          :estimate.kind==="recorded_model"?"Abstenção · nenhum lado passou os limites":"Sem previsão registrada · modelo indisponível"
+        : estimate.kind==="recorded_model"?(estimate.validatedModel?"Modelo validado":"Modelo registrado · não validado"):
           "Exploratório · não calibrado";
       if(estimate.kind!=="recorded_model"){
         insight.type=side?"form":"balanced";

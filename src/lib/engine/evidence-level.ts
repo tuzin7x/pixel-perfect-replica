@@ -55,13 +55,13 @@ export interface EvidenceInput {
 
 export interface EvidenceGrade {
   level: EvidenceLevel;
-  label: "Sem evidência" | "Baixa evidência" | "Média evidência" | "Alta evidência";
+  label: "Sem nível de evidência" | "Baixa evidência" | "Média evidência" | "Alta evidência";
   /** Short, data-based reasons shown only in the details view. */
   reasons: string[];
 }
 
 const LABELS: Record<EvidenceLevel, EvidenceGrade["label"]> = {
-  0: "Sem evidência", 1: "Baixa evidência", 2: "Média evidência", 3: "Alta evidência",
+  0: "Sem nível de evidência", 1: "Baixa evidência", 2: "Média evidência", 3: "Alta evidência",
 };
 
 export function modelPassedHoldout(holdoutCount: unknown, holdoutBrier: unknown): boolean {
@@ -81,8 +81,11 @@ export function rankingFresh(rankingDate: string | null, asOf: number): boolean 
 export function gradeEvidence(input: EvidenceInput): EvidenceGrade {
   const out = (level: EvidenceLevel, reasons: string[]): EvidenceGrade =>
     ({ level, label: LABELS[level], reasons });
+  // Audit Z4 (2026-11-14): the rubric grades the evidence of a CHOSEN side. Without a side it stays at
+  // level 0 (no bars for a choice that does not exist) but never claims the sources are missing:
+  // coverage (`evidence-coverage.ts`) is a separate axis and may be full.
   if (!input.side || input.kind === "neutral")
-    return out(0, ["Nenhuma equipe selecionada: sem evidência verificável suficiente."]);
+    return out(0, ["Nenhuma equipe escolhida: o nível de evidência só é graduado para um lado escolhido (não indica falta de fontes; veja a cobertura)."]);
 
   const p1 = Math.max(0, input.form1.played), p2 = Math.max(0, input.form2.played);
   const r1 = Math.max(0, input.form1.last90Days.played), r2 = Math.max(0, input.form2.last90Days.played);

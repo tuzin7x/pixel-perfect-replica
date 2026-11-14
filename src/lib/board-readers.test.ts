@@ -32,7 +32,7 @@ describe("readOpenOpinions", () => {
       match_id: id(1), team1_id: "t1", team2_id: "t2", picked_team_id: "t2",
       scheduled_at: "2026-11-10T18:00:00Z", recorded_at: "2026-11-09T18:03:11Z",
       kind: "recorded_model", basis: "model", outcome: "pending",
-      inputs: { probability1: 0.306, consensusP1: 0.31 },
+      inputs: { probability1: 0.306, consensusP1: 0.31, gateReason: null, unavailable: null },
     });
     expect(calls).toEqual({ pregame_opinions: 1 });
   });

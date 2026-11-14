@@ -62,13 +62,17 @@ export async function readRolesAndProfile(db: Db, userId: string, signal?: Abort
 }
 
 const OPINION_SELECT =
-  "match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,probability1:inputs->probability1,consensusP1:inputs->consensusP1";
+  "match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,probability1:inputs->probability1,consensusP1:inputs->consensusP1," +
+  // Audit Z3: why a recorded abstention has no pick (p8 reason, p10 missing inputs). Never the
+  // abstention's model side (`inputs.marketGate.side` is audit-only and is not selected).
+  "gateReason:inputs->marketGate->>reason,unavailable:inputs->unavailable";
 
-type OpinionRow = Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown };
+type OpinionRow = Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown; gateReason?: unknown; unavailable?: unknown };
 
 const toOpinion = (row: OpinionRow): FrozenBotOpinion => {
-  const { probability1, consensusP1, ...rest } = row;
-  return { ...rest, inputs: { probability1: probability1 ?? null, consensusP1: consensusP1 ?? null } };
+  const { probability1, consensusP1, gateReason, unavailable, ...rest } = row;
+  return { ...rest, inputs: { probability1: probability1 ?? null, consensusP1: consensusP1 ?? null,
+    gateReason: typeof gateReason === "string" ? gateReason : null, unavailable: Array.isArray(unavailable) ? unavailable : null } };
 };
 
 /** The ledger row of one fixture (`pregame_opinions.match_id` is unique), or null. */
@@ -103,6 +107,6 @@ export async function readOpenOpinions(db: Db, nowMs: number, signal?: AbortSign
   const { data, error } = await q;
   if (error) throw new Error("Falha ao consultar os palpites registrados.");
   const out: Record<string, FrozenBotOpinion> = {};
-  for (const row of (data ?? []) as OpinionRow[]) out[row.match_id] = toOpinion(row);
+  for (const row of (data ?? []) as unknown as OpinionRow[]) out[row.match_id] = toOpinion(row);
   return out;
 }

@@ -45,6 +45,9 @@ export type PregameInsight = {
   assessment?:TransparentAssessment;
   /** Immutable opinion actually saved before kickoff. Never recalculate at live scores. */
   frozenBotPick?: import("../frozen-bot-pick").FrozenBotPick | null;
+  /** What the fixture's ledger row says (pick / abstention and its cause, never an abstention's side);
+   * null = nothing recorded yet. Publication state only (audit Z3, `publication-state.ts`). */
+  ledgerState?: import("../publication-state").LedgerState | null;
   isLiveAnalysis?:boolean;
   recordedPregameModel?:boolean;
   calendarContext?:MatchContext;

@@ -1,4 +1,6 @@
 import { fmtHoursBr } from "@/lib/engine/evidence-coverage";
+import { PUBLICATION_LABEL, publicationState, publicationTitle } from "@/lib/publication-state";
+import { evidenceAxes } from "@/lib/evidence-axes";
 import { Link as LinkIcon, Sparkles, TrendingUp, Scale, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -60,11 +62,19 @@ export function dossierFactDates(insight:PregameInsight,tz:string){
 }
 
 /** Compact, data-derived editorial report. Does not invoke generative AI or odds. */
-export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:{
+export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,kickoffMs,priceReadFailed=false}:{
   insight:PregameInsight;team1Name:string;team2Name:string;tz?:string;
+  /** Kickoff of the fixture, for the publication state (audit Z3). Unknown = generic "no pick" text. */
+  kickoffMs?:number;priceReadFailed?:boolean;
 }){
   const qualified=botPickVisual({insight,team1:team1Name,team2:team2Name,live:Boolean(insight.isLiveAnalysis),eligible:true});
   const hasPick=Boolean(qualified);
+  // Audit Z3: without a recorded pick the header says WHY (waiting for the window / the record, failed
+  // odds read, or which kind of recorded abstention), never a blanket "Skippar".
+  const pub=publicationState({hasPick,applicable:true,kickoffMs:kickoffMs??NaN,now:Date.now(),
+    ledger:insight.ledgerState,read:true,loading:false,priceReadFailed});
+  const pubLabel=pub==="pick"?null:pub==="not_applicable"?"Skippar":PUBLICATION_LABEL[pub];
+  const pubTitle=pub==="pick"||pub==="not_applicable"?null:publicationTitle(pub,insight.ledgerState);
   const anyForm=insight.form1.played>0||insight.form2.played>0;
   const pickSide=insight.frozenBotPick?.side??(qualified?.name===team1Name?"team1":"team2");
   const otherModel=eloDiffersFromPick(qualified,insight.assessment,pickSide);
@@ -79,7 +89,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
       <h2 className="flex items-center gap-2 text-xs font-bold">
         <Sparkles className="size-4 text-primary"/> Análise pré-jogo
       </h2>
-      <Badge variant={hasPick?"warning":"muted"}>{hasPick?"Palpite qualificado":"Skippar"}</Badge>
+      <Badge variant={hasPick?"warning":"muted"} title={pubTitle??undefined}>{hasPick?"Palpite qualificado":pubLabel}</Badge>
     </div>
     <div className="space-y-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,7 +97,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
           {hasPick?<TrendingUp className="size-4 text-primary"/>:
             insight.type==="balanced"?<Scale className="size-4 text-muted-foreground"/>:
             <TriangleAlert className="size-4 text-muted-foreground"/>}
-          {hasPick?"Palpite Qualificado por 7x":"Skippar"}
+          {hasPick?"Palpite Qualificado por 7x":pubLabel}
         </h3>
         {/* No % in the header: the pick box below shows the one recorded % (designer review 2026-11-09). */}
       </div>
@@ -96,9 +106,16 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
         <FactSource className="mt-1" source="7x · palpite pré-jogo"
           date={insight.frozenBotPick?.recordedAt?"gravado em "+formatDateTime(insight.frozenBotPick.recordedAt,tz):f.computed}/>
       </div> : <div data-fact="pick">
+        {pubTitle&&<p data-publication="" className="text-xs font-medium leading-5">{pubTitle}</p>}
         <p className="text-xs leading-5 text-muted-foreground">{insight.reason}</p>
         <FactSource source="7x · regras do palpite" date={f.computed}/>
       </div>}
+      {/* Audit Z4: the five axes stay apart (coverage, integrity, choice evidence, edge, publication). */}
+      <dl data-axes="" className="grid gap-1 rounded-md border border-border/60 p-2.5 text-[11px]">
+        {evidenceAxes(insight,hasPick?"palpite registrado":(pubTitle??pubLabel??"—")).map(ax=><div key={ax.id} data-axis={ax.id} className="grid grid-cols-[8.5rem_1fr] gap-2">
+          <dt className="font-semibold text-muted-foreground">{ax.label}</dt><dd className="min-w-0">{ax.value}</dd>
+        </div>)}
+      </dl>
       {insight.assessment&&<>
         <div data-fact="assessment" className="rounded-md border border-primary/25 bg-primary/5 p-3">
           <div className="mb-2 flex items-center justify-between gap-3 text-xs">
@@ -136,12 +153,20 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ}:
           {insight.assessment.botViews.filter(bot=>bot.mode==="ai").map(bot=><div key={bot.mode}
             data-fact="bot_view" className="rounded-md border bg-muted/10 p-2.5">
             <p className="text-[11px] font-semibold">{bot.label}</p>
+            {/* Policy p8 / audit Z3: a side the models have but the ledger has NOT recorded is a
+                candidate, never a pick ("PALPITE:" used to label it). */}
             <p className="mt-1 text-xs font-medium">
-              {bot.side?"PALPITE: ":""}
-              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Skippar"}
+              {bot.side?"Candidato do modelo (não registrado): ":""}
+              {bot.side==="team1"?team1Name:bot.side==="team2"?team2Name:"Sem lado"}
             </p>
-            {!bot.side&&<p className="text-[10px] font-semibold text-warning">
-              A IA não escolhe um time sem dados suficientes; não inventa confiança.
+            {bot.side&&<p className="text-[10px] font-semibold text-warning">
+              Não é palpite oficial: só conta o palpite registrado com odd verificada (a partir de 3 h antes).
+            </p>}
+            {!bot.side&&insight.assessment?.kind==="recorded_model"&&<p className="text-[10px] font-semibold text-warning">
+              Com os modelos disponíveis, nenhum lado passou os limites do palpite; a IA não inventa confiança.
+            </p>}
+            {!bot.side&&insight.assessment?.kind!=="recorded_model"&&<p className="text-[10px] font-semibold text-warning">
+              Sem previsão registrada do modelo para este confronto: modelo indisponível, não falta de evidência dos times.
             </p>}
             <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
               {bot.evidence[0]}

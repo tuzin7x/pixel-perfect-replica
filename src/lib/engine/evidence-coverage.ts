@@ -87,6 +87,11 @@ export type CoverageInput={
   /** Series started in the 48h before kickoff (finished or scheduled; display only). */
   load48h1?:number|null;load48h2?:number|null;
   recordedModel:boolean;
+  /** Audit Z4: approval of the model behind the recorded forecast (holdout / prospective test), evaluated
+   * by the caller: true approved, false evaluated and not approved, null/undefined not evaluated. */
+  modelApproved?:boolean|null;
+  /** Audit Z4: why there is no usable recorded forecast, when known. */
+  modelGap?:"no_prediction"|"integrity_failed"|"invalid_probability"|null;
   /** Version and server recording time of the recorded model behind the % (null = none). */
   modelVersion?:string|null;modelRecordedAt?:string|null;
   /** Liquipedia maps of each team in the 90 days before kickoff (null = not read). */
@@ -135,8 +140,15 @@ export function buildCoverageMatrix(x:CoverageInput):CoverageMatrix{
       (obs.every(Boolean)?"das duas equipes":obs[0]?"só de "+x.team1Name:obs[1]?"só de "+x.team2Name:"não encontrada")+"; substituições não confirmadas",
     "PandaScore · observação de elenco por equipe (data = a mais antiga das duas)",
     obs.every(Boolean)?[...obs].sort()[0]!:obs[0]??obs[1]??null);
-  add("model","Modelo validado",x.recordedModel?"available":"missing",
-    x.recordedModel?"Previsão gravada antes do jogo":"Nenhum modelo aprovado no holdout para este jogo",
+  // Audit Z4: raw coverage = a sound recorded forecast exists (status unchanged); its approval is stated
+  // apart and only when evaluated. The mere existence of a forecast is never "Modelo validado".
+  add("model","Previsão do modelo",x.recordedModel?"available":"missing",
+    x.recordedModel
+      ?"Previsão gravada antes do jogo · "+(x.modelApproved===true?"modelo validado (holdout temporal ou teste prospectivo)":
+        x.modelApproved===false?"modelo ainda não validado":"validação não avaliada")
+      :x.modelGap==="integrity_failed"?"Previsão encontrada sem integridade pré-jogo (gravada tarde ou com outros times): não usada"
+      :x.modelGap==="invalid_probability"?"Previsão encontrada com probabilidade inválida: não usada"
+      :"Nenhuma previsão registrada para este jogo",
     "7x Intelligence"+(x.recordedModel&&x.modelVersion?" · "+x.modelVersion:""),
     x.recordedModel?x.modelRecordedAt??null:null);
   const m1=x.mapResults1,m2=x.mapResults2;

@@ -16,7 +16,7 @@ describe("EvidenceBars", () => {
     });
   it("level 0 has no filled bars", () => {
     render(<EvidenceBars level={0} />);
-    expect(filled(screen.getByRole("img", { name: "Sem evidência" }))).toBe(0);
+    expect(filled(screen.getByRole("img", { name: "Sem nível de evidência" }))).toBe(0);
   });
 });
 
