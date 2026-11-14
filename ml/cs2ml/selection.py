@@ -4,6 +4,13 @@ Pre-registered in docs/research/selecao-85-preregistro.md BEFORE any run: the se
 candidate is chosen on VALIDATION only (smallest t with validation accuracy >= 85 % and coverage >= 5 %);
 the test is read once. Prices are joined AFTER the forecasts and the selection (R04): they measure value,
 they never choose. Research only: never a pick, a gate or a policy.
+
+Labels (amendment 2, 2026-11-14): meeting the accuracy criterion (observed >= 85 %, Wilson lower bound >= 80 %,
+coverage >= 5 %) does NOT show a sustained true rate >= 85 % (the bound admits a true rate down to 80 %); only a
+prospective confirmation speaks to that. The ROI is SIMULATED at a historical price (mean of the trades in the
+60 min before the start, >= 3 trades) plus estimated costs: not a real execution, not the price at pick time.
+v1.1 (amendment 2, before any new confirmation): a profit verdict needs enough priced fixtures that represent
+the selected segment (`profit_status`); otherwise it is "insufficient", never "approved".
 """
 from __future__ import annotations
 
@@ -15,7 +22,18 @@ import numpy as np
 from .contextual import VARIANTS, _split, design, fit_correction, predict_final
 from .features import build, champion_elo
 
-VERSION = "selecao-85-v1"
+VERSION = "selecao-85-v1.1"
+#: Profit gate v1.1 (amendment 2, 2026-11-14, pre-registered before any new confirmation; the v1 gate accepted
+#: a single priced winner: 1 price at 0,85 -> ROI +15,4 % with a degenerate interval -> "lucrativo").
+#: At the favourite prices of these segments (~0,80-0,90) one unit bet has a profit SD of ~0,40-0,45, so
+#: n = 100 priced fixtures give a 95 % half-width of ~+-8-9 pp: below that a ROI interval separates nothing
+#: from the fee. A priced share below 50 % of the selected test fixtures means the priced ones (linked markets
+#: with >= 3 trades, mostly higher tiers) are a minority of the segment and the ROI speaks only for them.
+MIN_PRICED = 100
+MIN_PRICED_SHARE = 0.5
+PROFIT_STATES = ("nao_avaliado", "amostra_insuficiente", "cobertura_insuficiente", "inconclusivo", "reprovado", "aprovado")
+ROI_KIND = ("simulado: preço médio dos negócios nos 60 min antes do início (>= 3 negócios) + taxa estimada "
+            "0,05·p·(1−p) + meio spread 0,01; não é execução real nem o preço no instante do palpite")
 GRID = tuple(round(0.70 + 0.025 * k, 3) for k in range(11))   # 0.70 .. 0.95
 TARGET = 0.85
 MIN_COVERAGE = 0.05
@@ -76,9 +94,11 @@ def calibration(p: np.ndarray, y: np.ndarray) -> list[dict]:
 
 
 def value(sel_idx: np.ndarray, p_model: np.ndarray, y: np.ndarray, market: dict[str, float], ids: list[str]) -> dict:
-    """Value of the selected fixtures that have a pre-kickoff price: the selected (model) side bought at the
-    net price (fee + half spread). Also the market favourite's accuracy on the same fixtures."""
+    """SIMULATED value of the selected fixtures that have a pre-kickoff price (ROI_KIND): the selected (model)
+    side bought at the net price (fee + half spread). Also the market favourite's accuracy on the same fixtures
+    and how many of the selected fixtures have a price (representativeness, v1.1)."""
     from .roi import net_price
+    selected = int(len(sel_idx))
     rows = []
     for i in sel_idx:
         m1 = market.get(str(ids[i]))
@@ -88,18 +108,56 @@ def value(sel_idx: np.ndarray, p_model: np.ndarray, y: np.ndarray, market: dict[
         price = net_price(m1 if side1 else 1 - m1)
         won = (y[i] == 1) == side1
         rows.append((price, won, (m1 if side1 else 1 - m1), (m1 >= 0.5) == (y[i] == 1)))
+    base = {"selected": selected, "pricedShare": 0.0, "roiKind": ROI_KIND}
     if not rows:
-        return {"priced": 0}
+        return {"priced": 0, **base}
     price = np.array([r[0] for r in rows])
     won = np.array([r[1] for r in rows], dtype=float)
     profit = won / price - 1
     rng = np.random.default_rng(SEED)
     boot = profit[rng.integers(0, len(profit), (B, len(profit)))].mean(axis=1)
-    return {"priced": len(rows), "accuracy": round(float(won.mean()), 4),
+    b_lo, b_hi = float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))
+    # When every priced fixture has the same outcome the bootstrap collapses to a point (one priced winner gave
+    # [+15,4 %, +15,4 %]); the Wilson interval of the win rate times the mean payout per win never collapses.
+    k, n = int(won.sum()), len(won)
+    w_lo, w_hi = wilson(k, n)
+    payout = float(np.mean(1 / price))
+    wl, wh = w_lo * payout - 1, w_hi * payout - 1
+    return {"priced": n, **base, "pricedShare": round(n / selected, 4) if selected else 0.0, "wins": k,
+            "accuracy": round(float(won.mean()), 4), "sameOutcomeEverywhere": bool(k in (0, n)),
             "meanImplied": round(float(np.mean([r[2] for r in rows])), 4),
             "marketFavouriteAccuracy": round(float(np.mean([r[3] for r in rows])), 4),
-            "roi": round(float(profit.mean()), 4), "roiLo95": round(float(np.quantile(boot, 0.025)), 4),
-            "roiHi95": round(float(np.quantile(boot, 0.975)), 4)}
+            "roi": round(float(profit.mean()), 4), "roiLo95": round(b_lo, 4), "roiHi95": round(b_hi, 4),
+            "roiLo95Wilson": round(wl, 4), "roiHi95Wilson": round(wh, 4),
+            # Decision interval (v1.1): the wider of the two, so neither a collapsed bootstrap nor the
+            # independence approximation of the Wilson version can approve on its own.
+            "roiLo95Gate": round(min(b_lo, wl), 4), "roiHi95Gate": round(max(b_hi, wh), 4)}
+
+
+def profit_status(passes85: bool, val: dict) -> str:
+    """Profit verdict v1.1 (amendment 2). Only a segment that met the accuracy criterion is evaluated; then the
+    priced sample must be large enough (MIN_PRICED) and represent the segment (MIN_PRICED_SHARE) before its
+    interval decides: lower bound >= 0 -> "aprovado", upper bound < 0 -> "reprovado", else "inconclusivo".
+    A v1 output (no gate interval) is read with its bootstrap interval only after the same sample checks."""
+    if not passes85:
+        return "nao_avaliado"
+    n = int(val.get("priced") or 0)
+    if n < MIN_PRICED:
+        return "amostra_insuficiente"
+    share = val.get("pricedShare")
+    if share is None and val.get("selected"):
+        share = n / int(val["selected"])
+    if share is None or float(share) < MIN_PRICED_SHARE:
+        return "cobertura_insuficiente"
+    lo = val.get("roiLo95Gate", val.get("roiLo95"))
+    hi = val.get("roiHi95Gate", val.get("roiHi95"))
+    if lo is None or hi is None:
+        return "amostra_insuficiente"
+    if lo >= 0:
+        return "aprovado"
+    if hi < 0:
+        return "reprovado"
+    return "inconclusivo"
 
 
 def study(payload: dict, market_path: str | None = None) -> dict:
@@ -141,11 +199,14 @@ def study(payload: dict, market_path: str | None = None) -> dict:
         idx_te = np.where(te)[0]
         sel_te = idx_te[conf[te] >= t] if t is not None else np.array([], dtype=int)
         by_fmt = {f: segment(conf[te & (fmt == f)], hit[te & (fmt == f)], t) for f in ("BO1", "BO3", "BO5")}
+        # `passes85` = the pre-registered ACCURACY criterion was met on the test (observed >= 85 %, Wilson lower
+        # bound >= 80 %, coverage >= 5 %). It is not proof of a sustained true rate >= 85 % (amendment 2).
         passes85 = bool(test["n"] and test["accuracy"] >= TARGET and (test["lo95"] or 0) >= LOWER_OK and test["coverage"] >= MIN_COVERAGE)
-        val = value(sel_te, p, y, market, ids) if t is not None else {"priced": 0}
+        val = value(sel_te, p, y, market, ids) if t is not None else {"priced": 0, "selected": 0, "pricedShare": 0.0, "roiKind": ROI_KIND}
+        status = profit_status(passes85, val)
         out["candidates"][name] = {"validation": segment(conf[va], hit[va], t), "test": test, "testByFormat": by_fmt,
-                                   "testValue": val, "passes85": passes85,
-                                   "passesProfit": bool(passes85 and val.get("priced", 0) and val.get("roiLo95", -1) >= 0)}
+                                   "testValue": val, "passes85": passes85, "profitStatus": status,
+                                   "passesProfit": status == "aprovado"}
     out["eloCalibrationTest"] = calibration(p_elo[te], y[te])
     out["contextualCalibrationTest"] = calibration(p_ctx[te], y[te])
     # Exploratory market reference (descriptive; never a policy without a pre-registered market-anchored model).
@@ -156,7 +217,29 @@ def study(payload: dict, market_path: str | None = None) -> dict:
         m1, yy = np.array([a for a, _ in mk]), np.array([b for _, b in mk])
         fav = np.maximum(m1, 1 - m1)
         out["marketReferenceTest"] = [{"minImplied": t, **segment(fav, ((m1 >= 0.5) == (yy == 1)).astype(float), t)} for t in (0.7, 0.75, 0.8, 0.85, 0.9)]
-    winners = [n for n, c in out["candidates"].items() if c["passes85"]]
-    out["decision"] = ("recorte de 85% comprovado fora da amostra: " + ", ".join(winners)) if winners else \
-        "resultado negativo: nenhum candidato teve >= 85% com limite inferior >= 80% e cobertura >= 5% no teste"
+    out["decision"] = decision(out["candidates"])
     return out
+
+
+def decision(candidates: dict) -> str:
+    """Wording of the verdict (amendment 2): the accuracy criterion and the profit state, never "85 % proven"."""
+    winners = [n for n, c in candidates.items() if c.get("passes85")]
+    if not winners:
+        return ("resultado negativo: nenhum candidato atendeu o critério de acerto no teste "
+                "(acerto observado >= 85%, limite inferior de Wilson >= 80%, cobertura >= 5%)")
+    profit = ", ".join(f"{n}: lucro {candidates[n].get('profitStatus') or profit_status(True, candidates[n].get('testValue') or {})}" for n in winners)
+    return ("critério de acerto atendido no teste por " + ", ".join(winners) + " (acerto observado >= 85%, limite inferior >= 80%); "
+            "isso não demonstra taxa verdadeira sustentada >= 85% (só a confirmação prospectiva); " + profit)
+
+
+def reclassify(stored: dict) -> dict:
+    """Read a stored v1 output with the v1.1 labels and profit gate, without recomputing anything: the accuracy
+    verdict (`passes85`) is kept as recorded; only the profit state and the wording are added."""
+    cands = {}
+    for name, c in (stored.get("candidates") or {}).items():
+        val = dict(c.get("testValue") or {})
+        if "selected" not in val:
+            val["selected"] = int((c.get("test") or {}).get("n") or 0)
+        status = profit_status(bool(c.get("passes85")), val)
+        cands[name] = {**c, "testValue": val, "profitStatus": status, "passesProfit": status == "aprovado"}
+    return {"version": stored.get("version"), "readAs": VERSION, "candidates": cands, "decision": decision(cands)}
