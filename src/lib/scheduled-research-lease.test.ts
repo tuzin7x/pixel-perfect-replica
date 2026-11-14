@@ -21,6 +21,7 @@ function makeDb() {
         update(payload: unknown) { call.op = "update"; call.payload = payload; return q; },
         eq(k: string, v: unknown) { call.filters.push([k, v]); return q; },
         gte(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        is(k: string, v: unknown) { call.filters.push([k, v]); return q; },
         order() { return q; }, limit() { return q; }, single() { return q; }, maybeSingle() { return q; },
         then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
           calls.push(call);
@@ -40,7 +41,11 @@ const db = makeDb();
 const stepSpy = vi.fn(async () => ({ recorded: 0 }));
 // The shadow recorders report a guard refusal: the job log must carry it (review 2026-11-14: the mock
 // used to lack `shadowStepOutput`, so these six steps ended in "erro" and the test stayed green).
-const shadowSpy = vi.fn(async () => ({ recorded: 1, refused: 1, refusedByReason: { shadow_kickoff_mismatch: 1 } }));
+const REFUSED = async () => ({ recorded: 1, refused: 1, refusedByReason: { shadow_kickoff_mismatch: 1 } as Record<string, number> });
+const shadowSpy = vi.fn(REFUSED);
+// Paper bets return counts (`recordPaperBets` etc.); a step that ends in "erro" would make the job
+// "partial" on its own and hide the wiring under test (third review round, 2026-11-14).
+const countSpy = vi.fn(async () => { await stepSpy(); return 0; });
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
 vi.mock("./shadow-forecasts.server", () => ({
   shadowRunContext: () => ({ now: Date.now() }),
@@ -49,7 +54,8 @@ vi.mock("./shadow-forecasts.server", () => ({
 }));
 vi.mock("./market-snapshots.server", () => ({ recordMarketSnapshots: stepSpy }));
 vi.mock("./odds-ticks.server", () => ({ recordOddsTicks: stepSpy }));
-vi.mock("./value-ledger.server", () => ({ recordPaperBets: stepSpy, closePaperBets: stepSpy, settlePaperBets: stepSpy }));
+vi.mock("./value-ledger.server", () => ({ recordPaperBets: countSpy, closePaperBets: countSpy, settlePaperBets: countSpy }));
+vi.mock("./liquipedia-backfill.server", () => ({ runLiquipediaBackfill: vi.fn(async () => "nada a fazer") }));
 vi.mock("./bankrolls.server", () => ({ placeBankBets: stepSpy, settleBankBets: stepSpy }));
 vi.mock("./cito-collector.server", () => ({ runCitoFreeVeto: vi.fn(async () => "nada a pedir"), runCitoFreeStats: vi.fn(async () => "nada a pedir"), runCitoLink: vi.fn(async () => { await stepSpy(); return "ok"; }), runCitoProCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
 vi.mock("./ledger-digest.server", () => ({ sealLedgerDays: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
@@ -65,6 +71,7 @@ describe("research lease: insert-then-recheck", () => {
     calls.length = 0;
     stepSpy.mockClear();
     shadowSpy.mockClear();
+    shadowSpy.mockImplementation(REFUSED);
     vi.stubEnv("GITHUB_ACTIONS_TOKEN", "");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("no network in tests"); }));
   });
@@ -94,8 +101,10 @@ describe("research lease: insert-then-recheck", () => {
     selfId = "a";
     owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
     const r = await runScheduledResearch({ budgetMs: 20_000 });
-    expect(r.status === "success" || r.status === "partial").toBe(true);
     expect(stepSpy).toHaveBeenCalled();
+    // No step fails on its own (the mock used to lack `.is()`, so the Liquipedia step ended in "erro" and
+    // made the job "partial" whatever the refusals were): the status below comes from the issues only.
+    for (const [k, v] of Object.entries(r.steps ?? {})) expect(v, k).not.toMatch(/^erro|^sem_tempo$|\[object Object\]/);
     // The real `shadowStepOutput` wiring: count plus the refusal in the step text, and an issue per
     // step (job "partial", R22), never "erro" or "[object Object]".
     const shadowSteps = ["shadow_v6", "shadow_v7", "shadow_mapas", "shadow_glicko_ensemble", "shadow_mapas_v2", "shadow_mercado"];
@@ -107,6 +116,18 @@ describe("research lease: insert-then-recheck", () => {
     expect(r.status).toBe("partial");
     const last = calls.filter((c) => c.op === "update").at(-1)!;
     expect(last.filters).toContainEqual(["id", "a"]);
-    expect(last.payload.status).not.toBe("skipped");
+    expect(last.payload.status).toBe("partial");
+    expect(last.payload.details.issues).toEqual(r.issues);
+  });
+
+  it("the same run without refusals ends success, with no issue (a refusal alone makes it partial, R22)", async () => {
+    selfId = "a";
+    owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
+    shadowSpy.mockImplementation(async () => ({ recorded: 1, refused: 0, refusedByReason: {} }));
+    const r = await runScheduledResearch({ budgetMs: 20_000 });
+    expect(r.steps?.["shadow_v6"]).toBe("1");
+    expect(r.issues).toBeUndefined();
+    expect(r.status).toBe("success");
+    expect(calls.filter((c) => c.op === "update").at(-1)!.payload.status).toBe("success");
   });
 });

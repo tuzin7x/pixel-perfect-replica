@@ -391,6 +391,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
               enriched?quality["enrichmentBrier"]:quality["learningHoldoutBrier"]??null)
         );
       const modelGap=prediction?null:!recorded?"no_prediction" as const:!pregameIntegrity?"integrity_failed" as const:"invalid_probability" as const;
+      insight.modelGap=modelGap;
       insight.coverage=buildCoverageMatrix({
         team1Id:match.team1_id!,team2Id:match.team2_id!,
         team1Name:match.team1?.name??"Equipe A",team2Name:match.team2?.name??"Equipe B",

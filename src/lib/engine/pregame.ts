@@ -93,6 +93,9 @@ export type PregameInsight = {
   ensembleP1?:number|null;
   /** Set when the agreement gate removed an Elo-based pick. */
   agreementGate?:{removed:boolean;ensembleSide:number|null;reason:string|null}|null;
+  /** Why no recorded Elo forecast is used (audit Z4, same value as the coverage factor): none recorded,
+   * one that failed the pre-game check, or an invalid probability. Display only; null with a usable one. */
+  modelGap?:"no_prediction"|"integrity_failed"|"invalid_probability"|null;
   confidenceLabel:string;
   evidence:string[];
   strengths:string[];

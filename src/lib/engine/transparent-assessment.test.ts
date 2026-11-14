@@ -164,3 +164,34 @@ describe("one AI pregame recommendation, evidence gated",()=>{
     }
   });
 });
+
+// Review 2026-11-14: a recorded Elo of >= 60% with no tier was described as "no side has enough edge" /
+// "tendência fraca", while only the sample gates (R15) or a fresh ranking contradiction blocked it.
+describe("a recorded Elo of >= 60% without a tier names its block (review 2026-11-14)",()=>{
+  it("short sample, too few recent series or a fresh ranking contradiction: eloBlock and the summary say so",()=>{
+    const thin=verifiedRanking(insight(3,2,12,3));thin.probability1=.7;
+    const t=assessPregame(thin,"Alpha","Beta",{asOf});
+    expect(t.botViews[0]?.side).toBeNull();
+    expect(t.eloBlock).toBe("short_sample");
+    expect(t.summary).toContain("O Elo registrado dá 70% para Alpha, mas o histórico é curto para um palpite (mínimo de 5 séries por equipe e 2 nos últimos 90 dias).");
+    expect(t.summary).not.toMatch(/tendência fraca|não deu vantagem/);
+    const team2=verifiedRanking(insight(3,2,12,3));team2.probability1=.3;
+    expect(assessPregame(team2,"Alpha","Beta",{asOf}).summary).toContain("dá 70% para Beta, mas o histórico é curto");
+    const quiet=verifiedRanking(insight(12,9,12,3));quiet.probability1=.7;quiet.form2={...quiet.form2,last90Days:{played:1,wins:0}};
+    expect(assessPregame(quiet,"Alpha","Beta",{asOf}).eloBlock).toBe("short_sample");
+    const rank=verifiedRanking(insight(12,9,12,3),40,5);rank.probability1=.65;
+    const r=assessPregame(rank,"Alpha","Beta",{asOf});
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.eloBlock).toBe("rank_conflict");
+    expect(r.summary).toContain("O Elo registrado dá 65% para Alpha, mas o ranking Valve recente contradiz fortemente esse lado.");
+  });
+  it("no block below 60%, with a tier, or without a recorded forecast",()=>{
+    const low=verifiedRanking(insight(3,2,12,3));low.probability1=.59;
+    expect(assessPregame(low,"A","B",{asOf}).eloBlock).toBeNull();
+    const ok=verifiedRanking(insight(12,9,12,3));ok.probability1=.7;
+    const m=assessPregame(ok,"A","B",{asOf});
+    expect(m.botViews[0]?.basis).toBe("moderate");
+    expect(m.eloBlock).toBeNull();
+    expect(assessPregame(insight(3,2,12,3),"A","B",{asOf}).eloBlock).toBeNull();
+  });
+});
