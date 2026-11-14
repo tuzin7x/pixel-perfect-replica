@@ -9,6 +9,10 @@ export interface ImplItem {
 
 /** Única fonte de verdade da implementação. "Done" não implica licença comercial. */
 export const IMPLEMENTATION_STATUS: ImplItem[] = [
+  { area:"Acompanhamento ao vivo (placar esportivo da Polymarket)",stage:4,state:"pending_integration",
+    note:"Página da partida ao vivo: mapas da série, mapa atual, rounds do mapa quando a fonte publica (\"000-000\" = sem dado, nunca 0-0), ao vivo/encerrado e as mudanças observadas, pela API pública da Polymarket (evento lido a cada 45 s; o canal esportivo em tempo real só vale depois de uma mensagem que case com o jogo). Identidade pelo gameId oficial do mercado vinculado e pelos dois times. Só exibição, nada gravado, nunca muda palpite ou resultado. Falta confirmar o contrato real do canal em tempo real para CS2 (o proxy da sessão de desenvolvimento bloqueia WebSocket): scripts/research/sports-ws-capture.mjs." },
+  { area:"Live Log de abates e bomba (CS2)",stage:4,state:"not_started",
+    note:"Sem fonte autorizada e gratuita: o canal esportivo da Polymarket não documenta abates nem bomba; GRID e o play-by-play da PandaScore são pagos, por contrato e excluem uso ligado a apostas. Nada é estimado a partir do placar. Detalhes e requisitos em docs/research/live-log-fontes-2026-11-14.md." },
   { area:"Big update: modelos em teste (mapas v2, Glicko, ensemble)",stage:4,state:"pending_integration",
     note:"Três desafiantes novos gravam previsões antes de cada jogo (T-24h, sem odds): mapas v2 (margem de rounds), Glicko (incerteza) e ensemble calibrado (Elo + Glicko + descanso/carga/tier). Nos estudos retrospectivos todos erraram menos que o Elo (IC95 < 0). Só viram palpite oficial depois de 150 jogos prospectivos com vantagem e decisão do dono; status em /modelos." },
   { area:"Auditoria pública (selo diário)",stage:4,state:"done",

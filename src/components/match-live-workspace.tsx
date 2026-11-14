@@ -33,6 +33,7 @@ import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { CitoTestPanel } from "@/components/cito-test-panel";
+import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
 import { projectSeriesFromConfirmedMaps } from "@/lib/engine/maps";
@@ -651,6 +652,11 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         // ~93% of open fixtures have a book). Collapses if no usable quote.
         liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
           className="min-h-[292px] animate-pulse rounded-lg border border-border/40 bg-muted/10 sm:min-h-[241px]"/>:null)}
+
+      {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture so a
+          different match starts from nothing; never the odds card and never a pick input. */}
+      {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
+        team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"} tz={tz}/>}
 
       {pandaContext.isPending && isAdmin && match.source_id === "pandascore" && (
         <p className="text-xs text-muted-foreground">Consultando confrontos anteriores e jogadores na PandaScore…</p>

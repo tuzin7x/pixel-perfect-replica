@@ -78,6 +78,8 @@ describe("live Polymarket WebSocket frames",()=>{
     expect(updated?.team2?.ask).toBe(.43);
     expect(updated?.team1?.decimalOdds).toBeCloseTo(1/.51,3);
     expect(updated?.capturedAt).toBe(new Date(NOW+500).toISOString());
+    // The official sports game id of the link survives every WS rebuild of the quote (live state panel).
+    expect(realtimeQuoteFromBooks({...current,gameId:"1762448"},books,NOW+500)?.gameId).toBe("1762448");
     expect(updated?.marketUrl).toBe(current.marketUrl);
   });
   it("deleting a price level with size=0 removes the old ASK",()=>{
