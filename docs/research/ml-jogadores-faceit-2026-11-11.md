@@ -49,3 +49,12 @@ Pré-registro: diário, 2026-11-11 (~22h40 UTC). Mesmos hiperparâmetros e mesmo
 **Hipótese pré-registrada: não passa** (o limite corrigido da parte trancada fica acima de zero). A leitura secundária, com três vezes mais jogos, é favorável e exclui zero; o tamanho do efeito é o mesmo nas duas (cerca de −0,009), o que sugere efeito real com amostra trancada pequena demais para confirmar no critério dobrado.
 
 Decisão: nada promovido. Próximo teste só com jogos novos (prospectivo), não com outra releitura deste período.
+
+## Emenda (2026-11-14, revisão da r6; antes de qualquer leitura prospectiva)
+A sombra `lgbm-players-v1` e sua base são calculadas no runner a partir do dataset do ML. Até a correção de 14/11 (PR #221), esse dataset guardava só as 40 000 partidas finalizadas mais antigas. As 31 linhas gravadas até 17:59Z de 14/11 (30 delas sem `inputs.run`) usaram esse histórico truncado nos **dois** braços.
+
+- **A leitura dos 300 pares conta só a coorte pós-correção, nos dois braços:** `inputs.run.runId` ≥ 43631415070 e `created_at` ≥ 2026-11-14T19:18:38Z.
+  - Ferramentas: `pairPlayersWithBase` em `src/lib/engine/post-fix-cohort.ts` e consulta 3 de `scripts/research/coorte-pos-correcao.sql`.
+- **As linhas anteriores ficam no banco, sem regravação.** Os jogos já gravados não voltam a ser gravados.
+- **Nada mais muda:** critério, α, B e uma única leitura continuam os do pré-registro de 11/11.
+

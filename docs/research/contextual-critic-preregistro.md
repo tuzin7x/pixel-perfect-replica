@@ -56,7 +56,17 @@ Odds e mercado nunca entram no modelo (R04).
 ### Sombra gravada (prospectiva)
 - `contextual-live` no job de previsão, só no runner da dona (`RUNNER_ENVIRONMENT=self-hosted`, nunca minuto pago), grava pelo mesmo caminho `research_forecasts` (checagem de identidade e de embargo de 24 h, gatilho que recusa depois do início).
 - A cada execução: pesos reajustados com λ fixo nas partidas iniciadas ≥ 24 h antes da gravação (a mesma regra de linhas do estudo), base = Elo campeão com o mesmo corte, contexto com o embargo; `data_cutoff_at` = gravação − 24 h. Usa o dataset da previsão (mapas dos últimos 200 dias, R09), então o peso de mapa é estimado em menos linhas que no estudo.
-- **Emenda de 2026-11-14 ~19h30 UTC (defeito de dados, antes de qualquer leitura de resultado):** as linhas gravadas antes da publicação da correção do dataset usaram um histórico truncado, que guardava as 40 000 partidas finalizadas mais antigas e terminava em ~22/05/2026.
-  - A leitura prospectiva conta só as linhas gravadas **depois** dessa publicação; o horário está no diário.
+- **Emenda 1 (commit `0ab4d3a`, 2026-11-14 19:16:25Z, antes de qualquer leitura de resultado; o texto original dizia "~19h30"):** as linhas gravadas antes da publicação da correção do dataset usaram um histórico truncado, que guardava as 40 000 partidas finalizadas mais antigas e terminava em ~22/05/2026.
+  - A leitura prospectiva conta só a **coorte pós-correção** da Emenda 2.
   - O estudo retrospectivo acima (run 43593448896) também leu o dataset truncado. Seu teste é um período anterior (até ~mai/2026) e continua válido como teste daquele período.
+- **Emenda 2 (revisão da r6, 2026-11-14, antes de qualquer leitura de resultado): a coorte é definida pela proveniência, não pelo nome.** As duas variantes têm o mesmo nome antes e depois da correção.
+  - **Regra:** uma linha entra só se `inputs.run.runId` ≥ **43631415070** e `created_at` ≥ **2026-11-14T19:18:38Z**.
+    - 43631415070 é a 1ª execução do `cs2-ml.yml` criada depois da publicação. A última anterior, 43629837140, terminou às 19:03:55Z, e nenhuma outra existiu nesse intervalo.
+    - O histórico é lido no início da execução; por isso a execução decide.
+    - O deploy antigo ainda era servido às 19:18:15Z e o corrigido (`ac7da3d2`) já era às 19:18:38Z.
+  - **Exclusões:** linhas sem `inputs.run` saem.
+    - As anteriores continuam no banco e nunca são regravadas.
+    - Os 32 jogos que só têm linha pré-correção (gravadas às 19:03:47Z de 14/11) nunca entram na leitura.
+  - **Pareamento com o `elo-series-v1/k24`:** a 1ª linha por (variante, jogo), as duas liquidadas e o campeão orientado pelos ids dos times. A ordem é a do resultado conhecido, como `paired_rows` no Python.
+  - **Ferramentas:** `src/lib/engine/post-fix-cohort.ts` (`postFixCohort`, `pairWithChampion`), consulta 2 de `scripts/research/coorte-pos-correcao.sql` e testes em `post-fix-cohort.test.ts` (fronteira de tempo e de execução, nome igual, mistura r5/r6).
 - **Leitura prospectiva pré-registrada (antes de qualquer jogo gravado):** uma leitura aos 300 jogos liquidados pareados com o `elo-series-v1/k24`. Passa se o limite unilateral do Δ log loss com α = 0,025/2 (duas variantes) ficar abaixo de 0; o mercado entra só como comparação descritiva. Passar apenas PROPÕE uma família à dona. Antes disso aparece só no relatório diário (item 7), sem decisão.

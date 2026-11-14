@@ -1405,3 +1405,35 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Referência de mercado (descritiva):** o favorito com preço ≥ 0,80 acertou 90,1% (IC95 85,5–93,4%, 223 jogos). É informação do mercado, que já está no preço.
   - O fechamento oficial (ticks desde 06/11) deu 36/36 a ~0,88: amostra pequena demais para dizer que há lucro.
   - Hipótese para a dona: viés favorito–azarão, a testar em papel com pré-registro. Hoje odd não escolhe vencedor (R25).
+
+## 2026-11-14 (~20h45 UTC): Claude — ajustes de precisão da revisão da r6 (sem execução nova de estudo ou treino)
+- **Placar** (`docs/research/placar-populacoes-2026-11-14.md`, SQL em `scripts/research/placar-populacoes.sql`): os números eram de populações diferentes, não só de horários diferentes.
+  - **39–27** (13/11) e **45–32** (19:52:34Z) são a landing (P1: escolhidos com odd, incluindo os 13 preliminares de 03/11, 8–5). A reconstrução por `recorded_at`/`settled_at` bate 45–32 exato.
+  - **36–24** era P3 (oficiais com odd), na janela de 17:15:04Z a 18:30:01Z. Nessa hora a landing valia 44–29.
+  - Correções de rótulo:
+    - o "mercado" de Brier 0,193 era o preço de referência gravado (com margem). Contra o fechamento R47: 0,232 × 0,183;
+    - o "CLV −2,0%" era o movimento de linha do painel. Contra o fechamento: −5,2%;
+    - o "ML 21/34 antes" misturava jogos com e sem odd. Só com odd: 3–3 antes, 8–10 depois.
+  - Métricas só em P5 (agora n = 64): ROI simulado −18,8% (IC95 −36,6% a −1,3%, bootstrap determinístico).
+- **Estudo de 85%** (`selecao-85-preregistro.md`, Emenda 2): gate de lucro v1.1, pré-registrado antes de qualquer confirmação nova.
+  - Exige ≥ 100 jogos com preço e ≥ 50% do recorte com preço, com intervalo que não colapsa. Os estados são separados: aprovado, inconclusivo, reprovado, insuficiente e não avaliado.
+  - "Critério de acerto atendido" substitui "comprovado"; o ROI do CSV é simulado.
+  - As duas execuções ficam guardadas em `docs/research/data/`. **Decisão negativa inalterada.**
+- **Coorte pós-correção** (`src/lib/engine/post-fix-cohort.ts`, `scripts/research/coorte-pos-correcao.sql`, testes):
+  - **Regra:** `inputs.run.runId` ≥ 43631415070 e `created_at` ≥ 19:18:38Z. Para ML, revisão r6. Pareamento com o `elo-series-v1/k24`; a sombra de jogadores pareia com a própria base, os dois braços pós-correção.
+  - **Evidência do instante:** o deploy antigo era servido às 19:18:15Z e o novo às 19:18:38Z. Nenhuma execução do ML existiu entre 19:03:55Z e 19:18:56Z.
+  - **Hoje:**
+    - na coorte: r6, 128 linhas (32 jogos × 4 famílias);
+    - fora: r5 (228), contextuais (96) e jogadores (62), além das versões antigas sem `inputs.run`;
+    - pares liquidados: 0.
+  - Linhas antigas preservadas; nada regravado.
+- **Dependências** (`docs/research/dependencias-dados-2026-11-14.md`): o veto gratuito da Cito existe, mas tem 0 vetos.
+  - As 5 tentativas deram `not_announced`; o vínculo cobre ~16%; o orçamento é de 1–2 pedidos/dia; e o veto sai perto do início, depois da janela do palpite.
+  - Liquipedia: 46% dos jogos com ≥ 8 mapas nos dois times (tier D 32%); 3% dos mapas coletados em 24 h.
+  - FACEIT: a chave já existe. Liga ~9% dos jogos, e o teste pré-registrado foi reprovado.
+  - Sem recomendação de compra; experimentos de custo zero listados.
+- **Horas corrigidas:**
+  - a Emenda 1 é o commit `0ab4d3a`, às 19:16:25Z (não ~19h30);
+  - a execução 2 foi criada às 19:18:56Z;
+  - a documentação dela é o commit `8d2dd22`, às 19:23:33Z. As entradas de diário "~19h30" e "~19h40" eram aproximadas e ficam como estão.
+- **Registro:** os reparos de 14/11 (#220, #221) **melhoram funcionamento**. **Aumento de acerto e de lucro continua sem comprovação prospectiva.** Nada mudou em thresholds, política, campeão ou ledgers.
