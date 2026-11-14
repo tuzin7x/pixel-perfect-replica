@@ -1302,3 +1302,33 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Relatório diário (só SELECT):** 13/11 9–6 (60 %); acumulado 115–62. Só com odd real: n = 56, ROI −15,3 % (IC95 −34 % a +3 %), CLV −2,2 % (IC95 −6,3 % a +1,8 %). Contra o mercado 0–7 (pelas odds, 0/7 aconteceria ~5,6 % das vezes: não separável de sorte); todos os modelos perdem do fechamento da Polymarket (Δ log loss ≥ +0,06, IC acima de 0), menos o market-correction (empate). Ninguém pronto para promoção. A consulta de "modelo indisponível" do item 6 contava array vazio como falta: a rotina agora pede `jsonb_array_length > 0`.
 - **Item 20, resultado (teste lido uma vez, run 43593448896):** context −0,0101 e both −0,0105 de log loss contra o Elo campeão nos mesmos 7 952 jogos de teste (limites corrigidos −0,0066 e −0,0072; ECE dentro de 0,01) → passam; critic −0,0005 (limite +0,0003) → resultado negativo. O ganho vem do contexto (mapas, ranking), não do crítico. Números completos, diferenças entre texto e código (histórico inteiro de mapas e aquecimento no estudo) e leitura honesta em `docs/research/contextual-critic-preregistro.md`.
 - **Sombra gravada (regra do pré-registro):** `contextual-critic-v1/context-l0.3` e `/both-l100` gravadas pelo `contextual-live` no job de previsão, só no runner da dona, pelo mesmo `research_forecasts` (nomes fixos fixados por teste Python × TS, origem `github-actions-ml-contextual`, `inputs.run`). Leitura prospectiva pré-registrada aos 300 jogos pareados com o Elo k24 (α 0,025/2), que só PROPÕE à dona. Nunca palpite, gate, voto ou exibição.
+## 2026-11-14 (~13h30 UTC): Claude — Live Log CS2: fontes verificadas e "Acompanhamento ao vivo" (R52)
+- **Pedido da dona:** painel de acontecimentos ao vivo (abates, bomba, rounds) como o Live Log da Polymarket, só com fonte autorizada e custo zero.
+- **Verificação (só leitura), com a matriz em `docs/research/live-log-fontes-2026-11-14.md`:**
+  - O Sports WS documenta só placar, período, relógio e live/ended; não há abate nem bomba.
+  - GRID e o play-by-play da PandaScore são pagos, por contrato e excluem uso ligado a apostas. O `/open-access` da GRID virou `/plans`.
+  - Cito ficou fora por decisão da dona.
+  - O estado esportivo da Gamma foi verificado:
+    - `score` = rounds|mapas|BoN; `"000-000"` = sem dado de round;
+    - em 11 séries encerradas o placar bateu com os resultados oficiais, e o encerrado com 0-0 é o cancelado;
+    - numa série ao vivo, os rounds subiram 1 a 1 com `updatedAt` em cada mudança;
+    - `gameId` da série = `gameId` do evento.
+  - O contrato real do WS para CS2 não pôde ser visto daqui (o proxy bloqueia WebSocket).
+- **Decisão (critério da dona):** só "Acompanhamento ao vivo", sem prometer abates; nada pago contratado e nada gravado.
+  - A Gamma é lida a cada 45 s com a página visível; cache de até ~5 min, declarado no painel.
+  - Uma conexão WS compartilhada por página, aplicada só depois da identidade verificada e com limites de volume.
+  - O painel diz "tempo real" só depois de uma mensagem que case com o jogo.
+  - O vínculo de mercado passa a levar o `gameId` oficial da série.
+- **Isolamento:** é só exibição, sem efeito em palpite, resultado, liquidação ou WinRate; eventos esportivos nunca entram no livro CLOB (testado). Não é ganho de acerto.
+- **Pendente da dona:** rodar `scripts/research/sports-ws-capture.mjs` uma vez para confirmar o contrato e o volume do WS. Abates/bomba só com contrato pago (decisão R00).
+- **Captura do Sports WS (pedido da dona: "captura do ws antes", antes do merge):**
+  - Rodou 10 min no runner da dona (modo manual `sports-capture`, run 43600206275, só leitura).
+  - **Volume:** ~58 mensagens e ~10 KB por minuto.
+  - **Formato real:** `gameId`/`homeTeam`/`awayTeam`/`status`, sem `slug`, sem `last_update` e sem ping em texto.
+  - **Identidade:** `gameId` igual ao da Gamma e `homeTeam` = `teams[0]` nas 7 séries CS2 ao vivo; 2 tinham um time com outro nome.
+  - **Ajustes feitos por causa dela:**
+    - basta um lado reconhecido na ordem do evento;
+    - watchdog de 60 s;
+    - o canal manda enquanto entrega o jogo, e a REST passa a cada 3 min sem sobrescrever;
+    - texto do `000-000` (fim de mapa ou sem cobertura);
+    - testes com as mensagens reais.

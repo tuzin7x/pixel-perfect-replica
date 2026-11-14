@@ -11,6 +11,8 @@ export type LocalFixture={
 export type GammaMarket={
   id?:string;question?:string;outcomes?:unknown;clobTokenIds?:unknown;
   groupItemTitle?:string;gameStartTime?:string;sportsMarketType?:string;
+  /** Official sports game id of the market (Gamma; the series market's equals its event's). */
+  gameId?:string|number|null;
   active?:boolean;closed?:boolean;acceptingOrders?:boolean;
   liquidityNum?:number;
 };
@@ -23,6 +25,9 @@ export type MarketMatch={
   title:string;gameStartTime:string;token1:string;token2:string;
   outcome1:string;outcome2:string;
   tournament?:string|undefined;format?:"BO1"|"BO3"|"BO5"|undefined;verifying?:boolean|undefined;
+  /** Official Polymarket sports game id of the linked SERIES market (cross id for the live
+   * sports state, display only); absent when Gamma does not give a numeric one. */
+  gameId?:string|undefined;
 };
 export type MarketSide={
   ask:number;bid:number|null;askSize:number;decimalOdds:number;
@@ -58,6 +63,8 @@ export type QuoteResult={
   team1:MarketSide|null;team2:MarketSide|null;
   spread1:number|null;spread2:number|null;
   tournament:string|null;format:"BO1"|"BO3"|"BO5"|null;
+  /** Official sports game id of the linked series market (live sports state only; never odds). */
+  gameId?:string|null;
   /** Fixture is postponed without a confirmed new time. Never a stake gate. */
   verifying:boolean;
   /** True only when both order books offer meaningful depth. */
@@ -128,6 +135,11 @@ function parsePair(raw:unknown):string[]|null {
     data.some(v=>typeof v!=="string"||v.length<1||v.length>140))return null;
   return data as string[];
 }
+/** The official sports game id as a string, only when it is a plain positive integer. */
+export function officialGameId(raw:unknown):string|undefined{
+  const v=typeof raw==="number"&&Number.isSafeInteger(raw)&&raw>0?String(raw):typeof raw==="string"?raw.trim():"";
+  return /^[1-9]\d{0,14}$/.test(v)?v:undefined;
+}
 const SERIES_TITLE=/^Counter-Strike:\s*.+?\s+vs\s+.+?\s+\(BO([135])\)\s+-\s+(.+)$/i;
 const eligibleTitle=(title:string)=>SERIES_TITLE.test(title);
 const formatFromTitle=(title:string)=>SERIES_TITLE.exec(title)?.[1]??null;
@@ -191,6 +203,7 @@ export function matchGammaEventDetailed(events:GammaEvent[],fixture:LocalFixture
         tournament:tournamentFromTitle(event.title)??undefined,
         format:("BO"+formatFromTitle(event.title)) as "BO1"|"BO3"|"BO5",
         verifying:fixture.verifying===true,
+        gameId:officialGameId(m.gameId),
       });
     }
   }
@@ -300,7 +313,7 @@ export function buildQuoteResult(match:MarketMatch,
     team1:a?.side??null,team2:b?.side??null,
     spread1:a?.spread??null,spread2:b?.spread??null,
     tournament:match.tournament??tournamentFromTitle(match.title),
-    format:match.format??null,verifying:match.verifying===true,
+    format:match.format??null,verifying:match.verifying===true,gameId:match.gameId??null,
     tradeable,simulationOnly:true,
   };
 }

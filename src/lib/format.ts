@@ -79,6 +79,15 @@ export function formatClockTime(iso: string, tz: string = DEFAULT_TZ): string {
     timeZone: tz,
   })).format(new Date(iso));
 }
+/** "15:00:07" of an instant in a time zone (live sports updates; one cached formatter per zone). */
+export function formatClockSeconds(iso: string, tz: string = DEFAULT_TZ): string {
+  return cachedFormat("clock_s", tz, () => new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: tz,
+  })).format(new Date(iso));
+}
 
 export function dayKey(iso: string | Date, tz: string = DEFAULT_TZ): string {
   // A bare civil date is already its own day key (converting it shifted it one day back).

@@ -100,7 +100,7 @@ export function realtimeQuoteFromBooks(
     token1:current.token1,token2:current.token2,
     outcome1:current.team1Label,outcome2:current.team2Label,
     tournament:current.tournament??undefined,format:current.format??undefined,
-    verifying:current.verifying,
+    verifying:current.verifying,gameId:current.gameId??undefined,
   };
   return buildQuoteResult(meta,first,second,new Date(now).toISOString(),now,"ws");
 }

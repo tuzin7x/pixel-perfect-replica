@@ -50,6 +50,19 @@ describe("Polymarket CS2 strict market matching",()=>{
     expect(matched?.token1).toBe(aToken);
     expect(matched?.token2).toBe(bToken);
   });
+  it("carries the SERIES market's official sports game id (never a map market's), only when it is a plain integer",()=>{
+    const withIds:GammaEvent={...event,markets:[{...event.markets![0]!,gameId:"236653"},{...event.markets![1]!,gameId:"1762448"}]};
+    const m=matchGammaEvent([withIds],fixture,NOW)!;
+    expect(m.gameId).toBe("1762448");
+    expect(buildQuoteResult(m,book1,book2,new Date(NOW).toISOString(),NOW).gameId).toBe("1762448");
+    const numeric:GammaEvent={...event,markets:[event.markets![0]!,{...event.markets![1]!,gameId:1762448}]};
+    expect(matchGammaEvent([numeric],fixture,NOW)!.gameId).toBe("1762448");
+    for(const bad of ["abc","0","-5","1762448; drop",null,1.5]){
+      const e:GammaEvent={...event,markets:[event.markets![0]!,{...event.markets![1]!,gameId:bad as never}]};
+      expect(matchGammaEvent([e],fixture,NOW)!.gameId,String(bad)).toBeUndefined();
+    }
+    expect(buildQuoteResult(matchGammaEvent([event],fixture,NOW)!,book1,book2,new Date(NOW).toISOString(),NOW).gameId).toBeNull();
+  });
   it("maps provider outcomes regardless of listing order",()=>{
     const reversed:GammaEvent={...event,markets:[{
       ...event.markets![1]!,
