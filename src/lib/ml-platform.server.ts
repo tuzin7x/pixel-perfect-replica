@@ -65,13 +65,14 @@ export async function mlActiveVersions(db: Db) {
 /** Research read of the map results (walk-forward on the owner's runner, 2026-11-11): the whole
  * history collected by the Liquipedia backfill instead of the last 200 days of the daily jobs. */
 export const ML_MAP_HISTORY_SINCE = "2024-08-01T00:00:00Z";
-export async function mlDataset(db: Db, now = Date.now(), opts: { mapHistory?: boolean } = {}) {
-  // Keyset pages: same rows/order as the old offset loop (cap 40 000), without
-  // re-reading every skipped row on each page (perf review 2026-11-09).
-  const { pageByKickoff, pageByColumn } = await import("@/lib/kickoff-pages");
-  const finished = await pageByKickoff(() => db.from("matches")
+export async function mlDataset(db: Db, now = Date.now(), opts: { mapHistory?: boolean; finishedMax?: number } = {}) {
+  // Keyset pages (perf review 2026-11-09). The WHOLE finished history since the fixed warm-up start, or
+  // an error (incident 2026-11-14): the old ascending read capped at 40 000 rows kept the oldest rows
+  // once the backfill grew the table, and the runner forecast with months-old form.
+  const { pageAllByKickoff, pageByColumn, FINISHED_HISTORY_SINCE, FINISHED_HISTORY_MAX } = await import("@/lib/kickoff-pages");
+  const finished = await pageAllByKickoff(() => db.from("matches")
     .select("id,scheduled_at,format,team1_id,team2_id,team1_score,team2_score,tournament:tournaments(tier)")
-    .eq("status", "finished").not("scheduled_at", "is", null), { ascending: true, max: 40_000 });
+    .eq("status", "finished").gte("scheduled_at", FINISHED_HISTORY_SINCE), opts.finishedMax ?? FINISHED_HISTORY_MAX);
   const teams = await pageAll(() => db.from("teams").select("id,name").order("id", { ascending: true }), 20_000);
   // known_at = when we fetched it (point-in-time of prospective forecasts, re-audit item 18).
   const vrs = await pageAll(() => db.from("valve_ranking_entries").select("published_on,position,team_key,roster,known_at:fetched_at")

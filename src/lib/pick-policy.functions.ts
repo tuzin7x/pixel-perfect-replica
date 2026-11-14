@@ -27,9 +27,13 @@ export const getPickPolicyBacktest = createServerFn({ method: "POST" })
       }
       return out;
     };
+    // The whole finished history since the fixed warm-up start, or an error (incident 2026-11-14:
+    // the old ascending OFFSET read capped at 40 000 rows silently dropped every result after ~2026-05-22).
+    const { pageAllByKickoff, FINISHED_HISTORY_SINCE, FINISHED_HISTORY_MAX } = await import("@/lib/kickoff-pages");
     const [matches, teams, entries] = await Promise.all([
-      page("matches", "id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score",
-        (q) => q.eq("status", "finished").order("scheduled_at", { ascending: true }).order("id", { ascending: true }), 40_000),
+      pageAllByKickoff(() => db.from("matches").select("id,scheduled_at,status,format,team1_id,team2_id,team1_score,team2_score")
+        .eq("status", "finished").gte("scheduled_at", FINISHED_HISTORY_SINCE), FINISHED_HISTORY_MAX)
+        .catch(() => { throw new Error("Falha ao carregar dados do backtest."); }),
       page("teams", "id,name", (q) => q.order("id", { ascending: true }), 20_000),
       page("valve_ranking_entries", "published_on,position,team_key,roster", (q) => q.order("published_on", { ascending: true }).order("position", { ascending: true }), 40_000)
         .catch(() => [] as any[]),

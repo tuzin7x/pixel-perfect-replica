@@ -7,6 +7,7 @@ they never choose. Research only: never a pick, a gate or a policy.
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 
 import numpy as np
@@ -125,8 +126,12 @@ def study(payload: dict, market_path: str | None = None) -> dict:
     if market_path:
         from .roi import load_market
         market = load_market(market_path)
+    iso = lambda x: dt.datetime.fromtimestamp(float(x), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = {"version": VERSION, "rows": int(len(y)), "train": int(tr.sum()), "validation": int(va.sum()), "test": int(te.sum()),
-           "grid": list(GRID), "target": TARGET, "minCoverage": MIN_COVERAGE, "lowerOk": LOWER_OK, "priced": len(market), "candidates": {}}
+           "grid": list(GRID), "target": TARGET, "minCoverage": MIN_COVERAGE, "lowerOk": LOWER_OK, "priced": len(market),
+           # Windows made visible (amendment 2026-11-14: run 1 read a truncated history and no test fixture had a price).
+           "lastFinishedAt": iso(max(m.at for m in hist)), "testFrom": iso(times[te].min()), "testTo": iso(times[te].max()),
+           "candidates": {}}
     fmt = np.array([m.fmt for m in sorted(hist, key=lambda m: (m.at, m.id))])[keep]
     for name, p in cands.items():
         conf, hit = np.maximum(p, 1 - p), ((p >= 0.5) == (y == 1)).astype(float)
@@ -146,6 +151,7 @@ def study(payload: dict, market_path: str | None = None) -> dict:
     # Exploratory market reference (descriptive; never a policy without a pre-registered market-anchored model).
     te_ids = [ids[i] for i in np.where(te)[0]]
     mk = [(market[str(i)], y[j]) for j, i in zip(np.where(te)[0], te_ids) if str(i) in market]
+    out["pricedTest"] = len(mk)
     if mk:
         m1, yy = np.array([a for a, _ in mk]), np.array([b for _, b in mk])
         fav = np.maximum(m1, 1 - m1)

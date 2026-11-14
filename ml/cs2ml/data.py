@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import time
 
 from .features import TIERS, MapIndex, Match, VrsIndex
 
@@ -52,6 +53,24 @@ def vrs(payload: dict) -> VrsIndex:
 def data_hash(ms: list[Match]) -> str:
     h = hashlib.sha256(",".join(f"{m.id}:{m.sa}-{m.sb}" for m in ms).encode()).hexdigest()
     return h[:16]
+
+
+#: Prospective modes (train, predict, contextual-live, players-live) refuse a history whose newest finished
+#: fixture is older than this (incident 2026-11-14: the dataset read kept the OLDEST 40 000 finished rows,
+#: so from 2026-11-11 the forecasts were computed with form and rest days months old). CS2 has dozens of
+#: finished series a day, so four days without one means the history is incomplete, not quiet.
+STALE_HISTORY_S = 4 * 86400
+
+
+def history_problem(payload: dict, now: float | None = None) -> str | None:
+    """Why a prospective run must not use this dataset (fail closed: nothing is recorded), else None."""
+    hist = finished(payload)
+    if not hist:
+        return "histórico de partidas vazio"
+    age = (time.time() if now is None else now) - max(m.at for m in hist)
+    if age > STALE_HISTORY_S:
+        return f"histórico desatualizado: a partida finalizada mais recente começou há {age / 86400:.1f} dias"
+    return None
 
 
 def load(path: str) -> dict:

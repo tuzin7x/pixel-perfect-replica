@@ -116,7 +116,10 @@ def _swapped(X: np.ndarray) -> np.ndarray:
 #: r5 = purged calibrator (re-audit F05, 2026-11-14): each out-of-fold block is fit only on rows
 #: started >= 24 h before it, the gap of a real forecast; prospective features use only facts
 #: already fetched at the recording time (no change in production, enforced for replays).
-PIPELINE_REV = "r5-2026-11-14"
+#: r6 = complete history (incident 2026-11-14): r5 versions were trained and forecast on a dataset that
+#: kept the OLDEST 40 000 finished rows (nothing after ~2026-05-22); the read is now the whole history
+#: since 2023-08-07 or an error, and prospective modes refuse a stale history (data.history_problem).
+PIPELINE_REV = "r6-2026-11-14"
 
 
 class Calibrator:
