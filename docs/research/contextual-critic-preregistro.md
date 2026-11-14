@@ -38,5 +38,22 @@ registrado aqui e no diário, e nada é gravado.
 Valor de aposta é uma trilha separada (preço executável, taxa, spread, tamanho e fechamento) e não é avaliado aqui.
 Odds e mercado nunca entram no modelo (R04).
 
-## Resultado
-(preenchido depois da execução; o teste é lido uma única vez)
+## Resultado (teste lido uma vez: 2026-11-14 ~12h10 UTC, run 43593448896, código 6c9b56c)
+- Linhas: 39 880 (treino 23 928, validação 7 955, teste 7 952), purga de 24 h antes da validação e do teste; B = 20 000.
+- **Base** (Elo campeão) no teste: log loss 0,6381, Brier 0,2238, ECE 0,0236.
+- **context** (λ 0,3): log loss 0,6280, Δ −0,0101 (IC95 −0,0130 a −0,0073; limite unilateral corrigido −0,0066), ECE 0,0234 → **passa**.
+- **critic** (λ 100): Δ −0,0005 (IC95 −0,0012 a +0,0001; limite corrigido +0,0003), ECE 0,0217 → **não passa** (resultado negativo; não é gravado).
+- **both** (λ 100): log loss 0,6276, Δ −0,0105 (IC95 −0,0132 a −0,0077; limite corrigido −0,0072), ECE 0,0255 (+0,0019 sobre a base, dentro de 0,01) → **passa**.
+- **Decisão pela regra:** `contextual-critic-v1/context-l0.3` e `contextual-critic-v1/both-l100` viram sombra gravada (pesquisa; nunca palpite, gate ou voto).
+- Pesos (treino + validação). context: mapa +0,61, ranking +0,34, carga recente +0,16, forma −0,12, descanso −0,05, pool +0,01. both: ranking +0,35, mapa +0,32, carga +0,17, pool +0,13, forma +0,07, descanso −0,04, encolhimento por amostra fina −0,16 e por troca de elenco −0,12 (negativo = puxa a base para 50 %), assimetria de elenco −0,16.
+
+### Leitura honesta
+- Quase todo o ganho vem do **contexto** (mapas e ranking Valve); o crítico sozinho não muda nada mensurável. Ou seja: os dados não confirmam o "70 % deveria cair" por si só; o que ajuda é informação que o Elo não tem.
+- O ganho (−0,010 de log loss contra o Elo) é do mesmo tamanho do que as famílias de ML já têm contra o Elo em produção (−0,009 a −0,014, ainda sem significância prospectiva). Não é evidência de bater o mercado: no relatório diário de 14/11 todos os modelos ficam ≥ 0,06 piores que o fechamento da Polymarket.
+- Diferenças entre este texto e o código executado, ambos no commit anterior à execução (PR #217, nada mudou depois do resultado): o modo `contextual` leu o histórico inteiro de mapas (`maps: "history"`, como o walk-forward), não o dataset do treino diário; e `matrix()` usa todas as partidas finalizadas, inclusive o aquecimento antes de 2024-08-07. Isso só muda o que o treino via; o teste (os 20 % finais, depois da purga) foi lido uma vez. Permitido pela R09 (backfill antigo = pesquisa).
+- O λ caiu nas pontas da grade (0,3 e 100). A grade era fixa; nada foi rodado de novo.
+
+### Sombra gravada (prospectiva)
+- `contextual-live` no job de previsão, só no runner da dona (`RUNNER_ENVIRONMENT=self-hosted`, nunca minuto pago), grava pelo mesmo caminho `research_forecasts` (checagem de identidade e de embargo de 24 h, gatilho que recusa depois do início).
+- A cada execução: pesos reajustados com λ fixo nas partidas iniciadas ≥ 24 h antes da gravação (a mesma regra de linhas do estudo), base = Elo campeão com o mesmo corte, contexto com o embargo; `data_cutoff_at` = gravação − 24 h. Usa o dataset da previsão (mapas dos últimos 200 dias, R09), então o peso de mapa é estimado em menos linhas que no estudo.
+- **Leitura prospectiva pré-registrada (antes de qualquer jogo gravado):** uma leitura aos 300 jogos liquidados pareados com o `elo-series-v1/k24`. Passa se o limite unilateral do Δ log loss com α = 0,025/2 (duas variantes) ficar abaixo de 0; o mercado entra só como comparação descritiva. Passar apenas PROPÕE uma família à dona. Antes disso aparece só no relatório diário (item 7), sem decisão.
