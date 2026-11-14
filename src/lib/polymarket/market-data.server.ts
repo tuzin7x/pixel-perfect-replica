@@ -120,7 +120,9 @@ async function fetchBooksChunk(chunk:string[]):Promise<{byToken:Map<string,CLOBB
     return {byToken:new Map(),failure:/dados inválidos|excedeu o limite/.test(msg)?"invalid_payload":"read_failed",
       retryable:!slow&&!/limite temporário/.test(msg)};
   }
-  if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload",retryable:true};
+  // Same "fast failures only" rule as the catch above: a bad payload that took the whole deadline is
+  // not retried either (review 2026-11-14: 11 s + 0.4 s + 12 s would pass the ~30 s waitUntil).
+  if(!Array.isArray(result))return {byToken:new Map(),failure:"invalid_payload",retryable:Date.now()-t0<BOOKS_RETRY_FAST_MS};
   return {byToken:new Map(result
     .filter((b):b is CLOBBook=>!!b&&typeof b==="object"&&typeof (b as CLOBBook).asset_id==="string")
     .map(b=>[b.asset_id!,b]))};

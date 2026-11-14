@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { runResearchStep } from "./scheduled-research.server";
-import { shadowStepOutput } from "./shadow-forecasts.server";
+import { shadowStepOutput } from "./shadow-step-output";
 
 describe("shadowStepOutput", () => {
   it("no refusal: just the count, no issue", () => {

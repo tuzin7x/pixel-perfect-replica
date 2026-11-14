@@ -90,14 +90,43 @@ describe("audit Z3/Z4: no unrecorded candidate is shown as a pick, and the heade
       assessment: { ...assessment, kind: "recorded_model", probability1: 0.52, probability2: 0.48,
         botViews: [{ mode: "ai", side: null, label: "7x Intelligence AI", basis: "hypothesis", evidence: [] }] } } as unknown as PregameInsight;
     const a = render(<PregameInsightPanel insight={balanced} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent!;
-    expect(a).toContain("A previsão registrada não deu a nenhum lado vantagem suficiente para o palpite.");
+    expect(a).toContain("O Elo registrado não deu a nenhum lado vantagem suficiente para um palpite.");
     expect(a).not.toMatch(/Faltam dados|Dados insuficientes/);
     const gate = { ...balanced, agreementGate: { removed: true, ensembleSide: 0.4, reason: "x" } } as PregameInsight;
     expect(render(<PregameInsightPanel insight={gate} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent)
-      .toContain("Os modelos discordam sobre o lado");
+      .toContain("O Elo e o ensemble discordam sobre o lado");
     const neutral = { ...balanced, assessment: { ...balanced.assessment!, kind: "neutral" } } as PregameInsight;
     const n = render(<PregameInsightPanel insight={neutral} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent!;
-    expect(n).toContain("Sem previsão registrada do modelo: a vantagem não foi avaliada");
+    expect(n).toContain("Sem previsão Elo registrada: a vantagem não foi avaliada (o histórico das equipes existe).");
+    expect(n).toContain("a forma recente não separa as equipes"); // 10 series each: the form WAS compared
     expect(n).not.toMatch(/Faltam dados|Dados insuficientes/);
+  });
+
+  // Review 2026-11-14: the list of reasons only holds the Elo side's case, so it is empty under every
+  // ML/ensemble pick; the text must never deny the recorded pick shown above it.
+  it("under a recorded ML or ensemble pick the reasons name that model and speak of the Elo alone", () => {
+    for (const [basis, model] of [["ml", "modelo de Machine Learning"], ["ensemble", "ensemble de modelos"]] as const) {
+      for (const removed of [false, true]) {
+        const ins = { ...insight(basis, 66), ledgerState: { kind: "pick" }, strengths: [],
+          agreementGate: removed ? { removed: true, ensembleSide: 0.4, reason: "x" } : null } as unknown as PregameInsight;
+        const { container } = render(<PregameInsightPanel insight={ins} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />);
+        expect(container.textContent).toContain("Palpite Qualificado por 7x");
+        const why = container.querySelector("[data-fact='strengths']")!.textContent!;
+        expect(why).toContain("O palpite registrado vem do " + model);
+        expect(why).toContain(removed ? "O Elo e o ensemble discordam sobre o lado" : "O Elo registrado não deu a nenhum lado");
+        expect(why).not.toMatch(/nenhum lado tem vantagem que sustente|A previsão registrada não deu/);
+      }
+    }
+  });
+
+  it("short history: the texts say so, never 'o histórico existe' or 'a forma não separa' (R15, R29)", () => {
+    const thin = { wins: 1, losses: 0, played: 1, last30Days: { wins: 1, played: 1 }, last90Days: { wins: 1, played: 1 }, trend: "stable" };
+    const short = { ...candidate(), strengths: [], form2: thin, reason: "",
+      assessment: { ...assessment, kind: "neutral", probability1: 0.5, probability2: 0.5,
+        botViews: [{ mode: "ai", side: null, label: "7x Intelligence AI", basis: "hypothesis", evidence: [] }] } } as unknown as PregameInsight;
+    const t = render(<PregameInsightPanel insight={short} team1Name="Spirit" team2Name="MOUZ" tz="UTC" kickoffMs={kickoff} />).container.textContent!;
+    expect(t).toContain("histórico curto demais para comparar a forma");
+    expect(t).toContain("Histórico curto e sem previsão Elo registrada");
+    expect(t).not.toMatch(/a forma recente não separa|o histórico das equipes existe|não é falta de dados|não falta de evidência/);
   });
 });

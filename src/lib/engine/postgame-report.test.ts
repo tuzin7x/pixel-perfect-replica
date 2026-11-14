@@ -94,6 +94,8 @@ describe("opinion review uses only frozen pre-game evidence",()=>{
     for(const h of [ab({marketGate:{reason:"no_polymarket_odd"}}),ab({unavailable:["ml"]}),ab({})])
       expect(h).not.toMatch(/por falta de dado/);
     expect(ab({marketGate:{reason:"no_polymarket_odd",side:"team1"}})).not.toMatch(/TYLOO \(|team1/); // never the audit side
+    // An Elo missing for a short history IS a lack of team data: no claim either way (review 2026-11-14).
+    expect(ab({unavailable:["elo"]})).not.toMatch(/falta de dados/);
   });
 });
 

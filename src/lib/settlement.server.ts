@@ -8,6 +8,7 @@ import {brierScore,logLoss} from "./engine/metrics";
 import {predictionResolution,staleJobsByType} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {errorText} from "./error-text";
+import {shadowStepOutput} from "./shadow-step-output";
 
 type Db=any;
 export type SettlementRun={
@@ -163,7 +164,7 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   // Champion shadow BEFORE the pick (policy p6): the Elo pick freezes the
   // champion's own T-24h number, so the row must exist when the pick is recorded.
   await step("shadow_registro",async()=>{
-    const {recordShadowForecasts,shadowStepOutput}=await import("./shadow-forecasts.server");
+    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
     const r=await recordShadowForecasts(db);
     out.shadowRecorded=r.recorded;
     // A guard refusal (e.g. a TS/SQL divergence on confirmed reschedules) is never silent (R22).

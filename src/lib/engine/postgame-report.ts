@@ -139,13 +139,14 @@ export function reviewOpinion(x:ReviewInput):OpinionReview|null{
   const base={version:POSTGAME_VERSION,preGameEvidence:evidence,gaps,caution,awaitingResult:false};
   if(x.outcome==="abstained"){
     // The cause recorded with the row (review of audit Z4, R29): no verified odd, a model unavailable,
-    // or no side passing the limits. Never "falta de dado" for a row whose models had a side.
+    // or no side passing the limits. Never "falta de dado" for a row whose models had a side, and never
+    // "não é falta de dados" either: an Elo missing for a short history IS a lack of team data (review 2026-11-14).
     const st=ledgerStateFromRow({picked_team_id:null,outcome:"pending",inputs:x.inputs},false);
     const cause=st?.kind==="abstained"?st.cause:"decided";
     const why=cause==="no_polymarket_odd"
       ?"Sem palpite registrado antes do jogo: sem odd verificada na Polymarket até 1 h antes (o bot só registra palpite com odd real)."
       :cause==="unavailable"
-      ?"Sem palpite registrado antes do jogo: modelo indisponível até 1 h antes ("+(st?.kind==="abstained"?st.unavailable.map(n=>INPUT_LABEL[n]??n).join(", "):"")+"); não é falta de dados dos times."
+      ?"Sem palpite registrado antes do jogo: modelo indisponível até 1 h antes ("+(st?.kind==="abstained"?st.unavailable.map(n=>INPUT_LABEL[n]??n).join(", "):"")+")."
       :"Sem lado escolhido antes do jogo: nenhum lado passou os limites do palpite.";
     return officialFinal?{...base,verdict:"abstained",headline:why+" Placar oficial: "+score+"."}:
       {...base,verdict:"abstained",awaitingResult:true,headline:why+" O jogo ainda não tem placar oficial."};

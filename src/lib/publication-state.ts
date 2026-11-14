@@ -117,7 +117,7 @@ export function publicationTitle(state: Exclude<PublicationState, "pick">, ledge
     case "abstained_no_odd": return "Abstenção registrada: sem odd verificada na Polymarket até 1 h antes. O bot só registra palpite com odd real.";
     case "abstained_unavailable": {
       const names = ledger?.kind === "abstained" ? ledger.unavailable.map(n => INPUT_NAME[n] ?? n) : [];
-      return "Abstenção registrada com modelo indisponível" + (names.length ? " (" + names.join(", ") + ")" : "") + " até 1 h antes. Não é falta de evidência dos times.";
+      return "Abstenção registrada com modelo indisponível" + (names.length ? " (" + names.join(", ") + ")" : "") + " até 1 h antes.";
     }
     // Rows before policy p10 do not say whether a model was missing: never claim they all were.
     case "abstained_decided": return "Abstenção registrada: nenhum lado passou os limites do palpite.";

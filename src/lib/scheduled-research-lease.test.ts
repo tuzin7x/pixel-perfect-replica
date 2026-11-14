@@ -38,11 +38,14 @@ function makeDb() {
 const db = makeDb();
 
 const stepSpy = vi.fn(async () => ({ recorded: 0 }));
+// The shadow recorders report a guard refusal: the job log must carry it (review 2026-11-14: the mock
+// used to lack `shadowStepOutput`, so these six steps ended in "erro" and the test stayed green).
+const shadowSpy = vi.fn(async () => ({ recorded: 1, refused: 1, refusedByReason: { shadow_kickoff_mismatch: 1 } }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: db }));
 vi.mock("./shadow-forecasts.server", () => ({
   shadowRunContext: () => ({ now: Date.now() }),
-  recordShadowV6Forecasts: stepSpy, recordShadowV7Forecasts: stepSpy, recordShadowMapForecasts: stepSpy,
-  recordShadowSeriesLabForecasts: stepSpy, recordShadowMapV2Forecasts: stepSpy, recordShadowMarketCorrectionForecasts: stepSpy,
+  recordShadowV6Forecasts: shadowSpy, recordShadowV7Forecasts: shadowSpy, recordShadowMapForecasts: shadowSpy,
+  recordShadowSeriesLabForecasts: shadowSpy, recordShadowMapV2Forecasts: shadowSpy, recordShadowMarketCorrectionForecasts: shadowSpy,
 }));
 vi.mock("./market-snapshots.server", () => ({ recordMarketSnapshots: stepSpy }));
 vi.mock("./odds-ticks.server", () => ({ recordOddsTicks: stepSpy }));
@@ -61,6 +64,7 @@ describe("research lease: insert-then-recheck", () => {
   beforeEach(() => {
     calls.length = 0;
     stepSpy.mockClear();
+    shadowSpy.mockClear();
     vi.stubEnv("GITHUB_ACTIONS_TOKEN", "");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("no network in tests"); }));
   });
@@ -76,6 +80,7 @@ describe("research lease: insert-then-recheck", () => {
     expect(updates[0]!.filters).toContainEqual(["id", "b"]);
     expect(updates[0]!.filters).toContainEqual(["status", "running"]);
     expect(stepSpy).not.toHaveBeenCalled();
+    expect(shadowSpy).not.toHaveBeenCalled();
   });
 
   it("same started_at: the smaller id owns the lease", async () => {
@@ -91,6 +96,15 @@ describe("research lease: insert-then-recheck", () => {
     const r = await runScheduledResearch({ budgetMs: 20_000 });
     expect(r.status === "success" || r.status === "partial").toBe(true);
     expect(stepSpy).toHaveBeenCalled();
+    // The real `shadowStepOutput` wiring: count plus the refusal in the step text, and an issue per
+    // step (job "partial", R22), never "erro" or "[object Object]".
+    const shadowSteps = ["shadow_v6", "shadow_v7", "shadow_mapas", "shadow_glicko_ensemble", "shadow_mapas_v2", "shadow_mercado"];
+    expect(shadowSpy).toHaveBeenCalledTimes(shadowSteps.length);
+    for (const k of shadowSteps) {
+      expect(r.steps?.[k]).toBe("1 recusas: shadow_kickoff_mismatch=1");
+      expect(r.issues).toContain(k + ": recusa do gatilho guard_shadow_forecast shadow_kickoff_mismatch x1");
+    }
+    expect(r.status).toBe("partial");
     const last = calls.filter((c) => c.op === "update").at(-1)!;
     expect(last.filters).toContainEqual(["id", "a"]);
     expect(last.payload.status).not.toBe("skipped");

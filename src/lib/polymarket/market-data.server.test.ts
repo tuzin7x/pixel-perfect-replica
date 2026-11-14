@@ -153,6 +153,27 @@ describe("Polymarket server fetch (Gamma pagination + CLOB /books)",()=>{
       expect(r.bookReads).toEqual({retries,failedChunks:1});
     }
   });
+  it("a bad /books payload is retried only when it came back fast (review 2026-11-14)",async()=>{
+    const realNow=Date.now.bind(Date);
+    for(const [delayMs,calls,retries] of [[5000,1,0],[0,2,1]] as const){
+      vi.resetModules();
+      fetchMock.mockReset();
+      let offset=0;
+      const clock=vi.spyOn(Date,"now").mockImplementation(()=>realNow()+offset);
+      fetchMock.mockImplementation(async(url:string)=>{
+        if(url.includes("gamma-api"))return json([event("1")]);
+        offset+=delayMs; // the CLOB answers 200 with an object body after `delayMs`
+        return json({error:"x"});
+      });
+      try{
+        const {getPolymarketQuotesForFixtures}=await import("./market-data.server");
+        const r=await getPolymarketQuotesForFixtures([fixture]);
+        expect(r.acquisition[fixture.id]).toBe("invalid_payload");
+        expect(fetchMock.mock.calls.filter(c=>String(c[0]).endsWith("/books"))).toHaveLength(calls);
+        expect(r.bookReads).toEqual({retries,failedChunks:1});
+      }finally{clock.mockRestore();}
+    }
+  });
   it("alias table unreadable: an unlinked fixture is read_failed (never market_absent) and the failure is not cached (review of audit Z1)",async()=>{
     const rounds=event("7",{title:"Counter-Strike: FURIA vs RoundsGG (BO3) - IEM Beijing",markets:[
       {id:"mw-7",groupItemTitle:"Match Winner",sportsMarketType:"moneyline",

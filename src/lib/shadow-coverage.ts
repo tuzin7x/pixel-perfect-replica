@@ -2,6 +2,7 @@
  * Counts distinct eligible fixture IDs, not forecast rows, so Elo+V5
  * together count as ONE covered match. All times are server UTC instants. */
 import { forecastableStatus } from "./engine/reschedule";
+import { kickoffDriftAccepted } from "./engine/forecast-integrity";
 
 export type ShadowCoverageFixture = {
   id: string;
@@ -17,6 +18,8 @@ export type ShadowCoverageRow = {
   match_id: string; model_version: string;
   team1_id: string; team2_id: string; format: string;
   scheduled_at: string; outcome: string;
+  /** Record time: a same-day slip within the drift rule keeps the row valid (R16). */
+  created_at?: string | null;
 };
 export type ShadowCoverageSummary = {
   eligible: number;
@@ -54,12 +57,18 @@ export function summarizeShadowCoverage(
     const fixture = eligible.get(r.match_id);
     if (!fixture || (r.model_version !== championVersion &&
       r.model_version !== challengerVersion)) continue;
-    // A voided forecast or one made for an older kickoff/roster is not
-    // coverage of the current fixture (e.g. after an official postponement).
-    if (r.outcome !== "pending" || r.team1_id !== fixture.team1_id ||
-      r.team2_id !== fixture.team2_id ||
-      r.format.toUpperCase() !== (fixture.format ?? "").toUpperCase() ||
-      Date.parse(r.scheduled_at) !== Date.parse(fixture.scheduled_at!)) continue;
+    // A voided forecast or one made for another roster or another day is not coverage of the
+    // current fixture. Same identity rules as the settlement that will score the row
+    // (`pickSettlementDecision`, R16; review 2026-11-14): the same two teams in either slot, and
+    // the same kickoff or a slip within the drift rule recorded before both starts. A routine
+    // delay after T-24h used to read "sem nenhum registro" and fire the 30-min alarm for good,
+    // since the recorder never writes a second row for the same (match_id, model_version).
+    const samePair = (r.team1_id === fixture.team1_id && r.team2_id === fixture.team2_id) ||
+      (r.team1_id === fixture.team2_id && r.team2_id === fixture.team1_id);
+    const sameKickoff = Date.parse(r.scheduled_at) === Date.parse(fixture.scheduled_at!) ||
+      kickoffDriftAccepted(r.scheduled_at, fixture.scheduled_at, r.created_at);
+    if (r.outcome !== "pending" || !samePair ||
+      r.format.toUpperCase() !== (fixture.format ?? "").toUpperCase() || !sameKickoff) continue;
     const set = registered.get(r.match_id) ?? new Set<string>();
     set.add(r.model_version);
     registered.set(r.match_id, set);

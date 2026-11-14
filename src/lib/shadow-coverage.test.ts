@@ -78,3 +78,26 @@ describe("confirmed reschedules count as coverage gaps (review of audit Z0)", ()
     });
   });
 });
+
+describe("rows of a slipped or swapped fixture are coverage, as for the settlement (R16, review 2026-11-14)", () => {
+  const created = new Date(NOW - 24 * 3_600_000).toISOString();
+  it("a same-day slip recorded before both starts counts; another day or an unknown record time does not", () => {
+    const f = fixture("slip", 20, { status: "postponed", fetched_at: new Date(NOW - 60_000).toISOString() });
+    const old = new Date(NOW - 10 * 60_000).toISOString(); // planned 11:50, now 12:00, new start 12:20
+    expect(summarizeShadowCoverage([f], [row(f, ELO, { scheduled_at: old, created_at: created }), row(f, V5, { scheduled_at: old, created_at: created })],
+      NOW, ELO, V5)).toMatchObject({ eligible: 1, paired: 1, missing: 0, missingWithin30Min: 0 });
+    const g = fixture("nextDay", 20 * 60);
+    const far = new Date(NOW + 20 * 60 * 60_000 - 7 * 3_600_000).toISOString(); // moved 7 h
+    expect(summarizeShadowCoverage([g], [row(g, ELO, { scheduled_at: far, created_at: created }), row(g, V5, { scheduled_at: far, created_at: created })],
+      NOW, ELO, V5)).toMatchObject({ paired: 0, missing: 1 });
+    expect(summarizeShadowCoverage([f], [row(f, ELO, { scheduled_at: old }), row(f, V5, { scheduled_at: old })],
+      NOW, ELO, V5)).toMatchObject({ paired: 0, missing: 1, missingWithin30Min: 1 });
+  });
+  it("the same two teams in swapped slots still count; a replaced team never", () => {
+    const f = fixture("swap", 90);
+    expect(summarizeShadowCoverage([f], [row(f, ELO, { team1_id: "b", team2_id: "a" }), row(f, V5, { team1_id: "b", team2_id: "a" })],
+      NOW, ELO, V5)).toMatchObject({ paired: 1 });
+    expect(summarizeShadowCoverage([f], [row(f, ELO, { team1_id: "b", team2_id: "c" }), row(f, V5)],
+      NOW, ELO, V5)).toMatchObject({ paired: 0, partial: 1 });
+  });
+});

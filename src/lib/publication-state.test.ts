@@ -59,6 +59,8 @@ describe("publication state (audit Z3)", () => {
       expect(publicationTitleForLabel(label)).toBe(publicationTitle(st as Exclude<PublicationState, "pick">));
     }
     expect(publicationTitle("abstained_unavailable", { kind: "abstained", cause: "unavailable", unavailable: ["ml", "elo"] })).toContain("(ML, Elo)");
+    // A missing Elo can come from a short history: never claim it is not a lack of team data (review 2026-11-14).
+    expect(publicationTitle("abstained_unavailable", { kind: "abstained", cause: "unavailable", unavailable: ["elo"] })).not.toMatch(/falta de (evidência|dados)/);
     expect(publicationTitle("waiting_window")).toContain("Ainda não é uma abstenção");
   });
 });

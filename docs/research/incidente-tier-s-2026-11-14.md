@@ -147,3 +147,26 @@ problemas distintos confirmados, todos corrigidos com teste (o teste novo falha 
 Rejeitados pela verificação (sem mudança): leitura de abstenções no Painel, eixos com palpite ML, payload
 `/books` fora do esquema, `fetched_at` renovado pela sync completa, CHECK de tabela como recusa, trava de
 texto TS×SQL da 0173, texto "vantagem não avaliada" do ledger.
+
+## Segunda rodada: revisão das correções (PR #212)
+
+**FURIA × Team Falcons:** abstenção p10 decidida às 07:33:08 com todos os insumos (Elo campeão 55,9 %
+FURIA, ensemble 57,5 % FURIA, ML r4 abaixo de 60 % nas quatro famílias; limites 58 %, 65 % e 60 %).
+
+A revisão adversarial das correções acima (27 agentes; 2 verificadores céticos por apontamento)
+confirmou 10 apontamentos (7 problemas distintos) e rejeitou 2. Todos corrigidos com teste que falha no
+código anterior:
+
+| problema confirmado | correção |
+|---|---|
+| "Por que esta equipe pode vencer?" dizia que nenhum lado tinha vantagem logo abaixo de um palpite ML/ensemble registrado (a lista só traz o caso do lado Elo) | nomeia o modelo do palpite e fala só do Elo |
+| histórico curto (0–4 séries): "não é falta de dados dos times" e "a forma recente não separa as equipes" | "histórico curto", com o mesmo corte do `assessPregame` (R15) |
+| pós-jogo e título "modelo indisponível" afirmavam "não é falta de dados" (o Elo falta justamente com histórico curto) | sem afirmação nos dois sentidos |
+| cobertura shadow: atraso de rotina depois do T-24h virava "sem nenhum registro" e alarme de 30 min permanente | mesma regra da liquidação (deriva ≤ 6 h gravada antes dos dois inícios, mesmos dois times em qualquer slot); consulta em `shadow-coverage.server.ts` com teste que aplica filtros e colunas |
+| payload inválido do `/books` repetido mesmo depois de uma resposta lenta | só repete se veio rápido (< 3 s), como as outras falhas |
+| mock do teste do job de pesquisa sem `shadowStepOutput`: os 6 passos shadow davam erro com o teste verde | `shadowStepOutput` em módulo puro; testes do job e do `shadow_registro` exercitam a ligação real |
+
+Rejeitados: nome do lado numa abstenção sem odd (a página já mostrava esse lado; a correção só trocou
+"palpite" por "candidato do modelo (não registrado)", como manda a R18) e falha de `team_aliases` sem
+cache (a próxima leitura repete o SELECT de propósito, para não congelar "sem mercado"; os chamadores
+já leem o banco antes, então o custo extra é no máximo um SELECT leve).
