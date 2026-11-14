@@ -3,8 +3,13 @@ import json
 import os
 import sys
 
-from . import data as D
-from .pipeline import evaluate, predict, train
+# Re-audit item 18: one BLAS/OpenMP thread per process, set before numpy is imported (runtime.py).
+from . import runtime as _runtime
+
+_runtime.cap_blas()
+
+from . import data as D  # noqa: E402
+from .pipeline import evaluate, predict, train  # noqa: E402
 
 
 def main() -> None:

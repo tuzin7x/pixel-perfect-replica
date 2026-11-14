@@ -6,6 +6,7 @@ rows). A fixture's own result is never visible to its features. Pure Python.
 """
 from __future__ import annotations
 
+import datetime as dt
 import math
 from bisect import bisect_right
 from dataclasses import dataclass, field
@@ -60,14 +61,28 @@ class _Team:
     results: list[tuple[float, bool]] = field(default_factory=list)
 
 
+def _known(v) -> float | None:
+    """Time a fact became KNOWN to us (its `fetched_at`), or None when the payload does not say."""
+    if not v:
+        return None
+    try:
+        return dt.datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
 class VrsIndex:
-    """As-of Valve VRS rank: newest edition published at least one day before `at`."""
+    """As-of Valve VRS rank: newest edition published at least one day before `at`.
+    Point-in-time (re-audit item 18, 2026-11-14): with `known_by`, only editions we had already
+    fetched by then count (an edition imported later never fills the past of a prospective forecast)."""
 
     def __init__(self, rows: list[dict]):
         by: dict[str, dict[str, int]] = {}
         rosters: dict[str, dict[str, set[str]]] = {}
+        known: dict[str, list[float | None]] = {}
         for r in rows:
             e = str(r["published_on"])[:10]
+            known.setdefault(e, []).append(_known(r.get("known_at")))
             m = by.setdefault(e, {})
             k, pos = r["team_key"], int(r["position"])
             if k not in m or pos < m[k]:
@@ -77,53 +92,71 @@ class VrsIndex:
         self.rosters = rosters
         self.editions = sorted(by)
         self._ts = [_iso_day(e) for e in self.editions]
+        # An edition is known from its first fetch; a row without the time (old payload) = unknown,
+        # never filtered (the same behaviour as before).
+        self._known = [None if any(k is None for k in known.get(e, [None])) else min(known[e]) for e in self.editions]  # type: ignore[type-var]
         self.by = by
 
-    def roster_changes(self, key: str, at: float) -> float:
-        """Players that left between the two editions before `at`; -1 if unknown."""
+    def _usable(self, at: float, known_by: float | None) -> list[int]:
+        """Editions published >= 1 day before `at` (newest first) that were known by `known_by`."""
         i = bisect_right(self._ts, at - DAY) - 1
-        if i < 1 or not key:
+        out = []
+        while i >= 0 and len(out) < 2:
+            k = self._known[i]
+            if known_by is None or k is None or k <= known_by:
+                out.append(i)
+            i -= 1
+        return out
+
+    def roster_changes(self, key: str, at: float, known_by: float | None = None) -> float:
+        """Players that left between the two editions before `at`; -1 if unknown."""
+        ix = self._usable(at, known_by)
+        if len(ix) < 2 or not key:
             return -1.0
-        now = self.rosters.get(self.editions[i], {}).get(key)
-        prev = self.rosters.get(self.editions[i - 1], {}).get(key)
+        now = self.rosters.get(self.editions[ix[0]], {}).get(key)
+        prev = self.rosters.get(self.editions[ix[1]], {}).get(key)
         if not now or not prev or len(now) < 5 or len(prev) < 5:
             return -1.0
         return float(len(prev - now))
 
-    def rank(self, key: str, at: float) -> int | None:
-        i = bisect_right(self._ts, at - DAY) - 1
-        if i < 0 or not key:
+    def rank(self, key: str, at: float, known_by: float | None = None) -> int | None:
+        ix = self._usable(at, known_by)
+        if not ix or not key:
             return None
-        return self.by[self.editions[i]].get(key)
+        return self.by[self.editions[ix[0]]].get(key)
 
 
 class MapIndex:
     """As-of map results per team key: (played_at, map, won). Only results with
-    played_at + EMBARGO <= the fixture time are visible; window 90 days."""
+    played_at + EMBARGO <= the fixture time are visible; window 90 days. Point-in-time (re-audit
+    item 18): with `known_by`, only results we had already fetched by then (a 5th tuple field, the
+    known time; None = unknown, kept as before)."""
 
-    def __init__(self, rows: list[tuple[str, float, str, bool]]):
-        by: dict[str, list[tuple[float, str, bool]]] = {}
-        for key, t, m, won in rows:
-            by.setdefault(key, []).append((t, m, won))
+    def __init__(self, rows: list[tuple]):
+        by: dict[str, list[tuple]] = {}
+        for r in rows:
+            key, t, m, won = r[0], r[1], r[2], r[3]
+            k_at = r[4] if len(r) > 4 else None
+            by.setdefault(key, []).append((t, m, won, k_at))
         for v in by.values():
-            v.sort()
+            v.sort(key=lambda x: (x[0], x[1], x[2], -1.0 if x[3] is None else x[3]))
         self.by = by
         self._t = {k: [x[0] for x in v] for k, v in by.items()}
 
-    def window(self, key: str, at: float) -> list[tuple[float, str, bool]]:
+    def window(self, key: str, at: float, known_by: float | None = None) -> list[tuple[float, str, bool]]:
         v = self.by.get(key)
         if not v:
             return []
         ts = self._t[key]
         hi = bisect_right(ts, at - EMBARGO)
         lo = bisect_right(ts, at - 90 * DAY)
-        return v[lo:hi]
+        return [(x[0], x[1], x[2]) for x in v[lo:hi] if known_by is None or x[3] is None or x[3] <= known_by]
 
 
-def _map_feats(mi: "MapIndex | None", ka: str, kb: str, at: float) -> list[float]:
+def _map_feats(mi: "MapIndex | None", ka: str, kb: str, at: float, known_by: float | None = None) -> list[float]:
     if mi is None:
         return [0.5, 0.5, 0.0, 0.0, 0.0]
-    wa, wb = mi.window(ka, at), mi.window(kb, at)
+    wa, wb = mi.window(ka, at, known_by), mi.window(kb, at, known_by)
     wr = lambda w: (sum(1 for x in w if x[2]) + 2) / (len(w) + 4)
     per = lambda w: {m: (sum(1 for x in w if x[1] == m and x[2]), sum(1 for x in w if x[1] == m)) for m in {x[1] for x in w}}
     pa, pb = per(wa), per(wb)
@@ -137,9 +170,10 @@ def _iso_day(d: str) -> float:
 
 
 def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: float, mi: "MapIndex | None" = None,
-         vis: float | None = None) -> list[float]:
+         vis: float | None = None, known_by: float | None = None) -> list[float]:
     """`at` is the time rest/recency are measured to; `vis` (default `at`) is the time the
-    map/VRS embargo is applied to, i.e. the recording time for prospective targets."""
+    map/VRS embargo is applied to, i.e. the recording time for prospective targets. `known_by`
+    (prospective targets only): facts fetched after it are not used (point-in-time)."""
     vis = at if vis is None else vis
     p = series_from_map(_expect(ta.r, tb.r), m.fmt)
     tpa = ta.tr if ta.tr is not None else 1500 + 50 * (m.tier or 0)
@@ -156,14 +190,14 @@ def _row(m: Match, ta: _Team, tb: _Team, h2h: int, vrs: VrsIndex | None, at: flo
     def rest(t: _Team) -> float:
         return min(60.0, (at - t.results[-1][0]) / DAY) if t.results else 60.0
 
-    ra = vrs.rank(m.key_a, vis) if vrs else None
-    rb = vrs.rank(m.key_b, vis) if vrs else None
+    ra = vrs.rank(m.key_a, vis, known_by) if vrs else None
+    rb = vrs.rank(m.key_b, vis, known_by) if vrs else None
     lr = lambda r: math.log(r) if r else math.log(400)
     return [p, ta.r - tb.r, tp, math.log1p(ta.n), math.log1p(tb.n), recent(ta), recent(tb), form(ta), form(tb),
             h2h, rest(ta), rest(tb), lr(ra), lr(rb), 1.0 if (ra and rb) else 0.0, float(m.tier if m.tier is not None else 0),
             1.0 if m.fmt == "BO1" else 0.0, 1.0 if m.fmt == "BO3" else 0.0, 1.0 if m.fmt == "BO5" else 0.0,
-            *_map_feats(mi, m.key_a, m.key_b, vis),
-            vrs.roster_changes(m.key_a, vis) if vrs else -1.0, vrs.roster_changes(m.key_b, vis) if vrs else -1.0]
+            *_map_feats(mi, m.key_a, m.key_b, vis, known_by),
+            vrs.roster_changes(m.key_a, vis, known_by) if vrs else -1.0, vrs.roster_changes(m.key_b, vis, known_by) if vrs else -1.0]
 
 
 def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsIndex | None = None,
@@ -234,8 +268,11 @@ def build(history: list[Match], targets: list[Match] | None = None, vrs: VrsInde
             ta, tb = team(m.a, m.tier), team(m.b, m.tier)
             # Map/VRS results get the same 24h embargo as Elo, counted from the recording time
             # (`cutoff`), so data_cutoff_at = as_of - 24h is true for every feature (quant round 6).
+            # Point-in-time (re-audit item 18): a prospective forecast also uses only facts already
+            # fetched at the recording time; history rows keep the effective time (owner decision:
+            # the map backfill exists to train on past maps), so this changes no production forecast.
             tX.append(_row(m, ta, tb, h2h_for(m.a, m.b), vrs, min(m.at, as_of + EMBARGO) if as_of is not None else m.at, maps,
-                           vis=cutoff))
+                           vis=cutoff, known_by=as_of))
             tids.append(m.id)
     return X, y, ids, times, tX, tids
 

@@ -21,6 +21,27 @@ describe("V6 result queue (audit A7)", () => {
     const old = walkV6(ms, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["t"]) }).at(-1)!;
     expect([old.nA, old.nB]).toEqual([2, 2]); // old walk: BO5 applied twice, BO1 never
   });
+  // Re-audit F06 (2026-11-14): ties, forecast-only targets and repeated walks.
+  it("ties: two results available at the same instant are each applied once, in a fixed order", () => {
+    const tie: any[] = [
+      { id: "a", at: t0, a: "A", b: "B", sa: 2, sb: 0, format: "BO3", tier: null },
+      { id: "b", at: t0, a: "A", b: "C", sa: 0, sb: 2, format: "BO3", tier: null },
+      { id: "t", at: t0 + 30 * H, a: "A", b: "B", sa: 0, sb: 0, format: "BO3", tier: null },
+    ];
+    const walk = () => walkV6(tie, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["t"]), queueFix: true }).at(-1)!;
+    const r = walk();
+    expect(r.nA).toBe(2);
+    expect(r.nB).toBe(1);
+    expect(walk().p).toBe(r.p); // deterministic
+  });
+  it("a forecast-only target never moves a rating, and the same target forecast twice gives the same p", () => {
+    const base = walkV6(ms, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["t"]), queueFix: true }).at(-1)!.p;
+    const withScore: any[] = [...ms.slice(0, 2), { ...ms[2], sa: 2, sb: 0 }, { ...ms[2], id: "t2" }];
+    const rows = walkV6(withScore, V6_SHADOW_PARAMS, { asOf: t0 + 20 * H, forecastOnly: new Set(["t", "t2"]), queueFix: true });
+    expect(rows.at(-2)!.p).toBe(base);
+    expect(rows.at(-1)!.p).toBe(base);
+    expect([rows.at(-1)!.nA, rows.at(-1)!.nB]).toEqual([2, 2]);
+  });
   it("is recorded as a new shadow next to the unchanged V6", () => {
     expect(SHADOW_CHALLENGERS).toEqual(expect.arrayContaining([SHADOW_V6, SHADOW_V6_Q2]));
     const now = t0 + 25 * H;

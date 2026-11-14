@@ -53,10 +53,10 @@ def _choose(family: str, Xtr, ytr, trials: int, budget_s: float) -> dict:
 
 
 def _one(args) -> dict:
-    family, k, Xtr, ytr, Xte, trials, budget_s = args
+    family, k, Xtr, ytr, Xte, trials, budget_s, ttr = args
     t0 = time.time()
     params = _choose(family, Xtr, ytr, trials, budget_s)
-    cal = fit_calibrator(family, params, Xtr, ytr)[0]
+    cal = fit_calibrator(family, params, Xtr, ytr, times=ttr)[0]
     p = cal(make(family, params).fit(Xtr, ytr).predict(Xte))
     return {"family": family, "fold": k, "p": np.asarray(p, dtype=float), "params": params, "seconds": round(time.time() - t0, 1)}
 
@@ -73,8 +73,10 @@ def walkforward(payload: dict, folds: int = WF_FOLDS, trials: int = WF_TRIALS, w
         tr = train_rows(t, lo)
         spans.append({"fold": k, "train": tr, "test": hi - lo, "from": _iso(t[lo]), "to": _iso(t[hi - 1])})
         for fam in families:
-            jobs.append((fam, k, X[:tr], y[:tr], X[lo:hi], trials, budget_s))
-    workers = workers or int(os.environ.get("WF_WORKERS", "6"))
+            jobs.append((fam, k, X[:tr], y[:tr], X[lo:hi], trials, budget_s, t[:tr]))
+    # Re-audit item 18: processes x LightGBM threads within the machine's budget (runtime.py; WF_WORKERS overrides).
+    from .runtime import walkforward_workers
+    workers = workers or int(os.environ.get("WF_WORKERS") or walkforward_workers())
     if workers <= 1:
         done = [_one(j) for j in jobs]
     else:

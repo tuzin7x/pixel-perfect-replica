@@ -140,8 +140,11 @@ def base_forecasts(payload: dict, wanted: set, folds: int = MK_FOLDS, trials: in
         return idx, t, y, ids, {}, 0
     edges = [lo0 + (n - lo0) * k // folds for k in range(folds + 1)]
     blocks = [(lo, hi) for lo, hi in zip(edges[:-1], edges[1:]) if hi > lo]
-    jobs = [(fam, k, X[:train_rows(t, lo)], y[:train_rows(t, lo)], X[lo:hi], trials, budget_s) for k, (lo, hi) in enumerate(blocks) for fam in families]
-    workers = workers or int(os.environ.get("WF_WORKERS", "6"))
+    jobs = [(fam, k, X[:train_rows(t, lo)], y[:train_rows(t, lo)], X[lo:hi], trials, budget_s, t[:train_rows(t, lo)])
+            for k, (lo, hi) in enumerate(blocks) for fam in families]
+    # Re-audit item 18: processes x LightGBM threads within the machine's budget (runtime.py; WF_WORKERS overrides).
+    from .runtime import walkforward_workers
+    workers = workers or int(os.environ.get("WF_WORKERS") or walkforward_workers())
     if workers <= 1:
         done = [_one(j) for j in jobs]
     else:

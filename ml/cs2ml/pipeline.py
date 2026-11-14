@@ -79,11 +79,11 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
         # New versions predict with the out-of-fold calibrator (a new config -> a new version string).
         best = {**best, "calib": "oof", "rev": PIPELINE_REV}
         # Validation: model fit on train, OOF calibrator fit on train only (no validation label used).
-        cal_tr = fit_calibrator(fam, best, Xtr, ytr)[0]
+        cal_tr = fit_calibrator(fam, best, Xtr, ytr, times=t[:a])[0]
         pva = cal_tr(make(fam, best).fit(Xtr, ytr).predict(Xva))
         # Test (read once, reported only): exactly what production does, i.e. a model fit on
         # train+validation with the OOF calibrator fit on train+validation (quant review round 4).
-        cal = fit_calibrator(fam, best, X[:b], y[:b])[0]
+        cal = fit_calibrator(fam, best, X[:b], y[:b], times=t[:b])[0]
         pte = cal(make(fam, best).fit(X[:b], y[:b]).predict(Xte))
         entry = {"params": best, "calibration": {"a": cal.a, "b": cal.b, "mode": "oof"}, "validation": metrics(pva, yva),
                  "vsEloValidation": paired_bootstrap(elo.predict(Xva), pva, yva),
@@ -97,6 +97,10 @@ def train(payload: dict, code_sha: str, budget_s: float = 240, trials: int = 40)
                            # reported, never used as a gate (it would be reused daily; quant review round 4).
                            "eligible": entry["vsEloValidation"]["mean"] is not None and entry["vsEloValidation"]["mean"] < 0})
     report["seconds"] = round(time.time() - t0, 1)
+    # Re-audit item 18: what this run needs to be replayed (versions, seeds, threads); the data digest
+    # and cutoff travel with every registered version (data_hash, data_cutoff_at) and code_sha.
+    from .runtime import repro
+    report["repro"] = repro()
     return {"report": report, "candidates": candidates, "codeSha": code_sha, "dataHash": D.data_hash(hist),
             "dataCutoffAt": _iso(max(m.at for m in hist)), "featureNames": FEATURE_NAMES}
 
@@ -128,7 +132,7 @@ def predict(payload: dict, versions: list[dict], horizon_h: float = 26) -> list[
         todo = [i for i, mid in enumerate(tids) if (mid, v["version"]) not in done]
         if not todo:
             continue
-        cal = fit_calibrator(v["family"], v.get("params"), X, y)[0]
+        cal = fit_calibrator(v["family"], v.get("params"), X, y, times=times[keep])[0]
         full = make(v["family"], v.get("params")).fit(X, y)
         p = cal(full.predict(tX[todo]))
         for j, i in enumerate(todo):
@@ -192,12 +196,17 @@ def fit_mask(times: np.ndarray, now: float) -> np.ndarray:
     return (times >= SCORED_FROM) & (times <= now - EMBARGO)
 
 
-def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarray, folds: int = 4, start: float = 0.6):
+def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarray, folds: int = 4, start: float = 0.6,
+                   times: np.ndarray | None = None):
     """Calibrator for a version, plus the (p, y) it was fitted on. Rows are chronological.
     holdout: a model fit on the first 80% predicts the last 20% (previous behaviour).
     oof: expanding window over the last 40% in `folds` blocks; each block is predicted by a
     model fit only on the rows before it, so every calibration point is out of fold and
-    no future result informs the calibration (quant review 2026-11-09)."""
+    no future result informs the calibration (quant review 2026-11-09).
+    Purge (re-audit F05, 2026-11-14, PIPELINE_REV r5): with `times` (every production call passes
+    them) a block's model is fit only on rows that started at least EMBARGO before the block's first
+    kickoff, the same 24 h gap every real forecast has (`fit_mask`). Before, the rows just before a
+    block were hours old, so the calibration points were better informed than any production forecast."""
     mode = str((params or {}).get("calib", "holdout"))
     n = len(y)
     if mode != "oof":
@@ -209,7 +218,10 @@ def fit_calibrator(family: str, params: dict | None, X: np.ndarray, y: np.ndarra
     for lo, hi in zip(edges[:-1], edges[1:]):
         if hi <= lo or lo < 10:
             continue
-        ps.append(make(family, params).fit(X[:lo], y[:lo]).predict(X[lo:hi]))
+        fit_hi = lo if times is None else int(np.searchsorted(times[:lo], times[lo] - EMBARGO, side="right"))
+        if fit_hi < 10:
+            continue
+        ps.append(make(family, params).fit(X[:fit_hi], y[:fit_hi]).predict(X[lo:hi]))
         ys.append(y[lo:hi])
     p, yy = np.concatenate(ps), np.concatenate(ys)
     return Calibrator().fit(p, yy), p, yy

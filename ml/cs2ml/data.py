@@ -70,6 +70,8 @@ def maps(payload: dict) -> MapIndex | None:
             continue
         t = ts(r["played_at"])
         a_won = r["score1"] > r["score2"]
-        out.append((r["key1"], t, r["map_name"], a_won))
-        out.append((r["key2"], t, r["map_name"], not a_won))
+        # Known time of the result (its fetched_at), for point-in-time forecasts; None = not sent.
+        k = ts(r["known_at"]) if r.get("known_at") else None
+        out.append((r["key1"], t, r["map_name"], a_won, k))
+        out.append((r["key2"], t, r["map_name"], not a_won, k))
     return MapIndex(out)
