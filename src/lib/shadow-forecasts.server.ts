@@ -6,6 +6,7 @@
  * Never changes picks, odds, stakes or the production model.
  */
 import {forecastableStatus} from "./engine/reschedule";
+import {SINGLE_MODEL} from "./engine/single-model";
 import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_Q3,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
@@ -132,12 +133,13 @@ export async function recordShadowForecasts(db:Db,now=Date.now()):Promise<{recor
   // BEFORE the 20-page history read: an ineligible fixture (e.g. BO2) never gets a
   // row, so it used to trigger that read on every run (perf incident 2026-11-09).
   // The builder still receives the full pending list (identical drafts and hashes).
-  const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_CHAMPION)||!have.has(m.id+"|"+SHADOW_CHALLENGER));
+  // p12 (owner, 2026-11-15): one model; the V5 challenger is off, only the champion Elo is recorded.
+  const todo=fixtures.filter((m:any)=>!have.has(m.id+"|"+SHADOW_CHAMPION)||(!SINGLE_MODEL&&!have.has(m.id+"|"+SHADOW_CHALLENGER)));
   if(!todo.some((m:any)=>shadowEligible(m,now)))return {recorded:0,eligible:fixtures.length};
   // Query only evidence that existed before the stored data_cutoff_at.
   // The engine repeats the same check, independently of this DB filter.
   const history=await finishedHistory(db,new Date(now-V4_EMBARGO_MS).toISOString());
-  const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version));
+  const drafts=buildShadowForecasts(history,todo,now).filter(d=>!have.has(d.match_id+"|"+d.model_version)&&(!SINGLE_MODEL||d.model_version===SHADOW_CHAMPION));
   return {...await insertDrafts(db,drafts),eligible:fixtures.length};
 }
 

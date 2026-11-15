@@ -3,11 +3,9 @@ name: CS2 Intelligence ML (train / predict / evaluate)
 # Supabase: every call is authenticated by a short-lived GitHub OIDC token
 # (audience cs2-intelligence-cron-v1, this workflow on main only).
 on:
-  schedule:
-    # GitHub Actions budget (2026-11-10; private repo, 2 000 free minutes a month): a
-    # predict run bills 2 minutes, so hourly predict alone was ~1 440 min/month.
-    - cron: "41 4 * * *"     # once a day: retrain + register challengers, then evaluate and predict
-    - cron: "7 */2 * * *"    # every 2 h at an uncrowded minute; predict is idempotent (the app's backup dispatch fills skipped slots)
+  # Policy p12 (owner, 2026-11-15): ONE bot, ONE model (the champion Elo). The ML no longer produces picks
+  # and is switched off: no schedule (was "41 4 * * *" train and "7 */2 * * *" predict) and no backup
+  # dispatch from the app. Manual runs stay possible for research; turning it back on is a new policy (R23).
   workflow_dispatch:
     inputs:
       job:

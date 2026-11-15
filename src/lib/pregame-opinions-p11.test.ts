@@ -106,7 +106,7 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     const o = only();
     expect(o).toMatchObject({ picked_team_id: "t1-1", kind: "recorded_model", basis: "lean" });
     expect(o.reference_odds).toBeGreaterThan(1);
-    expect(o.inputs).toMatchObject({ policyVersion: "p11-2026-11-14", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
+    expect(o.inputs).toMatchObject({ policyVersion: "p12-2026-11-15", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
     expect(o.summary).toContain("inclinação do modelo (51,2% para o time escolhido)");
     expect(o.evidence[0]).toContain("INCLINAÇÃO (p11): fonte Elo campeão com 51,2%");
     // The evidence recorded is the rubric graded for the lean's side, never the "no side" grade (2026-11-15).
@@ -141,13 +141,10 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     expect(only().inputs.financial).toBeUndefined();                  // no pick, no financial verdict
   });
 
-  it("a missing model input makes the lean wait until T-1h (a late ML may still give a real pick)", async () => {
-    fixtures = [fixture(1, 120, "b")]; market[id(1)] = "ok"; insightsBy[id(1)] = { eloP1: 0.53, ml: null };
-    expect((await run()).recorded).toBe(0);
-    fixtures = [fixture(1, 50, "b")];
-    await run();
-    expect(only()).toMatchObject({ basis: "lean", inputs: { leanSource: "elo", leanMissing: ["ml"] } });
-    expect(only().inputs.unavailable).toBeUndefined();
+  it("p12 (owner, 2026-11-15): a missing ML or ensemble no longer delays the lean; only the Elo counts", async () => {
+    fixtures = [fixture(1, 120, "b")]; market[id(1)] = "ok"; insightsBy[id(1)] = { eloP1: 0.53, ml: null, ens: null };
+    expect((await run()).recorded).toBe(1);
+    expect(only()).toMatchObject({ basis: "lean", inputs: { leanSource: "elo", leanMissing: [] } });
   });
 
   it("the established tiers are untouched: a validated Elo pick stays basis model", async () => {
@@ -167,15 +164,13 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     expect(only().inputs.financial).toMatchObject({ eligible: false, reasons: ["odd_below_min"], band: "abaixo_1_60" });
   });
 
-  it("without the champion Elo: at T-1h the ensemble leans, and with no model at all the form leans without a %", async () => {
-    fixtures = [fixture(1, 50, "c"), fixture(2, 55, "c")]; market[id(1)] = "ok"; market[id(2)] = "ok";
-    insightsBy[id(1)] = { eloP1: null, ens: 0.44, ml: null };
-    insightsBy[id(2)] = { eloP1: null, ens: null, ml: null, form: [8, 3] };
+  it("p12: without the Elo there is no lean from another model: it waits until T-1h, then abstains as model unavailable", async () => {
+    fixtures = [fixture(1, 120, "c")]; market[id(1)] = "ok";
+    insightsBy[id(1)] = { eloP1: null, ens: 0.44, ml: 0.3, form: [8, 3] };      // other models and form exist but never choose
+    expect((await run()).recorded).toBe(0);                                         // T-2h: waits for the Elo
+    fixtures = [fixture(1, 50, "c")];
     await run();
-    const [ens, fm] = [opinions.find(o => o.match_id === id(1)), opinions.find(o => o.match_id === id(2))];
-    expect(ens).toMatchObject({ picked_team_id: "t2-1", basis: "lean", inputs: { leanSource: "ensemble", probability1: 0.44, eloProbability1: null } });
-    expect(fm).toMatchObject({ picked_team_id: "t1-2", basis: "lean", inputs: { leanSource: "form", probability1: null, leanShowPercent: false } });
-    expect(fm.inputs.formP1).toBeGreaterThan(0.5);
-    expect(fm.summary).toContain("pela forma recente (nenhum modelo disponível)");
+    expect(only()).toMatchObject({ picked_team_id: null, inputs: { unavailable: ["elo"] } });
+    expect(only().inputs.leanSource).toBeUndefined();
   });
 });

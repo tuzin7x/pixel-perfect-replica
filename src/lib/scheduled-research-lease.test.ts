@@ -97,37 +97,30 @@ describe("research lease: insert-then-recheck", () => {
     expect(stepSpy).not.toHaveBeenCalled();
   });
 
-  it("the oldest row runs its steps and closes its own row", async () => {
+  it("the oldest row runs its steps and closes its own row; p12: the model steps are off and logged as such", async () => {
     selfId = "a";
     owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
     const r = await runScheduledResearch({ budgetMs: 20_000 });
     expect(stepSpy).toHaveBeenCalled();
-    // No step fails on its own (the mock used to lack `.is()`, so the Liquipedia step ended in "erro" and
-    // made the job "partial" whatever the refusals were): the status below comes from the issues only.
     for (const [k, v] of Object.entries(r.steps ?? {})) expect(v, k).not.toMatch(/^erro|^sem_tempo$|\[object Object\]/);
-    // The real `shadowStepOutput` wiring: count plus the refusal in the step text, and an issue per
-    // step (job "partial", R22), never "erro" or "[object Object]".
-    const shadowSteps = ["shadow_v6", "shadow_v7", "shadow_mapas", "shadow_glicko_ensemble", "shadow_mapas_v2", "shadow_mercado"];
-    expect(shadowSpy).toHaveBeenCalledTimes(shadowSteps.length);
-    for (const k of shadowSteps) {
-      expect(r.steps?.[k]).toBe("1 recusas: shadow_kickoff_mismatch=1");
-      expect(r.issues).toContain(k + ": recusa do gatilho guard_shadow_forecast shadow_kickoff_mismatch x1");
-    }
-    expect(r.status).toBe("partial");
+    // p12 (owner, 2026-11-15): ONE bot, ONE model. The research shadows and the ML backup never run.
+    const offSteps = ["shadow_v6", "shadow_v7", "shadow_mapas", "shadow_glicko_ensemble", "shadow_mapas_v2", "shadow_mercado", "ml_backup"];
+    expect(shadowSpy).not.toHaveBeenCalled();
+    for (const k of offSteps) expect(r.steps?.[k], k).toBe("desligado (p12)");
+    // Market data and the paper ledger keep running (prices for odds, CLV and the financial verdict).
+    for (const k of ["mercado", "odds_serie", "apostas_papel"]) expect(r.steps?.[k], k).toBeDefined();
+    expect(r.status).toBe("success");
     const last = calls.filter((c) => c.op === "update").at(-1)!;
     expect(last.filters).toContainEqual(["id", "a"]);
-    expect(last.payload.status).toBe("partial");
-    expect(last.payload.details.issues).toEqual(r.issues);
+    expect(last.payload.status).toBe("success");
   });
 
-  it("the same run without refusals ends success, with no issue (a refusal alone makes it partial, R22)", async () => {
-    selfId = "a";
-    owners = [{ id: "a", started_at: T0 }, { id: "b", started_at: T1 }];
-    shadowSpy.mockImplementation(async () => ({ recorded: 1, refused: 0, refusedByReason: {} }));
-    const r = await runScheduledResearch({ budgetMs: 20_000 });
-    expect(r.steps?.["shadow_v6"]).toBe("1");
-    expect(r.issues).toBeUndefined();
-    expect(r.status).toBe("success");
-    expect(calls.filter((c) => c.op === "update").at(-1)!.payload.status).toBe("success");
+  it("a guard refusal reported by a step reaches the job's issues and makes it partial (R22)", async () => {
+    const { runResearchStep } = await import("./scheduled-research.server");
+    const { shadowStepOutput } = await import("./shadow-step-output");
+    const steps: Record<string, string> = {}, issues: string[] = [];
+    await runResearchStep(steps, issues, "shadow_x", async () => shadowStepOutput(await REFUSED()), Date.now() + 10_000);
+    expect(steps["shadow_x"]).toBe("1 recusas: shadow_kickoff_mismatch=1");
+    expect(issues).toContain("shadow_x: recusa do gatilho guard_shadow_forecast shadow_kickoff_mismatch x1");
   });
 });

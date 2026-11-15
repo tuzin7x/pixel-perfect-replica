@@ -1,5 +1,6 @@
 import {buildPregameInsight,type HistoricResult,type PregameInsight,type RankedSnapshot} from "@/lib/engine/pregame";
 import {teamIdChunks,verifiedPregameResults,historyBeforeKickoff,PREGAME_HISTORY_FROM} from "@/lib/engine/pregame-history";
+import {SINGLE_MODEL} from "@/lib/engine/single-model";
 import {effectiveFixtureStatus,pregamePickEligible,PREGAME_PICK_WINDOW_MS} from "@/lib/schedule-board";
 import {assessPregame} from "@/lib/engine/transparent-assessment";
 import {modelPassedHoldout} from "@/lib/engine/evidence-level";
@@ -363,7 +364,8 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         computedAt:new Date(now).toISOString(),fixtureReadAt:match.fetched_at??null,
         modelVersion:modelRecord?.version??null,modelRecordedAt:modelRecord?.recordedAt??null,
       };
-      insight.consensusP1=prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
+      // p12 (owner, 2026-11-15): one model; the V6 consensus input is off.
+      insight.consensusP1=!SINGLE_MODEL&&prediction&&CONSENSUS_ELO_VERSIONS.has(recorded?.model_version_id??"")&&v6At
         ?v6At(baselineAt,match.id):null;
       const quality=(prediction&&recorded?.data_quality&&typeof recorded.data_quality==="object"
         ?recorded.data_quality:{}) as Record<string,unknown>;
@@ -472,6 +474,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       // for its callers and does nothing here (no paid search, no external request).
       insights[match.id]=insight;
     }
+    // p12 (owner, 2026-11-15): ONE bot, ONE model (engine/single-model.ts). The ML forecast and the ensemble
+    // agreement gate below never reach a pick any more; they are not even read.
+    if(!SINGLE_MODEL){
     // ML model forecasts (recorded before kickoff by the GitHub Actions pipeline).
     try{
       const ml=await mlForecastsFor(Object.keys(insights));
@@ -503,6 +508,7 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
         insight.agreementGate={removed:!d.keep,ensembleSide:d.ensembleSide,reason:d.reason};
       }
     }catch{ /* without the gate data the pick stays as computed */ }
+    }
     return {insights,updatedAt:new Date(now).toISOString(),
       historicGamesUsed:history.length};
 }
