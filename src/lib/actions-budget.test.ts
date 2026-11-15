@@ -46,7 +46,7 @@ describe("GitHub Actions budget", () => {
   });
 
   it("the scheduled workflows fit the free minutes with room for CI", () => {
-    expect(crons.length).toBeGreaterThan(5);
+    expect(crons.length).toBeGreaterThan(3);                     // parser sanity (p12 removed the 2 ML crons)
     const total = crons.reduce((sum, { file, cron }) => sum + runsPerMonth(cron) * (MINUTES[file]?.(cron) ?? 1), 0);
     expect(total).toBeLessThanOrEqual(SCHEDULED_CEILING);
   });
@@ -71,6 +71,13 @@ describe("GitHub Actions budget", () => {
       const on = workflows.find((w) => w.file === f)!.text.split(/^permissions:/m)[0]!;
       expect(on).not.toMatch(/^\s*push:/m);
     }
+  });
+  it("p12 (owner, 2026-11-15): the ML workflow has no schedule, only manual runs", () => {
+    const ml = workflows.find((w) => w.file === "cs2-ml.yml")!.text;
+    const on = ml.split(/^permissions:/m)[0]!;
+    expect(on).not.toMatch(/^\s*schedule:/m);
+    expect(on).not.toMatch(/cron:/);
+    expect(on).toMatch(/^\s*workflow_dispatch:/m);
   });
   it("the Sports channel capture is manual and runs only on the owner's runner (never a billed minute)", () => {
     const ml = workflows.find((w) => w.file === "cs2-ml.yml")!.text;

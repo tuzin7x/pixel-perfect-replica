@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { SINGLE_MODEL } from "@/lib/engine/single-model";
 import { paperCoverage, type PaperCoverage } from "@/lib/engine/value-ledger";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { calibrationReport, chosenSideProbability, policyRank, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
@@ -159,7 +160,8 @@ export const getModelQuality = createServerFn({ method: "GET" })
         { name: "Previsões sombra", last: shadowLast, maxHours: 12 },
         { name: "Palpites registrados", last: opinions, maxHours: 24 },
         // ML predict every 2 h (backup dispatcher at > 130 min): alert past 3 h.
-        { name: "Previsão ML (predict a cada 2 h)", last: mlPredict, maxHours: 3 },
+        // p12 (owner, 2026-11-15): the ML is switched off; its freshness is no longer a health signal.
+        ...(SINGLE_MODEL ? [] : [{ name: "Previsão ML (predict a cada 2 h)", last: mlPredict, maxHours: 3 }]),
       ],
     });
     // LINE MOVEMENT (not CLV): chosen side's book midpoint at recording vs the last real midpoint before

@@ -7,6 +7,7 @@
  * Pro collector, and the ML backup dispatcher. None of them creates or changes a pick.
  */
 import { errorText } from "./error-text";
+import { SINGLE_MODEL } from "./engine/single-model";
 import { shadowStepOutput } from "./shadow-step-output";
 
 type Db = any;
@@ -130,16 +131,20 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // One clock and one read of the finished history / Liquipedia window for all
   // shadow steps of this run (were up to 3 + 2 identical reads per run).
   const ctx = (await sf()).shadowRunContext(db);
-  await step("shadow_v6", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowV6Forecasts(db, ctx.now, ctx)); });
-  await step("shadow_v7", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowV7Forecasts(db, ctx.now, ctx)); });
-  await step("shadow_mapas", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMapForecasts(db, ctx.now, ctx)); });
-  await step("shadow_glicko_ensemble", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowSeriesLabForecasts(db, ctx.now, ctx)); });
-  await step("shadow_mapas_v2", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMapV2Forecasts(db, ctx.now, ctx)); });
+  // p12 (owner, 2026-11-15; engine/single-model.ts): ONE bot, ONE model. The research shadows (V6, V7, maps,
+  // Glicko/ensemble, maps v2, market correction) and the ML backup dispatch are switched off: no new forecasts,
+  // recorded rows kept. The steps stay in the log as "desligado (p12)" so the change is visible.
+  const off = async () => "desligado (p12)";
+  await step("shadow_v6", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowV6Forecasts(db, ctx.now, ctx)); });
+  await step("shadow_v7", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowV7Forecasts(db, ctx.now, ctx)); });
+  await step("shadow_mapas", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMapForecasts(db, ctx.now, ctx)); });
+  await step("shadow_glicko_ensemble", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowSeriesLabForecasts(db, ctx.now, ctx)); });
+  await step("shadow_mapas_v2", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMapV2Forecasts(db, ctx.now, ctx)); });
   await step("mercado", async () => String((await (await import("./market-snapshots.server")).recordMarketSnapshots(db)).recorded));
   await step("odds_serie", async () => String((await (await import("./odds-ticks.server")).recordOddsTicks(db)).recorded));
   // Market reference shadow (market-correction-v1/beta0) from the fresh ticks (own clock: the ticks
   // were written after ctx.now): evaluation only, never a pick.
-  await step("shadow_mercado", async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMarketCorrectionForecasts(db, Date.now())); });
+  await step("shadow_mercado", SINGLE_MODEL ? off : async () => { const m = await sf(); return shadowStepOutput(await m.recordShadowMarketCorrectionForecasts(db, Date.now())); });
   // Paper value bets right after the fresh ticks: entry before kickoff, then CLV and result.
   await step("apostas_papel", async () => {
     const v = await import("./value-ledger.server");
@@ -159,7 +164,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // OddsPapi free plan (250 requests a month): price history of finished fixtures for the
   // closing price of reference books. Evaluation only; idle without ODDSPAPI_API_KEY.
   await step("oddspapi", async () => (await import("./oddspapi-collector.server")).runOddspapiCollector(db, Date.now(), deadline));
-  await step("ml_backup", () => maybeDispatchMl(db));
+  await step("ml_backup", SINGLE_MODEL ? off : () => maybeDispatchMl(db));
   await step("selo_diario", async () => (await import("./ledger-digest.server")).sealLedgerDays(db));
   // One-time Liquipedia map-history backfill (Aug 2024 on; owner-approved 2026-11-11, R09). Last
   // step on purpose: it only uses the time the others left, at most 4 requests through the shared gate.

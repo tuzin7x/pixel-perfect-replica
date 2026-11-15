@@ -213,17 +213,19 @@ describe("server ledger (fake db)", () => {
     }) };
     return { db, writes, filters };
   }
-  it("records both models once and skips fixtures already recorded", async () => {
+  it("p12 (owner, 2026-11-15): records only the champion Elo once (V5 off) and skips fixtures already recorded", async () => {
     const { recordShadowForecasts } = await import("../shadow-forecasts.server");
     const up = { ...target(), team1_score: null, team2_score: null };
     const first = fake({ matches: [up], shadow_forecasts: [] });
-    expect((await recordShadowForecasts(first.db, NOW)).recorded).toBe(2);
+    expect((await recordShadowForecasts(first.db, NOW)).recorded).toBe(1);
     expect(first.filters).toContainEqual({
       table: "matches", field: "scheduled_at", value: iso(NOW - 24 * H),
     });
     const rows = first.writes.find(w => w.op === "upsert")!.value;
     expect(rows.every((r: any) => /^[0-9a-f]{64}$/.test(r.feature_hash) && !("hashInput" in r))).toBe(true);
-    const again = fake({ matches: [up], shadow_forecasts: [{ match_id: "up1", model_version: SHADOW_CHAMPION }, { match_id: "up1", model_version: SHADOW_CHALLENGER }] });
+    expect(rows.map((r: any) => r.model_version)).toEqual([SHADOW_CHAMPION]);
+    // a fixture whose champion row exists is done, even without a V5 row
+    const again = fake({ matches: [up], shadow_forecasts: [{ match_id: "up1", model_version: SHADOW_CHAMPION }] });
     expect((await recordShadowForecasts(again.db, NOW)).recorded).toBe(0);
     expect(again.writes).toEqual([]);
   });

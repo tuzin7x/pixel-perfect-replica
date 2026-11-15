@@ -1498,3 +1498,36 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   3. A régua de evidência dizia "Nenhuma equipe escolhida" sob um time escolhido. Agora a avaliação gradua a mesma régua para cada lado quando ela própria não escolhe (`evidenceIfChosen`). A exibição e o gravador usam a nota do lado registrado (inclinação, ML, ensemble).
      - Os registros antigos ficam como estão (append-only).
 
+## 2026-11-15 (~07h UTC): Claude — PRÉ-REGISTRO da política p12 (decisão da dona): um bot, um modelo
+- **Pedido da dona:** "1 MODELO SÓ, 1 BOT, ÚNICO". Às perguntas, escolheu o **Elo** como modelo único e **"Desligar todos"** os outros.
+- **Medição antes da decisão** (shadow_forecasts decididos desde 06/11, previsão antes do jogo, ~270 jogos, só SELECT):
+
+  | Modelo | Brier | Acerto |
+  |---|---|---|
+  | V6 | 0,222 | 63% |
+  | ensemble | 0,224 | 60% |
+  | Elo | 0,231 | 56% |
+  | ML lgbm-v2 | 0,233 | 59% |
+  | mercado | 0,212 | — |
+
+  - Diferença pareada contra o Elo sem significância: V6 −0,009 (ep 0,0075); ensemble −0,007 (ep 0,005).
+  - O Elo é o campeão que passou na regra de troca. Os palpites validados do Elo tiveram o melhor resultado (19 de 26).
+- **Regra p12** (`PICK_POLICY_VERSION = "p12-2026-11-15"`, `engine/single-model.ts`, R54):
+  - **Origem do palpite:** só o Elo `elo-series-v1/k24`.
+    - Os níveis validado (≥ 58%) e moderado (≥ 60%) ficam iguais.
+    - A inclinação p11 usa só o lado do Elo.
+  - **Desligados na escolha:** consenso (V6), ML ≥ 60%, ensemble ≥ 65%, portão de concordância e os recursos da inclinação (ensemble, ML, forma).
+  - **Espera da p10:** só pelo Elo. Sem Elo até T-1h, o jogo é registrado como abstenção "modelo indisponível".
+- **Desligados, sem apagar nada:**
+  - sombras de pesquisa: V6, V7, mapas, Glicko/ensemble, mapas v2 e mercado;
+  - o V5 (o campeão continua gravado);
+  - o horário do `cs2-ml.yml` (só disparo manual) e o disparo reserva do app;
+  - a leitura de ML, ensemble e V6 no dossiê;
+  - o alerta de frescor do ML.
+  - Os dados de mercado, o ledger de papel, a fin-v1 e os coletores continuam.
+- **O que pode piorar:**
+  - Somem os palpites que só existiam por ML, ensemble ou consenso: eram 38 de 67 decididos, com 18 vitórias. A diferença é coberta pelo Elo moderado ou vira inclinação nos tiers S/1/2/3.
+  - Sem laboratório, não há como provar que outro modelo seria melhor. Religar qualquer um é uma política nova pré-registrada.
+- **Leitura:** WinRate e fin-v1 da coorte `policyVersion = p12-2026-11-15`.
+- **Para desfazer:** nova política (p13) com `SINGLE_MODEL = false`. Os registros já gravados ficam (append-only).
+

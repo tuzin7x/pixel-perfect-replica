@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.20.0",
+      "releasedAt": "2026-11-15T07:00:00Z",
+      "title": "Um bot, um modelo",
+      "summary": "Todo palpite do 7x agora vem de um modelo só, o Elo do bot. Os outros modelos (ML, ensemble, consenso e os de teste) foram desligados.",
+      "items": [
+        {
+          "kind": "improvement",
+          "title": "Um número por jogo",
+          "summary": "O palpite e o % vêm sempre do Elo. Acima de 58% é palpite; abaixo, nos tiers S, 1, 2 e 3 com odd, é inclinação do mesmo modelo."
+        },
+        {
+          "kind": "improvement",
+          "title": "Sem modelos paralelos",
+          "summary": "ML, ensemble e consenso não escolhem nem barram mais palpites. Os registros antigos continuam no histórico."
+        }
+      ]
+    },
+    {
       "version": "v1.19.1",
       "releasedAt": "2026-11-15T06:30:00Z",
       "title": "Inclinação explicada do jeito certo",
@@ -485,52 +503,6 @@
           "kind": "fix",
           "title": "Elencos PandaScore corrigidos",
           "summary": "A importação de jogadores usa o endpoint oficial da equipe e mostra erros claros."
-        }
-      ]
-    },
-    {
-      "version": "v1.1.0",
-      "releasedAt": "2026-11-02T22:29:23Z",
-      "title": "Análise independente das odds",
-      "summary": "O bot passou a usar uma única análise baseada em evidências, sem nenhuma influência das cotações.",
-      "items": [
-        {
-          "kind": "feature",
-          "title": "Análise única por evidências",
-          "summary": "Os três filtros antigos viraram uma só leitura do bot, explicada em português."
-        },
-        {
-          "kind": "fix",
-          "title": "Winrate protegido",
-          "summary": "Mudanças de horário ou de equipe não alteram mais palpites antigos."
-        }
-      ]
-    },
-    {
-      "version": "v1.0.0",
-      "releasedAt": "2026-11-02T15:29:20Z",
-      "title": "Fundação do CS2 Intelligence",
-      "summary": "Painel, rankings Valve, histórico de 2026 e previsões imutáveis com sincronização automática.",
-      "items": [
-        {
-          "kind": "feature",
-          "title": "Motor Elo independente de odds",
-          "summary": "Previsões pré-jogo gravadas antes do início e avaliadas depois pelo resultado oficial."
-        },
-        {
-          "kind": "integration",
-          "title": "Agenda e resultados PandaScore",
-          "summary": "Jogos sincronizados a cada 5 minutos e agenda a cada 15 minutos."
-        },
-        {
-          "kind": "integration",
-          "title": "Ranking Valve completo",
-          "summary": "Ranking oficial VRS além do top 100, com posições corretas."
-        },
-        {
-          "kind": "fix",
-          "title": "Torneios e placares corretos",
-          "summary": "Fim dos torneios duplicados e placares atualizados na hora certa."
         }
       ]
     }

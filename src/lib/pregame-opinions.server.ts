@@ -11,6 +11,7 @@ import {pendingLedgerPages} from "./pending-ledger-pages";
 import {voidAudit} from "./engine/void-audit";
 import {updatePendingOpinion} from "./void-audit.server";
 import {financialEligibility} from "./engine/financial-eligibility";
+import {SINGLE_MODEL} from "./engine/single-model";
 
 /** Probability of the picked side from team 1's frozen probability (null when it is not one). */
 const pickedProbability=(p1:number|null|undefined,team1Picked:boolean):number|null=>
@@ -58,11 +59,15 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * tiers above all abstain, it is recorded as a LEAN (`basis: "lean"`, engine/lean-pick.ts): the side of the
  * champion Elo, else the ensemble, else the ML, else recent form (never the odds, R25). Like a p10 abstention,
  * a lean waits until T-1h while a model input is missing. Without a price the p8 gate is unchanged. */
-export const PICK_POLICY_VERSION="p11-2026-11-14";
-/** p10: inputs whose absence makes an abstention "model unavailable" rather than a decision. */
+export const PICK_POLICY_VERSION="p12-2026-11-15";
+/* p12 (owner, 2026-11-15; engine/single-model.ts): ONE bot, ONE model. Every pick comes from the champion Elo
+ * (validated / moderate tiers and the p11 lean); the ML, ensemble and consensus tiers, the agreement gate and the
+ * lean fallbacks are off, and the only model input an abstention or a lean waits for is the Elo. */
+/** p10: inputs whose absence makes an abstention "model unavailable" rather than a decision (p12: the Elo only). */
 export function missingModelInputs(insight:{mlForecast?:unknown;ensembleP1?:unknown;assessment?:{kind?:string}|null}):string[]{
-  return [...(!insight.mlForecast?["ml"]:[]),...(typeof insight.ensembleP1!=="number"?["ensemble"]:[]),
-    ...(insight.assessment?.kind!=="recorded_model"?["elo"]:[])];
+  const elo=insight.assessment?.kind!=="recorded_model"?["elo"]:[];
+  if(SINGLE_MODEL)return elo;
+  return [...(!insight.mlForecast?["ml"]:[]),...(typeof insight.ensembleP1!=="number"?["ensemble"]:[]),...elo];
 }
 /** p10: an abstention waits for missing inputs until T-1h (never reopens a recorded opinion). */
 export function abstentionWaits(picked:string|null,missing:readonly string[],scheduledAt:string,now:number):boolean{
@@ -92,7 +97,8 @@ export function deferAbstention(picked:string|null,scheduledAt:string,now:number
 /** True while an Elo-based pick still lacks the ensemble forecast and kickoff
  * is more than 1h away (then it is recorded without the gate). */
 export function deferForEnsemble(basis:string|null,ensembleP1:number|null,scheduledAt:string,now:number):boolean{
-  return !!basis&&["model","moderate","consensus"].includes(basis)&&ensembleP1==null&&
+  // p12: no agreement gate, so an Elo pick never waits for the ensemble.
+  return !SINGLE_MODEL&&!!basis&&["model","moderate","consensus"].includes(basis)&&ensembleP1==null&&
     Date.parse(scheduledAt)-now>OPINION_ABSTAIN_DEFER_MS;
 }
 
@@ -176,20 +182,22 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       // Fallback tiers need the moderate sample gate (engine/sample-gate.ts).
       const {fallbackPickSampleOk}=await import("@/lib/engine/sample-gate");
       const sampleOk=fallbackPickSampleOk(insight.form1,insight.form2);
-      const ml=!view?.side&&sampleOk&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
+      const ml=!SINGLE_MODEL&&!view?.side&&sampleOk&&insight.mlForecast&&Math.max(insight.mlForecast.p1,1-insight.mlForecast.p1)>=ML_PICK_MIN?insight.mlForecast:null;
       // Last fallback (owner-approved): calibrated ensemble >= 65%, never when
       // the agreement gate removed an Elo pick (models conflict -> abstain).
       const {ensemblePickView}=await import("@/lib/engine/ensemble-pick");
-      const ens=!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
+      const ens=!SINGLE_MODEL&&!view?.side&&!ml?ensemblePickView(insight.ensembleP1??null,"",
         "",insight.agreementGate?.removed===true,sampleOk):null;
       // p11 (owner, 2026-11-14): tiers S, 1, 2 and 3 never abstain for confidence when the market has a
       // price: the models' lean becomes the pick (Elo > ensemble > ML > form; odds never choose).
       const {leanPick,leanTierEligible,leanWaits,formLeanP1}=await import("@/lib/engine/lean-pick");
       const tier=(m.tournament?.tier??null) as string|null;
       const eloP1=a.kind==="recorded_model"?a.probability1:null;
-      const lean=!view?.side&&!ml&&!ens&&leanTierEligible(tier)?leanPick({
-        eloP1,ensembleP1:insight.ensembleP1??null,mlP1:insight.mlForecast?.p1??null,
-        formP1:formLeanP1(insight.form1 as any,insight.form2 as any),sampleOk}):null;
+      // p12: the lean is the Elo's side only (no ensemble, ML or form fallback).
+      const lean=!view?.side&&!ml&&!ens&&leanTierEligible(tier)?leanPick(SINGLE_MODEL
+        ?{eloP1,ensembleP1:null,mlP1:null,formP1:null,sampleOk}
+        :{eloP1,ensembleP1:insight.ensembleP1??null,mlP1:insight.mlForecast?.p1??null,
+          formP1:formLeanP1(insight.form1 as any,insight.form2 as any),sampleOk}):null;
       const side=view?.side??(ml?(ml.p1>=0.5?"team1":"team2"):ens?ens.side:lean?lean.side:null);
       const wanted=side==="team1"?m.team1_id:side==="team2"?m.team2_id:null;
       const q=quotes[m.id];
