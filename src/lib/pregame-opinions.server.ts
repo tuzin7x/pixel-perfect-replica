@@ -210,14 +210,19 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
       if(deferForEnsemble(picked&&!ml?view?.basis??null:null,insight.ensembleP1??null,m.scheduled_at,now))continue;
       const okQuote=picked&&verifiedPolymarketMarket(q,m.id,now)?q:null;
       const sideQuote=okQuote?(picked===m.team1_id?okQuote.team1:okQuote.team2):null;
+      // Evidence of the side actually recorded (owner report 2026-11-15): when the assessment chose no side
+      // itself (p11 lean, ML, ensemble), the same rubric graded for the picked side (`evidenceIfChosen`),
+      // never the "Nenhuma equipe escolhida" grade. Audit only: never chooses a side, tier or gate.
+      const pickedSide=picked===m.team1_id?"team1":picked===m.team2_id?"team2":null;
+      const grade=pickedSide&&!view?.side?a.evidenceIfChosen?.[pickedSide]??a.evidenceGrade:a.evidenceGrade;
       rows.push({
         match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:picked,
         kind:noOdd?a.kind:ml||ens||lean?"recorded_model":a.kind,basis:noOdd?"hypothesis":ml?"ml":ens?"ensemble":lean?"lean":view?.basis??null,
-        evidence_level:a.evidenceGrade?.level??0,
+        evidence_level:grade?.level??0,
         summary:(noOdd?"7x Intelligence AI: sem odd na Polymarket para este jogo até 1 hora antes do início. O bot só registra palpite com odd real; este jogo fica sem palpite e fora do placar.":lean?leanSummary(lean):ens?"7x Intelligence AI: palpite do ensemble calibrado ("+ens.percent+"% para o time escolhido), registrado antes do jogo; os outros modelos se abstiveram. Não há garantia de vitória.":ml?"7x Intelligence AI: palpite do modelo de Machine Learning ("+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+
           "% para o time escolhido), registrado antes do jogo. Não há garantia de vitória.":a.summary).slice(0,500),
         evidence:[...(noOdd?["SEM ODD: nenhum preço verificado da Polymarket para o lado indicado pelos modelos; palpite não registrado (regra p8)."]:[]),...(lean&&!noOdd?[leanEvidence(lean)]:[]),...(ens&&!noOdd?["PALPITE ENSEMBLE: ensemble-v1/elo-glicko-ctx com "+ens.percent+"% (previsão gravada antes do jogo; bot principal e ML se abstiveram)."]:[]),...(ml&&!noOdd?["PALPITE ML: "+ml.version+" com "+String(Math.round(Math.max(ml.p1,1-ml.p1)*1000)/10).replace(".",",")+"% (previsão gravada antes do jogo; o bot principal se absteve)."]:[]),
-          ...(view?.evidence??[]),...(a.evidenceGrade?.reasons??[])].slice(0,14),
+          ...(view?.evidence??[]),...(grade?.reasons??[])].slice(0,14),
         inputs:{
           policyVersion:PICK_POLICY_VERSION,
           // p10: which model inputs were missing when an abstention was recorded (empty = decided).

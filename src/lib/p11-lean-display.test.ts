@@ -52,3 +52,17 @@ describe("policy p11 lean: display and ledger", () => {
     expect(r.signals.find(s => s.family === "ensemble")!.pickedSideProbability).toBeCloseTo(0.56, 6);
   });
 });
+
+describe("evidence shown under a recorded lean (owner report 2026-11-15)", () => {
+  it("uses the rubric graded for the recorded side, never the 'no side' grade", () => {
+    const g = (level: 0 | 1 | 2 | 3, why: string) => ({ level, label: "x", reasons: [why] });
+    const derived = { ...pickDisplay(null), evidence: g(0, "Nenhuma equipe escolhida: ..."),
+      evidenceIfChosen: { team1: g(3, "lado 1 graduado"), team2: g(2, "lado 2 graduado") } };
+    const d = ledgerPickDisplay(derived as any, { side: "team1", kind: "lean" });
+    expect(d).toMatchObject({ side: "team1", tier: "lean", level: 3 });
+    expect(d.evidence?.reasons).toEqual(["lado 1 graduado"]);
+    // without per-side grades (old cached assessment) it stays as before
+    const old = ledgerPickDisplay({ ...pickDisplay(null) }, { side: "team2", kind: "lean" });
+    expect(old).toMatchObject({ side: "team2", tier: "lean", level: 0 });
+  });
+});

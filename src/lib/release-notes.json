@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.19.1",
+      "releasedAt": "2026-11-15T06:30:00Z",
+      "title": "Inclinação explicada do jeito certo",
+      "summary": "Em jogos equilibrados, a inclinação do 7x volta a mostrar o % do modelo e o selo financeiro. Ela também deixa de aparecer como palpite qualificado ou sem evidência.",
+      "items": [
+        {
+          "kind": "fix",
+          "title": "Percentual e selo financeiro na inclinação",
+          "summary": "O Painel e a página da partida voltam a mostrar o % do modelo da inclinação e se ela seria entrada financeira."
+        },
+        {
+          "kind": "fix",
+          "title": "Evidência do time escolhido",
+          "summary": "As barras de evidência medem os dados do time escolhido. Baixa confiança quer dizer jogo equilibrado para os modelos, não falta de informação."
+        }
+      ]
+    },
+    {
       "version": "v1.19.0",
       "releasedAt": "2026-11-14T23:30:00Z",
       "title": "Condição financeira separada do palpite",

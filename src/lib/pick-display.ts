@@ -17,6 +17,8 @@ export interface PickDisplay {
   researchLabel: string | null;
   /** Consensus pick where BOTH models give the side >= 70% (display only). */
   elite?: boolean;
+  /** The assessment's per-side evidence when it chose no side itself (`evidenceIfChosen`). */
+  evidenceIfChosen?: TransparentAssessment["evidenceIfChosen"];
 }
 
 /** A visible green "Palpite 7x Bot" is a recommendation, not every
@@ -43,6 +45,7 @@ export function pickDisplay(assessment: TransparentAssessment | null | undefined
     side: null, tier: "none",
     label: "Skippar",
     level: 0, evidence: assessment?.evidenceGrade ?? null,
+    evidenceIfChosen: assessment?.evidenceIfChosen ?? null,
     researchSide,
     researchLabel: researchSide
       ? assessment?.researchBasis === "recorded_elo"
@@ -85,7 +88,11 @@ export function ledgerPickDisplay(derived: PickDisplay, recorded: { side: "team1
   if (!recorded) return { ...derived, side: null, tier: "none", label: "Skippar", elite: false };
   const tier: PickTier = recorded.kind === "consensus" ? "consensus" : recorded.kind === "moderate" ? "moderate"
     : recorded.kind === "lean" ? "lean" : "model";
-  return derived.side === recorded.side && derived.tier === tier ? derived
-    : { ...derived, side: recorded.side, tier, label: tier === "consensus" ? "Alta confiança" : tier === "moderate" ? "Palpite moderado"
-      : tier === "lean" ? "Inclinação (p11)" : "Palpite registrado" };
+  if (derived.side === recorded.side && derived.tier === tier) return derived;
+  // The recorded side was chosen where the assessment chose none (p11 lean, ML, ensemble): grade the evidence
+  // of THAT side with the same rubric, never "Nenhuma equipe escolhida" under a chosen team (2026-11-15).
+  const graded = derived.side === null ? derived.evidenceIfChosen?.[recorded.side] ?? null : null;
+  return { ...derived, side: recorded.side, tier, label: tier === "consensus" ? "Alta confiança" : tier === "moderate" ? "Palpite moderado"
+      : tier === "lean" ? "Inclinação (p11)" : "Palpite registrado",
+    ...(graded ? { level: graded.level, evidence: graded } : {}) };
 }

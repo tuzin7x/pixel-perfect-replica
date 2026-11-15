@@ -1040,7 +1040,7 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
     <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:(!insight&&earlyPick)||botVisual} pending={closedPick?closedPick.pending:pending&&!earlyPick}
       failed={closedPick?closedPick.failed:failed} team1Name={team1.name} cell={marketCellView} value={valueView} closed={closedPick?.pick} openLabel={openLabel}/>
     {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
-    {pick.side && <EvidenceDetails pick={pick}/>}
+    {pick.side && <EvidenceDetails pick={pick} leanOf={pick.tier === "lean" && botVisual ? { name: botVisual.name, percent: botVisual.percent } : null}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
       <SummaryCell label="Formato" value={format ?? "não disponível"} />
@@ -1071,11 +1071,16 @@ function PickOddLine({ visual, team1, cell, value }: { visual: { name: string; p
 }
 
 /** Data-based explanation of the evidence bars; level is not a probability. */
-function EvidenceDetails({ pick }: { pick: ReturnType<typeof pickDisplay> }) {
+function EvidenceDetails({ pick, leanOf = null }: { pick: ReturnType<typeof pickDisplay>;
+  /** p11 lean: the chosen team and its frozen model % (null when R15 hides it). */
+  leanOf?: { name: string; percent: number | null } | null }) {
   // Consensus and moderate picks are also recorded model forecasts: never call them exploratory.
   const recorded = pick.tier === "model" || pick.tier === "consensus" || pick.tier === "moderate" || pick.tier === "lean";
   return <div className="space-y-1 px-1 text-[10px] leading-4 text-muted-foreground">
     <p>Cobertura de dados: <strong className="text-foreground">{EVIDENCE_TEXT[pick.level].toLowerCase()}</strong> · origem: {pick.tier === "lean" ? "inclinação registrada antes do jogo pela regra p11 (abaixo dos limiares de confiança)" : recorded ? "previsão do modelo registrada antes do jogo" : pick.tier === "preliminary" ? "estimativa preliminar (amostra mínima)" : "opinião exploratória de forma"}. As barras medem a evidência verificada antes do jogo, não a chance de vitória.</p>
+    {leanOf && <p data-lean-note="">Baixa confiança aqui quer dizer jogo equilibrado para os modelos
+      {leanOf.percent !== null ? <> ({leanOf.name} com {leanOf.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%, abaixo de 58%)</> : null}, não falta de dados:
+      as barras medem os dados verificados do lado escolhido.</p>}
     {pick.evidence?.reasons.map((r) => <p key={r}>{r}</p>)}
     {!recorded && <p>Não é probabilidade calibrada, previsão registrada nem sugestão de stake.</p>}
   </div>;

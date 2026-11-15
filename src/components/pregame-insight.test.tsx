@@ -207,3 +207,20 @@ describe("audit Z3/Z4: no unrecorded candidate is shown as a pick, and the heade
     expect(text(3)).not.toContain("histórico curto demais para comparar a forma");
   });
 });
+
+describe("p11 lean on the match page (owner report 2026-11-15)", () => {
+  it("a recorded lean is never 'Palpite qualificado': the header says it is a lean on a balanced match", () => {
+    const lean = { ...insight("model", 51.2), frozenBotPick: { side: "team1", percent: 51.2, probability: 0.512, source: "form", validated: false,
+      recordedAt: "2026-11-15T05:00:13Z", basis: "lean" } } as unknown as PregameInsight;
+    const { container } = render(<PregameInsightPanel insight={lean} team1Name="Spirit" team2Name="FURIA" tz="UTC" />);
+    expect(container.textContent).not.toContain("Palpite qualificado");
+    expect(container.textContent).not.toContain("Palpite Qualificado por 7x");
+    expect(screen.getByText("Inclinação do 7x · jogo equilibrado")).toBeTruthy();
+    expect(container.textContent).toContain("Palpite 7x · inclinação (baixa confiança)");
+  });
+  it("a qualified pick keeps its header", () => {
+    const { container } = render(<PregameInsightPanel insight={insight("model", 63)} team1Name="Spirit" team2Name="FURIA" tz="UTC" />);
+    expect(container.textContent).toContain("Palpite Qualificado por 7x");
+  });
+});
+

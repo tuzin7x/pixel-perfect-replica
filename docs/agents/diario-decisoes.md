@@ -1487,4 +1487,14 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - **Leitura:** `engine/financial-metrics.ts`, líquida e com fechamento R47. Olhadas só de dano com 50 e 100 entradas; confirmação com 150 entradas com fechamento (IC95 inferior do ROI E do CLV líquidos > 0); grade com Bonferroni.
 - **Descritivo** (os mesmos 67 palpites, já examinados, NÃO é teste): a fin-v1 teria feito 2 entradas (2 vitórias, +1,30 u) contra −14,39 u apostando em todos. Amostra sem valor: **nenhuma entrada financeira está validada**, os palpites continuam.
 - **Coorte prospectiva:** começa no deploy desta regra (horário abaixo, na publicação). Qualquer mudança de parâmetro = `fin-v2` com coorte nova.
+- **Publicação:** fin-v1 no ar em 2026-11-14T23:09Z (deploy `a3100d2d`, PR #225). A coorte prospectiva começa aí; é identificada por `inputs.financial.version = 'fin-v1'`.
+
+## 2026-11-15 (~06h UTC): Claude — relato da dona sobre Spirit × FURIA (tier S): "como assim baixa evidência?"
+- **O registro** (só SELECT): inclinação p11 no Elo, com Spirit 51,2% (ensemble 49,3%), cobertura 91% e `evidence_level` 0. O veredito fin-v1 foi gravado: sem entrada, motivos `lean` e `no_edge`.
+- **Não é falta de dados:** os modelos veem um jogo equilibrado. "Baixa confiança" é a margem do modelo, não a informação disponível.
+- **Defeitos de exibição corrigidos** (nenhuma regra de palpite muda):
+  1. O leitor do Painel e da partida (`board-readers.ts`) não carregava `leanShowPercent` nem `financial`. O % da inclinação aparecia como "–", e o chip antigo "EV de mercado" aparecia no lugar do veredito fin-v1.
+  2. O cabeçalho da análise pré-jogo dizia "Palpite qualificado" numa inclinação. Agora diz "Inclinação do 7x · jogo equilibrado" (R25).
+  3. A régua de evidência dizia "Nenhuma equipe escolhida" sob um time escolhido. Agora a avaliação gradua a mesma régua para cada lado quando ela própria não escolhe (`evidenceIfChosen`). A exibição e o gravador usam a nota do lado registrado (inclinação, ML, ensemble).
+     - Os registros antigos ficam como estão (append-only).
 
