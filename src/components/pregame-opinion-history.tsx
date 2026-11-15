@@ -63,7 +63,8 @@ function Row({r}:{r:OpinionRow}){
       </div>
       <div className="shrink-0 text-right">
         <MoneyLabel r={r}/>
-        <p className="text-[10px] text-muted-foreground">7x Bot · Palpite Qualificado</p>
+        {/* p11 (owner report 2026-11-15): a lean is never "Qualificado" (R25). */}
+        <p className="text-[10px] text-muted-foreground">{r.basis==="lean"?"7x Bot · Inclinação (baixa confiança)":"7x Bot · Palpite Qualificado"}</p>
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"/>
     </summary>

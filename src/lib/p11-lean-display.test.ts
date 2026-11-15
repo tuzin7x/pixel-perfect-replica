@@ -66,3 +66,11 @@ describe("evidence shown under a recorded lean (owner report 2026-11-15)", () =>
     expect(old).toMatchObject({ side: "team2", tier: "lean", level: 0 });
   });
 });
+
+describe("history rows (owner report 2026-11-15)", () => {
+  it("a lean row is labelled as a lean, never 'Palpite Qualificado'", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/pregame-opinion-history.tsx", "utf8");
+    expect(src).toContain('r.basis==="lean"?"7x Bot · Inclinação (baixa confiança)":"7x Bot · Palpite Qualificado"');
+  });
+});
