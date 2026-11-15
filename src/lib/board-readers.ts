@@ -61,18 +61,23 @@ export async function readRolesAndProfile(db: Db, userId: string, signal?: Abort
   return { roles: r.data, rolesError: r.error, profile: p.data, profileError: p.error };
 }
 
-const OPINION_SELECT =
+export const OPINION_SELECT =
   "match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at,kind,basis,outcome,probability1:inputs->probability1,consensusP1:inputs->consensusP1," +
   // Audit Z3: why a recorded abstention has no pick (p8 reason, p10 missing inputs). Never the
   // abstention's model side (`inputs.marketGate.side` is audit-only and is not selected).
-  "gateReason:inputs->marketGate->>reason,unavailable:inputs->unavailable";
+  "gateReason:inputs->marketGate->>reason,unavailable:inputs->unavailable," +
+  // p11 lean: whether its % may be shown (R15); fin-v1: the financial verdict frozen at recording (R53).
+  // Without them the board and the match page hid the lean's % and showed the old market-EV chip.
+  "leanShowPercent:inputs->leanShowPercent,financial:inputs->financial";
 
-type OpinionRow = Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown; gateReason?: unknown; unavailable?: unknown };
+type OpinionRow = Omit<FrozenBotOpinion, "inputs"> & { probability1?: unknown; consensusP1?: unknown; gateReason?: unknown; unavailable?: unknown;
+  leanShowPercent?: unknown; financial?: unknown };
 
 const toOpinion = (row: OpinionRow): FrozenBotOpinion => {
-  const { probability1, consensusP1, gateReason, unavailable, ...rest } = row;
+  const { probability1, consensusP1, gateReason, unavailable, leanShowPercent, financial, ...rest } = row;
   return { ...rest, inputs: { probability1: probability1 ?? null, consensusP1: consensusP1 ?? null,
-    gateReason: typeof gateReason === "string" ? gateReason : null, unavailable: Array.isArray(unavailable) ? unavailable : null } };
+    gateReason: typeof gateReason === "string" ? gateReason : null, unavailable: Array.isArray(unavailable) ? unavailable : null,
+    leanShowPercent: leanShowPercent === true, financial: financial ?? null } };
 };
 
 /** The ledger row of one fixture (`pregame_opinions.match_id` is unique), or null. */

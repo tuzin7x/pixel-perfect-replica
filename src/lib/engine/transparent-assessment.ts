@@ -46,6 +46,11 @@ export type TransparentAssessment={
    * 2026-11-14): the sample gates (R15: MODERATE_MIN_SERIES series per team and MODERATE_MIN_RECENT
    * in 90 days) or a fresh Valve ranking contradiction. Null otherwise; old cached assessments omit it. */
   eloBlock?:"short_sample"|"rank_conflict"|null;
+  /** When the assessment itself chooses no side: the same deterministic rubric (evidence-level.ts) graded for
+   * each side, so a side chosen ELSEWHERE (the recorded p11 lean, an ML or ensemble pick) shows the evidence
+   * of that choice instead of "Nenhuma equipe escolhida" (owner report 2026-11-15). Display/audit only: it
+   * never chooses a side, tier or gate. Absent when the assessment has a side; old cached ones omit it. */
+  evidenceIfChosen?:{team1:EvidenceGrade;team2:EvidenceGrade}|null;
 };
 export type AssessOptions={
   asOf?:number;modelValidated?:boolean;lineupsVerified?:boolean;
@@ -137,13 +142,16 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     "Amostra mínima: tendência apenas para investigação, sem palpite recomendado.");
   else if(basis==="form")reasons.push(
     "Índice exploratório de forma, sem calibração estatística validada.");
-  const evidenceGrade=gradeEvidence({
-    side,kind,form1:f1,form2:f2,h2hTotal:insight.h2h.total,
+  const gradeInput={
+    kind,form1:f1,form2:f2,h2hTotal:insight.h2h.total,
     rank1:insight.rank1,rank2:insight.rank2,rankingDate:insight.rankingDate,
     asOf:opts.asOf??Date.now(),modelValidated:opts.modelValidated,
     lineupsVerified:opts.lineupsVerified,
     rostersVerified:opts.rostersVerified,
-  });
+  };
+  const evidenceGrade=gradeEvidence({...gradeInput,side});
+  const evidenceIfChosen=side||kind==="neutral"?null:{
+    team1:gradeEvidence({...gradeInput,side:"team1"}),team2:gradeEvidence({...gradeInput,side:"team2"})};
   // Public recommendation gate is STRICTER than an internal directional lean:
   // require an actual registered model, a validated temporal holdout,
   // >=58% independent probability and MEDIUM verified pre-game evidence.
@@ -221,6 +229,6 @@ export function assessPregame(insight:PregameInsight,team1:string,team2:string,o
     evidenceGrade,validatedModel:kind==="recorded_model"&&opts.modelValidated===true,
     researchSide,researchBasis,
     consensusProbability1:typeof insight.consensusP1==="number"?insight.consensusP1:null,
-    eloBlock,
+    eloBlock,evidenceIfChosen,
   };
 }

@@ -120,6 +120,9 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
 }){
   const qualified=botPickVisual({insight,team1:team1Name,team2:team2Name,live:Boolean(insight.isLiveAnalysis),eligible:true});
   const hasPick=Boolean(qualified);
+  // p11 lean (2026-11-15, owner report): a lean is a pick, never "qualificado" (R25). Its label says what
+  // "baixa confiança" means: the models see a balanced match, not a lack of data.
+  const isLean=qualified?.kind==="lean";
   // Audit Z3: without a recorded pick the header says WHY (waiting for the window / the record, failed
   // odds read, or which kind of recorded abstention), never a blanket "Skippar".
   const pub=publicationState({hasPick,applicable:true,kickoffMs:kickoffMs??NaN,now:Date.now(),
@@ -142,7 +145,8 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
       <h2 className="flex items-center gap-2 text-xs font-bold">
         <Sparkles className="size-4 text-primary"/> Análise pré-jogo
       </h2>
-      <Badge variant={hasPick?"warning":"muted"} title={pubTitle??undefined}>{hasPick?"Palpite qualificado":pubLabel}</Badge>
+      <Badge variant={isLean?"info":hasPick?"warning":"muted"} title={isLean?"Inclinação da regra p11: o jogo tem odd, mas os modelos veem um confronto equilibrado (abaixo dos limiares de confiança). Não é falta de dados.":pubTitle??undefined}>
+        {isLean?"Inclinação":hasPick?"Palpite qualificado":pubLabel}</Badge>
     </div>
     <div className="space-y-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -150,7 +154,7 @@ export function PregameInsightPanel({insight,team1Name,team2Name,tz=DEFAULT_TZ,k
           {hasPick?<TrendingUp className="size-4 text-primary"/>:
             insight.type==="balanced"?<Scale className="size-4 text-muted-foreground"/>:
             <TriangleAlert className="size-4 text-muted-foreground"/>}
-          {hasPick?"Palpite Qualificado por 7x":pubLabel}
+          {isLean?"Inclinação do 7x · jogo equilibrado":hasPick?"Palpite Qualificado por 7x":pubLabel}
         </h3>
         {/* No % in the header: the pick box below shows the one recorded % (designer review 2026-11-09). */}
       </div>

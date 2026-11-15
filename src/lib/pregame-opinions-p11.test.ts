@@ -45,7 +45,8 @@ vi.mock("./pregame-insights.server", () => ({
       return [mid, {
         assessment: {
           kind: elo !== null ? "recorded_model" : "exploratory_form", probability1: elo ?? 0.5, summary: "7x Intelligence AI: sem palpite recomendado.",
-          evidenceGrade: { level: 2, reasons: [] },
+          evidenceGrade: c.side ? { level: 2, reasons: [] } : { level: 0, reasons: ["Nenhuma equipe escolhida: ..."] },
+          evidenceIfChosen: c.side ? null : { team1: { level: 3, reasons: ["lado 1"] }, team2: { level: 2, reasons: ["lado 2"] } },
           botViews: [{ mode: "ai", side: c.side ?? null, basis: c.basis ?? "hypothesis", evidence: [] }],
         },
         mlForecast: c.ml === undefined ? { p1: 0.55, version: "lgbm-v2-20261114-34a1b615", rev: "r6-2026-11-14", recordedAt: at(-60) }
@@ -108,6 +109,10 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     expect(o.inputs).toMatchObject({ policyVersion: "p11-2026-11-14", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
     expect(o.summary).toContain("inclinação do modelo (51,2% para o time escolhido)");
     expect(o.evidence[0]).toContain("INCLINAÇÃO (p11): fonte Elo campeão com 51,2%");
+    // The evidence recorded is the rubric graded for the lean's side, never the "no side" grade (2026-11-15).
+    expect(o.evidence_level).toBe(3);
+    expect(o.evidence).toContain("lado 1");
+    expect(o.evidence.join(" ")).not.toContain("Nenhuma equipe escolhida");
     // fin-v1: a lean is a pick, never a financial entry.
     expect(o.inputs.financial).toMatchObject({ version: "fin-v1", eligible: false });
     expect(o.inputs.financial.reasons[0]).toBe("lean");

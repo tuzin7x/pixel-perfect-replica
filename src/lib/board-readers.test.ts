@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { fakeDb } from "@/test/fake-postgrest";
-import { OPEN_OPINIONS_BACK_MS, OPEN_OPINIONS_LIMIT, readMatchOpinion, readOpenOpinions } from "./board-readers";
+import { OPEN_OPINIONS_BACK_MS, OPEN_OPINIONS_LIMIT, OPINION_SELECT, readMatchOpinion, readOpenOpinions } from "./board-readers";
+import { frozenBotPickFromOpinion } from "./frozen-bot-pick";
 
 const NOW = Date.parse("2026-11-10T15:00:00Z");
 const id = (n: number) => `${String(n).padStart(8, "0")}-19a0-46cf-9b6c-c128e4e2f40a`;
@@ -32,7 +33,7 @@ describe("readOpenOpinions", () => {
       match_id: id(1), team1_id: "t1", team2_id: "t2", picked_team_id: "t2",
       scheduled_at: "2026-11-10T18:00:00Z", recorded_at: "2026-11-09T18:03:11Z",
       kind: "recorded_model", basis: "model", outcome: "pending",
-      inputs: { probability1: 0.306, consensusP1: 0.31, gateReason: null, unavailable: null },
+      inputs: { probability1: 0.306, consensusP1: 0.31, gateReason: null, unavailable: null, leanShowPercent: false, financial: null },
     });
     expect(calls).toEqual({ pregame_opinions: 1 });
   });
@@ -67,3 +68,23 @@ describe("readMatchOpinion", () => {
     expect(calls["pregame_opinions"]).toBe(before);
   });
 });
+
+describe("p11 lean % and fin-v1 verdict reach the board and the match page (2026-11-15)", () => {
+  it("selects and maps leanShowPercent and financial, so the frozen pick shows the lean % and the financial chip", async () => {
+    expect(OPINION_SELECT).toContain("leanShowPercent:inputs->leanShowPercent");
+    expect(OPINION_SELECT).toContain("financial:inputs->financial");
+    const fin = { version: "fin-v1", eligible: false, reasons: ["lean", "no_edge"], params: "b3-d15-l10", odd: 1.6667, grid: {} };
+    const { db } = fakeDb({ pregame_opinions: [row(1, { basis: "lean", picked_team_id: "t1", probability1: 0.512, leanShowPercent: true, financial: fin })] });
+    const o = (await readMatchOpinion(db, id(1)))!;
+    expect(o.inputs).toMatchObject({ probability1: 0.512, leanShowPercent: true, financial: { version: "fin-v1" } });
+    const f = frozenBotPickFromOpinion(o, { id: id(1), team1_id: "t1", team2_id: "t2" }, NOW);
+    expect(f).toMatchObject({ side: "team1", basis: "lean", percent: 51.2, financial: { eligible: false, reasons: ["lean", "no_edge"] } });
+  });
+  it("an older row without them keeps hiding a lean % and carries no verdict", async () => {
+    const { db } = fakeDb({ pregame_opinions: [row(1, { basis: "lean", picked_team_id: "t1", probability1: 0.512 })] });
+    const f = frozenBotPickFromOpinion((await readMatchOpinion(db, id(1)))!, { id: id(1), team1_id: "t1", team2_id: "t2" }, NOW);
+    expect(f).toMatchObject({ basis: "lean", percent: null });
+    expect(f).not.toHaveProperty("financial");
+  });
+});
+

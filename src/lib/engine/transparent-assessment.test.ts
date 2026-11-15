@@ -195,3 +195,20 @@ describe("a recorded Elo of >= 60% without a tier names its block (review 2026-1
     expect(assessPregame(insight(3,2,12,3),"A","B",{asOf}).eloBlock).toBeNull();
   });
 });
+
+describe("evidence of a side chosen elsewhere (owner report 2026-11-15: tier S lean showed 'Nenhuma equipe escolhida')",()=>{
+  it("a balanced recorded model (51%) chooses no side but grades the evidence of each side with the same rubric",()=>{
+    const x=verifiedRanking(insight(20,11,20,10));x.probability1=.512;
+    const r=assessPregame(x,"Spirit","FURIA",{asOf,modelValidated:true});
+    expect(r.botViews[0]?.side).toBeNull();
+    expect(r.evidenceGrade?.level).toBe(0);
+    expect(r.evidenceGrade?.reasons[0]).toContain("Nenhuma equipe escolhida");
+    expect(r.evidenceIfChosen?.team1.level).toBeGreaterThanOrEqual(2);       // plenty of verified data
+    expect(r.evidenceIfChosen?.team1.reasons.join(" ")).not.toContain("Nenhuma equipe escolhida");
+    expect(r.evidenceIfChosen?.team2.level).toBeGreaterThanOrEqual(2);
+  });
+  it("an assessment that chose a side carries no per-side grades (its own grade is that side's)",()=>{
+    const x=verifiedRanking(insight(20,15,20,5));x.probability1=.7;
+    expect(assessPregame(x,"A","B",{asOf,modelValidated:true}).evidenceIfChosen).toBeNull();
+  });
+});
