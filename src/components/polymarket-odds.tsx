@@ -87,10 +87,6 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
           (não é edge líquido: taxas e slippage não verificados)
         </p>}
       </div>}
-      {!compact&&!header&&<p className="text-[11px] leading-4 text-muted-foreground">
-        Odd = 1 ÷ melhor ASK com profundidade mínima, só quando os dois lados têm
-        spread ≤ 12¢. Bruta de taxas e slippage; não garante execução.
-      </p>}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
         <span className="inline-flex items-center gap-1" title={"Observado em "+time(quote.capturedAt)}>
           <Clock3 className="size-3"/>
@@ -111,6 +107,9 @@ export function PolymarketQuoteCard({quote,team1,team2,compact=false,stream,feed
           <ChevronDown className={"size-3.5 transition-transform "+(open?"rotate-180":"")}/> Detalhes do mercado
         </CollapsibleTrigger>
         <CollapsibleContent className="mt-2 space-y-1 break-all rounded-md bg-background/40 p-2 font-mono text-[10px] leading-4 text-muted-foreground">
+          {/* Clean card (owner, 2026-11-16): the method note lives with the other market details. */}
+          <p className="font-sans">Odd = 1 ÷ melhor ASK com profundidade mínima, só quando os dois lados têm
+            spread ≤ 12¢. Bruta de taxas e slippage; não garante execução.</p>
           <p>Fonte: {quote.source} · feed {quote.feed==="ws"?"WebSocket":"REST /books"}</p>
           <p>Observado: {time(quote.capturedAt)} · última mudança do livro: {quote.bookUpdatedAt?time(quote.bookUpdatedAt):"—"}</p>
           <p>Mercado: {quote.marketTitle}</p>

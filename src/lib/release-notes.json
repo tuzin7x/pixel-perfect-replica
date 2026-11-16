@@ -7,6 +7,24 @@
   },
   "releases": [
     {
+      "version": "v1.21.0",
+      "releasedAt": "2026-11-16T13:00:00Z",
+      "title": "Página da partida enxuta",
+      "summary": "Ao abrir uma partida você vê só o essencial: o palpite, a odd, a condição financeira e um resumo curto. O resto fica em \"Ver análise completa\".",
+      "items": [
+        {
+          "kind": "improvement",
+          "title": "Só o necessário",
+          "summary": "Análises, modelos, mapas, jogadores e histórico só aparecem quando você toca em \"Ver análise completa\"."
+        },
+        {
+          "kind": "fix",
+          "title": "Registro dos palpites sem atraso",
+          "summary": "A busca de mapas no ciclo ao vivo não atrasa mais a liquidação e o registro dos palpites."
+        }
+      ]
+    },
+    {
       "version": "v1.20.0",
       "releasedAt": "2026-11-15T07:00:00Z",
       "title": "Um bot, um modelo",
@@ -485,24 +503,6 @@
           "kind": "integration",
           "title": "Mercados Polymarket na agenda",
           "summary": "Jogos que só existem no catálogo da Polymarket aparecem na agenda, separados dos oficiais."
-        }
-      ]
-    },
-    {
-      "version": "v1.2.0",
-      "releasedAt": "2026-11-03T00:53:41Z",
-      "title": "Preparação FACEIT e demos",
-      "summary": "Base para usar dados FACEIT e demos de forma verificável; os vínculos dependem de aprovação manual.",
-      "items": [
-        {
-          "kind": "integration",
-          "title": "Identidades FACEIT com revisão",
-          "summary": "Jogadores candidatos são encontrados automaticamente e só entram depois de aprovados ou confirmados pela Steam."
-        },
-        {
-          "kind": "fix",
-          "title": "Elencos PandaScore corrigidos",
-          "summary": "A importação de jogadores usa o endpoint oficial da equipe e mostra erros claros."
         }
       ]
     }
