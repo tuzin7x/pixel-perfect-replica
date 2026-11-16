@@ -103,11 +103,30 @@ describe("match page of a finished fixture", () => {
       inputs_snapshot: { team1Id: "t2", team2Id: "t1", fixtureScheduledAt: "2026-11-09T16:00:00Z" },
     }];
     renderPage();
+    // Clean view by default (owner, 2026-11-16): the tabs live in the full analysis.
+    fireEvent.click(await screen.findByRole("button", { name: /Ver análise completa/ }));
     fireEvent.mouseDown(await screen.findByRole("tab", { name: "Modelo" }), { button: 0 });
     const label = await screen.findByText("Previsão pré-jogo registrada");
     const text = (label.parentElement?.textContent ?? "").replace(/\s+/g, " ");
     expect(text).toContain("Alpha36,9%");
     expect(text).toContain("Beta63,1%");
     savedForecasts = [];
+  });
+
+  it("opens clean: pick and short summary only; the full analysis (tabs) mounts on demand and closes again", async () => {
+    ledgerRows = [];
+    const { container } = renderPage();
+    expect(await screen.findByRole("button", { name: /Ver análise completa/ })).toBeTruthy();
+    expect(container.querySelector("[data-clean-view]")).not.toBeNull();
+    expect(screen.queryByRole("tab", { name: "Modelo" })).toBeNull();
+    expect(screen.queryByText("Histórico e equipes")).toBeNull();
+    const cleanText = (container.textContent ?? "").replace(/\s+/g, " ").length;
+    fireEvent.click(screen.getByRole("button", { name: /Ver análise completa/ }));
+    expect(await screen.findByRole("tab", { name: "Modelo" })).toBeTruthy();
+    expect(screen.getByText("Histórico e equipes")).toBeTruthy();
+    const fullText = (container.textContent ?? "").replace(/\s+/g, " ").length;
+    expect(cleanText).toBeLessThan(fullText * 0.6);
+    fireEvent.click(screen.getByRole("button", { name: /Mostrar só o essencial/ }));
+    expect(screen.queryByRole("tab", { name: "Modelo" })).toBeNull();
   });
 });

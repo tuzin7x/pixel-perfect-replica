@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Activity, CalendarClock, CheckCircle2, CirclePlay, Clock3, ExternalLink, Info,
-  Link2, LoaderCircle, Map as MapIcon, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
+  ChevronDown, ChevronUp, Link2, LoaderCircle, Map as MapIcon, Radio, RefreshCw, ShieldCheck, Swords, Trophy, Users, Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -560,12 +560,15 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
   const status = effectiveStatus==="unconfirmed" ? "STATUS A CONFIRMAR" : awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[effectiveStatus] || effectiveStatus;
   const heading=matchHeading({tournamentName:match.tournament?.name,stage:match.stage,liveEventName:citoEvent?.matchId===match.id?citoEvent.name:null});
 
+  // Clean view by default; the full analysis mounts on demand (owner, 2026-11-16).
+  const [fullView, setFullView] = useState(false);
   return (
     <div className="space-y-2">
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(420px,0.75fr)]">
         <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {[match.team1, match.team2].map((team) =>
+        {/* Clean view (owner, 2026-11-16): following each team is in the full analysis. */}
+        {fullView && [match.team1, match.team2].map((team) =>
           team ? <Button key={team.id} type="button" size="sm"
             className="h-11 px-3 text-xs sm:h-7 sm:px-2 sm:text-[11px]"
             variant={favorites.settings.favoriteTeamIds.includes(team.id) ? "secondary" : "outline"}
@@ -633,8 +636,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           <span className="inline-flex items-center gap-1"><CalendarClock className="size-3.5" />
             {postponed ? (revisedTime ? "Novo horário: " + revisedTime
               : "Horário ainda não disponível") : formatDateTime(match.scheduled_at, tz)}</span>
-          <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
-            Atualizado: {formatDateTime(match.fetched_at, tz)}</span>
+          {fullView && <span className="inline-flex items-center gap-1"><Clock3 className="size-3.5" />
+            Atualizado: {formatDateTime(match.fetched_at, tz)}</span>}
         </div>
       </Card>
 
@@ -667,6 +670,29 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
         </p>
       )}
 
+          {/* Clean view by default (owner, 2026-11-16: "quando clicar pra ver a partida, não ter aquele 1 milhão
+              de informações"): pick, odd and the short summary only; the full analysis (tabs, models, market,
+              maps, players, history) mounts only when asked, so it costs nothing until then. */}
+          {!fullView ? (
+            <div className="space-y-2" data-clean-view="">
+              <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
+                <MatchSummary tz={tz} status={status} live={match.status==="live"} isLan={match.is_lan??(pregame?.venue?.type==="offline"?true:pregame?.venue?.type==="online"?false:null)} format={match.format}
+                  tournament={match.tournament?.name ?? null} kickoff={match.scheduled_at}
+                  team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
+                  team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
+                  games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
+                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} earlyPick={earlyPick} openLabel={openLabel} full={false} />
+              </SectionCard>
+              <Button type="button" variant="outline" className="w-full gap-1.5" data-full-analysis-toggle=""
+                onClick={() => setFullView(true)}>
+                Ver análise completa <ChevronDown className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (<div className="min-w-0 space-y-2" data-full-view="">
+            <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-xs text-muted-foreground" data-full-analysis-toggle=""
+              onClick={() => setFullView(false)}>
+              <ChevronUp className="size-4" aria-hidden="true" /> Mostrar só o essencial
+            </Button>
           <Tabs defaultValue="overview" className="min-w-0">
             <TabsList className="flex h-auto w-full justify-start gap-0.5 overflow-x-auto rounded-md border bg-card p-1 [&_button]:min-h-11 [&_button]:px-2.5 [&_button]:text-xs sm:[&_button]:min-h-0">
               <TabsTrigger value="overview">Resumo</TabsTrigger>
@@ -857,6 +883,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
               </SectionCard>
             </TabsContent>
           </Tabs>
+          </div>)}
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
           {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&oddsView}
         </div>
@@ -866,7 +893,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
           {showCito && <CitoTestPanel compact
             suggestedTeams={[match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"]}
             onOfficialStream={setCitoStream} onConfirmedLineups={saveLiveLineups} onEventName={setLiveEvent}/>}
-          <Card className="overflow-hidden">
+          {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
               <span className="text-[10px] text-muted-foreground">Dados verificados</span>
@@ -901,7 +928,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
                 </TabsContent>
               </div>
             </Tabs>
-          </Card>
+          </Card>}
         </aside>
       </div>
     </div>
@@ -1002,7 +1029,7 @@ function BotPickBox({ botVisual, pending, failed, team1Name, cell, value, classN
   </div>;
 }
 
-function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView, closedPick = null, earlyPick = null, openLabel }: {
+function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView, closedPick = null, earlyPick = null, openLabel, full = true }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
@@ -1017,6 +1044,9 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
   earlyPick?: BotPickVisual | null;
   /** Publication state of an open fixture without a pick (audit Z3). */
   openLabel?: string | undefined;
+  /** Clean view (owner, 2026-11-16: "só o necessário"): no evidence text and no per-fact source line;
+   * the full analysis shows both. */
+  full?: boolean;
 }) {
   const botVisual=botPickVisual({
     insight,team1:team1.name,team2:team2.name,live,
@@ -1040,7 +1070,7 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
     <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:(!insight&&earlyPick)||botVisual} pending={closedPick?closedPick.pending:pending&&!earlyPick}
       failed={closedPick?closedPick.failed:failed} team1Name={team1.name} cell={marketCellView} value={valueView} closed={closedPick?.pick} openLabel={openLabel}/>
     {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
-    {pick.side && <EvidenceDetails pick={pick} leanOf={pick.tier === "lean" && botVisual ? { name: botVisual.name, percent: botVisual.percent } : null}/>}
+    {full && pick.side && <EvidenceDetails pick={pick} leanOf={pick.tier === "lean" && botVisual ? { name: botVisual.name, percent: botVisual.percent } : null}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
       <SummaryCell label="Formato" value={format ?? "não disponível"} />
@@ -1050,7 +1080,7 @@ function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, te
     <ul className="space-y-1 text-[11px] leading-5 text-muted-foreground">
       {facts.map((x) => <li key={x.id} data-fact={"summary:" + x.id}>
         <strong className="text-foreground">{x.label}:</strong> {x.text}
-        <FactSource source={x.source} date={x.date} />
+        {full && <FactSource source={x.source} date={x.date} />}
       </li>)}
     </ul>
   </div>;

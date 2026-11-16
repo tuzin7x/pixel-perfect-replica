@@ -36,6 +36,16 @@ export async function chooseManagedFullMode(now=Date.now()):Promise<"full"|"hist
 
 /** Minimum time left in the budget to start the final reconciler (pick recording). */
 export const RECORD_MIN_LEFT_MS=6_000;
+/** Live mode (2026-11-16): the display-only Liquipedia map step used to run until 2 s before the deadline,
+ * so every time it hit its timeout the reconciler (final settlement + pick recording) was pushed to the next
+ * run (27 partial live runs in 24 h). It now stops early enough to leave the reconciler its time, and only
+ * starts with at least 6 s of its own; otherwise the "rosters" rotation collects the maps. */
+export const LIVE_ENRICHMENT_RESERVE_MS=RECORD_MIN_LEFT_MS+4_000;
+export function liveEnrichmentDeadline(deadline:number|null,now:number):number|null{
+  if(deadline===null)return null;
+  const end=deadline-LIVE_ENRICHMENT_RESERVE_MS;
+  return end-now>=6_000?end:null;
+}
 
 /**
  * True when the 2026 / CS2-era archive already reached its boundary: the SAME
@@ -167,10 +177,11 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
           // Finished maps of ongoing tournaments reach the 90-day stats quickly
           // (re-read every ~45 min, at most 2 Liquipedia requests per live run).
           let liquipediaMaps: unknown = null;
-          if (deadline && deadline - Date.now() > 8_000) {
+          const mapsDeadline = liveEnrichmentDeadline(deadline, Date.now());
+          if (mapsDeadline !== null) {
             try {
               const { collectLiquipediaMaps } = await import("@/lib/liquipedia-maps.server");
-              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: deadline - 2_000, maxRequests: 2, ongoingOnly: true });
+              liquipediaMaps = await collectLiquipediaMaps(supabaseAdmin, { deadline: mapsDeadline, maxRequests: 2, ongoingOnly: true });
             } catch (e) { liquipediaMaps = { error: errorText(e, 120) }; }
           }
           return {fetched:live.checked,imported:live.updated,...live,liquipediaMaps};
