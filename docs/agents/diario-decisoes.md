@@ -1531,3 +1531,37 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Leitura:** WinRate e fin-v1 da coorte `policyVersion = p12-2026-11-15`.
 - **Para desfazer:** nova política (p13) com `SINGLE_MODEL = false`. Os registros já gravados ficam (append-only).
 
+
+## 2026-11-16 (~12h45 UTC): Claude — Pesquisador semanal: PRÉ-REGISTRO da repetição do item 10 (cansaço e escala do preço contra o fechamento) em dado novo
+
+- **Condição da repetição atingida:** 231 jogos encerrados com fechamento e início depois de 09/11 09:06 UTC. A contagem foi feita às 12h43 UTC, só com SELECT. A exportação dos dados vem depois deste registro.
+- **Nada muda no método:**
+  - mesmo script (`scripts/research/fatigue-market-study.ts`), mesma versão `fatigue-market-v1/offset-l2-noint` e mesmos parâmetros (`FATIGUE_MARKET_PARAMS`);
+  - mesmo fechamento (`DATASET_SQL`: último livro negociável até 6 h antes do início real, spread ≤ 0,10);
+  - mesma divisão cronológica 60/20/20, agora só com os jogos novos: início depois de 2026-11-09T09:06:59Z (o último jogo do conjunto antigo) e nenhum id do conjunto antigo;
+  - a única diferença na consulta é esse filtro de data, salvo em `scripts/research/fatigue-market-2026-11-16.sql`.
+- **Decisão:**
+  - O portão é o mesmo: n ≥ 30, convergência, ganho na validação e |z| ≥ 2,394 (Bonferroni nas 3 variáveis). O teste é lido uma vez: Δ log loss (corrigido − fechamento) com IC95 por bootstrap pareado.
+  - Se alguma variável passar o portão e o IC95 do teste ficar abaixo de 0, vira **recomendação** de versão sombra nova à dona. Sob a p12 os outros modelos estão desligados, então nada entra sem decisão dela.
+  - Senão: "sem vantagem", e a parte de cansaço e escala do item 10 fecha.
+- **Leituras secundárias, sem poder de decisão, declaradas agora:**
+  - (a) o mesmo script só nos jogos com fechamento até 30 min antes do início (aproxima o fechamento R47 de `engine/market-close.ts`);
+  - (b) o ROI de valor que o próprio script já imprime.
+  - Nenhuma outra variável, recorte ou limiar.
+- **Poder:** com cerca de 46 jogos de teste, só um efeito grande é detectável. "Inconclusivo" é o resultado esperado se o efeito for pequeno.
+- **Contagem de testes:** nesta rodada são 3 variáveis, corrigidas por Bonferroni. A rodada de 09/11 já foi lida em dado independente e é informada à parte.
+
+## 2026-11-16 (~13h UTC): Claude — Pesquisador semanal: resultado da repetição do item 10 (sem vantagem)
+
+- **Dados:** 230 jogos novos com fechamento, de 09/11 12:01 a 16/11 09:11 UTC.
+  - Exportados às 12h44 UTC, depois do pré-registro acima, só com SELECT.
+  - md5 `8ee2eb2897cfe3a85f0eff0199dfaa19`, conferido pelo script. Nenhum id em comum com o conjunto de 09/11.
+- **Resultado (teste lido uma vez, 46 jogos):** β = 0 nas três variáveis.
+  - `rest` e `load48` pioraram a validação.
+  - `mscale` teve z = 0,50, contra 2,394 exigido.
+  - Δ cru − fechamento: `rest` +0,0015 [−0,0080; +0,0105]; `load48` +0,0020 [−0,0045; +0,0088]; `mscale` +0,0001 [−0,0055; +0,0066].
+- **Leitura (a), com fechamento até 30 min (216 jogos):** o mesmo resultado.
+- **Decisão:** a parte de cansaço e escala do item 10 fica **fechada**, sem vantagem. Não há recomendação de sombra à dona.
+  - A pista de 09/11 (`mscale`, z = 1,64) não se repetiu.
+  - Veto, forma Cito e LAN continuam bloqueados por falta de dado.
+- **Nada muda em produção.** Relatório: `docs/research/fatigue-market-2026-11-16.md`.
