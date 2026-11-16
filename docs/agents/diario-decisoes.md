@@ -1565,3 +1565,21 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - A pista de 09/11 (`mscale`, z = 1,64) não se repetiu.
   - Veto, forma Cito e LAN continuam bloqueados por falta de dado.
 - **Nada muda em produção.** Relatório: `docs/research/fatigue-market-2026-11-16.md`.
+
+## 2026-11-16 (~13h50 UTC): Claude — ciclo ao vivo não recalcula mais os modelos (registro de palpites sem adiamento)
+
+- **Pedido da dona:** "agr o bot está bom?". Antes de responder, conferi a produção, só com SELECT.
+- **O que está certo desde a p12:**
+  - 18 palpites gravados, todos do Elo, com odd e com fin-v1. Nenhum de ML, ensemble ou consenso.
+  - 41 abstenções, das quais 18 por modelo indisponível.
+  - Liquidação, feed e jobs sem travar.
+- **Defeito que sobrou:**
+  - Em 48 h, 34 das 72 rodadas ao vivo com jogo recém-terminado adiaram a liquidação final e o registro de palpites.
+  - Nas outras 883 rodadas, foram só 3 adiamentos. Os tempos de Liquipedia que o PR 229 atacou não aparecem desde 02h UTC.
+  - Causa: nessas rodadas o ciclo ao vivo rodava `updatePredictionHistory` (histórico inteiro, modelo aprendido, desafiante do Elo), que gasta de 9 a 17 s dos 22 s do orçamento.
+- **Decisão:** o ciclo ao vivo não roda mais esse recálculo (`wantsModelRefresh`).
+  - A sincronização completa já o roda em toda execução (49 de 49 em 24 h, cerca de a cada 30 min).
+  - O Elo do palpite tem embargo de 24 h (R42), então um jogo recém-terminado não muda nenhuma previsão gravada antes disso.
+  - Nada muda em palpite, lado, portão ou modelo.
+- **Alternativa descartada:** rodar o recálculo depois do registro, só se sobrasse tempo. Ele precisa de 9 a 17 s e quase nunca caberia depois do registro; além disso, arriscaria passar do limite de cerca de 30 s do worker.
+- **Como verificar depois do deploy:** rodadas ao vivo com `newlyFinished` > 0 devem ter `deferred` vazio, e `model_versions` e `predictions` devem continuar sendo atualizados pela sincronização completa.
