@@ -10,7 +10,7 @@ import {pickSettlementDecision} from "./engine/settlement";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {voidAudit} from "./engine/void-audit";
 import {updatePendingOpinion} from "./void-audit.server";
-import {financialEligibility} from "./engine/financial-eligibility";
+import {financialEligibility,finV2} from "./engine/financial-eligibility";
 import {SINGLE_MODEL} from "./engine/single-model";
 
 /** Probability of the picked side from team 1's frozen probability (null when it is not one). */
@@ -59,7 +59,14 @@ export const ANALYSIS_T3H_WINDOW_MS=3*3600_000;
  * tiers above all abstain, it is recorded as a LEAN (`basis: "lean"`, engine/lean-pick.ts): the side of the
  * champion Elo, else the ensemble, else the ML, else recent form (never the odds, R25). Like a p10 abstention,
  * a lean waits until T-1h while a model input is missing. Without a price the p8 gate is unchanged. */
-export const PICK_POLICY_VERSION="p12-2026-11-15";
+export const PICK_POLICY_VERSION="p13-2026-11-17";
+/**
+ * p13 (owner, 2026-11-17, pre-registered in the diário): the bot records picks ONLY in the Painel tiers S, 1, 2
+ * and 3 (PandaScore s/a/b/c, `LEAN_TIERS`). Every other fixture (tier d or no tier) gets an explicit, immediate
+ * abstention "fora do escopo" without running the model, so it never enters the WinRate. Measured before the
+ * decision (03-17/11, 108 picks with a real odd): tier d -20.0 u of a -15.1 u total. Everything else from p12 stays.
+ */
+export const P13_SCOPE_TIERS_ONLY=true;
 /* p12 (owner, 2026-11-15; engine/single-model.ts): ONE bot, ONE model. Every pick comes from the champion Elo
  * (validated / moderate tiers and the p11 lean); the ML, ensemble and consensus tiers, the agreement gate and the
  * lean fallbacks are off, and the only model input an abstention or a lean waits for is the Elo. */
@@ -119,6 +126,35 @@ export function leanEvidence(l:import("@/lib/engine/lean-pick").LeanPick):string
   return "INCLINAÇÃO (p11): fonte "+label+(pct?" com "+pct+"%":"")+"; abaixo dos limiares (validado ≥58%, moderado ≥60%, ML ≥60%, ensemble ≥65%). Odds não escolhem o lado.";
 }
 
+/** fin-v2 (pre-registered 2026-11-17) frozen next to fin-v1 in the same `inputs.financial` object, as
+ * `financial.v2`: fin-v1 stays byte-for-byte the verdict its own cohort reads. */
+function withFinV2(v:import("@/lib/engine/financial-eligibility").FinVerdict){
+  return {...v,v2:finV2(v)};
+}
+
+/** p13: one immediate abstention per out-of-scope fixture (tier d or no tier). No model runs and no price is
+ * read: the row only says the bot does not pick outside the tiers S, 1, 2 and 3. Same insert path as every
+ * other record (one row per fixture, ignoreDuplicates). */
+async function recordOutOfScope(db:Db,fixtures:any[]):Promise<number>{
+  if(!fixtures.length)return 0;
+  const rows=fixtures.map((m:any)=>({
+    match_id:m.id,team1_id:m.team1_id,team2_id:m.team2_id,picked_team_id:null,
+    kind:"neutral",basis:null,evidence_level:0,
+    summary:"7x Intelligence AI: jogo fora do escopo do bot. Pela regra p13 o bot só registra palpite nos tiers S, 1, 2 e 3; este jogo fica sem palpite e fora do placar.",
+    evidence:["FORA DO ESCOPO (p13): tier "+String(m.tournament?.tier??"desconhecido")+"; o bot só registra palpite nos tiers S, 1, 2 e 3."],
+    inputs:{policyVersion:PICK_POLICY_VERSION,unavailable:[],outOfScope:{rule:"p13",tier:m.tournament?.tier??null},probability1:null,oddsUsed:false},
+    analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
+    reference_odds:null,reference_odds_source:null,reference_odds_captured_at:null,
+  }));
+  let recorded=0;
+  for(let i=0;i<rows.length;i+=200){
+    const {data,error}=await db.from("pregame_opinions").upsert(rows.slice(i,i+200),{onConflict:"match_id",ignoreDuplicates:true}).select("id");
+    if(error)throw error;
+    recorded+=(data??[]).length;
+  }
+  return recorded;
+}
+
 export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number;waitedForPriceRead?:number}>{
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
@@ -144,8 +180,14 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
     if(existingError)throw existingError;
     for(const row of existing??[])seen.add(row.match_id);
   }
-  const todo=fixtures.filter((m:any)=>!seen.has(m.id)&&m.team1_id!==m.team2_id);
-  if(!todo.length)return {recorded:0,checked:fixtures.length};
+  const pending=fixtures.filter((m:any)=>!seen.has(m.id)&&m.team1_id!==m.team2_id);
+  if(!pending.length)return {recorded:0,checked:fixtures.length};
+  // p13: out-of-scope fixtures are recorded as an abstention right away (no model, no price read).
+  const {leanTierEligible:inScopeTier}=await import("@/lib/engine/lean-pick");
+  const inScope=(m:any)=>!P13_SCOPE_TIERS_ONLY||inScopeTier(m.tournament?.tier??null);
+  let recorded=await recordOutOfScope(db,pending.filter((m:any)=>!inScope(m)&&!deferAbstention(null,m.scheduled_at,now)));
+  const todo=pending.filter(inScope);
+  if(!todo.length)return {recorded,checked:fixtures.length};
 
   // Market price of the chosen side: since p8 a pick is recorded only with one (it never
   // chooses the side, the tier or a stake).
@@ -167,7 +209,6 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
   let waitedForPriceRead=0;
   const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
   const {computePregameInsights}=await import("./pregame-insights.server");
-  let recorded=0;
   for(let i=0;i<todo.length;i+=40){
     const slice=todo.slice(i,i+40);
     const {insights}=await computePregameInsights(db,{matchIds:slice.map((m:any)=>m.id),includeNews:false},now);
@@ -272,13 +313,13 @@ export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recor
           // fin-v1 (pre-registered 2026-11-14): is this already-chosen side ALSO a simulated financial entry at
           // the recording price? Frozen for audit and the prospective cohort; never changes the side, the pick
           // or the WinRate (odds never choose, R25). Abstentions have none.
-          ...(okQuote&&sideQuote?{financial:financialEligibility({
+          ...(okQuote&&sideQuote?{financial:withFinV2(financialEligibility({
             basis:ml?"ml":ens?"ensemble":lean?"lean":view?.basis??null,
             probability:pickedProbability(ml?ml.p1:ens?ens.p1:lean?lean.p1:a.kind==="recorded_model"?a.probability1:null,picked===m.team1_id),
             side:{ask:sideQuote.ask,bid:sideQuote.bid,askSize:sideQuote.askSize},
             other:picked===m.team1_id?okQuote.team2:okQuote.team1,
             marketVerified:true,marketStart:okQuote.gameStartTime,fixtureStart:m.scheduled_at,
-          })}:{}),
+          }))}:{}),
         },
         analysis_version:OPINION_ANALYSIS_VERSION,scheduled_at:m.scheduled_at,
         reference_odds:sideQuote&&sideQuote.decimalOdds>1?sideQuote.decimalOdds:null,

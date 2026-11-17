@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "v1.22.0",
+      "releasedAt": "2026-11-17T21:00:00Z",
+      "title": "O bot só palpita onde tem chance contra o mercado",
+      "summary": "A partir da regra p13, o bot só registra palpite nos tiers S, 1, 2 e 3. Os jogos do tier d, onde estava todo o prejuízo, ficam fora do escopo e fora do placar.",
+      "items": [
+        {
+          "kind": "improvement",
+          "title": "Tier d fora do escopo",
+          "summary": "Jogos do tier d e sem tier aparecem como \"fora do escopo\": sem palpite e sem contar no WinRate."
+        },
+        {
+          "kind": "improvement",
+          "title": "Entrada mais barata em teste",
+          "summary": "Uma nova regra financeira (fin-v2) só aceita entrada com spread pequeno e preço perto do justo. Ela fica em teste e não muda o palpite."
+        },
+        {
+          "kind": "fix",
+          "title": "Registro sem adiamento",
+          "summary": "O ciclo ao vivo não recalcula mais os modelos quando um jogo termina, então a liquidação e o registro dos palpites não atrasam."
+        }
+      ]
+    },
+    {
       "version": "v1.21.0",
       "releasedAt": "2026-11-16T13:00:00Z",
       "title": "Página da partida enxuta",
@@ -480,29 +503,6 @@
           "kind": "feature",
           "title": "Histórico da equipe na ficha",
           "summary": "Últimos adversários e placares, só de partidas já confirmadas antes do jogo."
-        }
-      ]
-    },
-    {
-      "version": "v1.3.0",
-      "releasedAt": "2026-11-03T00:55:00Z",
-      "title": "Começando em breve e cronômetro",
-      "summary": "Uma seção para os jogos dos próximos 20 minutos, com contagem regressiva e remarcações sinalizadas.",
-      "items": [
-        {
-          "kind": "feature",
-          "title": "Começando em breve",
-          "summary": "Jogos dos próximos 20 minutos ganham destaque com cronômetro ao vivo."
-        },
-        {
-          "kind": "fix",
-          "title": "Jogos remarcados visíveis",
-          "summary": "Partidas adiadas ou remarcadas aparecem como \"em verificação\" em vez de desaparecer."
-        },
-        {
-          "kind": "integration",
-          "title": "Mercados Polymarket na agenda",
-          "summary": "Jogos que só existem no catálogo da Polymarket aparecem na agenda, separados dos oficiais."
         }
       ]
     }

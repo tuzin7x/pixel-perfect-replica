@@ -142,6 +142,25 @@ export function financialEligibility(i: FinInput, params: FinParams = FIN_PRIMAR
   };
 }
 
+/**
+ * fin-v2 (owner, 2026-11-17, pre-registered in the diário): fin-v1 PLUS a cheaper entry, because ~87% of the
+ * bot's negative net CLV (03-17/11) was execution cost (half spread 2.1 pp + fee 1.0 pp). An entry also needs
+ * spread <= 2 c and an ask at most 1 c above the market's fair price of that side. Frozen next to fin-v1
+ * (`inputs.financial.v2`); never changes the side, the pick or the WinRate. Cohort: >= 150 entries, net CLV.
+ */
+export const FIN_V2_VERSION = "fin-v2";
+export const FIN_V2_MAX_SPREAD = 0.02;
+export const FIN_V2_MAX_OVER_FAIR = 0.01;
+export type FinV2Reason = FinReason | "spread_v2" | "over_fair";
+export type FinV2Verdict = { version: typeof FIN_V2_VERSION; eligible: boolean; reasons: FinV2Reason[]; overFair: number | null };
+export function finV2(v1: FinVerdict): FinV2Verdict {
+  const reasons: FinV2Reason[] = [...v1.reasons];
+  if (v1.spread === null || v1.spread > FIN_V2_MAX_SPREAD + 1e-9) reasons.push("spread_v2");
+  const overFair = v1.ask !== null && v1.fair !== null ? r4(v1.ask - v1.fair) : null;
+  if (overFair === null || overFair > FIN_V2_MAX_OVER_FAIR + 1e-9) reasons.push("over_fair");
+  return { version: FIN_V2_VERSION, eligible: reasons.length === 0, reasons, overFair };
+}
+
 /** A verdict frozen in `pregame_opinions.inputs.financial`; null for anything else (older records). */
 export function parseFinVerdict(x: unknown): FinVerdict | null {
   if (!x || typeof x !== "object") return null;

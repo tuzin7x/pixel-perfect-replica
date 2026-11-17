@@ -1599,3 +1599,34 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - (b) Se os dois times trocam de lado depois da previsão, o palpite descarta o modelo, embora a liquidação trate essa troca (R16).
 - **Falso alarme descartado:** o placar público conta palpites "preliminares" com odd. Isso é escolha documentada em `population-note.ts`, com a população mostrada na tela.
 - **Verificado:** suíte inteira (318 arquivos, 2168 testes), `tsc` e `build`. Páginas `/`, `/auth`, `/painel`, `/bot-winrate`, `/meus-palpites` e `/modelos` em 1440 px e 390 px: status 200, sem erro no console, sem rolagem lateral.
+
+## 2026-11-17 (~21h UTC): Claude — PRÉ-REGISTRO da política p13 (decisão da dona), da fin-v2 e de dois testes
+
+- **Pedido da dona:** "conserta o bot, eu quero que ele ganhe do mercado". Escolhas dela: cortar o tier d, o teste dos favoritos com 58% ou mais, uma entrada mais barata e pesquisa de informação nova.
+- **Ponto de partida** (avaliação de 17/11, verificada por céticos, 111 palpites com odd real):
+  - CLV líquido −5,7% [−7,9; −3,5], com cerca de 87% disso em custo de execução;
+  - ROI −14,7% [−28,4; +0,3];
+  - Elo pior que o fechamento, com Δ log loss +0,062 [+0,032; +0,089];
+  - tier d com −20,0 u.
+- **p13 (`p13-2026-11-17`, R55):**
+  - palpite só nos tiers S/1/2/3;
+  - todo o resto recebe uma abstenção imediata "fora do escopo", sem modelo e fora do placar;
+  - o lado, os limiares e o resto da p12 ficam iguais.
+- **fin-v2:**
+  - fin-v1 mais spread ≤ 2 c e ask ≤ preço justo do lado + 1 c;
+  - congelada em `inputs.financial.v2`, com a fin-v1 intacta.
+- **Teste T13-F:**
+  - população: palpites p13 com basis model ou moderate (Elo ≥ 58%), tiers S/1/2/3 e `inputs.referenceQuote.spread` ≤ 0,02;
+  - métrica principal: CLV líquido médio contra o fechamento R47 (`clvNet` com o bestAsk gravado);
+  - leitura única aos 150 palpites decididos com fechamento; aprova se o IC97,5 por bootstrap (B = 10.000, semente 20261117) ficar inteiro acima de 0;
+  - secundária, sem poder de decisão: ROI líquido;
+  - rejeitado se o IC ficar inteiro abaixo de 0; senão, "inconclusivo".
+- **Teste fin-v2:** mesmo protocolo, com as entradas `financial.v2.eligible = true`. São 2 testes, por isso Bonferroni e IC97,5.
+- **Antes de 150:** leituras só descritivas. Nada muda por elas, e nenhum parâmetro muda sem versão nova.
+- **Informação nova:** item 12 da fila, só avaliação (R09/R17). Hipótese: quando a escalação de um time muda e o registro marca a bandeira "Escalação mudou", o fechamento reage pouco, então (resultado − fechamento) do lado sem mudança > 0 nos tiers S/1/2/3. Leitura aos 100 jogos marcados, IC95 > 0. O dado já é congelado em `inputs.redFlags`.
+- **O que pode dar errado:**
+  - cortar o tier d reduz a perda, mas não cria vantagem;
+  - os tiers S/2/3 positivos (+4,9 u) foram vistos depois dos dados e podem ser ruído;
+  - a fin-v2 entra em poucos jogos;
+  - com ~10 palpites por dia em S/1/2/3, os 150 do T13-F levam de 4 a 8 semanas.
+- **Alternativa descartada:** modelo ancorado no mercado com o Elo. A mistura ótima deu peso zero para o Elo (C1 da avaliação), então não acrescenta nada.

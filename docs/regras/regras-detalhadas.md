@@ -216,3 +216,21 @@ Cada seção `### Rnn` vale como se estivesse no `AGENTS.md`. Antes de mexer em 
 - Switched off, nothing deleted: research job steps `shadow_v6`, `shadow_v7`, `shadow_mapas`, `shadow_glicko_ensemble`, `shadow_mapas_v2`, `shadow_mercado` and `ml_backup` (logged "desligado (p12)"); the V5 challenger in `recordShadowForecasts` (the champion is still recorded); the `cs2-ml.yml` schedule (manual runs only); the dossier no longer reads the ML, the ensemble or the V6 consensus input; the ML freshness health item. Market data (snapshots, ticks), the paper ledger, fin-v1 and every collector keep running.
 - `inputs.policyVersion = "p12-2026-11-15"`. Turning any model back on (as a pick source or a shadow) is a new pre-registered policy with a new version (R23), never a flip of `SINGLE_MODEL` alone.
 
+### R55 Política p13: escopo só tiers S/1/2/3, fin-v2 e testes pré-registrados (dona, 2026-11-17)
+- **Decisão da dona** depois da avaliação honesta de 17/11: "eu quero que ele ganhe do mercado". Ela escolheu as quatro frentes propostas.
+- **Escopo (p13, `PICK_POLICY_VERSION = "p13-2026-11-17"`, `P13_SCOPE_TIERS_ONLY`):**
+  - o bot só registra palpite nos tiers S, 1, 2 e 3 (PandaScore s/a/b/c, `LEAN_TIERS`);
+  - jogo de tier d ou sem tier recebe, na janela de T-3h, uma abstenção imediata "fora do escopo" (`recordOutOfScope`: kind neutral, basis nulo, `inputs.outOfScope = {rule:"p13", tier}`), sem rodar modelo e sem ler preço;
+  - motivo medido antes: de 03 a 17/11, o tier d somou −20,0 u de um total de −15,1 u nos palpites com odd. É um recorte feito depois de ver os dados, então o efeito no lucro só vale como medido em dado novo.
+- **fin-v2 (`finV2`):**
+  - é a fin-v1 mais spread ≤ 2 c e ask no máximo 1 c acima do preço justo do lado (`FIN_V2_MAX_SPREAD`, `FIN_V2_MAX_OVER_FAIR`);
+  - fica congelada em `inputs.financial.v2`, e a fin-v1 continua igual para a coorte dela;
+  - não muda lado, palpite nem WinRate;
+  - motivo: cerca de 87% do CLV líquido negativo era custo de execução.
+- **Testes pré-registrados, cada um lido uma vez:**
+  - T13-F: palpites p13 validados ou moderados (Elo ≥ 58%) com spread gravado ≤ 2 c;
+  - fin-v2: as entradas dela;
+  - para os dois: métrica CLV líquido contra o fechamento R47 com o ask gravado; leitura aos 150; aprova se o IC97,5 por bootstrap (B = 10.000, Bonferroni 2 testes) ficar inteiro acima de 0;
+  - antes de 150 a leitura é só descritiva e nada muda.
+- **Pesquisa de informação nova:** item 12 da fila. É só avaliação; R09 e R17 continuam valendo para escalação e veto.
+

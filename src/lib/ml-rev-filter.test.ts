@@ -59,12 +59,12 @@ describe("mlDisplayVersion (policy p7)", () => {
 });
 
 describe("pick policy version", () => {
-  it("is p12 (owner, 2026-11-15: one bot, one model), ranks 12 and records only from T-3h", async () => {
+  it("is p13 (owner, 2026-11-17: only tiers S/1/2/3), ranks 13 and records only from T-3h", async () => {
     const { PICK_POLICY_VERSION, OPINION_RECORD_WINDOW_MS } = await import("./pregame-opinions.server");
     expect(OPINION_RECORD_WINDOW_MS).toBe(3 * 3600_000);
     const { policyRank } = await import("./engine/calibration");
-    expect(PICK_POLICY_VERSION).toBe("p12-2026-11-15");
-    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(12);
+    expect(PICK_POLICY_VERSION).toBe("p13-2026-11-17");
+    expect(policyRank({ policyVersion: PICK_POLICY_VERSION })).toBe(13);
   });
 });
 

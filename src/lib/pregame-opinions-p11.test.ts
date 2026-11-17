@@ -106,7 +106,7 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     const o = only();
     expect(o).toMatchObject({ picked_team_id: "t1-1", kind: "recorded_model", basis: "lean" });
     expect(o.reference_odds).toBeGreaterThan(1);
-    expect(o.inputs).toMatchObject({ policyVersion: "p12-2026-11-15", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
+    expect(o.inputs).toMatchObject({ policyVersion: "p13-2026-11-17", leanSource: "elo", leanTier: "s", leanShowPercent: true, probability1: 0.512, eloProbability1: 0.512, oddsUsed: false, leanMissing: [] });
     expect(o.summary).toContain("inclinação do modelo (51,2% para o time escolhido)");
     expect(o.evidence[0]).toContain("INCLINAÇÃO (p11): fonte Elo campeão com 51,2%");
     // The evidence recorded is the rubric graded for the lean's side, never the "no side" grade (2026-11-15).
@@ -124,12 +124,17 @@ describe("policy p11: a pick for every tier S/1/2/3 fixture with a Polymarket pr
     expect(only()).toMatchObject({ picked_team_id: "t2-1", basis: "lean" });     // market quote favours team 1 (0.52)
   });
 
-  it("tier D keeps the old rule: abstention", async () => {
-    fixtures = [fixture(1, 120, "d"), fixture(2, 125, null)]; market[id(1)] = "ok"; market[id(2)] = "ok";
-    insightsBy[id(1)] = { eloP1: 0.512 }; insightsBy[id(2)] = { eloP1: 0.512 };
-    await run();
+  it("p13: tier D and a fixture without tier get an immediate out-of-scope abstention, even with a strong Elo and a price", async () => {
+    fixtures = [fixture(1, 170, "d"), fixture(2, 175, null)]; market[id(1)] = "ok"; market[id(2)] = "ok";
+    insightsBy[id(1)] = { eloP1: 0.72 }; insightsBy[id(2)] = { eloP1: 0.72 };
+    expect((await run()).recorded).toBe(2);
     expect(opinions).toHaveLength(2);
-    expect(opinions.every(o => o.picked_team_id === null && o.basis === "hypothesis")).toBe(true);
+    for (const o of opinions) {
+      expect(o).toMatchObject({ picked_team_id: null, basis: null, kind: "neutral", reference_odds: null });
+      expect(o.inputs).toMatchObject({ policyVersion: "p13-2026-11-17", unavailable: [], outOfScope: { rule: "p13" } });
+      expect(o.summary).toContain("fora do escopo");
+    }
+    expect(opinions.map(o => o.inputs.outOfScope.tier)).toEqual(["d", null]);
   });
 
   it("no Polymarket price: waits until T-1h, then the p8 abstention names the lean that had no odd", async () => {
