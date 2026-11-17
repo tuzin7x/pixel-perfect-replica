@@ -120,7 +120,10 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
   // Visible picks first: they are what the Bot WinRate counts.
   await step("palpites",async()=>{
     const {settlePregameOpinions}=await import("./pregame-opinions.server");
-    out.opinionsSettled=await settlePregameOpinions(db);
+    const stats={guardRefused:0};
+    out.opinionsSettled=await settlePregameOpinions(db,stats);
+    // A guard refusal is a TS/SQL divergence (or a fixture changed mid-run): never silent, job "partial".
+    if(stats.guardRefused)out.issues.push("palpites: "+stats.guardRefused+" recusado(s) pelo gatilho guard_pregame_opinion; seguem pendentes (os demais foram liquidados)");
   },true);
   await step("bot_picks",async()=>{
     const {findMaturedPicks}=await import("./bot-winrate.server");

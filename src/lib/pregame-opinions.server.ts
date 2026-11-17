@@ -320,8 +320,11 @@ export function guardRefused(error:unknown):boolean{
   return !!error&&typeof error==="object"&&(error as {code?:unknown}).code==="23514";
 }
 
+/** Guard refusals seen by one settlement run (R20-R22: a refusal is never silent; the caller reports it). */
+export type OpinionSettleStats={guardRefused:number};
+
 /** Idempotent: pending rows only, outcome filled once (DB trigger enforces). */
-export async function settlePregameOpinions(db:Db):Promise<number>{
+export async function settlePregameOpinions(db:Db,stats?:OpinionSettleStats):Promise<number>{
   let settled=0;
   const cutoff=new Date().toISOString();
   for await(const open of pendingLedgerPages<any>(()=>db.from("pregame_opinions")
@@ -346,14 +349,15 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
       const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,patch,d.action==="void"?voidAudit(d.reason,m):null);
       // The DB guard (migration 0050) re-checks the decision against the fixture
       // row; a refusal (fixture changed since it was read) leaves the record
-      // pending for the next run instead of aborting every other settlement.
-      if(guardRefused(updateError))continue;
+      // pending for the next run instead of aborting every other settlement. It is counted, never silent
+      // (Caçador de Bugs 2026-11-17: the caller turns it into a sync issue, like the forecasts ledger).
+      if(guardRefused(updateError)){if(stats)stats.guardRefused++;continue;}
       if(updateError)throw updateError;
       // A concurrent settlement may already have claimed this row.
       settled+=(updated??[]).length;
     }
   }
-  settled+=await voidCancelledUpcomingOpinions(db,cutoff);
+  settled+=await voidCancelledUpcomingOpinions(db,cutoff,stats);
   return settled;
 }
 
@@ -361,7 +365,7 @@ export async function settlePregameOpinions(db:Db):Promise<number>{
  * planned kickoff is still ahead (PandaScore "canceled", e.g. a walkover with
  * no maps played). Only `cancelled` qualifies here: postponements and
  * reschedules keep waiting for kickoff, and no W/L is ever assigned. */
-async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number>{
+async function voidCancelledUpcomingOpinions(db:Db,cutoff:string,stats?:OpinionSettleStats):Promise<number>{
   const {data:open,error}=await db.from("pregame_opinions")
     .select("id,match_id,team1_id,team2_id,picked_team_id,scheduled_at,recorded_at")
     .eq("outcome","pending").gte("scheduled_at",cutoff)
@@ -383,7 +387,7 @@ async function voidCancelledUpcomingOpinions(db:Db,cutoff:string):Promise<number
     if(d.action!=="void")continue;
     const {data:updated,error:updateError}=await updatePendingOpinion(db,o.id,
       {outcome:"void",settled_at:new Date().toISOString()},voidAudit(d.reason,m));
-    if(guardRefused(updateError))continue;
+    if(guardRefused(updateError)){if(stats)stats.guardRefused++;continue;}
     if(updateError)throw updateError;
     voided+=(updated??[]).length;
   }

@@ -95,6 +95,18 @@ describe("official settlement uses immutable fixture identity",()=>{
       {pregame_opinions:{code:"57014",message:"timeout"}});
     await expect(settlePregameOpinions(other.db)).rejects.toMatchObject({code:"57014"});
   });
+  it("a pick refused by the DB guard is counted and reported by the settlement run, never silent (R20-R22)",async()=>{
+    const second={...opinion,id:"opinion2"};
+    const refusal={code:"23514",message:"pregame_opinion_result_not_official"};
+    const stats={guardRefused:0};
+    expect(await settlePregameOpinions(database({pregame_opinions:[opinion,second],matches:[match]},{},{},
+      {pregame_opinions:refusal}).db,stats)).toBe(0);
+    expect(stats.guardRefused).toBe(2);
+    const {settlePendingLedgers}=await import("./settlement.server");
+    const run=await settlePendingLedgers(database({pregame_opinions:[opinion,second],matches:[match]},{},{},
+      {pregame_opinions:refusal}).db);
+    expect(run.issues.filter(i=>i.startsWith("palpites: 2 recusado(s) pelo gatilho guard_pregame_opinion"))).toHaveLength(1);
+  });
   it("bot settlement counts only rows actually updated when a parallel cron wins first",async()=>{
     // The stale reader sees a pending pick, but its conditional UPDATE returns
     // zero rows because another cron has already moved outcome from pending.

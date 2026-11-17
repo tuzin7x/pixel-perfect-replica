@@ -1583,3 +1583,19 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - Nada muda em palpite, lado, portão ou modelo.
 - **Alternativa descartada:** rodar o recálculo depois do registro, só se sobrasse tempo. Ele precisa de 9 a 17 s e quase nunca caberia depois do registro; além disso, arriscaria passar do limite de cerca de 30 s do worker.
 - **Como verificar depois do deploy:** rodadas ao vivo com `newlyFinished` > 0 devem ter `deferred` vazio, e `model_versions` e `predictions` devem continuar sendo atualizados pela sincronização completa.
+
+## 2026-11-17 (~19h50 UTC): Claude — Caçador de Bugs: duas correções pequenas e dois defeitos que precisam de decisão da dona
+
+- **Origem:** achados da avaliação honesta do bot (fluxo com 4 analistas e 4 céticos). Cada um foi confirmado no código e reproduzido com um teste que falhava antes da correção.
+- **Corrigido 1 — recusa do gatilho sumia em silêncio:**
+  - `settlePregameOpinions` pulava sem contar as recusas de `guard_pregame_opinion`, contra a R20-R22.
+  - Agora elas são contadas e a liquidação registra "palpites: N recusado(s)…", como já fazia com as previsões.
+  - Nada muda no que é liquidado nem em como.
+- **Corrigido 2 — leitura inútil no tempo de gravação:**
+  - Sob a p12, a ficha do jogo ainda lia o histórico do V6 (até 20 000 partidas, teto de 5 s) a cada chamada e jogava o resultado fora.
+  - Isso acontecia dentro do orçamento do ciclo que grava palpites. Agora a leitura só roda com `SINGLE_MODEL` desligado.
+- **Descrito, sem mudança (mexe na regra do palpite, R23: decisão da dona e política nova pré-registrada):**
+  - (a) O caminho do palpite exige uma previsão aprovada em `predictions` antes de usar o Elo campeão da sombra. Se o modelo logístico `logit-elo-form-v1` voltar a 'active', ele passa a escolher palpites, contra a R54 (hoje está em draft, então o risco é latente). Pelo mesmo motivo, 35 abstenções p12 saíram como "modelo indisponível" com a sombra do campeão gravada, e 3 delas eram jogos S/1/2/3 com preço.
+  - (b) Se os dois times trocam de lado depois da previsão, o palpite descarta o modelo, embora a liquidação trate essa troca (R16).
+- **Falso alarme descartado:** o placar público conta palpites "preliminares" com odd. Isso é escolha documentada em `population-note.ts`, com a população mostrada na tela.
+- **Verificado:** suíte inteira (318 arquivos, 2168 testes), `tsc` e `build`. Páginas `/`, `/auth`, `/painel`, `/bot-winrate`, `/meus-palpites` e `/modelos` em 1440 px e 390 px: status 200, sem erro no console, sem rolagem lateral.
