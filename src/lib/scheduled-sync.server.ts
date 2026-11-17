@@ -47,6 +47,16 @@ export function liveEnrichmentDeadline(deadline:number|null,now:number):number|n
   return end-now>=6_000?end:null;
 }
 
+/** Which sync modes run the model refresh (`updatePredictionHistory`). The live mode no longer does
+ * (2026-11-16): it used to run it whenever a match had just finished, and the refresh (9-17 s: the whole
+ * finished history, the learned model, the Elo challenger) pushed the final reconciler (pick recording)
+ * out of the 22 s budget in 34 of the 72 such live runs in 48 h. The full sync runs it in every run
+ * (~every 30 min), and the pick's Elo keeps a 24 h embargo (R42), so a match that just finished cannot
+ * change a forecast recorded before then; the live run keeps its time for settlement and recording. */
+export function wantsModelRefresh(mode:ScheduledSyncMode,fetched:number):boolean{
+  return mode==="full"||mode==="history_daily"||((mode==="history_2026"||mode==="history_cs2")&&fetched>0);
+}
+
 /**
  * True when the 2026 / CS2-era archive already reached its boundary: the SAME
  * cursor rule `syncPandascoreSchedule` applies (last successful row,
@@ -241,9 +251,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     let modelStatus: import("@/lib/engine/prediction-jobs.server").PredictionJobResult | null = null;
     let modelIssue: string | null = null;
     let titleStatus: unknown = null;
-    const wantsModel = mode === "full" || mode === "history_daily" ||
-        ((mode === "history_2026" || mode === "history_cs2") && result.fetched>0) ||
-        ("newlyFinished" in result && result.newlyFinished>0);
+    const wantsModel = wantsModelRefresh(mode, result.fetched);
     if (wantsModel && outOfTime()) deferred.push("modelo");
     else if (wantsModel) {
       await mark("modelo");

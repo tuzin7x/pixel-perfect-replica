@@ -1531,3 +1531,102 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Leitura:** WinRate e fin-v1 da coorte `policyVersion = p12-2026-11-15`.
 - **Para desfazer:** nova política (p13) com `SINGLE_MODEL = false`. Os registros já gravados ficam (append-only).
 
+
+## 2026-11-16 (~12h45 UTC): Claude — Pesquisador semanal: PRÉ-REGISTRO da repetição do item 10 (cansaço e escala do preço contra o fechamento) em dado novo
+
+- **Condição da repetição atingida:** 231 jogos encerrados com fechamento e início depois de 09/11 09:06 UTC. A contagem foi feita às 12h43 UTC, só com SELECT. A exportação dos dados vem depois deste registro.
+- **Nada muda no método:**
+  - mesmo script (`scripts/research/fatigue-market-study.ts`), mesma versão `fatigue-market-v1/offset-l2-noint` e mesmos parâmetros (`FATIGUE_MARKET_PARAMS`);
+  - mesmo fechamento (`DATASET_SQL`: último livro negociável até 6 h antes do início real, spread ≤ 0,10);
+  - mesma divisão cronológica 60/20/20, agora só com os jogos novos: início depois de 2026-11-09T09:06:59Z (o último jogo do conjunto antigo) e nenhum id do conjunto antigo;
+  - a única diferença na consulta é esse filtro de data, salvo em `scripts/research/fatigue-market-2026-11-16.sql`.
+- **Decisão:**
+  - O portão é o mesmo: n ≥ 30, convergência, ganho na validação e |z| ≥ 2,394 (Bonferroni nas 3 variáveis). O teste é lido uma vez: Δ log loss (corrigido − fechamento) com IC95 por bootstrap pareado.
+  - Se alguma variável passar o portão e o IC95 do teste ficar abaixo de 0, vira **recomendação** de versão sombra nova à dona. Sob a p12 os outros modelos estão desligados, então nada entra sem decisão dela.
+  - Senão: "sem vantagem", e a parte de cansaço e escala do item 10 fecha.
+- **Leituras secundárias, sem poder de decisão, declaradas agora:**
+  - (a) o mesmo script só nos jogos com fechamento até 30 min antes do início (aproxima o fechamento R47 de `engine/market-close.ts`);
+  - (b) o ROI de valor que o próprio script já imprime.
+  - Nenhuma outra variável, recorte ou limiar.
+- **Poder:** com cerca de 46 jogos de teste, só um efeito grande é detectável. "Inconclusivo" é o resultado esperado se o efeito for pequeno.
+- **Contagem de testes:** nesta rodada são 3 variáveis, corrigidas por Bonferroni. A rodada de 09/11 já foi lida em dado independente e é informada à parte.
+
+## 2026-11-16 (~13h UTC): Claude — Pesquisador semanal: resultado da repetição do item 10 (sem vantagem)
+
+- **Dados:** 230 jogos novos com fechamento, de 09/11 12:01 a 16/11 09:11 UTC.
+  - Exportados às 12h44 UTC, depois do pré-registro acima, só com SELECT.
+  - md5 `8ee2eb2897cfe3a85f0eff0199dfaa19`, conferido pelo script. Nenhum id em comum com o conjunto de 09/11.
+- **Resultado (teste lido uma vez, 46 jogos):** β = 0 nas três variáveis.
+  - `rest` e `load48` pioraram a validação.
+  - `mscale` teve z = 0,50, contra 2,394 exigido.
+  - Δ cru − fechamento: `rest` +0,0015 [−0,0080; +0,0105]; `load48` +0,0020 [−0,0045; +0,0088]; `mscale` +0,0001 [−0,0055; +0,0066].
+- **Leitura (a), com fechamento até 30 min (216 jogos):** o mesmo resultado.
+- **Decisão:** a parte de cansaço e escala do item 10 fica **fechada**, sem vantagem. Não há recomendação de sombra à dona.
+  - A pista de 09/11 (`mscale`, z = 1,64) não se repetiu.
+  - Veto, forma Cito e LAN continuam bloqueados por falta de dado.
+- **Nada muda em produção.** Relatório: `docs/research/fatigue-market-2026-11-16.md`.
+
+## 2026-11-16 (~13h50 UTC): Claude — ciclo ao vivo não recalcula mais os modelos (registro de palpites sem adiamento)
+
+- **Pedido da dona:** "agr o bot está bom?". Antes de responder, conferi a produção, só com SELECT.
+- **O que está certo desde a p12:**
+  - 18 palpites gravados, todos do Elo, com odd e com fin-v1. Nenhum de ML, ensemble ou consenso.
+  - 41 abstenções, das quais 18 por modelo indisponível.
+  - Liquidação, feed e jobs sem travar.
+- **Defeito que sobrou:**
+  - Em 48 h, 34 das 72 rodadas ao vivo com jogo recém-terminado adiaram a liquidação final e o registro de palpites.
+  - Nas outras 883 rodadas, foram só 3 adiamentos. Os tempos de Liquipedia que o PR 229 atacou não aparecem desde 02h UTC.
+  - Causa: nessas rodadas o ciclo ao vivo rodava `updatePredictionHistory` (histórico inteiro, modelo aprendido, desafiante do Elo), que gasta de 9 a 17 s dos 22 s do orçamento.
+- **Decisão:** o ciclo ao vivo não roda mais esse recálculo (`wantsModelRefresh`).
+  - A sincronização completa já o roda em toda execução (49 de 49 em 24 h, cerca de a cada 30 min).
+  - O Elo do palpite tem embargo de 24 h (R42), então um jogo recém-terminado não muda nenhuma previsão gravada antes disso.
+  - Nada muda em palpite, lado, portão ou modelo.
+- **Alternativa descartada:** rodar o recálculo depois do registro, só se sobrasse tempo. Ele precisa de 9 a 17 s e quase nunca caberia depois do registro; além disso, arriscaria passar do limite de cerca de 30 s do worker.
+- **Como verificar depois do deploy:** rodadas ao vivo com `newlyFinished` > 0 devem ter `deferred` vazio, e `model_versions` e `predictions` devem continuar sendo atualizados pela sincronização completa.
+
+## 2026-11-17 (~19h50 UTC): Claude — Caçador de Bugs: duas correções pequenas e dois defeitos que precisam de decisão da dona
+
+- **Origem:** achados da avaliação honesta do bot (fluxo com 4 analistas e 4 céticos). Cada um foi confirmado no código e reproduzido com um teste que falhava antes da correção.
+- **Corrigido 1 — recusa do gatilho sumia em silêncio:**
+  - `settlePregameOpinions` pulava sem contar as recusas de `guard_pregame_opinion`, contra a R20-R22.
+  - Agora elas são contadas e a liquidação registra "palpites: N recusado(s)…", como já fazia com as previsões.
+  - Nada muda no que é liquidado nem em como.
+- **Corrigido 2 — leitura inútil no tempo de gravação:**
+  - Sob a p12, a ficha do jogo ainda lia o histórico do V6 (até 20 000 partidas, teto de 5 s) a cada chamada e jogava o resultado fora.
+  - Isso acontecia dentro do orçamento do ciclo que grava palpites. Agora a leitura só roda com `SINGLE_MODEL` desligado.
+- **Descrito, sem mudança (mexe na regra do palpite, R23: decisão da dona e política nova pré-registrada):**
+  - (a) O caminho do palpite exige uma previsão aprovada em `predictions` antes de usar o Elo campeão da sombra. Se o modelo logístico `logit-elo-form-v1` voltar a 'active', ele passa a escolher palpites, contra a R54 (hoje está em draft, então o risco é latente). Pelo mesmo motivo, 35 abstenções p12 saíram como "modelo indisponível" com a sombra do campeão gravada, e 3 delas eram jogos S/1/2/3 com preço.
+  - (b) Se os dois times trocam de lado depois da previsão, o palpite descarta o modelo, embora a liquidação trate essa troca (R16).
+- **Falso alarme descartado:** o placar público conta palpites "preliminares" com odd. Isso é escolha documentada em `population-note.ts`, com a população mostrada na tela.
+- **Verificado:** suíte inteira (318 arquivos, 2168 testes), `tsc` e `build`. Páginas `/`, `/auth`, `/painel`, `/bot-winrate`, `/meus-palpites` e `/modelos` em 1440 px e 390 px: status 200, sem erro no console, sem rolagem lateral.
+
+## 2026-11-17 (~21h UTC): Claude — PRÉ-REGISTRO da política p13 (decisão da dona), da fin-v2 e de dois testes
+
+- **Pedido da dona:** "conserta o bot, eu quero que ele ganhe do mercado". Escolhas dela: cortar o tier d, o teste dos favoritos com 58% ou mais, uma entrada mais barata e pesquisa de informação nova.
+- **Ponto de partida** (avaliação de 17/11, verificada por céticos, 111 palpites com odd real):
+  - CLV líquido −5,7% [−7,9; −3,5], com cerca de 87% disso em custo de execução;
+  - ROI −14,7% [−28,4; +0,3];
+  - Elo pior que o fechamento, com Δ log loss +0,062 [+0,032; +0,089];
+  - tier d com −20,0 u.
+- **p13 (`p13-2026-11-17`, R55):**
+  - palpite só nos tiers S/1/2/3;
+  - todo o resto recebe uma abstenção imediata "fora do escopo", sem modelo e fora do placar;
+  - o lado, os limiares e o resto da p12 ficam iguais.
+- **fin-v2:**
+  - fin-v1 mais spread ≤ 2 c e ask ≤ preço justo do lado + 1 c;
+  - congelada em `inputs.financial.v2`, com a fin-v1 intacta.
+- **Teste T13-F:**
+  - população: palpites p13 com basis model ou moderate (Elo ≥ 58%), tiers S/1/2/3 e `inputs.referenceQuote.spread` ≤ 0,02;
+  - métrica principal: CLV líquido médio contra o fechamento R47 (`clvNet` com o bestAsk gravado);
+  - leitura única aos 150 palpites decididos com fechamento; aprova se o IC97,5 por bootstrap (B = 10.000, semente 20261117) ficar inteiro acima de 0;
+  - secundária, sem poder de decisão: ROI líquido;
+  - rejeitado se o IC ficar inteiro abaixo de 0; senão, "inconclusivo".
+- **Teste fin-v2:** mesmo protocolo, com as entradas `financial.v2.eligible = true`. São 2 testes, por isso Bonferroni e IC97,5.
+- **Antes de 150:** leituras só descritivas. Nada muda por elas, e nenhum parâmetro muda sem versão nova.
+- **Informação nova:** item 12 da fila, só avaliação (R09/R17). Hipótese: quando a escalação de um time muda e o registro marca a bandeira "Escalação mudou", o fechamento reage pouco, então (resultado − fechamento) do lado sem mudança > 0 nos tiers S/1/2/3. Leitura aos 100 jogos marcados, IC95 > 0. O dado já é congelado em `inputs.redFlags`.
+- **O que pode dar errado:**
+  - cortar o tier d reduz a perda, mas não cria vantagem;
+  - os tiers S/2/3 positivos (+4,9 u) foram vistos depois dos dados e podem ser ruído;
+  - a fin-v2 entra em poucos jogos;
+  - com ~10 palpites por dia em S/1/2/3, os 150 do T13-F levam de 4 a 8 semanas.
+- **Alternativa descartada:** modelo ancorado no mercado com o Elo. A mistura ótima deu peso zero para o Elo (C1 da avaliação), então não acrescenta nada.

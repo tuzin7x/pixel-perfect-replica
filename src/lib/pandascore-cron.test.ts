@@ -247,6 +247,23 @@ describe("live run stays short; feed guard ignores settlement",()=>{
     expect(mocks.catalog).not.toHaveBeenCalled();
     expect(mocks.settle).toHaveBeenCalledOnce();
   });
+  it("a live run with a just-finished match leaves the model refresh to the full sync and still records",async()=>{
+    mocks.live.mockResolvedValue({checked:5,updated:4,newlyFinished:2});
+    expect(await (await invoke("live","oidc")).json()).toMatchObject({status:"success"});
+    expect(mocks.model).not.toHaveBeenCalled();
+    expect(mocks.settle).toHaveBeenCalledOnce();
+    expect(log()?.details.deferred).toEqual([]);
+  });
+  it("only the full and history modes run the model refresh",async()=>{
+    const {wantsModelRefresh}=await import("@/lib/scheduled-sync.server");
+    expect(wantsModelRefresh("live",5)).toBe(false);
+    expect(wantsModelRefresh("rosters",5)).toBe(false);
+    expect(wantsModelRefresh("full",0)).toBe(true);
+    expect(wantsModelRefresh("history_daily",0)).toBe(true);
+    expect(wantsModelRefresh("history_cs2",0)).toBe(false);
+    expect(wantsModelRefresh("history_cs2",3)).toBe(true);
+    expect(wantsModelRefresh("history_2026",3)).toBe(true);
+  });
   it("defers remaining stages past the time budget and logs partial, not success",async()=>{
     mocks.waitUntil.mockReturnValue(null);
     const {runScheduledSync}=await import("@/lib/scheduled-sync.server");

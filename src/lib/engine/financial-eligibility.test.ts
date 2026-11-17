@@ -89,3 +89,33 @@ describe("fin-v1 financial eligibility (pre-registered 2026-11-14)", () => {
     expect(financialLabel(v({})).short).toBe("entrada (simulação) @ 1,75 · EV líq. +13,4%");
   });
 });
+
+describe("fin-v2 (pre-registered 2026-11-17): fin-v1 plus a cheaper entry", async () => {
+  const { financialEligibility: fe, finV2 } = await import("./financial-eligibility");
+  const start = "2026-11-20T18:00:00Z";
+  const input = (ask: number, bid: number, otherAsk: number, otherBid: number) => ({
+    basis: "model", probability: 0.62, side: { ask, bid, askSize: 1000 }, other: { ask: otherAsk, bid: otherBid },
+    marketVerified: true, marketStart: start, fixtureStart: start,
+  });
+  it("a tight book priced at fair passes both versions", () => {
+    const v1 = fe(input(0.55, 0.54, 0.46, 0.45));
+    expect(v1.eligible).toBe(true);
+    expect(finV2(v1)).toMatchObject({ version: "fin-v2", eligible: true, reasons: [] });
+  });
+  it("a fin-v1 entry with a 3 c spread is not a fin-v2 entry", () => {
+    const v1 = fe(input(0.56, 0.53, 0.47, 0.44));
+    expect(v1.eligible).toBe(true);
+    expect(finV2(v1).reasons).toContain("spread_v2");
+    expect(finV2(v1).eligible).toBe(false);
+  });
+  it("paying more than 1 c over the side's fair price fails fin-v2", () => {
+    const v1 = fe(input(0.56, 0.55, 0.46, 0.45));
+    expect(finV2(v1).overFair).toBeGreaterThan(0.01);
+    expect(finV2(v1).reasons).toContain("over_fair");
+  });
+  it("never rescues a fin-v1 refusal", () => {
+    const v1 = fe({ ...input(0.55, 0.54, 0.46, 0.45), basis: "lean" });
+    expect(v1.eligible).toBe(false);
+    expect(finV2(v1).eligible).toBe(false);
+  });
+});

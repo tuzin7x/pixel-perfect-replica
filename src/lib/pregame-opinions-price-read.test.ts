@@ -97,6 +97,7 @@ const db = {
 const fixture = (n: number, kickoffMin: number) => ({
   id: id(n), status: "postponed", scheduled_at: at(kickoffMin), format: "BO3",
   team1_id: "team-a-" + n, team2_id: "team-b-" + n, team1: { name: "Spirit" }, team2: { name: "MOUZ" },
+  tournament: { tier: "a" }, // p13: only tiers S/1/2/3 reach the price read
 });
 
 async function run() {

@@ -250,7 +250,9 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
     const playerRows=await dossierPlayerRows(supabaseAdmin);
     // Second, independent rating model for the "Alta confiança" consensus.
     // Any failure just disables consensus picks (never blocks the Painel).
-    const v6At=await consensusProbabilities(db,fixtures,now).catch(()=>null);
+    // p12 (one model): the V6 input is off, so its history read (up to 20 000 finished matches, 5 s cap,
+    // inside the recording budget) is skipped instead of being read and thrown away (Caçador de Bugs 2026-11-17).
+    const v6At=SINGLE_MODEL?null:await consensusProbabilities(db,fixtures,now).catch(()=>null);
     // p6: Elo-based picks use the evaluated champion's own number (shadow
     // elo-series-v1/k24 recorded before the pick), else the registered prediction.
     const championRows=await championShadowFor(fixtures).catch(()=>new Map<string,any>());
