@@ -176,6 +176,16 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       rosterSnapshots.push(...(observations??[]));
       for(const id of teamIds.slice(i,i+70))rosterLoaded.add(id);
     }
+    // Nicknames of the players in those observations (display only: "Escalação mudou" names who left/joined).
+    const playerNames=new Map<string,string>();
+    try{
+      const ids=[...new Set(rosterSnapshots.flatMap(r=>Array.isArray(r.player_ids)?(r.player_ids as unknown[]).filter((v):v is string=>typeof v==="string"):[]))];
+      for(let i=0;i<ids.length;i+=200){
+        const {data}=await supabaseAdmin.from("players").select("id,nickname").in("id",ids.slice(i,i+200));
+        for(const p of data??[])if(p.nickname)playerNames.set(p.id,p.nickname);
+      }
+    }catch{ /* names are optional: the flag falls back to counts */ }
+    const playerName=(id:string)=>playerNames.get(id)??null;
     const kicks=fixtures.map(m=>Date.parse(m.scheduled_at??"")).filter(Number.isFinite);
     const minKick=Math.min(...kicks),maxKick=Math.max(...kicks);
     // Agenda (any status except cancelled) around the fixtures: the displayed
@@ -334,11 +344,11 @@ export async function computePregameInsights(db:Db,data:{matchIds:string[];inclu
       // A recorded pick shows the flags frozen with it; a report frozen under an older rule has
       // only its roster check re-read with the current rule, as of the same moment.
       const frozenFlags=(frozenRows.get(match.id)?.inputs as any)?.redFlags;
-      insight.redFlags=isRedFlagsReport(frozenFlags)?recheckFrozenRoster(frozenFlags,rosterSnapshots,id=>rosterLoaded.has(id)):redFlags({
+      insight.redFlags=isRedFlagsReport(frozenFlags)?recheckFrozenRoster(frozenFlags,rosterSnapshots,id=>rosterLoaded.has(id),playerName):redFlags({
         matchId:match.id,team1Id:match.team1_id!,team2Id:match.team2_id!,kickoff,format:match.format,
         asOf:Math.min(now,kickoff-1),observations:rosterSnapshots,rosterLoaded:id=>rosterLoaded.has(id),
         schedule:agendaById,scheduleLoaded:agendaLoaded,importance:insight.matchImportance??null,
-        importanceReadAt:match.fetched_at??null,
+        importanceReadAt:match.fetched_at??null,playerName,
       });
       const latestObs=(teamId:string)=>rosterSnapshots.filter(r=>r.team_id===teamId&&Date.parse(r.observed_at)<=baselineAt)
         .map(r=>r.observed_at).sort().at(-1)??null;

@@ -26,7 +26,8 @@ describe("red flags (display only)", () => {
     const r = redFlags(base({ observations: [{ team_id: "a", observed_at: new Date(asOf - D).toISOString(), player_ids: ["x", "y", "z", "x"] }] }));
     expect(state(r, "team1", "roster_incomplete")).toBe("flag");
     expect(r.team1.checks[0]!.detail).toContain("3 jogadores");
-    expect(state(r, "team2", "roster_incomplete")).toBe("flag");
+    // A team with no stored roster is missing data ("não encontrado"), never a red flag (owner report 2026-11-18).
+    expect(state(r, "team2", "roster_incomplete")).toBe("unknown");
     expect(r.team2.checks[0]!.detail).toContain("não encontrado");
   });
   it("never reads roster observations after asOf", () => {
@@ -154,5 +155,46 @@ describe("red flags (display only)", () => {
   });
   it("uses the shadow-model series durations", () => {
     expect([seriesDurationMs("BO1"), seriesDurationMs("bo3"), seriesDurationMs("BO5"), seriesDurationMs(null)]).toEqual([2 * H, 5 * H, 8 * H, 2 * H]);
+  });
+});
+
+describe("missing roster is never a red flag (owner report 2026-11-18)", async () => {
+  const { missingRosterAsUnknown, recheckFrozenRoster } = await import("./red-flags");
+  it("a frozen report with 'Elenco não encontrado' as a flag is shown as unknown, and the count drops", () => {
+    const frozen = redFlags(base({ observations: [{ team_id: "a", observed_at: new Date(asOf - D).toISOString(), player_ids: ["x", "y", "z"] }] }));
+    const old = { ...frozen, team2: { ...frozen.team2, checks: frozen.team2.checks.map((c) => c.id === "roster_incomplete" ? { ...c, state: "flag" as const } : c) } };
+    const before = [...old.team1.checks, ...old.team2.checks, ...old.match].filter((c) => c.state === "flag").length;
+    const shown = missingRosterAsUnknown({ ...old, count: before });
+    expect(state(shown, "team2", "roster_incomplete")).toBe("unknown");
+    expect(state(shown, "team1", "roster_incomplete")).toBe("flag"); // a real short roster (3 players) stays a flag
+    expect(shown.count).toBe(before - 1);
+    expect(state(recheckFrozenRoster({ ...old, count: before }, [], () => false), "team2", "roster_incomplete")).toBe("unknown");
+  });
+});
+
+describe("Escalação mudou names who left and who joined (owner, 2026-11-18)", () => {
+  const nick = (id: string) => ({ p1: "fallen", p2: "KSCERATO", p3: "yuurih", p4: "molodoy", p5: "skullz", p9: "YEKINDAR" } as Record<string, string>)[id] ?? null;
+  const swapObs = [
+    { team_id: "a", observed_at: new Date(asOf - 20 * D).toISOString(), player_ids: five },
+    { team_id: "a", observed_at: new Date(asOf - 2 * D).toISOString(), player_ids: ["p1", "p2", "p3", "p4", "p9"] },
+    { team_id: "b", observed_at: new Date(asOf - 3 * D).toISOString(), player_ids: five.map((p) => "b" + p) },
+  ];
+  it("says the nicknames instead of the counts", () => {
+    const c = redFlags(base({ observations: swapObs, playerName: nick })).team1.checks.find((x) => x.id === "roster_changed")!;
+    expect(c.state).toBe("flag");
+    expect(c.detail).toBe("Mudança entre os titulares nos últimos 14 dias: saiu skullz e entrou YEKINDAR, mais do que o banco comporta");
+  });
+  it("falls back to the counts when a name is unknown, and never changes the state", () => {
+    const c = redFlags(base({ observations: swapObs, playerName: (id) => (id === "p9" ? null : nick(id)) })).team1.checks.find((x) => x.id === "roster_changed")!;
+    expect(c.state).toBe("flag");
+    expect(c.detail).toBe("Mudança entre os titulares nos últimos 14 dias: saiu skullz e entrou 1, mais do que o banco comporta".replace("entrou 1", "1 entrou"));
+  });
+  it("a report frozen with the current rule gets the names on display, same states and count", () => {
+    const frozen = redFlags(base({ observations: swapObs }));
+    const shown = recheckFrozenRoster(frozen, swapObs, () => true, nick);
+    expect(shown.team1.checks.find((x) => x.id === "roster_changed")!.detail).toContain("saiu skullz e entrou YEKINDAR");
+    expect(shown.count).toBe(frozen.count);
+    expect(shown.team1.checks.map((x) => x.state)).toEqual(frozen.team1.checks.map((x) => x.state));
+    expect(frozen.team1.checks.find((x) => x.id === "roster_changed")!.detail).toContain("1 jogador saiu"); // stored object untouched
   });
 });

@@ -64,6 +64,8 @@ export type RedFlagsInput={
   /** When the stage/tier behind `importance` was read from PandaScore
    * (`matches.fetched_at`): the date shown next to "Fase decisiva". */
   importanceReadAt?:string|null;
+  /** Player nickname by stored player id (display only: names who left/joined in "Escalação mudou"). */
+  playerName?:(playerId:string)=>string|null;
 };
 
 const ROSTER_SRC="PandaScore · observações de elenco";
@@ -83,10 +85,13 @@ function rosterChecks(teamId:string,x:RedFlagsInput):RedFlagCheck[]{
     .sort((a,b)=>a.at-b.at);
   const latest=rows.at(-1);
   const incomplete:RedFlagCheck=!latest
-    ?{id:"roster_incomplete",state:"flag",detail:"Elenco não encontrado: nenhuma observação até a gravação.",source:ROSTER_SRC,observedAt:null}
+    // No observation is missing DATA, not an incomplete roster (R10/R29: "não encontrado", never a red flag).
+    // Owner report 2026-11-18: 34 of 104 teams of the next 48 h had no PandaScore roster stored and were all
+    // shown as "Elenco incompleto"; none of the observed teams had fewer than 5 players.
+    ?{id:"roster_incomplete",state:"unknown",detail:"Elenco não encontrado: nenhuma observação da PandaScore até a gravação.",source:ROSTER_SRC,observedAt:null}
     :{id:"roster_incomplete",state:latest.ids.length<5?"flag":"ok",
       detail:latest.ids.length+" jogadores na última observação",source:ROSTER_SRC,observedAt:iso(latest.at)};
-  return [incomplete,rosterChangedCheck(rows,x.asOf)];
+  return [incomplete,rosterChangedCheck(rows,x.asOf,x.playerName)];
 }
 
 const plural=(n:number,one:string,many:string)=>n+" "+(n===1?one:many);
@@ -97,22 +102,30 @@ export function rosterTransition(prev:readonly string[],next:readonly string[]):
   return {left,joined,forced:left>Math.max(0,a.size-5)||joined>Math.max(0,b.size-5)};
 }
 /** roster_changed (v2): see the file header. `rows` = one team's observations up to asOf, oldest first. */
-function rosterChangedCheck(rows:readonly {at:number;ids:string[]}[],asOf:number):RedFlagCheck{
+/** "saiu fulano" / "entraram A e B" with nicknames; the plain count when any name is unknown. */
+function movedText(ids:readonly string[],verbOne:string,verbMany:string,countOne:string,countMany:string,name?:(id:string)=>string|null):string{
+  const names=name?ids.map(name):[];
+  if(name&&ids.length&&names.every((n):n is string=>!!n))return (ids.length===1?verbOne:verbMany)+" "+(names as string[]).join(", ").replace(/, ([^,]*)$/," e $1");
+  return plural(ids.length,countOne,countMany);
+}
+function rosterChangedCheck(rows:readonly {at:number;ids:string[]}[],asOf:number,playerName?:(id:string)=>string|null):RedFlagCheck{
   const from=asOf-ROSTER_CHANGE_WINDOW_MS;
   const before=rows.filter(r=>r.at<from).at(-1);
   const windowRows=[...(before?[before]:[]),...rows.filter(r=>r.at>=from)].filter(r=>r.ids.length>=5);
   if(!windowRows.length)return {id:"roster_changed",state:"unknown",detail:"Sem escalação completa observada nos últimos 14 dias.",source:ROSTER_SRC,observedAt:null};
-  let forced:{left:number;joined:number;at:number}|null=null,bench:{left:number;joined:number;from:number;to:number}|null=null;
+  let forced:{left:number;joined:number;at:number;leftIds:string[];joinedIds:string[]}|null=null,bench:{left:number;joined:number;from:number;to:number}|null=null;
   for(let i=1;i<windowRows.length;i++){
     const p=windowRows[i-1]!,n=windowRows[i]!;
     if(p.ids.join(",")===n.ids.join(","))continue;
     const t=rosterTransition(p.ids,n.ids);
-    if(t.forced)forced={left:t.left,joined:t.joined,at:n.at};
+    if(t.forced)forced={left:t.left,joined:t.joined,at:n.at,
+      leftIds:p.ids.filter(id=>!n.ids.includes(id)),joinedIds:n.ids.filter(id=>!p.ids.includes(id))};
     else bench={left:t.left,joined:t.joined,from:p.ids.length,to:n.ids.length};
   }
   const observedAt=iso(windowRows.at(-1)!.at);
   if(forced){
-    const parts=[...(forced.left?[plural(forced.left,"jogador saiu","jogadores saíram")]:[]),...(forced.joined?[plural(forced.joined,"entrou","entraram")]:[])];
+    const parts=[...(forced.left?[movedText(forced.leftIds,"saiu","saíram","jogador saiu","jogadores saíram",playerName)]:[]),
+      ...(forced.joined?[movedText(forced.joinedIds,"entrou","entraram","entrou","entraram",playerName)]:[])];
     return {id:"roster_changed",state:"flag",detail:"Mudança entre os titulares nos últimos 14 dias: "+parts.join(" e ")+", mais do que o banco comporta",
       source:ROSTER_SRC,observedAt:iso(forced.at)};
   }
@@ -122,22 +135,57 @@ function rosterChangedCheck(rows:readonly {at:number;ids:string[]}[],asOf:number
   return {id:"roster_changed",state:"ok",detail:"1 escalação distinta nos últimos 14 dias",source:ROSTER_SRC,observedAt};
 }
 
+/** Display only (owner, 2026-11-18): a current-rule report keeps every state as recorded; a flagged
+ * "Escalação mudou" gets the same check re-read as of the same `asOf` only to NAME who left and joined. */
+function namedRosterChange(frozen:RedFlagsReport,observations:readonly RosterObservationRow[],rosterLoaded:(teamId:string)=>boolean,
+  asOf:number,playerName:(playerId:string)=>string|null):RedFlagsReport{
+  const flagged=(t:TeamRedFlags)=>t.checks.some(c=>c.id==="roster_changed"&&c.state==="flag")&&rosterLoaded(t.teamId);
+  if(!flagged(frozen.team1)&&!flagged(frozen.team2))return frozen;
+  const named=(t:TeamRedFlags):TeamRedFlags=>{
+    if(!flagged(t))return t;
+    const rows=observations.filter(r=>r.team_id===t.teamId)
+      .map(r=>({at:Date.parse(r.observed_at),ids:players(r.player_ids)}))
+      .filter((r):r is {at:number;ids:string[]}=>Number.isFinite(r.at)&&r.at<=asOf&&r.ids!==null)
+      .sort((a,b)=>a.at-b.at);
+    const fresh=rosterChangedCheck(rows,asOf,playerName);
+    // Same rule and same data: only the wording changes. A disagreement keeps the recorded check.
+    return {...t,checks:t.checks.map(c=>c.id==="roster_changed"&&fresh.state==="flag"?{...c,detail:fresh.detail}:c)};
+  };
+  return {...frozen,team1:named(frozen.team1),team2:named(frozen.team2)};
+}
+
 /**
  * A report frozen with a pick under an OLDER rule version keeps every check as recorded, except
  * roster_changed, which is re-read with the current rule from the observations up to the SAME
  * `asOf` (same information, corrected rule): v1 flagged a reserve leaving the roster. The stored
  * row is never rewritten; this is only what the card and the match page show.
  */
-export function recheckFrozenRoster(frozen:RedFlagsReport,observations:readonly RosterObservationRow[],rosterLoaded:(teamId:string)=>boolean):RedFlagsReport{
+/** Display only: a frozen report recorded before 2026-11-18 shows a team with NO roster observation as a red flag
+ * "Elenco incompleto". That was missing data, not a short roster, so it is read as "unknown" ("não encontrado").
+ * The stored report is never rewritten. */
+export function missingRosterAsUnknown(r:RedFlagsReport):RedFlagsReport{
+  const stale=(c:RedFlagCheck)=>c.id==="roster_incomplete"&&c.state==="flag"&&c.observedAt===null;
+  if(![...r.team1.checks,...r.team2.checks].some(stale))return r;
+  const fix=(t:TeamRedFlags):TeamRedFlags=>({...t,checks:t.checks.map(c=>
+    c.id==="roster_incomplete"&&c.state==="flag"&&c.observedAt===null?{...c,state:"unknown" as const}:c)});
+  const team1=fix(r.team1),team2=fix(r.team2);
+  return {...r,team1,team2,count:[...team1.checks,...team2.checks,...r.match].filter(c=>c.state==="flag").length};
+}
+
+export function recheckFrozenRoster(frozenRaw:RedFlagsReport,observations:readonly RosterObservationRow[],rosterLoaded:(teamId:string)=>boolean,
+  playerName?:(playerId:string)=>string|null):RedFlagsReport{
+  const frozen=missingRosterAsUnknown(frozenRaw);
   const asOf=Date.parse(frozen.asOf);
-  if(frozen.version===RED_FLAGS_VERSION||frozen.rosterRecheckedWith===RED_FLAGS_VERSION||!Number.isFinite(asOf))return frozen;
+  if(!Number.isFinite(asOf))return frozen;
+  if(frozen.version===RED_FLAGS_VERSION||frozen.rosterRecheckedWith===RED_FLAGS_VERSION)
+    return playerName?namedRosterChange(frozen,observations,rosterLoaded,asOf,playerName):frozen;
   const redo=(t:TeamRedFlags):TeamRedFlags=>{
     if(!rosterLoaded(t.teamId))return t;
     const rows=observations.filter(r=>r.team_id===t.teamId)
       .map(r=>({at:Date.parse(r.observed_at),ids:players(r.player_ids)}))
       .filter((r):r is {at:number;ids:string[]}=>Number.isFinite(r.at)&&r.at<=asOf&&r.ids!==null)
       .sort((a,b)=>a.at-b.at);
-    const fresh=rosterChangedCheck(rows,asOf);
+    const fresh=rosterChangedCheck(rows,asOf,playerName);
     return {...t,checks:t.checks.map(c=>c.id==="roster_changed"?fresh:c)};
   };
   const team1=redo(frozen.team1),team2=redo(frozen.team2);

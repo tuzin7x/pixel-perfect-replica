@@ -1630,3 +1630,16 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - a fin-v2 entra em poucos jogos;
   - com ~10 palpites por dia em S/1/2/3, os 150 do T13-F levam de 4 a 8 semanas.
 - **Alternativa descartada:** modelo ancorado no mercado com o Elo. A mistura ótima deu peso zero para o Elo (C1 da avaliação), então não acrescenta nada.
+
+## 2026-11-18 (~01h UTC): Claude — "Elenco incompleto" era falta de dado; "Escalação mudou" agora diz os nomes
+
+- **Relato da dona:** muitos jogos mostravam "Elenco incompleto". Medição só com SELECT, jogos das próximas 48 h:
+  - 34 de 104 times não tinham nenhuma observação de elenco da PandaScore no banco (32 do tier d, 2 de S/1/2/3);
+  - nenhum time observado tinha menos de 5 jogadores.
+  - O bot não inventava jogadores, mas mostrava falta de dado como bandeira vermelha, contra a R10/R29.
+- **Correção (só exibição, R17):**
+  - sem observação, o check fica "não encontrado" (`unknown`), e não mais `flag`;
+  - relatórios congelados antes disso são lidos do mesmo jeito na tela (`missingRosterAsUnknown`), sem reescrever o banco.
+- **Pedido da dona:** "Escalação mudou" passa a dizer quem saiu e quem entrou, pelo apelido em `players`. Sem nome conhecido, volta a mostrar a contagem.
+  - Estado, palpite, lado e portão não mudam.
+- **Testes:** red-flags (17); suíte inteira (2176 testes), `tsc` e `build` passaram.
