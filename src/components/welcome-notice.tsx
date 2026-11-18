@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Monogram } from "@/components/brand";
 
-const NEVER_KEY = "7x-welcome-never-v1";
-const SESSION_KEY = "7x-welcome-seen-v1";
+const NEVER_KEY = "7x-welcome-never-v2"; // v2 (2026-11-18): the p13 scope changed the text, show it once more
+const SESSION_KEY = "7x-welcome-seen-v2";
 const read = (s: Storage | undefined, k: string) => { try { return s?.getItem(k) ?? null; } catch { return null; } };
 const write = (s: Storage | undefined, k: string, v: string) => { try { s?.setItem(k, v); } catch { /* storage blocked: just close */ } };
 
@@ -68,7 +68,7 @@ export function WelcomeNotice() {
           <ul className="relative mt-5 space-y-3 text-sm leading-6 text-foreground/85">
             {[
               <>O <B c="text-violet-300">7x</B> analisa as partidas de CS2 e grava o palpite <B c="text-emerald-300">antes do jogo começar</B>. Nada é editado depois.</>,
-              <>A maioria dos jogos é de campeonatos <B c="text-amber-300">Tier D</B>, com menos dados sobre os times. Use o filtro <B c="text-foreground">Tier</B> em Partidas.</>,
+              <>O bot só dá palpite nos <B c="text-amber-300">tiers S, 1, 2 e 3</B>. Jogos do Tier D aparecem como <B c="text-foreground">fora do escopo</B> e não contam no placar.</>,
               <><B c="text-amber-300">Acertar não é lucrar:</B> compare o acerto do bot com o que o mercado já esperava no aviso <B c="text-foreground">bot × mercado</B> no topo do Painel.</>,
               <><B c="text-rose-300">Não é recomendação de aposta.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
             ].map((t, i) => (

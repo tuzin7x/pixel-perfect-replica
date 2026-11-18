@@ -169,12 +169,21 @@ function RecentResultsCard({ rows, state = "ready" }: { rows: { id: string; matc
         <Link to="/bot-winrate" className="ml-auto inline-flex min-h-11 items-center px-1 text-xs text-primary hover:underline sm:min-h-0">ver tudo</Link></div>
       {done.length === 0 ? <p className="mt-3 text-sm text-muted-foreground" role={state === "ready" ? undefined : "status"}>
         {state === "loading" ? "Carregando resultados…" : state === "error" ? "Resultados indisponíveis agora (erro ao carregar); não significa que não haja resultado." : "Nenhum palpite liquidado ainda."}</p> : (
-        <ul className="mt-2 space-y-1.5 text-sm">
+        <ul className="mt-2 space-y-2 text-sm">
+          {/* Designer 2026-11-18: the pick and the full score each get their own line, so the score and the
+              opponent are no longer cut off ("UNiTY esports 1 : 2..."). */}
           {done.map((r) => (
-            <li key={r.id} className="flex items-center gap-2">
-              {r.outcome === "won" ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="acertou" /> : <XCircle className="size-4 shrink-0 text-destructive" aria-label="errou" />}
-              <span className="min-w-0 flex-1 truncate"><b>{r.pickedTeamName}</b> <span className="text-xs text-muted-foreground">{r.team1Name} {r.score ?? "x"} {r.team2Name}</span></span>
-              <span className="shrink-0 text-[10px] text-muted-foreground">{r.settledAt ? formatDateTime(r.settledAt).split(",")[0] : ""}</span>
+            <li key={r.id} className="flex items-start gap-2" data-result-row>
+              {r.outcome === "won" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-label="acertou" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="errou" />}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <b className="min-w-0 truncate">{r.pickedTeamName}</b>
+                  <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{r.settledAt ? formatDateTime(r.settledAt).split(",")[0] : ""}</span>
+                </span>
+                <span className="block truncate text-xs text-muted-foreground" title={`${r.team1Name} ${r.score ?? "x"} ${r.team2Name}`}>
+                  {r.team1Name} <b className="font-mono font-semibold text-foreground/90">{r.score ?? "x"}</b> {r.team2Name}
+                </span>
+              </span>
             </li>
           ))}
         </ul>
