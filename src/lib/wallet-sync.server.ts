@@ -52,20 +52,9 @@ export interface WalletSyncResult {
 }
 
 /** Obtém o cliente Supabase via Lovable Cloud */
-function getSupabase(): ReturnType<typeof createClient<Database>> {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !key) {
-    throw new Error(
-      "Supabase credentials not available. " +
-        "Check Lovable Cloud secrets: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
-    );
-  }
-
-  return createClient<Database>(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+async function getSupabase(): Promise<ReturnType<typeof createClient<Database>>> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
 }
 
 /**
@@ -185,6 +174,7 @@ async function discoverWalletsFromMarkets(
 
 /**
  * Persiste carteiras e trades no Supabase com deduplicação
+ * Primeiro insere a carteira, obtém o UUID, depois persiste os trades
  */
 async function persistWalletData(
   db: ReturnType<typeof createClient<Database>>,
@@ -195,63 +185,71 @@ async function persistWalletData(
   let walletsInserted = 0;
   let tradesInserted = 0;
 
-  for (const [walletAddr, walletData] of wallets) {
+  for (const walletAddr of wallets.keys()) {
     try {
-      // Inserir ou atualizar carteira
-      const { error: walletError } = await db
+      // 1. Inserir/atualizar carteira e OBTER O UUID
+      const { data: walletRow, error: walletError } = await db
         .from("wallet_addresses")
         .upsert(
           {
             address: walletAddr,
-            source: walletData.source,
-            is_watched: false, // Descoberta automática, não watchlist
-            aliases: walletData.conditionId ? [walletData.conditionId] : [],
+            source: "market",
+            is_watched: false,
+            first_observed_at: new Date().toISOString(),
+            last_activity_at: new Date().toISOString(),
           },
-          { onConflict: "address" }
-        );
+          { onConflict: "address", returning: "representation" }
+        )
+        .select("id, address")
+        .single();
 
       if (walletError) {
         errors.push(`Wallet upsert error: ${walletError.message}`);
         continue;
       }
 
+      const walletId = walletRow?.id;
+      if (!walletId) {
+        errors.push(`Failed to get wallet ID for ${walletAddr}`);
+        continue;
+      }
+
       walletsInserted++;
 
-      // Buscar trades para esta carteira
+      // 2. Buscar trades para esta carteira
       try {
         const tradesByWallet = await fetchTradesByWallet(walletAddr, {
           timeoutMs: 15_000,
           maxPages: 3,
         });
 
-        // Inserir trades de forma idempotente
+        // 3. Inserir trades com o wallet_id real
         for (const trade of tradesByWallet.items) {
-          const { error: tradeError } = await db
-            .from("wallet_trades")
-            .upsert(
-              {
-                wallet_id: walletData.id || walletAddr, // Precisar do ID real
-                condition_id: trade.condition_id,
-                transaction_hash: trade.transaction_hash,
-                side: trade.side,
-                outcome: trade.outcome,
-                outcome_index: trade.outcome_index,
-                size: trade.size,
-                price: trade.price,
-                value_usd: (parseFloat(trade.size) * parseFloat(trade.price)).toString(),
-                timestamp: trade.timestamp,
-                received_at: new Date().toISOString(),
-                source_id: "polymarket-data-api-v2",
-                source_url: `https://data-api.polymarket.com/v2/trades?user=${walletAddr}`,
-              },
-              {
-                onConflict: "transaction_hash,condition_id,wallet_id",
-              }
-            );
+          const { error: tradeError } = await db.from("wallet_trades").upsert(
+            {
+              wallet_id: walletId,
+              condition_id: trade.condition_id,
+              transaction_hash: trade.transaction_hash,
+              side: trade.side,
+              outcome: trade.outcome,
+              outcome_index: trade.outcome_index,
+              size: trade.size,
+              price: trade.price,
+              value_usd: (parseFloat(trade.size) * parseFloat(trade.price)).toString(),
+              timestamp: trade.timestamp,
+              received_at: new Date().toISOString(),
+              source_id: "polymarket-data-api-v2",
+              source_url: "polymarket-data-api-v2",
+            },
+            { onConflict: "transaction_hash,condition_id,wallet_id" }
+          );
 
-          if (!tradeError || tradeError.message.includes("duplicate")) {
+          if (!tradeError) {
             tradesInserted++;
-          } else if (!tradeError.message.includes("duplicate")) {
+          } else if (tradeError.message.includes("duplicate")) {
+            // Duplicate já inserido, é sucesso
+            tradesInserted++;
+          } else {
             errors.push(`Trade upsert error: ${tradeError.message}`);
           }
         }
@@ -353,7 +351,7 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
   let walletsPersisted = 0;
 
   try {
-    db = getSupabase();
+    db = await getSupabase();
   } catch (e) {
     errors.push(`Database connection error: ${String(e)}`);
   }
@@ -366,10 +364,8 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
 
     // Passo 4: Calcular analytics
     await calculateAndPersistAnalytics(db);
-  }
 
-  // Passo 5: Registrar sync run
-  if (db) {
+    // Passo 5: Registrar sync run
     await db
       .from("wallet_sync_runs")
       .insert({
@@ -379,7 +375,6 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
         trades_inserted: tradesPersisted,
         error_count: errors.length,
       })
-      .throwOnError()
       .catch((e) => errors.push(`Sync run record error: ${e.message}`));
   }
 
