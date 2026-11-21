@@ -342,3 +342,74 @@ export async function readWalletTrades(db: Db, walletId: string, limit = 100, si
   if (error) throw error;
   return (data as any[]) ?? [];
 }
+
+/**
+ * Calcula o score de anomalia (0-100) baseado em volume, timing e concentração.
+ * R29: Evidence coverage is per fixture
+ *
+ * @param params - Parâmetros para cálculo
+ * @returns Score de anomalia (0-100)
+ */
+export function calculateAnomalyScore(params: {
+  tradeCount: number;        // Número total de trades
+  uniqueWallets: number;     // Número de carteiras únicas
+  totalVolume: number;       // Volume total (em USD ou unidades)
+  avgTradeSize: number;      // Tamanho médio de trade
+  firstTradeAt: string;      // Timestamp do primeiro trade
+  lastTradeAt: string;       // Timestamp do último trade
+  conditionVolume?: number;   // Volume total do mercado (opcional)
+}): number {
+  const {
+    tradeCount,
+    uniqueWallets,
+    totalVolume,
+    avgTradeSize,
+    firstTradeAt,
+    lastTradeAt,
+    conditionVolume,
+  } = params;
+
+  // Retorna 0 se não há dados suficientes
+  if (tradeCount < 2 || uniqueWallets < 1) {
+    return 0;
+  }
+
+  // Calcula métricas
+  const tradesPerWallet = tradeCount / Math.max(uniqueWallets, 1);
+  const timeWindowHours = (new Date(lastTradeAt).getTime() - new Date(firstTradeAt).getTime()) / (1000 * 60 * 60);
+  const tradesPerHour = timeWindowHours > 0 ? tradeCount / timeWindowHours : tradeCount;
+
+  // Componentes do score (pesos ajustáveis)
+  let volumeScore = 0;
+  let concentrationScore = 0;
+  let timingScore = 0;
+
+  // Volume Score: trades acima do esperado para o mercado
+  if (conditionVolume && conditionVolume > 0) {
+    const tradeShare = totalVolume / conditionVolume;
+    // Acima de 5% do volume do mercado é suspeito
+    volumeScore = Math.min(tradeShare * 200, 40);
+  } else {
+    // Se não temos volume do mercado, usa avgTradeSize como proxy
+    if (avgTradeSize > 100) { // ajustar threshold conforme o mercado
+      volumeScore = Math.min(avgTradeSize / 5, 25);
+    }
+  }
+
+  // Concentration Score: muitas trades de poucas carteiras
+  if (tradesPerWallet > 5) {
+    concentrationScore = Math.min((tradesPerWallet - 5) * 5, 30);
+  }
+
+  // Timing Score: activity em janelas curtas
+  if (tradesPerHour > 10) {
+    timingScore = Math.min((tradesPerHour - 5) * 3, 30);
+  }
+
+  // Score final com ajuste de confiança
+  const rawScore = volumeScore + concentrationScore + timingScore;
+  const finalScore = Math.min(rawScore, 100);
+
+  // Penaliza se score é muito baixo (não é anomalia)
+  return finalScore < 20 ? 0 : finalScore;
+}

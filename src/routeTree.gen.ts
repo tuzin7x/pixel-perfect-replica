@@ -30,6 +30,7 @@ import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_a
 import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
+import { Route as AuthenticatedProTerminalIndexRouteImport } from './routes/_authenticated/pro-terminal/index'
 import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
 import { Route as ApiAdminOddspapiProbeRouteImport } from './routes/api/admin/oddspapi-probe'
 import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
@@ -37,8 +38,16 @@ import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
 import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
+import { Route as ApiCronWalletSyncRouteImport } from './routes/api/cron/wallet-sync'
 import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
+import { Route as AuthenticatedProTerminalAnomalyIndexRouteImport } from './routes/_authenticated/pro-terminal/anomaly/index'
+import { Route as AuthenticatedProTerminalMarketFlowIndexRouteImport } from './routes/_authenticated/pro-terminal/market-flow/index'
+import { Route as AuthenticatedProTerminalMatchesIndexRouteImport } from './routes/_authenticated/pro-terminal/matches/index'
+import { Route as AuthenticatedProTerminalMatchesMatchIdRouteImport } from './routes/_authenticated/pro-terminal/matches/$matchId'
+import { Route as AuthenticatedProTerminalSettingsIndexRouteImport } from './routes/_authenticated/pro-terminal/settings/index'
+import { Route as AuthenticatedProTerminalWalletsIndexRouteImport } from './routes/_authenticated/pro-terminal/wallets/index'
+import { Route as AuthenticatedProTerminalWalletsAddressRouteImport } from './routes/_authenticated/pro-terminal/wallets/$address'
 import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
@@ -158,6 +167,12 @@ const AuthenticatedPartidasMatchIdRoute =
     path: '/partidas/$matchId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedProTerminalIndexRoute =
+  AuthenticatedProTerminalIndexRouteImport.update({
+    id: '/pro-terminal/',
+    path: '/pro-terminal/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const ApiAdminFaceitProbeRoute = ApiAdminFaceitProbeRouteImport.update({
   id: '/api/admin/faceit-probe',
   path: '/api/admin/faceit-probe',
@@ -193,6 +208,11 @@ const ApiCronRosterBackfillRoute = ApiCronRosterBackfillRouteImport.update({
   path: '/api/cron/roster-backfill',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronWalletSyncRoute = ApiCronWalletSyncRouteImport.update({
+  id: '/api/cron/wallet-sync',
+  path: '/api/cron/wallet-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicLedgerChainRoute = ApiPublicLedgerChainRouteImport.update({
   id: '/api/public/ledger-chain',
   path: '/api/public/ledger-chain',
@@ -203,6 +223,48 @@ const ApiWebhooksFirecrawlRankingRoute =
     id: '/api/webhooks/firecrawl-ranking',
     path: '/api/webhooks/firecrawl-ranking',
     getParentRoute: () => rootRouteImport,
+  } as any)
+const AuthenticatedProTerminalAnomalyIndexRoute =
+  AuthenticatedProTerminalAnomalyIndexRouteImport.update({
+    id: '/pro-terminal/anomaly/',
+    path: '/pro-terminal/anomaly/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalMarketFlowIndexRoute =
+  AuthenticatedProTerminalMarketFlowIndexRouteImport.update({
+    id: '/pro-terminal/market-flow/',
+    path: '/pro-terminal/market-flow/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalMatchesIndexRoute =
+  AuthenticatedProTerminalMatchesIndexRouteImport.update({
+    id: '/pro-terminal/matches/',
+    path: '/pro-terminal/matches/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalMatchesMatchIdRoute =
+  AuthenticatedProTerminalMatchesMatchIdRouteImport.update({
+    id: '/pro-terminal/matches/$matchId',
+    path: '/pro-terminal/matches/$matchId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalSettingsIndexRoute =
+  AuthenticatedProTerminalSettingsIndexRouteImport.update({
+    id: '/pro-terminal/settings/',
+    path: '/pro-terminal/settings/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalWalletsIndexRoute =
+  AuthenticatedProTerminalWalletsIndexRouteImport.update({
+    id: '/pro-terminal/wallets/',
+    path: '/pro-terminal/wallets/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedProTerminalWalletsAddressRoute =
+  AuthenticatedProTerminalWalletsAddressRouteImport.update({
+    id: '/pro-terminal/wallets/$address',
+    path: '/pro-terminal/wallets/$address',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const ApiPublicJobsAgentsRoute = ApiPublicJobsAgentsRouteImport.update({
   id: '/api/public/jobs/agents',
@@ -274,8 +336,12 @@ export interface FileRoutesByFullPath {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
+  '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -284,6 +350,11 @@ export interface FileRoutesByFullPath {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
+  '/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -313,8 +384,12 @@ export interface FileRoutesByTo {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/pro-terminal': typeof AuthenticatedProTerminalIndexRoute
+  '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -323,6 +398,11 @@ export interface FileRoutesByTo {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/pro-terminal/anomaly': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/pro-terminal/market-flow': typeof AuthenticatedProTerminalMarketFlowIndexRoute
+  '/pro-terminal/matches': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/pro-terminal/settings': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/pro-terminal/wallets': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -354,8 +434,12 @@ export interface FileRoutesById {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/_authenticated/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
+  '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/_authenticated/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -364,6 +448,11 @@ export interface FileRoutesById {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/_authenticated/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/_authenticated/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
+  '/_authenticated/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
+  '/_authenticated/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/_authenticated/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -395,8 +484,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/pro-terminal/'
+    | '/pro-terminal/matches/$matchId'
+    | '/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -405,6 +498,11 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/pro-terminal/anomaly/'
+    | '/pro-terminal/market-flow/'
+    | '/pro-terminal/matches/'
+    | '/pro-terminal/settings/'
+    | '/pro-terminal/wallets/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -434,8 +532,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/pro-terminal'
+    | '/pro-terminal/matches/$matchId'
+    | '/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -444,6 +546,11 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/pro-terminal/anomaly'
+    | '/pro-terminal/market-flow'
+    | '/pro-terminal/matches'
+    | '/pro-terminal/settings'
+    | '/pro-terminal/wallets'
   id:
     | '__root__'
     | '/'
@@ -474,8 +581,12 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/_authenticated/pro-terminal/'
+    | '/_authenticated/pro-terminal/matches/$matchId'
+    | '/_authenticated/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -484,6 +595,11 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/_authenticated/pro-terminal/anomaly/'
+    | '/_authenticated/pro-terminal/market-flow/'
+    | '/_authenticated/pro-terminal/matches/'
+    | '/_authenticated/pro-terminal/settings/'
+    | '/_authenticated/pro-terminal/wallets/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -500,6 +616,7 @@ export interface RootRouteChildren {
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
   ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
+  ApiCronWalletSyncRoute: typeof ApiCronWalletSyncRoute
   ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
   ApiPublicJobsAgentsRoute: typeof ApiPublicJobsAgentsRoute
@@ -661,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPartidasMatchIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/pro-terminal/': {
+      id: '/_authenticated/pro-terminal/'
+      path: '/pro-terminal'
+      fullPath: '/pro-terminal/'
+      preLoaderRoute: typeof AuthenticatedProTerminalIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/admin/faceit-probe': {
       id: '/api/admin/faceit-probe'
       path: '/api/admin/faceit-probe'
@@ -710,6 +834,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronRosterBackfillRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/wallet-sync': {
+      id: '/api/cron/wallet-sync'
+      path: '/api/cron/wallet-sync'
+      fullPath: '/api/cron/wallet-sync'
+      preLoaderRoute: typeof ApiCronWalletSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ledger-chain': {
       id: '/api/public/ledger-chain'
       path: '/api/public/ledger-chain'
@@ -723,6 +854,55 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/webhooks/firecrawl-ranking'
       preLoaderRoute: typeof ApiWebhooksFirecrawlRankingRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/pro-terminal/anomaly/': {
+      id: '/_authenticated/pro-terminal/anomaly/'
+      path: '/pro-terminal/anomaly'
+      fullPath: '/pro-terminal/anomaly/'
+      preLoaderRoute: typeof AuthenticatedProTerminalAnomalyIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/market-flow/': {
+      id: '/_authenticated/pro-terminal/market-flow/'
+      path: '/pro-terminal/market-flow'
+      fullPath: '/pro-terminal/market-flow/'
+      preLoaderRoute: typeof AuthenticatedProTerminalMarketFlowIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/matches/': {
+      id: '/_authenticated/pro-terminal/matches/'
+      path: '/pro-terminal/matches'
+      fullPath: '/pro-terminal/matches/'
+      preLoaderRoute: typeof AuthenticatedProTerminalMatchesIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/matches/$matchId': {
+      id: '/_authenticated/pro-terminal/matches/$matchId'
+      path: '/pro-terminal/matches/$matchId'
+      fullPath: '/pro-terminal/matches/$matchId'
+      preLoaderRoute: typeof AuthenticatedProTerminalMatchesMatchIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/settings/': {
+      id: '/_authenticated/pro-terminal/settings/'
+      path: '/pro-terminal/settings'
+      fullPath: '/pro-terminal/settings/'
+      preLoaderRoute: typeof AuthenticatedProTerminalSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/wallets/': {
+      id: '/_authenticated/pro-terminal/wallets/'
+      path: '/pro-terminal/wallets'
+      fullPath: '/pro-terminal/wallets/'
+      preLoaderRoute: typeof AuthenticatedProTerminalWalletsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pro-terminal/wallets/$address': {
+      id: '/_authenticated/pro-terminal/wallets/$address'
+      path: '/pro-terminal/wallets/$address'
+      fullPath: '/pro-terminal/wallets/$address'
+      preLoaderRoute: typeof AuthenticatedProTerminalWalletsAddressRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/public/jobs/agents': {
       id: '/api/public/jobs/agents'
@@ -799,6 +979,14 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRankingRoute: typeof AuthenticatedRankingRoute
   AuthenticatedUpdatesRoute: typeof AuthenticatedUpdatesRoute
   AuthenticatedPartidasMatchIdRoute: typeof AuthenticatedPartidasMatchIdRoute
+  AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
+  AuthenticatedProTerminalMatchesMatchIdRoute: typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  AuthenticatedProTerminalWalletsAddressRoute: typeof AuthenticatedProTerminalWalletsAddressRoute
+  AuthenticatedProTerminalAnomalyIndexRoute: typeof AuthenticatedProTerminalAnomalyIndexRoute
+  AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
+  AuthenticatedProTerminalMatchesIndexRoute: typeof AuthenticatedProTerminalMatchesIndexRoute
+  AuthenticatedProTerminalSettingsIndexRoute: typeof AuthenticatedProTerminalSettingsIndexRoute
+  AuthenticatedProTerminalWalletsIndexRoute: typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -817,6 +1005,21 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRankingRoute: AuthenticatedRankingRoute,
   AuthenticatedUpdatesRoute: AuthenticatedUpdatesRoute,
   AuthenticatedPartidasMatchIdRoute: AuthenticatedPartidasMatchIdRoute,
+  AuthenticatedProTerminalIndexRoute: AuthenticatedProTerminalIndexRoute,
+  AuthenticatedProTerminalMatchesMatchIdRoute:
+    AuthenticatedProTerminalMatchesMatchIdRoute,
+  AuthenticatedProTerminalWalletsAddressRoute:
+    AuthenticatedProTerminalWalletsAddressRoute,
+  AuthenticatedProTerminalAnomalyIndexRoute:
+    AuthenticatedProTerminalAnomalyIndexRoute,
+  AuthenticatedProTerminalMarketFlowIndexRoute:
+    AuthenticatedProTerminalMarketFlowIndexRoute,
+  AuthenticatedProTerminalMatchesIndexRoute:
+    AuthenticatedProTerminalMatchesIndexRoute,
+  AuthenticatedProTerminalSettingsIndexRoute:
+    AuthenticatedProTerminalSettingsIndexRoute,
+  AuthenticatedProTerminalWalletsIndexRoute:
+    AuthenticatedProTerminalWalletsIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -837,6 +1040,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
   ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,
+  ApiCronWalletSyncRoute: ApiCronWalletSyncRoute,
   ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
   ApiPublicJobsAgentsRoute: ApiPublicJobsAgentsRoute,

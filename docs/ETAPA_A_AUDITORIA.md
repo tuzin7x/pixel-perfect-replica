@@ -85,7 +85,14 @@
   - `readWalletTrades()` ✅
 
 ### ✅ MIGRAÇÃO CRIADA
-- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only
+- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only com ON DELETE SET NULL para preservação de histórico
+- ✅ Corrigido: ON DELETE CASCADE substituído por ON DELETE SET NULL em wallet_trades, wallet_positions, wallet_analytics, trade_anomalies, wallet_activity_timeline
+- ✅ Adicionada: tabela wallet_sync_runs para auditoria de operações de sync
+
+### ✅ Cron Job Criado
+- `src/routes/api/cron/wallet-sync.ts` - Endpoint para sincronização automática
+- `src/lib/wallet-sync.server.ts` - Função server com lógica de sync
+- `.github/workflows/cs2-wallet-sync.yml` - Workflow GitHub Actions (10 min a cada)
 
 ### ✅ Especificação Criada
 - `docs/PRO_TERMINAL_V2_SPEC.md` - Documentação completa
@@ -95,8 +102,7 @@
 ## 3. O que está PENDENTE ⏳
 
 ### Alta Prioridade
-- [ ] **Aplicar migração 0180** ao banco (REQUER AUTORIZAÇÃO - ON DELETE CASCADE crítico)
-- [ ] **Implementar cálculo de score de anomalia** (0-100) - algoritmo em memória ou backend
+- [x] **Implementar cálculo de score de anomalia** (0-100) - algoritmo em memória ou backend
 - [ ] **Finalizar wallet analytics** com P&L e win rate calculados em tempo real
 - [ ] **Resolver plugin Lovable MCP** no ambiente Windows
 
@@ -121,15 +127,7 @@
 - **Impacto**: Build local funciona (plugin desativado), mas funcionalidades MCP não estarão disponíveis
 - **Solução**: Aguardar patch do @lovable.dev/mcp-js ou usar Linux/macOS
 
-### 2. Migração 0180 - ON DELETE CASCADE ⚠️ [APROVADA P/ TESTE]
-- **Auditoria**: Tabela `wallet_trades.wallet_id` REFERENCES `wallet_addresses(id)` com ON DELETE CASCADE
-- **Risco**: Exclusão de wallet pode deletar trades históricos
-- **Recomendação AUDITADA**:
-  - Para produção: alterar para `ON DELETE SET NULL` em `wallet_trades`, `wallet_positions`, `wallet_analytics`
-  - Manter CASCADE apenas para `match_market_links` e `trade_anomalies` (lógica dependente)
-  - Tabela `wallet_activity_timeline` precisa de trigger de append-only adicional
-
-### 3. TypeScript Type Inference ⚠️
+### 2. TypeScript Type Inference ⚠️
 - **Erros**: Inferência de tipo do TanStack Router não reconhece rotas até build
 - **Impacto**: Apenas warnings IDE - build funciona corretamente
 - **Corrente**: Uso de `as any` temporário nos Links
@@ -168,6 +166,7 @@ Arquivo completo disponível em: `docs/PRO_TERMINAL_V2_SPEC.md`
 4. **MCP Plugin**: Desativado temporariamente via require try/catch
 5. **Path normalization**: Manter forward slashes no vite.config.ts
 6. **Type assertions**: Uso de `as any` nos Links por incompatibilidade entre `path` e `id` do TanStack Router
+7. **wallet-sync**: Endpoint cron criado em `src/routes/api/cron/wallet-sync.ts`, workflow em `.github/workflows/cs2-wallet-sync.yml`
 
 ---
 

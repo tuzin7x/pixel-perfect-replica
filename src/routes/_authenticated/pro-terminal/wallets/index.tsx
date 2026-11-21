@@ -17,7 +17,7 @@ function WalletTrackerPage() {
   return (
     <AppShell>
       <Link
-        to='/_authenticated/pro-terminal'
+        to='..'
         className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
       >
         <ArrowLeft className='size-4' />
