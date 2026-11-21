@@ -48,3 +48,43 @@ Auditoria de 21/11/2026. Base `199bdc18ef78e233a0aa5c105486496d6285ab53`, confir
 2. Finanças com métrica e denominador verificáveis, inspeção de timeline e integração nas páginas.
 3. Coleta incremental com checkpoints, orçamento e recuperação em execução manual isolada.
 4. Validação real de leitura e, mediante autorização, conciliação, escrita controlada e teste operacional de cadência. Sessão publicada e credenciais dessa execução ainda indisponíveis neste ambiente. Sem os detalhes individuais das seções 6 a 29, a validação cobre os requisitos publicados e os adicionais explicitados.
+
+## Complemento da auditoria após recebimento da especificação de 29 seções
+
+O proprietário forneceu o texto integral na conversa. A tabela abaixo usa essa numeração. A matriz anterior segue como inventário dos contratos concretos do arquivo versionado. As etapas A a K seguem a ordem da seção 23 do texto recebido. “Base existente” significa implementação anterior, com validação local ou relato do proprietário quando indicado.
+
+| Seção | Estado inicial e próximo critério verificável |
+| --- | --- |
+| 1. Referências HeroFiX | Bloqueada nesta sessão. O caminho `C:\Users\tuzin\Pictures\HeroFix` é local do proprietário, ausente no workspace Linux. Os arquivos vistos na sessão são textos. Validar as interações quando as imagens estiverem acessíveis, com interface própria do 7x. |
+| 2. Auditoria | Inventário de rotas, módulos, RLS e lacunas registrado. O total de aproximadamente 47 mil partidas é um relato anterior, sem contagem autenticada atual. Confirmar a cobertura e integridade com consulta somente leitura quando a sessão estiver disponível. |
+| 3. Terminal privado | Base existente: navegação agrupada, seção de validação preservada e gamificação retirada do cabeçalho. Legados preservados. Falta verificar comportamento publicado, acesso privado e mecanismos de reativação desejados. |
+| 4. Estrutura | Oito rotas privadas integradas. Radar, partidas, carteiras, fluxo, administração e validação existentes em diferentes níveis. Signal Center, Wallet Network e Anomaly Lab permanecem pendentes. |
+| 5. Radar | Ranking por maior alerta observado e alertas individuais existentes. Faltam ranking de scores compostos, cobertura, análise de exposição, fills, preço contextual e correlação temporal. Usar fonte canônica por operação. |
+| 6. Score | Heurística original distingue sinais, sem baselines e pesos documentados conforme o novo escopo. Score experimental separado de confiança e cobertura. Exigir versões, timestamps e histórico prospectivo para avaliação. |
+| 7. Wallet Intelligence | `wallet-reconciliation.ts` reconstrói posições FIFO e resolve P&L apenas com evidências fornecidas. Perfil lê operações armazenadas. Faltam ROI com denominador, desempenho por mercado, risco, baseline de anomalia de desempenho, intervalos, gráficos e fonte de conciliação. |
+| 8. Descoberta | Coletor limitado e deduplicado em execução existente. Fila, rotação, cursor persistente, critérios de relevância e recuperação precisam de implementação e teste real. |
+| 9. Monitor rápido | `live-monitor.ts` é experimental. Auditoria reproduziu cursor preso, dedup que perde fills, dupla contagem, checkpoint só no encerramento e timeout só até cabeçalhos. Planejar alvo 5 s por mercado sob orçamento e backoff, com execução aprovada separadamente. |
+| 10. Exposição | Perfil distingue variação observada de posição conciliada. Faltam linha do tempo com compras, reduções, saídas e confirmação independente de troca de lado. |
+| 11. Radar + carteiras | Análise da partida abre carteiras pelas negociações. Faltam indicadores comportamentais auditáveis com cobertura, confiança e contribuição ao score. Desempenho histórico deve ficar separado. |
+| 12. Perfil | Endereço, alias, atividade, volume, negociações e reconstrução presentes. Faltam filtros completos, gráficos, históricos de resultado e exposição, cobertura e navegação bidirecional em todo o recorte. |
+| 13. Partidas ao vivo | Agenda e busca existentes, dados esportivos em outras áreas do site. Faltam filtros por atividade/mercado/alerta, catálogo verificado mais abrangente e estado de preço/liquidez com idade. |
+| 14. Signal Center | Pendente. Exige evento prospectivo imutável, critérios versionados e retenção. Sem preencher o passado a partir de dados atuais. Escrita e schema exigem aprovação. |
+| 15. Match Analysis | Partida, alertas e negociações vinculadas no código. Faltam gráficos e timeline integrados, histórico do score, exposição e qualidade/alternativas. |
+| 16. Market Flow | Compras, vendas e saldo de 24h existentes. Pendente ampliar para quatro janelas, outcomes, spread, profundidade, evolução, reversão e marcação de operações. |
+| 17. Wallet Network | Pendente. Relações só por atividade pública observável com fonte e hora. Grafo não pode identificar pessoas ou sugerir propriedade comum/coordenação. |
+| 18. Anomaly Lab | Alertas individuais já aparecem no Radar. Falta investigação dedicada com evidência, cobertura, hipóteses alternativas e revisão. |
+| 19. Performance/validação | Área existente para o bot oficial permanece. A coorte do terminal ainda exige sinal congelado, resultado, baseline, avaliação temporal, slippage, simulação e incerteza. |
+| 20. Automação | Há jobs de coleta e liquidação do sistema existente. Coleta incremental do terminal, checkpoint durável, atualização derivada e freios de custo precisam de projeto e validação. Ativação separada. |
+| 21. Interface | Navegação e estados de carregamento/erro verificados localmente no baseline. Faltam filtros, páginas, gráficos e indicadores de atraso dos módulos novos. |
+| 22. Engenharia | Regras de preservação aplicadas. Não há migração ou escrita solicitada nesta fase. Validar RLS real, orçamento de consultas e contratos antes da operação. |
+| 23. Ordem | A e B inventariadas. A depende de referências e leitura publicada. Avançar código da C, depois D, E, F, G, H, I, J e K, registrando bloqueios por etapa. |
+| 24. Acesso técnico | Código, recursos gratuitos, APIs públicas e pushes na feature autorizados. Escrita de produção, monitor ativo e custos requerem decisão separada. |
+| 25. GitHub | Branch confirmada. Pushes por etapa reviewados e fast-forward. Histórico e main preservados. |
+| 26. Lovable | Preview e publicação ainda não verificados nesta execução. Sem conector Lovable disponível. O deploy final depende das verificações críticas, RLS, fluxo real e compatibilidade de branch. |
+| 27. Testes | Baseline local de 2.480 testes. Manter regressões por etapa, TypeScript, lint e build. Integração real, identidade das carteiras e RLS exigem evidência adicional. |
+| 28. Progresso | Usar este inventário e os registros de etapa em `docs/operations`. O SHA é rastreável pelo log da branch e pelo resultado do push. |
+| 29.A–I. Operação real | Verificar 24/7, compra/venda real ponta a ponta, contabilidade independente, alerta, confiabilidade do Radar, orçamento, degradados e rollback. API pública pode ser sondada isoladamente. Persistência/RLS/preview/implantação e carga real precisam de sessão, infraestrutura e autorização aplicáveis. |
+
+### Achados reaproveitáveis na etapa E
+
+Com os fontes atuais executados em VM e I/O em memória, a auditoria reproduziu quatro problemas: `fetchTradesByWallet` ignora `startCursor`; activity/positions podem sinalizar `hasMore:false` com cursor pendente; a leitura do corpo JSON pode ultrapassar o timeout; `LiveMonitor` repete o cursor de fim em vez de voltar ao head. O monitor também perde fills diferentes com chave curta, incrementa duas vezes o contador individual, ignora o limite de mercados concorrentes e só grava o checkpoint completo em `stop`. A etapa E foi pausada antes de qualquer edição. Separar head de backfill e promover o cursor somente após confirmação idempotente de persistência.
