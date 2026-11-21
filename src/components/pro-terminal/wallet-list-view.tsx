@@ -30,7 +30,7 @@ export function WalletListView() {
   });
 
   const wallets = walletsQuery.data ?? [];
-  const anomaliesData = (anomaliesQuery.data?.data as any[]) ?? [];
+  const anomaliesData = (anomaliesQuery.data as unknown as any[]) ?? [];
 
   // Conjunto de wallet_ids com anomalias não resolvidas
   const walletsWithAnomalies = new Set(anomaliesData.map((a: any) => a.wallet_id));

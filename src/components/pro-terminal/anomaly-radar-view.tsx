@@ -4,23 +4,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Filter, RefreshCw, AlertCircle, TrendingUp, Users, Clock } from "lucide-react";
+import { Search, Filter, RefreshCw, AlertCircle, TrendingUp, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { readAnomalyRanking } from "@/lib/pro-terminal-readers";
 
 /**
  * Radar de Anomalias View - Rankings by anomaly intensity
- * Uses real data from match_anomaly_scores table
+ * Shows anomalies from trade_anomalies table with match links when available
  */
 export function AnomalyRadarView() {
-  const query = useQuery({
+  // Query for anomaly rankings with match data (nomes de equipes reais)
+  const anomaliesQuery = useQuery({
     queryKey: ["anomalyRanking"],
-    queryFn: () => readAnomalyRanking(supabase, 20),
+    queryFn: () => readAnomalyRanking(supabase, 50),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
-  const anomalyMatches = query.data ?? [];
+  const anomalyMatches = anomaliesQuery.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -38,7 +39,7 @@ export function AnomalyRadarView() {
             <Filter className="mr-2 size-4" />
             Filtros
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+          <Button variant="outline" size="sm" onClick={() => void anomaliesQuery.refetch()}>
             <RefreshCw className="mr-2 size-4" />
             Atualizar
           </Button>
@@ -55,22 +56,22 @@ export function AnomalyRadarView() {
               <SelectItem value="time">Mais Recentes</SelectItem>
             </SelectContent>
           </Select>
-          {query.data && (
+          {anomaliesQuery.data && (
             <Badge variant="outline" className="text-xs">
-              {query.data.length} partidas monitoradas
+              {anomalyMatches.length} anomalias detectadas
             </Badge>
           )}
         </div>
       </div>
 
       {/* Loading/Error states */}
-      {query.isFetching && (
+      {anomaliesQuery.isFetching && (
         <div className="text-center py-8 text-muted-foreground">
           Carregando anomalias...
         </div>
       )}
 
-      {query.isError && (
+      {anomaliesQuery.isError && (
         <div className="text-center py-8 text-destructive">
           Erro ao carregar dados de anomalia
         </div>
@@ -78,15 +79,21 @@ export function AnomalyRadarView() {
 
       {/* Anomaly Ranking */}
       <div className="grid gap-4">
-        {!query.isFetching && !query.isError && anomalyMatches.map((match: any, index: number) => (
-          <AnomalyMatchCard key={match.match_id || index} match={match} rank={index + 1} />
+        {!anomaliesQuery.isFetching && !anomaliesQuery.isError && anomalyMatches.map((anomaly: any, index: number) => (
+          <AnomalyMatchCard key={anomaly.match_id || index} anomaly={anomaly} rank={index + 1} />
         ))}
       </div>
+
+      {anomalyMatches.length === 0 && !anomaliesQuery.isFetching && (
+        <div className="text-center py-8 text-muted-foreground">
+          Nenhuma anomalia detectada.
+        </div>
+      )}
 
       {anomalyMatches.length > 10 && (
         <div className="flex justify-center">
           <Button variant="outline" size="sm">
-            Ver mais 10 partidas
+            Ver mais 10 anomalias
           </Button>
         </div>
       )}
@@ -95,20 +102,27 @@ export function AnomalyRadarView() {
 }
 
 interface AnomalyMatchCardProps {
-  match: any;
+  anomaly: any;
   rank: number;
 }
 
-function AnomalyMatchCard({ match, rank }: AnomalyMatchCardProps) {
-  const score = match.score || 0;
+function AnomalyMatchCard({ anomaly, rank }: AnomalyMatchCardProps) {
+  const score = anomaly.score || 0;
   const scoreColor = score >= 85 ? "text-red-500" : score >= 70 ? "text-amber-500" : "text-green-500";
   const badgeVariant = score >= 85 ? "destructive" : score >= 70 ? "warning" : "default";
 
+  // Extrair dados do match com nomes de equipes reais
+  const match = anomaly.match || {};
+  const team1Name = match.team1_name || "";
+  const team2Name = match.team2_name || "";
+  const matchName = [team1Name, team2Name].filter(Boolean).join(" vs ") || `Mercado ${rank}`;
+  const tournamentName = match.tournament_name || "";
+
   // Format anomaly types as tags
-  const anomalyTypes = (match.anomaly_types || []);
-  const walletCount = match.wallet_count || 0;
-  const tradeCount = match.trade_count || 0;
-  const dataQuality = match.data_quality ? (match.data_quality * 100).toFixed(0) : "—";
+  const anomalyTypes = (anomaly.anomaly_types || []);
+  const walletCount = anomaly.wallet_count || 0;
+  const tradeCount = anomaly.trade_count || 0;
+  const dataQuality = anomaly.data_quality ? (anomaly.data_quality * 100).toFixed(0) : "—";
 
   return (
     <Card className="p-4">
@@ -119,12 +133,17 @@ function AnomalyMatchCard({ match, rank }: AnomalyMatchCardProps) {
               #{rank}
             </span>
             <h3 className="font-semibold truncate">
-              {match.match || `Match ${rank}`}
+              {matchName}
             </h3>
             {score >= 85 && (
               <AlertCircle className="size-3 text-destructive" />
             )}
           </div>
+          {tournamentName && (
+            <p className="text-xs text-muted-foreground truncate mb-2">
+              {tournamentName}
+            </p>
+          )}
           <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
             {anomalyTypes.length > 0 && (
               <div className="flex flex-wrap gap-1">

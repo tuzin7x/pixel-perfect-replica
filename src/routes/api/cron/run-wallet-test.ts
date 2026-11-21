@@ -23,7 +23,7 @@ export const Route = createFileRoute("/api/cron/run-wallet-test")({
           }, { status: 401 });
         }
 
-        const results = {
+        const results: any = {
           diagnostics: {
             timestamp: new Date().toISOString(),
             SUPABASE_URL: !!process.env.SUPABASE_URL ? "configurado" : "ausente",
@@ -38,6 +38,7 @@ export const Route = createFileRoute("/api/cron/run-wallet-test")({
             anomalies: 0,
           },
           errors: [] as string[],
+          status: "pending" as string,
         };
 
         try {

@@ -55,7 +55,7 @@ export function DashboardView() {
 
   const wallets = walletsQuery.data ?? [];
   const anomalyRanking = anomalyQuery.data ?? [];
-  const tradesData = (tradesQuery.data?.data as any[]) ?? [];
+  const tradesData = (tradesQuery.data as unknown as any[]) ?? [];
 
   const totalWallets = wallets.length;
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
@@ -68,7 +68,7 @@ export function DashboardView() {
   const formattedVolume = total24hVolume >= 1000000 ? `$${(total24hVolume / 1000000).toFixed(1)}M` : `$${total24hVolume.toLocaleString()}`;
 
   // Status do monitor - verifica se houve sync recente
-  const lastSync = (syncRunsQuery.data?.data as any[])?.[0];
+  const lastSync = (syncRunsQuery.data as unknown as any[])?.[0];
   const syncStatus = lastSync
     ? (new Date(lastSync.created_at) > new Date(Date.now() - 5 * 60 * 1000) ? "Ativo" : "Desativado")
     : "Desativado";
@@ -124,9 +124,14 @@ export function DashboardView() {
           <h3 className="font-semibold mb-3">Principais Anomalias</h3>
           <div className="space-y-3">
             {anomalyRanking.length > 0 ? (
-              anomalyRanking.map((item: any, idx: number) => (
-                <AnomalyItem key={item.match_id || idx} score={item.score} match={item.match || `Market ${idx+1}`} tournament={item.tournament || ""} />
-              ))
+              anomalyRanking.map((item: any, idx: number) => {
+                const match = item.match;
+                const matchName = match ? [match.team1_name, match.team2_name].filter(Boolean).join(" vs ") : `Mercado ${idx+1}`;
+                const tournamentName = match?.tournament_name || "";
+                return (
+                  <AnomalyItem key={item.match_id || idx} score={item.score} match={matchName} tournament={tournamentName} />
+                );
+              })
             ) : (
               <p className="text-sm text-muted-foreground">Nenhuma anomalia detectada.</p>
             )}
