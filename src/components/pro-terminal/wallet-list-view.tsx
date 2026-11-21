@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Link } from "@tanstack/react-router";
 import { Search, Filter, RefreshCw, Users, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readTrackedWallets } from "@/lib/pro-terminal-readers";
+import { readWatchedWallets } from "@/lib/pro-terminal-readers";
 
 type RoutePath = string;
 
@@ -15,29 +15,41 @@ type RoutePath = string;
  * Uses real data from the wallet_addresses and wallet_analytics tables
  */
 export function WalletListView() {
-  const query = useQuery({
-    queryKey: ["trackedWallets"],
-    queryFn: () => readTrackedWallets(supabase),
+  const walletsQuery = useQuery({
+    queryKey: ["watchedWallets"],
+    queryFn: () => readWatchedWallets(supabase),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
-  const wallets = query.data ?? [];
+  const anomaliesQuery = useQuery({
+    queryKey: ["walletAnomalies"],
+    queryFn: () => supabase.from("trade_anomalies").select("wallet_id, score").eq("resolved", false),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const wallets = walletsQuery.data ?? [];
+  const anomaliesData = (anomaliesQuery.data?.data as any[]) ?? [];
+
+  // Conjunto de wallet_ids com anomalias não resolvidas
+  const walletsWithAnomalies = new Set(anomaliesData.map((a: any) => a.wallet_id));
   const totalTrades = wallets.reduce((sum: number, w: any) => sum + (w.analytics?.total_trades || 0), 0);
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
-  // Conta wallets com anomalias não resolvidas detectadas via trade_anomalies
-  const withAnomaly = wallets.filter((w: any) =>
-    w.anomaly_score && w.anomaly_score > 70
-  ).length;
 
-  // Calcula volume total
-  const totalVolume = wallets.reduce((sum: string, w: any) => {
-    const vol = w.analytics?.total_buy_volume || "0";
-    const num = parseFloat(vol) || 0;
-    const sumNum = parseFloat(sum) || 0;
-    return (sumNum + num).toFixed(0);
-  }, "0");
-  const formattedVolume = parseFloat(totalVolume) >= 1000000 ? `$${(parseFloat(totalVolume) / 1000000).toFixed(1)}M` : `$${parseFloat(totalVolume).toLocaleString()}`;
+  // Conta carteiras com anomalias - usa conjunto de wallet_ids das trade_anomalies
+  const withAnomaly = wallets.filter((w: any) => walletsWithAnomalies.has(w.id)).length;
+  const totalAnomalies = anomaliesData.length;
+
+  // Calcula volume total (soma dos volumes de compra)
+  const totalBuyVolume = wallets.reduce((sum: number, w: any) => {
+    const vol = parseFloat(w.analytics?.total_buy_volume || "0") || 0;
+    return sum + vol;
+  }, 0);
+
+  const formattedVolume = totalBuyVolume >= 1000000
+    ? `$${(totalBuyVolume / 1000000).toFixed(1)}M`
+    : `$${totalBuyVolume.toLocaleString()}`;
 
   return (
     <div className="space-y-6">
@@ -54,7 +66,10 @@ export function WalletListView() {
           <Filter className="mr-2 size-4" />
           Filtros
         </Button>
-        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+        <Button variant="outline" size="sm" onClick={() => {
+          void walletsQuery.refetch();
+          void anomaliesQuery.refetch();
+        }}>
           <RefreshCw className="mr-2 size-4" />
           Atualizar
         </Button>
@@ -81,7 +96,7 @@ export function WalletListView() {
             <AlertCircle className="size-5 text-amber-500" />
             <p className="text-sm text-muted-foreground">Com Anomalia</p>
           </div>
-          <p className="text-2xl font-bold">{withAnomaly}</p>
+          <p className="text-2xl font-bold">{withAnomaly} / {wallets.length}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-2">
@@ -94,19 +109,19 @@ export function WalletListView() {
 
       {/* Wallet List */}
       <div className="grid gap-4">
-        {query.isFetching && (
+        {walletsQuery.isFetching && (
           <div className="text-center py-8 text-muted-foreground">
             Carregando...
           </div>
         )}
-        {query.isError && (
+        {walletsQuery.isError && (
           <div className="text-center py-8 text-destructive">
             Erro ao carregar carteiras
           </div>
         )}
-        {!query.isFetching && !query.isError && (query.data as any[])?.map((wallet: any) => (
-          <WalletCard key={wallet.address} wallet={wallet} />
-        ))}
+        {!walletsQuery.isFetching && !walletsQuery.isError && (wallets?.map((wallet: any) => (
+          <WalletCard key={wallet.address} wallet={wallet} hasAnomaly={walletsWithAnomalies.has(wallet.id)} />
+        )) ?? [])}
       </div>
     </div>
   );
@@ -117,13 +132,15 @@ function formatWalletAddress(address: string): string {
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
 }
 
-function WalletCard({ wallet }: { wallet: any }) {
+function WalletCard({ wallet, hasAnomaly }: { wallet: any; hasAnomaly: boolean }) {
   const stats = wallet.analytics || {};
-  const pnl = stats?.realized_pnl == null ? null : parseFloat(stats.realized_pnl);
+
+  // Tratamento para dados ausentes
+  const pnl = stats?.realized_pnl != null ? parseFloat(stats.realized_pnl) : null;
   const pnlFormatted = pnl === null ? "—" : pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
   const pnlColor = pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
-  const winRate = stats?.win_rate ? `${(stats.win_rate * 100).toFixed(0)}%` : "—";
-  const sharpe = stats?.sharpe_ratio ? stats.sharpe_ratio.toFixed(2) : "—";
+  const winRate = stats?.win_rate != null ? `${(stats.win_rate * 100).toFixed(0)}%` : "—";
+  const sharpe = stats?.sharpe_ratio != null ? stats.sharpe_ratio.toFixed(2) : "—";
   const volume = stats?.total_buy_volume ? `$${(parseFloat(stats.total_buy_volume) / 1000).toFixed(0)}K` : "—";
   const trades = stats?.total_trades || 0;
 
@@ -141,6 +158,9 @@ function WalletCard({ wallet }: { wallet: any }) {
               </Badge>
               {wallet.is_watched && (
                 <Badge variant="outline" className="text-xs">Acompanhando</Badge>
+              )}
+              {hasAnomaly && (
+                <Badge variant="destructive" className="text-xs">Anomalia</Badge>
               )}
             </div>
             <div className="text-sm text-muted-foreground mb-2">
