@@ -415,6 +415,5 @@ GRANT EXECUTE ON FUNCTION public.wallet_prevent_truncate() TO service_role;
 GRANT EXECUTE ON FUNCTION public.wallet_guard_update() TO service_role;
 GRANT EXECUTE ON FUNCTION public.wallet_log_update() TO service_role;
 
--- Notify PostgREST to reload schema (optional in local testing)
--- NOTIFY pgrst, 'reload schema';
+NOTIFY pgrst, 'reload schema';
 COMMIT;
