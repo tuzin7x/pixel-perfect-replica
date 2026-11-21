@@ -1,158 +1,133 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Filter, RefreshCw, TrendingUp, Users, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readMatches, readMarketFlow } from "@/lib/pro-terminal-readers";
+import { readMatches, readRecentWalletTrades } from "@/lib/pro-terminal-readers";
+import {
+  terminalKeys,
+  terminalMatchesSearch,
+  terminalMoney,
+  terminalTradeTotal,
+} from "@/lib/pro-terminal-view";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import {
+  TerminalToolbar,
+  TerminalSelect,
+  TerminalState,
+  MatchLink,
+  terminalMatchName,
+  terminalDate,
+} from "./terminal-shared";
 
-type FormatFilter = "all" | "bo1" | "bo3" | "bo5";
-
-/**
- * Fluxo de Mercado View - Shows buying/selling flow analysis
- * Uses real data from wallet_trades table
- */
 export function MarketFlowView() {
-  const [formatFilter, setFormatFilter] = useState<FormatFilter>("all");
-
-  const matchesQuery = useQuery({
-    queryKey: ["matches", "upcoming"],
-    queryFn: () => readMatches(supabase, "upcoming", undefined),
+  const [search, setSearch] = useState(""),
+    [format, setFormat] = useState("all");
+  const { polling, timezone } = useTerminalPreferences();
+  const options = {
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
+  };
+  const query = useQuery({
+    queryKey: terminalKeys.matches("upcoming"),
+    queryFn: ({ signal }) => readMatches(supabase, "upcoming", signal),
+    ...options,
   });
-
-  const matches = matchesQuery.data ?? [];
-
+  const trades = useQuery({
+    queryKey: terminalKeys.trades,
+    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    ...options,
+  });
+  const matches = (query.data ?? []).filter(
+    (m) =>
+      m.marketLinks?.length &&
+      terminalMatchesSearch(search, terminalMatchName(m), m.tournaments?.name) &&
+      (format === "all" || m.format?.toUpperCase() === format),
+  );
+  // One shared 24h read, indexed once; no request or complete scan per market card.
+  const byCondition = new Map<string, any[]>();
+  for (const trade of trades.data ?? []) {
+    const rows = byCondition.get(trade.condition_id) ?? [];
+    rows.push(trade);
+    byCondition.set(trade.condition_id, rows);
+  }
+  const conditions = new Set<string>(
+    matches.flatMap((m) => m.marketLinks.map((l: any) => l.condition_id)),
+  );
+  const selectedTrades = [...conditions].flatMap((cid) => byCondition.get(cid) ?? []);
   return (
     <div className="space-y-6">
-      {/* Filters */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar mercado..."
-              className="pl-10 w-80"
-            />
-          </div>
-          <Button variant="outline" size="sm">
-            <Filter className="mr-2 size-4" />
-            Filtros
-          </Button>
-          <Button variant="outline" size="sm">
-            <RefreshCw className="mr-2 size-4" />
-            Atualizar
-          </Button>
-        </div>
-        <Select defaultValue="all" value={formatFilter} onValueChange={(v) => setFormatFilter(v as any)}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Formato..." />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
-            <SelectItem value="bo1">BO1</SelectItem>
-            <SelectItem value="bo3">BO3</SelectItem>
-            <SelectItem value="bo5">BO5</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Loading/Error states */}
-      {matchesQuery.isFetching && (
-        <div className="text-center py-8 text-muted-foreground">
-          Carregando mercados...
-        </div>
-      )}
-
-      {matchesQuery.isError && (
-        <div className="text-center py-8 text-destructive">
-          Erro ao carregar dados
-        </div>
-      )}
-
-      {/* Resumo: sem volume estimado (R10); só valores medidos */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <TerminalToolbar
+        placeholder="Buscar mercado..."
+        search={search}
+        onSearch={setSearch}
+        refreshing={query.isFetching || trades.isFetching}
+        onRefresh={() => {
+          void query.refetch();
+          void trades.refetch();
+        }}
+      >
+        <TerminalSelect label="Formato" value={format} onChange={setFormat}>
+          <option value="all">Todos</option>
+          {["BO1", "BO3", "BO5"].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </TerminalSelect>
+      </TerminalToolbar>
+      <TerminalState
+        loading={query.isPending || trades.isPending}
+        error={query.isError || trades.isError}
+        empty={!matches.length}
+        noun="mercados e negociações"
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
         <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="size-5 text-blue-500" />
-            <p className="text-sm text-muted-foreground">Volume Total</p>
-          </div>
+          <p>Volume registrado (24h)</p>
           <p className="text-2xl font-bold">
-            {"—"}
+            {terminalMoney(query.data && trades.data ? terminalTradeTotal(selectedTrades) : null)}
           </p>
-          <p className="text-xs text-muted-foreground">Volume ainda não medido nesta tela</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Users className="size-5 text-green-500" />
-            <p className="text-sm text-muted-foreground">Partidas Monitoradas</p>
-          </div>
-          <p className="text-2xl font-bold">{matches.length}</p>
-          <p className="text-xs text-muted-foreground">Mercados com links ativos</p>
+          <p>Partidas com mercado vinculado</p>
+          <p className="text-2xl font-bold">{query.data ? matches.length : "—"}</p>
         </Card>
         <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertCircle className="size-5 text-amber-500" />
-            <p className="text-sm text-muted-foreground">Alertas Hoje</p>
-          </div>
+          <p>Negociações nos mercados filtrados</p>
           <p className="text-2xl font-bold">
-            {matchesQuery.data?.filter((m: any) => m.format === formatFilter).length || 0}
+            {query.data && trades.data ? selectedTrades.length : "—"}
           </p>
-          <p className="text-xs text-muted-foreground">Com fluxo anormal</p>
         </Card>
       </div>
-
-      {/* Market List */}
+      <p className="text-xs text-muted-foreground">
+        Próximas partidas · até 100 consultadas. Valores apenas das carteiras registradas, sem
+        estimativa do volume total da Polymarket.
+      </p>
       <div className="grid gap-4">
-        {!matchesQuery.isFetching && !matchesQuery.isError && matches
-          .filter((m: any) => formatFilter === "all" || m.format?.toLowerCase() === formatFilter)
-          .map((market: any) => (
-            <MarketCard key={market.id} market={market} />
-          ))
-        }
-        {matchesQuery.isFetching && (
-          <div className="text-center py-4 text-muted-foreground">
-            Carregando...
-          </div>
-        )}
+        {matches.map((m) => {
+          const ids = new Set<string>(m.marketLinks.map((l: any) => l.condition_id));
+          const rows = [...ids].flatMap((cid) => byCondition.get(cid) ?? []);
+          const buy = trades.data ? terminalTradeTotal(rows.filter((t) => t.side === "BUY")) : null;
+          const sell = trades.data
+            ? terminalTradeTotal(rows.filter((t) => t.side === "SELL"))
+            : null;
+          return (
+            <Card key={m.id} className="space-y-2 p-4">
+              <MatchLink id={m.id}>{terminalMatchName(m)}</MatchLink>
+              <p className="text-xs text-muted-foreground">
+                {m.tournaments?.name} · {m.format || "Formato não informado"} ·{" "}
+                {terminalDate(m.scheduled_at, timezone)}
+              </p>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <span>Compras: {terminalMoney(buy)}</span>
+                <span>Vendas: {terminalMoney(sell)}</span>
+                <span>
+                  Fluxo líquido: {terminalMoney(buy != null && sell != null ? buy - sell : null)}
+                </span>
+              </div>
+            </Card>
+          );
+        })}
       </div>
     </div>
-  );
-}
-
-function formatWalletAddress(address: string): string {
-  if (!address) return "...";
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
-}
-
-function MarketCard({ market }: { market: any }) {
-  const team1Name = market.team1?.name || "Team 1";
-  const team2Name = market.team2?.name || "Team 2";
-  const tournamentName = market.tournaments?.name || "Torneio";
-
-  return (
-    <Card className="p-4">
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <h3 className="font-semibold mb-1 truncate">
-            {team1Name} vs {team2Name}
-          </h3>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="outline">{market.format || "BO1"}</Badge>
-            <span className="truncate">{tournamentName}</span>
-            <span>{market.status}</span>
-          </div>
-          {market.scheduled_at && (
-            <p className="text-xs text-muted-foreground mt-1">
-              Início: {new Date(market.scheduled_at).toLocaleString('pt-BR')}
-            </p>
-          )}
-        </div>
-      </div>
-    </Card>
   );
 }

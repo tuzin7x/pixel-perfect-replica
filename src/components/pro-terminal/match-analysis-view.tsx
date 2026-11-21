@@ -1,30 +1,133 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
-import { AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
+import { terminalKeys, terminalMoney } from "@/lib/pro-terminal-view";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import {
+  TerminalState,
+  WalletLink,
+  terminalMatchName,
+  terminalDate,
+  terminalStatus,
+} from "./terminal-shared";
 
-interface MatchAnalysisViewProps {
-  matchId: string;
-}
-
-/**
- * Análise de carteiras de uma partida.
- *
- * A versão anterior exibia uma partida, placar, carteiras e anomalias de exemplo fixos no código
- * (FaZe × G2, score 92). Isso viola a regra de nunca inventar dados (R10): até a leitura real de
- * wallet_trades / match_anomaly_scores por partida existir, a tela mostra um estado vazio explícito.
- */
-export function MatchAnalysisView({ matchId }: MatchAnalysisViewProps) {
+export function MatchAnalysisView({ matchId }: { matchId: string }) {
+  const { polling, timezone } = useTerminalPreferences();
+  const options = {
+    staleTime: 30_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
+  };
+  const detail = useQuery({
+    queryKey: [...terminalKeys.all, "match", matchId],
+    queryFn: ({ signal }) => readMatchDetail(supabase, matchId, signal),
+    ...options,
+  });
+  const conditions = [
+    ...new Set<string>((detail.data?.marketLinks ?? []).map((l: any) => l.condition_id)),
+  ].sort();
+  const trades = useQuery({
+    queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
+    enabled: !!detail.data?.match && conditions.length > 0,
+    queryFn: async ({ signal }) => {
+      if (conditions.length > 10) throw new Error("Há mais mercados do que o limite desta tela.");
+      const rows = await Promise.all(
+        conditions.map((cid) => readMatchTrades(supabase, cid, 200, signal)),
+      );
+      return rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+    },
+    ...options,
+  });
+  const anomalies = useQuery({
+    queryKey: [...terminalKeys.all, "match-anomalies", matchId],
+    enabled: !!detail.data?.match,
+    queryFn: ({ signal }) => readMatchAnomalies(supabase, matchId, signal),
+    ...options,
+  });
+  const match = detail.data?.match;
   return (
-    <Card className="p-6">
-      <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 size-5 text-muted-foreground" />
-        <div className="space-y-1">
-          <h2 className="font-semibold">Análise de carteiras indisponível</h2>
-          <p className="text-sm text-muted-foreground">
-            Ainda não há dados reais de carteiras e anomalias ligados a esta partida. Nada é estimado ou simulado.
-          </p>
-          <p className="font-mono text-xs text-muted-foreground">Partida: {matchId}</p>
-        </div>
-      </div>
-    </Card>
+    <div className="space-y-6">
+      <Button
+        variant="outline"
+        disabled={detail.isFetching || trades.isFetching || anomalies.isFetching}
+        onClick={() => {
+          void detail.refetch();
+          if (conditions.length && match) void trades.refetch();
+          if (match) void anomalies.refetch();
+        }}
+      >
+        Atualizar
+      </Button>
+      <TerminalState
+        loading={detail.isPending}
+        error={detail.isError}
+        empty={!match}
+        noun="partida"
+      />
+      {match && (
+        <>
+          <Card className="space-y-2 p-4">
+            <h2 className="text-xl font-bold">{terminalMatchName(match)}</h2>
+            <p className="text-sm text-muted-foreground">
+              {match.tournament_name} · {terminalStatus(match.status)} ·{" "}
+              {terminalDate(match.scheduled_at, timezone)}
+            </p>
+            <p>
+              {detail.data?.anomalyScore
+                ? `Pontuação de anomalia: ${detail.data.anomalyScore.score}/100`
+                : "Sem pontuação de anomalia registrada."}
+            </p>
+          </Card>
+          <Card className="space-y-3 p-4">
+            <h3 className="font-semibold">Negociações vinculadas</h3>
+            <p className="text-xs text-muted-foreground">
+              Até 200 negociações recentes por mercado, no máximo 10 mercados. Atividade atípica não
+              comprova manipulação nem prevê o vencedor.
+            </p>
+            {!conditions.length ? (
+              <p>Nenhum mercado vinculado a esta partida.</p>
+            ) : (
+              <TerminalState
+                loading={trades.isPending}
+                error={trades.isError}
+                empty={!trades.data?.length}
+                noun="negociações"
+              />
+            )}
+            {trades.data?.map((t) => (
+              <div key={t.id} className="rounded-md border p-3 text-sm">
+                {t.wallet?.address ? (
+                  <WalletLink address={t.wallet.address}>
+                    {t.wallet.alias || t.wallet.address}
+                  </WalletLink>
+                ) : (
+                  <span>Carteira não vinculada</span>
+                )}
+                <p>
+                  {t.side === "BUY" ? "Compra" : "Venda"} · {t.outcome} ·{" "}
+                  {terminalMoney(t.value_usd)} · {terminalDate(t.timestamp, timezone)}
+                </p>
+              </div>
+            ))}
+          </Card>
+          <Card className="space-y-3 p-4">
+            <h3 className="font-semibold">Anomalias não resolvidas</h3>
+            <TerminalState
+              loading={anomalies.isPending}
+              error={anomalies.isError}
+              empty={!anomalies.data?.length}
+              noun="anomalias"
+            />
+            {anomalies.data?.map((a) => (
+              <p key={a.id} className="text-sm">
+                Pontuação: {a.score}/100 · {terminalDate(a.detected_at, timezone)}
+              </p>
+            ))}
+          </Card>
+        </>
+      )}
+    </div>
   );
 }

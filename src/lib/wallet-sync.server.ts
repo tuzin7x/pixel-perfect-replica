@@ -14,10 +14,6 @@ import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
  */
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
 import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
-import {
-  discoverWalletsAutomatically,
-  type AutoDiscoveryConfig,
-} from "@/lib/polymarket/auto-discovery";
 import type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
 import type { Json } from "@/integrations/supabase/types";
 import {
@@ -25,21 +21,41 @@ import {
   fetchTradesByCondition,
   type EngineTrade,
 } from "@/lib/polymarket/wallet-engine";
-import {
-  calculateAnomalyScore,
-  type MatchAnomalyScoreRow,
-} from "@/lib/pro-terminal-readers";
+import { calculateAnomalyScore } from "@/lib/pro-terminal-readers";
 import type { Database } from "@/integrations/supabase/types";
 import { createClient } from "@supabase/supabase-js";
 
-/** Configuração padrão */
-const DEFAULT_CONFIG: WalletEngineConfig = {
-  timeoutMs: 30_000,
-  maxPages: 10,
-  retryAttempts: 3,
-  retryBackoffMs: 1_000,
-  maxRetryBackoffMs: 30_000,
-};
+function remainingMs(deadline: number): number {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new Error("Orçamento da sincronização esgotado; execução incompleta.");
+  return remaining;
+}
+
+/** Bound the whole read, including response bodies; no retries/pages may outlive this round. */
+async function withinBudget<T>(work: PromiseLike<T>, deadline: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(work),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Orçamento da sincronização esgotado; execução incompleta.")),
+          remainingMs(deadline),
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function boundedQuery<T>(query: T, deadline: number): T {
+  return (query as any).abortSignal(AbortSignal.timeout(Math.max(1, remainingMs(deadline))));
+}
+
+function providerConfig(deadline: number): WalletEngineConfig {
+  return { timeoutMs: Math.min(10_000, remainingMs(deadline)), maxPages: 1, retryAttempts: 1 };
+}
 
 /** Resultado da sincronização */
 export interface WalletSyncResult {
@@ -65,23 +81,33 @@ async function getSupabase(): Promise<ReturnType<typeof createClient<Database>>>
 /**
  * Descobre mercados CS2 ativos usando a API Gamma
  */
-async function loadActiveCs2Markets(horizonDays = 7): Promise<{
+async function loadActiveCs2Markets(
+  horizonDays = 7,
+  deadline = Date.now() + SYNC_TIME_BUDGET_MS,
+): Promise<{
   games: PolymarketCatalogGame[];
   errors: string[];
 }> {
   const errors: string[] = [];
 
   try {
-    const response = await fetch(
-      `https://gamma-api.polymarket.com/events?series_id=10310&active=true&closed=false&order=startDate&ascending=false&limit=50`,
-      { headers: { "User-Agent": "7x-Wallet-Sync/1.0" } }
+    const response = await withinBudget(
+      fetch(
+        `https://gamma-api.polymarket.com/events?series_id=10310&active=true&closed=false&order=startDate&ascending=false&limit=50`,
+        {
+          headers: { "User-Agent": "7x-Wallet-Sync/1.0" },
+          signal: AbortSignal.timeout(remainingMs(deadline)),
+        },
+      ),
+      deadline,
     );
 
     if (!response.ok) {
       throw new Error(`Gamma API error: ${response.status}`);
     }
 
-    const events = (await response.json()) as any[];
+    const events = (await withinBudget(response.json(), deadline)) as any[];
+    if (!Array.isArray(events)) throw new Error("Resposta inválida da Gamma.");
 
     // Extrair markets válidos
     const games: PolymarketCatalogGame[] = [];
@@ -140,7 +166,8 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
  */
 /** Limite de carteiras gravadas por execução (sincronização controlada). */
 export const MAX_WALLETS_PER_SYNC = 20;
-/** Tempo máximo para processar carteiras; sobra margem para analytics e o registro da execução. */
+export const MAX_MARKETS_PER_SYNC = 5;
+/** Orçamento total da coleta/analytics; a conclusão do registro tem mais 2 s de margem. */
 export const SYNC_TIME_BUDGET_MS = 18_000;
 
 type WalletTradeKeyFields = {
@@ -172,6 +199,34 @@ export function walletTradeKey(t: WalletTradeKeyFields): string {
   ].join("|");
 }
 
+/** Stable evidence identity permits append-only retries without a schema change.
+ * Windows with additional trades are separate observations and may overlap.
+ */
+async function anomalyEvidenceId(
+  walletId: string,
+  conditionId: string,
+  anomalyType: string,
+  evidenceKeys: string[],
+): Promise<string> {
+  const input = JSON.stringify([
+    "wallet-anomaly-v1",
+    walletId,
+    conditionId,
+    anomalyType,
+    [...evidenceKeys].sort(),
+  ]);
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)),
+  );
+  // UUIDv8 carries our application-defined SHA-256 fingerprint; the PK is the idempotency guard.
+  digest[6] = (digest[6]! & 0x0f) | 0x80;
+  digest[8] = (digest[8]! & 0x3f) | 0x80;
+  const hex = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 /** Separa trades novos dos já gravados (e de repetidos no mesmo lote). */
 export function splitNewWalletTrades<T extends WalletTradeKeyFields>(
   incoming: T[],
@@ -192,16 +247,30 @@ export function splitNewWalletTrades<T extends WalletTradeKeyFields>(
 }
 
 async function discoverWalletsFromMarkets(
-  conditionIds: string[]
+  conditionIds: string[],
+  errors: string[] = [],
+  deadline = Date.now() + SYNC_TIME_BUDGET_MS,
+  progress = { marketsProcessed: 0 },
 ): Promise<Map<string, DiscoveredWallet>> {
   const wallets = new Map<string, DiscoveredWallet>();
 
-  for (const conditionId of conditionIds.slice(0, 5)) {
+  if (conditionIds.length > MAX_MARKETS_PER_SYNC)
+    errors.push(`Limite de ${MAX_MARKETS_PER_SYNC} mercados na descoberta; há mercados pendentes.`);
+  for (const conditionId of conditionIds.slice(0, MAX_MARKETS_PER_SYNC)) {
+    if (Date.now() >= deadline) {
+      errors.push("Orçamento esgotado durante a descoberta; mercados pendentes.");
+      break;
+    }
     try {
-      const result = await fetchTradesByCondition(conditionId, {
-        timeoutMs: 10_000,
-        maxPages: 2,
-      });
+      progress.marketsProcessed++;
+      const result = await withinBudget(
+        fetchTradesByCondition(conditionId, providerConfig(deadline)),
+        deadline,
+      );
+      if (result.hasMore)
+        errors.push(
+          `Descoberta limitada a uma página no mercado ${conditionId}; há dados pendentes.`,
+        );
 
       for (const trade of result.items) {
         const walletAddr = trade.proxy_wallet?.toLowerCase();
@@ -217,20 +286,24 @@ async function discoverWalletsFromMarkets(
             tradeCount: 0,
             observedVolume: "0",
             provenance: {
-              source_id: "polymarket-data-api-v2",
-              source_url: `${trade.proxy_wallet}`,
-              fetched_at: new Date().toISOString(),
+              source_id: trade.source_id ?? "polymarket-data-api-v2",
+              source_url:
+                trade.source_url ??
+                `https://data-api.polymarket.com/v2/trades?condition=${conditionId}`,
+              fetched_at: trade.fetched_at ?? new Date().toISOString(),
             },
           });
         }
 
         const existing = wallets.get(walletAddr)!;
         existing.tradeCount += 1;
-        existing.lastSeenAt = trade.timestamp;
+        if (Date.parse(trade.timestamp) < Date.parse(existing.firstSeenAt))
+          existing.firstSeenAt = trade.timestamp;
+        if (Date.parse(trade.timestamp) > Date.parse(existing.lastSeenAt))
+          existing.lastSeenAt = trade.timestamp;
       }
     } catch (e) {
-      // Continua com outros mercados, mas a falha fica visível no log do servidor
-      console.error(`[wallet-sync] trade fetch failed for market ${conditionId}: ${String(e)}`);
+      errors.push(`Falha ao descobrir carteiras do mercado ${conditionId}: ${String(e)}`);
     }
   }
 
@@ -245,7 +318,7 @@ async function discoverWalletsFromMarkets(
  */
 async function persistWalletData(
   db: ReturnType<typeof createClient<Database>>,
-  wallets: Map<string, DiscoveredWallet>,
+  wallets: Map<string, DiscoveredWallet | null>,
   conditionIds: string[],
   deadlineMs: number = Number.POSITIVE_INFINITY,
 ): Promise<{
@@ -254,7 +327,7 @@ async function persistWalletData(
   stoppedByDeadline: boolean;
   touchedWalletIds: string[];
   walletsInserted: number;
-  walletsUpdated: number;
+  walletsExisting: number;
   tradesInserted: number;
   tradesSkipped: number;
   anomaliesInserted: number;
@@ -262,7 +335,7 @@ async function persistWalletData(
 }> {
   const errors: string[] = [];
   let walletsInserted = 0;
-  let walletsUpdated = 0;
+  let walletsExisting = 0;
   let tradesInserted = 0;
   let tradesSkipped = 0;
   let anomaliesInserted = 0;
@@ -281,43 +354,75 @@ async function persistWalletData(
     }
     walletsAttempted++;
     try {
-      // 1. Inserir/atualizar carteira e OBTER O UUID
-      const { data: walletRow, error: walletError } = await db
-        .from("wallet_addresses")
-        .upsert(
-          {
-            address: walletAddr,
-            source: "discovered",
-            is_watched: false,
-            // first_observed_at e last_activity_at têm DEFAULT now() no schema
-            // não sobrescrevemos em UPDATE graças ao trigger guard
-          },
-          { onConflict: "address" }
-        )
-        .select("id, address")
-        .single();
+      const observation = wallets.get(walletAddr);
+      if (
+        observation &&
+        (!Number.isFinite(Date.parse(observation.firstSeenAt)) ||
+          !Number.isFinite(Date.parse(observation.lastSeenAt)))
+      ) {
+        errors.push(`Carteira descoberta sem horário de atividade válido: ${walletAddr}`);
+        continue;
+      }
+      // Discovery owns only the first insertion. A conflict must never reset a manual watch/source.
+      const { data: insertedWallet, error: walletError } = await boundedQuery(
+        db
+          .from("wallet_addresses")
+          .upsert(
+            {
+              address: walletAddr,
+              source: "discovered",
+              is_watched: false,
+              ...(observation
+                ? {
+                    first_observed_at: observation.firstSeenAt,
+                    last_activity_at: observation.lastSeenAt,
+                    metadata: { ...observation.provenance },
+                  }
+                : {}),
+            },
+            { onConflict: "address", ignoreDuplicates: true },
+          )
+          .select("id, address")
+          .maybeSingle(),
+        deadlineMs,
+      );
 
       if (walletError) {
         errors.push(`Wallet upsert error: ${walletError.message}`);
         continue;
       }
 
+      let walletRow = insertedWallet;
+      if (insertedWallet) walletsInserted++;
+      else {
+        const existingWallet = await boundedQuery(
+          db.from("wallet_addresses").select("id,address").eq("address", walletAddr).maybeSingle(),
+          deadlineMs,
+        );
+        if (existingWallet.error) {
+          errors.push(`Wallet lookup error: ${existingWallet.error.message}`);
+          continue;
+        }
+        walletRow = existingWallet.data;
+        if (walletRow) walletsExisting++;
+      }
       const walletId = walletRow?.id;
       if (!walletId) {
         errors.push(`Failed to get wallet ID for ${walletAddr}`);
         continue;
       }
 
-      // Verificar se foi insert ou update (pelo created_at vs updated_at seria ideal, mas simplificamos)
-      walletsInserted++;
-
       // 2. Buscar trades para esta carteira
       let tradesByWallet;
       try {
-        tradesByWallet = await fetchTradesByWallet(walletAddr, {
-          timeoutMs: 15_000,
-          maxPages: 3,
-        });
+        tradesByWallet = await withinBudget(
+          fetchTradesByWallet(walletAddr, providerConfig(deadlineMs)),
+          deadlineMs,
+        );
+        if (tradesByWallet.hasMore)
+          errors.push(
+            `Coleta limitada a uma página da carteira ${walletAddr}; há dados pendentes.`,
+          );
       } catch (e) {
         errors.push(`Trade fetch error for ${walletAddr}: ${String(e)}`);
         continue;
@@ -328,6 +433,7 @@ async function persistWalletData(
       // desta carteira e inserimos só as novas numa única requisição.
       const cs2Trades = tradesByWallet.items.filter((t) => cs2Conditions.has(t.condition_id));
       tradesReceived += cs2Trades.length;
+      const persistedKeys = new Set<string>();
       if (cs2Trades.length > 0) {
         const payloads = cs2Trades.map((trade) => ({
           wallet_id: walletId,
@@ -341,7 +447,12 @@ async function persistWalletData(
           // value_usd é GENERATED ALWAYS AS (size * price) STORED - não inserir
           timestamp: trade.timestamp,
           received_at: new Date().toISOString(),
-          metadata: { source_id: "polymarket-data-api-v2", source_url: "polymarket-data-api-v2/trades" },
+          metadata: {
+            source_id: trade.source_id ?? "polymarket-data-api-v2",
+            source_url:
+              trade.source_url ?? `https://data-api.polymarket.com/v2/trades?user=${walletAddr}`,
+            fetched_at: trade.fetched_at ?? new Date().toISOString(),
+          },
           token_id: trade.token_id || null,
           block_number: trade.block_number || null,
           log_index: trade.log_index ?? null,
@@ -349,29 +460,62 @@ async function persistWalletData(
           observed_latency_ms: trade.observedLatencyMs ?? null,
         }));
 
-        const { data: existing, error: existingError } = await db
-          .from("wallet_trades")
-          .select("transaction_hash, condition_id, wallet_id, token_id, side, outcome_index, size, price, timestamp, log_index")
-          .eq("wallet_id", walletId)
-          .in("transaction_hash", [...new Set(payloads.map((t) => t.transaction_hash))]);
+        const { data: existing, error: existingError } = await boundedQuery(
+          db
+            .from("wallet_trades")
+            .select(
+              "transaction_hash, condition_id, wallet_id, token_id, side, outcome_index, size, price, timestamp, log_index",
+            )
+            .eq("wallet_id", walletId)
+            .in("transaction_hash", [...new Set(payloads.map((t) => t.transaction_hash))]),
+          deadlineMs,
+        );
         if (existingError) {
           errors.push(`Trade lookup error for ${walletAddr}: ${existingError.message}`);
           continue;
         }
         const { fresh, duplicates } = splitNewWalletTrades(payloads, existing ?? []);
+        for (const row of existing ?? []) persistedKeys.add(walletTradeKey(row));
         tradesSkipped += duplicates;
 
         if (fresh.length > 0) {
-          const { error: batchError } = await db.from("wallet_trades").insert(fresh);
+          const { error: batchError } = await boundedQuery(
+            db.from("wallet_trades").insert(fresh),
+            deadlineMs,
+          );
           if (!batchError) {
             tradesInserted += fresh.length;
+            for (const row of fresh) persistedKeys.add(walletTradeKey(row));
           } else if (batchError.code === "23505") {
             // Corrida com outra gravação: cai para linha a linha, duplicata = idempotência.
             for (const row of fresh) {
-              const { error: rowError } = await db.from("wallet_trades").insert(row);
-              if (!rowError) tradesInserted++;
-              else if (rowError.code === "23505") tradesSkipped++;
-              else errors.push(`Trade insert error: ${rowError.message} (code: ${rowError.code})`);
+              const { error: rowError } = await boundedQuery(
+                db.from("wallet_trades").insert(row),
+                deadlineMs,
+              );
+              if (!rowError) {
+                tradesInserted++;
+                persistedKeys.add(walletTradeKey(row));
+              } else if (rowError.code === "23505") {
+                tradesSkipped++;
+                // A unique conflict alone does not establish which row exists: confirm the fingerprint.
+                const confirmed = await boundedQuery(
+                  db
+                    .from("wallet_trades")
+                    .select(
+                      "transaction_hash,condition_id,wallet_id,token_id,side,outcome_index,size,price,timestamp,log_index",
+                    )
+                    .eq("wallet_id", walletId)
+                    .eq("transaction_hash", row.transaction_hash),
+                  deadlineMs,
+                );
+                if (confirmed.error)
+                  errors.push(`Trade conflict lookup error: ${confirmed.error.message}`);
+                else
+                  for (const stored of confirmed.data ?? [])
+                    persistedKeys.add(walletTradeKey(stored));
+              } else
+                errors.push(`Trade insert error: ${rowError.message} (code: ${rowError.code})`);
             }
           } else {
             errors.push(`Trade insert error: ${batchError.message} (code: ${batchError.code})`);
@@ -380,13 +524,55 @@ async function persistWalletData(
       }
       touchedWalletIds.push(walletId);
 
-      // 4. Calcular e inserir anomalias para esta carteira (se houver trades suficientes)
-      if (cs2Trades.length >= 2) {
+      // Rebuild only from confirmed ledger evidence in the provider's current window.
+      // A stable ID makes a replay harmless and recovers an earlier failed anomaly insertion.
+      const persistedTrades = cs2Trades
+        .filter((trade) => {
+          const key = walletTradeKey({
+            ...trade,
+            wallet_id: walletId,
+            token_id: trade.token_id || null,
+            log_index: trade.log_index ?? null,
+          });
+          if (!persistedKeys.has(key)) return false;
+          persistedKeys.delete(key);
+          return true;
+        })
+        .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+      const latestActivity = persistedTrades[persistedTrades.length - 1]?.timestamp;
+      if (latestActivity) {
+        const activity = await boundedQuery(
+          db
+            .from("wallet_addresses")
+            .update({ last_activity_at: latestActivity })
+            .eq("id", walletId)
+            .lt("last_activity_at", latestActivity),
+          deadlineMs,
+        );
+        if (activity.error)
+          errors.push(`Wallet activity update error for ${walletAddr}: ${activity.error.message}`);
+      }
+      if (persistedTrades.length >= 2) {
         try {
-          const anomalies = await analyzeTradesForAnomalies(cs2Trades, walletId);
+          const anomalies = await analyzeTradesForAnomalies(persistedTrades, walletId);
           if (anomalies.length > 0) {
-            const { error: anomalyError } = await db.from("trade_anomalies").insert(
-              anomalies.map((anomaly) => ({
+            const rows = await Promise.all(
+              anomalies.map(async (anomaly) => ({
+                id: await anomalyEvidenceId(
+                  walletId,
+                  anomaly.conditionId,
+                  anomaly.anomalyType,
+                  persistedTrades
+                    .filter((trade) => trade.condition_id === anomaly.conditionId)
+                    .map((trade) =>
+                      walletTradeKey({
+                        ...trade,
+                        wallet_id: walletId,
+                        token_id: trade.token_id || null,
+                        log_index: trade.log_index ?? null,
+                      }),
+                    ),
+                ),
                 wallet_id: walletId,
                 condition_id: anomaly.conditionId,
                 match_id: null, // match_id seria preenchido via match_market_links se necessário
@@ -395,7 +581,14 @@ async function persistWalletData(
                 details: anomaly.details as Json,
               })),
             );
-            if (!anomalyError) anomaliesInserted += anomalies.length;
+            const { data: inserted, error: anomalyError } = await boundedQuery(
+              db
+                .from("trade_anomalies")
+                .upsert(rows, { onConflict: "id", ignoreDuplicates: true })
+                .select("id"),
+              deadlineMs,
+            );
+            if (!anomalyError) anomaliesInserted += inserted?.length ?? 0;
             else errors.push(`Anomaly insert error for ${walletAddr}: ${anomalyError.message}`);
           }
         } catch (e) {
@@ -413,7 +606,7 @@ async function persistWalletData(
     stoppedByDeadline,
     touchedWalletIds,
     walletsInserted,
-    walletsUpdated,
+    walletsExisting,
     tradesInserted,
     tradesSkipped,
     anomaliesInserted,
@@ -426,9 +619,23 @@ async function persistWalletData(
  */
 async function analyzeTradesForAnomalies(
   trades: EngineTrade[],
-  walletId: string
-): Promise<Array<{ walletId: string; conditionId: string; anomalyType: string; score: number; details: unknown }>> {
-  const anomalies: Array<{ walletId: string; conditionId: string; anomalyType: string; score: number; details: unknown }> = [];
+  walletId: string,
+): Promise<
+  Array<{
+    walletId: string;
+    conditionId: string;
+    anomalyType: string;
+    score: number;
+    details: unknown;
+  }>
+> {
+  const anomalies: Array<{
+    walletId: string;
+    conditionId: string;
+    anomalyType: string;
+    score: number;
+    details: unknown;
+  }> = [];
 
   // Group trades by condition
   const conditionTrades = new Map<string, EngineTrade[]>();
@@ -452,7 +659,8 @@ async function analyzeTradesForAnomalies(
     const timeWindowMs =
       new Date(tradeList[tradeList.length - 1]!.timestamp).getTime() -
       new Date(tradeList[0]!.timestamp).getTime();
-    const tradesPerHour = timeWindowMs > 0 ? (tradeList.length / (timeWindowMs / 3600000)) : tradeList.length;
+    const tradesPerHour =
+      timeWindowMs > 0 ? tradeList.length / (timeWindowMs / 3600000) : tradeList.length;
 
     // Calculate anomaly score using the formula from pro-terminal-readers.ts
     const score = calculateAnomalyScore({
@@ -481,6 +689,11 @@ async function analyzeTradesForAnomalies(
           totalVolume,
           tradesPerHour,
           avgTradeSize,
+          firstTradeAt: tradeList[0]!.timestamp,
+          lastTradeAt: tradeList[tradeList.length - 1]!.timestamp,
+          transactionHashes: [...new Set(tradeList.map((t) => t.transaction_hash))],
+          evidenceScope: "current_provider_window",
+          overlappingWindowsPossible: true,
         },
       });
     }
@@ -494,47 +707,97 @@ async function walletsNeedingAnalytics(
   db: ReturnType<typeof createClient<Database>>,
   touched: string[],
   errors: string[],
+  deadline: number,
 ): Promise<string[]> {
   const ids = new Set(touched);
-  const { data, error } = await db
-    .from("wallet_addresses")
-    .select("id, wallet_analytics(id)")
-    .limit(200);
+  const { data, error } = await boundedQuery(
+    db
+      .from("wallet_addresses")
+      .select("id, wallet_analytics(id,calculated_for_market)")
+      .order("id", { ascending: true })
+      .limit(200),
+    deadline,
+  );
   if (error) {
     errors.push(`Analytics backlog read error: ${error.message}`);
     return [...ids];
   }
-  for (const row of (data ?? []) as Array<{ id: string; wallet_analytics: unknown[] | null }>) {
-    if (!row.wallet_analytics || row.wallet_analytics.length === 0) ids.add(row.id);
+  for (const row of (data ?? []) as Array<{
+    id: string;
+    wallet_analytics: Array<{ calculated_for_market?: string | null }> | null;
+  }>) {
+    if (!row.wallet_analytics?.some((analytics) => analytics.calculated_for_market == null))
+      ids.add(row.id);
   }
   return [...ids].slice(0, 60);
 }
 
 /**
  * Calcula e persiste analytics de carteiras com base em trades REAIS
- * Não inventa win_rate, Sharpe, P&L - deixa NULL quando não há evidência
+ * Não calcula win_rate, Sharpe ou P&L; preserva medições existentes.
+ * O writer inicializa métricas ausentes como NULL somente na criação.
  */
 async function calculateAndPersistAnalytics(
   db: ReturnType<typeof createClient<Database>>,
   walletIds: string[],
+  deadline: number,
 ): Promise<{ updated: number; errors: string[] }> {
   const errors: string[] = [];
   if (walletIds.length === 0) return { updated: 0, errors };
 
-  // Buscar trade counts e volumes de wallet_trades
-  const { data: tradeStats, error: statsError } = await db
-    .from("wallet_trades")
-    .select("wallet_id, side, size, price")
-    .in("wallet_id", walletIds);
-
-  if (statsError || !tradeStats) return { updated: 0, errors: [`Stats error: ${statsError?.message}`] };
+  // Aggregate only after a complete keyset read. A partial page is never a wallet total.
+  const tradeStats: Array<{
+    id: string;
+    wallet_id: string | null;
+    side: string;
+    size: number;
+    price: number;
+    value_usd: number | null;
+  }> = [];
+  let cursor: string | null = null;
+  try {
+    for (;;) {
+      let query = db
+        .from("wallet_trades")
+        .select("id,wallet_id,side,size,price,value_usd")
+        .in("wallet_id", walletIds)
+        .order("id", { ascending: true })
+        .limit(500);
+      if (cursor) query = query.gt("id", cursor);
+      const { data, error } = await boundedQuery(query, deadline);
+      if (error) throw error;
+      if (!data?.length) break;
+      const last = data[data.length - 1]!.id;
+      if (cursor !== null && last <= cursor) throw new Error("Cursor de analytics não avançou.");
+      tradeStats.push(...data);
+      if (tradeStats.length > 20_000)
+        throw new Error(
+          "Analytics excede o limite de 20.000 trades; nenhum total parcial foi salvo.",
+        );
+      cursor = last;
+    }
+  } catch (error) {
+    return { updated: 0, errors: [`Stats error: ${String(error)}`] };
+  }
 
   // Agrupar por wallet
-  const walletStats = new Map<string, { buys: number; sells: number; buyVolume: number; sellVolume: number }>();
+  const walletStats = new Map<
+    string,
+    { buys: number; sells: number; buyVolume: number; sellVolume: number }
+  >();
 
+  for (const id of walletIds)
+    walletStats.set(id, { buys: 0, sells: 0, buyVolume: 0, sellVolume: 0 });
   for (const trade of tradeStats) {
-    const stats = walletStats.get(trade.wallet_id!) || { buys: 0, sells: 0, buyVolume: 0, sellVolume: 0 };
-    const vol = (Number(trade.size) || 0) * (Number(trade.price) || 1);
+    if (!trade.wallet_id) continue;
+    const stats = walletStats.get(trade.wallet_id)!;
+    const vol =
+      trade.value_usd == null ? Number(trade.size) * Number(trade.price) : Number(trade.value_usd);
+    if (!Number.isFinite(vol) || vol < 0 || !["BUY", "SELL"].includes(trade.side))
+      return {
+        updated: 0,
+        errors: ["Analytics contém trade inválido; nenhum total parcial foi salvo."],
+      };
     if (trade.side === "BUY") {
       stats.buys += 1;
       stats.buyVolume += vol;
@@ -548,29 +811,31 @@ async function calculateAndPersistAnalytics(
   // Atualizar analytics - apenas campos com dados reais
   let updated = 0;
   for (const [walletId, stats] of walletStats) {
+    if (Date.now() >= deadline) {
+      errors.push("Orçamento esgotado ao salvar analytics; carteiras pendentes.");
+      break;
+    }
     const totalTrades = stats.buys + stats.sells;
 
-    // Não inventar win_rate, Sharpe, P&L - deixar NULL
+    // Omitir métricas não calculadas preserva medições reais de outros escritores.
     // win_rate só faz sentido com posições fechadas e resultado conhecido
     // Sharpe precisa de série temporal de retornos
     // P&L realizado precisa de matching buy/sell
 
-    const { error } = await saveWalletAnalytics(db, {
+    const { error } = await saveWalletAnalytics(
+      db,
+      {
         wallet_id: walletId,
         total_trades: totalTrades,
         total_buys: stats.buys,
         total_sells: stats.sells,
         total_buy_volume: stats.buyVolume,
         total_sell_volume: stats.sellVolume,
-        // realized_pnl: 0, // deixar NULL - não temos dados de matching
-        // unrealized_pnl: 0, // deixar NULL
-        // win_rate: null, // deixar NULL - sem evidência
-        // avg_return: null,
-        // sharpe_ratio: null,
-        // max_drawdown: null,
         last_calculated_at: new Date().toISOString(),
-        // calculated_for_market: null,
-    });
+        calculated_for_market: null,
+      },
+      AbortSignal.timeout(Math.max(1, remainingMs(deadline))),
+    );
 
     if (!error) updated++;
     else errors.push(`Analytics upsert error for ${walletId}: ${error.message}`);
@@ -586,111 +851,142 @@ async function calculateAndPersistAnalytics(
  */
 export async function runWalletSync(mode: "live" | "full" = "full"): Promise<WalletSyncResult> {
   const timestamp = new Date().toISOString();
+  const deadline = Date.parse(timestamp) + SYNC_TIME_BUDGET_MS;
   const errors: string[] = [];
-  const runStartedAt = timestamp;
-  // O Worker encerra tarefas de fundo ~30 s após responder 202; paramos de processar carteiras
-  // antes disso para sempre gravar analytics e o registro da execução.
-  const deadlineMs = Date.parse(timestamp) + SYNC_TIME_BUDGET_MS;
-
-  // Passo 1: Descobrir mercados CS2 ativos
-  const { games, errors: marketErrors } = await loadActiveCs2Markets();
-  errors.push(...marketErrors);
-
-  if (games.length === 0) {
-    return {
-      status: "error",
-      mode,
-      marketsProcessed: 0,
-      walletsProcessed: 0,
-      tradesCollected: 0,
-      tradesPersisted: 0,
-      tradesSkipped: 0,
-      anomaliesDetected: 0,
-      newWallets: 0,
-      errors: errors.length > 0 ? errors : ["No active CS2 markets found"],
-      timestamp,
-    };
-  }
-
-  const conditionIds = games.map((g) => g.marketId);
-
-  // Passo 2: Descobrir carteiras automaticamente
-  const wallets = await discoverWalletsFromMarkets(conditionIds);
-
-  // Passo 3: Persistir no Supabase
-  let db: ReturnType<typeof createClient<Database>> | null = null;
-  let tradesPersisted = 0;
-  let tradesSkipped = 0;
-  let walletsPersisted = 0;
-  let anomaliesInserted = 0;
-  let tradesReceived = 0;
-  let walletsAttempted = 0;
-  let stoppedByDeadline = false;
-
-  try {
-    db = await getSupabase();
-  } catch (e) {
-    errors.push(`Database connection error: ${String(e)}`);
-  }
-
-  if (db) {
-    const persistResult = await persistWalletData(db, wallets, conditionIds, deadlineMs);
-    tradesReceived = persistResult.tradesReceived;
-    walletsAttempted = persistResult.walletsAttempted;
-    stoppedByDeadline = persistResult.stoppedByDeadline;
-    tradesPersisted = persistResult.tradesInserted;
-    tradesSkipped = persistResult.tradesSkipped;
-    walletsPersisted = persistResult.walletsInserted;
-    anomaliesInserted = persistResult.anomaliesInserted;
-    errors.push(...persistResult.errors);
-
-    // Passo 4: Calcular analytics
-    const analyticsResult = await calculateAndPersistAnalytics(
-      db,
-      await walletsNeedingAnalytics(db, persistResult.touchedWalletIds, errors),
-    );
-    errors.push(...analyticsResult.errors);
-
-    // Passo 5: Registrar sync run com contadores reais
-    await db
-      .from("wallet_sync_runs")
-      .insert({
-        run_started_at: runStartedAt,
-        run_completed_at: new Date().toISOString(),
-        duration_ms: Date.now() - new Date(runStartedAt).getTime(),
-        metadata: {
-          mode,
-          markets: games.length,
-          walletsDiscovered: wallets.size,
-          walletsAttempted,
-          walletLimit: MAX_WALLETS_PER_SYNC,
-          tradesReceived,
-          anomaliesInserted,
-          analyticsUpdated: analyticsResult.updated,
-          stoppedByDeadline,
-          errors: errors.slice(0, 20),
-        },
-        wallets_processed: walletsPersisted,
-        trades_inserted: tradesPersisted,
-        trades_skipped: tradesSkipped,
-        error_count: errors.length,
-      })
-      .then(({ error: e }) => { if (e) errors.push(`Sync run record error: ${e.message}`); });
-  }
-
-  return {
-    status: errors.length === 0 ? "success" : tradesPersisted > 0 ? "partial" : "error",
+  const result: WalletSyncResult = {
+    status: "error",
     mode,
-    marketsProcessed: games.length,
-    walletsProcessed: walletsPersisted,
-    tradesCollected: tradesPersisted + tradesSkipped,
-    tradesPersisted,
-    tradesSkipped,
-    anomaliesDetected: anomaliesInserted,
-    newWallets: walletsPersisted,
+    marketsProcessed: 0,
+    walletsProcessed: 0,
+    tradesCollected: 0,
+    tradesPersisted: 0,
+    tradesSkipped: 0,
+    anomaliesDetected: 0,
+    newWallets: 0,
     errors,
     timestamp,
   };
+  let db: Awaited<ReturnType<typeof getSupabase>> | null = null;
+  let runId: string | null = null;
+  let marketsAvailable = 0,
+    walletsDiscovered = 0,
+    analyticsUpdated = 0;
+  let stoppedByDeadline = false;
+  try {
+    db = await getSupabase();
+    // Record the start before provider requests so an interrupted worker remains visibly unfinished.
+    const start = await boundedQuery(
+      db
+        .from("wallet_sync_runs")
+        .insert({ run_started_at: timestamp, metadata: { mode, status: "running" } })
+        .select("id")
+        .single(),
+      deadline,
+    );
+    if (start.error || !start.data)
+      throw new Error(`Falha ao registrar início: ${start.error?.message ?? "sem ID"}`);
+    runId = start.data.id;
+    const { games, errors: marketErrors } = await loadActiveCs2Markets(7, deadline);
+    errors.push(...marketErrors);
+    marketsAvailable = games.length;
+    if (!games.length) {
+      if (!errors.length) errors.push("Nenhum mercado CS2 ativo encontrado.");
+    } else {
+      const conditionIds = games.map((g) => g.marketId);
+      // Watched identities are collected even when they are absent from discovery's sample.
+      // Read one extra row so the watchlist limit cannot silently look complete.
+      const watched = await boundedQuery(
+        db
+          .from("wallet_addresses")
+          .select("address")
+          .eq("is_watched", true)
+          .order("last_activity_at", { ascending: true })
+          .limit(MAX_WALLETS_PER_SYNC + 1),
+        deadline,
+      );
+      if (watched.error) errors.push(`Watchlist read error: ${watched.error.message}`);
+      if ((watched.data?.length ?? 0) > MAX_WALLETS_PER_SYNC)
+        errors.push(
+          `Limite de ${MAX_WALLETS_PER_SYNC} carteiras acompanhadas; há carteiras pendentes.`,
+        );
+      const progress = { marketsProcessed: 0 };
+      const discovered = await discoverWalletsFromMarkets(conditionIds, errors, deadline, progress);
+      const wallets = new Map<string, DiscoveredWallet | null>();
+      for (const row of watched.data ?? [])
+        wallets.set(row.address, discovered.get(row.address) ?? null);
+      for (const [address, observation] of discovered) wallets.set(address, observation);
+      result.marketsProcessed = progress.marketsProcessed;
+      walletsDiscovered = discovered.size;
+      const persisted = await persistWalletData(db, wallets, conditionIds, deadline);
+      result.walletsProcessed = persisted.walletsInserted + persisted.walletsExisting;
+      result.newWallets = persisted.walletsInserted;
+      result.tradesCollected = persisted.tradesReceived;
+      result.tradesPersisted = persisted.tradesInserted;
+      result.tradesSkipped = persisted.tradesSkipped;
+      result.anomaliesDetected = persisted.anomaliesInserted;
+      errors.push(...persisted.errors);
+      stoppedByDeadline = persisted.stoppedByDeadline || Date.now() >= deadline;
+      if (stoppedByDeadline) errors.push("Orçamento esgotado; a sincronização ficou incompleta.");
+      if (wallets.size > persisted.walletsAttempted && !stoppedByDeadline)
+        errors.push(
+          `Limite de ${MAX_WALLETS_PER_SYNC} carteiras atingido; há carteiras pendentes.`,
+        );
+      if (!stoppedByDeadline) {
+        const analytics = await calculateAndPersistAnalytics(
+          db,
+          await walletsNeedingAnalytics(db, persisted.touchedWalletIds, errors, deadline),
+          deadline,
+        );
+        analyticsUpdated = analytics.updated;
+        errors.push(...analytics.errors);
+      }
+    }
+  } catch (error) {
+    stoppedByDeadline ||= Date.now() >= deadline;
+    errors.push(String(error));
+  }
+  result.status = errors.length
+    ? result.tradesPersisted > 0 || result.walletsProcessed > 0
+      ? "partial"
+      : "error"
+    : "success";
+  if (db && runId) {
+    try {
+      const { error } = await boundedQuery(
+        db
+          .from("wallet_sync_runs")
+          .update({
+            run_completed_at: new Date().toISOString(),
+            duration_ms: Date.now() - Date.parse(timestamp),
+            wallets_processed: result.walletsProcessed,
+            trades_inserted: result.tradesPersisted,
+            trades_skipped: result.tradesSkipped,
+            error_count: errors.length,
+            metadata: {
+              mode,
+              status: result.status,
+              marketsAvailable,
+              marketsProcessed: result.marketsProcessed,
+              walletsDiscovered,
+              walletLimit: MAX_WALLETS_PER_SYNC,
+              tradesReceived: result.tradesCollected,
+              anomaliesInserted: result.anomaliesDetected,
+              analyticsUpdated,
+              stoppedByDeadline,
+              errors: errors.slice(0, 20),
+            },
+          })
+          .eq("id", runId),
+        Date.now() + 2_000,
+      );
+      if (error) throw error;
+    } catch (error) {
+      errors.push(`Falha ao concluir registro da sincronização: ${String(error)}`);
+      result.status =
+        result.tradesPersisted > 0 || result.walletsProcessed > 0 ? "partial" : "error";
+    }
+  }
+  return result;
 }
 
 /** Exportações */
@@ -701,7 +997,13 @@ export type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
 export function parseGammaOutcomes(raw: unknown): string[] | null {
   let value = raw;
   if (typeof raw === "string") {
-    try { value = JSON.parse(raw); } catch { return null; }
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
   }
-  return Array.isArray(value) && value.every((x) => typeof x === "string") ? (value as string[]) : null;
+  return Array.isArray(value) && value.every((x) => typeof x === "string")
+    ? (value as string[])
+    : null;
 }

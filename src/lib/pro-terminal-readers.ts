@@ -15,9 +15,9 @@ export type WalletAddressRow = {
   id: string;
   address: string;
   alias?: string;
-  source: 'manual' | 'automatic' | 'discovered';
+  source: "manual" | "automatic" | "discovered";
   first_observed_at: string;
-  last_activity_at: string;
+  last_activity_at: string | null;
   is_watched: boolean;
   metadata: Record<string, unknown>;
   created_at: string;
@@ -31,7 +31,7 @@ export type WalletTradeRow = {
   wallet_id: string;
   condition_id: string;
   transaction_hash: string;
-  side: 'BUY' | 'SELL';
+  side: "BUY" | "SELL";
   outcome: string;
   outcome_index: number;
   size: number;
@@ -63,7 +63,7 @@ export type WalletPositionRow = {
   unrealized_pnl?: number;
   first_trade_at: string;
   last_update_at: string;
-  position_status: 'open' | 'closed' | 'partial';
+  position_status: "open" | "closed" | "partial";
   created_at: string;
 };
 
@@ -91,7 +91,12 @@ export type TradeAnomalyRow = {
   wallet_id: string;
   match_id: string;
   condition_id: string;
-  anomaly_type: 'large_trade' | 'repeated_activity' | 'position_change' | 'price_deviation' | 'timing_suspicion';
+  anomaly_type:
+    | "large_trade"
+    | "repeated_activity"
+    | "position_change"
+    | "price_deviation"
+    | "timing_suspicion";
   score: number;
   details: Record<string, unknown>;
   detected_at: string;
@@ -124,307 +129,304 @@ export const WALLET_ADDRESS_SELECT = "*";
 export const WALLET_TRADES_SELECT = "*";
 export const WALLET_ANALYTICS_SELECT = "*";
 
-export async function readRecentWalletTrades(db: Db) {
-  const { data, error } = await db.from("wallet_trades").select("*")
-    .gte("timestamp", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-  if (error) throw error;
-  return data ?? [];
+const MATCH_RELATIONS = `
+  team1:teams!matches_team1_id_fkey(id,name),
+  team2:teams!matches_team2_id_fkey(id,name),
+  tournaments:tournaments(name,tier,is_lan)`;
+const WALLET_RELATION = "wallet:wallet_addresses(*,analytics:wallet_analytics(*))";
+const AGGREGATE_PAGE_SIZE = 500;
+const MAX_AGGREGATE_ROWS = 10_000;
+
+function abortable(query: any, signal?: AbortSignal) {
+  return signal ? query.abortSignal(signal) : query;
 }
 
-export async function readLatestWalletSyncRuns(db: Db) {
-  const { data, error } = await db.from("wallet_sync_runs").select("*, created_at")
-    .order("created_at", { ascending: false }).limit(1);
-  if (error) throw error;
-  return data ?? [];
-}
-
-/** Return rows, not the database response envelope, for the wallet anomaly query. */
-export async function readUnresolvedWalletAnomalies(db: Db) {
-  const { data, error } = await db
-    .from("trade_anomalies")
-    .select("wallet_id, score")
-    .eq("resolved", false);
-
-  if (error) throw error;
-  return data ?? [];
-}
-
-/**
- * Todas as carteiras gravadas (acompanhadas e descobertas em mercados CS2), com analytics.
- */
-export async function readTrackedWallets(db: Db, signal?: AbortSignal) {
-  const { data, error } = await db
-    .from("wallet_addresses" as any)
-    .select(`
-      *,
-      analytics:wallet_analytics(
-        total_trades,
-        total_buys,
-        total_sells,
-        total_buy_volume,
-        total_sell_volume,
-        realized_pnl,
-        win_rate,
-        sharpe_ratio,
-        last_calculated_at
-      )
-    ` as any)
-    .order("last_activity_at", { ascending: false })
-    .limit(100) as any;
-
-  if (error) throw error;
-  return (data as WalletAddressRow[]) ?? [];
-}
-
-/**
- * Lista de carteiras monitoradas com analytics
- * PAINEL INICIAL: deve mostrar TODAS as carteiras descobertas, não apenas watched
- * (O problema estava em is_watched=true - agora retorna todas com source='discovered')
- */
-export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
-  const { data, error } = await db
-    .from("wallet_addresses" as any)
-    .select(`
-      *,
-      analytics:wallet_analytics(
-        total_trades,
-        total_buys,
-        total_sells,
-        total_buy_volume,
-        total_sell_volume,
-        realized_pnl,
-        win_rate,
-        sharpe_ratio,
-        last_calculated_at
-      )
-    ` as any)
-    .eq("source", "discovered") // Mostrar TODAS as carteiras descobertas, não só watched
-    .order("last_activity_at", { ascending: false })
-    .limit(100) as any;
-
-  if (error) throw error;
-  return (data as WalletAddressRow[]) ?? [];
-}
-
-/**
- * Uma carteira específica com trades e posicoes
- */
-export async function readWalletDetail(db: Db, address: string, signal?: AbortSignal) {
-  // First, get the wallet address
-  const { data: addressRow } = await db.from("wallet_addresses" as any).select("*").eq("address", address).maybeSingle();
-
-  if (!(addressRow as any)?.id) {
-    return { wallet: null, trades: [], openPositions: [] } as any;
+/** Complete bounded reads for sums/counts. A server row cap must not silently turn a total into a sample. */
+async function aggregateRows(query: () => any, signal?: AbortSignal): Promise<any[]> {
+  const rows: any[] = [];
+  let cursor: string | null = null;
+  for (;;) {
+    let q = query()
+      .order("id", { ascending: true })
+      .limit(Math.min(AGGREGATE_PAGE_SIZE, MAX_AGGREGATE_ROWS + 1 - rows.length));
+    if (cursor) q = q.gt("id", cursor);
+    const { data, error } = await abortable(q, signal);
+    if (error) throw error;
+    const page: any[] = data ?? [];
+    if (!page.length) return rows;
+    const last = page[page.length - 1]?.id;
+    if (typeof last !== "string" || !last || (cursor !== null && last <= cursor))
+      throw new Error("Falha ao percorrer os dados do terminal: cursor sem avanço.");
+    rows.push(...page);
+    if (rows.length > MAX_AGGREGATE_ROWS)
+      throw new Error(
+        "O volume excede o limite de leitura do terminal; os totais não foram calculados parcialmente.",
+      );
+    cursor = last;
   }
+}
 
-  const walletId = (addressRow as any).id;
-
-  // Get trades - usando .select() corretamente
-  const { data: trades, error: tradesError } = await db.from("wallet_trades" as any)
-    .select("*")
-    .eq("wallet_id", walletId)
-    .order("timestamp", { ascending: false })
+/** wallet_analytics is one-to-many in 0180; only a global row can represent the wallet's totals. */
+function latestGlobalAnalytics(raw: unknown): WalletAnalyticsRow | undefined {
+  const rows = (
+    Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : []
+  ) as WalletAnalyticsRow[];
+  return rows
+    .filter((r) => r && r.calculated_for_market == null)
+    .sort(
+      (a, b) =>
+        (Date.parse(b.last_calculated_at || b.created_at || "") || 0) -
+        (Date.parse(a.last_calculated_at || a.created_at || "") || 0),
+    )[0];
+}
+function walletWithAnalytics(row: any): any {
+  return row ? { ...row, analytics: latestGlobalAnalytics(row.analytics) } : row;
+}
+function tradeWithWallet(row: any): any {
+  return { ...row, wallet: walletWithAnalytics(row.wallet) };
+}
+function normalizedMatch(row: any): any {
+  if (!row) return null;
+  return {
+    ...row,
+    match_id: row.id,
+    team1_name: row.team1?.name ?? "",
+    team2_name: row.team2?.name ?? "",
+    tournament_name: row.tournaments?.name ?? "",
+  };
+}
+function walletQuery(db: Db) {
+  return (db.from("wallet_addresses") as any)
+    .select("*,analytics:wallet_analytics(*),latestTrades:wallet_trades(timestamp)")
+    .is("analytics.calculated_for_market", null)
+    .order("last_calculated_at", { referencedTable: "analytics", ascending: false })
+    .limit(1, { referencedTable: "analytics" })
+    .order("timestamp", { referencedTable: "latestTrades", ascending: false })
+    .limit(1, { referencedTable: "latestTrades" })
+    .order("last_activity_at", { ascending: false })
     .limit(100);
+}
 
-  if (tradesError) {
-    console.warn(`readWalletDetail: trades query error for ${address}:`, tradesError.message);
-  }
+export async function readRecentWalletTrades(db: Db, signal?: AbortSignal) {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  return aggregateRows(
+    () =>
+      db
+        .from("wallet_trades")
+        .select("id,wallet_id,condition_id,side,size,price,value_usd,timestamp")
+        .gte("timestamp", since),
+    signal,
+  );
+}
 
-  // Get open positions
-  const { data: positions, error: positionsError } = await db.from("wallet_positions" as any)
-    .select("*")
-    .eq("wallet_id", walletId)
-    .eq("position_status", "open");
+/** Operational logs are service-role-only: browser callers must use an authorized server reader. */
+export async function readLatestWalletSyncRuns(db: Db, signal?: AbortSignal) {
+  const { data, error } = await abortable(
+    db.from("wallet_sync_runs").select("*").order("created_at", { ascending: false }).limit(1),
+    signal,
+  );
+  if (error) throw error;
+  return data ?? [];
+}
 
-  if (positionsError) {
-    console.warn(`readWalletDetail: positions query error for ${address}:`, positionsError.message);
-  }
+export async function readUnresolvedWalletAnomalies(db: Db, signal?: AbortSignal) {
+  return aggregateRows(
+    () => db.from("trade_anomalies").select("id,wallet_id,score").eq("resolved", false),
+    signal,
+  );
+}
 
-  // Get analytics if available
-  const { data: analytics, error: analyticsError } = await db.from("wallet_analytics" as any)
-    .select("*")
-    .eq("wallet_id", walletId)
-    .maybeSingle();
+export async function readTrackedWallets(
+  db: Db,
+  signal?: AbortSignal,
+): Promise<WalletAddressRow[]> {
+  const { data, error } = await abortable(walletQuery(db), signal);
+  if (error) throw error;
+  return (data ?? []).map((row: any) => ({
+    ...walletWithAnalytics(row),
+    last_activity_at: row.latestTrades?.[0]?.timestamp ?? null,
+  }));
+}
 
+/** Explicit watchlist, independent of discovery/manual provenance. */
+export async function readWatchedWallets(
+  db: Db,
+  signal?: AbortSignal,
+): Promise<WalletAddressRow[]> {
+  const { data, error } = await abortable(walletQuery(db).eq("is_watched", true), signal);
+  if (error) throw error;
+  return (data ?? []).map((row: any) => ({
+    ...walletWithAnalytics(row),
+    last_activity_at: row.latestTrades?.[0]?.timestamp ?? null,
+  }));
+}
+
+export async function readWalletDetail(db: Db, address: string, signal?: AbortSignal) {
+  const { data: wallet, error: walletError } = await abortable(
+    db
+      .from("wallet_addresses")
+      .select("*")
+      .eq("address", address.trim().toLowerCase())
+      .maybeSingle(),
+    signal,
+  );
+  if (walletError) throw walletError;
+  if (!wallet) return { wallet: null, trades: [], openPositions: [] };
+  const [trades, positions, analytics] = await Promise.all([
+    readWalletTrades(db, wallet.id, 100, signal),
+    abortable(
+      db
+        .from("wallet_positions")
+        .select("*")
+        .eq("wallet_id", wallet.id)
+        .in("position_status", ["open", "partial"])
+        .order("last_update_at", { ascending: false })
+        .limit(100),
+      signal,
+    ),
+    abortable(
+      db
+        .from("wallet_analytics")
+        .select("*")
+        .eq("wallet_id", wallet.id)
+        .is("calculated_for_market", null)
+        .order("last_calculated_at", { ascending: false })
+        .limit(1),
+      signal,
+    ),
+  ]);
+  if (positions.error) throw positions.error;
+  if (analytics.error) throw analytics.error;
   return {
     wallet: {
-      ...(addressRow as any),
-      analytics: (analytics as any) ?? undefined
+      ...wallet,
+      last_activity_at: trades[0]?.timestamp ?? null,
+      analytics: latestGlobalAnalytics(analytics.data),
     },
-    trades: (trades as any[]) ?? [],
-    openPositions: (positions as any[]) ?? [],
-    _hasTradesError: !!tradesError,
-    _hasPositionsError: !!positionsError
+    trades,
+    openPositions: positions.data ?? [],
   };
 }
 
-/**
- * Análise de anomalias para um match
- * Corrigido para retornar todas as anomalias quando match_id é null
- * (trade_anomalies pode ter match_id=null quando não há link com partida)
- */
-export async function readMatchAnomalies(db: Db, matchId: string, signal?: AbortSignal) {
-  let query: any = db.from("trade_anomalies" as any)
-    .select(`
-      *,
-      wallet:wallet_addresses(address, alias, source, last_activity_at, analytics:wallet_analytics(win_rate, realized_pnl)
-    ` as any)
+export async function readMatchAnomalies(
+  db: Db,
+  matchId: string,
+  signal?: AbortSignal,
+): Promise<TradeAnomalyRow[]> {
+  let q: any = db
+    .from("trade_anomalies")
+    .select(`*,${WALLET_RELATION}`)
     .eq("resolved", false)
-    .order("score", { ascending: false });
-
-  // Só filtra por match_id se for fornecido
-  if (matchId) {
-    query = query.eq("match_id", matchId);
-  }
-
-  const { data, error } = await query.limit(100) as any;
-
-  if (error) throw error;
-  return (data as TradeAnomalyRow[]) ?? [];
-}
-
-/**
- * Ranking de anomalias de matches com nomes de equipes reais
- * Busca através de match_market_links -> matches -> team_aliases para obter nomes
- */
-export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSignal) {
-  // 1. Pegar scores de anomalia simples
-  const { data: scores, error: scoresError } = await db
-    .from("match_anomaly_scores" as any)
-    .select(`
-      match_id,
-      score,
-      anomaly_types,
-      trade_count,
-      wallet_count,
-      data_quality,
-      created_at
-    `)
     .order("score", { ascending: false })
-    .limit(limit) as any;
-
-  if (scoresError) throw scoresError;
-  if (!scores || scores.length === 0) return [];
-
-  // 2. Buscar dados dos matches diretamente via match_market_links
-  const matchIds = scores.map((s: any) => s.match_id);
-  const { data: matchLinks, error: matchLinksError } = await db
-    .from("match_market_links" as any)
-    .select(`
-      match_id,
-      matches(
-        id,
-        team1_id,
-        team2_id,
-        tournament_id,
-        tournaments(name)
-      )
-    `)
-    .in("match_id", matchIds) as any;
-
-  if (matchLinksError) throw matchLinksError;
-
-  // 3. Criar mapa de dados do match
-  const matchMap = new Map<string, any>();
-  (matchLinks as any[] | null)?.forEach((ml: any) => {
-    if (ml?.matches) {
-      matchMap.set(ml.match_id, ml.matches);
-    }
-  });
-
-  // 4. Combinar scores com dados do match
-  return scores.map((score: any) => {
-    const match = matchMap.get(score.match_id) || {};
-    return {
-      ...score,
-      match: {
-        match_id: score.match_id,
-        team1_id: match.team1_id,
-        team2_id: match.team2_id,
-        team1_name: match.team1_id ? `Equipe ${match.team1_id.slice(0, 8)}` : "",
-        team2_name: match.team2_id ? `Equipe ${match.team2_id.slice(0, 8)}` : "",
-        tournament_name: match.tournaments?.name || "",
-      },
-    };
-  });
-}
-
-/**
- * Lista de partidas CS2 monitoradas (com links para mercados Polymarket)
- */
-export async function readMatches(db: Db, statusFilter?: "live" | "upcoming" | "finished", signal?: AbortSignal) {
-  let q: any = db.from("matches" as any)
-    .select(`
-      id,
-      tournament_id,
-      team1_id,
-      team2_id,
-      scheduled_at,
-      format,
-      status,
-      team1_score,
-      team2_score,
-      winner_team_id,
-      tournaments:tournaments(name, tier, is_lan)
-    ` as any)
-    .order("scheduled_at", { ascending: false })
     .limit(100);
-
-  if (statusFilter) {
-    q = q.eq("status", statusFilter);
-  }
-
-  const { data, error } = await q;
+  if (matchId) q = q.eq("match_id", matchId);
+  const { data, error } = await abortable(q, signal);
   if (error) throw error;
-  return (data as any[]) ?? [];
+  return (data ?? []).map(tradeWithWallet);
 }
 
-/**
- * Uma partida específica com dados de mercado
- */
+export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSignal): Promise<any[]> {
+  const boundedLimit = Math.max(1, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 20));
+  const { data: scores, error } = await abortable(
+    db
+      .from("match_anomaly_scores")
+      .select("*")
+      .order("score", { ascending: false })
+      .limit(boundedLimit),
+    signal,
+  );
+  if (error) throw error;
+  if (!scores?.length) return [];
+  const ids = [...new Set<string>(scores.map((s: any) => s.match_id as string))];
+  const { data: matches, error: matchesError } = await abortable(
+    db.from("matches").select(`id,team1_id,team2_id,${MATCH_RELATIONS}`).in("id", ids),
+    signal,
+  );
+  if (matchesError) throw matchesError;
+  const byId = new Map((matches ?? []).map((m: any) => [m.id, normalizedMatch(m)]));
+  return scores.map((score: any) => ({
+    ...score,
+    match: byId.get(score.match_id) ?? {
+      match_id: score.match_id,
+      team1_name: "",
+      team2_name: "",
+      tournament_name: "",
+    },
+  }));
+}
+
+export async function readMatches(
+  db: Db,
+  statusFilter?: "live" | "upcoming" | "finished",
+  signal?: AbortSignal,
+): Promise<any[]> {
+  let q: any = db
+    .from("matches")
+    .select(
+      `id,tournament_id,team1_id,team2_id,scheduled_at,format,status,
+    team1_score,team2_score,winner_team_id,${MATCH_RELATIONS},marketLinks:match_market_links(condition_id)`,
+    )
+    .order("scheduled_at", { ascending: statusFilter === "upcoming" || statusFilter === "live" })
+    .limit(100);
+  if (statusFilter) q = q.eq("status", statusFilter);
+  const { data, error } = await abortable(q, signal);
+  if (error) throw error;
+  return (data ?? []).map(normalizedMatch);
+}
+
 export async function readMatchDetail(db: Db, matchId: string, signal?: AbortSignal) {
   const [match, marketLinks, anomalyScore] = await Promise.all([
-    db.from("matches" as any).select(`
-      *,
-      tournaments:tournaments(name, tier, is_lan)
-    `).eq("id", matchId).maybeSingle(),
-    db.from("match_market_links" as any).select("*").eq("match_id", matchId),
-    db.from("match_anomaly_scores" as any).select("score, anomaly_types, trade_count, wallet_count, data_quality, created_at").eq("match_id", matchId).maybeSingle()
+    abortable(
+      db.from("matches").select(`*,${MATCH_RELATIONS}`).eq("id", matchId).maybeSingle(),
+      signal,
+    ),
+    abortable(db.from("match_market_links").select("*").eq("match_id", matchId), signal),
+    abortable(
+      db.from("match_anomaly_scores").select("*").eq("match_id", matchId).maybeSingle(),
+      signal,
+    ),
   ]);
-
+  for (const result of [match, marketLinks, anomalyScore]) if (result.error) throw result.error;
   return {
-    match: (match as any)?.data ?? null,
-    marketLinks: ((marketLinks as any)?.data) ?? [],
-    anomalyScore: ((anomalyScore as any)?.data) ?? null
+    match: normalizedMatch(match.data),
+    marketLinks: marketLinks.data ?? [],
+    anomalyScore: anomalyScore.data ?? null,
   };
 }
 
-/**
- * Trades para uma partida específica (via condition_id)
- */
-export async function readMatchTrades(db: Db, conditionId: string, limit = 200, signal?: AbortSignal) {
-  const { data, error } = await db
-    .from("wallet_trades" as any)
-    .select(`
-      *,
-      wallet:wallet_addresses(address, alias, source, last_activity_at, analytics:wallet_analytics(win_rate, realized_pnl)
-    ` as any)
-    .eq("condition_id", conditionId)
-    .order("timestamp", { ascending: false })
-    .limit(limit);
-
+export async function readMatchTrades(
+  db: Db,
+  conditionId: string,
+  limit = 200,
+  signal?: AbortSignal,
+) {
+  const { data, error } = await abortable(
+    db
+      .from("wallet_trades")
+      .select(`*,${WALLET_RELATION}`)
+      .eq("condition_id", conditionId)
+      .order("timestamp", { ascending: false })
+      .limit(Math.max(1, Math.min(1000, Number.isFinite(limit) ? Math.trunc(limit) : 200))),
+    signal,
+  );
   if (error) throw error;
-  return (data as any[]) ?? [];
+  return (data ?? []).map(tradeWithWallet);
 }
 
-/**
- * Stats de market flow para um condition_id específico
- * Corrigido para retornar também os nomes dos times do match
- */
+function tradeNotional(t: any): number {
+  const stored = t.value_usd == null ? NaN : Number(t.value_usd);
+  if (Number.isFinite(stored) && stored >= 0) return stored;
+  const size = t.size == null || t.size === "" ? NaN : Number(t.size),
+    price = t.price == null || t.price === "" ? NaN : Number(t.price);
+  if (!Number.isFinite(size) || !Number.isFinite(price) || size < 0 || price < 0)
+    throw new Error("Negociação com volume inválido; o total não foi calculado parcialmente.");
+  return size * price;
+}
+
 export async function readMarketFlow(
   db: Db,
   conditionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{
   buyVolume: number;
   sellVolume: number;
@@ -437,91 +439,87 @@ export async function readMarketFlow(
   } | null;
   dataQuality?: number | null;
 }> {
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  // Primeiro, obter trades
-  const { data: trades, error: tradesError } = await db
-    .from("wallet_trades" as any)
-    .select(`
-      side,
-      size,
-      price,
-      timestamp
-    ` as any)
-    .eq("condition_id", conditionId)
-    .gte("timestamp", sevenDaysAgo);
-
-  const tradesArray = (trades as any[]) ?? [];
-
-  if (tradesArray.length === 0) {
-    return { buyVolume: 0, sellVolume: 0, netFlow: 0, match: null, dataQuality: null };
+  const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const trades = await aggregateRows(
+    () =>
+      db
+        .from("wallet_trades")
+        .select("id,side,size,price,value_usd,timestamp")
+        .eq("condition_id", conditionId)
+        .gte("timestamp", since),
+    signal,
+  );
+  const links = await linkedMatches(db, [conditionId], signal);
+  let buyVolume = 0,
+    sellVolume = 0;
+  for (const t of trades) {
+    if (t.side === "BUY") buyVolume += tradeNotional(t);
+    else if (t.side === "SELL") sellVolume += tradeNotional(t);
   }
-
-  const buyVolume = (tradesArray as any[])
-    .filter((t: any) => t.side === "BUY")
-    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
-
-  const sellVolume = (tradesArray as any[])
-    .filter((t: any) => t.side === "SELL")
-    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
-
-  // Buscar match associado
-  const { data: matchLink, error: matchError } = await db
-    .from("match_market_links" as any)
-    .select(`
-      match_id,
-      matches(
-        id,
-        team1_id,
-        team2_id,
-        tournaments(name)
-      )
-    ` as any)
-    .eq("condition_id", conditionId)
-    .maybeSingle();
-
-  const match = matchError || !matchLink
-    ? null
-    : ((matchLink as any)?.matches || null);
-
-  // Calcular dataQuality baseado no volume
-  const dataQuality = tradesArray.length > 0 ? Math.min(tradesArray.length / 100, 1) : null;
-
+  const match = links.get(conditionId) ?? null;
   return {
     buyVolume,
     sellVolume,
     netFlow: buyVolume - sellVolume,
-    match,
-    dataQuality
+    match: match ? { ...match, tournament: match.tournaments ?? null } : null,
+    dataQuality: null,
   };
 }
 
-/**
- * Wallet trades para perfil de carteira
- * Corrigido para retornar trades com informações de match
- */
-export async function readWalletTrades(db: Db, walletId: string, limit = 100, signal?: AbortSignal) {
-  const { data, error } = await db
-    .from("wallet_trades" as any)
-    .select(`
-      *,
-      match:matches(
-        id,
-        team1_id,
-        team2_id,
-        scheduled_at,
-        tournaments:tournaments(name)
-      )
-    ` as any)
-    .eq("wallet_id", walletId)
-    .order("timestamp", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.warn(`readWalletTrades error for ${walletId}:`, error.message);
-    return [];
+/** wallet_trades has no matches FK in 0180: identity goes through its condition link. */
+async function linkedMatches(
+  db: Db,
+  conditions: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, any>> {
+  const out = new Map<string, any>(),
+    ambiguous = new Set<string>();
+  for (let i = 0; i < conditions.length; i += 100) {
+    const { data, error } = await abortable(
+      db
+        .from("match_market_links")
+        .select(`condition_id,match:matches(id,team1_id,team2_id,scheduled_at,${MATCH_RELATIONS})`)
+        .in("condition_id", conditions.slice(i, i + 100)),
+      signal,
+    );
+    if (error) throw error;
+    for (const link of data ?? []) {
+      if (!link.match) continue;
+      const m = normalizedMatch(link.match),
+        previous = out.get(link.condition_id);
+      if (previous && previous.id !== m.id) {
+        ambiguous.add(link.condition_id);
+        out.delete(link.condition_id);
+      } else if (!ambiguous.has(link.condition_id)) out.set(link.condition_id, m);
+    }
   }
-  return (data as any[]) ?? [];
+  return out;
+}
+
+export async function readWalletTrades(
+  db: Db,
+  walletId: string,
+  limit = 100,
+  signal?: AbortSignal,
+) {
+  const { data, error } = await abortable(
+    db
+      .from("wallet_trades")
+      .select("*")
+      .eq("wallet_id", walletId)
+      .order("timestamp", { ascending: false })
+      .limit(Math.max(1, Math.min(1000, Number.isFinite(limit) ? Math.trunc(limit) : 100))),
+    signal,
+  );
+  if (error) throw error;
+  const trades = data ?? [];
+  if (!trades.length) return [];
+  const links = await linkedMatches(
+    db,
+    [...new Set(trades.map((t: any) => t.condition_id))] as string[],
+    signal,
+  );
+  return trades.map((trade: any) => ({ ...trade, match: links.get(trade.condition_id) ?? null }));
 }
 
 /**
@@ -532,13 +530,13 @@ export async function readWalletTrades(db: Db, walletId: string, limit = 100, si
  * @returns Score de anomalia (0-100)
  */
 export function calculateAnomalyScore(params: {
-  tradeCount: number;        // Número total de trades
-  uniqueWallets: number;     // Número de carteiras únicas
-  totalVolume: number;       // Volume total (em USD ou unidades)
-  avgTradeSize: number;      // Tamanho médio de trade
-  firstTradeAt: string;      // Timestamp do primeiro trade
-  lastTradeAt: string;       // Timestamp do último trade
-  conditionVolume?: number;   // Volume total do mercado (opcional)
+  tradeCount: number; // Número total de trades
+  uniqueWallets: number; // Número de carteiras únicas
+  totalVolume: number; // Volume total (em USD ou unidades)
+  avgTradeSize: number; // Tamanho médio de trade
+  firstTradeAt: string; // Timestamp do primeiro trade
+  lastTradeAt: string; // Timestamp do último trade
+  conditionVolume?: number; // Volume total do mercado (opcional)
 }): number {
   const {
     tradeCount,
@@ -557,7 +555,8 @@ export function calculateAnomalyScore(params: {
 
   // Calcula métricas
   const tradesPerWallet = tradeCount / Math.max(uniqueWallets, 1);
-  const timeWindowHours = (new Date(lastTradeAt).getTime() - new Date(firstTradeAt).getTime()) / (1000 * 60 * 60);
+  const timeWindowHours =
+    (new Date(lastTradeAt).getTime() - new Date(firstTradeAt).getTime()) / (1000 * 60 * 60);
   const tradesPerHour = timeWindowHours > 0 ? tradeCount / timeWindowHours : tradeCount;
 
   // Componentes do score (pesos ajustáveis)
@@ -572,7 +571,8 @@ export function calculateAnomalyScore(params: {
     volumeScore = Math.min(tradeShare * 200, 40);
   } else {
     // Se não temos volume do mercado, usa avgTradeSize como proxy
-    if (avgTradeSize > 100) { // ajustar threshold conforme o mercado
+    if (avgTradeSize > 100) {
+      // ajustar threshold conforme o mercado
       volumeScore = Math.min(avgTradeSize / 5, 25);
     }
   }

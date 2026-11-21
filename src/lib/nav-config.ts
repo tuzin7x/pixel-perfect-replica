@@ -34,6 +34,7 @@ type NavCategory = {
   items: NavItem[];
   alwaysOpen?: boolean;
   expanded?: boolean;
+  adminOnly?: boolean;
 };
 
 type NavItem = {
@@ -53,16 +54,12 @@ export const NAV_CATEGORIES: NavCategory[] = [
   {
     label: "Painel",
     icon: LayoutDashboard,
-    items: [
-      { to: "/painel", label: "Painel", icon: LayoutDashboard },
-    ],
+    items: [{ to: "/painel", label: "Painel", icon: LayoutDashboard }],
   },
   {
     label: "Partidas",
     icon: Swords,
-    items: [
-      { to: "/partidas-anteriores", label: "Partidas Monitoradas", icon: Swords },
-    ],
+    items: [{ to: "/partidas-anteriores", label: "Partidas", icon: Swords }],
   },
   {
     label: "Polymarket Fixers",
@@ -73,6 +70,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
       { to: "/pro-terminal/anomaly", label: "Radar de Anomalias", icon: AlertCircle },
       { to: "/pro-terminal/market-flow", label: "Fluxo de Mercado", icon: Activity },
       { to: "/pro-terminal/matches", label: "Partidas Monitoradas", icon: Swords },
+      { to: "/pro-terminal/settings", label: "Configurações do terminal", icon: Settings },
     ],
     expanded: true, // Mantém aberto quando houver itens ativos
   },
@@ -82,21 +80,19 @@ export const NAV_CATEGORIES: NavCategory[] = [
     items: [
       { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
       { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
+      { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
     ],
   },
   {
     label: "Administração",
     icon: ShieldCheck,
-    items: [
-      { to: "/admin", label: "Administração", icon: ShieldCheck },
-    ],
+    adminOnly: true,
+    items: [{ to: "/admin", label: "Administração", icon: ShieldCheck }],
   },
   {
     label: "Configurações",
     icon: Settings,
-    items: [
-      { to: "/configuracoes", label: "Configurações", icon: Settings },
-    ],
+    items: [{ to: "/configuracoes", label: "Configurações", icon: Settings }],
   },
 ];
 
@@ -112,14 +108,13 @@ export const HIDDEN_NAV_ITEMS: NavItem[] = [
   { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
   { to: "/notificacoes", label: "Notificações", icon: Bell },
   { to: "/updates", label: "Novidades", icon: ScrollText },
-  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
 ];
 
 /**
  * Todos os itens (visíveis + ocultos) - para referência completa
  */
 export const ALL_NAV_ITEMS: NavItem[] = [
-  ...NAV_CATEGORIES.flatMap(cat => cat.items),
+  ...NAV_CATEGORIES.flatMap((cat) => cat.items),
   ...HIDDEN_NAV_ITEMS,
 ];
 
@@ -127,22 +122,48 @@ export const ALL_NAV_ITEMS: NavItem[] = [
  * Função auxiliar para verificar se um item está visível
  */
 export function isItemVisible(to: string): boolean {
-  return NAV_CATEGORIES.some(cat => cat.items.some(item => item.to === to));
+  return NAV_CATEGORIES.some((cat) => cat.items.some((item) => item.to === to));
 }
 
 /**
  * Função auxiliar para verificar se um item está oculto
  */
 export function isItemHidden(to: string): boolean {
-  return HIDDEN_NAV_ITEMS.some(item => item.to === to);
+  return HIDDEN_NAV_ITEMS.some((item) => item.to === to);
 }
 
 /**
  * Função para obter categoria de um item
  */
 export function getNavCategory(to: string): NavCategory | undefined {
-  return NAV_CATEGORIES.find(cat => cat.items.some(item => item.to === to));
+  return NAV_CATEGORIES.find((cat) => cat.items.some((item) => item.to === to));
 }
 
 // Re-export icons for backward compatibility
-export { Activity, AlertCircle, Bell, Bot, BrainCircuit, LayoutDashboard, Medal, MessagesSquare, Rocket, ScrollText, Search, Settings, ShieldCheck, Swords, Ticket, Trophy };
+export {
+  Activity,
+  AlertCircle,
+  Bell,
+  Bot,
+  BrainCircuit,
+  LayoutDashboard,
+  Medal,
+  MessagesSquare,
+  Rocket,
+  ScrollText,
+  Search,
+  Settings,
+  ShieldCheck,
+  Swords,
+  Ticket,
+  Trophy,
+};
+/** Compact destinations share the same route definitions as the desktop navigation. */
+export const MOBILE_NAV_ITEMS: NavItem[] = [
+  { to: "/painel", label: "Painel", icon: LayoutDashboard },
+  { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
+  { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
+  { to: "/bot-winrate", label: "Validação", icon: Bot },
+  { to: "/admin", label: "Administração", icon: ShieldCheck },
+  { to: "/configuracoes", label: "Configurações", icon: Settings },
+];

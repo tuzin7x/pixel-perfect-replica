@@ -1,0 +1,295 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DashboardView } from "./dashboard-view";
+import { WalletListView } from "./wallet-list-view";
+import { MatchesView } from "./matches-view";
+import { MarketFlowView } from "./market-flow-view";
+import { AnomalyRadarView } from "./anomaly-radar-view";
+import { WalletProfileView } from "./wallet-profile-view";
+import { SettingsView } from "./settings-view";
+import { MatchAnalysisView } from "./match-analysis-view";
+import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
+
+const fixtures = vi.hoisted(() => ({
+  wallets: [] as any[],
+  matches: [] as any[],
+  anomalies: [] as any[],
+  trades: [] as any[],
+  detail: {} as any,
+  isAdmin: false,
+  failSync: false,
+  readers: {} as Record<string, ReturnType<typeof vi.fn>>,
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    from: () => ({
+      select: () => ({
+        gte: async () => ({ data: fixtures.trades, error: null }),
+      }),
+    }),
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, params, children, ...props }: any) => (
+    <a
+      href={
+        params
+          ? Object.entries(params).reduce((s, [k, v]) => s.replace(`$${k}`, String(v)), to)
+          : to
+      }
+      {...props}
+    >
+      {children}
+    </a>
+  ),
+}));
+vi.mock("@/lib/queries", () => ({
+  currentUserQuery: {
+    queryKey: ["me"],
+    queryFn: async () => ({
+      id: "test-user",
+      isAdmin: fixtures.isAdmin,
+      profile: { timezone: "America/Sao_Paulo" },
+    }),
+  },
+}));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/pro-terminal.functions", () => ({
+  getTerminalSyncStatus: vi.fn(async () => {
+    if (fixtures.failSync) throw new Error("denied");
+    return null;
+  }),
+  addWatchedTerminalWallet: vi.fn(async () => ({ address: "0x" + "a".repeat(40) })),
+}));
+vi.mock("@/lib/pro-terminal-readers", () => {
+  const reader = (name: string, fn: (...args: any[]) => unknown) => {
+    fixtures.readers[name] = vi.fn(fn);
+    return fixtures.readers[name];
+  };
+  return {
+    readTrackedWallets: reader("wallets", async () => fixtures.wallets),
+    readWatchedWallets: reader("watched", async () => fixtures.wallets),
+    readRecentWalletTrades: reader("trades", async () => fixtures.trades),
+    readLatestWalletSyncRuns: reader("sync", async () => []),
+    readUnresolvedWalletAnomalies: reader("walletAnomalies", async () => []),
+    readAnomalyRanking: reader("anomalies", async (_db: unknown, limit = 20) =>
+      fixtures.anomalies.slice(0, limit),
+    ),
+    readMatches: reader("matches", async (_db: unknown, status?: string) =>
+      fixtures.matches.filter((m) => !status || m.status === status),
+    ),
+    readWalletDetail: reader("detail", async () => fixtures.detail),
+    readMatchDetail: reader("matchDetail", async () => ({
+      match: fixtures.matches[0],
+      marketLinks: fixtures.matches[0]?.marketLinks ?? [],
+      anomalyScore: null,
+    })),
+    readMatchTrades: reader("matchTrades", async () => fixtures.trades),
+    readMatchAnomalies: reader("matchAnomalies", async () => []),
+    readMarketFlow: reader("flow", async () => ({ buyVolume: 0, sellVolume: 0, netFlow: 0 })),
+  };
+});
+
+function show(
+  element: React.ReactNode,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }),
+) {
+  return {
+    ...render(<QueryClientProvider client={client}>{element}</QueryClientProvider>),
+    client,
+  };
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  fixtures.isAdmin = false;
+  fixtures.failSync = false;
+  fixtures.wallets = [
+    {
+      id: "w1",
+      address: "0x" + "1".repeat(40),
+      alias: "Alfa",
+      source: "manual",
+      is_watched: true,
+      analytics: { total_trades: 3, realized_pnl: 0, win_rate: 0, sharpe_ratio: 0 },
+    },
+    {
+      id: "w2",
+      address: "0x" + "2".repeat(40),
+      alias: "Beta",
+      source: "discovered",
+      is_watched: false,
+      analytics: {},
+    },
+  ];
+  fixtures.matches = Array.from({ length: 12 }, (_, i) => ({
+    id: `m${i}`,
+    status: "upcoming",
+    format: "BO3",
+    team1: { name: `Equipe ${i}` },
+    team2: { name: "Visitante" },
+    tournaments: { name: "Torneio" },
+    marketLinks: [{ condition_id: `condition-${i}` }],
+  }));
+  fixtures.anomalies = [];
+  fixtures.trades = [
+    { id: "t1", condition_id: "condition-0", size: 25, price: 0.5, value_usd: 12.5, side: "BUY" },
+  ];
+  fixtures.detail = {
+    wallet: {
+      ...fixtures.wallets[0],
+      analytics: { realized_pnl: 100, total_buy_volume: 200, win_rate: 0, sharpe_ratio: 0 },
+    },
+    trades: [],
+    openPositions: [],
+  };
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("Terminal Pro — regressões independentes de interação", () => {
+  it("dashboard measures trade volume from unwrapped rows and does not invent sync health", async () => {
+    show(<DashboardView />);
+    await waitFor(() => expect(screen.getByText(/12,50/)).toBeInTheDocument());
+    expect(fixtures.readers.trades).toHaveBeenCalled();
+  });
+
+  it("wallet search actually filters aliases and addresses", async () => {
+    show(<WalletListView />);
+    await screen.findByText("0x" + "1".repeat(40));
+    fireEvent.change(screen.getByPlaceholderText("Buscar carteira..."), {
+      target: { value: "Beta" },
+    });
+    await waitFor(() => expect(screen.queryByText("0x" + "1".repeat(40))).not.toBeInTheDocument());
+    expect(screen.getByText("0x" + "2".repeat(40))).toBeInTheDocument();
+  });
+
+  it("matches refresh is connected and load more starts from a bounded page", async () => {
+    show(<MatchesView />);
+    fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
+    await screen.findByText("Equipe 0");
+    expect(screen.queryByText("Equipe 11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Ver mais partidas/ }));
+    expect(await screen.findByText("Equipe 11")).toBeInTheDocument();
+    const calls = fixtures.readers.matches!.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() => expect(fixtures.readers.matches!.mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  it("market flow refresh and search work without a trade request per card", async () => {
+    show(<MarketFlowView />);
+    await screen.findByText("Equipe 0 vs Visitante");
+    fireEvent.change(screen.getByPlaceholderText("Buscar mercado..."), {
+      target: { value: "Equipe 3" },
+    });
+    expect(screen.queryByText("Equipe 0 vs Visitante")).not.toBeInTheDocument();
+    expect(screen.getByText("Equipe 3 vs Visitante")).toBeInTheDocument();
+    const calls = fixtures.readers.matches!.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() => expect(fixtures.readers.matches!.mock.calls.length).toBeGreaterThan(calls));
+    expect(fixtures.readers.flow).not.toHaveBeenCalled();
+  });
+
+  it("radar does not reuse the dashboard's ten-row query for its fifty-row list", async () => {
+    fixtures.anomalies = Array.from({ length: 15 }, (_, i) => ({
+      match_id: `m${i}`,
+      score: 90 - i,
+      match: { team1_name: `Alerta ${i}`, team2_name: "B" },
+    }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["anomalyRanking"], fixtures.anomalies.slice(0, 10));
+    show(<AnomalyRadarView />, client);
+    await screen.findByText("Alerta 0 vs B");
+    fireEvent.change(screen.getByPlaceholderText("Buscar partida, equipe ou mercado..."), {
+      target: { value: "Alerta 14" },
+    });
+    expect(await screen.findByText("Alerta 14 vs B")).toBeInTheDocument();
+    expect(screen.queryByText("Alerta 0 vs B")).not.toBeInTheDocument();
+  });
+
+  it("profile labels realized P&L honestly and preserves measured zero values", async () => {
+    show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    await screen.findByText("Alfa");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    const section = await screen.findByText("Resultado realizado");
+    expect(section.parentElement).toHaveTextContent("100,00");
+    expect(screen.getAllByText("0,0%").length).toBeGreaterThan(0);
+  });
+  it("settings persist viewer preferences and expose watchlist writes only for admins", async () => {
+    show(<SettingsView />);
+    await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
+    await screen.findByText("Alfa");
+    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Pontuação mínima no radar" }), {
+      target: { value: "80" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configurações" }));
+    expect(await screen.findByText("Preferências salvas neste navegador.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("7x-terminal-preferences-v1:test-user")!)).toMatchObject(
+      { autoRefresh: false, minScore: 80 },
+    );
+    expect(screen.queryByRole("button", { name: /Adicionar carteira/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Registros operacionais restritos a administradores."),
+    ).toBeInTheDocument();
+  });
+
+  it("match analysis reads actual linked trades and refreshes them", async () => {
+    show(<MatchAnalysisView matchId="m0" />);
+    expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
+    const count = fixtures.readers.matchTrades!.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() =>
+      expect(fixtures.readers.matchTrades!.mock.calls.length).toBeGreaterThan(count),
+    );
+  });
+
+  it("does not pretend a failed radar read is a clean empty result", async () => {
+    fixtures.readers.anomalies!.mockRejectedValueOnce(new Error("offline"));
+    show(<AnomalyRadarView />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar");
+    expect(
+      screen.queryByText("Nenhum resultado para os filtros selecionados."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reports browser storage failure without claiming preferences were saved", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    show(<SettingsView />);
+    await screen.findByText("Alfa");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar configurações" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível salvar");
+    expect(screen.queryByText("Preferências salvas neste navegador.")).not.toBeInTheDocument();
+    expect(getTerminalSyncStatus).not.toHaveBeenCalled();
+  });
+
+  it("admin addition validates the address, submits once and opens real profile links", async () => {
+    fixtures.isAdmin = true;
+    show(<SettingsView />);
+    fireEvent.click(await screen.findByRole("button", { name: /Adicionar carteira/ }));
+    fireEvent.change(screen.getByLabelText("Endereço"), { target: { value: "0x123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar carteira" }));
+    await screen.findByRole("alert");
+    expect(addWatchedTerminalWallet).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Endereço"), {
+      target: { value: "0x" + "a".repeat(40) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar carteira" }));
+    expect(
+      await screen.findByText("Carteira adicionada à lista de acompanhamento."),
+    ).toBeInTheDocument();
+    expect(addWatchedTerminalWallet).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: "Alfa" })).toHaveAttribute(
+      "href",
+      "/pro-terminal/wallets/" + fixtures.wallets[0].address,
+    );
+  });
+});

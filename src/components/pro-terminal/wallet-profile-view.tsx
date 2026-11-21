@@ -3,15 +3,16 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  BarChart3,
-  Users,
-  Clock,
-  AlertCircle,
-  TrendingUp,
-  History,
-} from "lucide-react";
+import { BarChart3, Users, Clock, AlertCircle, TrendingUp, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  terminalKeys,
+  terminalMoney,
+  terminalNumber,
+  terminalPercent,
+} from "@/lib/pro-terminal-view";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { terminalDate } from "./terminal-shared";
 import { readWalletDetail } from "@/lib/pro-terminal-readers";
 
 interface WalletProfileViewProps {
@@ -23,11 +24,13 @@ interface WalletProfileViewProps {
  * Uses real data from the database
  */
 export function WalletProfileView({ address }: WalletProfileViewProps) {
+  const { polling, timezone } = useTerminalPreferences();
   const query = useQuery({
-    queryKey: ["walletDetail", address],
-    queryFn: () => readWalletDetail(supabase, address),
+    queryKey: terminalKeys.wallet(address),
+    queryFn: ({ signal }) => readWalletDetail(supabase, address, signal),
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
   });
 
   const loaded = query.data ?? { wallet: null, trades: [], openPositions: [] };
@@ -49,7 +52,16 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     return (
       <div className="space-y-6">
         <Card className="p-4">
-          <p className="text-destructive">Erro ao carregar dados da carteira {address}</p>
+          <p role={query.isError ? "alert" : undefined}>
+            {query.isError ? "Não foi possível carregar a carteira." : "Carteira não encontrada."}
+          </p>
+          <Button
+            variant="outline"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            Tentar novamente
+          </Button>
         </Card>
       </div>
     );
@@ -66,55 +78,70 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     total_buys?: number;
     total_sells?: number;
   };
-  const pnl = analyticsTyped?.realized_pnl == null ? null : parseFloat(analyticsTyped.realized_pnl);
-  const pnlFormatted = pnl === null ? "—" : pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
-  const pnlColor = pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
-  const winRate = analyticsTyped?.win_rate ? `${(analyticsTyped.win_rate * 100).toFixed(0)}%` : "—";
-  const sharpe = analyticsTyped?.sharpe_ratio ? analyticsTyped.sharpe_ratio.toFixed(2) : "—";
-  const maxDrawdown = analyticsTyped?.max_drawdown ? `${(parseFloat(analyticsTyped.max_drawdown) * 100).toFixed(1)}%` : "—";
-  const volume = analyticsTyped?.total_buy_volume ? `$${(parseFloat(analyticsTyped.total_buy_volume) / 1000).toFixed(0)}K` : "—";
+  const pnl = terminalNumber(analyticsTyped.realized_pnl);
+  const pnlFormatted = terminalMoney(pnl);
+  const pnlColor =
+    pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
+  const winRate = terminalPercent(analyticsTyped.win_rate);
+  const sharpe = terminalNumber(analyticsTyped.sharpe_ratio)?.toFixed(2) ?? "—";
+  const volume = terminalMoney(analyticsTyped.total_buy_volume);
 
   return (
     <div className="space-y-6">
+      <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>
+        Atualizar
+      </Button>
       {/* Wallet Header */}
       <Card className="p-4">
-        <div className="flex items-start justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
-            <h2 className="text-xl font-bold mb-1">
-              {wallet.alias || "Carteira"}
-            </h2>
-            <div className="flex items-center gap-2 mb-2">
-              <Badge variant={wallet.source === "manual" ? "default" : "secondary"} className="text-xs">
-                {wallet.source === "manual" ? "Manual" : wallet.source === "discovered" ? "Descoberta em mercado CS2" : "Auto-descoberto"}
+            <h2 className="text-xl font-bold mb-1">{wallet.alias || "Carteira"}</h2>
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <Badge
+                variant={wallet.source === "manual" ? "default" : "secondary"}
+                className="text-xs"
+              >
+                {wallet.source === "manual"
+                  ? "Manual"
+                  : wallet.source === "discovered"
+                    ? "Descoberta em mercado CS2"
+                    : "Auto-descoberto"}
               </Badge>
-              <span className="font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
+              <span className="break-all font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
                 {wallet.address}
               </span>
             </div>
             <div className="text-xs text-muted-foreground">
-              Primeira atividade: {wallet.first_observed_at ? new Date(wallet.first_observed_at).toLocaleString('pt-BR') : "N/A"} | Última: {wallet.last_activity_at ? new Date(wallet.last_activity_at).toLocaleString('pt-BR') : "N/A"}
+              Primeira observação:{" "}
+              {wallet.first_observed_at ? terminalDate(wallet.first_observed_at, timezone) : "N/A"}{" "}
+              | Última negociação:{" "}
+              {wallet.last_activity_at ? terminalDate(wallet.last_activity_at, timezone) : "N/A"}
             </div>
           </div>
           <div className="text-right">
-            <div className={`text-2xl font-bold ${pnlColor} mb-1`}>
-              {pnlFormatted}
-            </div>
-            <Badge variant="outline" className="text-xs">P&L Realizado</Badge>
+            <div className={`text-2xl font-bold ${pnlColor} mb-1`}>{pnlFormatted}</div>
+            <Badge variant="outline" className="text-xs">
+              P&L Realizado
+            </Badge>
           </div>
         </div>
       </Card>
 
       {/* Stats Summary */}
       <div className="grid gap-4 md:grid-cols-4">
-        <StatCard title="Trades" value={String(analyticsTyped?.total_trades || 0)} change={`Buy: ${analyticsTyped?.total_buys || 0}, Sell: ${analyticsTyped?.total_sells || 0}`} />
-        <StatCard title="Volume" value={volume} change="Total buys (24h)" />
-        <StatCard title="Win Rate" value={winRate} change="Baseado em trades fechados" />
-        <StatCard title="Sharpe" value={sharpe} change="Risco-ajustado" />
+        <StatCard
+          title="Trades"
+          value={String(analyticsTyped?.total_trades ?? "—")}
+          change={`Compras: ${analyticsTyped?.total_buys ?? "—"}, Vendas: ${analyticsTyped?.total_sells ?? "—"}`}
+        />
+        <StatCard title="Volume" value={volume} change="Compras acumuladas" />
+        <StatCard title="Taxa de acerto" value={winRate} change="Posições encerradas" />
+        <StatCard title="Sharpe" value={sharpe} change="Ajustado ao risco" />
       </div>
 
       {/* Tabs */}
       <Tabs defaultValue="trades" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="flex h-auto flex-wrap">
           <TabsTrigger value="trades">
             <History className="mr-2 size-4" />
             Trades
@@ -134,10 +161,12 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         </TabsList>
 
         <TabsContent value="trades" className="mt-4">
-          <TradesTab trades={trades} />
+          <p className="mb-3 text-xs text-muted-foreground">Até 100 negociações mais recentes.</p>
+          <TradesTab trades={trades} timezone={timezone} />
         </TabsContent>
 
         <TabsContent value="positions" className="mt-4">
+          <p className="mb-3 text-xs text-muted-foreground">Até 100 posições abertas.</p>
           <PositionsTab positions={openPositions} />
         </TabsContent>
 
@@ -146,7 +175,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         </TabsContent>
 
         <TabsContent value="analysis" className="mt-4">
-          <AnalysisTab wallet={wallet} analytics={analytics} />
+          <AnalysisTab analytics={analytics} />
         </TabsContent>
       </Tabs>
     </div>
@@ -167,7 +196,7 @@ function StatCard({ title, value, change }: { title: string; value: string; chan
   );
 }
 
-function TradesTab({ trades }: { trades: any[] }) {
+function TradesTab({ trades, timezone }: { trades: any[]; timezone: string }) {
   if (trades.length === 0) {
     return (
       <Card className="p-4">
@@ -180,18 +209,19 @@ function TradesTab({ trades }: { trades: any[] }) {
     <div className="grid gap-4">
       {trades.map((trade: any) => (
         <Card key={trade.id} className="p-3">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Badge variant={trade.side === "BUY" ? "default" : "destructive"}>
-                  {trade.side}
+                  {trade.side === "BUY" ? "Compra" : "Venda"}
                 </Badge>
                 <span className="font-mono text-xs">
                   {trade.outcome} @ {trade.price}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Valor: {trade.value_usd ? `$${parseFloat(trade.value_usd).toLocaleString()}` : "N/A"} | {trade.timestamp ? new Date(trade.timestamp).toLocaleString('pt-BR') : "N/A"}
+                Valor: {terminalMoney(trade.value_usd)} |{" "}
+                {trade.timestamp ? terminalDate(trade.timestamp, timezone) : "N/A"}
               </p>
             </div>
           </div>
@@ -214,7 +244,7 @@ function PositionsTab({ positions }: { positions: any[] }) {
     <div className="grid gap-4">
       {positions.map((position: any) => (
         <Card key={position.id} className="p-3">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h4 className="font-medium">{position.outcome}</h4>
               <p className="text-xs text-muted-foreground">
@@ -222,9 +252,7 @@ function PositionsTab({ positions }: { positions: any[] }) {
               </p>
             </div>
             <div className="text-right">
-              <p className="font-semibold">
-                {position.unrealized_pnl != null ? `$${parseFloat(position.unrealized_pnl).toLocaleString()}` : "—"}
-              </p>
+              <p className="font-semibold">{terminalMoney(position.unrealized_pnl)}</p>
               <p className="text-xs text-muted-foreground">P&L Não Realizado</p>
             </div>
           </div>
@@ -236,7 +264,10 @@ function PositionsTab({ positions }: { positions: any[] }) {
 
 function MarketsTab({ trades }: { trades: any[] }) {
   // Agrupa trades por market (condition_id)
-  const marketMap = new Map<string, { conditionId: string; trades: any[]; totalVolume: number }>();
+  const marketMap = new Map<
+    string,
+    { conditionId: string; trades: any[]; totalVolume: number | null }
+  >();
 
   trades.forEach((trade: any) => {
     const cid = trade.condition_id;
@@ -246,7 +277,8 @@ function MarketsTab({ trades }: { trades: any[] }) {
     }
     const m = marketMap.get(cid)!;
     m.trades.push(trade);
-    m.totalVolume += parseFloat(trade.value_usd || "0");
+    const amount = terminalNumber(trade.value_usd);
+    m.totalVolume = amount == null || m.totalVolume == null ? null : m.totalVolume + amount;
   });
 
   if (marketMap.size === 0) {
@@ -259,15 +291,13 @@ function MarketsTab({ trades }: { trades: any[] }) {
 
   return (
     <div className="grid gap-4">
-      {Array.from(marketMap.values()).slice(0, 10).map((market) => (
+      {Array.from(marketMap.values()).map((market) => (
         <Card key={market.conditionId} className="p-3">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-medium">
-                Condition: {market.conditionId.slice(0, 16)}...
-              </p>
+              <p className="font-medium">Mercado: {market.conditionId.slice(0, 16)}...</p>
               <p className="text-xs text-muted-foreground">
-                {market.trades.length} trades | Volume: ${market.totalVolume.toLocaleString()}
+                {market.trades.length} trades | Volume: {terminalMoney(market.totalVolume)}
               </p>
             </div>
             <Badge variant="outline" className="text-xs">
@@ -280,12 +310,10 @@ function MarketsTab({ trades }: { trades: any[] }) {
   );
 }
 
-function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
+function AnalysisTab({ analytics }: { analytics: any }) {
   // Sem dado medido = "—", nunca 0 (R10).
-  const pnl = analytics?.realized_pnl == null ? null : parseFloat(analytics.realized_pnl);
-  const winRate = analytics?.win_rate == null ? null : analytics.win_rate * 100;
-  const buyVolume = analytics?.total_buy_volume == null ? null : parseFloat(analytics.total_buy_volume);
-  const pnlBar = pnl !== null && buyVolume ? Math.min(Math.abs((pnl / buyVolume) * 100), 100) : 0;
+  const pnl = terminalNumber(analytics?.realized_pnl);
+  const winRate = terminalNumber(analytics?.win_rate);
 
   return (
     <div className="space-y-4">
@@ -293,26 +321,24 @@ function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
         <h3 className="font-semibold mb-3">Análise Financeira</h3>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <p className="text-sm text-muted-foreground mb-2">Retorno Sobre o Investimento (ROI)</p>
-            <div className={`text-3xl font-bold ${pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive"} mb-2`}>
-              {pnl === null ? "—" : `${pnl >= 0 ? "+" : ""}${pnl.toLocaleString()}`}
+            <p className="text-sm text-muted-foreground mb-2">Resultado realizado</p>
+            <div
+              className={`text-3xl font-bold ${pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive"} mb-2`}
+            >
+              {terminalMoney(pnl)}
             </div>
-            <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${pnl !== null && pnl < 0 ? "bg-destructive" : "bg-success"}`}
-                style={{ width: `${pnlBar}%` }}
-              />
-            </div>
+            <p className="text-xs text-muted-foreground">
+              P&L acumulado das posições encerradas. ROI não calculado sem custo de aquisição
+              consolidado.
+            </p>
           </div>
           <div>
             <p className="text-sm text-muted-foreground mb-2">Taxa de Acerto</p>
-            <div className="text-3xl font-bold mb-2">
-              {winRate === null ? "—" : `${winRate.toFixed(0)}%`}
-            </div>
+            <div className="text-3xl font-bold mb-2">{terminalPercent(winRate)}</div>
             <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
               <div
                 className="h-full bg-blue-500 rounded-full"
-                style={{ width: `${winRate ?? 0}%` }}
+                style={{ width: `${Math.max(0, Math.min(100, (winRate ?? 0) * 100))}%` }}
               />
             </div>
           </div>
@@ -324,11 +350,11 @@ function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
         <div className="grid gap-4 md:grid-cols-3">
           <div>
             <p className="text-xs text-muted-foreground">Índice de Sharpe</p>
-            <p className="text-xl font-bold">{analytics?.sharpe_ratio || "—"}</p>
+            <p className="text-xl font-bold">{terminalNumber(analytics?.sharpe_ratio) ?? "—"}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Queda Máxima (drawdown)</p>
-            <p className="text-xl font-bold">{analytics?.max_drawdown == null ? "—" : `${(parseFloat(analytics.max_drawdown) * 100).toFixed(1)}%`}</p>
+            <p className="text-xl font-bold">{terminalPercent(analytics?.max_drawdown)}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Total de Operações</p>

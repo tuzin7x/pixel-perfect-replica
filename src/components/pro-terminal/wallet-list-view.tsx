@@ -1,191 +1,120 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Link } from "@tanstack/react-router";
-import { Search, Filter, RefreshCw, Users, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets, readUnresolvedWalletAnomalies } from "@/lib/pro-terminal-readers";
+import { readTrackedWallets, readUnresolvedWalletAnomalies } from "@/lib/pro-terminal-readers";
+import {
+  terminalKeys,
+  terminalMatchesSearch,
+  terminalMoney,
+  terminalNumber,
+  terminalPercent,
+} from "@/lib/pro-terminal-view";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import {
+  TerminalToolbar,
+  TerminalSelect,
+  TerminalState,
+  WalletLink,
+  terminalDate,
+} from "./terminal-shared";
 
-type RoutePath = string;
-
-/**
- * Wallet List View - Shows all tracked wallets
- * Uses real data from the wallet_addresses and wallet_analytics tables
- */
 export function WalletListView() {
-  const walletsQuery = useQuery({
-    queryKey: ["watchedWallets"],
-    queryFn: () => readWatchedWallets(supabase),
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const { polling, timezone } = useTerminalPreferences();
+  const options = {
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
+  };
+  const query = useQuery({
+    queryKey: terminalKeys.wallets,
+    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    ...options,
   });
-
-  const anomaliesQuery = useQuery({
-    queryKey: ["walletAnomalies", "unresolvedRows"],
-    queryFn: () => readUnresolvedWalletAnomalies(supabase),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+  const anomalies = useQuery({
+    queryKey: terminalKeys.walletAnomalies,
+    queryFn: ({ signal }) => readUnresolvedWalletAnomalies(supabase, signal),
+    ...options,
   });
-
-  const wallets = walletsQuery.data ?? [];
-  const anomaliesData = anomaliesQuery.data ?? [];
-
-  // Conjunto de wallet_ids com anomalias não resolvidas
-  const walletsWithAnomalies = new Set(anomaliesData.map((a) => a.wallet_id));
-  const totalTrades = wallets.reduce((sum: number, w: any) => sum + (w.analytics?.total_trades || 0), 0);
-  const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
-
-  // Conta carteiras com anomalias - usa conjunto de wallet_ids das trade_anomalies
-  const withAnomaly = wallets.filter((w: any) => walletsWithAnomalies.has(w.id)).length;
-  const totalAnomalies = anomaliesData.length;
-
-  // Calcula volume total (soma dos volumes de compra)
-  const totalBuyVolume = wallets.reduce((sum: number, w: any) => {
-    const vol = parseFloat(w.analytics?.total_buy_volume || "0") || 0;
-    return sum + vol;
-  }, 0);
-
-  const formattedVolume = totalBuyVolume >= 1000000
-    ? `$${(totalBuyVolume / 1000000).toFixed(1)}M`
-    : `$${totalBuyVolume.toLocaleString()}`;
-
+  const flagged = new Set(anomalies.data?.map((a) => a.wallet_id));
+  const wallets = (query.data ?? []).filter(
+    (w) =>
+      terminalMatchesSearch(search, w.address, w.alias) &&
+      (filter === "all" ||
+        (filter === "watched"
+          ? w.is_watched
+          : filter === "anomaly"
+            ? flagged.has(w.id)
+            : w.source === filter)),
+  );
   return (
     <div className="space-y-6">
-      {/* Filters */}
-      <div className="flex items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar carteira..."
-            className="pl-10 w-64"
-          />
-        </div>
-        <Button variant="outline" size="sm">
-          <Filter className="mr-2 size-4" />
-          Filtros
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => {
-          void walletsQuery.refetch();
-          void anomaliesQuery.refetch();
-        }}>
-          <RefreshCw className="mr-2 size-4" />
-          Atualizar
-        </Button>
-      </div>
-
-      {/* Wallet Stats */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Users className="size-5 text-blue-500" />
-            <p className="text-sm text-muted-foreground">Total de Carteiras</p>
-          </div>
-          <p className="text-2xl font-bold">{wallets.length}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Clock className="size-5 text-green-500" />
-            <p className="text-sm text-muted-foreground">Ativas (24h)</p>
-          </div>
-          <p className="text-2xl font-bold">{active24h}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <AlertCircle className="size-5 text-amber-500" />
-            <p className="text-sm text-muted-foreground">Com Anomalia</p>
-          </div>
-          <p className="text-2xl font-bold">{withAnomaly} / {wallets.length}</p>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Users className="size-5 text-purple-500" />
-            <p className="text-sm text-muted-foreground">Volume Total</p>
-          </div>
-          <p className="text-2xl font-bold">{formattedVolume}</p>
-        </Card>
-      </div>
-
-      {/* Wallet List */}
-      {anomaliesQuery.isError && (
-        <div role="alert" className="text-destructive">
-          Erro ao carregar anomalias das carteiras
-        </div>
-      )}
-      <div className="grid gap-4">
-        {walletsQuery.isFetching && (
-          <div className="text-center py-8 text-muted-foreground">
-            Carregando...
-          </div>
-        )}
-        {walletsQuery.isError && (
-          <div className="text-center py-8 text-destructive">
-            Erro ao carregar carteiras
-          </div>
-        )}
-        {!walletsQuery.isFetching && !walletsQuery.isError && (wallets?.map((wallet: any) => (
-          <WalletCard key={wallet.address} wallet={wallet} hasAnomaly={walletsWithAnomalies.has(wallet.id)} />
-        )) ?? [])}
+      <TerminalToolbar
+        placeholder="Buscar carteira..."
+        search={search}
+        onSearch={setSearch}
+        refreshing={query.isFetching || anomalies.isFetching}
+        onRefresh={() => {
+          void query.refetch();
+          void anomalies.refetch();
+        }}
+      >
+        <TerminalSelect label="Carteiras" value={filter} onChange={setFilter}>
+          <option value="all">Todas</option>
+          <option value="watched">Lista de acompanhamento</option>
+          <option value="anomaly">Com anomalias</option>
+          <option value="manual">Manuais</option>
+          <option value="discovered">Descobertas</option>
+        </TerminalSelect>
+      </TerminalToolbar>
+      <p className="text-sm text-muted-foreground">
+        {wallets.length} de {query.data?.length ?? "—"} carteiras · até 100 mais recentes. Métricas
+        acumuladas por carteira.
+      </p>
+      <TerminalState
+        loading={query.isPending || anomalies.isPending}
+        error={query.isError || anomalies.isError}
+        empty={!wallets.length}
+        noun="carteiras e anomalias"
+      />
+      <div className="grid gap-4 md:grid-cols-2">
+        {wallets.map((w) => (
+          <Card key={w.id} className="min-w-0 space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">{w.alias || "Sem apelido"}</h3>
+              {w.is_watched && <Badge variant="outline">Acompanhada</Badge>}
+              {flagged.has(w.id) && <Badge variant="destructive">Atividade atípica</Badge>}
+            </div>
+            <p className="font-mono text-xs">
+              <WalletLink address={w.address}>{w.address}</WalletLink>
+            </p>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Negociações</dt>
+                <dd>{terminalNumber(w.analytics?.total_trades) ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Volume de compras</dt>
+                <dd>{terminalMoney(w.analytics?.total_buy_volume)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">P&L realizado</dt>
+                <dd>{terminalMoney(w.analytics?.realized_pnl)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Taxa de acerto</dt>
+                <dd>{terminalPercent(w.analytics?.win_rate)}</dd>
+              </div>
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              Última atividade: {terminalDate(w.last_activity_at, timezone)}
+            </p>
+          </Card>
+        ))}
       </div>
     </div>
-  );
-}
-
-function formatWalletAddress(address: string): string {
-  if (!address) return "...";
-  return `${address.slice(0, 6)}...${address.slice(-4)}`;
-}
-
-function WalletCard({ wallet, hasAnomaly }: { wallet: any; hasAnomaly: boolean }) {
-  const stats = wallet.analytics || {};
-
-  // Tratamento para dados ausentes
-  const pnl = stats?.realized_pnl != null ? parseFloat(stats.realized_pnl) : null;
-  const pnlFormatted = pnl === null ? "—" : pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
-  const pnlColor = pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
-  const winRate = stats?.win_rate != null ? `${(stats.win_rate * 100).toFixed(0)}%` : "—";
-  const sharpe = stats?.sharpe_ratio != null ? stats.sharpe_ratio.toFixed(2) : "—";
-  const volume = stats?.total_buy_volume ? `$${(parseFloat(stats.total_buy_volume) / 1000).toFixed(0)}K` : "—";
-  const trades = stats?.total_trades || 0;
-
-  return (
-    <a href={`/pro-terminal/wallets/${wallet.address}`} className="block">
-      <Card className="p-4 hover:bg-muted/30 transition-colors">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
-                {wallet.address}
-              </span>
-              <Badge variant={wallet.source === "manual" ? "default" : "secondary"} className="text-xs">
-                {wallet.source === "manual" ? "Manual" : wallet.source === "discovered" ? "Descoberta" : "Auto"}
-              </Badge>
-              {wallet.is_watched && (
-                <Badge variant="outline" className="text-xs">Acompanhando</Badge>
-              )}
-              {hasAnomaly && (
-                <Badge variant="destructive" className="text-xs">Anomalia</Badge>
-              )}
-            </div>
-            <div className="text-sm text-muted-foreground mb-2">
-              Última atividade: {wallet.last_activity_at ? new Date(wallet.last_activity_at).toLocaleString('pt-BR') : "N/A"}
-            </div>
-            <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span>{trades} trades</span>
-              <span>Volume: {volume}</span>
-              <span>Win Rate: {winRate}</span>
-              <span>Sharpe: {sharpe}</span>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className={`font-bold text-lg ${pnlColor} mb-1`}>
-              {pnlFormatted}
-            </div>
-            <Badge variant="outline" className="text-xs">P&L Realizado</Badge>
-          </div>
-        </div>
-      </Card>
-    </a>
   );
 }
