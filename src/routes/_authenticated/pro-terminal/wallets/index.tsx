@@ -6,8 +6,12 @@ import { ArrowLeft } from "lucide-react";
 export const Route = createFileRoute("/_authenticated/pro-terminal/wallets/")({
   head: () => ({
     meta: [
-      { title: "Rastreador de Carteiras — Terminal Pro" },
+      { title: "Rastreador de Carteiras — 7x Intelligence" },
       { name: "description", content: "Monitoramento de carteiras públicas da Polymarket." },
+      { property: "og:title", content: "Rastreador de Carteiras — 7x Intelligence" },
+      { property: "og:description", content: "Monitoramento de carteiras públicas da Polymarket." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: WalletTrackerPage,
