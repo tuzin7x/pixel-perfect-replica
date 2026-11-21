@@ -202,17 +202,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             ))}
           </nav>
           <div className="mt-auto space-y-3">
-            <div className="relative hidden overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-primary/25 via-surface to-surface p-4 [@media(min-height:820px)]:block">
-              <div className="pointer-events-none absolute -right-6 -top-6 size-28 rounded-full bg-primary/30 blur-2xl" aria-hidden="true" />
-              <p className="relative text-base font-bold">Arena de Palpites</p>
-              <p className="relative mt-1 text-sm text-muted-foreground">Compita, ganhe XP e suba de patente.</p>
-              <Link
-                to="/arena"
-                className="relative mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_0_16px_var(--primary)]"
-              >
-                Jogar agora <ChevronRight className="size-4" aria-hidden="true" />
-              </Link>
-            </div>
+            {/* Banner da Arena de Palpites removido conforme solicitação (2026-11-21) */}
             <div
               className="flex items-center gap-2 rounded-lg border border-border/60 bg-background/40 px-2.5 py-2 text-[11px] text-muted-foreground"
               role="status"
