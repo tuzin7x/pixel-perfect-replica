@@ -35,3 +35,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Debug and test files
+debug-*.ts
+test-real-api.ts
