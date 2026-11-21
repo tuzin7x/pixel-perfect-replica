@@ -89,13 +89,15 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
     for (const event of events) {
       for (const market of event.markets || []) {
         if (
-          market.id &&
-          market.id.length > 30 &&
+          // Gamma: `id` é numérico curto; a identidade on-chain é o conditionId (0x + 64 hex).
+          typeof market.conditionId === "string" &&
+          /^0x[0-9a-fA-F]{64}$/.test(market.conditionId) &&
           !market.closed &&
           market.active &&
           market.conditionId
         ) {
-          const outcomes = market.outcomes;
+          // Gamma devolve `outcomes` como texto JSON ('["A","B"]'), não como lista.
+          const outcomes = parseGammaOutcomes(market.outcomes);
           if (Array.isArray(outcomes) && outcomes.length === 2 && outcomes[0] !== outcomes[1]) {
             const start = market.gameStartTime ? Date.parse(market.gameStartTime) : NaN;
             const now = Date.now();
@@ -547,3 +549,12 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
 /** Exportações */
 export { loadActiveCs2Markets, discoverWalletsFromMarkets };
 export type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
+
+/** Lê `outcomes` da Gamma, que chega como texto JSON ou como lista; inválido = null. */
+export function parseGammaOutcomes(raw: unknown): string[] | null {
+  let value = raw;
+  if (typeof raw === "string") {
+    try { value = JSON.parse(raw); } catch { return null; }
+  }
+  return Array.isArray(value) && value.every((x) => typeof x === "string") ? (value as string[]) : null;
+}
