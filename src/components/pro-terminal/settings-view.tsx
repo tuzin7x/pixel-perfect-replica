@@ -1,16 +1,30 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { RefreshCw, Activity, Database, Bell, Clock } from "lucide-react";
+import { RefreshCw, Activity, Database, Bell, Clock, Users, AlertCircle } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { readWatchedWallets } from "@/lib/pro-terminal-readers";
 
 /**
  * Settings View for Pro Terminal
  * Includes wallet settings, monitoring configuration
  */
 export function SettingsView() {
+  const walletsQuery = useQuery({
+    queryKey: ["watchedWallets"],
+    queryFn: () => readWatchedWallets(supabase),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const wallets = walletsQuery.data ?? [];
+  const watchedCount = wallets.filter((w: any) => w.is_watched).length;
+  const autoDiscoveredCount = wallets.filter((w: any) => w.source === "automatic").length;
+
   return (
     <div className="space-y-6">
       {/* Wallet Tracking Settings */}
@@ -68,20 +82,21 @@ export function SettingsView() {
       <Card className="p-4">
         <h3 className="font-semibold mb-3">Watchlist de Carteiras</h3>
         <div className="space-y-3">
-          <WatchlistItem
-            address="0x7a250d56..."
-            label="Big Money"
-            source="manual"
-            trades={142}
-            volume="$1.2M"
-          />
-          <WatchlistItem
-            address="0xf851a98b..."
-            label="Auto-descoberta"
-            source="automatic"
-            trades={67}
-            volume="$450K"
-          />
+          {wallets.slice(0, 5).map((w: any, idx: number) => (
+            <WatchlistItem
+              key={w.address}
+              address={w.address}
+              label={w.alias || "Sem alias"}
+              source={w.source}
+              trades={w.analytics?.total_trades || 0}
+              volume={w.analytics?.total_buy_volume || "0"}
+            />
+          ))}
+          {wallets.length > 5 && (
+            <p className="text-xs text-muted-foreground">
+              +{wallets.length - 5} mais carteiras
+            </p>
+          )}
           <Button variant="outline" className="w-full">
             + Adicionar carteira
           </Button>
@@ -142,14 +157,18 @@ export function SettingsView() {
             <Database className="size-5 text-green-500" />
             <div>
               <p className="font-medium">Banco de Dados</p>
-              <p className="text-xs text-muted-foreground">Sincronizado há 2 min</p>
+              <p className="text-xs text-muted-foreground">
+                {walletsQuery.isFetching ? "Sincronizando..." : "Sincronizado há 2 min"}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
-            <Bell className="size-5 text-purple-500" />
+            <Users className="size-5 text-purple-500" />
             <div>
-              <p className="font-medium">Serviço de Alertas</p>
-              <p className="text-xs text-muted-foreground">Ativo</p>
+              <p className="font-medium">Carteiras</p>
+              <p className="text-xs text-muted-foreground">
+                {watchedCount} watchlist, {autoDiscoveredCount} auto-descobertas
+              </p>
             </div>
           </div>
         </div>
@@ -178,20 +197,25 @@ interface WatchlistItemProps {
 }
 
 function WatchlistItem({ address, label, source, trades, volume }: WatchlistItemProps) {
+  const volNum = parseFloat(volume) || 0;
+  const formattedVol = volNum >= 1000000 ? `$${(volNum / 1000000).toFixed(1)}M` : volNum >= 1000 ? `$${(volNum / 1000).toFixed(0)}K` : `$${volNum}`;
+
   return (
     <div className="border rounded-lg p-3">
       <div className="flex items-start justify-between">
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-1">
-            <span className="font-mono text-xs">{address}</span>
+            <span className="font-mono text-xs truncate">{address}</span>
             <Badge variant={source === "manual" ? "default" : "secondary"} className="text-xs">
               {source === "manual" ? "Manual" : "Auto"}
             </Badge>
           </div>
-          <p className="text-sm font-medium">{label}</p>
+          <p className="text-sm font-medium truncate">
+            {label}
+          </p>
           <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
             <span>{trades} trades</span>
-            <span>{volume}</span>
+            <span>Volume: {formattedVol}</span>
           </div>
         </div>
         <Button variant="ghost" size="sm">

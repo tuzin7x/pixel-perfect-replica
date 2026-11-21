@@ -1,18 +1,122 @@
 /**
  * Reads for the Pro Terminal V2
  * Wallet tracking, anomaly radar, and market flow data
+ *
+ * NOTE: These tables are created by migration 0180_wallet_tracking.sql
+ * If the database types don't include them, we define them locally.
  */
 import type { Database } from "@/integrations/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type Db = SupabaseClient<Database>;
 
-export type WalletAddressRow = Database["public"]["Tables"]["wallet_addresses"]["Row"];
-export type WalletTradeRow = Database["public"]["Tables"]["wallet_trades"]["Row"];
-export type WalletPositionRow = Database["public"]["Tables"]["wallet_positions"]["Row"];
-export type WalletAnalyticsRow = Database["public"]["Tables"]["wallet_analytics"]["Row"];
-export type TradeAnomalyRow = Database["public"]["Tables"]["trade_anomalies"]["Row"];
-export type MatchAnomalyScoreRow = Database["public"]["Tables"]["match_anomaly_scores"]["Row"];
+// Local type definitions for wallet tracking tables (migration 0180)
+export type WalletAddressRow = {
+  id: string;
+  address: string;
+  alias?: string;
+  source: 'manual' | 'automatic' | 'discovered';
+  first_observed_at: string;
+  last_activity_at: string;
+  is_watched: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  analytics?: WalletAnalyticsRow;
+  anomaly_score?: number;
+};
+
+export type WalletTradeRow = {
+  id: string;
+  wallet_id: string;
+  condition_id: string;
+  transaction_hash: string;
+  side: 'BUY' | 'SELL';
+  outcome: string;
+  outcome_index: number;
+  size: number;
+  price: number;
+  value_usd: number;
+  timestamp: string;
+  received_at: string;
+  observed_latency_ms?: number;
+  fee?: string;
+  token_id?: string;
+  block_number?: number;
+  log_index?: number;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+
+export type WalletPositionRow = {
+  id: string;
+  wallet_id: string;
+  condition_id: string;
+  token_id: string;
+  outcome: string;
+  outcome_index: number;
+  size: number;
+  avg_price?: number;
+  entry_size?: number;
+  entry_price?: number;
+  realized_pnl?: number;
+  unrealized_pnl?: number;
+  first_trade_at: string;
+  last_update_at: string;
+  position_status: 'open' | 'closed' | 'partial';
+  created_at: string;
+};
+
+export type WalletAnalyticsRow = {
+  id?: string;
+  wallet_id: string;
+  total_trades: number;
+  total_buys: number;
+  total_sells: number;
+  total_buy_volume: number;
+  total_sell_volume: number;
+  realized_pnl: number;
+  unrealized_pnl?: number;
+  win_rate: number;
+  avg_return?: number;
+  sharpe_ratio?: number;
+  max_drawdown?: number;
+  last_calculated_at: string;
+  calculated_for_market?: string;
+  created_at?: string;
+};
+
+export type TradeAnomalyRow = {
+  id: string;
+  wallet_id: string;
+  match_id: string;
+  condition_id: string;
+  anomaly_type: 'large_trade' | 'repeated_activity' | 'position_change' | 'price_deviation' | 'timing_suspicion';
+  score: number;
+  details: Record<string, unknown>;
+  detected_at: string;
+  resolved: boolean;
+  resolved_at?: string;
+  created_at: string;
+};
+
+export type MatchAnomalyScoreRow = {
+  id: string;
+  match_id: string;
+  score: number;
+  anomaly_types: string[];
+  trade_count: number;
+  wallet_count: number;
+  data_quality: number;
+  calculated_at: string;
+  created_at: string;
+  match?: {
+    id: string;
+    team1?: { id: string; name?: string };
+    team2?: { id: string; name?: string };
+    tournaments?: { name?: string };
+  };
+};
 
 export const WALLET_ADDRESS_SELECT = "*";
 export const WALLET_TRADES_SELECT = "*";
@@ -22,8 +126,8 @@ export const WALLET_ANALYTICS_SELECT = "*";
  * Lista de carteiras monitoradas com analytics
  */
 export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
-  let q = db
-    .from("wallet_addresses")
+  const { data, error } = await db
+    .from("wallet_addresses" as any)
     .select(`
       *,
       analytics:wallet_analytics(
@@ -37,31 +141,38 @@ export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
         sharpe_ratio,
         last_calculated_at
       )
-    `)
+    ` as any)
     .eq("is_watched", true)
     .order("last_activity_at", { ascending: false })
-    .limit(100);
+    .limit(100) as any;
 
-  if (signal) q = q.abortSignal(signal);
-  const { data, error } = await q;
   if (error) throw error;
-  return data ?? [];
+  return (data as WalletAddressRow[]) ?? [];
 }
 
 /**
  * Uma carteira específica com trades e posicoes
  */
 export async function readWalletDetail(db: Db, address: string, signal?: AbortSignal) {
-  const [addressRow, trades, positions] = await Promise.all([
-    db.from("wallet_addresses").select("*").eq("address", address).maybeSingle(),
-    db.from("wallet_trades").select("*").eq("wallet_id", [addressRow?.id]).order("timestamp", { ascending: false }).limit(100),
-    db.from("wallet_positions").select("*").eq("wallet_id", [addressRow?.id]).eq("position_status", "open")
-  ]);
+  // First, get the wallet address
+  const { data: addressRow } = await db.from("wallet_addresses" as any).select("*").eq("address", address).maybeSingle();
+
+  if (!(addressRow as any)?.id) {
+    return { wallet: null, trades: [], openPositions: [] } as any;
+  }
+
+  const walletId = (addressRow as any).id;
+
+  // Get trades
+  const { data: trades } = await db.from("wallet_trades" as any).select("*").eq("wallet_id", walletId).order("timestamp", { ascending: false }).limit(100) as any;
+
+  // Get open positions
+  const { data: positions } = await db.from("wallet_positions" as any).select("*").eq("wallet_id", walletId).eq("position_status", "open") as any;
 
   return {
-    wallet: addressRow,
-    trades: trades ?? [],
-    openPositions: positions ?? []
+    wallet: { ...(addressRow as any), analytics: undefined },
+    trades: (trades as any[]) ?? [],
+    openPositions: (positions as any[]) ?? []
   };
 }
 
@@ -69,28 +180,26 @@ export async function readWalletDetail(db: Db, address: string, signal?: AbortSi
  * Análise de anomalias para um match
  */
 export async function readMatchAnomalies(db: Db, matchId: string, signal?: AbortSignal) {
-  let q = db
-    .from("trade_anomalies")
+  const { data, error } = await db
+    .from("trade_anomalies" as any)
     .select(`
       *,
       wallet:wallet_addresses(address, alias, source, last_activity_at, analytics:wallet_analytics(win_rate, realized_pnl)
-    `)
+    ` as any)
     .eq("match_id", matchId)
     .eq("resolved", false)
-    .order("score", { ascending: false });
+    .order("score", { ascending: false }) as any;
 
-  if (signal) q = q.abortSignal(signal);
-  const { data, error } = await q;
   if (error) throw error;
-  return data ?? [];
+  return (data as TradeAnomalyRow[]) ?? [];
 }
 
 /**
  * Ranking de anomalias de matches
  */
 export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSignal) {
-  let q = db
-    .from("match_anomaly_scores")
+  const { data, error } = await db
+    .from("match_anomaly_scores" as any)
     .select(`
       score,
       anomaly_types,
@@ -98,12 +207,138 @@ export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSigna
       wallet_count,
       data_quality,
       created_at
-    `)
+    ` as any)
     .order("score", { ascending: false })
-    .limit(limit);
+    .limit(limit) as any;
 
-  if (signal) q = q.abortSignal(signal);
+  if (error) throw error;
+  return (data as MatchAnomalyScoreRow[]) ?? [];
+}
+
+/**
+ * Lista de partidas CS2 monitoradas (com links para mercados Polymarket)
+ */
+export async function readMatches(db: Db, statusFilter?: "live" | "upcoming" | "finished", signal?: AbortSignal) {
+  let q: any = db.from("matches" as any)
+    .select(`
+      id,
+      tournament_id,
+      team1_id,
+      team2_id,
+      scheduled_at,
+      format,
+      status,
+      team1_score,
+      team2_score,
+      winner_team_id,
+      tournaments:tournaments(name, tier, is_lan)
+    ` as any)
+    .order("scheduled_at", { ascending: false })
+    .limit(100);
+
+  if (statusFilter) {
+    q = q.eq("status", statusFilter);
+  }
+
   const { data, error } = await q;
   if (error) throw error;
-  return data ?? [];
+  return (data as any[]) ?? [];
+}
+
+/**
+ * Uma partida específica com dados de mercado
+ */
+export async function readMatchDetail(db: Db, matchId: string, signal?: AbortSignal) {
+  const [match, marketLinks, anomalyScore] = await Promise.all([
+    db.from("matches" as any).select(`
+      *,
+      tournaments:tournaments(name, tier, is_lan)
+    `).eq("id", matchId).maybeSingle(),
+    db.from("match_market_links" as any).select("*").eq("match_id", matchId),
+    db.from("match_anomaly_scores" as any).select("score, anomaly_types, trade_count, wallet_count, data_quality, created_at").eq("match_id", matchId).maybeSingle()
+  ]);
+
+  return {
+    match: (match as any)?.data ?? null,
+    marketLinks: ((marketLinks as any)?.data) ?? [],
+    anomalyScore: ((anomalyScore as any)?.data) ?? null
+  };
+}
+
+/**
+ * Trades para uma partida específica (via condition_id)
+ */
+export async function readMatchTrades(db: Db, conditionId: string, limit = 200, signal?: AbortSignal) {
+  const { data, error } = await db
+    .from("wallet_trades" as any)
+    .select(`
+      *,
+      wallet:wallet_addresses(address, alias, source, last_activity_at, analytics:wallet_analytics(win_rate, realized_pnl)
+    ` as any)
+    .eq("condition_id", conditionId)
+    .order("timestamp", { ascending: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return (data as any[]) ?? [];
+}
+
+/**
+ * Stats de market flow para um condition_id específico
+ */
+export async function readMarketFlow(db: Db, conditionId: string, signal?: AbortSignal) {
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+  const { data } = await db
+    .from("wallet_trades" as any)
+    .select(`
+      side,
+      size,
+      price,
+      timestamp
+    ` as any)
+    .eq("condition_id", conditionId)
+    .gte("timestamp", sevenDaysAgo);
+
+  const trades = (data as any[]) ?? [];
+
+  if (trades.length === 0) {
+    return { buyVolume: 0, sellVolume: 0, netFlow: 0 };
+  }
+
+  const buyVolume = (trades as any[])
+    .filter((t: any) => t.side === "BUY")
+    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0), 0);
+
+  const sellVolume = (trades as any[])
+    .filter((t: any) => t.side === "SELL")
+    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0), 0);
+
+  return {
+    buyVolume,
+    sellVolume,
+    netFlow: buyVolume - sellVolume
+  };
+}
+
+/**
+ * Wallet trades para perfil de carteira
+ */
+export async function readWalletTrades(db: Db, walletId: string, limit = 100, signal?: AbortSignal) {
+  const { data, error } = await db
+    .from("wallet_trades" as any)
+    .select(`
+      *,
+      match:matches(
+        team1_id,
+        team2_id,
+        tournaments:tournaments(name)
+      )
+    ` as any)
+    .eq("wallet_id", walletId)
+    .order("timestamp", { ascending: false })
+    .limit(limit);
+
+  if (error) throw error;
+  return (data as any[]) ?? [];
 }
