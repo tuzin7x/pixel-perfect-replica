@@ -119,9 +119,9 @@ function formatWalletAddress(address: string): string {
 
 function WalletCard({ wallet }: { wallet: any }) {
   const stats = wallet.analytics || {};
-  const pnl = parseFloat(stats?.realized_pnl || "0");
-  const pnlFormatted = pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
-  const pnlColor = pnl >= 0 ? "text-success" : "text-destructive";
+  const pnl = stats?.realized_pnl == null ? null : parseFloat(stats.realized_pnl);
+  const pnlFormatted = pnl === null ? "—" : pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
+  const pnlColor = pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
   const winRate = stats?.win_rate ? `${(stats.win_rate * 100).toFixed(0)}%` : "—";
   const sharpe = stats?.sharpe_ratio ? stats.sharpe_ratio.toFixed(2) : "—";
   const volume = stats?.total_buy_volume ? `$${(parseFloat(stats.total_buy_volume) / 1000).toFixed(0)}K` : "—";

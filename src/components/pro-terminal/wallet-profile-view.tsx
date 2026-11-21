@@ -66,9 +66,9 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     total_buys?: number;
     total_sells?: number;
   };
-  const pnl = parseFloat(analyticsTyped?.realized_pnl || "0");
-  const pnlFormatted = pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
-  const pnlColor = pnl >= 0 ? "text-success" : "text-destructive";
+  const pnl = analyticsTyped?.realized_pnl == null ? null : parseFloat(analyticsTyped.realized_pnl);
+  const pnlFormatted = pnl === null ? "—" : pnl >= 0 ? `+$${pnl.toLocaleString()}` : `-$${Math.abs(pnl).toLocaleString()}`;
+  const pnlColor = pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive";
   const winRate = analyticsTyped?.win_rate ? `${(analyticsTyped.win_rate * 100).toFixed(0)}%` : "—";
   const sharpe = analyticsTyped?.sharpe_ratio ? analyticsTyped.sharpe_ratio.toFixed(2) : "—";
   const maxDrawdown = analyticsTyped?.max_drawdown ? `${(parseFloat(analyticsTyped.max_drawdown) * 100).toFixed(1)}%` : "—";
@@ -223,7 +223,7 @@ function PositionsTab({ positions }: { positions: any[] }) {
             </div>
             <div className="text-right">
               <p className="font-semibold">
-                {position.unrealized_pnl ? `$${parseFloat(position.unrealized_pnl).toLocaleString()}` : "0"}
+                {position.unrealized_pnl != null ? `$${parseFloat(position.unrealized_pnl).toLocaleString()}` : "—"}
               </p>
               <p className="text-xs text-muted-foreground">P&L Não Realizado</p>
             </div>
@@ -281,8 +281,11 @@ function MarketsTab({ trades }: { trades: any[] }) {
 }
 
 function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
-  const pnl = parseFloat(analytics?.realized_pnl || "0");
-  const winRate = analytics?.win_rate ? (analytics.win_rate * 100) : 0;
+  // Sem dado medido = "—", nunca 0 (R10).
+  const pnl = analytics?.realized_pnl == null ? null : parseFloat(analytics.realized_pnl);
+  const winRate = analytics?.win_rate == null ? null : analytics.win_rate * 100;
+  const buyVolume = analytics?.total_buy_volume == null ? null : parseFloat(analytics.total_buy_volume);
+  const pnlBar = pnl !== null && buyVolume ? Math.min(Math.abs((pnl / buyVolume) * 100), 100) : 0;
 
   return (
     <div className="space-y-4">
@@ -291,25 +294,25 @@ function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <p className="text-sm text-muted-foreground mb-2">Retorno Sobre o Investimento (ROI)</p>
-            <div className={`text-3xl font-bold ${pnl >= 0 ? "text-success" : "text-destructive"} mb-2`}>
-              {pnl >= 0 ? "+" : ""}{pnl.toLocaleString()}
+            <div className={`text-3xl font-bold ${pnl === null ? "text-muted-foreground" : pnl >= 0 ? "text-success" : "text-destructive"} mb-2`}>
+              {pnl === null ? "—" : `${pnl >= 0 ? "+" : ""}${pnl.toLocaleString()}`}
             </div>
             <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full ${pnl >= 0 ? "bg-success" : "bg-destructive"}`}
-                style={{ width: `${Math.abs(pnl / (parseFloat(analytics?.total_buy_volume || "100000") || 100000) * 100)}%` }}
+                className={`h-full rounded-full ${pnl !== null && pnl < 0 ? "bg-destructive" : "bg-success"}`}
+                style={{ width: `${pnlBar}%` }}
               />
             </div>
           </div>
           <div>
             <p className="text-sm text-muted-foreground mb-2">Taxa de Acerto</p>
             <div className="text-3xl font-bold mb-2">
-              {winRate.toFixed(0)}%
+              {winRate === null ? "—" : `${winRate.toFixed(0)}%`}
             </div>
             <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
               <div
                 className="h-full bg-blue-500 rounded-full"
-                style={{ width: `${winRate}%` }}
+                style={{ width: `${winRate ?? 0}%` }}
               />
             </div>
           </div>
@@ -325,11 +328,11 @@ function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Queda Máxima (drawdown)</p>
-            <p className="text-xl font-bold">{(parseFloat(analytics?.max_drawdown || "0") * 100).toFixed(1)}%</p>
+            <p className="text-xl font-bold">{analytics?.max_drawdown == null ? "—" : `${(parseFloat(analytics.max_drawdown) * 100).toFixed(1)}%`}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Total de Operações</p>
-            <p className="text-xl font-bold">{analytics?.total_trades || 0}</p>
+            <p className="text-xl font-bold">{analytics?.total_trades ?? "—"}</p>
           </div>
         </div>
       </Card>
