@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readUnresolvedWalletAnomalies, type Db } from "./pro-terminal-readers";
+import { readUnresolvedWalletAnomalies, readRecentWalletTrades, readLatestWalletSyncRuns, type Db } from "./pro-terminal-readers";
 
 function databaseWithResponse(data: unknown, error: unknown = null) {
   const eq = vi.fn().mockResolvedValue({ data, error });
@@ -28,5 +28,34 @@ describe("wallet anomaly reader", () => {
     const error = { message: "permission denied", code: "42501" };
     const { db } = databaseWithResponse(null, error);
     await expect(readUnresolvedWalletAnomalies(db)).rejects.toEqual(error);
+  });
+});
+
+describe.each([
+  ["recent trades", readRecentWalletTrades, "wallet_trades"],
+  ["latest sync", readLatestWalletSyncRuns, "wallet_sync_runs"],
+] as const)("%s response handling", (_name, reader, table) => {
+  function database(data: unknown, error: unknown = null) {
+    const response = { data, error };
+    const query = {
+      gte: vi.fn().mockResolvedValue(response),
+      order: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue(response) }),
+    };
+    const from = vi.fn().mockReturnValue({ select: vi.fn().mockReturnValue(query) });
+    return { db: { from } as unknown as Db, from };
+  }
+
+  it("returns the stored rows rather than the response wrapper", async () => {
+    const rows = [{ id: "stored-row" }];
+    const { db, from } = database(rows);
+    expect(await reader(db)).toEqual(rows);
+    expect(from).toHaveBeenCalledWith(table);
+  });
+  it("returns an empty list for absent rows", async () => {
+    expect(await reader(database(null).db)).toEqual([]);
+  });
+  it("throws read errors", async () => {
+    const error = { message: "permission denied" };
+    await expect(reader(database(null, error).db)).rejects.toEqual(error);
   });
 });
