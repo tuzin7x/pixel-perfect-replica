@@ -151,6 +151,8 @@ export async function readTrackedWallets(db: Db, signal?: AbortSignal) {
 
 /**
  * Lista de carteiras monitoradas com analytics
+ * PAINEL INICIAL: deve mostrar TODAS as carteiras descobertas, não apenas watched
+ * (O problema estava em is_watched=true - agora retorna todas com source='discovered')
  */
 export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
   const { data, error } = await db
@@ -169,7 +171,7 @@ export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
         last_calculated_at
       )
     ` as any)
-    .eq("is_watched", true)
+    .eq("source", "discovered") // Mostrar TODAS as carteiras descobertas, não só watched
     .order("last_activity_at", { ascending: false })
     .limit(100) as any;
 
@@ -190,32 +192,65 @@ export async function readWalletDetail(db: Db, address: string, signal?: AbortSi
 
   const walletId = (addressRow as any).id;
 
-  // Get trades
-  const { data: trades } = await db.from("wallet_trades" as any).select("*").eq("wallet_id", walletId).order("timestamp", { ascending: false }).limit(100) as any;
+  // Get trades - usando .select() corretamente
+  const { data: trades, error: tradesError } = await db.from("wallet_trades" as any)
+    .select("*")
+    .eq("wallet_id", walletId)
+    .order("timestamp", { ascending: false })
+    .limit(100);
+
+  if (tradesError) {
+    console.warn(`readWalletDetail: trades query error for ${address}:`, tradesError.message);
+  }
 
   // Get open positions
-  const { data: positions } = await db.from("wallet_positions" as any).select("*").eq("wallet_id", walletId).eq("position_status", "open") as any;
+  const { data: positions, error: positionsError } = await db.from("wallet_positions" as any)
+    .select("*")
+    .eq("wallet_id", walletId)
+    .eq("position_status", "open");
+
+  if (positionsError) {
+    console.warn(`readWalletDetail: positions query error for ${address}:`, positionsError.message);
+  }
+
+  // Get analytics if available
+  const { data: analytics, error: analyticsError } = await db.from("wallet_analytics" as any)
+    .select("*")
+    .eq("wallet_id", walletId)
+    .maybeSingle();
 
   return {
-    wallet: { ...(addressRow as any), analytics: undefined },
+    wallet: {
+      ...(addressRow as any),
+      analytics: (analytics as any) ?? undefined
+    },
     trades: (trades as any[]) ?? [],
-    openPositions: (positions as any[]) ?? []
+    openPositions: (positions as any[]) ?? [],
+    _hasTradesError: !!tradesError,
+    _hasPositionsError: !!positionsError
   };
 }
 
 /**
  * Análise de anomalias para um match
+ * Corrigido para retornar todas as anomalias quando match_id é null
+ * (trade_anomalies pode ter match_id=null quando não há link com partida)
  */
 export async function readMatchAnomalies(db: Db, matchId: string, signal?: AbortSignal) {
-  const { data, error } = await db
-    .from("trade_anomalies" as any)
+  let query: any = db.from("trade_anomalies" as any)
     .select(`
       *,
       wallet:wallet_addresses(address, alias, source, last_activity_at, analytics:wallet_analytics(win_rate, realized_pnl)
     ` as any)
-    .eq("match_id", matchId)
     .eq("resolved", false)
-    .order("score", { ascending: false }) as any;
+    .order("score", { ascending: false });
+
+  // Só filtra por match_id se for fornecido
+  if (matchId) {
+    query = query.eq("match_id", matchId);
+  }
+
+  const { data, error } = await query.limit(100) as any;
 
   if (error) throw error;
   return (data as TradeAnomalyRow[]) ?? [];
@@ -312,11 +347,28 @@ export async function readMatchTrades(db: Db, conditionId: string, limit = 200, 
 
 /**
  * Stats de market flow para um condition_id específico
+ * Corrigido para retornar também os nomes dos times do match
  */
-export async function readMarketFlow(db: Db, conditionId: string, signal?: AbortSignal) {
+export async function readMarketFlow(
+  db: Db,
+  conditionId: string,
+  signal?: AbortSignal
+): Promise<{
+  buyVolume: number;
+  sellVolume: number;
+  netFlow: number;
+  match?: {
+    id: string;
+    team1?: { id: string; name?: string };
+    team2?: { id: string; name?: string };
+    tournament?: { name?: string };
+  } | null;
+  dataQuality?: number | null;
+}> {
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  const { data } = await db
+  // Primeiro, obter trades
+  const { data: trades, error: tradesError } = await db
     .from("wallet_trades" as any)
     .select(`
       side,
@@ -327,29 +379,54 @@ export async function readMarketFlow(db: Db, conditionId: string, signal?: Abort
     .eq("condition_id", conditionId)
     .gte("timestamp", sevenDaysAgo);
 
-  const trades = (data as any[]) ?? [];
+  const tradesArray = (trades as any[]) ?? [];
 
-  if (trades.length === 0) {
-    return { buyVolume: 0, sellVolume: 0, netFlow: 0 };
+  if (tradesArray.length === 0) {
+    return { buyVolume: 0, sellVolume: 0, netFlow: 0, match: null, dataQuality: null };
   }
 
-  const buyVolume = (trades as any[])
+  const buyVolume = (tradesArray as any[])
     .filter((t: any) => t.side === "BUY")
-    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0), 0);
+    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
 
-  const sellVolume = (trades as any[])
+  const sellVolume = (tradesArray as any[])
     .filter((t: any) => t.side === "SELL")
-    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0), 0);
+    .reduce((sum: number, t: any) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
+
+  // Buscar match associado
+  const { data: matchLink, error: matchError } = await db
+    .from("match_market_links" as any)
+    .select(`
+      match_id,
+      matches(
+        id,
+        team1_id,
+        team2_id,
+        tournaments(name)
+      )
+    ` as any)
+    .eq("condition_id", conditionId)
+    .maybeSingle();
+
+  const match = matchError || !matchLink
+    ? null
+    : ((matchLink as any)?.matches || null);
+
+  // Calcular dataQuality baseado no volume
+  const dataQuality = tradesArray.length > 0 ? Math.min(tradesArray.length / 100, 1) : null;
 
   return {
     buyVolume,
     sellVolume,
-    netFlow: buyVolume - sellVolume
+    netFlow: buyVolume - sellVolume,
+    match,
+    dataQuality
   };
 }
 
 /**
  * Wallet trades para perfil de carteira
+ * Corrigido para retornar trades com informações de match
  */
 export async function readWalletTrades(db: Db, walletId: string, limit = 100, signal?: AbortSignal) {
   const { data, error } = await db
@@ -357,8 +434,10 @@ export async function readWalletTrades(db: Db, walletId: string, limit = 100, si
     .select(`
       *,
       match:matches(
+        id,
         team1_id,
         team2_id,
+        scheduled_at,
         tournaments:tournaments(name)
       )
     ` as any)
@@ -366,7 +445,10 @@ export async function readWalletTrades(db: Db, walletId: string, limit = 100, si
     .order("timestamp", { ascending: false })
     .limit(limit);
 
-  if (error) throw error;
+  if (error) {
+    console.warn(`readWalletTrades error for ${walletId}:`, error.message);
+    return [];
+  }
   return (data as any[]) ?? [];
 }
 

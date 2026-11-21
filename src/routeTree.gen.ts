@@ -38,6 +38,7 @@ import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
 import { Route as ApiCronPandascoreRouteImport } from './routes/api/cron/pandascore'
 import { Route as ApiCronRosterBackfillRouteImport } from './routes/api/cron/roster-backfill'
+import { Route as ApiCronRunWalletTestRouteImport } from './routes/api/cron/run-wallet-test'
 import { Route as ApiCronWalletSyncRouteImport } from './routes/api/cron/wallet-sync'
 import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
@@ -208,6 +209,11 @@ const ApiCronRosterBackfillRoute = ApiCronRosterBackfillRouteImport.update({
   path: '/api/cron/roster-backfill',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronRunWalletTestRoute = ApiCronRunWalletTestRouteImport.update({
+  id: '/api/cron/run-wallet-test',
+  path: '/api/cron/run-wallet-test',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronWalletSyncRoute = ApiCronWalletSyncRouteImport.update({
   id: '/api/cron/wallet-sync',
   path: '/api/cron/wallet-sync',
@@ -336,6 +342,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/run-wallet-test': typeof ApiCronRunWalletTestRoute
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
@@ -384,6 +391,7 @@ export interface FileRoutesByTo {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/run-wallet-test': typeof ApiCronRunWalletTestRoute
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
@@ -434,6 +442,7 @@ export interface FileRoutesById {
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
   '/api/cron/pandascore': typeof ApiCronPandascoreRoute
   '/api/cron/roster-backfill': typeof ApiCronRosterBackfillRoute
+  '/api/cron/run-wallet-test': typeof ApiCronRunWalletTestRoute
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
@@ -484,6 +493,7 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/run-wallet-test'
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
@@ -532,6 +542,7 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/run-wallet-test'
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
@@ -581,6 +592,7 @@ export interface FileRouteTypes {
     | '/api/cron/model-agents'
     | '/api/cron/pandascore'
     | '/api/cron/roster-backfill'
+    | '/api/cron/run-wallet-test'
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
@@ -616,6 +628,7 @@ export interface RootRouteChildren {
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
   ApiCronPandascoreRoute: typeof ApiCronPandascoreRoute
   ApiCronRosterBackfillRoute: typeof ApiCronRosterBackfillRoute
+  ApiCronRunWalletTestRoute: typeof ApiCronRunWalletTestRoute
   ApiCronWalletSyncRoute: typeof ApiCronWalletSyncRoute
   ApiPublicLedgerChainRoute: typeof ApiPublicLedgerChainRoute
   ApiWebhooksFirecrawlRankingRoute: typeof ApiWebhooksFirecrawlRankingRoute
@@ -834,6 +847,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronRosterBackfillRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/run-wallet-test': {
+      id: '/api/cron/run-wallet-test'
+      path: '/api/cron/run-wallet-test'
+      fullPath: '/api/cron/run-wallet-test'
+      preLoaderRoute: typeof ApiCronRunWalletTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/wallet-sync': {
       id: '/api/cron/wallet-sync'
       path: '/api/cron/wallet-sync'
@@ -1040,6 +1060,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
   ApiCronPandascoreRoute: ApiCronPandascoreRoute,
   ApiCronRosterBackfillRoute: ApiCronRosterBackfillRoute,
+  ApiCronRunWalletTestRoute: ApiCronRunWalletTestRoute,
   ApiCronWalletSyncRoute: ApiCronWalletSyncRoute,
   ApiPublicLedgerChainRoute: ApiPublicLedgerChainRoute,
   ApiWebhooksFirecrawlRankingRoute: ApiWebhooksFirecrawlRankingRoute,
