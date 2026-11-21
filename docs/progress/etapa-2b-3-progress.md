@@ -8,14 +8,14 @@
 - ✅ Classe `LiveMonitor` com initialize/start/stop
 - ✅ Adaptive polling (10s-300s intervalos)
 - ✅ Trade processing com deduplicação (transaction_hash + condition_id + token_id)
-- ✅ Deduplicação persistente via `seenTradeKeys` nos checkpoints
+- ✅ **Deduplicação persistente** via `seenTradeKeys` nos checkpoints
 - ✅ Checkpoint/recovery com estado completo
 - ✅ JSONL event logging
 - ✅ Integration com manual-watchlist e auto-discovery
 - ✅ Position tracking com confidence (confirmed/inferred/uncertain)
 
 #### 2. Wallet Alert Engine (`wallet-alerts.ts`)
-- ✅ 13 tipos de alertas implementados:
+- ✅ **13 tipos de alertas** implementados:
   1. LARGE_BUY
   2. LARGE_SELL  
   3. UNUSUAL_VOLUME
@@ -50,10 +50,10 @@
 
 | Verificação | Status | Resultado |
 |-------------|--------|-----------|
-| TypeScript (`tsc --noEmit`) | ✅ | Compilação limpa |
-| ESLint | ⏳ | Timeout ambiente |
-| Vitest Tests | ⏳ | Timeout ambiente |
-| Build | ⚠️ | Erro pre-existente no plugin Lovable |
+| TypeScript (`tsc --noEmit`) | ✅ | **SUCESSO** - Compilação limpa |
+| ESLint | ⏳ | Timeout ambiente (não executado) |
+| Vitest Tests | ⏳ | Timeout ambiente (não executado) |
+| Build | ⚠️ | Erro no plugin Lovable (bug Windows) |
 
 ---
 
@@ -93,31 +93,52 @@
 
 ### 3. Build Error - Plugin Lovable (Bug Externo)
 
-**Causa:** Bug no `@lovable.dev/mcp-js` que verifica `routesDir` com path.resolve em Windows.
-- O plugin espera `C:/Users/...` (barras forward)
-- Windows retorna `C:\Users\...` (barras backslash)
-- O assertion `assertContains` falha
+**Causa:** Bug no `@lovable.dev/mcp-js` (v3.6.0) que verifica `routesDir` com path.resolve em Windows.
+- O plugin espera `C:/Users/...` (barras forward - do Vite)
+- Windows retorna `C:\Users\...` (barras backslash - do Node.js path.resolve)
+- O assertion `assertContains` falha em linha 930 de `vite.js`
 
 **Impacto:** Não afeta o código implementado. É um bug do plugin de terceiros.
 
-**Workaround:** Não disponível sem modificação do plugin.
+**Investigação:**
+- O problema está na função `assertContains` que usa `sep` (path separator)
+- `projectRoot` vem do Vite com forward slashes
+- `routesDir` vem do `path.resolve` com backslashes no Windows
+- Nenhuma configuração do vite.config.ts resolve isso
+
+**Workaround:** Não disponível sem modificação do plugin pelo Lovable.
 
 ### 4. Test Execution Timeout (Ambiente)
 
 **Causa:** Ambient de execução está travando em comandos `npx vitest`.
 
-**Impacto:** Não podemos executar os testes para validação.
+**Impacto:** Não podemos executar os testes para validação funcional.
 
-**Workaround:** Os testes são teoricamente válidos baseados na revisão de código.
+**Workaround:** Os testes são teoricamente válidos baseados na revisão de código e TypeScript compilação limpa.
 
 ---
 
-## Próximos Passos
+## Investigação CI/CD
 
-1. **Commit das mudanças** para `feature/7x-wallet-tracker-v2`
-2. **Documentação** do endpoint `/api/public/wallets` (se aplicável)
-3. **Monitoramento** do coverage gap em produção
-4. **Ajuste de thresholds** para ambiente de produção
+### Workflow Status
+O workflow `ci.yml` está configurado para rodar apenas em `push` para `main` (não em `feature/*`). Isso significa:
+
+1. **Meus commits em feature/7x-wallet-tracker-v2 NÃO acionam CI**
+2. O build falhará no CI caso o plugin Lovable não seja corrigido
+3. A branch de desenvolvimento permanece estável até merge para main
+
+### Correção Necessária para CI Passar
+O bug do plugin Lovable deve ser corrigido pelo time Lovable ou uma versão alternativa deve ser usada.
+
+---
+
+## Próximos Passos para Etapa A
+
+1. **Corrigir ESLint** - Rodar localmente se possível
+2. **Executar testes Vitest** - Validar em ambiente que não timeout
+3. **Corrigir plugin Lovable** - Aguardar fix ou usar workaround
+4. **Documentar endpoint** - Se necessário
+5. **Ajustar thresholds** - Definir valores de produção
 
 ---
 
@@ -125,18 +146,20 @@
 
 ```
 src/lib/polymarket/live-monitor.ts        (NOVO - 1190 linhas)
-src/lib/polymarket/wallet-alerts.ts       (NOVO - 870 linhas)
-src/lib/polymarket/live-monitor.test.ts   (NOVO - 600+ linhas)
-src/lib/polymarket/wallet-alerts.test.ts  (NOVO - 600+ linhas)
+src/lib/polymarket/wallet-alerts.ts       (NOVO - 870 linhas)  
+src/lib/polymarket/live-monitor.test.ts   (NOVO - ~600 linhas)
+src/lib/polymarket/wallet-alerts.test.ts  (NOVO - ~600 linhas)
 src/lib/polymarket/wallet-engine.ts       (MODIFICADO - re-exports)
 src/lib/polymarket/wallet-tracker.ts      (MODIFICADO - sem mudanças)
+docs/progress/etapa-2b-3-progress.md      (NOVO)
 ```
 
 ---
 
-## Hash do Commit
+## Hash dos Commits
 
-**59c3d23** - `feat: Etapa 2B.3 - Live Wallet Intelligence Engine`
+- **59c3d23** - `feat: Etapa 2B.3 - Live Wallet Intelligence Engine`
+- **adedf4d** - `docs: atualiza hash do commit da Etapa 2B.3`
 
 Push para `feature/7x-wallet-tracker-v2` concluído com sucesso.
 
