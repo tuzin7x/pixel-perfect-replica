@@ -13,10 +13,8 @@ import {
   Zap,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets, readAnomalyRanking } from "@/lib/pro-terminal-readers";
+import { readWatchedWallets, readAnomalyRanking, readMatches } from "@/lib/pro-terminal-readers";
 
-// Links are rendered with type assertions to bypass strict route typing issues
-// The paths are valid routes as defined in routeTree.gen.ts
 type RoutePath = string;
 
 function NavLink({ to, children, ...props }: { to: RoutePath } & React.ComponentProps<typeof Link>) {
@@ -37,21 +35,45 @@ export function DashboardView() {
 
   const anomalyQuery = useQuery({
     queryKey: ["anomalyRanking"],
-    queryFn: () => readAnomalyRanking(supabase, 3),
+    queryFn: () => readAnomalyRanking(supabase, 10),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
+  const tradesQuery = useQuery({
+    queryKey: ["recentTrades"],
+    queryFn: () => supabase.from("wallet_trades").select("*").gte("timestamp", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const syncRunsQuery = useQuery({
+    queryKey: ["walletSyncRuns"],
+    queryFn: () => supabase.from("wallet_sync_runs").select("*, created_at").order("created_at", { ascending: false }).limit(1),
+    staleTime: 30_000,
+  });
+
   const wallets = walletsQuery.data ?? [];
   const anomalyRanking = anomalyQuery.data ?? [];
+  const tradesData = (tradesQuery.data?.data as any[]) ?? [];
 
   const totalWallets = wallets.length;
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
   const withAnomaly = anomalyRanking.length;
 
-  // Calcula volume total de buys
-  const totalVolume = wallets.reduce((sum: number, w: any) => sum + (parseFloat(w.analytics?.total_buy_volume || "0") || 0), 0);
-  const formattedVolume = totalVolume >= 1000000 ? `$${(totalVolume / 1000000).toFixed(1)}M` : `$${totalVolume.toLocaleString()}`;
+  // Calcula volume REAL de trades NAS ÚLTIMAS 24h
+  const total24hVolume = tradesData.reduce((sum: number, t: any) => {
+    return sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1);
+  }, 0);
+  const formattedVolume = total24hVolume >= 1000000 ? `$${(total24hVolume / 1000000).toFixed(1)}M` : `$${total24hVolume.toLocaleString()}`;
+
+  // Status do monitor - verifica se houve sync recente
+  const lastSync = (syncRunsQuery.data?.data as any[])?.[0];
+  const syncStatus = lastSync
+    ? (new Date(lastSync.created_at) > new Date(Date.now() - 5 * 60 * 1000) ? "Ativo" : "Desativado")
+    : "Desativado";
+  const syncTime = lastSync ? new Date(lastSync.created_at).toLocaleString('pt-BR') : "Nunca";
+  const syncDuration = lastSync?.duration_ms ? `${lastSync.duration_ms}ms` : "—";
 
   return (
     <div className="space-y-6">
@@ -67,21 +89,21 @@ export function DashboardView() {
         <OverviewCard
           title="Volume de Trades (24h)"
           value={formattedVolume}
-          change="Total em buys"
+          change={`$${tradesData.length} trades`}
           icon={TrendingUp}
           href="/pro-terminal/wallets"
         />
         <OverviewCard
           title="Anomalias Detectadas"
           value={String(withAnomaly)}
-          change="Score > 70"
+          change={syncStatus}
           icon={AlertCircle}
           href="/pro-terminal/anomaly"
         />
         <OverviewCard
           title="Status do Monitor"
-          value="Ativo"
-          change="Última atualização: há 12s"
+          value={syncStatus}
+          change={`Última sync: ${syncTime} (${syncDuration})`}
           icon={Clock}
           href="/pro-terminal/settings"
         />
@@ -92,9 +114,9 @@ export function DashboardView() {
         <Card className="p-4">
           <h3 className="font-semibold mb-3">Ações Rápidas</h3>
           <div className="space-y-2">
-            <NavLink to="/pro-terminal/wallets"><Button variant="outline" className="w-full justify-start"><Users className="mr-2 size-4" />Gerenciar Carteiras Acompanhadas</Button></NavLink>
-            <NavLink to="/pro-terminal/matches"><Button variant="outline" className="w-full justify-start"><Zap className="mr-2 size-4" />Ver Partidas ao Vivo</Button></NavLink>
-            <NavLink to="/pro-terminal/anomaly"><Button variant="outline" className="w-full justify-start"><BarChart3 className="mr-2 size-4" />Ver Radar de Anomalias</Button></NavLink>
+            <NavLink to="/pro-terminal/wallets"><Button variant="outline" className="w-full justify-start"><Users className="mr-2 size-4" />Rastreador de Carteiras</Button></NavLink>
+            <NavLink to="/pro-terminal/matches"><Button variant="outline" className="w-full justify-start"><Zap className="mr-2 size-4" />Partidas Monitoradas</Button></NavLink>
+            <NavLink to="/pro-terminal/anomaly"><Button variant="outline" className="w-full justify-start"><BarChart3 className="mr-2 size-4" />Radar de Anomalias</Button></NavLink>
           </div>
         </Card>
 
@@ -103,7 +125,7 @@ export function DashboardView() {
           <div className="space-y-3">
             {anomalyRanking.length > 0 ? (
               anomalyRanking.map((item: any, idx: number) => (
-                <AnomalyItem key={item.match_id || idx} score={item.score} match={item.match || `Match ${idx+1}`} tournament={item.tournament || ""} />
+                <AnomalyItem key={item.match_id || idx} score={item.score} match={item.match || `Market ${idx+1}`} tournament={item.tournament || ""} />
               ))
             ) : (
               <p className="text-sm text-muted-foreground">Nenhuma anomalia detectada.</p>
@@ -117,15 +139,15 @@ export function DashboardView() {
             {wallets.slice(0, 3).map((w: any, idx: number) => (
               <ActivityItem
                 key={w.address}
-                wallet={w.address}
+                wallet={w.address.slice(0, 8)}
                 action="trade"
-                amount={`$${w.analytics?.total_buy_volume ? (parseFloat(w.analytics.total_buy_volume) / 1000).toFixed(0) + 'K' : '—'} volume`}
-                market={w.alias || "Carteira monitorada"}
+                amount={w.analytics?.total_trades ? `${w.analytics.total_trades} trades` : "1 trade"}
+                market={w.alias || w.outcome || "Carteira"}
                 time={w.last_activity_at ? new Date(w.last_activity_at).toLocaleString('pt-BR') : "N/A"}
               />
             ))}
             {wallets.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nenhuma carteira na watchlist.</p>
+              <p className="text-sm text-muted-foreground">Nenhuma carteira descoberta.</p>
             )}
           </div>
         </Card>
