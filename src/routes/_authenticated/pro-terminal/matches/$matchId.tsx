@@ -1,0 +1,31 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { AppShell, PageHeader } from '@/components/app-shell';
+import { MatchAnalysisView } from '@/components/pro-terminal/match-analysis-view';
+import { ArrowLeft } from 'lucide-react';
+
+export const Route = createFileRoute('/_authenticated/pro-terminal/matches/$matchId')({
+  head: () => ({
+    meta: [
+      { title: 'Análise da Partida — Pro Terminal' },
+      { name: 'description', content: "Detalhes completos de análise de partida e anomalias." },
+    ],
+  }),
+  component: MatchDetailPage,
+});
+
+function MatchDetailPage() {
+  const { matchId } = Route.useParams();
+
+  return (
+    <AppShell>
+      <Link
+        to='.'
+        className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
+      >
+        <ArrowLeft className='size-4' />
+        Voltar às partidas
+      </Link>
+      <MatchAnalysisView matchId={matchId} />
+    </AppShell>
+  );
+}

@@ -1,0 +1,31 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { AppShell, PageHeader } from '@/components/app-shell';
+import { WalletProfileView } from '@/components/pro-terminal/wallet-profile-view';
+import { ArrowLeft } from 'lucide-react';
+
+export const Route = createFileRoute('/_authenticated/pro-terminal/wallets/$address')({
+  head: () => ({
+    meta: [
+      { title: 'Perfil da Carteira — Pro Terminal' },
+      { name: 'description', content: "Detalhes completos de análise de carteira e histórico de trades." },
+    ],
+  }),
+  component: WalletProfilePage,
+});
+
+function WalletProfilePage() {
+  const { address } = Route.useParams();
+
+  return (
+    <AppShell>
+      <Link
+        to='..'
+        className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
+      >
+        <ArrowLeft className='size-4' />
+        Voltar às carteiras
+      </Link>
+      <WalletProfileView address={address} />
+    </AppShell>
+  );
+}

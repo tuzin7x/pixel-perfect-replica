@@ -1,0 +1,203 @@
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RefreshCw, Activity, Database, Bell, Clock } from "lucide-react";
+
+/**
+ * Settings View for Pro Terminal
+ * Includes wallet settings, monitoring configuration
+ */
+export function SettingsView() {
+  return (
+    <div className="space-y-6">
+      {/* Wallet Tracking Settings */}
+      <Card className="p-4">
+        <h3 className="font-semibold mb-3">Wallet Tracking</h3>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">Ativar Monitoramento</Label>
+              <p className="text-xs text-muted-foreground">
+                Coleta automática de negociações da Polymarket
+              </p>
+            </div>
+            <Switch defaultChecked={true} />
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">Auto-discovery</Label>
+              <p className="text-xs text-muted-foreground">
+                Descobre novas carteiras automaticamente
+              </p>
+            </div>
+            <Switch defaultChecked={true} />
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">Alertas em tempo real</Label>
+              <p className="text-xs text-muted-foreground">
+                Notificações quando há atividade significativa
+              </p>
+            </div>
+            <Switch defaultChecked={true} />
+          </div>
+
+          <div>
+            <Label className="text-sm font-medium mb-1.5 block">Intevalo de atualização</Label>
+            <Select defaultValue="30">
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10 segundos</SelectItem>
+                <SelectItem value="30">30 segundos</SelectItem>
+                <SelectItem value="60">1 minuto</SelectItem>
+                <SelectItem value="120">2 minutos</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Card>
+
+      {/* Wallet Watchlist */}
+      <Card className="p-4">
+        <h3 className="font-semibold mb-3">Watchlist de Carteiras</h3>
+        <div className="space-y-3">
+          <WatchlistItem
+            address="0x7a250d56..."
+            label="Big Money"
+            source="manual"
+            trades={142}
+            volume="$1.2M"
+          />
+          <WatchlistItem
+            address="0xf851a98b..."
+            label="Auto-descoberta"
+            source="automatic"
+            trades={67}
+            volume="$450K"
+          />
+          <Button variant="outline" className="w-full">
+            + Adicionar carteira
+          </Button>
+        </div>
+      </Card>
+
+      {/* Anomaly Settings */}
+      <Card className="p-4">
+        <h3 className="font-semibold mb-3">Anomaly Detection</h3>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <Label className="text-sm font-medium">Habilitar Anomaly Radar</Label>
+              <p className="text-xs text-muted-foreground">
+                Calcula scores de anomalia automaticamente
+              </p>
+            </div>
+            <Switch defaultChecked={true} />
+          </div>
+
+          <div>
+            <Label className="text-sm font-medium mb-1.5 block">Threshold mínimo</Label>
+            <Select defaultValue="65">
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="50">50 (sensível)</SelectItem>
+                <SelectItem value="65">65 (padrão)</SelectItem>
+                <SelectItem value="80">80 (restrictivo)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="bg-muted/50 p-3 rounded-md">
+            <p className="text-xs font-medium mb-1">Configurações avançadas</p>
+            <ul className="text-xs text-muted-foreground space-y-1">
+              <li>• Large trade threshold: $10,000 USD</li>
+              <li>• Volume multiplier: 3x usual</li>
+              <li>• Repeated trades window: 5 minutos</li>
+            </ul>
+          </div>
+        </div>
+      </Card>
+
+      {/* Data & Monitoring Status */}
+      <Card className="p-4">
+        <h3 className="font-semibold mb-3">Status da Conexão</h3>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+            <Activity className="size-5 text-blue-500" />
+            <div>
+              <p className="font-medium">API Polymarket</p>
+              <p className="text-xs text-muted-foreground">Conectado</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+            <Database className="size-5 text-green-500" />
+            <div>
+              <p className="font-medium">Banco de Dados</p>
+              <p className="text-xs text-muted-foreground">Sincronizado há 2 min</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+            <Bell className="size-5 text-purple-500" />
+            <div>
+              <p className="font-medium">Serviço de Alertas</p>
+              <p className="text-xs text-muted-foreground">Ativo</p>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Actions */}
+      <div className="flex gap-2">
+        <Button variant="outline">
+          <RefreshCw className="mr-2 size-4" />
+          Forçar sincronização
+        </Button>
+        <Button>
+          Salvar Configurações
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface WatchlistItemProps {
+  address: string;
+  label: string;
+  source: "manual" | "automatic";
+  trades: number;
+  volume: string;
+}
+
+function WatchlistItem({ address, label, source, trades, volume }: WatchlistItemProps) {
+  return (
+    <div className="border rounded-lg p-3">
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="font-mono text-xs">{address}</span>
+            <Badge variant={source === "manual" ? "default" : "secondary"} className="text-xs">
+              {source === "manual" ? "Manual" : "Auto"}
+            </Badge>
+          </div>
+          <p className="text-sm font-medium">{label}</p>
+          <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1">
+            <span>{trades} trades</span>
+            <span>{volume}</span>
+          </div>
+        </div>
+        <Button variant="ghost" size="sm">
+          Ver perfil
+        </Button>
+      </div>
+    </div>
+  );
+}
