@@ -1,3 +1,4 @@
+import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
 /**
  * 7x Wallet Sync Server — coleta e persistência de trades públicos da Polymarket
  *
@@ -429,9 +430,7 @@ async function calculateAndPersistAnalytics(
     // Sharpe precisa de série temporal de retornos
     // P&L realizado precisa de matching buy/sell
 
-    const { error } = await db
-      .from("wallet_analytics")
-      .upsert({
+    const { error } = await saveWalletAnalytics(db, {
         wallet_id: walletId,
         total_trades: totalTrades,
         total_buys: stats.buys,
@@ -446,7 +445,7 @@ async function calculateAndPersistAnalytics(
         // max_drawdown: null,
         last_calculated_at: new Date().toISOString(),
         // calculated_for_market: null,
-      });
+    });
 
     if (!error) updated++;
     else errors.push(`Analytics upsert error for ${walletId}: ${error.message}`);

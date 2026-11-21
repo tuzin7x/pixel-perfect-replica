@@ -1,3 +1,4 @@
+import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
 /**
  * 7x Wallet Sync Orchestrator — descoberta dinâmica e sincronização de trades
  *
@@ -265,9 +266,7 @@ export async function syncWalletTrades(
       .filter(t => t.side === "SELL")
       .reduce((sum, t) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
 
-    await db
-      .from("wallet_analytics")
-      .upsert({
+    await saveWalletAnalytics(db, {
         wallet_id: walletId,
         total_trades: buys + sells,
         total_buys: buys,
@@ -276,7 +275,7 @@ export async function syncWalletTrades(
         total_sell_volume: sellVolume,
         // realized_pnl, unrealized_pnl, win_rate, sharpe_ratio: NULL (sem evidência)
         last_calculated_at: new Date().toISOString(),
-      });
+    });
 
     return { tradesInserted, tradesSkipped, anomaliesInserted };
   } catch (error) {
