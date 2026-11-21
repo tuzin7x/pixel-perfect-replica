@@ -1,0 +1,66 @@
+name: CS2 Wallet Tracker Sync
+
+on:
+  # Scheduled every 5 seconds using the managed scheduler
+  # GitHub Actions: only backup runs, primary via /api/public/jobs/*
+  schedule:
+    - cron: "*/5 * * * *" # Every 5 minutes as backup (primary: 5s via managed scheduler)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode"
+        type: choice
+        required: true
+        default: live
+        options:
+          - live
+          - full
+
+permissions:
+  contents: read
+  id-token: write # GitHub supplies a short-lived signed JWT
+
+concurrency:
+  group: wallet-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Call wallet sync endpoint
+        env:
+          WALLET_SYNC_BASE_URL: https://screenshot-to-story-504.lovable.app
+          REQUESTED_MODE: ${{ inputs.mode || 'live' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::error::GitHub OIDC is unavailable for this workflow."
+            exit 1
+          fi
+
+          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=cs2-intelligence-cron-v1" | jq -r '.value // empty')"
+          if [[ -z "${OIDC_TOKEN}" ]]; then
+            echo "::error::GitHub did not issue an OIDC token."
+            exit 1
+          fi
+
+          RESPONSE="$(curl --fail --silent --show-error \
+            --connect-timeout 10 --max-time 60 \
+            --retry 1 --retry-delay 5 \
+            --request POST \
+            --header "Authorization: Bearer ${OIDC_TOKEN}" \
+            "${WALLET_SYNC_BASE_URL%/}/api/cron/wallet-sync?mode=${REQUESTED_MODE}")"
+
+          if ! jq -e 'type == "object" and (.status == "success" or .status == "partial" or .status == "error")' \
+            <<< "${RESPONSE}" >/dev/null 2>&1; then
+            echo "::error::Wallet sync incomplete or invalid response"
+            exit 1
+          fi
+
+          echo "Wallet sync finished (mode: ${REQUESTED_MODE})."
+          jq '.' <<< "${RESPONSE}"

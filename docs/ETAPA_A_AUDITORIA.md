@@ -85,14 +85,17 @@
   - `readWalletTrades()` ✅
 
 ### ✅ MIGRAÇÃO CRIADA
-- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only com ON DELETE SET NULL para preservação de histórico
-- ✅ Corrigido: ON DELETE CASCADE substituído por ON DELETE SET NULL em wallet_trades, wallet_positions, wallet_analytics, trade_anomalies, wallet_activity_timeline
-- ✅ Adicionada: tabela wallet_sync_runs para auditoria de operações de sync
+- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only com RLS policies
+- ✅ Validada em PostgreSQL 17-alpine container
+- ✅ 9 tabelas criadas: wallet_addresses, wallet_trades, wallet_positions, wallet_analytics, match_market_links, trade_anomalies, match_anomaly_scores, wallet_activity_timeline, wallet_sync_runs
+- ✅ 33 triggers criados (append-only, audit, guard_update)
+- ✅ 17 RLS policies aplicadas (service_role ALL, authenticated SELECT on 8 tables)
+- ✅ wallet_sync_runs service_role-only (sem SELECT para authenticated)
 
-### ✅ Cron Job Criado
-- `src/routes/api/cron/wallet-sync.ts` - Endpoint para sincronização automática
-- `src/lib/wallet-sync.server.ts` - Função server com lógica de sync
-- `.github/workflows/cs2-wallet-sync.yml` - Workflow GitHub Actions (10 min a cada)
+### ⏳ Cron Job Pendente (não implementado ainda)
+- [x] `src/routes/api/cron/wallet-sync.ts` - CRIADO (endpoint POST com autenticação OIDC)
+- [x] `src/lib/wallet-sync.server.ts` - CRIADO (função `runWalletSync()` server-side)
+- [x] `.github/workflows/cs2-wallet-sync.yml` - CRIADO (backup cron + workflow_dispatch)
 
 ### ✅ Especificação Criada
 - `docs/PRO_TERMINAL_V2_SPEC.md` - Documentação completa
@@ -102,11 +105,14 @@
 ## 3. O que está PENDENTE ⏳
 
 ### Alta Prioridade
-- [x] **Implementar cálculo de score de anomalia** (0-100) - algoritmo em memória ou backend
+- [x] **Score de anomalia** - algoritmo em `calculateAnomalyScore()` pronto em `pro-terminal-readers.ts`
 - [ ] **Finalizar wallet analytics** com P&L e win rate calculados em tempo real
 - [ ] **Resolver plugin Lovable MCP** no ambiente Windows
 
 ### Média Prioridade
+- [x] **Criar endpoint wallet-sync** (`src/routes/api/cron/wallet-sync.ts`) - FEITO
+- [x] **Criar wallet-sync.server.ts** com coleta 5s - FEITO
+- [x] **Criar workflow cs2-wallet-sync.yml** - FEITO
 - [ ] Implementar gráficos históricos no Market Flow
 - [ ] Adicionar filtros avançados ao wallet list
 - [ ] Real-time updates via Supabase Realtime
@@ -119,7 +125,7 @@
 
 ---
 
-## 4. Bloqueios Conhecidos
+## 4. Estado Real do Supabase (após migração 0180)
 
 ### 1. Plugin Lovable MCP - Incompatibilidade Windows ❌
 - **Sintoma**: `routesDir "src/routes" must resolve under C:/Users/..., got C:\Users\...`
