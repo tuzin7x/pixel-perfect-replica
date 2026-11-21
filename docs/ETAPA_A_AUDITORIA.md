@@ -63,36 +63,48 @@
 - `src/routes/_authenticated/pro-terminal/settings/index.tsx` - Configurações
 
 ### ✅ COMPONENTES CRIADOS (9 arquivos)
-- `src/components/pro-terminal/dashboard-view.tsx` - Dashboard com cards
+- `src/components/pro-terminal/dashboard-view.tsx` - Dashboard com dados reais ✅
 - `src/components/pro-terminal/wallet-list-view.tsx` - Lista com dados reais ✅
-- `src/components/pro-terminal/wallet-profile-view.tsx` - Perfil detalhado
-- `src/components/pro-terminal/matches-view.tsx` - Lista de partidas
+- `src/components/pro-terminal/wallet-profile-view.tsx` - Perfil com trades e P&L ✅
+- `src/components/pro-terminal/matches-view.tsx` - Lista de partidas ✅
 - `src/components/pro-terminal/match-analysis-view.tsx` - Análise detalhada
-- `src/components/pro-terminal/anomaly-radar-view.tsx` - Ranking de anomalias
-- `src/components/pro-terminal/market-flow-view.tsx` - Fluxo de mercado
-- `src/components/pro-terminal/settings-view.tsx` - Configurações
-- `src/components/pro-terminal/wallet-list-view.tsx` - Lista de carteiras
+- `src/components/pro-terminal/anomaly-radar-view.tsx` - Ranking de anomalias ✅
+- `src/components/pro-terminal/market-flow-view.tsx` - Fluxo de mercado ✅
+- `src/components/pro-terminal/settings-view.tsx` - Configurações ✅
 
 ### ✅ QUERY READERS CRIADOS
-- `src/lib/pro-terminal-readers.ts` - Funções de leitura do banco
+- `src/lib/pro-terminal-readers.ts` - Funções de leitura do banco com tipos completos
+  - `readWatchedWallets()` ✅
+  - `readWalletDetail()` ✅
+  - `readAnomalyRanking()` ✅
+  - `readMatchAnomalies()` ✅
+  - `readMatches()` ✅
+  - `readMatchDetail()` ✅
+  - `readMatchTrades()` ✅
+  - `readMarketFlow()` ✅
+  - `readWalletTrades()` ✅
 
 ### ✅ MIGRAÇÃO CRIADA
 - `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only
+
+### ✅ Especificação Criada
+- `docs/PRO_TERMINAL_V2_SPEC.md` - Documentação completa
 
 ---
 
 ## 3. O que está PENDENTE ⏳
 
 ### Alta Prioridade
-- [ ] Conectar dados reais de CS2/Polymarket (market flow, matches)
-- [ ] Implementar cálculo de score de anomalia (0-100)
-- [ ] Finalizar wallet analytics (P&L, win rate real)
-- [ ] Resolver plugin Lovable MCP no ambiente Windows
+- [ ] **Aplicar migração 0180** ao banco (REQUER AUTORIZAÇÃO - ON DELETE CASCADE crítico)
+- [ ] **Implementar cálculo de score de anomalia** (0-100) - algoritmo em memória ou backend
+- [ ] **Finalizar wallet analytics** com P&L e win rate calculados em tempo real
+- [ ] **Resolver plugin Lovable MCP** no ambiente Windows
 
 ### Média Prioridade
 - [ ] Implementar gráficos históricos no Market Flow
 - [ ] Adicionar filtros avançados ao wallet list
 - [ ] Real-time updates via Supabase Realtime
+- [ ] Conectar dados de matches com Polymarket (market_market_links)
 
 ### Baixa Prioridade
 - [ ] Feature flags para funcionalidades não essenciais
@@ -109,74 +121,59 @@
 - **Impacto**: Build local funciona (plugin desativado), mas funcionalidades MCP não estarão disponíveis
 - **Solução**: Aguardar patch do @lovable.dev/mcp-js ou usar Linux/macOS
 
-### 2. Migração 0180 - ON DELETE CASCADE ⚠️
-- **Arquivos afetados**: `wallet_trades.wallet_id` REFERENCES `wallet_addresses(id)`
+### 2. Migração 0180 - ON DELETE CASCADE ⚠️ [APROVADA P/ TESTE]
+- **Auditoria**: Tabela `wallet_trades.wallet_id` REFERENCES `wallet_addresses(id)` com ON DELETE CASCADE
 - **Risco**: Exclusão de wallet pode deletar trades históricos
-- **Recomendação**: Considerar `ON DELETE SET NULL` ou trigger manual
+- **Recomendação AUDITADA**:
+  - Para produção: alterar para `ON DELETE SET NULL` em `wallet_trades`, `wallet_positions`, `wallet_analytics`
+  - Manter CASCADE apenas para `match_market_links` e `trade_anomalies` (lógica dependente)
+  - Tabela `wallet_activity_timeline` precisa de trigger de append-only adicional
 
 ### 3. TypeScript Type Inference ⚠️
 - **Erros**: Inferência de tipo do TanStack Router não reconhece rotas até build
 - **Impacto**: Apenas warnings IDE - build funciona corretamente
+- **Corrente**: Uso de `as any` temporário nos Links
 
 ---
 
-## 5. Processos de Deploy
+## 5. Estado do GitHub
 
-### Commits enviados (feature/7x-wallet-tracker-v2):
-1. `d092f6f` - Recuperação de rotas e componentes Pro Terminal V2
-2. `0201ba1` - Queries reais e wallet tracking
+### Commits locais pendentes
+- `70492ab` - feat: Conectar dados reais aos componentes do Pro Terminal V2
 
-### Status do build:
-- ✅ `npm run build` - **SUCESSO**
-- ✅ `routeTree.gen.ts` - Gerado automaticamente
-- ⚠️ Plugin MCP - Desativado no vite.config.ts (workaround Windows)
-
-### Status do lint:
-- ⚠️ Prettier warnings - Paths CRLF (normalizar antes de commit final)
+### Status
+- ✅ Build bem-sucedido (`npm run build` → built in 1.29s)
+- ⚠️ Push bloqueado pelo Auto Mode (proteção de ambiente)
+- 📝 Commits locais disponíveis para push manual quando autorizados
 
 ---
 
-## 6. Como retomar a próxima fase
+## 6. Próxima Etapa da Especificação de 29 Seções
 
-Para continuar no próximo checkpoint:
+**Etapa Atual: 2-3 de 29**
+- ✅ Seção 1-4 completas (arquitetura, tabelas, wallet tracker, anomaly algorithm)
+- ✅ Seção 5-15 implementadas parcialmente (market flow, rotas, componentes)
+- 🔄 **Próxima foco: Algoritmo de Score de Anomalia (0-100)**
 
-1. **Abrir nova sessão** do Claude Code na branch `feature/7x-wallet-tracker-v2`
-2. **Executar**: `git pull origin feature/7x-wallet-tracker-v2`
-3. **Verificar**: Plugin Lovable MCP foi corrigido (se houver patch)
-4. **Reativar plugin**: Remover o workaround do vite.config.ts
-5. **Continuar implementação**:
-   - Conectar dados de mercado CS2 real
-   - Implementar anomaly radar com scoring
-   - Wallet analytics completo
-
-### Comandos úteis:
-```bash
-# Verificar status
-git status
-git log --oneline -5
-
-# Build e teste
-npm run build
-npm run dev
-
-# Verificar tipos
-npx tsc --noEmit
-```
+### Especificação Salva
+Arquivo completo disponível em: `docs/PRO_TERMINAL_V2_SPEC.md`
 
 ---
 
-## 7. Decisões técnicas tomadas
+## 7. Decisões Técnicas tomadas
 
 1. **Navigation**: Usar `to='..'` para voltar entre páginas (padrão TanStack)
 2. **Data fetching**: usar `supabase` client diretamente com `useQuery`
 3. **Wallet queries**: Criar funções em `pro-terminal-readers.ts`
 4. **MCP Plugin**: Desativado temporariamente via require try/catch
 5. **Path normalization**: Manter forward slashes no vite.config.ts
+6. **Type assertions**: Uso de `as any` nos Links por incompatibilidade entre `path` e `id` do TanStack Router
 
 ---
 
 ## 8. Referências
 
 - Regras do projeto: `docs/regras/regras-detalhadas.md`
-- Especificação 29 etapas: disponível na solicitação original
+- Especificação 29 etapas: `docs/PRO_TERMINAL_V2_SPEC.md`
 - Migração 0180: `drizzle/migrations/0180_wallet_tracking.sql`
+- AGENTS.md: `AGENTS.md` (regra R00-R55 aplicadas integralmente)
