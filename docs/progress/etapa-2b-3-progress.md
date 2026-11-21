@@ -156,10 +156,31 @@ docs/progress/etapa-2b-3-progress.md      (NOVO)
 
 ---
 
+## Arquivos Não Rastreados Identificados (não incluídos na Etapa 2B.3)
+
+Os seguintes arquivos foram identificados mas **não foram adicionados** ao commit conforme instrução "não refaça essa implementação":
+
+| Arquivo | Status | Observação |
+|---------|--------|------------|
+| `debug-gamma.ts` | ❌ Não commitado | Debug temporário para testar Gamma API |
+| `test-real-api.ts` | ❌ Não commitado | Teste de integração com API real |
+| `auto-discovery.ts` | ❌ Não commitado | Novo módulo de descoberta (já existe) |
+| `auto-discovery.test.ts` | ❌ Não commitado | Testes do auto-discovery |
+| `manual-watchlist.ts` | ❌ Não commitado | Novo módulo watchlist (já existe) |
+| `manual-watchlist.test.ts` | ❌ Não commitado | Testes do manual-watchlist |
+| `wallet-engine.test.ts` | ❌ Não commitado | Testes atualizados |
+| `wallet-storage.test.ts` | ❌ Não commitado | Testes atualizados |
+| `wallet-tracker.test.ts` | ❌ Não commitado | Testes atualizados |
+
+**Nota:** Os módulos `wallet-engine.ts`, `wallet-tracker.ts`, `wallet-storage.ts` já existem no repositório original. Os arquivos não rastreados parecem ser versões atualizadas ou variações não finalizadas.
+
+---
+
 ## Hash dos Commits
 
 - **59c3d23** - `feat: Etapa 2B.3 - Live Wallet Intelligence Engine`
 - **adedf4d** - `docs: atualiza hash do commit da Etapa 2B.3`
+- **78588e9** - `docs: atualiza progresso com investigação CI e build`
 
 Push para `feature/7x-wallet-tracker-v2` concluído com sucesso.
 
