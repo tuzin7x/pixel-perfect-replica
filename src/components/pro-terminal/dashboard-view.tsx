@@ -42,7 +42,7 @@ export function DashboardView() {
 
   const tradesQuery = useQuery({
     queryKey: ["recentTrades"],
-    queryFn: () => supabase.from("wallet_trades").select("*").gte("timestamp", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+    queryFn: () => supabase.from("wallet_trades" as any).select("*").gte("timestamp", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
