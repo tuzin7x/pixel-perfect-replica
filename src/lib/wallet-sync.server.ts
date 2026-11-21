@@ -6,8 +6,7 @@
  *
  * NÃO escreve em produção sem autorização explícita do dono (R00).
  *
- * IMPORTANTE: Para testes, use mercados CLOSED que possuem trades históricos.
- * Mercados ativos podem não ter trades públicos disponíveis.
+ * Usa a integração nativa do Lovable Cloud via supabaseAdmin.
  */
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
 import type { WarehouseSyncOrchestratorConfig } from "@/lib/wallet-sync-orchestrator.server";
@@ -17,7 +16,6 @@ import {
   analyzeTradesForAnomalies,
   type WalletSyncOrchestratorResult,
 } from "@/lib/wallet-sync-orchestrator.server";
-import { getPolymarketCs2Catalog } from "@/lib/polymarket/market-data.server";
 import type { Database } from "@/integrations/supabase/types";
 import { createClient } from "@supabase/supabase-js";
 
@@ -31,12 +29,6 @@ const DEFAULT_WALLET_SYNC_CONFIG: WalletEngineConfig = {
   retryBackoffMs: 1_000,
   maxRetryBackoffMs: 30_000,
 };
-
-/**
- * Condition ID de mercado fechado com trades reais para teste
- * Este mercado foi usado para validar o pipeline completo
- */
-export const TEST_CONDITION_ID = "0xcf81edc70844fc34964537e4a037547eac33a6c1d14defd76a5c2d8249150c12";
 
 /**
  * Resultado de uma sincronização
@@ -55,22 +47,21 @@ export interface WalletSyncResult {
 }
 
 /**
- * Obtém o cliente Supabase de serviço (service_role)
+ * Obtém o cliente Supabase de serviço via Lovable Cloud
+ * Usa a integração nativa que já está configurada
  */
 function getServiceSupabase(): ReturnType<
   typeof createClient<Database>
 > | null {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    console.warn("Supabase service credentials not configured");
+  try {
+    // Import lazy para garantir que só carregue no server-side
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { supabaseAdmin } = require("@/integrations/supabase/client.server");
+    return supabaseAdmin;
+  } catch (error) {
+    console.warn("Supabase admin client not available:", error);
     return null;
   }
-
-  return createClient<Database>(supabaseUrl, supabaseServiceKey, {
-    auth: { persistSession: false },
-  });
 }
 
 /**
@@ -82,7 +73,7 @@ export async function runWalletSync(mode: "live" | "full" = "live"): Promise<Wal
 
   // Step 1: Discover all active CS2 markets DYNAMICALLY
   const { games, errors: catalogErrors } = await discoverActiveCs2Markets({
-    horizonDays: 14,
+    horizonDays: 7,
     timeoutMs: DEFAULT_WALLET_SYNC_CONFIG.timeoutMs,
   });
   errors.push(...catalogErrors);
