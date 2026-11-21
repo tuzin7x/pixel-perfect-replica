@@ -6,22 +6,20 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  AlertCircle,
   Bell,
   Bot,
   BrainCircuit,
+  ChevronDown,
   ChevronRight,
   FlaskConical,
   LayoutDashboard,
-  Medal,
-  MessagesSquare,
   Radio,
-  ScrollText,
+  Rocket,
   Search,
   Settings,
   ShieldCheck,
   Swords,
-  Ticket,
-  Trophy,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
