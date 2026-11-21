@@ -6,16 +6,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
-  AlertCircle,
   Bell,
   Bot,
   BrainCircuit,
-  ChevronDown,
   ChevronRight,
   FlaskConical,
   LayoutDashboard,
   Radio,
-  Rocket,
   Search,
   Settings,
   ShieldCheck,
@@ -30,6 +27,7 @@ import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
+import { SidebarNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
@@ -41,28 +39,14 @@ type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: 
  * - Itens secundários (Arena, Odds, Rankings, Comunidade) ocultos mas funcionais
  */
 export const SIDE_NAV: NavItem[] = [
-  // Painel principal
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
-  // Partidas
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  // Polymarket Fixers - nova seção principal
   { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
-  // Validação (sub-área)
   { to: "/bot-winrate", label: "Validação", icon: Bot },
-  // Sub-itens de Validação (acessíveis via histórico)
-  { to: "/historico", label: "Histórico e testes", icon: FlaskConical, search: { view: "validation" } },
-  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO", search: { view: "research" } },
-  // Administração (apenas para admins)
-  // Configurações
+  { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
+  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
+  { to: "/admin", label: "Administração", icon: ShieldCheck },
   { to: "/configuracoes", label: "Configurações", icon: Settings },
-  // ITENS OCULTOS - mantidos para reativação futura
-  // { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
-  // { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
-  // { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
-  // { to: "/ranking", label: "Rankings", icon: Medal },
-  // { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
-  // { to: "/notificacoes", label: "Notificações", icon: Bell },
-  // { to: "/updates", label: "Novidades", icon: ScrollText },
 ];
 
 export { Brand, Monogram } from "@/components/brand";
@@ -156,7 +140,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
         </div>
         {/* mobile / tablet nav */}
         <nav aria-label="Navegação" className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
-          {side.map(({ to, label }) => (
+          {MOBILE_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
@@ -164,7 +148,8 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-border/70 px-3 text-xs font-medium text-muted-foreground"
               activeProps={{ className: "border-primary bg-primary text-primary-foreground shadow-[0_0_12px_var(--primary)]" }}
             >
-              {label}
+              <Icon className="size-4" aria-hidden="true" />
+              <span className="ml-1.5">{label}</span>
             </Link>
           ))}
         </nav>
@@ -173,32 +158,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <div className="flex">
         {/* Side nav */}
         <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar/85 p-2.5 backdrop-blur lg:flex">
-          <nav aria-label="Seções" className="flex flex-col gap-0.5">
-            {side.map(({ to, label, icon: Icon, tag }) => (
-              <Link
-                key={to}
-                to={to}
-                preload="intent"
-                title={label}
-                className="group flex h-11 items-center gap-3.5 rounded-xl px-4 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                activeProps={{
-                  className:
-                    "bg-gradient-to-r from-primary/45 to-primary/10 font-semibold text-white shadow-[inset_3px_0_0_var(--primary-glow),0_0_18px_-4px_var(--primary)] ring-1 ring-primary/50 [&_svg]:text-primary-glow [&_svg]:drop-shadow-[0_0_4px_var(--primary)]",
-                }}
-              >
-                <Icon className="size-[19px] shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-                {to === "/notificacoes" && unread > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-[0_0_8px_var(--primary)]">
-                    {unreadBadgeLabel(unread)}<span className="sr-only"> não lidas</span>
-                  </span>
-                )}
-                {tag && (
-                  <span className="rounded-md bg-primary/25 px-1.5 py-0.5 text-[9px] font-bold text-primary-glow">{tag}</span>
-                )}
-              </Link>
-            ))}
-          </nav>
+          <SidebarNav unread={unread} isAdmin={!!me?.isAdmin} />
           <div className="mt-auto space-y-3">
             {/* Banner da Arena de Palpites removido conforme solicitação (2026-11-21) */}
             <div
