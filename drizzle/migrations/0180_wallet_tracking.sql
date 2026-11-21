@@ -361,21 +361,7 @@ BEGIN
 END
 $update_triggers$;
 
--- Public REST access: signed-in users may read public tracking data.
--- NOTE: RLS is ROW security, NOT column security. These 8 tables expose
--- their entire rows to authenticated users, as the current UI selects '*'.
--- wallet_sync_runs remains service_role-only (internal operational logs).
--- For a multi-tenant app, tighten read access with membership predicates
--- or dedicated sanitized views, and update the readers before launch.
-DO $rls$
-DECLARE t text;
-BEGIN
-  FOREACH t IN ARRAY ARRAY[
-    'wallet_addresses', 'wallet_trades', 'wallet_positions', 'wallet_analytics',
-    'match_market_links', 'trade_anomalies', 'match_anomaly_scores',
-    'wallet_activity_timeline', 'wallet_sync_runs'
-  ] LOOP
-    -- Create Supabase roles if they don't exist (for local testing compatibility)
+-- Create Supabase roles if they don't exist (for local testing compatibility)
 -- In Supabase, these roles are created automatically
 DO $$
 BEGIN
@@ -391,7 +377,12 @@ BEGIN
 END
 $$;
 
--- Grant privileges for authenticated users (needed before RLS policy creation)
+-- Public REST access: signed-in users may read public tracking data.
+-- NOTE: RLS is ROW security, NOT column security. These 8 tables expose
+-- their entire rows to authenticated users, as the current UI selects '*'.
+-- wallet_sync_runs remains service_role-only (internal operational logs).
+-- For a multi-tenant app, tighten read access with membership predicates
+-- or dedicated sanitized views, and update the readers before launch.
 DO $$
 DECLARE t text;
 BEGIN
@@ -424,5 +415,6 @@ GRANT EXECUTE ON FUNCTION public.wallet_prevent_truncate() TO service_role;
 GRANT EXECUTE ON FUNCTION public.wallet_guard_update() TO service_role;
 GRANT EXECUTE ON FUNCTION public.wallet_log_update() TO service_role;
 
-NOTIFY pgrst, 'reload schema';
+-- Notify PostgREST to reload schema (optional in local testing)
+-- NOTIFY pgrst, 'reload schema';
 COMMIT;
