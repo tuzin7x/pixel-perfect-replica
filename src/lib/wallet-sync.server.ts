@@ -140,6 +140,56 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
  */
 /** Limite de carteiras gravadas por execução (sincronização controlada). */
 export const MAX_WALLETS_PER_SYNC = 20;
+/** Tempo máximo para processar carteiras; sobra margem para analytics e o registro da execução. */
+export const SYNC_TIME_BUDGET_MS = 18_000;
+
+type WalletTradeKeyFields = {
+  transaction_hash: string;
+  condition_id: string;
+  wallet_id: string | null;
+  token_id: string | null;
+  side: string;
+  outcome_index: number | null;
+  size: number | string;
+  price: number | string;
+  timestamp: string;
+  log_index: number | null;
+};
+
+/** Mesma chave do índice único wallet_trades_unique_idx (COALESCE em token_id e log_index). */
+export function walletTradeKey(t: WalletTradeKeyFields): string {
+  return [
+    t.transaction_hash,
+    t.condition_id,
+    t.wallet_id ?? "",
+    t.token_id ?? "",
+    t.side,
+    t.outcome_index ?? "",
+    Number(t.size),
+    Number(t.price),
+    Date.parse(t.timestamp),
+    t.log_index ?? -1,
+  ].join("|");
+}
+
+/** Separa trades novos dos já gravados (e de repetidos no mesmo lote). */
+export function splitNewWalletTrades<T extends WalletTradeKeyFields>(
+  incoming: T[],
+  existing: WalletTradeKeyFields[],
+): { fresh: T[]; duplicates: number } {
+  const seen = new Set(existing.map(walletTradeKey));
+  const fresh: T[] = [];
+  let duplicates = 0;
+  for (const t of incoming) {
+    const key = walletTradeKey(t);
+    if (seen.has(key)) duplicates++;
+    else {
+      seen.add(key);
+      fresh.push(t);
+    }
+  }
+  return { fresh, duplicates };
+}
 
 async function discoverWalletsFromMarkets(
   conditionIds: string[]
@@ -196,8 +246,13 @@ async function discoverWalletsFromMarkets(
 async function persistWalletData(
   db: ReturnType<typeof createClient<Database>>,
   wallets: Map<string, DiscoveredWallet>,
-  conditionIds: string[]
+  conditionIds: string[],
+  deadlineMs: number = Number.POSITIVE_INFINITY,
 ): Promise<{
+  walletsAttempted: number;
+  tradesReceived: number;
+  stoppedByDeadline: boolean;
+  touchedWalletIds: string[];
   walletsInserted: number;
   walletsUpdated: number;
   tradesInserted: number;
@@ -211,11 +266,20 @@ async function persistWalletData(
   let tradesInserted = 0;
   let tradesSkipped = 0;
   let anomaliesInserted = 0;
+  let walletsAttempted = 0;
+  let tradesReceived = 0;
+  let stoppedByDeadline = false;
+  const touchedWalletIds: string[] = [];
 
   // Sincronização controlada: no máximo MAX_WALLETS_PER_SYNC carteiras por execução, e só trades
   // dos mercados de CS2 desta rodada (a carteira pode negociar outros mercados; esses não são gravados).
   const cs2Conditions = new Set(conditionIds);
   for (const walletAddr of [...wallets.keys()].slice(0, MAX_WALLETS_PER_SYNC)) {
+    if (Date.now() >= deadlineMs) {
+      stoppedByDeadline = true;
+      break;
+    }
+    walletsAttempted++;
     try {
       // 1. Inserir/atualizar carteira e OBTER O UUID
       const { data: walletRow, error: walletError } = await db
@@ -259,11 +323,13 @@ async function persistWalletData(
         continue;
       }
 
-      // 3. Inserir trades com wallet_id real - INSERT ON CONFLICT DO NOTHING
-      // wallet_trades é imutável: triggers impedem UPDATE, único upsert válido é DO NOTHING
+      // 3. Inserir trades com wallet_id real, em lote. wallet_trades é imutável (sem UPDATE) e o
+      // índice único usa expressões, então a deduplicação é feita antes: lemos as chaves já gravadas
+      // desta carteira e inserimos só as novas numa única requisição.
       const cs2Trades = tradesByWallet.items.filter((t) => cs2Conditions.has(t.condition_id));
-      for (const trade of cs2Trades) {
-        const tradePayload = {
+      tradesReceived += cs2Trades.length;
+      if (cs2Trades.length > 0) {
+        const payloads = cs2Trades.map((trade) => ({
           wallet_id: walletId,
           condition_id: trade.condition_id,
           transaction_hash: trade.transaction_hash,
@@ -276,52 +342,61 @@ async function persistWalletData(
           timestamp: trade.timestamp,
           received_at: new Date().toISOString(),
           metadata: { source_id: "polymarket-data-api-v2", source_url: "polymarket-data-api-v2/trades" },
-          // Campos opcionais que podem vir da API
           token_id: trade.token_id || null,
           block_number: trade.block_number || null,
           log_index: trade.log_index ?? null,
           fee: trade.fee || null,
           observed_latency_ms: trade.observedLatencyMs ?? null,
-        };
+        }));
 
-        const { error: tradeError } = await db
+        const { data: existing, error: existingError } = await db
           .from("wallet_trades")
-          .insert(tradePayload);
+          .select("transaction_hash, condition_id, wallet_id, token_id, side, outcome_index, size, price, timestamp, log_index")
+          .eq("wallet_id", walletId)
+          .in("transaction_hash", [...new Set(payloads.map((t) => t.transaction_hash))]);
+        if (existingError) {
+          errors.push(`Trade lookup error for ${walletAddr}: ${existingError.message}`);
+          continue;
+        }
+        const { fresh, duplicates } = splitNewWalletTrades(payloads, existing ?? []);
+        tradesSkipped += duplicates;
 
-        if (!tradeError) {
-          tradesInserted++;
-        } else if (
-          tradeError.code === "23505" || // unique_violation
-          tradeError.message?.includes("duplicate") ||
-          tradeError.message?.includes("unique")
-        ) {
-          // Duplicate: trade já existe, é sucesso de idempotência
-          tradesSkipped++;
-        } else {
-          errors.push(`Trade insert error: ${tradeError.message} (code: ${tradeError.code})`);
+        if (fresh.length > 0) {
+          const { error: batchError } = await db.from("wallet_trades").insert(fresh);
+          if (!batchError) {
+            tradesInserted += fresh.length;
+          } else if (batchError.code === "23505") {
+            // Corrida com outra gravação: cai para linha a linha, duplicata = idempotência.
+            for (const row of fresh) {
+              const { error: rowError } = await db.from("wallet_trades").insert(row);
+              if (!rowError) tradesInserted++;
+              else if (rowError.code === "23505") tradesSkipped++;
+              else errors.push(`Trade insert error: ${rowError.message} (code: ${rowError.code})`);
+            }
+          } else {
+            errors.push(`Trade insert error: ${batchError.message} (code: ${batchError.code})`);
+          }
         }
       }
+      touchedWalletIds.push(walletId);
 
       // 4. Calcular e inserir anomalias para esta carteira (se houver trades suficientes)
       if (cs2Trades.length >= 2) {
         try {
           const anomalies = await analyzeTradesForAnomalies(cs2Trades, walletId);
-          for (const anomaly of anomalies) {
-            const { error: anomalyError } = await db
-              .from("trade_anomalies")
-              .insert({
+          if (anomalies.length > 0) {
+            const { error: anomalyError } = await db.from("trade_anomalies").insert(
+              anomalies.map((anomaly) => ({
                 wallet_id: walletId,
                 condition_id: anomaly.conditionId,
                 match_id: null, // match_id seria preenchido via match_market_links se necessário
                 anomaly_type: anomaly.anomalyType,
                 score: anomaly.score,
                 details: anomaly.details as Json,
-              });
-
-            if (!anomalyError) {
-              anomaliesInserted++;
-            }
-            // Ignorar erros de duplicate em anomalias
+              })),
+            );
+            if (!anomalyError) anomaliesInserted += anomalies.length;
+            else errors.push(`Anomaly insert error for ${walletAddr}: ${anomalyError.message}`);
           }
         } catch (e) {
           errors.push(`Anomaly calc error for ${walletAddr}: ${String(e)}`);
@@ -332,7 +407,18 @@ async function persistWalletData(
     }
   }
 
-  return { walletsInserted, walletsUpdated, tradesInserted, tradesSkipped, anomaliesInserted, errors };
+  return {
+    walletsAttempted,
+    tradesReceived,
+    stoppedByDeadline,
+    touchedWalletIds,
+    walletsInserted,
+    walletsUpdated,
+    tradesInserted,
+    tradesSkipped,
+    anomaliesInserted,
+    errors,
+  };
 }
 
 /**
@@ -403,20 +489,43 @@ async function analyzeTradesForAnomalies(
   return anomalies.sort((a, b) => b.score - a.score);
 }
 
+/** Carteiras desta rodada + carteiras já gravadas que ainda não têm analytics (ex.: execução interrompida). */
+async function walletsNeedingAnalytics(
+  db: ReturnType<typeof createClient<Database>>,
+  touched: string[],
+  errors: string[],
+): Promise<string[]> {
+  const ids = new Set(touched);
+  const { data, error } = await db
+    .from("wallet_addresses")
+    .select("id, wallet_analytics(id)")
+    .limit(200);
+  if (error) {
+    errors.push(`Analytics backlog read error: ${error.message}`);
+    return [...ids];
+  }
+  for (const row of (data ?? []) as Array<{ id: string; wallet_analytics: unknown[] | null }>) {
+    if (!row.wallet_analytics || row.wallet_analytics.length === 0) ids.add(row.id);
+  }
+  return [...ids].slice(0, 60);
+}
+
 /**
  * Calcula e persiste analytics de carteiras com base em trades REAIS
  * Não inventa win_rate, Sharpe, P&L - deixa NULL quando não há evidência
  */
 async function calculateAndPersistAnalytics(
-  db: ReturnType<typeof createClient<Database>>
+  db: ReturnType<typeof createClient<Database>>,
+  walletIds: string[],
 ): Promise<{ updated: number; errors: string[] }> {
   const errors: string[] = [];
+  if (walletIds.length === 0) return { updated: 0, errors };
 
   // Buscar trade counts e volumes de wallet_trades
   const { data: tradeStats, error: statsError } = await db
     .from("wallet_trades")
     .select("wallet_id, side, size, price")
-    .not("wallet_id", "is", null);
+    .in("wallet_id", walletIds);
 
   if (statsError || !tradeStats) return { updated: 0, errors: [`Stats error: ${statsError?.message}`] };
 
@@ -479,6 +588,9 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
   const timestamp = new Date().toISOString();
   const errors: string[] = [];
   const runStartedAt = timestamp;
+  // O Worker encerra tarefas de fundo ~30 s após responder 202; paramos de processar carteiras
+  // antes disso para sempre gravar analytics e o registro da execução.
+  const deadlineMs = Date.parse(timestamp) + SYNC_TIME_BUDGET_MS;
 
   // Passo 1: Descobrir mercados CS2 ativos
   const { games, errors: marketErrors } = await loadActiveCs2Markets();
@@ -511,6 +623,9 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
   let tradesSkipped = 0;
   let walletsPersisted = 0;
   let anomaliesInserted = 0;
+  let tradesReceived = 0;
+  let walletsAttempted = 0;
+  let stoppedByDeadline = false;
 
   try {
     db = await getSupabase();
@@ -519,7 +634,10 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
   }
 
   if (db) {
-    const persistResult = await persistWalletData(db, wallets, conditionIds);
+    const persistResult = await persistWalletData(db, wallets, conditionIds, deadlineMs);
+    tradesReceived = persistResult.tradesReceived;
+    walletsAttempted = persistResult.walletsAttempted;
+    stoppedByDeadline = persistResult.stoppedByDeadline;
     tradesPersisted = persistResult.tradesInserted;
     tradesSkipped = persistResult.tradesSkipped;
     walletsPersisted = persistResult.walletsInserted;
@@ -527,7 +645,10 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
     errors.push(...persistResult.errors);
 
     // Passo 4: Calcular analytics
-    const analyticsResult = await calculateAndPersistAnalytics(db);
+    const analyticsResult = await calculateAndPersistAnalytics(
+      db,
+      await walletsNeedingAnalytics(db, persistResult.touchedWalletIds, errors),
+    );
     errors.push(...analyticsResult.errors);
 
     // Passo 5: Registrar sync run com contadores reais
@@ -537,7 +658,18 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
         run_started_at: runStartedAt,
         run_completed_at: new Date().toISOString(),
         duration_ms: Date.now() - new Date(runStartedAt).getTime(),
-        metadata: { mode, markets: games.length, walletsDiscovered: wallets.size, anomaliesInserted, errors: errors.slice(0, 20) },
+        metadata: {
+          mode,
+          markets: games.length,
+          walletsDiscovered: wallets.size,
+          walletsAttempted,
+          walletLimit: MAX_WALLETS_PER_SYNC,
+          tradesReceived,
+          anomaliesInserted,
+          analyticsUpdated: analyticsResult.updated,
+          stoppedByDeadline,
+          errors: errors.slice(0, 20),
+        },
         wallets_processed: walletsPersisted,
         trades_inserted: tradesPersisted,
         trades_skipped: tradesSkipped,

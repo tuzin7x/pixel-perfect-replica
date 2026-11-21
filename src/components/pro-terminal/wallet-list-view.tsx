@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Link } from "@tanstack/react-router";
 import { Search, Filter, RefreshCw, Users, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets } from "@/lib/pro-terminal-readers";
+import { readTrackedWallets } from "@/lib/pro-terminal-readers";
 
 type RoutePath = string;
 
@@ -16,8 +16,8 @@ type RoutePath = string;
  */
 export function WalletListView() {
   const query = useQuery({
-    queryKey: ["watchedWallets"],
-    queryFn: () => readWatchedWallets(supabase),
+    queryKey: ["trackedWallets"],
+    queryFn: () => readTrackedWallets(supabase),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -136,8 +136,8 @@ function WalletCard({ wallet }: { wallet: any }) {
               <span className="font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
                 {wallet.address}
               </span>
-              <Badge variant={wallet.source === "automatic" ? "secondary" : "default"} className="text-xs">
-                {wallet.source === "automatic" ? "Auto" : "Manual"}
+              <Badge variant={wallet.source === "manual" ? "default" : "secondary"} className="text-xs">
+                {wallet.source === "manual" ? "Manual" : wallet.source === "discovered" ? "Descoberta" : "Auto"}
               </Badge>
               {wallet.is_watched && (
                 <Badge variant="outline" className="text-xs">Acompanhando</Badge>

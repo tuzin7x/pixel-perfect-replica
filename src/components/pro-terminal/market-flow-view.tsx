@@ -74,7 +74,7 @@ export function MarketFlowView() {
         </div>
       )}
 
-      {/* Market Summary - placeholder stats since we need actual trades */}
+      {/* Resumo: sem volume estimado (R10); só valores medidos */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-2">
@@ -82,9 +82,9 @@ export function MarketFlowView() {
             <p className="text-sm text-muted-foreground">Volume Total</p>
           </div>
           <p className="text-2xl font-bold">
-            {matchesQuery.data ? `$${matchesQuery.data.length * 50000}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "0"}
+            {"—"}
           </p>
-          <p className="text-xs text-muted-foreground">Estimado em próximas partidas</p>
+          <p className="text-xs text-muted-foreground">Volume ainda não medido nesta tela</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-2">

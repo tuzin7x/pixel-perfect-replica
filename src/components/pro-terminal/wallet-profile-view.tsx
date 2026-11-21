@@ -84,8 +84,8 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
               {wallet.alias || "Carteira"}
             </h2>
             <div className="flex items-center gap-2 mb-2">
-              <Badge variant={wallet.source === "automatic" ? "secondary" : "default"} className="text-xs">
-                {wallet.source === "automatic" ? "Auto-descoberto" : "Manual"}
+              <Badge variant={wallet.source === "manual" ? "default" : "secondary"} className="text-xs">
+                {wallet.source === "manual" ? "Manual" : wallet.source === "discovered" ? "Descoberta em mercado CS2" : "Auto-descoberto"}
               </Badge>
               <span className="font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
                 {wallet.address}

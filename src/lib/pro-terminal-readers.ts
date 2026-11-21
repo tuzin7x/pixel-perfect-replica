@@ -123,6 +123,33 @@ export const WALLET_TRADES_SELECT = "*";
 export const WALLET_ANALYTICS_SELECT = "*";
 
 /**
+ * Todas as carteiras gravadas (acompanhadas e descobertas em mercados CS2), com analytics.
+ */
+export async function readTrackedWallets(db: Db, signal?: AbortSignal) {
+  const { data, error } = await db
+    .from("wallet_addresses" as any)
+    .select(`
+      *,
+      analytics:wallet_analytics(
+        total_trades,
+        total_buys,
+        total_sells,
+        total_buy_volume,
+        total_sell_volume,
+        realized_pnl,
+        win_rate,
+        sharpe_ratio,
+        last_calculated_at
+      )
+    ` as any)
+    .order("last_activity_at", { ascending: false })
+    .limit(100) as any;
+
+  if (error) throw error;
+  return (data as WalletAddressRow[]) ?? [];
+}
+
+/**
  * Lista de carteiras monitoradas com analytics
  */
 export async function readWatchedWallets(db: Db, signal?: AbortSignal) {
