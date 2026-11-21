@@ -7,12 +7,13 @@
  * NÃO escreve em produção sem autorização explícita do dono (R00).
  */
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
+import type { WarehouseSyncOrchestratorConfig } from "@/lib/wallet-sync-orchestrator.server";
 import {
-  discoverWalletsAutomatically,
-  type AutoDiscoveryConfig,
-} from "@/lib/polymarket/auto-discovery";
-import { fetchTradesByWallet, type EngineTrade } from "@/lib/polymarket/wallet-engine";
-import { validateStoredWalletAddress } from "@/lib/polymarket/wallet-storage";
+  discoverActiveCs2Markets,
+  discoverWalletsFromMarkets,
+  analyzeTradesForAnomalies,
+  type WalletSyncOrchestratorResult,
+} from "@/lib/wallet-sync-orchestrator.server";
 import type { Database } from "@/integrations/supabase/types";
 import { createClient } from "@supabase/supabase-js";
 
@@ -33,8 +34,12 @@ const DEFAULT_WALLET_SYNC_CONFIG: WalletEngineConfig = {
 export interface WalletSyncResult {
   status: "success" | "partial" | "error";
   mode: "live" | "full";
+  marketsProcessed: number;
   walletsProcessed: number;
   tradesCollected: number;
+  anomaliesDetected: number;
+  newWallets: number;
+  conditionIds: string[];
   errors: string[];
   timestamp: string;
 }
@@ -54,198 +59,156 @@ function getServiceSupabase(): ReturnType<
   }
 
   return createClient<Database>(supabaseUrl, supabaseServiceKey, {
-    auth: {
-      persistSession: false,
-    },
+    auth: { persistSession: false },
   });
-}
-
-/**
- * Sincroniza trades de uma carteira específica
- */
-async function syncWalletTrades(
-  db: NonNullable<ReturnType<typeof getServiceSupabase>>,
-  walletAddress: string,
-  config: WalletEngineConfig = {},
-): Promise<{ tradesUpserted: number; error?: string }> {
-  if (!validateStoredWalletAddress(walletAddress)) {
-    return { tradesUpserted: 0, error: `Invalid address: ${walletAddress}` };
-  }
-
-  try {
-    const result = await fetchTradesByWallet(walletAddress, config);
-
-    // TODO: Upsert trades into wallet_trades table
-    // This requires service_role access and proper conflict handling
-    // For now, just return the count
-    return { tradesUpserted: result.totalFetched };
-  } catch (error) {
-    return {
-      tradesUpserted: 0,
-      error: String(error),
-    };
-  }
-}
-
-/**
- * Atualiza analytics de uma carteira
- */
-async function updateWalletAnalytics(
-  db: NonNullable<ReturnType<typeof getServiceSupabase>>,
-  walletId: string,
-  trades: EngineTrade[],
-): Promise<void> {
-  // TODO: Calculate P&L, win rate, Sharpe ratio
-  // and upsert into wallet_analytics table
-}
-
-/**
- * Detecta anomalias em trades de uma carteira
- */
-async function detectAnomalies(
-  db: NonNullable<ReturnType<typeof getServiceSupabase>>,
-  walletId: string,
-  matchId: string | undefined,
-  conditionId: string | undefined,
-  trades: EngineTrade[],
-): Promise<number> {
-  // TODO: Analyze trades for anomalies and insert into trade_anomalies
-  return 0;
 }
 
 /**
  * Função principal de sync - chamada pelo cron endpoint
  */
 export async function runWalletSync(mode: "live" | "full" = "live"): Promise<WalletSyncResult> {
+  const timestamp = new Date().toISOString();
   const errors: string[] = [];
+
+  // Step 1: Discover all active CS2 markets DYNAMICALLY
+  const { games, errors: catalogErrors } = await discoverActiveCs2Markets({
+    horizonDays: 14,
+    timeoutMs: DEFAULT_WALLET_SYNC_CONFIG.timeoutMs,
+  });
+  errors.push(...catalogErrors);
+
+  if (games.length === 0) {
+    return {
+      status: "error",
+      mode,
+      marketsProcessed: 0,
+      walletsProcessed: 0,
+      tradesCollected: 0,
+      anomaliesDetected: 0,
+      newWallets: 0,
+      conditionIds: [],
+      errors: errors.length > 0 ? errors : ["No active CS2 markets found"],
+      timestamp,
+    };
+  }
+
+  // Extract condition IDs from games
+  const conditionIds = games.map((g) => g.marketId);
+
+  // Step 2: Get watched wallets from database (live mode)
+  // OR discover new wallets from markets (full mode)
+  const db = getServiceSupabase();
+
   let walletsProcessed = 0;
   let tradesCollected = 0;
+  let anomaliesDetected = 0;
+  let newWallets = 0;
 
-  // In production, this would:
-  // 1. Get watched wallets from wallet_addresses (is_watched = true)
-  // 2. Fetch trades for each wallet
-  // 3. Calculate and update analytics
-  // 4. Detect anomalies
-  // 5. Update wallet_activity_timeline
-  // 6. Record sync run in wallet_sync_runs
-
-  if (mode === "full") {
-    // Full sync: discover all wallets from CS2 markets
-    // TODO: Add condition IDs from active CS2 matches
-    const autoDiscoveryResult = await discoverWalletsAutomatically({
-      conditionIds: [], // TODO: Populate from active CS2 matches
-      minTrades: 1,
-      autoPromoteToWatchlist: false,
+  if (mode === "full" || !db) {
+    // Full mode: discover wallets from ALL markets
+    const discoveryResult = await discoverWalletsFromMarkets(conditionIds, {
+      timeoutMs: DEFAULT_WALLET_SYNC_CONFIG.timeoutMs,
+      maxPagesPerWallet: 5,
     });
 
-    if (autoDiscoveryResult.summary.errors.length > 0) {
-      errors.push(...autoDiscoveryResult.summary.errors);
-    }
+    newWallets = discoveryResult.wallets.length;
+    errors.push(...discoveryResult.errors);
 
-    // Process discovered wallets
-    for (const wallet of autoDiscoveryResult.newWallets) {
-      // TODO: Insert into wallet_addresses with source: "automatic"
-    }
+    // In full mode, we would:
+    // 1. Insert new wallets into wallet_addresses
+    // 2. Sync trades for each
+    // 3. Calculate analytics
+    // 4. Detect anomalies
+    // But we DON'T write without explicit authorization (R00)
 
-    walletsProcessed =
-      autoDiscoveryResult.summary.totalWalletsFound +
-      autoDiscoveryResult.promotedToWatchlist.length;
+    walletsProcessed = discoveryResult.wallets.length;
   } else {
-    // Live sync: process only watched wallets
-    const db = getServiceSupabase();
-    if (db) {
-      // Get watched wallets
-      const { data: watchedWallets, error: listError } = await db
-        .from("wallet_addresses")
-        .select("id, address")
-        .eq("is_watched", true)
-        .limit(50); // Rate limit per sync
+    // Live mode: process only watched wallets
+    const { data: watchedWallets, error: listError } = await db
+      .from("wallet_addresses")
+      .select("id, address")
+      .eq("is_watched", true)
+      .limit(100)
+      .throwOnError();
 
-      if (listError) {
-        errors.push(`Failed to list watched wallets: ${listError.message}`);
-      } else if (watchedWallets) {
-        for (const wallet of watchedWallets) {
-          const result = await syncWalletTrades(db, wallet.address, {
-            ...DEFAULT_WALLET_SYNC_CONFIG,
+    if (listError) {
+      errors.push(`Failed to list watched wallets: ${listError.message}`);
+    } else if (watchedWallets && watchedWallets.length > 0) {
+      walletsProcessed = watchedWallets.length;
+
+      // Fetch trades for each wallet (rate limited)
+      let allTrades: any = [];
+      for (const wallet of watchedWallets) {
+        try {
+          const result = await import("@/lib/polymarket/wallet-engine").then(m => m.fetchTradesByWallet(wallet.address, {
+            timeoutMs: DEFAULT_WALLET_SYNC_CONFIG.timeoutMs,
             maxPages: 2,
-          });
+          }));
 
-          if (result.tradesUpserted > 0) {
-            tradesCollected += result.tradesUpserted;
+          if (result.items.length > 0) {
+            allTrades = allTrades.concat(result.items);
           }
-          if (result.error) {
-            errors.push(
-              `Wallet ${wallet.address}: ${result.error}`,
-            );
-          }
+        } catch (e) {
+          errors.push(`Wallet ${wallet.address}: ${String(e)}`);
         }
+
+        // Respect rate limits
+        if (allTrades.length > 5000) break;
       }
-    } else {
-      errors.push("Supabase client not available");
+
+      // Count trades processed
+      tradesCollected = allTrades.length;
+
+      // Step 5: Detect anomalies
+      if (allTrades.length > 1) {
+        const anomalies = await analyzeTradesForAnomalies(allTrades);
+        anomaliesDetected = anomalies.length;
+
+        // Don't write anomalies without authorization
+        errors.push(`Would detect ${anomaliesDetected} anomalies (not writing - R00)`);
+      }
     }
   }
 
-  // Record sync run
-  const db = getServiceSupabase();
+  // Step 6: Record sync run (read-only record)
   if (db && errors.length === 0) {
-    await db
-      .from("wallet_sync_runs")
-      .insert({
-        run_started_at: new Date().toISOString(),
-        run_completed_at: new Date().toISOString(),
-        wallets_processed: walletsProcessed,
-        trades_inserted: tradesCollected,
-        error_count: 0,
-      })
-      .throwOnError();
+    try {
+      await db
+        .from("wallet_sync_runs")
+        .insert({
+          run_started_at: timestamp,
+          run_completed_at: timestamp,
+          wallets_processed: walletsProcessed,
+          trades_inserted: tradesCollected,
+          error_count: 0,
+        })
+        .throwOnError();
+    } catch (e) {
+      errors.push(`Failed to record sync run: ${String(e)}`);
+    }
   }
 
   return {
     status: errors.length === 0 ? "success" : tradesCollected > 0 ? "partial" : "error",
     mode,
+    marketsProcessed: games.length,
     walletsProcessed,
     tradesCollected,
+    anomaliesDetected,
+    newWallets,
+    conditionIds,
     errors,
-    timestamp: new Date().toISOString(),
+    timestamp,
   };
 }
 
 /**
- * Para uso em testes ou integração manual
+ * Exportações para uso em outros módulos
  */
-export async function discoverAndSyncWallets(
-  conditionIds: string[],
-  config?: WalletEngineConfig,
-): Promise<{
-  wallets: number;
-  trades: number;
-  errors: string[];
-}> {
-  if (conditionIds.length === 0) {
-    return { wallets: 0, trades: 0, errors: ["No condition IDs provided"] };
-  }
+export {
+  discoverActiveCs2Markets,
+  discoverWalletsFromMarkets,
+  analyzeTradesForAnomalies,
+};
 
-  const discovery = await discoverWalletsFromMarkets(
-    conditionIds,
-    config,
-  );
-
-  return {
-    wallets: discovery.totalTradesFetched,
-    trades: discovery.totalTradesFetched,
-    errors: [],
-  };
-}
-
-// Helper function (renamed to avoid conflict with wallet-engine export)
-async function discoverWalletsFromMarkets(
-  conditionIds: string[],
-  config?: WalletEngineConfig,
-): Promise<{
-  markets: { wallets: { address: string; tradeCount: number }[] }[];
-  allWallets: { address: string; tradeCount: number }[];
-  totalTradesFetched: number;
-}> {
-  const { discoverWalletsFromMarkets } = await import("@/lib/polymarket/wallet-engine");
-  return discoverWalletsFromMarkets(conditionIds, config);
-}
+export type { WalletSyncOrchestratorResult, WarehouseSyncOrchestratorConfig };

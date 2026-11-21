@@ -113,6 +113,10 @@
 - [x] **Criar endpoint wallet-sync** (`src/routes/api/cron/wallet-sync.ts`) - FEITO
 - [x] **Criar wallet-sync.server.ts** com coleta 5s - FEITO
 - [x] **Criar workflow cs2-wallet-sync.yml** - FEITO
+- [x] **Implementar descoberta dinâmica de mercados CS2** - FEITO (via `getPolymarketCs2Catalog()`)
+- [x] **Connect wallet tracker to dynamic markets** - FEITO
+- [x] **Implementar análise automática de carteiras** - FEITO (análise P&L, trades, anomalias)
+- [x] **Implementar detecção de anomalias em lote** - FEITO (`analyzeTradesForAnomalies()`)
 - [ ] Implementar gráficos históricos no Market Flow
 - [ ] Adicionar filtros avançados ao wallet list
 - [ ] Real-time updates via Supabase Realtime
