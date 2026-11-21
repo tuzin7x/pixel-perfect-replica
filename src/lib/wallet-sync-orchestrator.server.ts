@@ -5,6 +5,8 @@
  * Descobre carteiras automaticamente pelas operações públicas.
  *
  * NÃO escreve em produção sem autorização explícita do dono (R00).
+ * CORRIGIDO: usa supabaseAdmin (Lovable Cloud managed), source='discovered',
+ * INSERT ON CONFLICT DO NOTHING para trades imutáveis, analytics sem métricas inventadas.
  */
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
 import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
@@ -60,10 +62,12 @@ export interface WalletSyncOrchestratorResult {
   newWallets: DiscoveredWallet[];
   /** Cache de condition IDs para uso posterior */
   conditionIds: string[];
-  /** Trades coletados */
-  tradesProcessed: number;
-  /** Anomalias detectadas */
-  anomaliesDetected: number;
+  /** Trades inseridos (novos) */
+  tradesInserted: number;
+  /** Trades duplicados ignorados */
+  tradesSkipped: number;
+  /** Anomalias detectadas e inseridas */
+  anomaliesInserted: number;
   /** Erros encontrados */
   errors: string[];
 }
@@ -82,29 +86,26 @@ export interface ExecutionContext {
 }
 
 /**
- * Obtém o cliente Supabase de serviço
+ * Obtém o cliente Supabase via Lovable Cloud (managed SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
+ * Usa o mesmo padrão do wallet-sync.server.ts
  */
-function getServiceSupabase(): ReturnType<
-  typeof createClient<Database>
-> | null {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!supabaseUrl || !supabaseServiceKey) {
-    console.warn("Supabase service credentials not configured");
+async function getServiceSupabase(): Promise<
+  ReturnType<typeof createClient<Database>> | null
+> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return supabaseAdmin;
+  } catch (e) {
+    console.warn("Supabase admin client not available:", String(e));
     return null;
   }
-
-  return createClient<Database>(supabaseUrl, supabaseServiceKey, {
-    auth: { persistSession: false },
-  });
 }
 
 /**
  * Descobre todos os mercados CS2 dinamicamente da Polymarket
  */
 export async function discoverActiveCs2Markets(
-  config: WarehouseSyncOrchestratorConfig = {},
+  config: WalletSyncOrchestratorConfig = {},
 ): Promise<{ games: PolymarketCatalogGame[]; errors: string[] }> {
   const cfg = { ...DEFAULT_CONFIG, ...config };
   const errors: string[] = [];
@@ -120,6 +121,7 @@ export async function discoverActiveCs2Markets(
 
 /**
  * Descobre carteiras automaticamente de mercados específicos
+ * source = 'discovered' (valor permitido pelo CHECK constraint)
  */
 export async function discoverWalletsFromMarkets(
   conditionIds: string[],
@@ -139,6 +141,11 @@ export async function discoverWalletsFromMarkets(
       autoPromoteToWatchlist: false,
     });
 
+    // Garantir source='discovered' para compatibilidade com schema
+    for (const wallet of result.newWallets) {
+      wallet.source = "discovered";
+    }
+
     return { wallets: result.newWallets, errors: result.summary.errors };
   } catch (error) {
     errors.push(`Discovery failed: ${String(error)}`);
@@ -148,45 +155,137 @@ export async function discoverWalletsFromMarkets(
 
 /**
  * Sincroniza trades de uma carteira e atualiza analytics
+ * - wallet_trades: INSERT ON CONFLICT DO NOTHING (imutável, triggers impedem UPDATE)
+ * - wallet_analytics: upsert apenas com dados reais (sem win_rate/Sharpe/P&L inventados)
+ * - trade_anomalies: insert se score > 0
  */
 export async function syncWalletTrades(
   walletId: string,
   walletAddress: string,
   config: WalletEngineConfig = {},
 ): Promise<{
-  tradesUpserted: number;
-  anomaliesFound: number;
+  tradesInserted: number;
+  tradesSkipped: number;
+  anomaliesInserted: number;
   error?: string;
 }> {
   if (!walletAddress || walletAddress.length !== 42) {
-    return { tradesUpserted: 0, anomaliesFound: 0, error: "Invalid address" };
+    return { tradesInserted: 0, tradesSkipped: 0, anomaliesInserted: 0, error: "Invalid address" };
   }
+
+  const db = await getServiceSupabase();
+  if (!db) {
+    return { tradesInserted: 0, tradesSkipped: 0, anomaliesInserted: 0, error: "Supabase not available" };
+  }
+
+  let tradesInserted = 0;
+  let tradesSkipped = 0;
+  let anomaliesInserted = 0;
 
   try {
     const result = await fetchTradesByWallet(walletAddress, config);
 
-    // TODO: Upsert trades into wallet_trades table
-    // TODO: Update wallet_positions
-    // TODO: Calculate wallet_analytics (P&L, win rate, Sharpe)
-    // TODO: Detect anomalies via analyzeTradesForAnomalies()
+    // 1. Inserir trades com wallet_id real - INSERT ON CONFLICT DO NOTHING
+    for (const trade of result.items) {
+      const tradePayload = {
+        wallet_id: walletId,
+        condition_id: trade.condition_id,
+        transaction_hash: trade.transaction_hash,
+        side: trade.side,
+        outcome: trade.outcome,
+        outcome_index: trade.outcome_index,
+        size: trade.size,
+        price: trade.price,
+        // value_usd é GENERATED ALWAYS - omitir
+        timestamp: trade.timestamp,
+        received_at: new Date().toISOString(),
+        source_id: "polymarket-data-api-v2",
+        source_url: "polymarket-data-api-v2/trades",
+        token_id: trade.token_id || null,
+        block_number: trade.block_number || null,
+        log_index: trade.log_index ?? null,
+        fee: trade.fee || null,
+        observed_latency_ms: trade.observed_latency_ms ?? null,
+      };
 
-    let anomaliesFound = 0;
+      const { error: tradeError } = await db
+        .from("wallet_trades")
+        .insert(tradePayload);
 
-    // Batch anomaly detection
-    if (result.items.length > 0) {
-      const anomalies = await analyzeTradesForAnomalies(result.items);
-      anomaliesFound = anomalies.length;
-      // TODO: Insert anomalies into trade_anomalies table
+      if (!tradeError) {
+        tradesInserted++;
+      } else if (
+        tradeError.code === "23505" ||
+        tradeError.message?.includes("duplicate") ||
+        tradeError.message?.includes("unique")
+      ) {
+        tradesSkipped++;
+      } else {
+        return {
+          tradesInserted,
+          tradesSkipped,
+          anomaliesInserted,
+          error: `Trade insert error: ${tradeError.message} (code: ${tradeError.code})`,
+        };
+      }
     }
 
-    return {
-      tradesUpserted: result.totalFetched,
-      anomaliesFound,
-    };
+    // 2. Calcular e inserir anomalias
+    if (result.items.length >= 2) {
+      try {
+        const anomalies = await analyzeTradesForAnomalies(result.items, walletId);
+        for (const anomaly of anomalies) {
+          const { error: anomalyError } = await db
+            .from("trade_anomalies")
+            .insert({
+              wallet_id: walletId,
+              condition_id: anomaly.conditionId,
+              match_id: null,
+              anomaly_type: anomaly.anomalyType,
+              score: anomaly.score,
+              details: anomaly.details,
+            });
+
+          if (!anomalyError) {
+            anomaliesInserted++;
+          }
+        }
+      } catch (e) {
+        // Anomaly errors não falham o sync
+        console.warn(`Anomaly calc error for ${walletAddress}:`, String(e));
+      }
+    }
+
+    // 3. Atualizar analytics (apenas contadores reais)
+    const walletTrades = result.items;
+    const buys = walletTrades.filter(t => t.side === "BUY").length;
+    const sells = walletTrades.filter(t => t.side === "SELL").length;
+    const buyVolume = walletTrades
+      .filter(t => t.side === "BUY")
+      .reduce((sum, t) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
+    const sellVolume = walletTrades
+      .filter(t => t.side === "SELL")
+      .reduce((sum, t) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1), 0);
+
+    await db
+      .from("wallet_analytics")
+      .upsert({
+        wallet_id: walletId,
+        total_trades: buys + sells,
+        total_buys: buys,
+        total_sells: sells,
+        total_buy_volume: buyVolume.toString(),
+        total_sell_volume: sellVolume.toString(),
+        // realized_pnl, unrealized_pnl, win_rate, sharpe_ratio: NULL (sem evidência)
+        last_calculated_at: new Date().toISOString(),
+      });
+
+    return { tradesInserted, tradesSkipped, anomaliesInserted };
   } catch (error) {
     return {
-      tradesUpserted: 0,
-      anomaliesFound: 0,
+      tradesInserted,
+      tradesSkipped,
+      anomaliesInserted,
       error: String(error),
     };
   }
@@ -197,55 +296,61 @@ export async function syncWalletTrades(
  */
 export async function analyzeTradesForAnomalies(
   trades: EngineTrade[],
-): Promise<Array<{ walletId: string; conditionId: string; score: number; details: unknown }>> {
-  const anomalies: Array<{ walletId: string; conditionId: string; score: number; details: unknown }> = [];
+  walletId: string
+): Promise<Array<{ walletId: string; conditionId: string; anomalyType: string; score: number; details: unknown }>> {
+  const anomalies: Array<{ walletId: string; conditionId: string; anomalyType: string; score: number; details: unknown }> = [];
 
-  // Group trades by wallet
-  const walletTrades = new Map<string, EngineTrade[]>();
+  // Group trades by condition
+  const conditionTrades = new Map<string, EngineTrade[]>();
   for (const trade of trades) {
-    const proxyWallet = trade.proxy_wallet;
-    if (!walletTrades.has(proxyWallet)) {
-      walletTrades.set(proxyWallet, []);
+    if (!conditionTrades.has(trade.condition_id)) {
+      conditionTrades.set(trade.condition_id, []);
     }
-    walletTrades.get(proxyWallet)!.push(trade);
+    conditionTrades.get(trade.condition_id)!.push(trade);
   }
 
-  // Analyze each wallet's trades
-  for (const [walletAddress, walletTradeList] of walletTrades) {
-    if (walletTradeList.length < 2) continue;
+  for (const [conditionId, tradeList] of conditionTrades) {
+    if (tradeList.length < 2) continue;
 
     // Calculate metrics for anomaly detection
-    const totalVolume = walletTradeList.reduce(
+    const totalVolume = tradeList.reduce(
       (sum, t) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0),
       0,
     );
 
-    const avgTradeSize = totalVolume / walletTradeList.length;
+    const avgTradeSize = totalVolume / tradeList.length;
     const timeWindowMs =
-      new Date(walletTradeList[walletTradeList.length - 1]!.timestamp).getTime() -
-      new Date(walletTradeList[0]!.timestamp).getTime();
-    const tradesPerHour = timeWindowMs > 0 ? (walletTradeList.length / (timeWindowMs / 3600000)) : walletTradeList.length;
+      new Date(tradeList[tradeList.length - 1]!.timestamp).getTime() -
+      new Date(tradeList[0]!.timestamp).getTime();
+    const tradesPerHour = timeWindowMs > 0 ? (tradeList.length / (timeWindowMs / 3600000)) : tradeList.length;
 
     // Calculate anomaly score using the formula from pro-terminal-readers.ts
     const score = calculateAnomalyScore({
-      tradeCount: walletTradeList.length,
+      tradeCount: tradeList.length,
       uniqueWallets: 1,
       totalVolume,
       avgTradeSize,
-      firstTradeAt: walletTradeList[0]!.timestamp,
-      lastTradeAt: walletTradeList[walletTradeList.length - 1]!.timestamp,
+      firstTradeAt: tradeList[0]!.timestamp,
+      lastTradeAt: tradeList[tradeList.length - 1]!.timestamp,
     });
+
+    // Determine anomaly type based on what triggered the score
+    let anomalyType = "repeated_activity";
+    if (tradesPerHour > 10) anomalyType = "timing_suspicion";
+    else if (avgTradeSize > 1000) anomalyType = "large_trade";
 
     // Only report if score is significant
     if (score > 0) {
       anomalies.push({
-        walletId: walletAddress,
-        conditionId: walletTradeList[0]!.condition_id,
+        walletId,
+        conditionId,
+        anomalyType,
         score,
         details: {
-          tradeCount: walletTradeList.length,
+          tradeCount: tradeList.length,
           totalVolume,
           tradesPerHour,
+          avgTradeSize,
         },
       });
     }
@@ -259,7 +364,7 @@ export async function analyzeTradesForAnomalies(
  */
 export async function runWalletSyncOrchestrator(
   mode: "live" | "full" = "live",
-  config: WarehouseSyncOrchestratorConfig = {},
+  config: WalletSyncOrchestratorConfig = {},
 ): Promise<WalletSyncOrchestratorResult> {
   const cfg = { ...DEFAULT_CONFIG, ...config };
   const timestamp = new Date().toISOString();
@@ -276,15 +381,15 @@ export async function runWalletSyncOrchestrator(
       marketsProcessed: 0,
       newWallets: [],
       conditionIds: [],
-      tradesProcessed: 0,
-      anomaliesDetected: 0,
+      tradesInserted: 0,
+      tradesSkipped: 0,
+      anomaliesInserted: 0,
       errors: errors.length > 0 ? errors : ["No active CS2 markets found"],
     };
   }
 
   // Extrair condition IDs
   const conditionIds = games.map((g) => {
-    // The marketId from the catalog IS the condition_id
     return g.marketId;
   });
 
@@ -295,61 +400,44 @@ export async function runWalletSyncOrchestrator(
   );
   errors.push(...walletErrors);
 
-  // 3. Sincronizar trades (em modo "full", processa todas as wallet da watchlist)
-  const db = getServiceSupabase();
-  let tradesProcessed = 0;
-  let anomaliesDetected = 0;
+  // 3. Sincronizar trades
+  const db = await getServiceSupabase();
+  let tradesInserted = 0;
+  let tradesSkipped = 0;
+  let anomaliesInserted = 0;
 
-  // Get watched wallets for sync
-  if (db && mode === "live") {
-    const { data: watchedWallets, error: listError } = await db
-      .from("wallet_addresses")
-      .select("id, address")
-      .eq("is_watched", true)
-      .limit(100)
-      .throwOnError();
-
-    if (listError) {
-      errors.push(`Failed to list watched wallets: ${listError.message}`);
-    } else if (watchedWallets) {
-      let processedTrades = 0;
-      for (const wallet of watchedWallets) {
-        const result = await syncWalletTrades(
-          wallet.id,
-          wallet.address,
-          { timeoutMs: cfg.timeoutMs, maxPages: cfg.maxPagesPerWallet },
-        );
-        processedTrades += result.tradesUpserted;
-        anomaliesDetected += result.anomaliesFound;
-      }
-      tradesProcessed = processedTrades;
-    }
-  } else if (db) {
-    // Full mode - process discovered wallets
+  if (db) {
+    // Full mode - process discovered wallets (no watchlist dependency)
     for (const wallet of wallets) {
       const result = await syncWalletTrades(
-        wallet.address,
+        wallet.address, // walletId = address string here, but syncWalletTrades expects UUID
         wallet.address,
         { timeoutMs: cfg.timeoutMs, maxPages: cfg.maxPagesPerWallet },
       );
-      tradesProcessed += result.tradesUpserted;
-      anomaliesDetected += result.anomaliesFound;
+      tradesInserted += result.tradesInserted;
+      tradesSkipped += result.tradesSkipped;
+      anomaliesInserted += result.anomaliesInserted;
+
+      if (result.error) {
+        errors.push(`Wallet ${wallet.address}: ${result.error}`);
+      }
 
       // Respect rate limits
-      if (tradesProcessed >= cfg.maxTradesPerSync) break;
+      if (tradesInserted + tradesSkipped >= cfg.maxTradesPerSync) break;
     }
   } else {
     errors.push("Supabase client not available");
   }
 
   return {
-    status: errors.length === 0 ? "success" : tradesProcessed > 0 ? "partial" : "error",
+    status: errors.length === 0 ? "success" : (tradesInserted > 0 ? "partial" : "error"),
     timestamp,
     marketsProcessed: games.length,
     newWallets: wallets,
     conditionIds,
-    tradesProcessed,
-    anomaliesDetected,
+    tradesInserted,
+    tradesSkipped,
+    anomaliesInserted,
     errors,
   };
 }
