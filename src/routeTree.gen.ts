@@ -33,7 +33,6 @@ import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_auth
 import { Route as AuthenticatedProTerminalIndexRouteImport } from './routes/_authenticated/pro-terminal/index'
 import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
 import { Route as ApiAdminOddspapiProbeRouteImport } from './routes/api/admin/oddspapi-probe'
-import { Route as ApiCronDebugWalletSyncRouteImport } from './routes/api/cron/debug-wallet-sync'
 import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
 import { Route as ApiCronMlRouteImport } from './routes/api/cron/ml'
 import { Route as ApiCronModelAgentsRouteImport } from './routes/api/cron/model-agents'
@@ -184,11 +183,6 @@ const ApiAdminOddspapiProbeRoute = ApiAdminOddspapiProbeRouteImport.update({
   path: '/api/admin/oddspapi-probe',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiCronDebugWalletSyncRoute = ApiCronDebugWalletSyncRouteImport.update({
-  id: '/api/cron/debug-wallet-sync',
-  path: '/api/cron/debug-wallet-sync',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiCronFaceitAutoVerifyRoute = ApiCronFaceitAutoVerifyRouteImport.update({
   id: '/api/cron/faceit-auto-verify',
   path: '/api/cron/faceit-auto-verify',
@@ -337,7 +331,6 @@ export interface FileRoutesByFullPath {
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
-  '/api/cron/debug-wallet-sync': typeof ApiCronDebugWalletSyncRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -386,7 +379,6 @@ export interface FileRoutesByTo {
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
-  '/api/cron/debug-wallet-sync': typeof ApiCronDebugWalletSyncRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -437,7 +429,6 @@ export interface FileRoutesById {
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
-  '/api/cron/debug-wallet-sync': typeof ApiCronDebugWalletSyncRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
   '/api/cron/ml': typeof ApiCronMlRoute
   '/api/cron/model-agents': typeof ApiCronModelAgentsRoute
@@ -488,7 +479,6 @@ export interface FileRouteTypes {
     | '/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
-    | '/api/cron/debug-wallet-sync'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -537,7 +527,6 @@ export interface FileRouteTypes {
     | '/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
-    | '/api/cron/debug-wallet-sync'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -587,7 +576,6 @@ export interface FileRouteTypes {
     | '/_authenticated/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
-    | '/api/cron/debug-wallet-sync'
     | '/api/cron/faceit-auto-verify'
     | '/api/cron/ml'
     | '/api/cron/model-agents'
@@ -623,7 +611,6 @@ export interface RootRouteChildren {
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ApiAdminFaceitProbeRoute: typeof ApiAdminFaceitProbeRoute
   ApiAdminOddspapiProbeRoute: typeof ApiAdminOddspapiProbeRoute
-  ApiCronDebugWalletSyncRoute: typeof ApiCronDebugWalletSyncRoute
   ApiCronFaceitAutoVerifyRoute: typeof ApiCronFaceitAutoVerifyRoute
   ApiCronMlRoute: typeof ApiCronMlRoute
   ApiCronModelAgentsRoute: typeof ApiCronModelAgentsRoute
@@ -810,13 +797,6 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/oddspapi-probe'
       fullPath: '/api/admin/oddspapi-probe'
       preLoaderRoute: typeof ApiAdminOddspapiProbeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/cron/debug-wallet-sync': {
-      id: '/api/cron/debug-wallet-sync'
-      path: '/api/cron/debug-wallet-sync'
-      fullPath: '/api/cron/debug-wallet-sync'
-      preLoaderRoute: typeof ApiCronDebugWalletSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cron/faceit-auto-verify': {
@@ -1055,7 +1035,6 @@ const rootRouteChildren: RootRouteChildren = {
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ApiAdminFaceitProbeRoute: ApiAdminFaceitProbeRoute,
   ApiAdminOddspapiProbeRoute: ApiAdminOddspapiProbeRoute,
-  ApiCronDebugWalletSyncRoute: ApiCronDebugWalletSyncRoute,
   ApiCronFaceitAutoVerifyRoute: ApiCronFaceitAutoVerifyRoute,
   ApiCronMlRoute: ApiCronMlRoute,
   ApiCronModelAgentsRoute: ApiCronModelAgentsRoute,
