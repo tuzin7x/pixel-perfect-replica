@@ -5,6 +5,9 @@
  * trades de carteiras monitoradas e atualizar analytics.
  *
  * NÃO escreve em produção sem autorização explícita do dono (R00).
+ *
+ * IMPORTANTE: Para testes, use mercados CLOSED que possuem trades históricos.
+ * Mercados ativos podem não ter trades públicos disponíveis.
  */
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
 import type { WarehouseSyncOrchestratorConfig } from "@/lib/wallet-sync-orchestrator.server";
@@ -14,6 +17,7 @@ import {
   analyzeTradesForAnomalies,
   type WalletSyncOrchestratorResult,
 } from "@/lib/wallet-sync-orchestrator.server";
+import { getPolymarketCs2Catalog } from "@/lib/polymarket/market-data.server";
 import type { Database } from "@/integrations/supabase/types";
 import { createClient } from "@supabase/supabase-js";
 
@@ -27,6 +31,12 @@ const DEFAULT_WALLET_SYNC_CONFIG: WalletEngineConfig = {
   retryBackoffMs: 1_000,
   maxRetryBackoffMs: 30_000,
 };
+
+/**
+ * Condition ID de mercado fechado com trades reais para teste
+ * Este mercado foi usado para validar o pipeline completo
+ */
+export const TEST_CONDITION_ID = "0xcf81edc70844fc34964537e4a037547eac33a6c1d14defd76a5c2d8249150c12";
 
 /**
  * Resultado de uma sincronização
