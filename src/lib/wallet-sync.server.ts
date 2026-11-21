@@ -105,8 +105,8 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
             if (Number.isFinite(start) && start > now - horizonDays * 86400_000) {
               games.push({
                 marketId: market.conditionId,
-                team1: outcomes[0],
-                team2: outcomes[1],
+                team1: outcomes[0]!,
+                team2: outcomes[1]!,
                 gameStartTime: new Date(start).toISOString(),
                 format: "BO3",
                 tournament: "CS2",
