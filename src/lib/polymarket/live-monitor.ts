@@ -567,8 +567,8 @@ export class LiveMonitor {
     this.metrics.startTime = new Date().toISOString();
 
     // Inicia polling para cada mercado
-    for (const [conditionId, market] of this.markets) {
-      this.scheduleMarketPoll(conditionId);
+    for (const conditionId of this.markets.keys()) {
+      this.scheduleMarketPoll(conditionId, 0); // primeira leitura imediata
     }
 
     // Inicia timer de checkpoint
@@ -603,7 +603,8 @@ export class LiveMonitor {
     this.abortController?.abort();
     this.abortController = null;
 
-    // Salva estado final
+    // Salva checkpoint e estado final (nenhum trade processado fica sem registro)
+    await this.saveCheckpoint();
     await this.saveState();
 
     console.log("[LiveMonitor] Stopped");
@@ -612,13 +613,13 @@ export class LiveMonitor {
   /**
    * Agenda o polling para um mercado.
    */
-  private scheduleMarketPoll(conditionId: string): void {
+  private scheduleMarketPoll(conditionId: string, delayMs?: number): void {
     if (!this.isRunning) return;
 
     const market = this.markets.get(conditionId);
     if (!market) return;
 
-    const interval = calculateAdaptiveInterval(market, this.config, this.metrics);
+    const interval = delayMs ?? calculateAdaptiveInterval(market, this.config, this.metrics);
 
     const timer = setTimeout(async () => {
       this.pollTimers.delete(conditionId);
@@ -653,38 +654,19 @@ export class LiveMonitor {
         maxPages: 1, // Polling incremental: apenas primeira página
       };
 
-      // Constrói URL com cursor se disponível
-      let url = `${TRADES_ENDPOINT}?condition=${conditionId}&limit=100`;
-      if (market.lastCursor) {
-        url += `&cursor=${encodeURIComponent(market.lastCursor)}`;
-      }
-
+      // Polling incremental pelo motor (retry/timeout/dedupe da página), continuando do último cursor.
+      const page = await fetchTradesByCondition(conditionId, { ...engineConfig, startCursor: market.lastCursor });
+      const trades = page.items;
+      const first = trades[0];
       const provenance: Provenance = {
-        source_id: "polymarket-data-api-v2",
-        source_url: url,
-        fetched_at: new Date().toISOString(),
+        source_id: first?.source_id ?? "polymarket-data-api-v2",
+        source_url: first?.source_url ?? `${TRADES_ENDPOINT}?condition=${conditionId}`,
+        fetched_at: first?.fetched_at ?? new Date().toISOString(),
       };
 
-      const response = await fetch(url, {
-        signal: this.abortController?.signal ?? null,
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "7x-Intelligence-V2/2B.3",
-        },
-      });
-
-      if (!response.ok) {
-        market.consecutiveErrors++;
-        this.metrics.totalErrors++;
-        throw new Error(`HTTP ${response.status} ${response.statusText}`);
-      }
-
-      const raw = await response.json();
-      const trades = parseTradesResponse(raw);
-
-      // Atualiza cursor
-      const apiResponse = raw as { pagination?: { next_cursor: string | null } };
-      market.lastCursor = apiResponse.pagination?.next_cursor ?? null;
+      // Só avança o cursor quando a API devolve um novo; sem próximo cursor, mantém o atual
+      // para não voltar ao início e reprocessar (a dedupe por chave cobre qualquer repetição).
+      if (page.nextCursor) market.lastCursor = page.nextCursor;
       market.lastFetchTime = new Date().toISOString();
       market.consecutiveErrors = 0;
 
@@ -731,6 +713,7 @@ export class LiveMonitor {
 
     } catch (error) {
       if ((error as Error).name === "AbortError") return; // Shutdown
+      market.consecutiveErrors++;
       this.metrics.totalErrors++;
       console.warn(`[LiveMonitor] Poll error for ${conditionId}: ${(error as Error).message}`);
     }
@@ -833,13 +816,8 @@ export class LiveMonitor {
       this.recentEvents.shift();
     }
 
-    // Persiste evento
-    await this.persistEvent(event);
-
-    // Verifica alertas
-    await this.checkAndEmitAlerts(event);
-
-    // Atualiza contadores
+    // Atualiza contadores antes dos efeitos colaterais: a chave já foi marcada como vista,
+    // então uma falha ao gravar evento/alerta não pode fazer o trade sumir da contagem.
     wallet!.tradeCount++;
     wallet!.lastActivityAt = receivedAt;
     wallet!.metrics.totalTradesObserved++;
@@ -850,6 +828,17 @@ export class LiveMonitor {
     }
 
     this.metrics.totalTradesObserved++;
+
+    // Persiste evento
+    await this.persistEvent(event);
+
+    // Verifica alertas (uma falha de alerta não derruba o lote de trades)
+    try {
+      await this.checkAndEmitAlerts(event);
+    } catch (error) {
+      console.warn(`[LiveMonitor] Alert check failed: ${(error as Error).message}`);
+    }
+
     this.updateMetrics();
   }
 
@@ -1131,12 +1120,12 @@ export class LiveMonitor {
       version: STATE_VERSION,
       config: this.config,
       markets: Object.fromEntries(this.markets),
-      wallets: Object.fromEntries(this.wallets),
+      wallets: Object.fromEntries([...this.wallets].map(([k, w]) => [k, { ...w, knownPositions: Object.fromEntries(w.knownPositions) as unknown as MonitoredWallet["knownPositions"] }])),
       recentEvents: this.recentEvents.slice(-1000), // Salva apenas últimos 1000
       recentAlerts: this.recentAlerts.slice(-100),
       metrics: this.metrics,
       checkpoints: this.checkpoints,
-      seenTradeKeys: this.seenTradeKeys,
+      seenTradeKeys: [...this.seenTradeKeys] as unknown as Set<string>, // Set vira {} no JSON; grava como lista
       isRunning: this.isRunning,
     };
 

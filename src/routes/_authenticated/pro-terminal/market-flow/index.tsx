@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/market-flow/')({
   head: () => ({
     meta: [
-      { title: 'Market Flow — Pro Terminal' },
+      { title: 'Fluxo de Mercado — Terminal Pro' },
       { name: 'description', content: "Análise de fluxo de compras e vendas em mercados CS2/Polymarket." },
     ],
   }),

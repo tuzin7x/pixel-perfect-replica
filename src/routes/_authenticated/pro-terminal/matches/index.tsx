@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/matches/')({
   head: () => ({
     meta: [
-      { title: 'Partidas — Pro Terminal' },
+      { title: 'Partidas — Terminal Pro' },
       { name: 'description', content: "Partidas CS2 com links para mercados Polymarket." },
     ],
   }),

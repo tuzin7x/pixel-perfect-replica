@@ -12,7 +12,7 @@ import { readMatches, readMarketFlow } from "@/lib/pro-terminal-readers";
 type FormatFilter = "all" | "bo1" | "bo3" | "bo5";
 
 /**
- * Market Flow View - Shows buying/selling flow analysis
+ * Fluxo de Mercado View - Shows buying/selling flow analysis
  * Uses real data from wallet_trades table
  */
 export function MarketFlowView() {

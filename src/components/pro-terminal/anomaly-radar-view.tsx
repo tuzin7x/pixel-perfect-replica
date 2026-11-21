@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readAnomalyRanking } from "@/lib/pro-terminal-readers";
 
 /**
- * Anomaly Radar View - Rankings by anomaly intensity
+ * Radar de Anomalias View - Rankings by anomaly intensity
  * Uses real data from match_anomaly_scores table
  */
 export function AnomalyRadarView() {
@@ -49,7 +49,7 @@ export function AnomalyRadarView() {
               <SelectValue placeholder="Classificar por..." />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Melhor Score</SelectItem>
+              <SelectItem value="all">Maior Pontuação</SelectItem>
               <SelectItem value="volume">Maior Volume</SelectItem>
               <SelectItem value="wallets">Mais Carteiras</SelectItem>
               <SelectItem value="time">Mais Recentes</SelectItem>

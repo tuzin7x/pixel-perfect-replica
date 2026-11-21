@@ -197,3 +197,11 @@ O Wallet Tracker V2 está **100% corrigido e validado**. O próximo passo é **e
 - Confirmar que os Pro Terminal readers (`readWatchedWallets`, `readWalletDetail`) retornam dados reais
 
 **Autorização requerida**: Teste de escrita controlado nas tabelas `wallet_*` (migration 0180).
+## Nota (2026-11-21): rota `debug-wallet-sync` ausente
+
+O commit c6fc9c6 registrou `/api/cron/debug-wallet-sync` em `src/routeTree.gen.ts`, mas o arquivo
+`src/routes/api/cron/debug-wallet-sync.ts` nunca foi commitado em nenhuma branch. O gerador de rotas
+removeu o registro órfão. A rota não foi recriada de propósito: o diagnóstico usa somente o endpoint
+autenticado `POST /api/cron/wallet-sync` (Bearer do agendador, comparação em tempo constante).
+`/api/cron/run-wallet-test` também não existe. O workflow `cs2-wallet-sync.yml` roda apenas por
+`workflow_dispatch` (sem `schedule`).

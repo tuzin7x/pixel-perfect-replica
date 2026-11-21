@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readWatchedWallets } from "@/lib/pro-terminal-readers";
 
 /**
- * Settings View for Pro Terminal
+ * Settings View for Terminal Pro
  * Includes wallet settings, monitoring configuration
  */
 export function SettingsView() {
@@ -29,7 +29,7 @@ export function SettingsView() {
     <div className="space-y-6">
       {/* Wallet Tracking Settings */}
       <Card className="p-4">
-        <h3 className="font-semibold mb-3">Wallet Tracking</h3>
+        <h3 className="font-semibold mb-3">Rastreamento de Carteiras</h3>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
@@ -80,7 +80,7 @@ export function SettingsView() {
 
       {/* Wallet Watchlist */}
       <Card className="p-4">
-        <h3 className="font-semibold mb-3">Watchlist de Carteiras</h3>
+        <h3 className="font-semibold mb-3">Lista de Carteiras Acompanhadas</h3>
         <div className="space-y-3">
           {wallets.slice(0, 5).map((w: any, idx: number) => (
             <WatchlistItem
@@ -105,11 +105,11 @@ export function SettingsView() {
 
       {/* Anomaly Settings */}
       <Card className="p-4">
-        <h3 className="font-semibold mb-3">Anomaly Detection</h3>
+        <h3 className="font-semibold mb-3">Detecção de Anomalias</h3>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <Label className="text-sm font-medium">Habilitar Anomaly Radar</Label>
+              <Label className="text-sm font-medium">Habilitar Radar de Anomalias</Label>
               <p className="text-xs text-muted-foreground">
                 Calcula scores de anomalia automaticamente
               </p>
@@ -118,7 +118,7 @@ export function SettingsView() {
           </div>
 
           <div>
-            <Label className="text-sm font-medium mb-1.5 block">Threshold mínimo</Label>
+            <Label className="text-sm font-medium mb-1.5 block">Limite mínimo</Label>
             <Select defaultValue="65">
               <SelectTrigger className="w-32">
                 <SelectValue />
@@ -126,7 +126,7 @@ export function SettingsView() {
               <SelectContent>
                 <SelectItem value="50">50 (sensível)</SelectItem>
                 <SelectItem value="65">65 (padrão)</SelectItem>
-                <SelectItem value="80">80 (restrictivo)</SelectItem>
+                <SelectItem value="80">80 (restritivo)</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -134,9 +134,9 @@ export function SettingsView() {
           <div className="bg-muted/50 p-3 rounded-md">
             <p className="text-xs font-medium mb-1">Configurações avançadas</p>
             <ul className="text-xs text-muted-foreground space-y-1">
-              <li>• Large trade threshold: $10,000 USD</li>
-              <li>• Volume multiplier: 3x usual</li>
-              <li>• Repeated trades window: 5 minutos</li>
+              <li>• Limite de operação grande: US$ 10.000</li>
+              <li>• Multiplicador de volume: 3x o habitual</li>
+              <li>• Janela de operações repetidas: 5 minutos</li>
             </ul>
           </div>
         </div>

@@ -320,15 +320,15 @@ function AnalysisTab({ wallet, analytics }: { wallet: any; analytics: any }) {
         <h3 className="font-semibold mb-3">Métricas de Risco</h3>
         <div className="grid gap-4 md:grid-cols-3">
           <div>
-            <p className="text-xs text-muted-foreground">Sharpe Ratio</p>
+            <p className="text-xs text-muted-foreground">Índice de Sharpe</p>
             <p className="text-xl font-bold">{analytics?.sharpe_ratio || "—"}</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Max Drawdown</p>
+            <p className="text-xs text-muted-foreground">Queda Máxima (drawdown)</p>
             <p className="text-xl font-bold">{(parseFloat(analytics?.max_drawdown || "0") * 100).toFixed(1)}%</p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Total Trades</p>
+            <p className="text-xs text-muted-foreground">Total de Operações</p>
             <p className="text-xl font-bold">{analytics?.total_trades || 0}</p>
           </div>
         </div>

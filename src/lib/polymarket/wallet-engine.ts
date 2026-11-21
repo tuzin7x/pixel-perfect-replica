@@ -67,6 +67,8 @@ export interface WalletEngineConfig {
   retryBackoffMs?: number;
   maxRetryBackoffMs?: number;
   staleDataAgeMs?: number;
+  /** Cursor da API para continuar a paginação de onde a última leitura parou (polling incremental). */
+  startCursor?: string | null;
 }
 
 /**
@@ -79,6 +81,7 @@ export const DEFAULT_ENGINE_CONFIG: Required<WalletEngineConfig> = {
   retryBackoffMs: DEFAULT_RETRY_BACKOFF_MS,
   maxRetryBackoffMs: MAX_RETRY_BACKOFF_MS,
   staleDataAgeMs: STALE_DATA_AGE_MS,
+  startCursor: null,
 };
 
 /**
@@ -255,7 +258,7 @@ export async function fetchTradesByCondition(
   const client = new HttpClient(config);
   const cfg = { ...DEFAULT_ENGINE_CONFIG, ...config };
 
-  let nextCursor: string | null = null;
+  let nextCursor: string | null = config.startCursor ?? null;
   const allTrades: EngineTrade[] = [];
   const seenKeys = new Set<string>();
   let totalFetched = 0;

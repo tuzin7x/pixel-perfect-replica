@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/settings/')({
   head: () => ({
     meta: [
-      { title: 'Configurações — Pro Terminal' },
+      { title: 'Configurações — Terminal Pro' },
       { name: 'description', content: "Configurações de monitoramento e wallet tracking." },
     ],
   }),

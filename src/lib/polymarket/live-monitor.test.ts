@@ -211,7 +211,7 @@ describe("LiveMonitor", () => {
       latencyMs: 100,
       provenance: { source_id: "test", source_url: "test", fetched_at: new Date().toISOString() },
     });
-    mockCheckAlerts.mockResolvedValue([]);
+    mockCheckAlerts.mockReturnValue([]); // checkAlerts é síncrono
     mockLoadEngineCheckpoint.mockResolvedValue(null);
 
     // Mock parseTradesResponse para retornar trades válidos
@@ -505,6 +505,7 @@ describe("LiveMonitor", () => {
         isRunning: false,
       };
 
+      await fs.mkdir(TEST_STORAGE_DIR, { recursive: true });
       await fs.writeFile(join(TEST_STORAGE_DIR, "live-monitor-state.json"), JSON.stringify(savedState));
 
       const monitor2 = new LiveMonitor(baseConfig);
@@ -547,6 +548,7 @@ describe("LiveMonitor", () => {
         isRunning: false,
       };
 
+      await fs.mkdir(TEST_STORAGE_DIR, { recursive: true });
       await fs.writeFile(join(TEST_STORAGE_DIR, "live-monitor-state.json"), JSON.stringify(savedState));
 
       const monitor2 = new LiveMonitor(baseConfig);
@@ -571,6 +573,34 @@ describe("LiveMonitor", () => {
 
       const wallets = monitor2.getWallets();
       // Trade com chave duplicada não deve ser processado
+    });
+  });
+
+  describe("deduplicação entre reinícios", () => {
+    it("o mesmo trade não é contado duas vezes depois de parar e reiniciar", async () => {
+      const trade = createMockEngineTrade({ side: "BUY" });
+      mockFetchTradesByCondition.mockResolvedValue({ items: [trade], hasMore: false, nextCursor: null, totalFetched: 1 });
+
+      await monitor.initialize();
+      await monitor.start();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await monitor.stop();
+      expect(monitor.getMetrics().totalTradesObserved).toBe(1);
+
+      const saved = JSON.parse(await fs.readFile(join(TEST_STORAGE_DIR, "live-monitor-state.json"), "utf8"));
+      expect(Array.isArray(saved.seenTradeKeys)).toBe(true);
+      expect(saved.seenTradeKeys).toHaveLength(1);
+
+      const monitor2 = new LiveMonitor(baseConfig);
+      await monitor2.initialize();
+      await monitor2.start();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await monitor2.stop();
+
+      const wallet = monitor2.getWallets().find(w => w.address === validWalletAddress.toLowerCase());
+      expect(wallet?.tradeCount).toBe(1);
+      expect(wallet?.metrics.totalBuys).toBe(1);
+      expect(monitor2.getMetrics().totalTradesObserved).toBe(1);
     });
   });
 
@@ -623,11 +653,13 @@ describe("LiveMonitor", () => {
       await monitor.initialize();
       await monitor.start();
 
-      await new Promise(resolve => setTimeout(resolve, 500));
+      // Leituras: t=0 (erro 1), t≈150 ms (erro 2), t≈375 ms (sucesso). Lê entre o 2º erro e a recuperação.
+      await new Promise(resolve => setTimeout(resolve, 280));
 
       const markets = monitor.getMarkets();
       const market = markets[0];
       expect(market?.consecutiveErrors).toBeGreaterThanOrEqual(2);
+      expect(monitor.getMetrics().totalErrors).toBe(2); // cada falha conta uma vez
 
       await monitor.stop();
     });

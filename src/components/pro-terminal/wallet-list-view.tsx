@@ -140,7 +140,7 @@ function WalletCard({ wallet }: { wallet: any }) {
                 {wallet.source === "automatic" ? "Auto" : "Manual"}
               </Badge>
               {wallet.is_watched && (
-                <Badge variant="outline" className="text-xs">Watching</Badge>
+                <Badge variant="outline" className="text-xs">Acompanhando</Badge>
               )}
             </div>
             <div className="text-sm text-muted-foreground mb-2">

@@ -24,7 +24,7 @@ function NavLink({ to, children, ...props }: { to: RoutePath } & React.Component
 }
 
 /**
- * Dashboard View for Pro Terminal
+ * Dashboard View for Terminal Pro
  * Shows overview cards and quick access to main sections using real data
  */
 export function DashboardView() {
@@ -92,14 +92,14 @@ export function DashboardView() {
         <Card className="p-4">
           <h3 className="font-semibold mb-3">Ações Rápidas</h3>
           <div className="space-y-2">
-            <NavLink to="/pro-terminal/wallets"><Button variant="outline" className="w-full justify-start"><Users className="mr-2 size-4" />Gerenciar Watchlist</Button></NavLink>
+            <NavLink to="/pro-terminal/wallets"><Button variant="outline" className="w-full justify-start"><Users className="mr-2 size-4" />Gerenciar Carteiras Acompanhadas</Button></NavLink>
             <NavLink to="/pro-terminal/matches"><Button variant="outline" className="w-full justify-start"><Zap className="mr-2 size-4" />Ver Partidas ao Vivo</Button></NavLink>
-            <NavLink to="/pro-terminal/anomaly"><Button variant="outline" className="w-full justify-start"><BarChart3 className="mr-2 size-4" />Ver Anomaly Radar</Button></NavLink>
+            <NavLink to="/pro-terminal/anomaly"><Button variant="outline" className="w-full justify-start"><BarChart3 className="mr-2 size-4" />Ver Radar de Anomalias</Button></NavLink>
           </div>
         </Card>
 
         <Card className="p-4">
-          <h3 className="font-semibold mb-3">Anomaly Radar Top</h3>
+          <h3 className="font-semibold mb-3">Principais Anomalias</h3>
           <div className="space-y-3">
             {anomalyRanking.length > 0 ? (
               anomalyRanking.map((item: any, idx: number) => (

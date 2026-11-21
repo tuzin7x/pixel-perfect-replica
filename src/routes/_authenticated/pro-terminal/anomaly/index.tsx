@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/anomaly/')({
   head: () => ({
     meta: [
-      { title: 'Anomaly Radar — Pro Terminal' },
+      { title: 'Radar de Anomalias — Terminal Pro' },
       { name: 'description', content: "Detecção de anomalias em trades de carteiras." },
     ],
   }),

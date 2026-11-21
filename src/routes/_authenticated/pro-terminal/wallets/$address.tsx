@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/wallets/$address')({
   head: () => ({
     meta: [
-      { title: 'Perfil da Carteira — Pro Terminal' },
+      { title: 'Perfil da Carteira — Terminal Pro' },
       { name: 'description', content: "Detalhes completos de análise de carteira e histórico de trades." },
     ],
   }),

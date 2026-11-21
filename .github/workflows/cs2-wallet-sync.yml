@@ -1,10 +1,6 @@
 name: CS2 Wallet Tracker Sync
 
 on:
-  # Scheduled every 5 seconds using the managed scheduler
-  # GitHub Actions: only backup runs, primary via /api/public/jobs/*
-  schedule:
-    - cron: "*/5 * * * *" # Every 5 minutes as backup (primary: 5s via managed scheduler)
   workflow_dispatch:
     inputs:
       mode:

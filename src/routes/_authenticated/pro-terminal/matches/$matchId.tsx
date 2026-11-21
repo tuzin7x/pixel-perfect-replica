@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 export const Route = createFileRoute('/_authenticated/pro-terminal/matches/$matchId')({
   head: () => ({
     meta: [
-      { title: 'Análise da Partida — Pro Terminal' },
+      { title: 'Análise da Partida — Terminal Pro' },
       { name: 'description', content: "Detalhes completos de análise de partida e anomalias." },
     ],
   }),
