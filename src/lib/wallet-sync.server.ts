@@ -16,8 +16,9 @@ import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import {
   discoverWalletsAutomatically,
   type AutoDiscoveryConfig,
-  type DiscoveredWallet,
 } from "@/lib/polymarket/auto-discovery";
+import type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
+import type { Json } from "@/integrations/supabase/types";
 import {
   fetchTradesByWallet,
   fetchTradesByCondition,
@@ -147,7 +148,7 @@ async function discoverWalletsFromMarkets(
         if (!wallets.has(walletAddr)) {
           wallets.set(walletAddr, {
             address: walletAddr,
-            source: "discovered", // Valor permitido: 'manual', 'automatic', 'discovered'
+            source: "market",
             conditionId,
             firstSeenAt: trade.timestamp,
             lastSeenAt: trade.timestamp,
@@ -158,15 +159,12 @@ async function discoverWalletsFromMarkets(
               source_url: `${trade.proxy_wallet}`,
               fetched_at: new Date().toISOString(),
             },
-            promotedToWatchlist: false,
-            marketsObserved: [conditionId],
           });
         }
 
         const existing = wallets.get(walletAddr)!;
         existing.tradeCount += 1;
         existing.lastSeenAt = trade.timestamp;
-        existing.marketsObserved.push(conditionId);
       }
     } catch (e) {
       // Continua com outros mercados
@@ -214,7 +212,7 @@ async function persistWalletData(
             // first_observed_at e last_activity_at têm DEFAULT now() no schema
             // não sobrescrevemos em UPDATE graças ao trigger guard
           },
-          { onConflict: "address", returning: "representation" }
+          { onConflict: "address" }
         )
         .select("id, address")
         .single();
@@ -255,19 +253,18 @@ async function persistWalletData(
           side: trade.side,
           outcome: trade.outcome,
           outcome_index: trade.outcome_index,
-          size: trade.size,
-          price: trade.price,
+          size: Number(trade.size),
+          price: Number(trade.price),
           // value_usd é GENERATED ALWAYS AS (size * price) STORED - não inserir
           timestamp: trade.timestamp,
           received_at: new Date().toISOString(),
-          source_id: "polymarket-data-api-v2",
-          source_url: "polymarket-data-api-v2/trades",
+          metadata: { source_id: "polymarket-data-api-v2", source_url: "polymarket-data-api-v2/trades" },
           // Campos opcionais que podem vir da API
           token_id: trade.token_id || null,
           block_number: trade.block_number || null,
           log_index: trade.log_index ?? null,
           fee: trade.fee || null,
-          observed_latency_ms: trade.observed_latency_ms ?? null,
+          observed_latency_ms: trade.observedLatencyMs ?? null,
         };
 
         const { error: tradeError } = await db
@@ -301,7 +298,7 @@ async function persistWalletData(
                 match_id: null, // match_id seria preenchido via match_market_links se necessário
                 anomaly_type: anomaly.anomalyType,
                 score: anomaly.score,
-                details: anomaly.details,
+                details: anomaly.details as Json,
               });
 
             if (!anomalyError) {
@@ -411,7 +408,7 @@ async function calculateAndPersistAnalytics(
 
   for (const trade of tradeStats) {
     const stats = walletStats.get(trade.wallet_id!) || { buys: 0, sells: 0, buyVolume: 0, sellVolume: 0 };
-    const vol = (parseFloat(trade.size as string) || 0) * (parseFloat(trade.price as string) || 1);
+    const vol = (Number(trade.size) || 0) * (Number(trade.price) || 1);
     if (trade.side === "BUY") {
       stats.buys += 1;
       stats.buyVolume += vol;
@@ -439,8 +436,8 @@ async function calculateAndPersistAnalytics(
         total_trades: totalTrades,
         total_buys: stats.buys,
         total_sells: stats.sells,
-        total_buy_volume: stats.buyVolume.toString(),
-        total_sell_volume: stats.sellVolume.toString(),
+        total_buy_volume: stats.buyVolume,
+        total_sell_volume: stats.sellVolume,
         // realized_pnl: 0, // deixar NULL - não temos dados de matching
         // unrealized_pnl: 0, // deixar NULL
         // win_rate: null, // deixar NULL - sem evidência
@@ -530,7 +527,7 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
         trades_skipped: tradesSkipped,
         error_count: errors.length,
       })
-      .catch((e) => errors.push(`Sync run record error: ${e.message}`));
+      .then(({ error: e }) => { if (e) errors.push(`Sync run record error: ${e.message}`); });
   }
 
   return {
@@ -550,4 +547,4 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
 
 /** Exportações */
 export { loadActiveCs2Markets, discoverWalletsFromMarkets };
-export type { DiscoveredWallet } from "@/lib/polymarket/auto-discovery";
+export type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";

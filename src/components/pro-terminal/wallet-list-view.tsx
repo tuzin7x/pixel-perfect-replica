@@ -128,7 +128,7 @@ function WalletCard({ wallet }: { wallet: any }) {
   const trades = stats?.total_trades || 0;
 
   return (
-    <Link to={`/pro-terminal/wallets/${wallet.address}`} as any className="block">
+    <a href={`/pro-terminal/wallets/${wallet.address}`} className="block">
       <Card className="p-4 hover:bg-muted/30 transition-colors">
         <div className="flex items-start justify-between">
           <div className="flex-1">
@@ -161,6 +161,6 @@ function WalletCard({ wallet }: { wallet: any }) {
           </div>
         </div>
       </Card>
-    </Link>
+    </a>
   );
 }

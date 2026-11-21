@@ -14,7 +14,7 @@ try {
   const { mcpPlugin: loadedPlugin } = require("@lovable.dev/mcp-js/stacks/tanstack/vite");
   mcpPlugin = loadedPlugin;
 } catch (e) {
-  console.warn("Aviso: Plugin MCP não carregado (possível incompatibilidade de ambiente):", e.message);
+  console.warn("Aviso: Plugin MCP não carregado (possível incompatibilidade de ambiente):", String(e));
 }
 
 export default defineConfig({

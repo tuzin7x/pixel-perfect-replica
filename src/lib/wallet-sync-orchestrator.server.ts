@@ -13,8 +13,9 @@ import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import {
   discoverWalletsAutomatically,
   type AutoDiscoveryConfig,
-  type DiscoveredWallet,
 } from "@/lib/polymarket/auto-discovery";
+import type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
+import type { Json } from "@/integrations/supabase/types";
 import { getPolymarketCs2Catalog } from "@/lib/polymarket/market-data.server";
 import { fetchTradesByWallet, type EngineTrade } from "@/lib/polymarket/wallet-engine";
 import { calculateAnomalyScore, type TradeAnomalyRow } from "@/lib/pro-terminal-readers";
@@ -143,7 +144,7 @@ export async function discoverWalletsFromMarkets(
 
     // Garantir source='discovered' para compatibilidade com schema
     for (const wallet of result.newWallets) {
-      wallet.source = "discovered";
+      wallet.source = "market";
     }
 
     return { wallets: result.newWallets, errors: result.summary.errors };
@@ -194,18 +195,17 @@ export async function syncWalletTrades(
         side: trade.side,
         outcome: trade.outcome,
         outcome_index: trade.outcome_index,
-        size: trade.size,
-        price: trade.price,
+        size: Number(trade.size),
+        price: Number(trade.price),
         // value_usd é GENERATED ALWAYS - omitir
         timestamp: trade.timestamp,
         received_at: new Date().toISOString(),
-        source_id: "polymarket-data-api-v2",
-        source_url: "polymarket-data-api-v2/trades",
+        metadata: { source_id: "polymarket-data-api-v2", source_url: "polymarket-data-api-v2/trades" },
         token_id: trade.token_id || null,
         block_number: trade.block_number || null,
         log_index: trade.log_index ?? null,
         fee: trade.fee || null,
-        observed_latency_ms: trade.observed_latency_ms ?? null,
+        observed_latency_ms: trade.observedLatencyMs ?? null,
       };
 
       const { error: tradeError } = await db
@@ -243,7 +243,7 @@ export async function syncWalletTrades(
               match_id: null,
               anomaly_type: anomaly.anomalyType,
               score: anomaly.score,
-              details: anomaly.details,
+              details: anomaly.details as Json,
             });
 
           if (!anomalyError) {
@@ -274,8 +274,8 @@ export async function syncWalletTrades(
         total_trades: buys + sells,
         total_buys: buys,
         total_sells: sells,
-        total_buy_volume: buyVolume.toString(),
-        total_sell_volume: sellVolume.toString(),
+        total_buy_volume: buyVolume,
+        total_sell_volume: sellVolume,
         // realized_pnl, unrealized_pnl, win_rate, sharpe_ratio: NULL (sem evidência)
         last_calculated_at: new Date().toISOString(),
       });
