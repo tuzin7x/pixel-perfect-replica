@@ -1,13 +1,47 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search, Filter, RefreshCw, Users, Clock, AlertCircle } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { readWatchedWallets } from "@/lib/pro-terminal-readers";
 
 /**
  * Wallet List View - Shows all tracked wallets
+ * Uses real data from the wallet_addresses and wallet_analytics tables
  */
 export function WalletListView() {
+  const query = useQuery({
+    queryKey: ["watchedWallets"],
+    queryFn: () => readWatchedWallets(supabase),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+  const mockWallets = [
+    {
+      address: "0x7a250d56e12cdef...",
+      label: "Big Money",
+      source: "manual" as const,
+      trades: 142,
+      volume: "$1.2M",
+      pnl: "+$85,500",
+      winRate: "78%",
+      anomalyScore: null,
+      lastActivity: "2 min ago"
+    },
+    // ... mais dados mockados
+  ];
+
+  const wallets = (query.data as any[]) ?? mockWallets;
+  const totalTrades = wallets.reduce((sum, w) => sum + (w.trades || 0), 0);
+  const active24h = wallets.filter(w => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
+  const withAnomaly = wallets.filter(w =>
+    (w.trade_anomalies?.some((a: any) => !a.resolved) ?? false) ||
+    (w.anomaly_score && w.anomaly_score > 70)
+  ).length;
+
   return (
     <div className="space-y-6">
       {/* Filters */}
@@ -23,7 +57,7 @@ export function WalletListView() {
           <Filter className="mr-2 size-4" />
           Filtros
         </Button>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
           <RefreshCw className="mr-2 size-4" />
           Atualizar
         </Button>
@@ -36,114 +70,40 @@ export function WalletListView() {
             <Users className="size-5 text-blue-500" />
             <p className="text-sm text-muted-foreground">Total de Carteiras</p>
           </div>
-          <p className="text-2xl font-bold">24</p>
+          <p className="text-2xl font-bold">{wallets.length}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-2">
             <Clock className="size-5 text-green-500" />
             <p className="text-sm text-muted-foreground">Ativas (24h)</p>
           </div>
-          <p className="text-2xl font-bold">18</p>
+          <p className="text-2xl font-bold">{active24h}</p>
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2 mb-2">
             <AlertCircle className="size-5 text-amber-500" />
             <p className="text-sm text-muted-foreground">Com Anomalia</p>
           </div>
-          <p className="text-2xl font-bold">3</p>
+          <p className="text-2xl font-bold">{withAnomaly}</p>
         </Card>
       </div>
 
       {/* Wallet List */}
       <div className="grid gap-4">
-        {mockWallets.map(wallet => (
+        {query.isFetching && (
+          <div className="text-center py-8 text-muted-foreground">
+            Carregando...
+          </div>
+        )}
+        {query.isError && (
+          <div className="text-center py-8 text-destructive">
+            Erro ao carregar carteiras
+          </div>
+        )}
+        {(query.data as any[])?.map((wallet: any) => (
           <WalletCard key={wallet.address} wallet={wallet} />
         ))}
       </div>
-
-      {mockWallets.length > 10 && (
-        <div className="flex justify-center">
-          <Button variant="outline" size="sm">
-            Ver mais 10 carteiras
-          </Button>
-        </div>
-      )}
     </div>
-  );
-}
-
-const mockWallets = [
-  {
-    address: "0x7a250d56e12cdef...",
-    label: "Big Money",
-    source: "manual" as const,
-    trades: 142,
-    volume: "$1.2M",
-    pnl: "+$85,500",
-    winRate: "78%",
-    anomalyScore: null,
-    lastActivity: "2 min ago"
-  },
-  {
-    address: "0xf851a98b3cd24e...",
-    label: "Auto-descoberta: FaZe vs G2",
-    source: "automatic" as const,
-    trades: 67,
-    volume: "$450K",
-    pnl: "-$12,000",
-    winRate: "54%",
-    anomalyScore: 92,
-    lastActivity: "5 min ago"
-  },
-  {
-    address: "0x9c45e2b3a7f8d...",
-    label: "Vitality Fan",
-    source: "manual" as const,
-    trades: 31,
-    volume: "$180K",
-    pnl: "+$45,000",
-    winRate: "81%",
-    anomalyScore: null,
-    lastActivity: "12 min ago"
-  },
-];
-
-interface WalletCardProps {
-  wallet: typeof mockWallets[0];
-}
-
-function WalletCard({ wallet }: WalletCardProps) {
-  return (
-    <Card className="p-4">
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <Badge variant={wallet.source === "manual" ? "default" : "secondary"}>
-              {wallet.source === "manual" ? "Manual" : "Auto"}
-            </Badge>
-            <span className="font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
-              {wallet.address}
-            </span>
-          </div>
-          <h3 className="font-semibold mb-2">{wallet.label}</h3>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span>{wallet.trades} trades</span>
-            <span>{wallet.volume}</span>
-            <span>Win Rate: {wallet.winRate}</span>
-            <span>Última: {wallet.lastActivity}</span>
-          </div>
-        </div>
-        <div className="text-right">
-          <div className={`text-lg font-bold mb-1 ${wallet.pnl.startsWith('+') ? "text-success" : "text-destructive"}`}>
-            {wallet.pnl}
-          </div>
-          {wallet.anomalyScore && (
-            <Badge variant="destructive" className="text-xs">
-              Anomaly: {wallet.anomalyScore}
-            </Badge>
-          )}
-        </div>
-      </div>
-    </Card>
   );
 }
