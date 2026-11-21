@@ -85,6 +85,7 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
 
     // Extrair markets válidos
     const games: PolymarketCatalogGame[] = [];
+    const volumeOf = new Map<string, number>();
 
     for (const event of events) {
       for (const market of event.markets || []) {
@@ -103,6 +104,7 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
             const now = Date.now();
 
             if (Number.isFinite(start) && start > now - horizonDays * 86400_000) {
+              volumeOf.set(market.conditionId, Number(market.volume) || 0);
               games.push({
                 marketId: market.conditionId,
                 team1: outcomes[0]!,
@@ -121,7 +123,11 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
       }
     }
 
-    return { games: games.slice(0, 20), errors };
+    // Mercados com negociação primeiro: a Gamma ordena por data e os primeiros são jogos futuros
+    // sem nenhum trade, o que fazia a descoberta (5 primeiros mercados) voltar vazia.
+    const traded = games.filter((g) => (volumeOf.get(g.marketId) ?? 0) > 0);
+    traded.sort((a, b) => (volumeOf.get(b.marketId) ?? 0) - (volumeOf.get(a.marketId) ?? 0));
+    return { games: traded.slice(0, 20), errors };
   } catch (e) {
     errors.push(`Failed to load markets: ${String(e)}`);
     return { games: [], errors };
@@ -132,6 +138,9 @@ async function loadActiveCs2Markets(horizonDays = 7): Promise<{
  * Descobre carteiras de mercados usando trades públicos
  * source = 'discovered' (valor permitido pelo CHECK constraint)
  */
+/** Limite de carteiras gravadas por execução (sincronização controlada). */
+export const MAX_WALLETS_PER_SYNC = 20;
+
 async function discoverWalletsFromMarkets(
   conditionIds: string[]
 ): Promise<Map<string, DiscoveredWallet>> {
@@ -170,7 +179,8 @@ async function discoverWalletsFromMarkets(
         existing.lastSeenAt = trade.timestamp;
       }
     } catch (e) {
-      // Continua com outros mercados
+      // Continua com outros mercados, mas a falha fica visível no log do servidor
+      console.error(`[wallet-sync] trade fetch failed for market ${conditionId}: ${String(e)}`);
     }
   }
 
@@ -202,7 +212,10 @@ async function persistWalletData(
   let tradesSkipped = 0;
   let anomaliesInserted = 0;
 
-  for (const walletAddr of wallets.keys()) {
+  // Sincronização controlada: no máximo MAX_WALLETS_PER_SYNC carteiras por execução, e só trades
+  // dos mercados de CS2 desta rodada (a carteira pode negociar outros mercados; esses não são gravados).
+  const cs2Conditions = new Set(conditionIds);
+  for (const walletAddr of [...wallets.keys()].slice(0, MAX_WALLETS_PER_SYNC)) {
     try {
       // 1. Inserir/atualizar carteira e OBTER O UUID
       const { data: walletRow, error: walletError } = await db
@@ -248,7 +261,8 @@ async function persistWalletData(
 
       // 3. Inserir trades com wallet_id real - INSERT ON CONFLICT DO NOTHING
       // wallet_trades é imutável: triggers impedem UPDATE, único upsert válido é DO NOTHING
-      for (const trade of tradesByWallet.items) {
+      const cs2Trades = tradesByWallet.items.filter((t) => cs2Conditions.has(t.condition_id));
+      for (const trade of cs2Trades) {
         const tradePayload = {
           wallet_id: walletId,
           condition_id: trade.condition_id,
@@ -289,9 +303,9 @@ async function persistWalletData(
       }
 
       // 4. Calcular e inserir anomalias para esta carteira (se houver trades suficientes)
-      if (tradesByWallet.items.length >= 2) {
+      if (cs2Trades.length >= 2) {
         try {
-          const anomalies = await analyzeTradesForAnomalies(tradesByWallet.items, walletId);
+          const anomalies = await analyzeTradesForAnomalies(cs2Trades, walletId);
           for (const anomaly of anomalies) {
             const { error: anomalyError } = await db
               .from("trade_anomalies")
@@ -521,8 +535,9 @@ export async function runWalletSync(mode: "live" | "full" = "full"): Promise<Wal
       .from("wallet_sync_runs")
       .insert({
         run_started_at: runStartedAt,
-        run_completed_at: timestamp,
-        duration_ms: new Date(timestamp).getTime() - new Date(runStartedAt).getTime(),
+        run_completed_at: new Date().toISOString(),
+        duration_ms: Date.now() - new Date(runStartedAt).getTime(),
+        metadata: { mode, markets: games.length, walletsDiscovered: wallets.size, anomaliesInserted, errors: errors.slice(0, 20) },
         wallets_processed: walletsPersisted,
         trades_inserted: tradesPersisted,
         trades_skipped: tradesSkipped,

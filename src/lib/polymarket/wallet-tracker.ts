@@ -180,8 +180,9 @@ export function parseTradesResponse(raw: unknown): TradeRecord[] {
     const trade = item as Record<string, unknown>;
 
     // Campos OBRIGATÓRIOS confirmados pela API real
+    // A API v2 real não devolve "id" e manda size/price como número e timestamp em segundos Unix
+    // (verificado em 2026-11-21); são normalizados abaixo.
     const requiredFields = [
-      "id",
       "proxy_wallet",
       "condition_id",
       "token_id",
@@ -238,16 +239,23 @@ export function parseTradesResponse(raw: unknown): TradeRecord[] {
       continue;
     }
 
+    const timestamp = normalizeTradeTimestamp(trade.timestamp);
+    const size = normalizeDecimal(trade.size);
+    const price = normalizeDecimal(trade.price);
+    if (!timestamp || !size || !price) continue;
+
     // Constrói o TradeRecord válido
     trades.push({
-      id: trade.id as string,
+      id: typeof trade.id === "string" && trade.id
+        ? trade.id
+        : `${txHash}:${trade.token_id as string}:${trade.side as string}:${outcomeIndex}`,
       proxy_wallet: trade.proxy_wallet as string,
       condition_id: trade.condition_id as string,
       token_id: trade.token_id as string,
-      size: trade.size as string,
-      price: trade.price as string,
+      size,
+      price,
       side: trade.side as "BUY" | "SELL",
-      timestamp: trade.timestamp as string,
+      timestamp,
       outcome: trade.outcome as string,
       outcome_index: outcomeIndex,
       transaction_hash: txHash,
@@ -261,4 +269,22 @@ export function parseTradesResponse(raw: unknown): TradeRecord[] {
   }
 
   return trades;
+}
+
+/** Timestamp da API (segundos Unix, milissegundos ou ISO) em ISO 8601; inválido = null. */
+export function normalizeTradeTimestamp(raw: unknown): string | null {
+  let ms: number;
+  if (typeof raw === "number" || (typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw))) {
+    const n = Number(raw);
+    ms = n < 1e12 ? n * 1000 : n;
+  } else if (typeof raw === "string") {
+    ms = Date.parse(raw);
+  } else return null;
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+}
+
+/** Número decimal da API (número ou texto) em texto; não finito ou negativo = null. */
+export function normalizeDecimal(raw: unknown): string | null {
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  return Number.isFinite(n) && n >= 0 ? String(raw) : null;
 }
