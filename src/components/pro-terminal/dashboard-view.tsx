@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets, readAnomalyRanking, readMatches } from "@/lib/pro-terminal-readers";
+import { readWatchedWallets, readAnomalyRanking, readRecentWalletTrades, readLatestWalletSyncRuns } from "@/lib/pro-terminal-readers";
 
 type RoutePath = string;
 
@@ -48,14 +48,14 @@ export function DashboardView() {
   });
 
   const syncRunsQuery = useQuery({
-    queryKey: ["walletSyncRuns"],
-    queryFn: () => supabase.from("wallet_sync_runs").select("*, created_at").order("created_at", { ascending: false }).limit(1),
+    queryKey: ["walletSyncRuns", "rows"],
+    queryFn: () => readLatestWalletSyncRuns(supabase),
     staleTime: 30_000,
   });
 
   const wallets = walletsQuery.data ?? [];
   const anomalyRanking = anomalyQuery.data ?? [];
-  const tradesData: any[] = (tradesQuery.data as unknown as any[]) ?? [];
+  const tradesData = tradesQuery.data ?? [];
 
   const totalWallets = wallets.length;
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
@@ -70,7 +70,7 @@ export function DashboardView() {
   const formattedVolume = total24hVolume >= 1000000 ? `$${(total24hVolume / 1000000).toFixed(1)}M` : `$${total24hVolume.toLocaleString()}`;
 
   // Status do monitor - verifica se houve sync recente
-  const lastSync = (syncRunsQuery.data as unknown as any[])?.[0];
+  const lastSync = syncRunsQuery.data?.[0];
   const syncStatus = lastSync
     ? (new Date(lastSync.created_at) > new Date(Date.now() - 5 * 60 * 1000) ? "Ativo" : "Desativado")
     : "Desativado";
@@ -79,6 +79,9 @@ export function DashboardView() {
 
   return (
     <div className="space-y-6">
+      {(tradesQuery.isError || syncRunsQuery.isError) && (
+        <p role="alert" className="text-destructive">Erro ao carregar operações ou sincronizações das carteiras.</p>
+      )}
       {/* Overview Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <OverviewCard

@@ -9,6 +9,8 @@ export const Route = createFileRoute("/_authenticated/pro-terminal/")({
       { name: 'description', content: "Radar de Anomalias, Rastreador de Carteiras e análise avançada de mercados CS2/Polymarket." },
       { property: 'og:title', content: 'Terminal Pro — 7x Intelligence' },
       { property: 'og:description', content: 'Central de inteligência privada para CS2 e mercados públicos.' },
+      { property: 'og:type', content: 'website' },
+      { name: 'twitter:card', content: 'summary' },
     ],
   }),
   component: ProTerminal,

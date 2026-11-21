@@ -124,6 +124,31 @@ export const WALLET_ADDRESS_SELECT = "*";
 export const WALLET_TRADES_SELECT = "*";
 export const WALLET_ANALYTICS_SELECT = "*";
 
+export async function readRecentWalletTrades(db: Db) {
+  const { data, error } = await db.from("wallet_trades").select("*")
+    .gte("timestamp", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function readLatestWalletSyncRuns(db: Db) {
+  const { data, error } = await db.from("wallet_sync_runs").select("*, created_at")
+    .order("created_at", { ascending: false }).limit(1);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Return rows, not the database response envelope, for the wallet anomaly query. */
+export async function readUnresolvedWalletAnomalies(db: Db) {
+  const { data, error } = await db
+    .from("trade_anomalies")
+    .select("wallet_id, score")
+    .eq("resolved", false);
+
+  if (error) throw error;
+  return data ?? [];
+}
+
 /**
  * Todas as carteiras gravadas (acompanhadas e descobertas em mercados CS2), com analytics.
  */

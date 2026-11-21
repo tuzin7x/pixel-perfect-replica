@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Link } from "@tanstack/react-router";
 import { Search, Filter, RefreshCw, Users, Clock, AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets } from "@/lib/pro-terminal-readers";
+import { readWatchedWallets, readUnresolvedWalletAnomalies } from "@/lib/pro-terminal-readers";
 
 type RoutePath = string;
 
@@ -23,17 +23,17 @@ export function WalletListView() {
   });
 
   const anomaliesQuery = useQuery({
-    queryKey: ["walletAnomalies"],
-    queryFn: () => supabase.from("trade_anomalies").select("wallet_id, score").eq("resolved", false),
+    queryKey: ["walletAnomalies", "unresolvedRows"],
+    queryFn: () => readUnresolvedWalletAnomalies(supabase),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
 
   const wallets = walletsQuery.data ?? [];
-  const anomaliesData = (anomaliesQuery.data as unknown as any[]) ?? [];
+  const anomaliesData = anomaliesQuery.data ?? [];
 
   // Conjunto de wallet_ids com anomalias não resolvidas
-  const walletsWithAnomalies = new Set(anomaliesData.map((a: any) => a.wallet_id));
+  const walletsWithAnomalies = new Set(anomaliesData.map((a) => a.wallet_id));
   const totalTrades = wallets.reduce((sum: number, w: any) => sum + (w.analytics?.total_trades || 0), 0);
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
 
@@ -108,6 +108,11 @@ export function WalletListView() {
       </div>
 
       {/* Wallet List */}
+      {anomaliesQuery.isError && (
+        <div role="alert" className="text-destructive">
+          Erro ao carregar anomalias das carteiras
+        </div>
+      )}
       <div className="grid gap-4">
         {walletsQuery.isFetching && (
           <div className="text-center py-8 text-muted-foreground">
