@@ -55,16 +55,18 @@ export function DashboardView() {
 
   const wallets = walletsQuery.data ?? [];
   const anomalyRanking = anomalyQuery.data ?? [];
-  const tradesData = (tradesQuery.data as unknown as any[]) ?? [];
+  const tradesData: any[] = (tradesQuery.data as unknown as any[]) ?? [];
 
   const totalWallets = wallets.length;
   const active24h = wallets.filter((w: any) => w.last_activity_at && new Date(w.last_activity_at) > new Date(Date.now() - 24 * 60 * 60 * 1000)).length;
   const withAnomaly = anomalyRanking.length;
 
   // Calcula volume REAL de trades NAS ÚLTIMAS 24h
-  const total24hVolume = tradesData.reduce((sum: number, t: any) => {
-    return sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1);
-  }, 0);
+  const total24hVolume = Array.isArray(tradesData)
+    ? tradesData.reduce((sum: number, t: any) => {
+        return sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 1);
+      }, 0)
+    : 0;
   const formattedVolume = total24hVolume >= 1000000 ? `$${(total24hVolume / 1000000).toFixed(1)}M` : `$${total24hVolume.toLocaleString()}`;
 
   // Status do monitor - verifica se houve sync recente
@@ -89,7 +91,7 @@ export function DashboardView() {
         <OverviewCard
           title="Volume de Trades (24h)"
           value={formattedVolume}
-          change={`$${tradesData.length} trades`}
+          change={Array.isArray(tradesData) ? `$${tradesData.length} trades` : "$0 trades"}
           icon={TrendingUp}
           href="/pro-terminal/wallets"
         />

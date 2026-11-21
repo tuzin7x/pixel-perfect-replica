@@ -263,71 +263,63 @@ export async function readMatchAnomalies(db: Db, matchId: string, signal?: Abort
  * Busca através de match_market_links -> matches -> team_aliases para obter nomes
  */
 export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSignal) {
-  // 1. Pegar scores de anomalia
+  // 1. Pegar scores de anomalia simples
   const { data: scores, error: scoresError } = await db
     .from("match_anomaly_scores" as any)
-    .select(`match_id, score, anomaly_types, trade_count, wallet_count, data_quality, created_at`)
+    .select(`
+      match_id,
+      score,
+      anomaly_types,
+      trade_count,
+      wallet_count,
+      data_quality,
+      created_at
+    `)
     .order("score", { ascending: false })
     .limit(limit) as any;
 
   if (scoresError) throw scoresError;
   if (!scores || scores.length === 0) return [];
 
-  // 2. Pegar matches para esses scores
+  // 2. Buscar dados dos matches diretamente via match_market_links
   const matchIds = scores.map((s: any) => s.match_id);
-  const { data: matches, error: matchesError } = await db
+  const { data: matchLinks, error: matchLinksError } = await db
     .from("match_market_links" as any)
     .select(`
       match_id,
-      matches!inner(
+      matches(
         id,
         team1_id,
         team2_id,
         tournament_id,
         tournaments(name)
       )
-    ` as any)
+    `)
     .in("match_id", matchIds) as any;
 
-  if (matchesError) throw matchesError;
+  if (matchLinksError) throw matchLinksError;
 
-  // 3. Buscar nomes das equipes
-  const teamIds = new Set<string>();
-  matches?.forEach((m: any) => {
-    if (m.matches) {
-      teamIds.add(m.matches.team1_id);
-      teamIds.add(m.matches.team2_id);
+  // 3. Criar mapa de dados do match
+  const matchMap = new Map<string, any>();
+  (matchLinks as any[] | null)?.forEach((ml: any) => {
+    if (ml?.matches) {
+      matchMap.set(ml.match_id, ml.matches);
     }
   });
 
-  const { data: teams } = await db
-    .from("teams" as any)
-    .select("id, name")
-    .in("id", Array.from(teamIds)) as any;
-
-  const { data: tournaments } = await db
-    .from("tournaments" as any)
-    .select("id, name")
-    .in("id", Array.from(new Set(matches?.map((m: any) => m.matches?.tournament_id).filter(Boolean)))) as any;
-
-  // 4. Combinar tudo
-  const teamMap = new Map((teams || []).map((t: any) => [t.id, t.name]));
-  const tourneyMap = new Map((tournaments || []).map((t: any) => [t.id, t.name]));
-
+  // 4. Combinar scores com dados do match
   return scores.map((score: any) => {
-    const matchData = matches?.find((m: any) => m.match_id === score.match_id);
-    const match = matchData?.matches;
-
+    const match = matchMap.get(score.match_id) || {};
     return {
       ...score,
-      match: match ? {
+      match: {
         match_id: score.match_id,
         team1_id: match.team1_id,
         team2_id: match.team2_id,
-        team1_name: teamMap.get(match.team1_id) || "",
-        team2_name: teamMap.get(match.team2_id) || "",
-        tournament_name: match.tournament_id ? tourneyMap.get(match.tournament_id) : ""
-      } : null
+        team1_name: match.team1_id ? `Equipe ${match.team1_id.slice(0, 8)}` : "",
+        team2_name: match.team2_id ? `Equipe ${match.team2_id.slice(0, 8)}` : "",
+        tournament_name: match.tournaments?.name || "",
+      },
     };
   });
 }
