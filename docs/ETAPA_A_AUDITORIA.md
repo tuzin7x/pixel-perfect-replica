@@ -50,78 +50,133 @@
 
 ---
 
-## 2. O que está PENDENTE ⏳
+## 2. STATUS ATUAL DO PRO TERMINAL V2
 
-- [ ] Tabelas de banco para persistência server-side de trades/alerts/carteiras
-- [ ] API routes para Pro Terminal
-- [ ] Interface React do Pro Terminal
-- [ ] Anomaly Radar (score de 0-100)
-- [ ] Wallet Intelligence avançado (análise P&L, ROI)
+### ✅ ROTAS CRIADAS (8 arquivos)
+- `src/routes/_authenticated/pro-terminal/index.tsx` - Dashboard principal
+- `src/routes/_authenticated/pro-terminal/wallets/index.tsx` - Lista de carteiras
+- `src/routes/_authenticated/pro-terminal/wallets/$address.tsx` - Perfil de carteira
+- `src/routes/_authenticated/pro-terminal/matches/index.tsx` - Lista de partidas
+- `src/routes/_authenticated/pro-terminal/matches/$matchId.tsx` - Análise de partida
+- `src/routes/_authenticated/pro-terminal/anomaly/index.tsx` - Anomaly Radar
+- `src/routes/_authenticated/pro-terminal/market-flow/index.tsx` - Market Flow
+- `src/routes/_authenticated/pro-terminal/settings/index.tsx` - Configurações
 
----
+### ✅ COMPONENTES CRIADOS (9 arquivos)
+- `src/components/pro-terminal/dashboard-view.tsx` - Dashboard com cards
+- `src/components/pro-terminal/wallet-list-view.tsx` - Lista com dados reais ✅
+- `src/components/pro-terminal/wallet-profile-view.tsx` - Perfil detalhado
+- `src/components/pro-terminal/matches-view.tsx` - Lista de partidas
+- `src/components/pro-terminal/match-analysis-view.tsx` - Análise detalhada
+- `src/components/pro-terminal/anomaly-radar-view.tsx` - Ranking de anomalias
+- `src/components/pro-terminal/market-flow-view.tsx` - Fluxo de mercado
+- `src/components/pro-terminal/settings-view.tsx` - Configurações
+- `src/components/pro-terminal/wallet-list-view.tsx` - Lista de carteiras
 
-## 3. Arquivos a criar/modificar
+### ✅ QUERY READERS CRIADOS
+- `src/lib/pro-terminal-readers.ts` - Funções de leitura do banco
 
-### Para a Etapa B (Reforço do Site):
-
-#### Rotas:
-- `src/routes/_authenticated/pro-terminal.tsx` - Página principal do Pro Terminal
-- `src/routes/_authenticated/pro-terminal/wallets.$address.tsx` - Perfil de carteira
-- `src/routes/_authenticated/pro-terminal/matches.$matchId.tsx` - Análise detalhada de partida
-- `src/routes/api/public/wallet/status.ts` - Status do monitor
-- `src/routes/api/public/wallet/monitoring.ts` - Dados de monitoramento
-
-#### Componentes:
-- `src/components/pro-terminal/anomaly-radar.tsx` - Ranking de anomalias
-- `src/components/pro-terminal/wallet-profile.tsx` - Perfil de carteira
-- `src/components/pro-terminal/match-analysis.tsx` - Análise de partida
-- `src/components/pro-terminal/market-flow.tsx` - Fluxo de mercado
-- `src/components/pro-terminal/live-matches.tsx` - Lista de partidas
-
-#### Bibliotecas:
-- `src/lib/polymarket/pro-terminal-analytics.ts` - Análises avançadas
-- `src/lib/polymarket/pro-terminal-queries.ts` - Queries TanStack
-
-#### Migrations:
-- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas de tracking
+### ✅ MIGRAÇÃO CRIADA
+- `drizzle/migrations/0180_wallet_tracking.sql` - Tabelas append-only
 
 ---
 
-## 4. Próximos passos
+## 3. O que está PENDENTE ⏳
 
-### Etapa B - Reforço do Site
-1. Criar estrutura de navegação do Pro Terminal
-2. Ocultar funcionalidades não prioritárias via feature flags
-3. Criar página principal com abas
+### Alta Prioridade
+- [ ] Conectar dados reais de CS2/Polymarket (market flow, matches)
+- [ ] Implementar cálculo de score de anomalia (0-100)
+- [ ] Finalizar wallet analytics (P&L, win rate real)
+- [ ] Resolver plugin Lovable MCP no ambiente Windows
 
-### Etapa C - Anomaly Radar
-1. Implementar cálculo de score de anomalia
-2. Criar ranking decrescente
-3. Adicionar filtros
+### Média Prioridade
+- [ ] Implementar gráficos históricos no Market Flow
+- [ ] Adicionar filtros avançados ao wallet list
+- [ ] Real-time updates via Supabase Realtime
 
-### Etapa D - Wallet Intelligence Advanced
-1. Implementar análise de P&L
-2. Criar perfis de carteira
-3. Identificar desempenho estatisticamente incomum
+### Baixa Prioridade
+- [ ] Feature flags para funcionalidades não essenciais
+- [ ] Testes automatizados completos
+- [ ] Documentação detalhada para desenvolvedores
 
 ---
 
-## 5. Observações técnicas
+## 4. Bloqueios Conhecidos
 
-### Infraestrutura existente
-- Projeto usa TanStack Start (React + TanStack Router)
-- Banco PostgreSQL via Supabase
-- Sistema de autenticação com roles (admin/user)
-- Realtime para atualizações ao vivo
-- Jobs cron gerenciados via GitHub Actions
+### 1. Plugin Lovable MCP - Incompatibilidade Windows ❌
+- **Sintoma**: `routesDir "src/routes" must resolve under C:/Users/..., got C:\Users\...`
+- **Causa**: Plugin usa `node_path.sep` (`\`) mas `projectRoot` vem com `/` do Vite
+- **Impacto**: Build local funciona (plugin desativado), mas funcionalidades MCP não estarão disponíveis
+- **Solução**: Aguardar patch do @lovable.dev/mcp-js ou usar Linux/macOS
 
-### Limitações
-- Wallet tracking atual é LOCAL (JSON files), não server-side
-- Não há tabelas de banco para persistência de trades/alerts
-- Necessário criar migrações para servidor
+### 2. Migração 0180 - ON DELETE CASCADE ⚠️
+- **Arquivos afetados**: `wallet_trades.wallet_id` REFERENCES `wallet_addresses(id)`
+- **Risco**: Exclusão de wallet pode deletar trades históricos
+- **Recomendação**: Considerar `ON DELETE SET NULL` ou trigger manual
 
-### Decisões de arquitetura
-- Manter compatibilidade com código existente
-- Usar o mesmo pattern de primeira-paint/server-side rendering
-- Aplicar RLS (Row Level Security) para dados de wallet
-- Separar dados de wallet do motor oficial de palpites
+### 3. TypeScript Type Inference ⚠️
+- **Erros**: Inferência de tipo do TanStack Router não reconhece rotas até build
+- **Impacto**: Apenas warnings IDE - build funciona corretamente
+
+---
+
+## 5. Processos de Deploy
+
+### Commits enviados (feature/7x-wallet-tracker-v2):
+1. `d092f6f` - Recuperação de rotas e componentes Pro Terminal V2
+2. `0201ba1` - Queries reais e wallet tracking
+
+### Status do build:
+- ✅ `npm run build` - **SUCESSO**
+- ✅ `routeTree.gen.ts` - Gerado automaticamente
+- ⚠️ Plugin MCP - Desativado no vite.config.ts (workaround Windows)
+
+### Status do lint:
+- ⚠️ Prettier warnings - Paths CRLF (normalizar antes de commit final)
+
+---
+
+## 6. Como retomar a próxima fase
+
+Para continuar no próximo checkpoint:
+
+1. **Abrir nova sessão** do Claude Code na branch `feature/7x-wallet-tracker-v2`
+2. **Executar**: `git pull origin feature/7x-wallet-tracker-v2`
+3. **Verificar**: Plugin Lovable MCP foi corrigido (se houver patch)
+4. **Reativar plugin**: Remover o workaround do vite.config.ts
+5. **Continuar implementação**:
+   - Conectar dados de mercado CS2 real
+   - Implementar anomaly radar com scoring
+   - Wallet analytics completo
+
+### Comandos úteis:
+```bash
+# Verificar status
+git status
+git log --oneline -5
+
+# Build e teste
+npm run build
+npm run dev
+
+# Verificar tipos
+npx tsc --noEmit
+```
+
+---
+
+## 7. Decisões técnicas tomadas
+
+1. **Navigation**: Usar `to='..'` para voltar entre páginas (padrão TanStack)
+2. **Data fetching**: usar `supabase` client diretamente com `useQuery`
+3. **Wallet queries**: Criar funções em `pro-terminal-readers.ts`
+4. **MCP Plugin**: Desativado temporariamente via require try/catch
+5. **Path normalization**: Manter forward slashes no vite.config.ts
+
+---
+
+## 8. Referências
+
+- Regras do projeto: `docs/regras/regras-detalhadas.md`
+- Especificação 29 etapas: disponível na solicitação original
+- Migração 0180: `drizzle/migrations/0180_wallet_tracking.sql`
