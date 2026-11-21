@@ -142,10 +142,8 @@ export async function discoverWalletsFromMarkets(
       autoPromoteToWatchlist: false,
     });
 
-    // Garantir source='discovered' para compatibilidade com schema
-    for (const wallet of result.newWallets) {
-      wallet.source = "market";
-    }
+    // source em memória segue o tipo DiscoveredWallet (origem "market");
+    // a gravação em wallet_addresses usa source='discovered' (CHECK da 0180).
 
     return { wallets: result.newWallets, errors: result.summary.errors };
   } catch (error) {
