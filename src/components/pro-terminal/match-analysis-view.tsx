@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
-import { terminalKeys, terminalMoney } from "@/lib/pro-terminal-view";
+import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import {
   TerminalState,
@@ -12,6 +12,8 @@ import {
   terminalDate,
   terminalStatus,
 } from "./terminal-shared";
+
+import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const { polling, timezone } = useTerminalPreferences();
@@ -25,8 +27,14 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     queryFn: ({ signal }) => readMatchDetail(supabase, matchId, signal),
     ...options,
   });
+  const verified = useVerifiedTerminalLinks();
   const conditions = [
-    ...new Set<string>((detail.data?.marketLinks ?? []).map((l: any) => l.condition_id)),
+    ...new Set(
+      [
+        ...(detail.data?.marketLinks ?? []),
+        ...(verified?.links.filter((l) => l.match_id === matchId) ?? []),
+      ].map((l) => l.condition_id),
+    ),
   ].sort();
   const trades = useQuery({
     queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
@@ -41,9 +49,9 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     ...options,
   });
   const anomalies = useQuery({
-    queryKey: [...terminalKeys.all, "match-anomalies", matchId],
+    queryKey: [...terminalKeys.all, "match-anomalies", matchId, conditions],
     enabled: !!detail.data?.match,
-    queryFn: ({ signal }) => readMatchAnomalies(supabase, matchId, signal),
+    queryFn: ({ signal }) => readMatchAnomalies(supabase, matchId, signal, conditions),
     ...options,
   });
   const match = detail.data?.match;
@@ -87,7 +95,10 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
               comprova manipulação nem prevê o vencedor.
             </p>
             {!conditions.length ? (
-              <p>Nenhum mercado vinculado a esta partida.</p>
+              <p>
+                Nenhum mercado confirmado para esta partida. O Fluxo de Mercado permite verificar os
+                vínculos do calendário CS2.
+              </p>
             ) : (
               <TerminalState
                 loading={trades.isPending}
@@ -99,9 +110,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             {trades.data?.map((t) => (
               <div key={t.id} className="rounded-md border p-3 text-sm">
                 {t.wallet?.address ? (
-                  <WalletLink address={t.wallet.address}>
-                    {t.wallet.alias || t.wallet.address}
-                  </WalletLink>
+                  <WalletLink address={t.wallet.address}>{terminalWalletName(t.wallet)}</WalletLink>
                 ) : (
                   <span>Carteira não vinculada</span>
                 )}

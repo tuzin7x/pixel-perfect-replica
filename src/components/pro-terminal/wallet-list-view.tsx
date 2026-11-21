@@ -3,13 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
-import { readTrackedWallets, readUnresolvedWalletAnomalies } from "@/lib/pro-terminal-readers";
+import {
+  readTrackedWallets,
+  readUnresolvedWalletAnomalies,
+  readRecentWalletTrades,
+} from "@/lib/pro-terminal-readers";
 import {
   terminalKeys,
   terminalMatchesSearch,
   terminalMoney,
   terminalNumber,
-  terminalPercent,
+  terminalWalletName,
+  terminalWalletVolumes,
 } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import {
@@ -39,6 +44,12 @@ export function WalletListView() {
     queryFn: ({ signal }) => readUnresolvedWalletAnomalies(supabase, signal),
     ...options,
   });
+  const recent = useQuery({
+    queryKey: terminalKeys.trades,
+    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    ...options,
+  });
+  const volumes = terminalWalletVolumes(recent.data ?? []);
   const flagged = new Set(anomalies.data?.map((a) => a.wallet_id));
   const wallets = (query.data ?? []).filter(
     (w) =>
@@ -56,10 +67,11 @@ export function WalletListView() {
         placeholder="Buscar carteira..."
         search={search}
         onSearch={setSearch}
-        refreshing={query.isFetching || anomalies.isFetching}
+        refreshing={query.isFetching || anomalies.isFetching || recent.isFetching}
         onRefresh={() => {
           void query.refetch();
           void anomalies.refetch();
+          void recent.refetch();
         }}
       >
         <TerminalSelect label="Carteiras" value={filter} onChange={setFilter}>
@@ -71,12 +83,13 @@ export function WalletListView() {
         </TerminalSelect>
       </TerminalToolbar>
       <p className="text-sm text-muted-foreground">
-        {wallets.length} de {query.data?.length ?? "—"} carteiras · até 100 mais recentes. Métricas
-        acumuladas por carteira.
+        {wallets.length} de {query.data?.length ?? "—"} carteiras · até 100 mais recentes. Volume
+        das últimas 24h soma compras e vendas registradas, como no painel. O total do painel inclui
+        carteiras fora desta lista.
       </p>
       <TerminalState
         loading={query.isPending || anomalies.isPending}
-        error={query.isError || anomalies.isError}
+        error={query.isError || anomalies.isError || recent.isError}
         empty={!wallets.length}
         noun="carteiras e anomalias"
       />
@@ -84,7 +97,7 @@ export function WalletListView() {
         {wallets.map((w) => (
           <Card key={w.id} className="min-w-0 space-y-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">{w.alias || "Sem apelido"}</h3>
+              <h3 className="font-semibold">{terminalWalletName(w)}</h3>
               {w.is_watched && <Badge variant="outline">Acompanhada</Badge>}
               {flagged.has(w.id) && <Badge variant="destructive">Atividade atípica</Badge>}
             </div>
@@ -93,20 +106,20 @@ export function WalletListView() {
             </p>
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div>
-                <dt className="text-muted-foreground">Negociações</dt>
+                <dt className="text-muted-foreground">Negociações acumuladas</dt>
                 <dd>{terminalNumber(w.analytics?.total_trades) ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Volume de compras</dt>
-                <dd>{terminalMoney(w.analytics?.total_buy_volume)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">P&L realizado</dt>
-                <dd>{terminalMoney(w.analytics?.realized_pnl)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Taxa de acerto</dt>
-                <dd>{terminalPercent(w.analytics?.win_rate)}</dd>
+                <dt className="text-muted-foreground">Volume registrado (24h)</dt>
+                <dd>
+                  {terminalMoney(
+                    recent.data && !recent.isError
+                      ? volumes.has(w.id)
+                        ? volumes.get(w.id)
+                        : 0
+                      : null,
+                  )}
+                </dd>
               </div>
             </dl>
             <p className="text-xs text-muted-foreground">

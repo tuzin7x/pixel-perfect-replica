@@ -9,7 +9,12 @@ import {
   readAnomalyRanking,
   readRecentWalletTrades,
 } from "@/lib/pro-terminal-readers";
-import { terminalKeys, terminalMoney, terminalTradeTotal } from "@/lib/pro-terminal-view";
+import {
+  terminalKeys,
+  terminalMoney,
+  terminalTradeTotal,
+  terminalWalletName,
+} from "@/lib/pro-terminal-view";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { MatchLink, WalletLink, terminalDate, terminalMatchName } from "./terminal-shared";
@@ -96,14 +101,18 @@ export function DashboardView() {
         <Card className="p-4">
           <p className="text-sm text-muted-foreground">Volume de negociações (24h)</p>
           <p className="text-2xl font-bold">
-            {terminalMoney(tradesQuery.data ? terminalTradeTotal(tradesQuery.data) : null)}
+            {terminalMoney(
+              tradesQuery.data && !tradesQuery.isError
+                ? terminalTradeTotal(tradesQuery.data)
+                : null,
+            )}
           </p>
           <p className="text-xs text-muted-foreground">
-            {tradesQuery.data?.length ?? "—"} negociações registradas
+            {tradesQuery.data?.length ?? "—"} compras e vendas registradas · janela móvel de 24h
           </p>
         </Card>
         <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Ranking de anomalias</p>
+          <p className="text-sm text-muted-foreground">Scores salvos por partida</p>
           <p className="text-2xl font-bold">{anomalyQuery.data ? anomalies.length : "—"}</p>
           <p className="text-xs text-muted-foreground">
             Até 10 partidas; sinal de atividade, sem acusação
@@ -141,14 +150,16 @@ export function DashboardView() {
             </div>
           ))}
           {!anomalyQuery.isPending && !anomalyQuery.isError && !anomalies.length && (
-            <p className="text-sm text-muted-foreground">Nenhuma anomalia registrada.</p>
+            <p className="text-sm text-muted-foreground">
+              Sem pontuações por partida gravadas. Confira os alertas individuais no radar.
+            </p>
           )}
         </Card>
         <Card className="space-y-3 p-4">
           <h3 className="font-semibold">Últimas atividades registradas</h3>
           {wallets.slice(0, 3).map((w) => (
             <div key={w.id} className="rounded-lg border p-3 text-sm">
-              <WalletLink address={w.address}>{w.alias || w.address}</WalletLink>
+              <WalletLink address={w.address}>{terminalWalletName(w)}</WalletLink>
               <p className="text-muted-foreground">
                 {w.analytics?.total_trades ?? "—"} negociações ·{" "}
                 {terminalDate(w.last_activity_at, timezone)}

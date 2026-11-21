@@ -56,6 +56,25 @@ export const terminalKeys = {
   anomalies: (limit: number) => ["pro-terminal", "anomalies", limit] as const,
   walletAnomalies: ["pro-terminal", "wallet-anomalies"] as const,
   trades: ["pro-terminal", "trades-24h"] as const,
+  verifiedLinks: ["pro-terminal", "session-verified-links"] as const,
   matches: (status?: string) => ["pro-terminal", "matches", status ?? "all"] as const,
   wallet: (address: string) => ["pro-terminal", "wallet", address.toLowerCase()] as const,
 };
+
+export const terminalShortId = (id: string) =>
+  id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id;
+export const terminalWalletName = (wallet: { alias?: string | null; address: string }) =>
+  wallet.alias?.trim() || terminalShortId(wallet.address);
+
+/** Per-wallet and overall volumes share exactly the same rows and USD definition. */
+export function terminalWalletVolumes(
+  trades: (Parameters<typeof terminalTradeValue>[0] & { wallet_id: string | null })[],
+) {
+  const totals = new Map<string | null, number | null>();
+  for (const trade of trades) {
+    const amount = terminalTradeValue(trade);
+    const previous = totals.has(trade.wallet_id) ? totals.get(trade.wallet_id)! : 0;
+    totals.set(trade.wallet_id, amount == null || previous == null ? null : previous + amount);
+  }
+  return totals;
+}

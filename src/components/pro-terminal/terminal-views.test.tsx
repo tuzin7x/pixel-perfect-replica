@@ -9,7 +9,11 @@ import { AnomalyRadarView } from "./anomaly-radar-view";
 import { WalletProfileView } from "./wallet-profile-view";
 import { SettingsView } from "./settings-view";
 import { MatchAnalysisView } from "./match-analysis-view";
-import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
+import {
+  addWatchedTerminalWallet,
+  getTerminalSyncStatus,
+  verifyTerminalLinks,
+} from "@/lib/pro-terminal.functions";
 
 const fixtures = vi.hoisted(() => ({
   wallets: [] as any[],
@@ -17,6 +21,8 @@ const fixtures = vi.hoisted(() => ({
   anomalies: [] as any[],
   trades: [] as any[],
   detail: {} as any,
+  alerts: [] as any[],
+  verified: [] as any[],
   isAdmin: false,
   failSync: false,
   readers: {} as Record<string, ReturnType<typeof vi.fn>>,
@@ -60,6 +66,12 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     if (fixtures.failSync) throw new Error("denied");
     return null;
   }),
+  verifyTerminalLinks: vi.fn(async () => ({
+    links: fixtures.verified,
+    checkedFixtures: 1,
+    refused: 0,
+    ambiguous: 0,
+  })),
   addWatchedTerminalWallet: vi.fn(async () => ({ address: "0x" + "a".repeat(40) })),
 }));
 vi.mock("@/lib/pro-terminal-readers", () => {
@@ -68,6 +80,19 @@ vi.mock("@/lib/pro-terminal-readers", () => {
     return fixtures.readers[name];
   };
   return {
+    readWalletLedger: reader("ledger", async () => fixtures.trades),
+    readConditionClaims: reader("claims", async () =>
+      fixtures.matches.flatMap((m) =>
+        (m.marketLinks ?? []).map((l: any) => ({ ...l, match_id: m.id })),
+      ),
+    ),
+    readIndividualTerminalAnomalies: reader("individual", async () => ({
+      rows: fixtures.alerts,
+      links: [],
+      matches: [],
+      limited: false,
+      linkReadFailed: false,
+    })),
     readTrackedWallets: reader("wallets", async () => fixtures.wallets),
     readWatchedWallets: reader("watched", async () => fixtures.wallets),
     readRecentWalletTrades: reader("trades", async () => fixtures.trades),
@@ -105,6 +130,8 @@ beforeEach(() => {
   localStorage.clear();
   fixtures.isAdmin = false;
   fixtures.failSync = false;
+  fixtures.alerts = [];
+  fixtures.verified = [];
   fixtures.wallets = [
     {
       id: "w1",
@@ -210,7 +237,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.queryByText("Alerta 0 vs B")).not.toBeInTheDocument();
   });
 
-  it("profile labels realized P&L honestly and preserves measured zero values", async () => {
+  it("profile does not expose legacy P&L as reconciled when the ledger has partial evidence", async () => {
     show(<WalletProfileView address={fixtures.wallets[0].address} />);
     await screen.findByText("Alfa");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Análise" }), {
@@ -218,8 +245,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       ctrlKey: false,
     });
     const section = await screen.findByText("Resultado realizado");
-    expect(section.parentElement).toHaveTextContent("100,00");
-    expect(screen.getAllByText("0,0%").length).toBeGreaterThan(0);
+    expect(section.parentElement).toHaveTextContent("—");
+    expect(screen.getByText(/P&L indisponível/)).toBeInTheDocument();
+    expect(screen.queryByText(/100,00/)).not.toBeInTheDocument();
   });
   it("settings persist viewer preferences and expose watchlist writes only for admins", async () => {
     show(<SettingsView />);
@@ -291,5 +319,72 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       "href",
       "/pro-terminal/wallets/" + fixtures.wallets[0].address,
     );
+  });
+  it("keeps an individual alert visible even when there is no match ranking", async () => {
+    fixtures.alerts = [
+      {
+        id: "a",
+        match_id: null,
+        wallet_id: "w1",
+        condition_id: "condition-0",
+        score: 45,
+        anomaly_type: "large_trade",
+        detected_at: "2026-11-21T10:00:00Z",
+        wallet: fixtures.wallets[0],
+      },
+    ];
+    show(<AnomalyRadarView />);
+    expect(await screen.findByText("Operação grande")).toBeInTheDocument();
+    expect(screen.getByText(/Partida sem vínculo confirmado/)).toBeInTheDocument();
+    expect(screen.getByText(/Não há pontuação por partida/)).toBeInTheDocument();
+  });
+
+  it("shows unmatched operations, then associates a match only after explicit verification", async () => {
+    fixtures.matches[0].marketLinks = [];
+    fixtures.verified = [{ match_id: "m0", condition_id: "condition-0" }];
+    show(<MarketFlowView />);
+    expect(await screen.findByText(/Condições fora das partidas vinculadas/)).toBeInTheDocument();
+    expect(screen.queryByText("Equipe 0 vs Visitante")).not.toBeInTheDocument();
+    expect(verifyTerminalLinks).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar vínculos CS2" }));
+    expect(await screen.findByText("Equipe 0 vs Visitante")).toBeInTheDocument();
+    expect(verifyTerminalLinks).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Condições fora das partidas vinculadas/)).not.toBeInTheDocument();
+  });
+  it("reconstructs the observed position from stored BUY and SELL without labelling it a balance", async () => {
+    const base = {
+      wallet_id: "w1",
+      condition_id: "0x" + "a".repeat(64),
+      token_id: "201",
+      outcome_index: 0,
+      outcome: "FURIA",
+    };
+    fixtures.trades = [
+      {
+        ...base,
+        id: "buy",
+        side: "BUY",
+        size: 10,
+        price: 0.4,
+        timestamp: "2026-11-21T10:00:00Z",
+        transaction_hash: "0x" + "1".repeat(64),
+      },
+      {
+        ...base,
+        id: "sell",
+        side: "SELL",
+        size: 4,
+        price: 0.6,
+        timestamp: "2026-11-21T11:00:00Z",
+        transaction_hash: "0x" + "2".repeat(64),
+      },
+    ];
+    show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Posições" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(await screen.findByText("Variação observada: 6 cotas")).toBeInTheDocument();
+    expect(screen.getByText(/Posição conciliada: —/)).toBeInTheDocument();
   });
 });

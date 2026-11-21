@@ -13,6 +13,8 @@ import {
   readMatches,
   readAnomalyRanking,
   readMarketFlow,
+  readConditionClaims,
+  readIndividualTerminalAnomalies,
   type Db,
 } from "./pro-terminal-readers";
 
@@ -47,12 +49,25 @@ function database(
         rows = rows.filter((r) => v.includes(r[k]));
         return q;
       },
+      ilike: (k: string, v: string) => {
+        rows = rows.filter((r) => String(r[k]).toLowerCase() === v.toLowerCase());
+        return q;
+      },
+      or: (filter: string) => {
+        const claims = filter.split(",").map((value) => value.replace("condition_id.ilike.", ""));
+        rows = rows.filter((r) => claims.includes(String(r.condition_id).toLowerCase()));
+        return q;
+      },
       gt: (k: string, v: string) => {
         rows = rows.filter((r) => r[k] > v);
         return q;
       },
       gte: (k: string, v: string) => {
         rows = rows.filter((r) => r[k] >= v);
+        return q;
+      },
+      lte: (k: string, v: string) => {
+        rows = rows.filter((r) => r[k] <= v);
         return q;
       },
       order: (
@@ -364,5 +379,33 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
     const rows = await readTrackedWallets(db);
     expect(rows.find((w) => w.id === "new-manual")?.last_activity_at).toBeNull();
     expect(rows.find((w) => w.id === "traded")?.last_activity_at).toBe("2026-11-20T08:00:00Z");
+  });
+  it("reads exact conditions across mixed hex casing and preserves competing registered claims", async () => {
+    const condition = `0x${"ab".repeat(32)}`;
+    const mixed = `0x${"aB".repeat(32)}`;
+    const { db } = database({
+      match_market_links: [
+        { id: "a", match_id: "first", condition_id: condition },
+        { id: "b", match_id: "second", condition_id: mixed },
+      ],
+      wallet_trades: [{ id: "trade", condition_id: mixed, timestamp: date }],
+    });
+    expect((await readConditionClaims(db, [condition])).map((r) => r.match_id)).toEqual([
+      "first",
+      "second",
+    ]);
+    expect((await readMatchTrades(db, condition)).map((r: any) => r.id)).toEqual(["trade"]);
+  });
+
+  it("returns individual alerts when the link lookup fails", async () => {
+    const { db } = database(
+      { trade_anomalies: [{ id: "a", condition_id: "condition", resolved: false }] },
+      { match_market_links: { message: "unavailable" } },
+    );
+    expect(await readIndividualTerminalAnomalies(db)).toMatchObject({
+      rows: [{ id: "a" }],
+      links: [],
+      linkReadFailed: true,
+    });
   });
 });

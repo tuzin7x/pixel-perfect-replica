@@ -23,3 +23,11 @@ export const getTerminalSyncStatus = createServerFn({ method: "GET" })
     const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
     return readTerminalSyncStatus(supabaseAdmin);
   });
+
+/** Explicit on-demand reconciliation. No writer or scheduled job is involved. */
+export const verifyTerminalLinks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { readVerifiedTerminalLinks } = await import("./terminal-market-links.server");
+    return readVerifiedTerminalLinks(context.supabase);
+  });

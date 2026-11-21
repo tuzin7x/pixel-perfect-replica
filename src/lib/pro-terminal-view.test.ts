@@ -42,3 +42,19 @@ describe("terminal measurements and bounded viewer preferences", () => {
     ).toEqual({ autoRefresh: false, intervalMs: 120000, minScore: 80 });
   });
 });
+
+it("reconciles the wallet volume buckets with the dashboard total", async () => {
+  const { terminalWalletVolumes } = await import("./pro-terminal-view");
+  const trades = [
+    { wallet_id: "w1", value_usd: 10 },
+    { wallet_id: "w1", size: 50, price: 0.3 },
+    { wallet_id: "w2", value_usd: 5 },
+  ];
+  const volumes = terminalWalletVolumes(trades);
+  expect(volumes.get("w1")).toBe(25);
+  expect(volumes.get("w2")).toBe(5);
+  expect([...volumes.values()].reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(
+    terminalTradeTotal(trades),
+  );
+  expect(terminalWalletVolumes([...trades, { wallet_id: "w1", price: 0.5 }]).get("w1")).toBeNull();
+});

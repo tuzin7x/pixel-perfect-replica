@@ -144,7 +144,7 @@ export function persistQueryCache(client: QueryClient) {
       const seen = new Set<string>();
       let fresh = false, keys = "";
       for (const q of client.getQueryCache().getAll()) {
-        if (q.state.status !== "success" || q.queryKey[0] === "auth") continue;
+        if (q.state.status !== "success" || q.queryKey[0] === "auth" || q.meta?.persist === false) continue;
         // Queries rendered by server-rendered public pages (landing, /auth, /auditoria) are not
         // restored before hydration: the server draws "—" and a restored value made React
         // discard the HTML (error #418 on every repeat visit; bug hunter review 2026-11-09).

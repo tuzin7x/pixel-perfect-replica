@@ -52,12 +52,6 @@ export const SIDE_NAV: NavItem[] = [
 export { Brand, Monogram } from "@/components/brand";
 import { Brand } from "@/components/brand";
 
-/** Coins and XP next to the profile chip (server-derived, never self-awarded). */
-function CoinsXp() {
-  // Ocultado conforme solicitação do dono (2026-11-21): "Ocultar também os elementos de Coins, XP, recompensas"
-  return null;
-}
-
 /** Global search: Ctrl+K focuses it; Enter opens Partidas filtered by the text. */
 function GlobalSearch() {
   const ref = useRef<HTMLInputElement>(null);
@@ -133,8 +127,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               role="img"
               aria-label={liveLabel}
             />
-            <CoinsXp />
-            <NotificationBell />
+            <NotificationBell privateHeader />
             <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} onSignOut={() => void signOut()} />
           </div>
         </div>

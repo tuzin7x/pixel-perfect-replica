@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readWatchedWallets } from "@/lib/pro-terminal-readers";
 import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { validateTerminalWallet } from "@/lib/pro-terminal-contracts";
-import { terminalKeys } from "@/lib/pro-terminal-view";
+import { terminalKeys, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalSelect, TerminalState, WalletLink, terminalDate } from "./terminal-shared";
 
@@ -145,7 +145,7 @@ export function SettingsView() {
         />
         {wallets.data?.map((w) => (
           <div key={w.id} className="space-y-1 rounded-md border p-3">
-            <WalletLink address={w.address}>{w.alias || w.address}</WalletLink>
+            <WalletLink address={w.address}>{terminalWalletName(w)}</WalletLink>
             <p className="break-all font-mono text-xs text-muted-foreground">{w.address}</p>
           </div>
         ))}

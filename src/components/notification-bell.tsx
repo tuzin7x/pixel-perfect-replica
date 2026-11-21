@@ -34,33 +34,35 @@ export function NotificationItem({ n, onOpen }: { n: NotificationRow; onOpen?: (
   return n.link ? <Link to={n.link as never} onClick={onOpen} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
-export function NotificationBell() {
+export function NotificationBell({ privateHeader = false }: { privateHeader?: boolean }) {
   const q = useNotifications();
   const mark = useMarkNotificationsRead();
-  const items = q.data?.items ?? [];
+  const items = (q.data?.items ?? []).filter(n => !privateHeader || n.kind === "system" || n.kind === "community");
+  const visibleUnread = items.filter(n => n.readAt === null).map(n => n.id);
+  const unread = privateHeader ? visibleUnread.length : q.unread;
   return (
     <Popover>
       <PopoverTrigger
         className="relative flex size-11 items-center justify-center rounded-xl border border-border/70 bg-surface outline-none transition-colors hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring sm:size-10"
-        data-unread={q.unread}
+        data-unread={unread}
       >
         <Bell className="size-5" aria-hidden="true" />
         {/* Accessible name = visible text (axe label-content-name-mismatch): "Notificações" is
             sr-only and the badge number is the same one the side menu shows. */}
-        <span className="sr-only">Notificações{q.unread > 0 ? ", " : ""}</span>
-        {q.unread > 0 && (
+        <span className="sr-only">Notificações{unread > 0 ? ", " : ""}</span>
+        {unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold text-primary-foreground shadow-[0_0_10px_var(--primary)]">
-            {unreadBadgeLabel(q.unread)}
+            {unreadBadgeLabel(unread)}
           </span>
         )}
-        {q.unread > 0 && <span className="sr-only"> não lidas</span>}
+        {unread > 0 && <span className="sr-only"> não lidas</span>}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[360px] overflow-hidden border-primary/30 p-0 shadow-[0_0_40px_-10px_var(--primary)]">
         <div className="flex items-center gap-2 border-b border-border/70 px-4 py-3">
           <p className="font-display text-base font-extrabold">Notificações</p>
-          {q.unread > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{unreadBadgeLabel(q.unread)} novas</span>}
-          {q.unread > 0 && (
-            <button type="button" onClick={() => mark.mutate("all")} className="ml-auto inline-flex min-h-11 items-center text-xs text-primary hover:underline sm:min-h-0">
+          {unread > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{unreadBadgeLabel(unread)} novas</span>}
+          {unread > 0 && (
+            <button type="button" onClick={() => mark.mutate(privateHeader ? visibleUnread : "all")} className="ml-auto inline-flex min-h-11 items-center text-xs text-primary hover:underline sm:min-h-0">
               Marcar todas como lidas
             </button>
           )}
@@ -71,7 +73,7 @@ export function NotificationBell() {
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">As notificações ainda não estão ativas neste servidor.</p>
           )}
           {q.data?.available && items.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nada por aqui ainda. Você será avisado quando seus palpites forem liquidados.</p>
+            <p className="px-4 py-6 text-center text-sm text-muted-foreground">Nenhuma notificação para exibir.</p>
           )}
           {items.slice(0, 8).map((n) => (
             <NotificationItem key={n.id} n={n} onOpen={() => n.readAt === null && mark.mutate([n.id])} />

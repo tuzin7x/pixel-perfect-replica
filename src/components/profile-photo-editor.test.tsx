@@ -6,10 +6,16 @@ vi.mock("@/lib/use-social", () => ({
   useProfileCard: vi.fn(),
   avatarUrl: (path: string | null) => (path ? `https://example.test/${path}` : null),
 }));
-vi.mock("@/lib/use-arena-status", () => ({ useArenaStatus: vi.fn() }));
-vi.mock("@/lib/use-my-arena-picks", () => ({ useMyArenaPicks: vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, ...props }: any) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}));
 import { ProfilePhotoEditor } from "./profile-photo-editor";
-import { UserAvatar } from "./user-avatar";
+import { ProfileMenu, UserAvatar } from "./user-avatar";
+import { useProfileCard } from "@/lib/use-social";
 import { RANKS } from "@/lib/arena/rules";
 const props = { avatarId: "mira", avatarPath: "existing.png", rank: RANKS[0]!, ready: true };
 afterEach(() => {
@@ -56,5 +62,26 @@ describe("profile/ranks photo editor", () => {
     expect(container.querySelector("svg")).not.toBeNull();
     rerender(<UserAvatar avatarId="mira" avatarPath="new.png" rank={null} />);
     expect(container.querySelector("img")).toHaveAttribute("src", "https://example.test/new.png");
+  });
+});
+
+describe("private header profile", () => {
+  it("keeps the uploaded photo and admin actions while removing Arena progression", async () => {
+    vi.mocked(useProfileCard).mockReturnValue({
+      data: { nickname: "AdminTeste", avatarPath: "photo.png", photoReady: true },
+    } as ReturnType<typeof useProfileCard>);
+    const signOut = vi.fn();
+    render(<ProfileMenu email="owner@example.test" isAdmin onSignOut={signOut} />);
+    expect(screen.getByRole("presentation")).toHaveAttribute(
+      "src",
+      "https://example.test/photo.png",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Abrir perfil/ }));
+    expect(await screen.findByRole("link", { name: "Administração" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Trocar foto de perfil" })).toBeEnabled();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Coins|WinRate|Últimos palpites|Nível/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    expect(signOut).toHaveBeenCalledOnce();
   });
 });

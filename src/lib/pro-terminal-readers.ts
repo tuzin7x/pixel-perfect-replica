@@ -1,3 +1,4 @@
+import { conditionKey, uniqueConditionLinks, type ConditionLink } from "./terminal-market-links";
 /**
  * Reads for the Pro Terminal V2
  * Wallet tracking, anomaly radar, and market flow data
@@ -208,13 +209,15 @@ function walletQuery(db: Db) {
 }
 
 export async function readRecentWalletTrades(db: Db, signal?: AbortSignal) {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const now = Date.now();
+  const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
   return aggregateRows(
     () =>
       db
         .from("wallet_trades")
         .select("id,wallet_id,condition_id,side,size,price,value_usd,timestamp")
-        .gte("timestamp", since),
+        .gte("timestamp", since)
+        .lte("timestamp", new Date(now).toISOString()),
     signal,
   );
 }
@@ -312,6 +315,7 @@ export async function readMatchAnomalies(
   db: Db,
   matchId: string,
   signal?: AbortSignal,
+  conditions: string[] = [],
 ): Promise<TradeAnomalyRow[]> {
   let q: any = db
     .from("trade_anomalies")
@@ -319,7 +323,15 @@ export async function readMatchAnomalies(
     .eq("resolved", false)
     .order("score", { ascending: false })
     .limit(100);
-  if (matchId) q = q.eq("match_id", matchId);
+  if (matchId) {
+    const ids = conditions.filter((cid) => /^0x[0-9a-f]{64}$/i.test(cid)).slice(0, 10);
+    q =
+      ids.length && /^[0-9a-f-]{36}$/i.test(matchId)
+        ? q.or(
+            `match_id.eq.${matchId},${ids.map((id) => `and(match_id.is.null,condition_id.ilike.${id})`).join(",")}`,
+          )
+        : q.eq("match_id", matchId);
+  }
   const { data, error } = await abortable(q, signal);
   if (error) throw error;
   return (data ?? []).map(tradeWithWallet);
@@ -387,9 +399,17 @@ export async function readMatchDetail(db: Db, matchId: string, signal?: AbortSig
     ),
   ]);
   for (const result of [match, marketLinks, anomalyScore]) if (result.error) throw result.error;
+  const rows = (marketLinks.data ?? []) as ConditionLink[];
+  const owners = uniqueConditionLinks(
+    await readConditionClaims(
+      db,
+      rows.map((link) => link.condition_id),
+      signal,
+    ),
+  );
   return {
     match: normalizedMatch(match.data),
-    marketLinks: marketLinks.data ?? [],
+    marketLinks: rows.filter((link) => owners.get(conditionKey(link.condition_id)) === matchId),
     anomalyScore: anomalyScore.data ?? null,
   };
 }
@@ -400,11 +420,13 @@ export async function readMatchTrades(
   limit = 200,
   signal?: AbortSignal,
 ) {
+  const candidate = db.from("wallet_trades").select(`*,${WALLET_RELATION}`);
+  const condition = conditionKey(conditionId);
+  const query = /^0x[0-9a-f]{64}$/.test(condition)
+    ? candidate.ilike("condition_id", condition)
+    : candidate.eq("condition_id", condition);
   const { data, error } = await abortable(
-    db
-      .from("wallet_trades")
-      .select(`*,${WALLET_RELATION}`)
-      .eq("condition_id", conditionId)
+    query
       .order("timestamp", { ascending: false })
       .limit(Math.max(1, Math.min(1000, Number.isFinite(limit) ? Math.trunc(limit) : 200))),
     signal,
@@ -593,4 +615,121 @@ export function calculateAnomalyScore(params: {
 
   // Penaliza se score é muito baixo (não é anomalia)
   return finalScore < 20 ? 0 : finalScore;
+}
+
+/** Active alert records and the evidence needed to group them. Works with an empty score table. */
+export async function readIndividualTerminalAnomalies(db: Db, signal?: AbortSignal) {
+  const { data, error } = await abortable(
+    db
+      .from("trade_anomalies")
+      .select(
+        "id,wallet_id,match_id,condition_id,anomaly_type,score,detected_at,wallet:wallet_addresses(address,alias)",
+      )
+      .eq("resolved", false)
+      .order("detected_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(201),
+    signal,
+  );
+  if (error) throw error;
+  const rows = (data ?? []).slice(0, 200) as Array<{
+    id: string;
+    wallet_id: string | null;
+    match_id: string | null;
+    condition_id: string;
+    anomaly_type: string;
+    score: number;
+    detected_at: string;
+    wallet: { address: string; alias: string | null } | null;
+  }>;
+  try {
+    const links = await readConditionClaims(
+      db,
+      rows.map((r) => r.condition_id),
+      signal,
+    );
+    const matches = await readTerminalMatchNames(
+      db,
+      [
+        ...rows.map((r) => r.match_id).filter((id): id is string => !!id),
+        ...links.map((l) => l.match_id),
+      ],
+      signal,
+    );
+    return { rows, links, matches, limited: (data ?? []).length > 200, linkReadFailed: false };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return {
+      rows,
+      links: [],
+      matches: [],
+      limited: (data ?? []).length > 200,
+      linkReadFailed: true,
+    };
+  }
+}
+
+export async function readConditionClaims(db: Db, conditions: string[], signal?: AbortSignal) {
+  const ids = [...new Set(conditions.map(conditionKey))];
+  const rows: ConditionLink[] = [];
+  for (let i = 0; i < ids.length; i += 40) {
+    const buffer = ids.slice(i, i + 40);
+    const canonical = buffer.filter((id) => /^0x[0-9a-f]{64}$/.test(id));
+    const other = buffer.filter((id) => !/^0x[0-9a-f]{64}$/.test(id));
+    if (canonical.length)
+      rows.push(
+        ...(await aggregateRows(
+          () =>
+            db
+              .from("match_market_links")
+              .select("id,condition_id,match_id")
+              .or(canonical.map((id) => `condition_id.ilike.${id}`).join(",")),
+          signal,
+        )),
+      );
+    if (other.length)
+      rows.push(
+        ...(await aggregateRows(
+          () =>
+            db
+              .from("match_market_links")
+              .select("id,condition_id,match_id")
+              .in("condition_id", other),
+          signal,
+        )),
+      );
+  }
+  return rows;
+}
+
+async function readTerminalMatchNames(db: Db, matchIds: string[], signal?: AbortSignal) {
+  const ids = [...new Set(matchIds)];
+  const rows: any[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await abortable(
+      db
+        .from("matches")
+        .select(`id,${MATCH_RELATIONS}`)
+        .in("id", ids.slice(i, i + 100)),
+      signal,
+    );
+    if (error) throw error;
+    rows.push(...(data ?? []).map(normalizedMatch));
+  }
+  return rows;
+}
+
+/** Complete read of what was stored, not a claim that provider history is complete. */
+export function readWalletLedger(db: Db, walletId: string, asOf: string, signal?: AbortSignal) {
+  return aggregateRows(
+    () =>
+      db
+        .from("wallet_trades")
+        .select(
+          "id,wallet_id,condition_id,token_id,outcome,outcome_index,side,size,price,timestamp,transaction_hash,block_number,log_index",
+        )
+        .eq("wallet_id", walletId)
+        .lte("timestamp", asOf),
+    signal,
+  );
 }
