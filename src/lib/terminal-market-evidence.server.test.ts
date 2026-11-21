@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Db } from "./pro-terminal-readers";
+import { readTerminalMarketEvidence } from "./terminal-market-evidence.server";
+
+const fixture = vi.hoisted(() => ({
+  links: [] as { match_id: string; marketId: string; marketUrl: string; condition_id: string }[],
+  trades: vi.fn(),
+}));
+vi.mock("./terminal-market-links.server", () => ({
+  readVerifiedTerminalLinks: async () => ({ links: fixture.links }),
+}));
+vi.mock("./pro-terminal-readers", () => ({ readTerminalConditionTrades: fixture.trades }));
+
+const condition = "0x" + "a".repeat(64);
+const tick = {
+  match_id: "match",
+  market_id: "right",
+  source: "polymarket",
+  team1_id: "team-a",
+  team2_id: "team-b",
+  tradeable: true,
+  team1_ask: 0.52,
+  team1_bid: 0.48,
+  team2_ask: 0.52,
+  team2_bid: 0.48,
+  team1_depth_1c: 200,
+  team2_depth_1c: 300,
+};
+function adminDb(rows: (typeof tick & { observed_at: string })[]) {
+  return {
+    from: vi.fn(() => {
+      let result = [...rows];
+      const query = {
+        select: () => query,
+        eq: (k: keyof typeof tick, value: unknown) => {
+          result = result.filter((row) => row[k] === value);
+          return query;
+        },
+        lte: (_k: "observed_at", value: string) => {
+          result = result.filter((row) => row.observed_at <= value);
+          return query;
+        },
+        order: (_k: "observed_at", opts: { ascending: boolean }) => {
+          result.sort(
+            (a, b) => a.observed_at.localeCompare(b.observed_at) * (opts.ascending ? 1 : -1),
+          );
+          return query;
+        },
+        limit: async (count: number) => ({ data: result.slice(0, count), error: null }),
+      };
+      return query;
+    }),
+  };
+}
+const memberDb = {
+  from: () => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => ({
+          data: { team1_id: "team-a", team2_id: "team-b" },
+          error: null,
+        }),
+      }),
+    }),
+  }),
+} as unknown as Db;
+const ago = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+beforeEach(() => {
+  fixture.links = [
+    {
+      match_id: "match",
+      marketId: "right",
+      marketUrl: "https://polymarket.com/event/cs2-example",
+      condition_id: condition,
+    },
+  ];
+  fixture.trades.mockReset().mockResolvedValue([]);
+});
+
+describe("Terminal verified market evidence reader", () => {
+  it("never reads private tick data or trades for an unverified fixture", async () => {
+    const admin = adminDb([]);
+    expect(await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "other")).toEqual({
+      status: "unlinked",
+    });
+    expect(admin.from).not.toHaveBeenCalled();
+    expect(fixture.trades).not.toHaveBeenCalled();
+  });
+
+  it("keeps only the matching market and team orientation, and exposes no other tick fields", async () => {
+    const recent = {
+      ...tick,
+      observed_at: ago(1),
+      team1_ask: 0.61,
+      team1_bid: 0.59,
+      team2_ask: 0.41,
+      team2_bid: 0.39,
+    };
+    const admin = adminDb([
+      { ...tick, observed_at: ago(60) },
+      recent,
+      { ...recent, market_id: "other" },
+      { ...recent, team1_id: "team-b", team2_id: "team-a" },
+      { ...recent, observed_at: ago(-1) },
+    ]);
+    const result = await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "match");
+    expect(result.status).toBe("verified");
+    if (result.status !== "verified") throw new Error("missing verified identity");
+    expect(result.history).toHaveLength(2);
+    expect(result.history[0]).toEqual({
+      at: recent.observed_at,
+      midpoint1: 0.6,
+      midpoint2: 0.4,
+      depth1: 200,
+      depth2: 300,
+      tradeable: true,
+    });
+    expect(result.assessment.components.odds).toBeCloseTo(100);
+    expect(result.assessment.score).toBeNull();
+    expect(fixture.trades.mock.calls[0]?.[1]).toBe(condition);
+  });
+});

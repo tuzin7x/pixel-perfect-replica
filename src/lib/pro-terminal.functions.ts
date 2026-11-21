@@ -31,3 +31,20 @@ export const verifyTerminalLinks = createServerFn({ method: "GET" })
     const { readVerifiedTerminalLinks } = await import("./terminal-market-links.server");
     return readVerifiedTerminalLinks(context.supabase);
   });
+
+export const inspectTerminalMarket = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { matchId: string }) => {
+    if (
+      !input ||
+      typeof input.matchId !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.matchId)
+    )
+      throw new Error("Partida inválida.");
+    return input.matchId;
+  })
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readTerminalMarketEvidence } = await import("./terminal-market-evidence.server");
+    return readTerminalMarketEvidence(context.supabase, supabaseAdmin, data);
+  });

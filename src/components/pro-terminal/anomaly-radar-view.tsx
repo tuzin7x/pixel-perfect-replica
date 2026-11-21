@@ -8,6 +8,7 @@ import {
   terminalKeys,
   terminalMatchesSearch,
   terminalNumber,
+  terminalMoney,
   terminalShortId,
   terminalWalletName,
 } from "@/lib/pro-terminal-view";
@@ -19,6 +20,7 @@ import {
   MatchLink,
   terminalMatchName,
   terminalDate,
+  terminalStatus,
   WalletLink,
 } from "./terminal-shared";
 
@@ -33,6 +35,7 @@ import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 export function AnomalyRadarView() {
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("score"),
+    [matchStatus, setMatchStatus] = useState("all"),
     [limit, setLimit] = useState(10),
     [alertLimit, setAlertLimit] = useState(10);
   const { polling, preferences, timezone } = useTerminalPreferences();
@@ -81,6 +84,7 @@ export function AnomalyRadarView() {
     .filter(
       (a) =>
         (terminalNumber(a.score) ?? 0) >= preferences.minScore &&
+        (matchStatus === "all" || a.match?.status === matchStatus) &&
         terminalMatchesSearch(
           search,
           terminalMatchName(a.match),
@@ -122,6 +126,19 @@ export function AnomalyRadarView() {
           <option value="wallet_count">Mais carteiras</option>
           <option value="time">Mais recentes</option>
         </TerminalSelect>
+        <TerminalSelect
+          label="Status da partida"
+          value={matchStatus}
+          onChange={(value) => {
+            setMatchStatus(value);
+            setLimit(10);
+          }}
+        >
+          <option value="all">Todas</option>
+          <option value="upcoming">Próximas</option>
+          <option value="live">Ao vivo</option>
+          <option value="finished">Encerradas</option>
+        </TerminalSelect>
       </TerminalToolbar>
       <h3 className="font-semibold">Ranking por partida</h3>
       <p className="text-sm text-muted-foreground">
@@ -154,7 +171,15 @@ export function AnomalyRadarView() {
               <strong>{a.score}/100</strong>
             </div>
             <p className="text-xs text-muted-foreground">
-              {a.match?.tournament_name} · {terminalDate(a.calculated_at, timezone)}
+              {[
+                a.match?.tournament_name,
+                a.match?.format,
+                a.match?.status ? terminalStatus(a.match.status) : null,
+                a.match?.scheduled_at ? terminalDate(a.match.scheduled_at, timezone) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {a.calculated_at && <> · Atualizado em {terminalDate(a.calculated_at, timezone)}</>}
             </p>
             <p className="text-sm">
               {a.wallet_count ?? "—"} carteiras ·{" "}
@@ -198,6 +223,14 @@ export function AnomalyRadarView() {
         {matchingAlerts.slice(0, alertLimit).map((alert) => {
           const matchId = anomalyMatchId(alert, owners);
           const match = names.get(matchId);
+          const evidence =
+            alert.details && typeof alert.details === "object" && !Array.isArray(alert.details)
+              ? (alert.details as Record<string, unknown>)
+              : null;
+          const count = terminalNumber(evidence?.tradeCount);
+          const volume = terminalNumber(evidence?.totalVolume);
+          const first = typeof evidence?.firstTradeAt === "string" ? evidence.firstTradeAt : null;
+          const last = typeof evidence?.lastTradeAt === "string" ? evidence.lastTradeAt : null;
           return (
             <Card key={alert.id} className="space-y-2 p-4 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
@@ -225,6 +258,24 @@ export function AnomalyRadarView() {
                   {terminalShortId(alert.condition_id)}
                 </span>
               </p>
+              {(count != null || volume != null || first || last) && (
+                <dl className="grid gap-2 border-t pt-2 sm:grid-cols-3 text-xs">
+                  <div>
+                    <dt>Operações na janela</dt>
+                    <dd>{count ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Volume observado</dt>
+                    <dd>{terminalMoney(volume)}</dd>
+                  </div>
+                  <div>
+                    <dt>Janela da evidência</dt>
+                    <dd>
+                      {terminalDate(first, timezone)} a {terminalDate(last, timezone)}
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </Card>
           );
         })}

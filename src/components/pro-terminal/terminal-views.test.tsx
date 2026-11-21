@@ -66,6 +66,7 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     if (fixtures.failSync) throw new Error("denied");
     return null;
   }),
+  inspectTerminalMarket: vi.fn(async () => ({ status: "unlinked" })),
   verifyTerminalLinks: vi.fn(async () => ({
     links: fixtures.verified,
     checkedFixtures: 1,
@@ -386,5 +387,44 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     });
     expect(await screen.findByText("Variação observada: 6 cotas")).toBeInTheDocument();
     expect(screen.getByText(/Posição conciliada: —/)).toBeInTheDocument();
+  });
+  it("orders linked evidence by score and filters match status without removing individual alerts", async () => {
+    fixtures.anomalies = [
+      {
+        match_id: "m-up",
+        score: 55,
+        match: { status: "upcoming", team1_name: "Próxima", team2_name: "B" },
+      },
+      {
+        match_id: "m-live",
+        score: 81,
+        match: { status: "live", team1_name: "Ativa", team2_name: "B" },
+      },
+    ];
+    fixtures.alerts = [
+      {
+        id: "single",
+        match_id: null,
+        wallet_id: "w1",
+        condition_id: "condition-0",
+        score: 37,
+        anomaly_type: "large_trade",
+        detected_at: "2026-11-21T10:00:00Z",
+        wallet: fixtures.wallets[0],
+        details: { tradeCount: 3, totalVolume: 1500 },
+      },
+    ];
+    show(<AnomalyRadarView />);
+    const active = await screen.findByText("Ativa vs B");
+    const upcoming = screen.getByText("Próxima vs B");
+    expect(
+      active.compareDocumentPosition(upcoming) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(await screen.findByText("Operações na janela")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Status da partida" }), {
+      target: { value: "live" },
+    });
+    expect(screen.queryByText("Próxima vs B")).not.toBeInTheDocument();
+    expect(screen.getByText("Operação grande")).toBeInTheDocument();
   });
 });

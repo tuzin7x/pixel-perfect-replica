@@ -351,7 +351,10 @@ export async function readAnomalyRanking(db: Db, limit = 20, signal?: AbortSigna
   if (!scores?.length) return [];
   const ids = [...new Set<string>(scores.map((s: any) => s.match_id as string))];
   const { data: matches, error: matchesError } = await abortable(
-    db.from("matches").select(`id,team1_id,team2_id,${MATCH_RELATIONS}`).in("id", ids),
+    db
+      .from("matches")
+      .select(`id,team1_id,team2_id,format,status,scheduled_at,${MATCH_RELATIONS}`)
+      .in("id", ids),
     signal,
   );
   if (matchesError) throw matchesError;
@@ -623,7 +626,7 @@ export async function readIndividualTerminalAnomalies(db: Db, signal?: AbortSign
     db
       .from("trade_anomalies")
       .select(
-        "id,wallet_id,match_id,condition_id,anomaly_type,score,detected_at,wallet:wallet_addresses(address,alias)",
+        "id,wallet_id,match_id,condition_id,anomaly_type,score,detected_at,details,wallet:wallet_addresses(address,alias)",
       )
       .eq("resolved", false)
       .order("detected_at", { ascending: false })
@@ -640,6 +643,7 @@ export async function readIndividualTerminalAnomalies(db: Db, signal?: AbortSign
     anomaly_type: string;
     score: number;
     detected_at: string;
+    details: unknown;
     wallet: { address: string; alias: string | null } | null;
   }>;
   try {
@@ -709,7 +713,7 @@ async function readTerminalMatchNames(db: Db, matchIds: string[], signal?: Abort
     const { data, error } = await abortable(
       db
         .from("matches")
-        .select(`id,${MATCH_RELATIONS}`)
+        .select(`id,format,status,scheduled_at,${MATCH_RELATIONS}`)
         .in("id", ids.slice(i, i + 100)),
       signal,
     );
@@ -731,5 +735,21 @@ export function readWalletLedger(db: Db, walletId: string, asOf: string, signal?
         .eq("wallet_id", walletId)
         .lte("timestamp", asOf),
     signal,
+  );
+}
+
+export function readTerminalConditionTrades(
+  db: Db,
+  condition: string,
+  since: string,
+  asOf: string,
+) {
+  return aggregateRows(() =>
+    db
+      .from("wallet_trades")
+      .select("id,wallet_id,timestamp,side,size,price,value_usd")
+      .ilike("condition_id", condition)
+      .gte("timestamp", since)
+      .lte("timestamp", asOf),
   );
 }

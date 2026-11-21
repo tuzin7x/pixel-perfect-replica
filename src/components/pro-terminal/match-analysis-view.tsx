@@ -13,6 +13,7 @@ import {
   terminalStatus,
 } from "./terminal-shared";
 
+import { MarketEvidencePanel } from "./market-evidence-panel";
 import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
@@ -88,6 +89,13 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
                 : "Sem pontuação de anomalia registrada."}
             </p>
           </Card>
+          <MarketEvidencePanel
+            key={matchId}
+            matchId={matchId}
+            team1={match.team1_name || match.team1?.name || "Equipe 1"}
+            team2={match.team2_name || match.team2?.name || "Equipe 2"}
+            timezone={timezone}
+          />
           <Card className="space-y-3 p-4">
             <h3 className="font-semibold">Negociações vinculadas</h3>
             <p className="text-xs text-muted-foreground">
