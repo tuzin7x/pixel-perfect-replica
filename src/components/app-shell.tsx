@@ -27,7 +27,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
-import { useArenaStatus } from "@/lib/use-arena-status";
 import { useNotifications } from "@/lib/use-social";
 import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
@@ -37,20 +36,35 @@ import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
 /** Exported for the pt-BR copy test (designer v1). */
+/**
+ * Navegação reorganizada (2026-11-21):
+ * - Polymarket Fixers como seção principal destacada
+ * - Validação com Bot WinRate e Histórico/Tests
+ * - Itens secundários (Arena, Odds, Rankings, Comunidade) ocultos mas funcionais
+ */
 export const SIDE_NAV: NavItem[] = [
+  // Painel principal
   { to: "/painel", label: "Painel", icon: LayoutDashboard },
+  // Partidas
   { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
-  { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
-  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
-  { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
-  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
-  { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
-  { to: "/ranking", label: "Rankings", icon: Medal },
-  { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
-  { to: "/notificacoes", label: "Notificações", icon: Bell },
-  { to: "/updates", label: "Novidades", icon: ScrollText },
+  // Polymarket Fixers - nova seção principal
+  { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
+  // Validação (sub-área)
+  { to: "/bot-winrate", label: "Validação", icon: Bot },
+  // Sub-itens de Validação (acessíveis via histórico)
+  { to: "/historico", label: "Histórico e testes", icon: FlaskConical, search: { view: "validation" } },
+  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO", search: { view: "research" } },
+  // Administração (apenas para admins)
+  // Configurações
   { to: "/configuracoes", label: "Configurações", icon: Settings },
+  // ITENS OCULTOS - mantidos para reativação futura
+  // { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
+  // { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
+  // { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
+  // { to: "/ranking", label: "Rankings", icon: Medal },
+  // { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
+  // { to: "/notificacoes", label: "Notificações", icon: Bell },
+  // { to: "/updates", label: "Novidades", icon: ScrollText },
 ];
 
 export { Brand, Monogram } from "@/components/brand";
@@ -58,35 +72,8 @@ import { Brand } from "@/components/brand";
 
 /** Coins and XP next to the profile chip (server-derived, never self-awarded). */
 function CoinsXp() {
-  const st = useArenaStatus().data;
-  const progress = Math.round((st?.progress ?? 0) * 100);
-  return (
-    <div className="flex items-center gap-3">
-      {/* No aria-label: the accessible name is the visible text ("50 Coins"; "Coins" is
-          sr-only below xl), so it always contains what is on screen (axe, designer v1). */}
-      <Link
-        to="/arena"
-        className="inline-flex h-11 min-w-11 items-center gap-2 rounded-xl border border-border/70 bg-surface px-3 text-sm outline-none hover:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring sm:h-10"
-      >
-        <svg viewBox="0 0 24 24" className="size-[18px] drop-shadow-[0_0_4px_#f59e0b]" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" fill="#f59e0b" />
-          <circle cx="12" cy="12" r="6" fill="#fbbf24" />
-          <path d="M12 8v8M9.5 10h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" stroke="#92400e" strokeWidth="1.4" fill="none" />
-        </svg>
-        <span className="font-bold tabular-nums">{st ? st.coins : "…"}</span>{" "}
-        <span className="sr-only text-muted-foreground xl:not-sr-only">Coins</span>
-      </Link>
-      <div className="hidden w-28 flex-col gap-1 xl:flex" title="Experiência na Arena de Palpites">
-        <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span>XP</span>
-          <span className="tabular-nums">{st ? `${st.into} / ${st.need}` : "…"}</span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-gradient-to-r from-primary to-primary-glow shadow-[0_0_8px_var(--primary)]" style={{ width: `${progress}%` }} />
-        </div>
-      </div>
-    </div>
-  );
+  // Ocultado conforme solicitação do dono (2026-11-21): "Ocultar também os elementos de Coins, XP, recompensas"
+  return null;
 }
 
 /** Global search: Ctrl+K focuses it; Enter opens Partidas filtered by the text. */
