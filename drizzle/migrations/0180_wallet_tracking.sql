@@ -375,6 +375,31 @@ BEGIN
     'match_market_links', 'trade_anomalies', 'match_anomaly_scores',
     'wallet_activity_timeline', 'wallet_sync_runs'
   ] LOOP
+    -- Create Supabase roles if they don't exist (for local testing compatibility)
+-- In Supabase, these roles are created automatically
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOINHERIT;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    CREATE ROLE service_role;
+  END IF;
+END
+$$;
+
+-- Grant privileges for authenticated users (needed before RLS policy creation)
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'wallet_addresses', 'wallet_trades', 'wallet_positions', 'wallet_analytics',
+    'match_market_links', 'trade_anomalies', 'match_anomaly_scores',
+    'wallet_activity_timeline', 'wallet_sync_runs'
+  ] LOOP
     EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', t);
     EXECUTE format('GRANT ALL ON TABLE public.%I TO service_role', t);
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
@@ -387,8 +412,9 @@ BEGIN
     END IF;
   END LOOP;
 END
-$rls$;
+$$;
 
+-- Revoke function execution from public/anon/authenticated
 REVOKE ALL ON FUNCTION public.wallet_prevent_mutation() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wallet_prevent_truncate() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wallet_guard_update() FROM PUBLIC, anon, authenticated;
