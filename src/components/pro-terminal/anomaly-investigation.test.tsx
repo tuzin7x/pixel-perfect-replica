@@ -21,11 +21,15 @@ const state = vi.hoisted(() => ({
   report: { limited: false, linkReadFailed: false, links: [], matches: [], rows: [] } as TestReport,
   readAlerts: vi.fn(),
   readRanking: vi.fn(),
+  readHoldings: vi.fn(),
   from: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: state.from } }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("@/lib/pro-terminal.functions", () => ({ verifyTerminalArchivedLinks: vi.fn() }));
+vi.mock("@/lib/pro-terminal.functions", () => ({
+  verifyTerminalArchivedLinks: vi.fn(),
+  readTerminalPublicWalletPositions: state.readHoldings,
+}));
 vi.mock("@/lib/pro-terminal-readers", () => ({
   readIndividualTerminalAnomalies: state.readAlerts,
   readAnomalyRanking: state.readRanking,
@@ -114,6 +118,14 @@ beforeEach(() => {
   };
   state.readAlerts.mockReset().mockImplementation(async () => state.report);
   state.readRanking.mockReset().mockResolvedValue([]);
+  state.readHoldings.mockReset().mockResolvedValue({
+    wallet, conditionId: condition, checkedAt: "2026-11-22T16:00:00Z",
+    status: "complete", pagesRead: 1, reason: null,
+    positions: [
+      { outcomeIndex: 0, outcome: "WBT", tokenId: "111", currentShares: 1000, currentValueUsd: 400, status: "OPEN", redeemable: false },
+      { outcomeIndex: 1, outcome: "Phantom", tokenId: "222", currentShares: 3500, currentValueUsd: 1750, status: "OPEN", redeemable: false },
+    ],
+  });
   state.from.mockReset().mockImplementation(() => {
     throw new Error("Investigation must not query a database");
   });
@@ -274,6 +286,15 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
     expect(lab.getByText(/saldo mostrado considera apenas as operações/)).toBeInTheDocument();
     expect(lab.getByText(/páginas distintas do histórico/)).toBeInTheDocument();
     expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/i)).toBeInTheDocument();
+    expect(state.readHoldings).not.toHaveBeenCalled();
+    const check = lab.getByRole("button", { name: "Ver posições atuais" });
+    fireEvent.click(check);
+    await waitFor(() => expect(state.readHoldings).toHaveBeenCalledWith({
+      data: { wallet, conditionId: condition },
+    }));
+    expect(await lab.findByText("DOIS RESULTADOS MANTIDOS")).toBeInTheDocument();
+    expect(lab.getByText(/Hedge é uma possibilidade, não uma conclusão/)).toBeInTheDocument();
+    expect(lab.getByText(/Posições atuais não provam se houve hedge/)).toBeInTheDocument();
     expect(state.readAlerts).toHaveBeenCalledTimes(1);
     expect(state.from).not.toHaveBeenCalled();
   });
