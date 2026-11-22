@@ -4,7 +4,7 @@ name: CS2 Intelligence checks
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
   pull_request:
-    branches: [refactor/7x-match-live-stream-stage5-20261122]
+    branches: [refactor/7x-match-live-history-stage5-20261122]
     paths:
       - "src/**"
       - ".github/workflows/ci.yml"
