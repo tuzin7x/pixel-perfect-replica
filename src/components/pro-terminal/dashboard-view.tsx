@@ -18,7 +18,7 @@ import {
   terminalWalletName, terminalShortId,
 } from "@/lib/pro-terminal-view";
 import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
-import { anomalyLabels } from "@/lib/terminal-anomalies";
+import { terminalAlertTitle } from "@/lib/terminal-anomalies";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
@@ -260,7 +260,7 @@ export function DashboardView() {
             <div key={alert.id} className="rounded-lg border border-border/70 bg-background/60 p-3 transition-colors hover:border-violet-500/50">
               <div className="flex items-start justify-between gap-3">
                 <Link to="/pro-terminal/anomaly" hash={`alert-${alert.id}`} className="min-w-0 font-semibold hover:text-violet-300 hover:underline">
-                  {anomalyLabels[alert.anomaly_type] ?? "Evento para revisão"}
+                  {terminalAlertTitle(alert)}
                   <ArrowUpRight className="ml-1 inline size-3" aria-hidden="true" />
                 </Link>
                 <span className="shrink-0 rounded-md bg-amber-500/10 px-2 py-1 text-xs font-bold tabular-nums text-amber-300">
