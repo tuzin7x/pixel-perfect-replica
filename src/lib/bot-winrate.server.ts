@@ -10,7 +10,7 @@ import {prospectiveEloValidated} from "./engine/elo-prospective";
 import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "./engine/odds-maker-bo3";
 import {pickDisplay} from "./pick-display";
 import {pickSettlementDecision} from "./engine/settlement";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 
 type Db=any;
 export type BotRefreshStatus={
