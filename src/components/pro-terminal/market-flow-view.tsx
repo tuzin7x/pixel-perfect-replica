@@ -32,7 +32,7 @@ import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verif
 import { terminalShortId } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
-import { MarketPriceTimeline } from "./market-price-timeline";
+import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 import {
   TerminalPageIntro, TerminalExplain, TerminalEmpty, friendlyCard, friendlySubcard, friendlyAction,
 } from "./terminal-friendly";
