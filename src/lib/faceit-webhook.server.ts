@@ -1,4 +1,4 @@
-import {verifiedFinishedResult,type ParsedFaceitEvent} from "./faceit-webhook";
+import {verifiedFinishedResult,type ParsedFaceitEvent} from "@/lib/ingestion/faceit-webhook";
 import {missingColumnError,writeWithNewColumns} from "./provenance-write";
 
 const API="https://open.faceit.com/data/v4";
