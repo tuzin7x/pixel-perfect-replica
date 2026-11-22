@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { anomalyLabels } from "@/lib/terminal-anomalies";
 import { terminalMoney, terminalNumber, terminalWalletName } from "@/lib/pro-terminal-view";
 import { WALLET_MOVEMENT_SCORE_VERSION } from "@/lib/wallet-alert-evidence";
+import { PublicWalletPositionContext } from "./public-wallet-position-context";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
 
 export type InvestigationAlert = {
@@ -424,6 +425,15 @@ export function AnomalyInvestigation({
                     Valores negativos indicam possível histórico anterior ausente, não uma posição vendida comprovada.
                   </p>
                 </div>
+              )}
+              {wallet && (
+                <PublicWalletPositionContext
+                  wallet={wallet.address}
+                  conditionId={alert.condition_id}
+                  soldIndex={soldIndex!}
+                  boughtIndex={boughtIndex!}
+                  timezone={timezone}
+                />
               )}
               <p className="text-xs text-muted-foreground">
                 Intervalo entre venda e compra: {intervalSeconds == null ? "não verificado" : `${intervalSeconds.toFixed(0)} segundos`}.
