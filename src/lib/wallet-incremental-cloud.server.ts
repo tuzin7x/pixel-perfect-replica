@@ -446,6 +446,13 @@ export async function runWalletIncrementalCloud(
   }
   const rows = [...trace.values()];
   const inserted = rows.filter((row) => row.inserted);
+  const crossPageChecked = rows.filter((row) => row.crossPageHistory === "checked").length;
+  const crossPageCapped = rows.filter((row) => row.crossPageHistory === "capped").length;
+  if (crossPageCapped) {
+    if (!reportedIssues.includes("cross_page_history_capped"))
+      reportedIssues.push("cross_page_history_capped");
+    if (status === "success") status = "partial";
+  }
   const summary = {
     status,
     ...(!runId && reportedIssues.length ? { reason: reportedIssues[0] } : {}),
@@ -457,6 +464,8 @@ export async function runWalletIncrementalCloud(
     historyJobs,
     tradesInserted: inserted.length,
     tradesReplayed: rows.length - inserted.length,
+    crossPageChecked,
+    crossPageCapped,
     latency: latency(inserted),
     terminalAvailability: "not_observed" as const,
   };
