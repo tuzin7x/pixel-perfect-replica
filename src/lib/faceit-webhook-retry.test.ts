@@ -5,7 +5,7 @@
  * atomically (never twice), with a final state at the cap and no API call without a key.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FACEIT_VERIFY_MAX_ATTEMPTS, nextVerifyAt, retryFaceitVerifications, verifyReceipt } from "@/lib/ingestion/faceit-webhook.server";
+import { FACEIT_VERIFY_MAX_ATTEMPTS, nextVerifyAt, retryFaceitVerifications, verifyReceipt } from "@/lib/faceit-webhook.server";
 
 type Row = { id: string; entity_id: string; event: string; processing_status: string; verify_attempts: number;
   next_verify_at: string | null; received_at: string; verified_result?: unknown; error_code?: string | null; fetched_at?: string | null };
