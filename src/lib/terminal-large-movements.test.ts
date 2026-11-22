@@ -76,6 +76,16 @@ describe("large movement threshold and qualification", () => {
       largeWalletMarketKey("wallet-a", `0x${"a".repeat(64)}`),
     );
   });
+  it("accepts a verified $1.00 share price without accepting out-of-range prices", () => {
+    const atOne = fill("at-one", 1000, 0, { size: 1000, price: 1 });
+    expect(ofKind([atOne], "large-buy")).toHaveLength(1);
+    expect(analyze([atOne]).wallets.get("wallet-a")?.largestTradeUsd).toBe(1000);
+    for (const invalidPrice of [0, -0.01, 1.001, Infinity, NaN]) {
+      const bad = fill("invalid", 1000, 0, { size: 1000, price: invalidPrice });
+      expect(ofKind([bad], "large-buy")).toHaveLength(0);
+    }
+    expect(ofKind([fill("conflict", 1000, 0, { size: 1001, price: 1 })], "large-buy")).toHaveLength(0);
+  });
   it("never adds small fills or exposure across different conditions", () => {
     const result = analyze(
       Array.from({ length: 10 }, (_, i) =>
@@ -222,6 +232,21 @@ describe("observed sequence and proximity", () => {
     expect(
       ofKind([rows[0]!, fill("same-time", 1100, 0, { outcome_index: 1 })], "side-switch"),
     ).toEqual([]);
+  });
+  it("does not report a binary side switch for invalid or nonbinary outcomes", () => {
+    const sale = fill("sale", 1200, 0, { side: "SELL", outcome_index: 0 });
+    const opposite = fill("opposite", 1200, 10, { outcome_index: 1 });
+    expect(ofKind([sale, opposite], "side-switch")).toHaveLength(1);
+    for (const invalid of [2, 3, 255, -1, 0.5]) {
+      expect(ofKind([sale, fill("invalid-buy", 1200, 10, { outcome_index: invalid })], "side-switch"))
+        .toEqual([]);
+      expect(ofKind([fill("invalid-sale", 1200, 0, { side: "SELL", outcome_index: invalid }), opposite], "side-switch"))
+        .toEqual([]);
+    }
+    expect(ofKind([sale, fill("same-outcome", 1200, 10, { outcome_index: 0 })], "side-switch"))
+      .toEqual([]);
+    expect(ofKind([sale, fill("other-wallet", 1200, 10, { outcome_index: 1, wallet_id: "wallet-b" })], "side-switch"))
+      .toEqual([]);
   });
   it("requires real burst volume and each correlated wallet to contribute the threshold itself", () => {
     const burst = Array.from({ length: 3 }, (_, i) => fill(`burst-${i}`, 400, i));
