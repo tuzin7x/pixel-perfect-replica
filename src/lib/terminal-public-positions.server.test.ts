@@ -37,6 +37,7 @@ describe("v2 positions server adapter is bounded and read only", () => {
     expect(url.searchParams.get("user")).toBe(wallet);
     expect(url.searchParams.get("condition")).toBe(conditionId);
     expect(url.searchParams.get("status")).toBe("OPEN");
+    expect(url.searchParams.get("include_archived")).toBe("true");
     expect(init.headers).toEqual({ accept: "application/json" });
     expect((await readTerminalPublicPositions({ wallet, conditionId })).checkedAt)
       .toBe(snapshot.checkedAt);
@@ -57,6 +58,7 @@ describe("v2 positions server adapter is bounded and read only", () => {
     expect(next.searchParams.get("cursor")).toBe("cursor-a");
     expect(next.searchParams.get("user")).toBe(wallet);
     expect(next.searchParams.get("condition")).toBe(conditionId);
+    expect(next.searchParams.get("include_archived")).toBe("true");
   });
 
   it("fails closed when a source claims another page without a usable cursor", async () => {
