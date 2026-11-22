@@ -108,6 +108,54 @@ export const readTerminalFullTradesForView = createServerFn({ method: "POST" })
     return JSON.stringify(await readFullTerminalTrades(context.supabase, data.asOf));
   });
 
+/** Private terminal match context, always read through the signed-in user's RLS. */
+export const readTerminalMatchDetailForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { matchId: string }) => {
+    if (typeof input?.matchId !== "string" || !/^[\w-]{1,128}$/.test(input.matchId))
+      throw new Error("Identificador de partida inválido.");
+    return input;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchDetail } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readMatchDetail(context.supabase, data.matchId));
+  });
+
+/** Preserve bounded per-condition reads and descending chronological ordering. */
+export const readTerminalMatchTradesForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { conditions: string[] }) => {
+    if (!Array.isArray(input?.conditions) || input.conditions.length > 10 ||
+        input.conditions.some(id => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id)))
+      throw new Error("Há mais mercados do que o limite desta tela.");
+    return input;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchTrades } = await import("./pro-terminal-readers");
+    const rows = await Promise.all(data.conditions.map(cid => readMatchTrades(context.supabase, cid, 200)));
+    return JSON.stringify(rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  });
+
+export const readTerminalMatchAnomaliesForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { matchId: string; conditions: string[] }) => {
+    if (typeof input?.matchId !== "string" || !/^[\w-]{1,128}$/.test(input.matchId) ||
+        !Array.isArray(input.conditions) || input.conditions.length > 500 ||
+        input.conditions.some(id => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id)))
+      throw new Error("Partida ou mercados inválidos.");
+    return input;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchAnomalies } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readMatchAnomalies(context.supabase, data.matchId, undefined, data.conditions));
+  });
+
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
 export const getTerminalSyncStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
