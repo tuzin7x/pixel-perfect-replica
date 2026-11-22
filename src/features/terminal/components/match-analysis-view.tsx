@@ -138,9 +138,9 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     minimumUsd,
     context,
   );
-  const marketNames = useMemo(() => new Map(
+  const marketNames = useMemo(() => new Map<string, string>(
     [...verifiedConditionMarketLabels(detail.data?.marketLinks ?? [], owners)]
-      .map(([id, market]) => [id, market.name]),
+      .map(([id, market]): [string, string] => [id, market.name]),
   ), [detail.data?.marketLinks, owners]);
   return (
     <div className="space-y-6">
