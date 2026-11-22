@@ -236,8 +236,10 @@ function createSink(
         try {
         const times = rows.map(({ trade }) => Date.parse(trade.timestamp));
         if (times.some((at) => !Number.isFinite(at))) throw new Error("cross_page_trade_time_invalid");
+        // History can arrive out of event-time order: a backfilled SALE may
+        // arrive after a later BUY was already stored. Read both directions.
         const earliest = Math.min(...times) - 5 * 60_000;
-        const latest = Math.max(...times);
+        const latest = Math.min(Date.now(), Math.max(...times) + 5 * 60_000);
         const affectedWallets = [...grouped.keys()];
         const affectedConditions = [...new Set(rows.map(({ trade }) => trade.condition_id.toLowerCase()))];
         const history = await db
