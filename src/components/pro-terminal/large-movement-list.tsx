@@ -100,7 +100,17 @@ export function LargeMovementList({
                 <ul className="max-h-28 overflow-y-auto pl-3 font-mono">
                   {movement.tradeIds.slice(0, 25).map((id) => (
                     <li key={id} className="break-all">
-                      {id}
+                      {movement.walletIds.length === 1 &&
+                      walletById.has(movement.walletIds[0]!) ? (
+                        <Link
+                          to="/pro-terminal/wallets/$address"
+                          params={{ address: walletById.get(movement.walletIds[0]!)!.address }}
+                          hash={`trade-${id}`}
+                          className="text-violet-300 hover:underline"
+                        >
+                          {id} <ArrowUpRight className="inline size-3" aria-hidden="true" />
+                        </Link>
+                      ) : id}
                     </li>
                   ))}
                   {movement.tradeIds.length > 25 && (
