@@ -210,7 +210,7 @@ function walletQuery(db: Db) {
 }
 
 const FLOW_TRADE_FIELDS =
-  "id,wallet_id,condition_id,side,size,price,value_usd,timestamp,outcome_index,outcome,received_at,created_at";
+  "id,wallet_id,condition_id,transaction_hash,token_id,side,size,price,value_usd,timestamp,outcome_index,outcome,received_at,created_at";
 
 export async function readRecentWalletTrades(db: Db, signal?: AbortSignal) {
   const now = Date.now();
