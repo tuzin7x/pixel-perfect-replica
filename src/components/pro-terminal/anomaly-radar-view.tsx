@@ -72,6 +72,7 @@ export function AnomalyRadarView() {
     [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedMovementId, setSelectedMovementId] = useState<string | null>(null);
   const lastFocusedMovement = useRef<string | null>(null);
+  const lastFocusedAlert = useRef<string | null>(null);
   const [scope, setScope] = useState("large");
   const [period, setPeriod] = useState("24h");
   const [movementKind, setMovementKind] = useState("all");
@@ -290,6 +291,14 @@ export function AnomalyRadarView() {
         : inspectedId && inspectedMatch?.id === inspectedId
           ? "verified"
           : "unlinked";
+  useEffect(() => {
+    if (!selectedId || !selected || lastFocusedAlert.current === selectedId) return;
+    const target = document.getElementById(`alert-${selectedId}`);
+    if (!target) return;
+    lastFocusedAlert.current = selectedId;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [selectedId, selected]);
+
   return (
     <div className="space-y-6">
       <TerminalToolbar
@@ -536,7 +545,8 @@ export function AnomalyRadarView() {
             </p>
           )}
           {selectedId && (
-            <AnomalyInvestigation
+            <div id={`alert-${selectedId}`} className="scroll-mt-24 rounded-lg ring-offset-background target:ring-2 target:ring-violet-400">
+              <AnomalyInvestigation
               recordId={selectedId}
               alert={selected}
               match={
@@ -552,7 +562,8 @@ export function AnomalyRadarView() {
                 document.getElementById(`investigate-${selectedId}`)?.focus();
                 setSelectedId(null);
               }}
-            />
+              />
+            </div>
           )}
           {matchingAlerts.slice(0, alertLimit).map((alert) => {
             const matchId = anomalyMatchId(alert, owners);
