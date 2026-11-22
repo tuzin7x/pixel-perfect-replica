@@ -47,6 +47,10 @@ export function LargeMovementList({
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Movimento observado</p>
                   <h4 className="mt-1 text-lg font-bold leading-snug">{movementHumanTitle(movement.kind)}</h4>
+                  <Link to="/pro-terminal/anomaly" hash={terminalMovementHash(movement.id)}
+                    className="text-xs font-medium text-sky-300 hover:underline">
+                    {largeMovementLabels[movement.kind]}
+                  </Link>
                   <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{movementHumanExplanation(movement.kind)}</p>
                 </div>
                 <div className="rounded-lg bg-muted/30 px-3 py-2 text-right">
