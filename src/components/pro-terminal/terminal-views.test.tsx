@@ -93,6 +93,7 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     ],
   })),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
+  readWatchedTerminalWallets: vi.fn(async () => fixtures.wallets),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
     return null;
@@ -248,6 +249,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       target: { value: "all" },
     });
     await screen.findByText("Alfa");
+    expect(await import("@/lib/pro-terminal.functions").then(mod => mod.readWatchedTerminalWallets)).toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("Buscar carteira por endereço ou apelido"), {
       target: { value: "Beta" },
     });
