@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import real from "@/lib/__fixtures__/faceit-match-ecl.json";
 import { buildFaceitObservation, linkFaceitObservation, observationCanonical, type LinkFixture } from "./faceit-observation";
 import { captureFaceitObservation } from "./faceit-observation.server";
@@ -60,7 +62,7 @@ describe("captureFaceitObservation", () => {
       limit: () => Promise.resolve({ data: rows, error: null }), then: (r: any) => Promise.resolve({ data: rows, error: null }).then(r) }; return b; };
     return { written, from: (t: string) => t === "faceit_match_observations"
       ? { upsert: (row: unknown) => { written.push(row); return { select: () => Promise.resolve(upsertResult) }; } }
-      : q(t === "matches" ? [{ id: "m1", scheduled_at: new Date(at).toISOString(), team1_id: "a", team2_id: "b", team1: { name: "Alliance" }, team2: { name: "aimclub" } }] : []) };
+      : q(t === "matches" ? [{ id: "m1", scheduled_at: new Date(at).toISOString(), team1_id: "a", team2_id: "b", team1: { name: "Alliance" }, team2: { name: "aimclub" } }] : []) } as unknown as SupabaseClient<Database> & { written: any[] };
   };
   it("stores the observation linked to our fixture, with a hash and the source url", async () => {
     const d = db({ data: [{ id: 1 }], error: null });
