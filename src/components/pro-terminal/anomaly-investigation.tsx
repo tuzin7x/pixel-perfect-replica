@@ -114,6 +114,18 @@ export function AnomalyInvestigation({
         ),
       ]
     : [];
+  const isSideSwitch = isMovementScore && details.movementKind === "side-switch";
+  const soldOutcome = typeof details.soldOutcome === "string" && details.soldOutcome.trim()
+    ? details.soldOutcome.trim() : null;
+  const boughtOutcome = typeof details.boughtOutcome === "string" && details.boughtOutcome.trim()
+    ? details.boughtOutcome.trim() : null;
+  const soldIndex = typeof details.soldOutcomeIndex === "number" &&
+    Number.isSafeInteger(details.soldOutcomeIndex) && details.soldOutcomeIndex >= 0
+    ? details.soldOutcomeIndex : null;
+  const boughtIndex = typeof details.boughtOutcomeIndex === "number" &&
+    Number.isSafeInteger(details.boughtOutcomeIndex) && details.boughtOutcomeIndex >= 0
+    ? details.boughtOutcomeIndex : null;
+  const intervalSeconds = nonnegative(details.intervalSeconds);
   const componentCount = Object.keys(components).filter(
     (key) => scoreValue(recordedComponents[key]) != null,
   ).length;
@@ -306,6 +318,43 @@ export function AnomalyInvestigation({
               </p>
             )}
           </section>
+          {isSideSwitch && (
+            <section aria-label="Troca de lado observada" className="space-y-3 rounded-xl border border-violet-500/40 bg-violet-500/[0.07] p-4">
+              <h4 className="font-semibold">Troca de resultado observada na carteira</h4>
+              <p className="text-xs text-muted-foreground">
+                A sequência abaixo descreve operações registradas no mesmo mercado.
+                Não comprova que a carteira encerrou toda a posição anterior.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-rose-500/30 bg-background/60 p-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-rose-300">1 · Vendeu</p>
+                  <p className="mt-1 font-semibold">
+                    {soldOutcome ?? (soldIndex != null ? `Resultado ${soldIndex}` : "Resultado não identificado")}
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.soldUsd))}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {typeof details.soldAt === "string" ? terminalDate(details.soldAt, timezone) : "Horário não informado"}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-emerald-500/30 bg-background/60 p-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">2 · Comprou</p>
+                  <p className="mt-1 font-semibold">
+                    {boughtOutcome ?? (boughtIndex != null ? `Resultado ${boughtIndex}` : "Resultado não identificado")}
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.boughtUsd))}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {typeof details.boughtAt === "string" ? terminalDate(details.boughtAt, timezone) : "Horário não informado"}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Intervalo entre venda e compra: {intervalSeconds == null ? "não verificado" : `${intervalSeconds.toFixed(0)} segundos`}.
+                {details.evidenceScope === "observed_persisted_five_minute_window"
+                  ? " Operações vinculadas de páginas distintas do histórico gravado."
+                  : " Sequência observada em recorte limitado."}
+              </p>
+            </section>
+          )}
           <section className="space-y-2">
             <h4 className="font-semibold">Explicações alternativas a verificar</h4>
             <p className="text-xs text-muted-foreground">
