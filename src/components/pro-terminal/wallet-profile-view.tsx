@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,7 @@ interface WalletProfileViewProps {
  * Uses real data from the database
  */
 export function WalletProfileView({ address }: WalletProfileViewProps) {
+  const currentHash = useLocation({ select: (location) => location.hash });
   const [tab, setTab] = useState("trades");
   const [linkedTradeId, setLinkedTradeId] = useState<string | null>(null);
   const lastFocusedTrade = useRef<string | null>(null);
@@ -60,18 +62,15 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
   const trades = loaded.trades;
   const openPositions = loaded.openPositions;
 
-  // Handle deep links on first load and when the hash changes in the same profile.
+  // TanStack Router changes hashes via history navigation, which need not
+  // dispatch a native hashchange event when the profile stays mounted.
   useEffect(() => {
-    const resolveLink = () => {
-      const hit = /^#trade-([0-9a-f-]{36})$/i.exec(window.location.hash);
-      if (!hit) return;
-      setLinkedTradeId(hit[1]!);
-      setTab("trades");
-    };
-    resolveLink();
-    window.addEventListener("hashchange", resolveLink);
-    return () => window.removeEventListener("hashchange", resolveLink);
-  }, [address]);
+    const hash = currentHash.startsWith("#") ? currentHash : `#${currentHash}`;
+    const hit = /^#trade-([0-9a-f-]{36})$/i.exec(hash);
+    if (!hit) return;
+    setLinkedTradeId(hit[1]!);
+    setTab("trades");
+  }, [address, currentHash]);
 
   useEffect(() => {
     if (!linkedTradeId || !query.isSuccess || lastFocusedTrade.current === linkedTradeId) return;
