@@ -139,19 +139,32 @@ export function WalletCurrentHoldings({
             </p>
           ) : null}
           {data.snapshot.positions.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-2" aria-label="Posições retornadas pela Polymarket">
+              <div className="hidden grid-cols-[minmax(0,1fr)_140px_140px] gap-3 px-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:grid">
+                <span>Resultado</span><span className="text-right">Cotas</span>
+                <span className="text-right">Valor atual (API)</span>
+              </div>
               {data.snapshot.positions.map(position => (
-                <div key={position.tokenId} className="rounded-lg border border-border/70 bg-background/60 p-3">
-                  <p className="text-sm font-semibold">
-                    {position.outcome || `Resultado ${position.outcomeIndex}`}
-                  </p>
-                  <p className="mt-1 text-lg font-bold tabular-nums">{shares(position.currentShares)} cotas</p>
-                  <p className="text-xs text-muted-foreground">
-                    Valor informado pela API: {terminalMoney(position.currentValueUsd)}
-                  </p>
-                  {position.redeemable && (
-                    <p className="text-xs text-amber-300">Resgatável; não interpretar como exposição ativa à partida</p>
-                  )}
+                <div key={position.tokenId}
+                  className="grid gap-3 rounded-xl border border-border/50 bg-background/70 p-4 sm:grid-cols-[minmax(0,1fr)_140px_140px] sm:items-center">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">
+                      {position.outcome || `Resultado ${position.outcomeIndex}`}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {position.redeemable
+                        ? "Resgatável: não representa necessariamente uma posição ativa"
+                        : "Posição retornada no momento da consulta"}
+                    </p>
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="text-sm font-bold tabular-nums">{shares(position.currentShares)} cotas</p>
+                    <p className="text-[11px] text-muted-foreground sm:hidden">Quantidade consultada</p>
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="text-base font-bold tabular-nums">{terminalMoney(position.currentValueUsd)}</p>
+                    <p className="text-[11px] text-muted-foreground">Valor retornado, não P&L</p>
+                  </div>
                 </div>
               ))}
             </div>
