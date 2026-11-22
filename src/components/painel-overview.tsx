@@ -5,7 +5,7 @@ import { BrainCircuit, CheckCircle2, Flame, XCircle, CalendarDays, ChevronRight,
 import { getValveRanking } from "@/lib/valve-ranking.functions";
 import { teamsQuery } from "@/lib/queries";
 import { teamKey } from "@/lib/team-key";
-import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
+import { getPregameOpinionHistory } from "@/lib/opinions/pregame-opinions.functions";
 import { getMlLedger } from "@/lib/ml-ledger.functions";
 import { wilson } from "@/lib/engine/calibration";
 import { formatDateTime } from "@/lib/format";
