@@ -14,6 +14,11 @@ export type RecordedCrossPageSwitch = {
   boughtOutcome: string | null;
   soldUsd: number;
   boughtUsd: number;
+  /** Changes in OBSERVED traded shares, not a verified inventory snapshot. */
+  soldShares: number;
+  boughtShares: number;
+  soldWeightedPrice: number;
+  boughtWeightedPrice: number;
   observedUsd: number;
   soldAt: string;
   boughtAt: string;
@@ -82,6 +87,14 @@ export function findRecordedCrossPageSwitches(
     const soldUsd = notional(sells), boughtUsd = notional(buys);
     if (![soldUsd, boughtUsd].every(value => Number.isFinite(value) && value > 0 && value <= MAX_USD))
       continue;
+    const soldShares = sells.reduce((sum, row) => sum + Number(row.size), 0);
+    const boughtShares = buys.reduce((sum, row) => sum + Number(row.size), 0);
+    const soldWeightedPrice = soldUsd / soldShares;
+    const boughtWeightedPrice = boughtUsd / boughtShares;
+    if (![soldShares, boughtShares, soldWeightedPrice, boughtWeightedPrice].every(Number.isFinite) ||
+        soldShares <= 0 || boughtShares <= 0 ||
+        soldWeightedPrice <= 0 || soldWeightedPrice >= 1 ||
+        boughtWeightedPrice <= 0 || boughtWeightedPrice >= 1) continue;
     result.push({
       walletId: movement.walletIds[0]!,
       conditionId: movement.conditionId,
@@ -92,6 +105,7 @@ export function findRecordedCrossPageSwitches(
       boughtOutcome: buys.every(row => row.outcome === buys[0]?.outcome) && typeof buys[0]?.outcome === "string"
         ? buys[0]!.outcome! : null,
       soldUsd, boughtUsd,
+      soldShares, boughtShares, soldWeightedPrice, boughtWeightedPrice,
       observedUsd: movement.valueUsd,
       soldAt: new Date(soldAt).toISOString(),
       boughtAt: new Date(boughtAt).toISOString(),
