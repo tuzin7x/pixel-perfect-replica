@@ -38,6 +38,7 @@ import {
   aggregateTerminalAnomalies,
   anomalyLabels,
   anomalyMatchId,
+  terminalAlertTitle,
 } from "@/lib/terminal-anomalies";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import {
@@ -576,7 +577,7 @@ export function AnomalyRadarView() {
             return (
               <Card key={alert.id} className="space-y-2 p-4 text-sm">
                 <div className="flex flex-wrap justify-between gap-2">
-                  <strong>{anomalyLabels[alert.anomaly_type] ?? "Atividade atípica"}</strong>
+                  <strong>{terminalAlertTitle(alert)}</strong>
                   <strong>
                     {recordedScore(alert.score) == null
                       ? "Pontuação não informada"
