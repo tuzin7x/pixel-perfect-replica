@@ -19,8 +19,8 @@ import {
   terminalWalletName, terminalShortId,
 } from "@/lib/pro-terminal-view";
 import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
-import { terminalAlertTitle } from "@/lib/terminal-anomalies";
-import { recordedAction } from "@/lib/terminal-friendly-copy";
+import { terminalAlertTitle } from "@/features/terminal/lib/terminal-anomalies";
+import { recordedAction } from "@/features/terminal/lib/terminal-friendly-copy";
 import { verifiedConditionMarketLabels, uniqueConditionLinks, conditionKey } from "@/lib/terminal-market-links";
 import { TerminalExplain, friendlyAction } from "./terminal-friendly";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
@@ -30,7 +30,7 @@ import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
 import { WalletPulseChart } from "./wallet-pulse-chart";
-import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
+import { relevantTerminalTrades } from "@/features/terminal/lib/terminal-transaction-evidence";
 
 const tileStyle =
   "group block h-full rounded-2xl border border-border/75 bg-card p-4 transition-[border-color,background-color] hover:border-primary/30 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
