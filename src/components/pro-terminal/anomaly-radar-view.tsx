@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useLocation } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,6 +65,7 @@ const tradeKinds = [
 ] as const;
 
 export function AnomalyRadarView() {
+  const currentHash = useLocation({ select: (location) => location.hash });
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("score"),
     [matchStatus, setMatchStatus] = useState("all"),
@@ -81,15 +83,16 @@ export function AnomalyRadarView() {
   // The overview links directly to a specific stored anomaly. Never infer an
   // alert from a hash: only select an ID that exists in the authorized reader.
   useEffect(() => {
-    const hit = /^#alert-([0-9a-f-]{36})$/i.exec(window.location.hash);
+    const hash = currentHash.startsWith("#") ? currentHash : `#${currentHash}`;
+    const hit = /^#alert-([0-9a-f-]{36})$/i.exec(hash);
     if (hit) {
       setScope("history");
       setSelectedId(hit[1]!);
       setAlertLimit(200);
       return;
     }
-    const encoded = window.location.hash.startsWith("#movement-")
-      ? window.location.hash.slice("#movement-".length)
+    const encoded = hash.startsWith("#movement-")
+      ? hash.slice("#movement-".length)
       : null;
     if (!encoded || encoded.length > 4096) return;
     try {
@@ -104,7 +107,7 @@ export function AnomalyRadarView() {
     } catch {
       // Malformed links are ignored, never used to populate an investigation.
     }
-  }, []);
+  }, [currentHash]);
   const { polling, preferences, timezone } = useTerminalPreferences();
   const cache = useQueryClient();
   const verifyArchive = useServerFn(verifyTerminalArchivedLinks);
