@@ -35,6 +35,7 @@ import {
 } from "@/lib/wallet-reconciliation";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
+import { WalletCurrentHoldings } from "./wallet-current-holdings";
 
 interface WalletProfileViewProps {
   address: string;
@@ -145,6 +146,12 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
       ? (volumes.get(wallet.id) ?? (volumes.has(wallet.id) ? null : 0))
       : null;
   const reconciled = ledger.isError ? undefined : ledger.data?.result;
+  // The selector is scoped to this wallet's already observed markets only.
+  // The API is not contacted until the user requests one condition.
+  const positionMarketIds: string[] = [...new Set<string>([
+    ...trades.map((trade: { condition_id?: string }) => trade.condition_id ?? ""),
+    ...(ledger.data?.rows ?? []).map((trade) => trade.condition_id),
+  ])].filter((id) => /^0x[0-9a-f]{64}$/i.test(id)).slice(0, 60);
 
   return (
     <div className="space-y-6">
@@ -239,6 +246,11 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
 
         <TabsContent value="positions" className="mt-4">
           <ReconciliationState loading={ledger.isPending} failed={ledger.isError} />
+          <WalletCurrentHoldings
+            wallet={wallet.address}
+            conditions={positionMarketIds}
+            timezone={timezone}
+          />
           {reconciled && <PositionsTab result={reconciled} timezone={timezone} />}
           {movementAnalysis.error && <p role="alert">{movementAnalysis.error}</p>}
           {!!switches.length && (
