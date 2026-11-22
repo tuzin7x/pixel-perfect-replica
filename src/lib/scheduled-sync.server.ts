@@ -90,7 +90,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     return Response.json({status:"skipped",reason:"archive_exhausted",mode},{status:202});
   // Close orphaned "running" logs first (auditable timeout, row kept).
   try {
-    const { reapStaleSyncJobs } = await import("@/lib/settlement.server");
+    const { reapStaleSyncJobs } = await import("@/lib/settlement/settlement.server");
     await reapStaleSyncJobs(supabaseAdmin);
   } catch { /* Reaping is best effort; the sync itself must still run. */ }
   // Worker-bound runs cannot outlive ~30s; rows older than the worker stale
@@ -169,10 +169,10 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
   await mark("liquidação inicial");
   // Settle first: if the worker is cancelled later in this run, results saved
   // by earlier runs are still reconciled. Idempotent (pending rows only).
-  let earlySettlement: import("@/lib/settlement.server").SettlementRun | null = null;
+  let earlySettlement: import("@/lib/settlement/settlement.server").SettlementRun | null = null;
   let earlySettlementIssue: string | null = null;
   try {
-    const { settlePendingLedgers } = await import("@/lib/settlement.server");
+    const { settlePendingLedgers } = await import("@/lib/settlement/settlement.server");
     earlySettlement = await settlePendingLedgers(supabaseAdmin);
   } catch (error) {
     earlySettlement = null;
@@ -303,7 +303,7 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     }
     // Dedicated idempotent reconciler on EVERY mode: resolves forecasts and
     // settles picks/signals as soon as a final official result is saved.
-    let settlement: import("@/lib/settlement.server").SettlementRun | null = null;
+    let settlement: import("@/lib/settlement/settlement.server").SettlementRun | null = null;
     let settlementIssue:string|null=null;
     // Recording picks needs a few seconds: start it only with >= 6 s left (the next run, a minute
     // later, records what this one deferred; every record is still made before kickoff).
@@ -311,14 +311,14 @@ export async function runScheduledSync(mode:ScheduledSyncMode,opts:{budgetMs?:nu
     if (outOfTime() || (deadline!==null && deadline-Date.now()<RECORD_MIN_LEFT_MS)) deferred.push(RECONCILER_STAGE);
     else try {
       await mark(RECONCILER_STAGE);
-      const { settleOfficialRecords } = await import("@/lib/settlement.server");
+      const { settleOfficialRecords } = await import("@/lib/settlement/settlement.server");
       settlement = await settleOfficialRecords(supabaseAdmin,{skipSettle:earlySettlement!==null});
     } catch(error) {
       settlementIssue=error instanceof Error?error.message.slice(0,180):
         "Falha na liquidação dos registros oficiais.";
     }
     if (earlySettlement) {
-      const { mergeSettlementRuns } = await import("@/lib/settlement.server");
+      const { mergeSettlementRuns } = await import("@/lib/settlement/settlement.server");
       settlement = mergeSettlementRuns(earlySettlement, settlement);
     }
     // Optional model eligibility and missing premium evidence are normal
