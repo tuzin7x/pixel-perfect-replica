@@ -112,11 +112,11 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
       <div className="relative overflow-hidden rounded-3xl bg-[#111318]/90 p-5 backdrop-blur-xl sm:p-6">
         <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-rose-700/10 blur-3xl" />
         <div className="relative flex items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#ff858a]">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#ff858a]">
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
             WinRate com resultados verificados
           </p>
-          <span className="text-[10px] text-muted-foreground">atualizado há {ago}s</span>
+          <span className="text-xs text-muted-foreground">atualizado há {ago}s</span>
         </div>
         <div className="relative mt-2 flex items-end gap-3">
           <CountUp value={s?.winrate ?? null} format={(n) => pct(n)} className={cn("bg-gradient-to-r from-white via-rose-100 to-zinc-100 bg-clip-text font-display font-black tabular-nums text-transparent", compact ? "text-5xl" : "text-6xl sm:text-7xl")} />
@@ -124,18 +124,18 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
         </div>
         <div className="relative mt-2 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40"><CountUp value={s?.won ?? null} format={(n) => String(Math.round(n))} /> vitórias</span>
-          <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40"><CountUp value={s?.lost ?? null} format={(n) => String(Math.round(n))} /> derrotas</span>
-          {bo3n > 0 && <span className="rounded-full bg-red-500/10 px-2.5 py-1 font-bold text-[#ffb4b6] ring-1 ring-red-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
+          <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10"><CountUp value={s?.lost ?? null} format={(n) => String(Math.round(n))} /> derrotas</span>
+          {bo3n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO3 {pct(s!.bo3.won / bo3n)}</span>}
           {bo1n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO1 {pct(s!.bo1.won / bo1n)}</span>}
         </div>
         <div className="relative mt-4">{s && <LiveChart key={s.updatedAt} series={s.series} height={compact ? 90 : 130} />}</div>
-        {s?.population && <p className="relative mt-3 text-[10px] leading-snug text-muted-foreground">{populationNote(s.population)}</p>}
+        {s?.population && <p className="relative mt-3 text-xs leading-snug text-muted-foreground">{populationNote(s.population)}</p>}
         {!compact && s && (
           <div className="relative mt-4 grid grid-cols-3 gap-2 text-center">
-            {[["Ao vivo agora", s.live, "text-emerald-300"], ["Jogos nas próximas 24h", s.upcoming24h, "text-zinc-200"], ["Palpites aguardando", s.pending, "text-amber-300"]].map(([l, v, c]) => (
+            {[["Ao vivo agora", s.live, "text-emerald-300"], ["Jogos nas próximas 24h", s.upcoming24h, "text-zinc-200"], ["Palpites aguardando", s.pending, "text-amber-300"]].filter(([, value]) => Number(value) > 0).map(([l, v, c]) => (
               <div key={String(l)} className="rounded-xl bg-white/[0.04] p-2.5 ring-1 ring-white/10">
                 <CountUp value={Number(v)} format={(n) => String(Math.round(n))} className={cn("font-display text-2xl font-black tabular-nums", String(c))} />
-                <p className="text-[10px] text-muted-foreground">{l}</p>
+                <p className="text-xs text-muted-foreground">{l}</p>
               </div>
             ))}
           </div>
