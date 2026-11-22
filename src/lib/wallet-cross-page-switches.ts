@@ -1,4 +1,5 @@
 import { analyzeLargeMovements, DEFAULT_LARGE_TRADE_USD, type LargeWalletTrade } from "./terminal-large-movements";
+import { observedWindowExposure } from "./wallet-observed-exposure";
 
 /** A confirmed buy or sale in the persisted ledger. The ledger can be incomplete:
  * this detector describes an observed sequence, never a fully closed position,
@@ -104,38 +105,13 @@ export function findRecordedCrossPageSwitches(
         soldWeightedPrice <= 0 || soldWeightedPrice >= 1 ||
         boughtWeightedPrice <= 0 || boughtWeightedPrice >= 1) continue;
 
-    // Reconstruct a strictly earlier *recorded-window* baseline. The window
-    // can begin after the true acquisition, transfers and redemptions are not
-    // included, and timestamps do not always establish within-second order.
+    // Compare only recorded fills, not official portfolio inventory.
     const firstSaleAt = Math.min(...soldTimes);
-    let observedWindowStart: number | null = null;
-    const priorNet = (outcome: number): number | null => {
-      let net = 0;
-      for (const row of ledger) {
-        if (row.wallet_id !== movement.walletIds[0] ||
-            row.condition_id.toLowerCase() !== movement.conditionId) continue;
-        const at = Date.parse(row.timestamp);
-        if (!Number.isFinite(at) || at > firstSaleAt) continue;
-        const size = Number(row.size);
-        if (!Number.isFinite(size) || size <= 0 ||
-            !Number.isSafeInteger(row.outcome_index) ||
-            (row.side !== "BUY" && row.side !== "SELL")) return null;
-        if (at === firstSaleAt) {
-          // This trade might precede/follow the sale in the same second.
-          if (!movement.tradeIds.includes(row.id)) return null;
-          continue;
-        }
-        observedWindowStart = observedWindowStart == null ? at : Math.min(observedWindowStart, at);
-        if (row.outcome_index === outcome) net += (row.side === "BUY" ? size : -size);
-      }
-      return Number.isSafeInteger(net) || (Number.isFinite(net) && Math.abs(net) < 1e12)
-        ? net : null;
-    };
-    const observedSoldBeforeShares = priorNet(soldIndex!);
-    const observedBoughtBeforeShares = priorNet(boughtIndex!);
-    const observedSoldAfterShares = observedSoldBeforeShares == null ? null : observedSoldBeforeShares - soldShares;
-    const observedBoughtAfterShares = observedBoughtBeforeShares == null ? null : observedBoughtBeforeShares + boughtShares;
-    if ([observedSoldAfterShares, observedBoughtAfterShares].some(v => v != null && !Number.isFinite(v))) continue;
+    const recorded = observedWindowExposure(
+      ledger, movement.walletIds[0]!, movement.conditionId,
+      soldIndex!, boughtIndex!, firstSaleAt, soldShares, boughtShares,
+      new Set(movement.tradeIds),
+    );
     result.push({
       walletId: movement.walletIds[0]!,
       conditionId: movement.conditionId,
@@ -147,9 +123,7 @@ export function findRecordedCrossPageSwitches(
         ? buys[0]!.outcome! : null,
       soldUsd, boughtUsd,
       soldShares, boughtShares, soldWeightedPrice, boughtWeightedPrice,
-      observedSoldBeforeShares, observedSoldAfterShares,
-      observedBoughtBeforeShares, observedBoughtAfterShares,
-      observedWindowStart: observedWindowStart == null ? null : new Date(observedWindowStart).toISOString(),
+      ...recorded,
       observedUsd: movement.valueUsd,
       soldAt: new Date(soldAt).toISOString(),
       boughtAt: new Date(boughtAt).toISOString(),
