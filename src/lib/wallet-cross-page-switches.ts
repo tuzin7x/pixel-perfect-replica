@@ -19,6 +19,14 @@ export type RecordedCrossPageSwitch = {
   boughtShares: number;
   soldWeightedPrice: number;
   boughtWeightedPrice: number;
+  /** Net shares from *this bounded ledger* before/after the highlighted fills.
+   * Never an attested starting inventory, complete position or hedge classification.
+   */
+  observedSoldBeforeShares: number | null;
+  observedSoldAfterShares: number | null;
+  observedBoughtBeforeShares: number | null;
+  observedBoughtAfterShares: number | null;
+  observedWindowStart: string | null;
   observedUsd: number;
   soldAt: string;
   boughtAt: string;
@@ -95,6 +103,39 @@ export function findRecordedCrossPageSwitches(
         soldShares <= 0 || boughtShares <= 0 ||
         soldWeightedPrice <= 0 || soldWeightedPrice >= 1 ||
         boughtWeightedPrice <= 0 || boughtWeightedPrice >= 1) continue;
+
+    // Reconstruct a strictly earlier *recorded-window* baseline. The window
+    // can begin after the true acquisition, transfers and redemptions are not
+    // included, and timestamps do not always establish within-second order.
+    const firstSaleAt = Math.min(...soldTimes);
+    let observedWindowStart: number | null = null;
+    const priorNet = (outcome: number): number | null => {
+      let net = 0;
+      for (const row of ledger) {
+        if (row.wallet_id !== movement.walletIds[0] ||
+            row.condition_id.toLowerCase() !== movement.conditionId) continue;
+        const at = Date.parse(row.timestamp);
+        if (!Number.isFinite(at) || at > firstSaleAt) continue;
+        const size = Number(row.size);
+        if (!Number.isFinite(size) || size <= 0 ||
+            !Number.isSafeInteger(row.outcome_index) ||
+            (row.side !== "BUY" && row.side !== "SELL")) return null;
+        if (at === firstSaleAt) {
+          // This trade might precede/follow the sale in the same second.
+          if (!movement.tradeIds.includes(row.id)) return null;
+          continue;
+        }
+        observedWindowStart = observedWindowStart == null ? at : Math.min(observedWindowStart, at);
+        if (row.outcome_index === outcome) net += (row.side === "BUY" ? size : -size);
+      }
+      return Number.isSafeInteger(net) || (Number.isFinite(net) && Math.abs(net) < 1e12)
+        ? net : null;
+    };
+    const observedSoldBeforeShares = priorNet(soldIndex!);
+    const observedBoughtBeforeShares = priorNet(boughtIndex!);
+    const observedSoldAfterShares = observedSoldBeforeShares == null ? null : observedSoldBeforeShares - soldShares;
+    const observedBoughtAfterShares = observedBoughtBeforeShares == null ? null : observedBoughtBeforeShares + boughtShares;
+    if ([observedSoldAfterShares, observedBoughtAfterShares].some(v => v != null && !Number.isFinite(v))) continue;
     result.push({
       walletId: movement.walletIds[0]!,
       conditionId: movement.conditionId,
@@ -106,6 +147,9 @@ export function findRecordedCrossPageSwitches(
         ? buys[0]!.outcome! : null,
       soldUsd, boughtUsd,
       soldShares, boughtShares, soldWeightedPrice, boughtWeightedPrice,
+      observedSoldBeforeShares, observedSoldAfterShares,
+      observedBoughtBeforeShares, observedBoughtAfterShares,
+      observedWindowStart: observedWindowStart == null ? null : new Date(observedWindowStart).toISOString(),
       observedUsd: movement.valueUsd,
       soldAt: new Date(soldAt).toISOString(),
       boughtAt: new Date(boughtAt).toISOString(),
