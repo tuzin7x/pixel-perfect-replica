@@ -10,7 +10,7 @@ const trade = (id: string, ms: number, value: unknown) => ({
 describe("observed volume pulse", () => {
   it("builds 12 two-hour windows and counts stored fills without inferring market volume", () => {
     const records = [
-      trade("first", end - 23 * 60 * 60_000, 1000),
+      trade("first", end - 22 * 60 * 60_000, 1000),
       trade("second", end - 60_000, 500),
     ];
     const rows = walletPulseBuckets(records, end);
