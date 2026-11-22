@@ -24,7 +24,26 @@ export function buildWalletMovementAlerts(
 ) {
   // Ledger fingerprints can be longer than a display ID. Keep them for durable
   // deduplication, and use short, deterministic IDs during classification.
-  const ordered = [...trades].sort((a, b) => a.id.localeCompare(b.id));
+  // A provider window may repeat the same ledger fill. Counting a duplicate
+  // twice can fabricate a burst, exposure threshold, or a side-switch.
+  // If the same evidence ID disagrees on material fields, quarantine it.
+  const unique = new Map<string, AlertTrade>();
+  const conflicted = new Set<string>();
+  const fingerprint = (trade: AlertTrade) => JSON.stringify([
+    trade.wallet_id, trade.condition_id.toLowerCase(), trade.transaction_hash.toLowerCase(),
+    trade.side, trade.outcome_index, trade.size, trade.price, trade.value_usd,
+    trade.timestamp, trade.received_at ?? null, trade.created_at ?? null,
+  ]);
+  for (const trade of trades) {
+    if (!trade.id || conflicted.has(trade.id)) continue;
+    const previous = unique.get(trade.id);
+    if (!previous) unique.set(trade.id, trade);
+    else if (fingerprint(previous) !== fingerprint(trade)) {
+      unique.delete(trade.id);
+      conflicted.add(trade.id);
+    }
+  }
+  const ordered = [...unique.values()].sort((a, b) => a.id.localeCompare(b.id));
   const candidates = ordered.map((trade, index) => ({
     ...trade,
     id: String(index).padStart(5, "0"),
@@ -40,6 +59,14 @@ export function buildWalletMovementAlerts(
     const transactionHashes = [...new Set(evidence.map((trade) => trade.transaction_hash))].sort();
     // Fills from a single transaction are not evidence of three separate transactions.
     if (kind === "burst" && transactionHashes.length < 3) return [];
+    // Independent SELL and BUY transactions are required before calling this a
+    // change of side. A single on-chain transaction cannot establish the
+    // chronology of separate decisions, regardless of its repeated fills.
+    if (kind === "side-switch") {
+      const sells = new Set(evidence.filter((t) => t.side === "SELL").map((t) => t.transaction_hash));
+      const buys = new Set(evidence.filter((t) => t.side === "BUY").map((t) => t.transaction_hash));
+      if (!sells.size || !buys.size || [...sells].some((hash) => buys.has(hash))) return [];
+    }
     const referenceUsd = DEFAULT_LARGE_TRADE_USD;
     const score = Math.round((100 * movement.valueUsd) / (movement.valueUsd + referenceUsd));
     return [
