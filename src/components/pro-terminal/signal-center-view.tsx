@@ -114,7 +114,7 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
   const [period, setPeriod] = useState("all");
   const [score, setScore] = useState("70");
   const [opened, setOpened] = useState<string | null>(null);
-  const { timezone } = useTerminalPreferences();
+  const { timezone, polling } = useTerminalPreferences();
   const client = useQueryClient();
   const list = useServerFn(listTerminalSignals);
   const record = useServerFn(recordTerminalSignal);
@@ -122,6 +122,8 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
     queryKey: ledgerKey,
     queryFn: () => list(),
     staleTime: 30_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
     meta: { persist: false },
   });
   const save = useMutation({
@@ -242,7 +244,7 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
           <article className={friendlyCard} key={signal.condition_id}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Primeira observação registrada</p>
+                <p className="text-[11px] font-bold uppercase tracking-wide text-primary">Primeira observação registrada</p>
                 <h2 className="text-lg font-bold">
                   Sinal experimental: {signal.outcome || "resultado não identificado"}
                 </h2>
