@@ -74,6 +74,19 @@ describe("v2 positions server adapter is bounded and read only", () => {
       .rejects.toThrow("positions_public_api_429");
   });
 
+  it("does not assign different result labels to the same outcome index", async () => {
+    const wallet = user("9");
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(respond(page([pos(wallet, 0, "111")], true, "cursor2")))
+      .mockResolvedValueOnce(respond(page([
+        { ...pos(wallet, 0, "222"), outcome: "Different team" },
+      ], false)));
+    vi.stubGlobal("fetch", fetch);
+    const result = await readTerminalPublicPositions({ wallet, conditionId });
+    expect(result.status).toBe("partial");
+    expect(result.reason).toBe("conflicting_outcome_labels");
+  });
+
   it("marks a duplicated outcome token as partial coverage", async () => {
     const wallet = user("f");
     const fetch = vi.fn()
