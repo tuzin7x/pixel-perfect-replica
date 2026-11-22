@@ -182,3 +182,14 @@ export const inspectTerminalMarket = createServerFn({ method: "GET" })
     const { readTerminalMarketEvidence } = await import("./terminal-market-evidence.server");
     return readTerminalMarketEvidence(context.supabase, supabaseAdmin, data);
   });
+
+
+/** Leitura completa do histórico armazenado de operações: só no servidor, com RLS. */
+export const readTerminalMarketFlowHistory = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readFullTerminalTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readFullTerminalTrades(context.supabase, new Date().toISOString()));
+  });
