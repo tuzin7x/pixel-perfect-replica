@@ -42,7 +42,7 @@ export const Route=createFileRoute("/api/public/webhooks/faceit")({
           return json({error:"Invalid event",reason:parsed.reason},400);
         }
         try{
-          const {handleFaceitEvent}=await import("@/lib/ingestion/faceit-webhook.server");
+          const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
           const {currentWaitUntil}=await import("@/lib/worker-context");
           const status=await handleFaceitEvent(parsed.value,undefined,currentWaitUntil(request));
           console.info("faceit_webhook",JSON.stringify({event:parsed.value.event,status}));
