@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { MarketFlowView } from '@/components/pro-terminal/market-flow-view';
+import { MarketFlowView } from '@/features/terminal/components/market-flow-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/market-flow/')({

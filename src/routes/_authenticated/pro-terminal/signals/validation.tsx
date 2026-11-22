@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { SignalEvaluationView } from "@/components/pro-terminal/signal-evaluation-view";
+import { SignalEvaluationView } from "@/features/terminal/components/signal-evaluation-view";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/signals/validation")({
   head: () => ({ meta: [{ title: "Avaliação de sinais — Terminal Pro" },

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { MatchesView } from '@/components/pro-terminal/matches-view';
+import { MatchesView } from '@/features/terminal/components/matches-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/matches/')({

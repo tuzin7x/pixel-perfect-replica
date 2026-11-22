@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { SignalCenterView } from "@/components/pro-terminal/signal-center-view";
+import { SignalCenterView } from "@/features/terminal/components/signal-center-view";
 import { isTerminalMatchId } from "@/lib/pro-terminal-contracts";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/signals/")({

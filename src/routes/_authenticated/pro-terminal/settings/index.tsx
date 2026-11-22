@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { SettingsView } from '@/components/pro-terminal/settings-view';
+import { SettingsView } from '@/features/terminal/components/settings-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/settings/')({

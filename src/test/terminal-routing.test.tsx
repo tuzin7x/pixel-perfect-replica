@@ -19,10 +19,10 @@ import { terminalKeys } from "@/lib/pro-terminal-view";
 vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: PropsWithChildren) => children,
 }));
-vi.mock("@/components/pro-terminal/anomaly-radar-view", () => ({ AnomalyRadarView: () => null }));
-vi.mock("@/components/pro-terminal/market-flow-view", () => ({ MarketFlowView: () => null }));
-vi.mock("@/components/pro-terminal/settings-view", () => ({ SettingsView: () => null }));
-vi.mock("@/components/pro-terminal/wallet-list-view", () => ({ WalletListView: () => null }));
+vi.mock("@/features/terminal/components/anomaly-radar-view", () => ({ AnomalyRadarView: () => null }));
+vi.mock("@/features/terminal/components/market-flow-view", () => ({ MarketFlowView: () => null }));
+vi.mock("@/features/terminal/components/settings-view", () => ({ SettingsView: () => null }));
+vi.mock("@/features/terminal/components/wallet-list-view", () => ({ WalletListView: () => null }));
 const readProfile = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/queries", () => ({ currentUserQuery: { queryKey: ["me"], queryFn: readProfile } }));
 
