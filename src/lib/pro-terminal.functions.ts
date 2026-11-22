@@ -50,6 +50,49 @@ export const readTerminalDashboardAlerts = createServerFn({ method: "GET" })
     return JSON.stringify(await readIndividualTerminalAnomalies(context.supabase));
   });
 
+/** All match statuses use the same page-bounded reader as the former browser view. */
+export const readTerminalMatchesForView = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { status: "all" | "live" | "upcoming" | "finished" }) => {
+    if (!["all", "live", "upcoming", "finished"].includes(input?.status))
+      throw new Error("Filtro de partidas inválido.");
+    return { status: input.status };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatches } = await import("./pro-terminal-readers");
+    const statuses = data.status === "all"
+      ? (["live", "upcoming", "finished"] as const) : [data.status];
+    const pages = await Promise.all(statuses.map((status) => readMatches(context.supabase, status)));
+    return JSON.stringify(pages.flat());
+  });
+
+export const readTerminalMatchRankingForView = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readAnomalyRanking } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readAnomalyRanking(context.supabase, 100));
+  });
+
+export const readTerminalClaimsForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { conditionIds: string[] }) => {
+    const ids = input?.conditionIds;
+    if (!Array.isArray(ids) || ids.length > 500 ||
+      ids.some((id) => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id)))
+      throw new Error("Lista de mercados inválida.");
+    return { conditionIds: ids };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readConditionClaims } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readConditionClaims(context.supabase, data.conditionIds));
+  });
+
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
 export const getTerminalSyncStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
