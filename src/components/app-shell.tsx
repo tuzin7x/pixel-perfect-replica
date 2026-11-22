@@ -70,7 +70,7 @@ function GlobalSearch() {
   return (
     <form
       role="search"
-      className="hidden h-10 w-full max-w-[520px] items-center gap-3 rounded-xl border border-border/70 bg-surface px-3.5 md:flex"
+      className="hidden h-10 w-full max-w-[520px] items-center gap-3 rounded-xl border border-border/70 bg-surface px-3.5 transition-colors focus-within:border-primary/50 md:flex"
       onSubmit={(e) => {
         e.preventDefault();
         const q = ref.current?.value.trim();
@@ -111,10 +111,10 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
     dbLive === "connected" ? "Tempo real conectado" : dbLive === "connecting" ? "Conectando…" : "Reconectando dados…";
 
   return (
-    <div className="hud-backdrop min-h-screen">
+    <div className="hud-backdrop intel-shell min-h-screen">
       <WelcomeNotice />
       {/* Top bar */}
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
+      <header className="intel-topbar sticky top-0 z-40 border-b backdrop-blur-md">
         <div className="flex h-16 items-center gap-4 pr-3 md:pr-5">
           <div className="flex h-full min-w-0 items-center px-3 lg:w-64 lg:shrink-0 lg:border-r lg:border-border/60 lg:bg-sidebar/80">
             <Brand className="hidden sm:flex" />
@@ -122,12 +122,11 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
           </div>
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-2.5 md:gap-3.5">
-            <span
-              className={cn("hidden size-2 rounded-full sm:block",
-                dbLive === "connected" ? "bg-success shadow-[0_0_8px_var(--success)]" : "bg-warning")}
-              role="img"
-              aria-label={liveLabel}
-            />
+            <span className="intel-live hidden sm:inline-flex" data-status={dbLive ?? "connecting"}
+              role="status" aria-label={liveLabel} title="Conexão do banco; não é garantia de coleta contínua da Polymarket">
+              <span className="intel-live-dot" aria-hidden="true" />
+              <span>{dbLive === "connected" ? "Dados conectados" : dbLive === "connecting" ? "Conectando dados" : "Dados reconectando"}</span>
+            </span>
             <NotificationBell privateHeader />
             <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} onSignOut={() => void signOut()} />
           </div>
@@ -151,7 +150,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
       <div className="flex">
         {/* Side nav */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border/60 bg-sidebar/85 p-2.5 backdrop-blur lg:flex">
+        <aside className="intel-sidebar sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r p-2.5 lg:flex">
           <SidebarNav unread={unread} isAdmin={!!me?.isAdmin} />
           <div className="mt-auto space-y-3">
             {/* Banner da Arena de Palpites removido conforme solicitação (2026-11-21) */}
@@ -169,7 +168,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
 
         <main
           className={cn(
-            "relative mx-auto min-w-0 flex-1 px-3 py-4 md:px-5 md:py-5",
+            "intel-content relative mx-auto min-w-0 flex-1 px-3 py-4 md:px-5 md:py-5",
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
@@ -201,7 +200,7 @@ export function PageHeader({
             {eyebrow}
           </p>
         )}
-        <h1 className="font-display text-2xl font-extrabold italic uppercase tracking-tight md:text-4xl">
+        <h1 className="font-display text-2xl font-bold tracking-tight md:text-4xl">
           {title}
         </h1>
         {description && <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>}

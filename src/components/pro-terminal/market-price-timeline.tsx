@@ -44,10 +44,10 @@ export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Prop
   const after = history.find((p) => p.t >= transaction && p.t - transaction <= 15 * 60_000);
   const delta = prior && after ? (after.p - prior.p) * 100 : null;
   return (
-    <div className="mt-3 border-t border-violet-500/20 pt-3">
+    <div className="mt-3 border-t border-border/50 pt-3">
       <Button
         variant="outline" size="sm"
-        className="w-full justify-between border-violet-500/30 text-xs hover:border-violet-400"
+        className="w-full justify-between rounded-xl border-border/70 bg-background/70 text-xs hover:border-foreground/30"
         disabled={!safeToken}
         onClick={() => setOpen((x) => !x)}
       >
@@ -58,7 +58,7 @@ export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Prop
         {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </Button>
       {open && (
-        <div className="mt-3 space-y-2 rounded-lg border border-violet-500/20 bg-background/70 p-3">
+        <div className="mt-3 space-y-3 rounded-xl border border-border/70 bg-[#0e1117] p-4">
           <p className="text-xs font-semibold">
             {query.data?.outcome ?? "Resultado negociado"} · Preço histórico CLOB
           </p>
@@ -72,23 +72,32 @@ export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Prop
           )}
           {history.length >= 2 && (
             <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-slate-400">Última cotação disponível</p>
+                  <p className="mt-1 text-2xl font-bold tabular-nums text-[#f36b4c]">
+                    {(history[history.length - 1]!.p * 100).toFixed(1)}%
+                  </p>
+                </div>
+                <p className="text-xs text-slate-400">Janela consultada: até 6h antes e 6h depois</p>
+              </div>
               <div role="img" aria-label="Gráfico de preço do resultado negociado, com linha vertical no instante da operação">
-                <ResponsiveContainer width="100%" height={220}>
-                  <LineChart data={history} margin={{ top: 8, right: 12, left: -23, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke="#474059" strokeOpacity={0.45} />
+                <ResponsiveContainer width="100%" height={260}>
+                  <LineChart data={history} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="#334155" strokeOpacity={0.55} strokeDasharray="2 4" />
                     <XAxis dataKey="t" type="number" scale="time" domain={["dataMin","dataMax"]}
                       tickFormatter={(v) => formatTime(Number(v), timezone)}
-                      tick={{ fontSize: 10, fill: "#a8a3b2" }} minTickGap={32} />
-                    <YAxis domain={[0, 1]} tickFormatter={(v) => `${Math.round(Number(v)*100)}%`}
-                      tick={{ fontSize: 10, fill: "#a8a3b2" }} ticks={[0,0.25,0.5,0.75,1]} />
+                      tick={{ fontSize: 11, fill: "#94a3b8" }} minTickGap={32} />
+                    <YAxis orientation="right" domain={[0, 1]} tickFormatter={(v) => `${Math.round(Number(v)*100)}%`}
+                      tick={{ fontSize: 11, fill: "#94a3b8" }} ticks={[0,0.25,0.5,0.75,1]} />
                     <Tooltip
                       formatter={(v) => [`${(Number(v)*100).toFixed(1)}%`, "Cotação"]}
                       labelFormatter={(v) => formatTime(Number(v), timezone)}
-                      contentStyle={{ background: "#17131f", border: "1px solid #5b4779", borderRadius: 8 }}
+                      contentStyle={{ background: "#10151d", border: "1px solid #334155", borderRadius: 10, color: "#f8fafc" }}
                     />
-                    <ReferenceLine x={transaction} stroke="#fb7185" strokeDasharray="4 3"
-                      label={{ value: "Operação", position: "insideTopLeft", fill: "#fda4af", fontSize: 10 }} />
-                    <Line dataKey="p" type="linear" dot={false} stroke="#c4b5fd"
+                    <ReferenceLine x={transaction} stroke="#64748b" strokeDasharray="4 3"
+                      label={{ value: "Operação", position: "insideTopLeft", fill: "#cbd5e1", fontSize: 10 }} />
+                    <Line dataKey="p" type="linear" dot={false} stroke="#f36b4c"
                       strokeWidth={2.5} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>

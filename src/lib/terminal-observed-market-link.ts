@@ -111,6 +111,16 @@ export function verifyObservedMarketLinks(
   const requested = new Set(requestedConditions.map(x => x.toLowerCase()).filter(x => CONDITION.test(x)));
   const rows = rawMarkets.map(gammaParts).filter((x): x is NonNullable<typeof x> => !!x &&
     requested.has(x.condition));
+  // Count *all* raw claims for a requested on-chain condition, including
+  // malformed objects. Otherwise one valid Gamma record plus a conflicting
+  // invalid record could be incorrectly presented as unambiguous proof.
+  const rawClaims = new Map<string, number>();
+  for (const raw of rawMarkets) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const id = (raw as Record<string, unknown>).conditionId;
+    const condition = typeof id === "string" ? id.toLowerCase() : "";
+    if (requested.has(condition)) rawClaims.set(condition, (rawClaims.get(condition) ?? 0) + 1);
+  }
   const counts = new Map<string, number>();
   const marketCounts = new Map<string, number>();
   for (const m of rows) {
@@ -125,7 +135,8 @@ export function verifyObservedMarketLinks(
   for (const row of rows) {
     if (seen.has(row.condition)) continue;
     seen.add(row.condition);
-    if ((counts.get(row.condition) ?? 0) !== 1 || (marketCounts.get(row.marketId) ?? 0) !== 1) {
+    if ((rawClaims.get(row.condition) ?? 0) !== 1 ||
+        (counts.get(row.condition) ?? 0) !== 1 || (marketCounts.get(row.marketId) ?? 0) !== 1) {
       ambiguousConditions.push(row.condition);
       continue;
     }
@@ -155,6 +166,7 @@ export function verifyObservedMarketLinks(
       eventSlug: row.eventSlug, gameStartAt: new Date(row.time).toISOString(),
     });
   }
-  for (const condition of requested) if (!seen.has(condition)) unsupportedConditions.push(condition);
+  for (const condition of requested)
+    if (!seen.has(condition)) unsupportedConditions.push(condition);
   return { links, unmatchedConditions, ambiguousConditions, unsupportedConditions };
 }
