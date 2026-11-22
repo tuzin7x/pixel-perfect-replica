@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { dehydrate, QueryClient } from "@tanstack/react-query";
 import { jsonCertainlyLongerThan, persistQueryCache } from "./query-persist";
+import { terminalKeys } from "./pro-terminal-view";
 
 describe("query cache persistence", () => {
   beforeEach(() => window.localStorage.clear());
@@ -154,6 +155,28 @@ describe("the saved cache is bound to the signed-in account (re-audit F08)", () 
     saveAs("user-a", { me: { id: "user-a" } });
     signIn(null);
     expect(boot().getQueryData(["me"])).toBeUndefined();
+  });
+  it("never saves private Terminal queries and removes old snapshots for the same session", () => {
+    signIn("user-a");
+    const saved = new QueryClient();
+    saved.setQueryData(terminalKeys.wallets, [{ id: "private-wallet" }]);
+    saved.setQueryData(["matches"], [1]);
+    const cacheKey = "7x-query-cache-v3";
+    window.localStorage.setItem(
+      cacheKey,
+      JSON.stringify({ at: Date.now(), uid: "user-a", state: dehydrate(saved) }),
+    );
+
+    const restored = boot();
+    expect(restored.getQueryData(terminalKeys.wallets)).toBeUndefined();
+    expect(restored.getQueryData(["matches"])).toEqual([1]);
+    expect(window.localStorage.getItem(cacheKey)).not.toContain("private-wallet");
+
+    restored.setQueryData(terminalKeys.trades, [{ id: "private-trade" }]);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(restored.getQueryData(terminalKeys.trades)).toEqual([{ id: "private-trade" }]);
+    expect(window.localStorage.getItem(cacheKey)).not.toContain("private-trade");
+    expect(boot().getQueryData(terminalKeys.trades)).toBeUndefined();
   });
   it("an expired store is dropped even for its own account", () => {
     signIn("user-a");

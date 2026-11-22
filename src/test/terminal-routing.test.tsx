@@ -14,6 +14,7 @@ import { Route as MarketFlowRoute } from "@/routes/_authenticated/pro-terminal/m
 import { Route as SettingsRoute } from "@/routes/_authenticated/pro-terminal/settings/index";
 import { Route as WalletsRoute } from "@/routes/_authenticated/pro-terminal/wallets/index";
 import { Route as TerminalRoute } from "@/routes/_authenticated/pro-terminal/route";
+import { terminalKeys } from "@/lib/pro-terminal-view";
 
 vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: PropsWithChildren) => children,
@@ -22,9 +23,8 @@ vi.mock("@/components/pro-terminal/anomaly-radar-view", () => ({ AnomalyRadarVie
 vi.mock("@/components/pro-terminal/market-flow-view", () => ({ MarketFlowView: () => null }));
 vi.mock("@/components/pro-terminal/settings-view", () => ({ SettingsView: () => null }));
 vi.mock("@/components/pro-terminal/wallet-list-view", () => ({ WalletListView: () => null }));
-vi.mock("@/lib/queries", () => ({
-  currentUserQuery: { queryKey: ["me"], queryFn: async () => null },
-}));
+const readProfile = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/queries", () => ({ currentUserQuery: { queryKey: ["me"], queryFn: readProfile } }));
 
 afterEach(() => cleanup());
 
@@ -61,12 +61,13 @@ describe("Navegação do Terminal", () => {
 
 describe("Acesso ao Terminal", () => {
   const beforeLoad = TerminalRoute.options.beforeLoad!;
-  const gate = (member: { id: string; isAdmin: boolean } | null) => {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(["me"], member);
-    return beforeLoad({ context: { queryClient, user: { id: "viewer" } } } as Parameters<
+  const check = (queryClient: QueryClient) =>
+    beforeLoad({ context: { queryClient, user: { id: "viewer" } } } as Parameters<
       typeof beforeLoad
     >[0]);
+  const gate = (member: { id: string; isAdmin: boolean } | null) => {
+    readProfile.mockResolvedValueOnce(member);
+    return check(new QueryClient());
   };
 
   it.each([null, { id: "viewer", isAdmin: false }, { id: "old-session", isAdmin: true }])(
@@ -78,5 +79,15 @@ describe("Acesso ao Terminal", () => {
 
   it("admits an admin profile that matches the authenticated session", async () => {
     await expect(gate({ id: "viewer", isAdmin: true })).resolves.toBeUndefined();
+  });
+
+  it("rechecks the current role and clears Terminal data when the same account loses admin", async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["me"], { id: "viewer", isAdmin: true });
+    queryClient.setQueryData(terminalKeys.wallets, [{ id: "private-wallet" }]);
+    readProfile.mockResolvedValueOnce({ id: "viewer", isAdmin: false });
+
+    await expect(check(queryClient)).rejects.toMatchObject({ options: { to: "/painel" } });
+    expect(queryClient.getQueryData(terminalKeys.wallets)).toBeUndefined();
   });
 });

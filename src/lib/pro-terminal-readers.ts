@@ -477,23 +477,24 @@ export async function readMarketFlow(
   dataQuality?: number | null;
 }> {
   const since = new Date(Date.now() - 7 * 86400_000).toISOString();
-  const trades = await aggregateRows(
-    () =>
-      db
-        .from("wallet_trades")
-        .select("id,side,size,price,value_usd,timestamp")
-        .eq("condition_id", conditionId)
-        .gte("timestamp", since),
-    signal,
-  );
-  const links = await linkedMatches(db, [conditionId], signal);
+  const condition = conditionKey(conditionId);
+  const trades = await aggregateRows(() => {
+    const query = db
+      .from("wallet_trades")
+      .select("id,side,size,price,value_usd,timestamp")
+      .gte("timestamp", since);
+    return /^0x[0-9a-f]{64}$/.test(condition)
+      ? query.ilike("condition_id", condition)
+      : query.eq("condition_id", condition);
+  }, signal);
+  const links = await linkedMatches(db, [condition], signal);
   let buyVolume = 0,
     sellVolume = 0;
   for (const t of trades) {
     if (t.side === "BUY") buyVolume += tradeNotional(t);
     else if (t.side === "SELL") sellVolume += tradeNotional(t);
   }
-  const match = links.get(conditionId) ?? null;
+  const match = links.get(condition) ?? null;
   return {
     buyVolume,
     sellVolume,
@@ -504,33 +505,17 @@ export async function readMarketFlow(
 }
 
 /** wallet_trades has no matches FK in 0180: identity goes through its condition link. */
-async function linkedMatches(
-  db: Db,
-  conditions: string[],
-  signal?: AbortSignal,
-): Promise<Map<string, any>> {
-  const out = new Map<string, any>(),
-    ambiguous = new Set<string>();
-  for (let i = 0; i < conditions.length; i += 100) {
-    const { data, error } = await abortable(
-      db
-        .from("match_market_links")
-        .select(`condition_id,match:matches(id,team1_id,team2_id,scheduled_at,${MATCH_RELATIONS})`)
-        .in("condition_id", conditions.slice(i, i + 100)),
-      signal,
-    );
-    if (error) throw error;
-    for (const link of data ?? []) {
-      if (!link.match) continue;
-      const m = normalizedMatch(link.match),
-        previous = out.get(link.condition_id);
-      if (previous && previous.id !== m.id) {
-        ambiguous.add(link.condition_id);
-        out.delete(link.condition_id);
-      } else if (!ambiguous.has(link.condition_id)) out.set(link.condition_id, m);
-    }
-  }
-  return out;
+async function linkedMatches(db: Db, conditions: string[], signal?: AbortSignal) {
+  const owners = uniqueConditionLinks(await readConditionClaims(db, conditions, signal));
+  const ids = [...owners.values()].filter((id): id is string => id !== null);
+  const matches = await readTerminalMatchNames(db, ids, signal);
+  const byId = new Map(matches.map((match) => [match.id, match]));
+  return new Map(
+    [...owners].flatMap(([condition, id]) => {
+      const match = byId.get(id);
+      return match ? [[condition, match] as const] : [];
+    }),
+  );
 }
 
 export async function readWalletTrades(
@@ -549,14 +534,17 @@ export async function readWalletTrades(
     signal,
   );
   if (error) throw error;
-  const trades = data ?? [];
+  const trades = (data ?? []) as Database["public"]["Tables"]["wallet_trades"]["Row"][];
   if (!trades.length) return [];
   const links = await linkedMatches(
     db,
-    [...new Set(trades.map((t: any) => t.condition_id))] as string[],
+    trades.map((trade) => trade.condition_id),
     signal,
   );
-  return trades.map((trade: any) => ({ ...trade, match: links.get(trade.condition_id) ?? null }));
+  return trades.map((trade) => ({
+    ...trade,
+    match: links.get(conditionKey(trade.condition_id)) ?? null,
+  }));
 }
 
 /**
@@ -725,7 +713,7 @@ async function readTerminalMatchNames(db: Db, matchIds: string[], signal?: Abort
     const { data, error } = await abortable(
       db
         .from("matches")
-        .select(`id,format,status,scheduled_at,${MATCH_RELATIONS}`)
+        .select(`id,team1_id,team2_id,format,status,scheduled_at,${MATCH_RELATIONS}`)
         .in("id", ids.slice(i, i + 100)),
       signal,
     );

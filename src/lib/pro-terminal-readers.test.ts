@@ -222,10 +222,11 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
   it("wallet trades join matches by condition links, never an absent direct FK", async () => {
     const { db, selects } = database({
       wallet_trades: [{ id: "t", wallet_id: "w", condition_id: "c" }],
-      match_market_links: [{ condition_id: "c", match }],
+      match_market_links: [{ id: "k", condition_id: "c", match_id: match.id }],
+      matches: [match],
     });
     const [row] = await readWalletTrades(db, "w");
-    expect(row.match).toMatchObject({ id: "m", team1_name: "FURIA", team2_name: "Falcons" });
+    expect(row?.match).toMatchObject({ id: "m", team1_name: "FURIA", team2_name: "Falcons" });
     expect(
       selects
         .filter((q) => q.table === "wallet_trades")
@@ -237,12 +238,35 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
     const { db } = database({
       wallet_trades: [{ id: "t", wallet_id: "w", condition_id: "c" }],
       match_market_links: [
-        { condition_id: "c", match },
-        { condition_id: "c", match: { ...match, id: "other" } },
+        { id: "k1", condition_id: "c", match_id: match.id },
+        { id: "k2", condition_id: "c", match_id: "other" },
       ],
+      matches: [match, { ...match, id: "other" }],
     });
-    expect((await readWalletTrades(db, "w"))[0].match).toBeNull();
+    expect((await readWalletTrades(db, "w"))[0]?.match).toBeNull();
   });
+
+  it.each([false, true])(
+    "uses canonical wallet links even across case variants (conflict: %s)",
+    async (conflict) => {
+      const canonical = `0x${"a".repeat(64)}`;
+      const variant = `0x${"A".repeat(64)}`;
+      const other = { ...match, id: "other" };
+      const { db } = database({
+        wallet_trades: [{ id: "t", wallet_id: "w", condition_id: canonical }],
+        match_market_links: [
+          { id: "k1", condition_id: variant, match_id: match.id, match },
+          ...(conflict
+            ? [{ id: "k2", condition_id: canonical, match_id: other.id, match: other }]
+            : []),
+        ],
+        matches: [match, other],
+      });
+      const [row] = await readWalletTrades(db, "w");
+      if (conflict) expect(row?.match).toBeNull();
+      else expect(row?.match).toMatchObject({ id: match.id, team1_name: "FURIA" });
+    },
+  );
 
   it("shows actual team names in fixture lists and anomaly rankings without requiring market links", async () => {
     const { db } = database({
@@ -282,18 +306,35 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
   });
 
   it("market flow sums all pages and returns linked team names", async () => {
+    const condition = `0x${"a".repeat(64)}`;
+    const variant = `0x${"A".repeat(64)}`;
     const { db } = database(
       {
         wallet_trades: [
-          { id: "a", condition_id: "c", timestamp: date, side: "BUY", size: "10", price: "0.4" },
-          { id: "b", condition_id: "c", timestamp: date, side: "SELL", size: "5", price: "0.6" },
+          {
+            id: "a",
+            condition_id: variant,
+            timestamp: date,
+            side: "BUY",
+            size: "10",
+            price: "0.4",
+          },
+          {
+            id: "b",
+            condition_id: condition,
+            timestamp: date,
+            side: "SELL",
+            size: "5",
+            price: "0.6",
+          },
         ],
-        match_market_links: [{ condition_id: "c", match }],
+        match_market_links: [{ id: "k", condition_id: variant, match_id: match.id }],
+        matches: [match],
       },
       {},
       1,
     );
-    expect(await readMarketFlow(db, "c")).toMatchObject({
+    expect(await readMarketFlow(db, condition)).toMatchObject({
       buyVolume: 4,
       sellVolume: 3,
       netFlow: 1,

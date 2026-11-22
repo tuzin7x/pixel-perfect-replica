@@ -70,16 +70,6 @@ async function snapshot() {
 }
 
 try {
-  const foundation = migration("0000_cs2_foundation_schema.sql");
-  const appRole = foundation.match(/CREATE TYPE public\.app_role AS ENUM \([^\n]+\);/)?.[0];
-  const hasRole = foundation.match(
-    /CREATE OR REPLACE FUNCTION public\.has_role\([\s\S]+?\$\$;/,
-  )?.[0];
-  const roleGrants = migration("0006_restrict_has_role_execute.sql")
-    .split("\n")
-    .filter((line) => line.includes("FUNCTION public.has_role("));
-  assert.ok(appRole && hasRole, "The fixture must use the existing app_role and has_role");
-  assert.equal(roleGrants.length, 3, "Use the versioned EXECUTE grants for has_role");
   await db.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated NOINHERIT; CREATE ROLE service_role;
     GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
@@ -88,14 +78,21 @@ try {
     GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
       AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    ${appRole}
-    CREATE TABLE public.user_roles (user_id uuid NOT NULL, role public.app_role NOT NULL, PRIMARY KEY (user_id, role));
-    ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
-    CREATE POLICY "Own roles select" ON public.user_roles FOR SELECT TO authenticated USING (auth.uid() = user_id);
-    ${hasRole}
-    ${roleGrants.join("\n")}
-    INSERT INTO public.user_roles VALUES ('${member}', 'user'), ('${admin}', 'user'), ('${admin}', 'admin');
-    CREATE TABLE public.matches (id uuid PRIMARY KEY);
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}');
+  `);
+  await db.exec(migration("0000_cs2_foundation_schema.sql"));
+  await db.exec(migration("0005_create_pregame_opinions.sql"));
+  await db.exec(migration("0006_restrict_has_role_execute.sql"));
+  await db.exec(migration("0034_polymarket_odds_ticks.sql"));
+  await db.exec(migration("0056_odds_ticks_depth.sql"));
+  const tickProvenance = migration("0150_entity_provenance_columns.sql").match(
+    /^ALTER TABLE public\.polymarket_odds_ticks ADD COLUMN[^;]+;/m,
+  )?.[0];
+  assert.ok(tickProvenance, "Use the versioned tick provenance column");
+  await db.exec(tickProvenance);
+  await db.exec(`
+    INSERT INTO auth.users (id, email) VALUES ('${admin}', 'admin@example.invalid');
+    INSERT INTO auth.users (id, email) VALUES ('${member}', 'member@example.invalid');
     INSERT INTO public.matches VALUES ('10000000-0000-0000-0000-000000000001');
   `);
   await db.exec(migration("0180_wallet_tracking.sql"));
@@ -108,11 +105,11 @@ try {
       SELECT id, 'condition', 'token', 'Equipe A', 0, now(), 'open' FROM public.wallet_addresses;
     INSERT INTO public.wallet_analytics (wallet_id) SELECT id FROM public.wallet_addresses;
     INSERT INTO public.match_market_links (match_id, condition_id, outcome_0_condition, outcome_1_condition, market_name)
-      SELECT id, 'condition', 'a', 'b', 'Equipe A vs Equipe B' FROM public.matches;
+      VALUES ('10000000-0000-0000-0000-000000000001', 'condition', 'a', 'b', 'Equipe A vs Equipe B');
     INSERT INTO public.trade_anomalies (wallet_id, condition_id, anomaly_type, score, details)
       SELECT id, 'condition', 'large_trade', 60, '{}' FROM public.wallet_addresses;
     INSERT INTO public.match_anomaly_scores (match_id, score, anomaly_types)
-      SELECT id, 60, ARRAY['large_trade'] FROM public.matches;
+      VALUES ('10000000-0000-0000-0000-000000000001', 60, ARRAY['large_trade']);
     INSERT INTO public.wallet_activity_timeline (trade_id, activity_type) SELECT id, 'trade' FROM public.wallet_trades;
     INSERT INTO public.wallet_sync_runs (run_started_at) VALUES (now());
   `),
@@ -120,6 +117,18 @@ try {
   await roleAndClaim("authenticated", member, () => assertVisibleRecords(privateTables, 1));
   const before = await snapshot();
 
+  // Failure on the last policy must roll back the alterations to all earlier tables.
+  await db.exec(
+    "ALTER POLICY wallet_signed_in_read ON public.wallet_activity_timeline RENAME TO local_drift",
+  );
+  await assert.rejects(db.exec(migration("0181_wallet_terminal_private_reads.sql")), {
+    code: "42704",
+  });
+  await db.exec("ROLLBACK");
+  await roleAndClaim("authenticated", member, () => assertVisibleRecords(privateTables, 1));
+  await db.exec(
+    "ALTER POLICY local_drift ON public.wallet_activity_timeline RENAME TO wallet_signed_in_read",
+  );
   await db.exec(migration("0181_wallet_terminal_private_reads.sql"));
 
   await roleAndClaim("anon", "", async () => {
@@ -151,6 +160,68 @@ try {
   });
   console.log(
     "0181 local passou nas oito tabelas protegidas, preservou os logs e os bloqueios de mutação",
+  );
+
+  // The production-like role bypasses RLS. Keep the preceding policy checks under a non-bypass role.
+  await db.exec(`
+    ALTER ROLE service_role BYPASSRLS;
+    CREATE FUNCTION public.guard_terminal_initial_signal() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+  `);
+  await assert.rejects(db.exec(migration("0182_terminal_initial_signals.sql")), { code: "42723" });
+  await db.exec("ROLLBACK");
+  const { rows: absent } = await db.query(
+    "SELECT to_regclass('public.terminal_initial_signals') AS relation",
+  );
+  assert.equal(absent[0].relation, null);
+  await db.exec("DROP FUNCTION public.guard_terminal_initial_signal()");
+  await db.exec(migration("0182_terminal_initial_signals.sql"));
+  const teamA = "20000000-0000-0000-0000-000000000001";
+  const teamB = "20000000-0000-0000-0000-000000000002";
+  const matchId = "30000000-0000-0000-0000-000000000001";
+  const condition = `0x${"b".repeat(64)}`;
+  await roleAndClaim("service_role", "", async () => {
+    await db.exec(`
+      INSERT INTO public.teams (id, name, slug) VALUES ('${teamA}', 'A', 'a'), ('${teamB}', 'B', 'b');
+      INSERT INTO public.matches (id, scheduled_at, format, team1_id, team2_id)
+        VALUES ('${matchId}', now() + interval '1 hour', 'BO3', '${teamA}', '${teamB}');
+      INSERT INTO public.polymarket_odds_ticks
+        (id, match_id, market_id, scheduled_at, observed_at, team1_id, team2_id, tradeable,
+         team1_bid, team1_ask, team2_bid, team2_ask)
+      SELECT prices.id, m.id, '4964022', m.scheduled_at, now() - prices.age, m.team1_id, m.team2_id,
+             true, prices.bid1, prices.ask1, prices.bid2, prices.ask2
+        FROM public.matches m CROSS JOIN (VALUES
+          (1, interval '10 minutes', 0.49, 0.51, 0.49, 0.51),
+          (2, interval '10 seconds', 0.57, 0.59, 0.41, 0.43)
+        ) AS prices(id, age, bid1, ask1, bid2, ask2) WHERE m.id = '${matchId}';
+    `);
+    const insert = `
+      INSERT INTO public.terminal_initial_signals
+        (condition_id, match_id, market_id, scheduled_at, market_start_at, format, team1_id, team2_id,
+         selected_team_id, outcome, book_price, score, observed_at, opening_tick_id, quote_tick_id,
+         opening_team1_mid, opening_team2_mid, quote_team1_mid, quote_team2_mid, source_url, fetched_at)
+      SELECT $1, match_id, market_id, scheduled_at, scheduled_at, 'BO3', team1_id, team2_id, team1_id,
+             'A', team1_ask, 80, clock_timestamp(), 1, id, 0.50, 0.50, 0.58, 0.42,
+             'https://polymarket.com/event/cs2-a-b', fetched_at
+        FROM public.polymarket_odds_ticks WHERE id = 2
+      ON CONFLICT (condition_id) DO NOTHING RETURNING condition_id, recorded_at`;
+    const { rows: recorded } = await db.query(insert, [condition]);
+    assert.equal(recorded[0]?.condition_id, condition);
+    assert.equal((await db.query(insert, [condition])).rows.length, 0);
+    const { rows: reread } = await db.query(
+      "SELECT condition_id, recorded_at FROM public.terminal_initial_signals",
+    );
+    assert.deepEqual(reread, recorded);
+  });
+  await roleAndClaim("authenticated", admin, () =>
+    assertVisibleRecords(["terminal_initial_signals"], 1),
+  );
+  await roleAndClaim("authenticated", member, () =>
+    assertVisibleRecords(["terminal_initial_signals"], 0),
+  );
+  await roleAndClaim("anon", "", () => assertDeniedRead(["terminal_initial_signals"]));
+  await assertVisibleRecords(["pregame_opinions"], 0);
+  console.log(
+    "Cadeia local 0180 → 0181 → 0182 passou com as tabelas e os ticks versionados e dois cenários de rollback",
   );
 } finally {
   await db.close();

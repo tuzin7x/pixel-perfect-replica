@@ -12,7 +12,8 @@
  * another tab, an expired session replaced by another account), so data read under one account's
  * RLS (me, notifications, picks, admin) never renders for another. RLS itself was never bypassed.
  */
-import { hydrate, type QueryClient } from "@tanstack/react-query";
+import { hydrate, type DehydratedState, type QueryClient } from "@tanstack/react-query";
+import { terminalKeys } from "./pro-terminal-view";
 
 // v3 (2026-11-14, re-audit F08): stores without the owner id are dropped (they may hold another account's data).
 const KEY = "7x-query-cache-v3";
@@ -114,11 +115,19 @@ export function persistQueryCache(client: QueryClient) {
     for (const old of OLD_KEYS) window.localStorage.removeItem(old);
     const raw = window.localStorage.getItem(KEY);
     if (raw) {
-      const saved = JSON.parse(raw) as { at: number; uid?: string | null; state: unknown };
+      const saved = JSON.parse(raw) as { at: number; uid?: string | null; state: DehydratedState };
       // Restored only for the account that saved it (an anonymous store only for an anonymous visit).
-      const sameOwner = saved && "uid" in saved && saved.uid === state.owner && state.owner !== AMBIGUOUS_OWNER;
-      if (sameOwner && Date.now() - saved.at < MAX_AGE_MS && saved.state) hydrate(client, saved.state as never);
-      else window.localStorage.removeItem(KEY);
+      const sameOwner =
+        saved && "uid" in saved && saved.uid === state.owner && state.owner !== AMBIGUOUS_OWNER;
+      if (sameOwner && Date.now() - saved.at < MAX_AGE_MS && saved.state) {
+        const queries = saved.state.queries ?? [];
+        const retained = queries.filter((query) => query.queryKey[0] !== terminalKeys.all[0]);
+        const state = { ...saved.state, queries: retained };
+        // An account can lose admin without changing its ID. Discard private snapshots even for the same owner.
+        if (retained.length !== queries.length)
+          window.localStorage.setItem(KEY, JSON.stringify({ ...saved, state }));
+        hydrate(client, state);
+      } else window.localStorage.removeItem(KEY);
     }
   } catch { try { window.localStorage.removeItem(KEY); } catch { /* storage blocked */ } }
   // Another tab signed in as someone else, or signed out (the session key changed, or the whole
@@ -144,7 +153,12 @@ export function persistQueryCache(client: QueryClient) {
       const seen = new Set<string>();
       let fresh = false, keys = "";
       for (const q of client.getQueryCache().getAll()) {
-        if (q.state.status !== "success" || q.queryKey[0] === "auth" || q.meta?.persist === false) continue;
+        if (
+          q.state.status !== "success" ||
+          q.queryKey[0] === "auth" ||
+          q.queryKey[0] === terminalKeys.all[0] ||
+          q.meta?.persist === false
+        ) continue;
         // Queries rendered by server-rendered public pages (landing, /auth, /auditoria) are not
         // restored before hydration: the server draws "—" and a restored value made React
         // discard the HTML (error #418 on every repeat visit; bug hunter review 2026-11-09).
