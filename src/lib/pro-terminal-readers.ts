@@ -686,7 +686,7 @@ export async function readConditionClaims(db: Db, conditions: string[], signal?:
           () =>
             db
               .from("match_market_links")
-              .select("id,condition_id,match_id")
+              .select("id,condition_id,match_id,market_name,outcome_0_condition,outcome_1_condition")
               .or(canonical.map((id) => `condition_id.ilike.${id}`).join(",")),
           signal,
         )),
@@ -697,7 +697,7 @@ export async function readConditionClaims(db: Db, conditions: string[], signal?:
           () =>
             db
               .from("match_market_links")
-              .select("id,condition_id,match_id")
+              .select("id,condition_id,match_id,market_name,outcome_0_condition,outcome_1_condition")
               .in("condition_id", other),
           signal,
         )),
