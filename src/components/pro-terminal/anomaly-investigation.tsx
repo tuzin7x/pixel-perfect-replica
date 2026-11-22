@@ -3,6 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { anomalyLabels } from "@/lib/terminal-anomalies";
 import { terminalMoney, terminalNumber, terminalWalletName } from "@/lib/pro-terminal-view";
+import { WALLET_MOVEMENT_SCORE_VERSION } from "@/lib/wallet-alert-evidence";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
 
 export type InvestigationAlert = {
@@ -91,6 +92,7 @@ export function AnomalyInvestigation({
     typeof details.scoreVersion === "string" && details.scoreVersion.trim()
       ? details.scoreVersion.trim()
       : null;
+  const isMovementScore = version === WALLET_MOVEMENT_SCORE_VERSION;
   const count = nonnegative(details.tradeCount);
   const tradeCount = count != null && Number.isSafeInteger(count) ? count : null;
   const volume = nonnegative(details.totalVolume);
@@ -238,28 +240,43 @@ export function AnomalyInvestigation({
                 </dd>
               </div>
             </dl>
-            <p className="text-sm">Componentes registrados: {componentCount}/4.</p>
-            <dl className="grid gap-2 text-xs sm:grid-cols-2">
-              {Object.entries(components).map(([key, label]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {scoreValue(recordedComponents[key]) == null
-                      ? "Não informado"
-                      : `${scoreValue(recordedComponents[key])}/100`}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="text-xs text-muted-foreground">
-              A pontuação individual armazenada é distinta da pontuação composta do Radar. Este
-              painel apresenta os campos existentes, sem recalcular componentes ausentes.
-            </p>
+            {isMovementScore ? (
+              <p className="text-xs text-muted-foreground">
+                A pontuação monetária compara {terminalMoney(nonnegative(details.movementUsd))} com
+                a referência de {terminalMoney(nonnegative(details.referenceUsd))}. A raridade
+                estatística não foi medida neste registro.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm">Componentes registrados: {componentCount}/4.</p>
+                <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                  {Object.entries(components).map(([key, label]) => (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>
+                        {scoreValue(recordedComponents[key]) == null
+                          ? "Não informado"
+                          : `${scoreValue(recordedComponents[key])}/100`}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="text-xs text-muted-foreground">
+                  O painel mostra os campos armazenados da pontuação individual e a cobertura
+                  registrada.
+                </p>
+              </>
+            )}
             <p className="text-xs text-muted-foreground">
               {details.evidenceScope === "current_provider_window"
                 ? "A janela devolvida pelo provedor não comprova histórico completo."
                 : "Escopo e completude da coleta não comprovados nos campos carregados."}
             </p>
+            {details.providerPageTruncated === true && (
+              <p className="text-xs text-muted-foreground">
+                O provedor indicou operações fora da página coletada.
+              </p>
+            )}
             {details.overlappingWindowsPossible === true && (
               <p className="text-xs text-muted-foreground">
                 O registro indica possíveis janelas sobrepostas. Alertas distintos podem reutilizar

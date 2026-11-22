@@ -15,13 +15,11 @@ import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
 import type { WalletEngineConfig } from "@/lib/polymarket/wallet-engine";
 import type { PolymarketCatalogGame } from "@/lib/polymarket/market-catalog";
 import type { DiscoveredWallet } from "@/lib/polymarket/wallet-engine";
-import type { Json } from "@/integrations/supabase/types";
+import { fetchTradesByWallet, fetchTradesByCondition } from "@/lib/polymarket/wallet-engine";
 import {
-  fetchTradesByWallet,
-  fetchTradesByCondition,
-  type EngineTrade,
-} from "@/lib/polymarket/wallet-engine";
-import { calculateAnomalyScore } from "@/lib/pro-terminal-readers";
+  buildWalletMovementAlerts,
+  WALLET_MOVEMENT_SCORE_VERSION,
+} from "@/lib/wallet-alert-evidence";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { isSeriesWinnerMarket } from "@/lib/polymarket/market-data";
 import type { Database } from "@/integrations/supabase/types";
@@ -227,14 +225,14 @@ export function walletTradeKey(t: WalletTradeKeyFields): string {
 async function anomalyEvidenceId(
   walletId: string,
   conditionId: string,
-  anomalyType: string,
-  evidenceKeys: string[],
+  kind: string,
+  evidenceKeys: readonly string[],
 ): Promise<string> {
   const input = JSON.stringify([
-    "wallet-anomaly-v1",
+    WALLET_MOVEMENT_SCORE_VERSION,
     walletId,
     conditionId,
-    anomalyType,
+    kind,
     [...evidenceKeys].sort(),
   ]);
   const digest = new Uint8Array(
@@ -574,33 +572,39 @@ async function persistWalletData(
         if (activity.error)
           errors.push(`Wallet activity update error for ${walletAddr}: ${activity.error.message}`);
       }
-      if (persistedTrades.length >= 2) {
+      if (persistedTrades.length) {
         try {
-          const anomalies = await analyzeTradesForAnomalies(persistedTrades, walletId);
+          const anomalies = buildWalletMovementAlerts(
+            persistedTrades.map((trade) => ({
+              ...trade,
+              id: walletTradeKey({
+                ...trade,
+                wallet_id: walletId,
+                token_id: trade.token_id || null,
+                log_index: trade.log_index ?? null,
+              }),
+              wallet_id: walletId,
+              size: Number(trade.size),
+              price: Number(trade.price),
+            })),
+            Date.now(),
+            tradesByWallet.hasMore,
+          );
           if (anomalies.length > 0) {
             const rows = await Promise.all(
               anomalies.map(async (anomaly) => ({
                 id: await anomalyEvidenceId(
                   walletId,
                   anomaly.conditionId,
-                  anomaly.anomalyType,
-                  persistedTrades
-                    .filter((trade) => trade.condition_id === anomaly.conditionId)
-                    .map((trade) =>
-                      walletTradeKey({
-                        ...trade,
-                        wallet_id: walletId,
-                        token_id: trade.token_id || null,
-                        log_index: trade.log_index ?? null,
-                      }),
-                    ),
+                  anomaly.kind,
+                  anomaly.evidenceKeys,
                 ),
                 wallet_id: walletId,
                 condition_id: anomaly.conditionId,
                 match_id: null, // match_id seria preenchido via match_market_links se necessário
                 anomaly_type: anomaly.anomalyType,
                 score: anomaly.score,
-                details: anomaly.details as Json,
+                details: anomaly.details,
               })),
             );
             const { data: inserted, error: anomalyError } = await boundedQuery(
@@ -634,94 +638,6 @@ async function persistWalletData(
     anomaliesInserted,
     errors,
   };
-}
-
-/**
- * Analisa trades em busca de anomalias (adaptado do orchestrator)
- */
-async function analyzeTradesForAnomalies(
-  trades: EngineTrade[],
-  walletId: string,
-): Promise<
-  Array<{
-    walletId: string;
-    conditionId: string;
-    anomalyType: string;
-    score: number;
-    details: unknown;
-  }>
-> {
-  const anomalies: Array<{
-    walletId: string;
-    conditionId: string;
-    anomalyType: string;
-    score: number;
-    details: unknown;
-  }> = [];
-
-  // Group trades by condition
-  const conditionTrades = new Map<string, EngineTrade[]>();
-  for (const trade of trades) {
-    if (!conditionTrades.has(trade.condition_id)) {
-      conditionTrades.set(trade.condition_id, []);
-    }
-    conditionTrades.get(trade.condition_id)!.push(trade);
-  }
-
-  for (const [conditionId, tradeList] of conditionTrades) {
-    if (tradeList.length < 2) continue;
-
-    // Calculate metrics for anomaly detection
-    const totalVolume = tradeList.reduce(
-      (sum, t) => sum + (parseFloat(t.size) || 0) * (parseFloat(t.price) || 0),
-      0,
-    );
-
-    const avgTradeSize = totalVolume / tradeList.length;
-    const timeWindowMs =
-      new Date(tradeList[tradeList.length - 1]!.timestamp).getTime() -
-      new Date(tradeList[0]!.timestamp).getTime();
-    const tradesPerHour =
-      timeWindowMs > 0 ? tradeList.length / (timeWindowMs / 3600000) : tradeList.length;
-
-    // Calculate anomaly score using the formula from pro-terminal-readers.ts
-    const score = calculateAnomalyScore({
-      tradeCount: tradeList.length,
-      uniqueWallets: 1,
-      totalVolume,
-      avgTradeSize,
-      firstTradeAt: tradeList[0]!.timestamp,
-      lastTradeAt: tradeList[tradeList.length - 1]!.timestamp,
-    });
-
-    // Determine anomaly type based on what triggered the score
-    let anomalyType = "repeated_activity";
-    if (tradesPerHour > 10) anomalyType = "timing_suspicion";
-    else if (avgTradeSize > 1000) anomalyType = "large_trade";
-
-    // Only report if score is significant
-    if (score > 0) {
-      anomalies.push({
-        walletId,
-        conditionId,
-        anomalyType,
-        score,
-        details: {
-          tradeCount: tradeList.length,
-          totalVolume,
-          tradesPerHour,
-          avgTradeSize,
-          firstTradeAt: tradeList[0]!.timestamp,
-          lastTradeAt: tradeList[tradeList.length - 1]!.timestamp,
-          transactionHashes: [...new Set(tradeList.map((t) => t.transaction_hash))],
-          evidenceScope: "current_provider_window",
-          overlappingWindowsPossible: true,
-        },
-      });
-    }
-  }
-
-  return anomalies.sort((a, b) => b.score - a.score);
 }
 
 /** Carteiras desta rodada + carteiras já gravadas que ainda não têm analytics (ex.: execução interrompida). */

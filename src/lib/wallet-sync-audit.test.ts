@@ -26,7 +26,7 @@ const trade = (n: number) => ({
   side: "BUY",
   outcome: "A",
   outcome_index: 0,
-  size: "100",
+  size: "1200",
   price: "0.5",
   token_id: "token",
 });
@@ -359,6 +359,9 @@ describe("wallet sync audit regressions", () => {
     expect(second.anomaliesDetected).toBe(0);
     expect(anomalies).toHaveLength(1);
     expect(anomalies[0].details).toMatchObject({
+      scoreVersion: "wallet-movement-v2",
+      movementKind: "accumulated-entry",
+      movementUsd: 1_200,
       tradeCount: 2,
       firstTradeAt: trade(0).timestamp,
       lastTradeAt: trade(1).timestamp,
@@ -386,7 +389,7 @@ describe("wallet sync audit regressions", () => {
     expect(anomalies[0].id).toBe(id);
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
-  it("evaluates a new trade alongside confirmed earlier evidence and declares overlapping windows", async () => {
+  it("keeps the accumulated entry and records a later burst from three distinct transactions", async () => {
     stub.byWallet.mockResolvedValue({ items: [trade(0)], hasMore: false });
     await runWalletSync();
     expect(anomalies).toHaveLength(0);
@@ -397,9 +400,60 @@ describe("wallet sync audit regressions", () => {
     expect(new Set(anomalies.map((row) => row.id)).size).toBe(2);
     expect(anomalies[1].details).toMatchObject({
       tradeCount: 3,
+      movementKind: "burst",
       evidenceScope: "current_provider_window",
       overlappingWindowsPossible: true,
     });
+  });
+  it.each(["BUY", "SELL"])(
+    "records an individual US$ 1,000 %s from a confirmed fill",
+    async (side) => {
+      stub.byWallet.mockResolvedValue({
+        items: [
+          {
+            ...trade(0),
+            side,
+            size: "2000",
+            transaction_hash: `0x${"c".repeat(64)}`,
+            token_id: "9".repeat(77),
+          },
+        ],
+        hasMore: true,
+      });
+      const result = await runWalletSync();
+      expect(result.tradesPersisted).toBe(1);
+      expect(result.anomaliesDetected).toBe(1);
+      expect(anomalies[0]).toMatchObject({
+        anomaly_type: "large_trade",
+        score: 50,
+        details: {
+          movementKind: side === "BUY" ? "large-buy" : "large-sell",
+          tradeCount: 1,
+          transactionCount: 1,
+          totalVolume: 1_000,
+          providerPageTruncated: true,
+        },
+      });
+    },
+  );
+  it("preserves two small adjacent buys in the ledger without creating an alert", async () => {
+    stub.byWallet.mockResolvedValue({
+      items: [trade(0), trade(1)].map((row) => ({ ...row, size: "20" })),
+      hasMore: false,
+    });
+    const result = await runWalletSync();
+    expect(result.tradesPersisted).toBe(2);
+    expect(result.anomaliesDetected).toBe(0);
+  });
+  it("keeps distinct fills in one transaction and does not classify them as a burst", async () => {
+    stub.byWallet.mockResolvedValue({
+      items: [0, 1, 2].map((n) => ({ ...trade(0), transaction_hash: "one-tx", log_index: n })),
+      hasMore: false,
+    });
+    const result = await runWalletSync();
+    expect(result.tradesPersisted).toBe(3);
+    expect(anomalies.map((row) => row.details.movementKind)).toEqual(["accumulated-entry"]);
+    expect(anomalies[0].details.transactionCount).toBe(1);
   });
   it("does not create anomaly evidence when trade persistence failed", async () => {
     failTradeInsert = true;

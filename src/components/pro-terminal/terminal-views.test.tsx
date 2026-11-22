@@ -615,6 +615,35 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.getByText(/Não há pontuação por partida/)).toBeInTheDocument();
   });
 
+  it("explains the recorded movement magnitude and partial provider page in the investigation", async () => {
+    fixtures.alerts = [
+      {
+        id: "large-fill",
+        match_id: null,
+        wallet_id: "w1",
+        condition_id: marketCondition(0),
+        score: 55,
+        anomaly_type: "large_trade",
+        detected_at: "2026-11-21T10:00:00Z",
+        wallet: fixtures.wallets[0],
+        details: {
+          scoreVersion: "wallet-movement-v2",
+          referenceUsd: 1000,
+          movementUsd: 1200,
+          providerPageTruncated: true,
+        },
+      },
+    ];
+    show(<AnomalyRadarView />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+      target: { value: "history" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Investigar registro large-fill" }));
+    expect(screen.getByText(/A pontuação monetária compara/)).toBeInTheDocument();
+    expect(screen.getByText(/operações fora da página coletada/)).toBeInTheDocument();
+    expect(screen.queryByText(/Componentes registrados:/)).not.toBeInTheDocument();
+  });
+
   it("shows unmatched operations, then associates a match only after explicit verification", async () => {
     fixtures.matches[0].marketLinks = [];
     fixtures.verified = [{ match_id: "m0", condition_id: marketCondition(0) }];
