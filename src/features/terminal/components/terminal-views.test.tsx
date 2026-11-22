@@ -338,7 +338,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
-    expect(screen.getAllByText("Compras observadas · últimos 15 min").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Compras observadas · últimos 15 min")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.change(screen.getByRole("combobox", { name: "Torneio" }), {
       target: { value: "first" },
