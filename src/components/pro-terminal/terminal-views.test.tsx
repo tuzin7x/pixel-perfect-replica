@@ -237,7 +237,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
 
   it("wallet search actually filters aliases and addresses", async () => {
     show(<WalletListView />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Carteiras" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Mostrar" }), {
       target: { value: "all" },
     });
     await screen.findByText("Alfa");
@@ -265,7 +265,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<WalletListView />);
     expect(await screen.findByText("Alfa")).toBeInTheDocument();
     expect(screen.queryByText("Beta")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Carteiras" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Mostrar" }), {
       target: { value: "all" },
     });
     expect(screen.getByText("Beta")).toBeInTheDocument();
