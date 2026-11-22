@@ -4,6 +4,7 @@
  */
 import { fetchTradesByCondition, walletEngineTradeKey } from "./polymarket/wallet-engine";
 import { loadActiveCs2Markets } from "./wallet-sync.server";
+import { selectRotatingWalletMarkets } from "./polymarket/wallet-market-rotation";
 import { fetchTerminalMarketIdentities, type TerminalMarketIdentity } from "./terminal-market-identity.server";
 
 export type TerminalPublicFill = {
@@ -78,8 +79,7 @@ async function pullSnapshot(): Promise<TerminalLiveSourceSnapshot> {
   const started = Date.now();
   const { games, errors: discoveryErrors } =
     await loadActiveCs2Markets(7, started + 6_000);
-  const conditionIds = [...new Set(games.map((game) => game.marketId.toLowerCase()))]
-    .filter((id) => /^0x[0-9a-f]{64}$/.test(id)).slice(0, PAGE_MARKETS);
+  const conditionIds = selectRotatingWalletMarkets(games, started);
   const errors = discoveryErrors.map(() => "catalog_discovery_incomplete");
   if (!conditionIds.length) {
     return {
