@@ -65,7 +65,9 @@ export function DashboardView() {
           ? "Última execução concluída"
           : syncQuery.data.status === "running"
             ? "Última execução iniciada"
-            : "Última execução com falha ou parcial";
+            : syncQuery.data.status === "error"
+              ? "Última execução com falha"
+              : "Última execução parcial";
   return (
     <div className="space-y-6">
       {failed && (

@@ -124,4 +124,43 @@ describe("operational status matches the actual 0180 schema", () => {
       }
     },
   );
+  it("keeps an explicit failed run distinct from partial and exposes only measured counters", async () => {
+    const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
+    const row = {
+      run_started_at: "2026-11-21T10:00:00Z",
+      run_completed_at: "2026-11-21T10:00:03Z",
+      error_count: 2,
+      duration_ms: 3000,
+      wallets_processed: 0,
+      trades_inserted: 0,
+      trades_skipped: 0,
+      metadata: {
+        status: "error",
+        marketsAvailable: 2,
+        marketsProcessed: 1,
+        tradesReceived: 0,
+        errors: ["internal detail"],
+        walletsDiscovered: -1,
+      },
+    };
+    const query = {
+      select: () => query,
+      order: () => query,
+      limit: async () => ({ data: [row], error: null }),
+    };
+    const dto = await readTerminalSyncStatus({
+      from: () => query,
+    } as unknown as import("./pro-terminal-readers").Db);
+    expect(dto).toMatchObject({
+      status: "error",
+      metrics: {
+        marketsAvailable: 2,
+        marketsProcessed: 1,
+        walletsDiscovered: null,
+        walletsProcessed: 0,
+        errors: 2,
+      },
+    });
+    expect(JSON.stringify(dto)).not.toContain("internal detail");
+  });
 });

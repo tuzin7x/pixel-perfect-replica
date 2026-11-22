@@ -32,7 +32,9 @@ export async function addTerminalWallet(db: any, input: ReturnType<typeof valida
 export async function readTerminalSyncStatus(db: import("./pro-terminal-readers").Db) {
   const { data, error } = await db
     .from("wallet_sync_runs")
-    .select("run_started_at,run_completed_at,error_count,metadata,duration_ms")
+    .select(
+      "run_started_at,run_completed_at,error_count,metadata,duration_ms,wallets_processed,trades_inserted,trades_skipped",
+    )
     .order("run_started_at", { ascending: false })
     .limit(1);
   if (error) throw new Error("Não foi possível consultar o status da coleta.");
@@ -45,10 +47,29 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
   const recorded = typeof metadata.status === "string" ? metadata.status : null;
   const status = !run.run_completed_at
     ? "running"
-    : run.error_count > 0
-      ? "partial"
-      : recorded === "partial" || recorded === "error"
-        ? recorded
+    : recorded === "error" || recorded === "partial"
+      ? recorded
+      : run.error_count > 0
+        ? "partial"
         : "success";
-  return { status, created_at: run.run_started_at, duration_ms: run.duration_ms };
+  const count = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  return {
+    status,
+    created_at: run.run_started_at,
+    completed_at: run.run_completed_at,
+    duration_ms: count(run.duration_ms),
+    metrics: {
+      marketsAvailable: count(metadata.marketsAvailable),
+      marketsProcessed: count(metadata.marketsProcessed),
+      walletsDiscovered: count(metadata.walletsDiscovered),
+      walletsProcessed: count(run.wallets_processed),
+      tradesReceived: count(metadata.tradesReceived),
+      tradesInserted: count(run.trades_inserted),
+      tradesSkipped: count(run.trades_skipped),
+      errors: count(run.error_count),
+      stoppedByDeadline:
+        typeof metadata.stoppedByDeadline === "boolean" ? metadata.stoppedByDeadline : null,
+    },
+  };
 }

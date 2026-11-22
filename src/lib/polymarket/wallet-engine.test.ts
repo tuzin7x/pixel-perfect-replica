@@ -14,6 +14,9 @@ import {
   loadEngineCheckpoint,
   normalizeNumericString,
   DEFAULT_ENGINE_CONFIG,
+  walletEngineTradeKey,
+  walletRetryAfterMs,
+  WalletProviderDeferredError,
   type PaginatedResult,
   type EngineTrade,
   type DiscoveredWallet,
@@ -41,15 +44,142 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   globalThis.fetch = originalFetch;
   vi.restoreAllMocks();
 });
 
+describe("wallet engine incremental pagination regressions", () => {
+  it.each([fetchTradesByWallet, fetchActivityByWallet, fetchPositionsByWallet])(
+    "honors a supplied wallet start cursor",
+    async (reader) => {
+      setupMockFetch([createMockResponse(createMockApiResponse([], "next"))]);
+      const result = await reader(validTradeData.proxy_wallet, {
+        maxPages: 1,
+        startCursor: "saved/cursor+=",
+      });
+      expect(String(vi.mocked(globalThis.fetch).mock.calls[0]![0])).toContain(
+        "cursor=saved%2Fcursor%2B%3D",
+      );
+      expect(result).toMatchObject({
+        hasMore: true,
+        nextCursor: "next",
+        completion: "page_limit",
+        pagesFetched: 1,
+      });
+    },
+  );
+  it.each([fetchActivityByWallet, fetchPositionsByWallet])(
+    "keeps hasMore true at the page limit and retains page provenance",
+    async (reader) => {
+      setupMockFetch([
+        createMockResponse({
+          data: [],
+          pagination: { has_more: true, next_cursor: "next", limit: 100, offset: 0 },
+        }),
+      ]);
+      const result = await reader(validTradeData.proxy_wallet, { maxPages: 1 });
+      expect(result.hasMore).toBe(true);
+      expect(result.nextCursor).toBe("next");
+      expect(result.provenance?.[0]).toMatchObject({ source_id: "polymarket-data-api-v2" });
+    },
+  );
+  it("detects a repeated cursor without exhausting the configured request count", async () => {
+    setupMockFetch([
+      createMockResponse(createMockApiResponse([validTradeData], "same")),
+      createMockResponse(createMockApiResponse([validTradeData2], "same")),
+    ]);
+    const result = await fetchTradesByCondition(validTradeData.condition_id, { maxPages: 50 });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ hasMore: true, nextCursor: "same", completion: "cursor_loop" });
+  });
+  it("does not silently label malformed/missing continuation metadata complete", async () => {
+    setupMockFetch([createMockResponse({ data: [validTradeData] })]);
+    expect(
+      await fetchTradesByCondition(validTradeData.condition_id, { maxPages: 1 }),
+    ).toMatchObject({ hasMore: true, nextCursor: null, completion: "unknown" });
+  });
+  it("reports invalid provider rows and a failure on a later page separately from valid observations", async () => {
+    setupMockFetch([
+      createMockResponse(createMockApiResponse([validTradeData, { invalid: true }], "next")),
+      new Error("network failed"),
+    ]);
+    const result = await fetchTradesByCondition(validTradeData.condition_id, { retryAttempts: 1 });
+    expect(result).toMatchObject({
+      completion: "partial_error",
+      hasMore: true,
+      invalidRows: 1,
+      pagesFetched: 1,
+      totalFetched: 2,
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.errors?.join(" ")).toContain("network failed");
+  });
+  it("does not collapse distinct wallets, sides, timestamps or fill log indexes in one transaction", async () => {
+    const variants = [
+      validTradeData,
+      { ...validTradeData, proxy_wallet: validTradeData2.proxy_wallet },
+      { ...validTradeData, side: "SELL" },
+      { ...validTradeData, timestamp: "2026-11-20T10:00:01Z" },
+      { ...validTradeData, log_index: 1 },
+    ];
+    setupMockFetch([createMockResponse(createMockApiResponse(variants))]);
+    expect((await fetchTradesByCondition(validTradeData.condition_id)).items).toHaveLength(5);
+    expect(
+      walletEngineTradeKey({ ...validTradeData, side: "BUY", size: "100.00", price: "0.550" }),
+    ).toBe(walletEngineTradeKey({ ...validTradeData, side: "BUY" }));
+  });
+  it("bounds response JSON consumption, including a body that ignores fetch cancellation", async () => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn(async () =>
+      Object.assign(new Response(null), { json: () => new Promise(() => {}) }),
+    );
+    const work = fetchTradesByCondition(validTradeData.condition_id, {
+      timeoutMs: 10,
+      maxPages: 1,
+      retryAttempts: 1,
+    });
+    const expected = expect(work).rejects.toThrow("timeout");
+    await vi.advanceTimersByTimeAsync(11);
+    await expected;
+  });
+  it("propagates caller cancellation through body reads", async () => {
+    const abort = new AbortController();
+    globalThis.fetch = vi.fn(async () =>
+      Object.assign(new Response(null), { json: () => new Promise(() => {}) }),
+    );
+    const work = fetchTradesByCondition(validTradeData.condition_id, {
+      signal: abort.signal,
+      maxPages: 1,
+    });
+    const expected = expect(work).rejects.toMatchObject({ name: "AbortError" });
+    abort.abort();
+    await expected;
+  });
+  it("does not retry earlier than an HTTP-date Retry-After or a long provider delay", async () => {
+    const now = Date.now();
+    expect(walletRetryAfterMs("120", now)).toBe(120_000);
+    expect(walletRetryAfterMs(new Date(now + 120_000).toUTCString(), now)).toBeGreaterThan(119_000);
+    expect(walletRetryAfterMs("nonsense", now)).toBeNull();
+    const response = new Response(null, { status: 429, headers: { "Retry-After": "120" } });
+    setupMockFetch([response]);
+    await expect(
+      fetchTradesByCondition(validTradeData.condition_id, { maxPages: 1, retryAttempts: 1 }),
+    ).rejects.toBeInstanceOf(WalletProviderDeferredError);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+  it("keeps real status-v2 HTTP success conservative until serving semantics are verified", async () => {
+    setupMockFetch([
+      createMockResponse({
+        data: { age_seconds: 1, computed_at: "2026-11-22T00:00:00Z", ingestion: {}, serving: {} },
+      }),
+    ]);
+    expect((await checkApiHealth()).status).toBe("degraded");
+  });
+});
+
 // Helper to create mock responses
-function createMockResponse<T>(
-  data: T,
-  status: number = 200,
-): Response {
+function createMockResponse<T>(data: T, status: number = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
     statusText: status === 200 ? "OK" : status === 429 ? "Too Many Requests" : "Error",
@@ -159,19 +289,16 @@ describe("normalizeNumericString", () => {
 
 describe("fetchTradesByCondition", () => {
   it("rejects invalid condition ID", async () => {
-    await expect(
-      fetchTradesByCondition("invalid-condition-id"),
-    ).rejects.toThrow("Invalid condition ID");
+    await expect(fetchTradesByCondition("invalid-condition-id")).rejects.toThrow(
+      "Invalid condition ID",
+    );
   });
 
   it("fetches trades for valid condition with pagination", async () => {
     const mockResponse1 = createMockApiResponse([validTradeData, validTradeData2], "cursor_page_2");
     const mockResponse2 = createMockApiResponse([validTradeData3], null);
 
-    setupMockFetch([
-      createMockResponse(mockResponse1),
-      createMockResponse(mockResponse2),
-    ]);
+    setupMockFetch([createMockResponse(mockResponse1), createMockResponse(mockResponse2)]);
 
     const result = await fetchTradesByCondition(
       "0x1234567890123456789012345678901234567890123456789012345678901234",
@@ -274,9 +401,7 @@ describe("fetchTradesByCondition", () => {
     setupMockFetch([createMockResponse({ data: "not an array" } as unknown as object)]);
 
     await expect(
-      fetchTradesByCondition(
-        "0x1234567890123456789012345678901234567890123456789012345678901234",
-      ),
+      fetchTradesByCondition("0x1234567890123456789012345678901234567890123456789012345678901234"),
     ).rejects.toThrow();
   });
 
@@ -301,18 +426,14 @@ describe("fetchTradesByCondition", () => {
 
 describe("fetchTradesByWallet", () => {
   it("rejects invalid wallet address", async () => {
-    await expect(
-      fetchTradesByWallet("invalid-address"),
-    ).rejects.toThrow("Invalid wallet address");
+    await expect(fetchTradesByWallet("invalid-address")).rejects.toThrow("Invalid wallet address");
   });
 
   it("fetches trades for valid wallet", async () => {
     const mockResponse = createMockApiResponse([validTradeData, validTradeData2], null);
     setupMockFetch([createMockResponse(mockResponse)]);
 
-    const result = await fetchTradesByWallet(
-      "0x1234567890123456789012345678901234567890",
-    );
+    const result = await fetchTradesByWallet("0x1234567890123456789012345678901234567890");
 
     expect(result.items).toHaveLength(2);
     expect(result.totalFetched).toBe(2);
@@ -331,9 +452,9 @@ describe("fetchTradesByWallet", () => {
 
 describe("fetchActivityByWallet", () => {
   it("rejects invalid wallet address", async () => {
-    await expect(
-      fetchActivityByWallet("invalid-address"),
-    ).rejects.toThrow("Invalid wallet address");
+    await expect(fetchActivityByWallet("invalid-address")).rejects.toThrow(
+      "Invalid wallet address",
+    );
   });
 
   it("fetches activity for valid wallet", async () => {
@@ -349,9 +470,7 @@ describe("fetchActivityByWallet", () => {
     const mockResponse = createMockApiResponse([mockActivity], null);
     setupMockFetch([createMockResponse(mockResponse)]);
 
-    const result = await fetchActivityByWallet(
-      "0x1234567890123456789012345678901234567890",
-    );
+    const result = await fetchActivityByWallet("0x1234567890123456789012345678901234567890");
 
     expect(result.items).toHaveLength(1);
     expect(result.totalFetched).toBe(1);
@@ -360,9 +479,9 @@ describe("fetchActivityByWallet", () => {
 
 describe("fetchPositionsByWallet", () => {
   it("rejects invalid wallet address", async () => {
-    await expect(
-      fetchPositionsByWallet("invalid-address"),
-    ).rejects.toThrow("Invalid wallet address");
+    await expect(fetchPositionsByWallet("invalid-address")).rejects.toThrow(
+      "Invalid wallet address",
+    );
   });
 
   it("fetches positions for valid wallet", async () => {
@@ -381,9 +500,7 @@ describe("fetchPositionsByWallet", () => {
     const mockResponse = createMockApiResponse([mockPosition], null);
     setupMockFetch([createMockResponse(mockResponse)]);
 
-    const result = await fetchPositionsByWallet(
-      "0x1234567890123456789012345678901234567890",
-    );
+    const result = await fetchPositionsByWallet("0x1234567890123456789012345678901234567890");
 
     expect(result.items).toHaveLength(1);
     expect(result.totalFetched).toBe(1);
@@ -423,9 +540,9 @@ describe("checkApiHealth", () => {
 
 describe("discoverWalletsFromMarket", () => {
   it("rejects invalid condition ID", async () => {
-    await expect(
-      discoverWalletsFromMarket("invalid-condition"),
-    ).rejects.toThrow("Invalid condition ID");
+    await expect(discoverWalletsFromMarket("invalid-condition")).rejects.toThrow(
+      "Invalid condition ID",
+    );
   });
 
   it("discovers wallets from market trades", async () => {
@@ -477,7 +594,7 @@ describe("discoverWalletsFromMarket", () => {
     // Create a trade with uppercase hex characters (but lowercase 0x prefix)
     const upperCaseTrade = {
       ...validTradeData,
-      proxy_wallet: "0xABCDEF1234567890123456789012345678901234"
+      proxy_wallet: "0xABCDEF1234567890123456789012345678901234",
     };
     const mockResponse = createMockApiResponse([upperCaseTrade], null);
     setupMockFetch([createMockResponse(mockResponse)]);
@@ -491,7 +608,10 @@ describe("discoverWalletsFromMarket", () => {
 
   it("ignores invalid wallet addresses", async () => {
     const invalidTrade = { ...validTradeData, proxy_wallet: "invalid-address" };
-    const mockResponse = createMockApiResponse([validTradeData, invalidTrade as unknown as typeof validTradeData], null);
+    const mockResponse = createMockApiResponse(
+      [validTradeData, invalidTrade as unknown as typeof validTradeData],
+      null,
+    );
     setupMockFetch([createMockResponse(mockResponse)]);
 
     const result = await discoverWalletsFromMarket(
@@ -519,10 +639,7 @@ describe("discoverWalletsFromMarkets", () => {
     const mockResponse1 = createMockApiResponse([validTradeData], null);
     const mockResponse2 = createMockApiResponse([validTradeData2], null);
 
-    setupMockFetch([
-      createMockResponse(mockResponse1),
-      createMockResponse(mockResponse2),
-    ]);
+    setupMockFetch([createMockResponse(mockResponse1), createMockResponse(mockResponse2)]);
 
     // Use valid 64-char condition IDs
     const conditionId1 = "0x1234567890123456789012345678901234567890123456789012345678901234";
@@ -541,10 +658,7 @@ describe("discoverWalletsFromMarkets", () => {
     const mockResponse1 = createMockApiResponse([validTradeData], null);
     const mockResponse2 = createMockApiResponse([validTradeData3], null);
 
-    setupMockFetch([
-      createMockResponse(mockResponse1),
-      createMockResponse(mockResponse2),
-    ]);
+    setupMockFetch([createMockResponse(mockResponse1), createMockResponse(mockResponse2)]);
 
     // Use valid 64-char condition IDs
     const conditionId1 = "0x1234567890123456789012345678901234567890123456789012345678901234";
@@ -566,10 +680,7 @@ describe("discoverWalletsFromMarkets", () => {
   it("continues on market failure", async () => {
     const mockResponse1 = createMockApiResponse([validTradeData], null);
 
-    setupMockFetch([
-      createMockResponse(mockResponse1),
-      new Error("Market unavailable"),
-    ]);
+    setupMockFetch([createMockResponse(mockResponse1), new Error("Market unavailable")]);
 
     // Use valid 64-char condition IDs
     const conditionId1 = "0x1234567890123456789012345678901234567890123456789012345678901234";
@@ -680,9 +791,7 @@ describe("Integration tests with real API structure", () => {
 
     expect(result.items).toHaveLength(1);
     expect(result.items[0]!.id).toBe("trade_abc123");
-    expect(result.items[0]!.proxy_wallet).toBe(
-      "0x1234567890123456789012345678901234567890",
-    );
+    expect(result.items[0]!.proxy_wallet).toBe("0x1234567890123456789012345678901234567890");
   });
 
   it("handles optional fields in API response", async () => {

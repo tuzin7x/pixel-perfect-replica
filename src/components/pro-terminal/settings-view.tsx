@@ -199,12 +199,58 @@ export function SettingsView() {
                 ? "Concluída"
                 : status.data.status === "running"
                   ? "Iniciada"
-                  : "Com falha ou parcial"}
+                  : status.data.status === "error"
+                    ? "Falhou"
+                    : "Parcial"}
             </p>
             <p className="text-sm">
               {terminalDate(status.data.created_at, timezone)} · duração:{" "}
               {status.data.duration_ms ?? "—"} ms
             </p>
+            {status.data.metrics && status.data.completed_at && (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Encerrada em {terminalDate(status.data.completed_at, timezone)}
+                </p>
+                <dl className="grid gap-3 sm:grid-cols-3 text-sm">
+                  <div>
+                    <dt className="text-muted-foreground">Mercados consultados</dt>
+                    <dd>
+                      {status.data.metrics.marketsProcessed ?? "—"} de{" "}
+                      {status.data.metrics.marketsAvailable ?? "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Carteiras processadas</dt>
+                    <dd>{status.data.metrics.walletsProcessed ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Carteiras descobertas no recorte</dt>
+                    <dd>{status.data.metrics.walletsDiscovered ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Negociações gravadas</dt>
+                    <dd>
+                      {status.data.metrics.tradesInserted ?? "—"} de{" "}
+                      {status.data.metrics.tradesReceived ?? "—"} recebidas
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Negociações duplicadas</dt>
+                    <dd>{status.data.metrics.tradesSkipped ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Problemas registrados</dt>
+                    <dd>{status.data.metrics.errors ?? "—"}</dd>
+                  </div>
+                </dl>
+                {status.data.metrics.stoppedByDeadline && (
+                  <p className="text-xs text-muted-foreground">
+                    A execução atingiu o limite de tempo e deixou dados pendentes.
+                  </p>
+                )}
+              </>
+            )}
           </>
         ) : (
           <p>{status.isPending ? "Consultando..." : "Nenhuma execução registrada."}</p>
