@@ -146,7 +146,7 @@ export function DashboardView() {
   return (
     <div className="space-y-5">
       <div className="relative overflow-hidden rounded-2xl border border-border/75 bg-card p-5 sm:p-7">
-        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-sky-500/[0.06] blur-3xl" />
+        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-red-500/[0.05] blur-3xl" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">
@@ -154,11 +154,10 @@ export function DashboardView() {
               Visão Geral · o que importa agora
             </div>
             <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
-              O que está acontecendo no CS2 agora?
+              Acompanhe o dinheiro. Entenda os sinais.
             </h2>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Entenda quem comprou ou vendeu, em quais mercados e o que merece ser investigado.
-              Cada número leva às evidências, sem promessas de acerto ou lucro.
+              Veja as operações de carteiras relevantes na Polymarket, os mercados envolvidos e os motivos de cada alerta. Comece pelo que aconteceu, depois confira as evidências.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -232,19 +231,15 @@ export function DashboardView() {
         />
       </div>
 
-      <WalletPulseChart
-        trades={tradesQuery.data ?? []}
-        asOf={tradesQuery.dataUpdatedAt}
-        loading={tradesQuery.isPending}
-        errored={tradesQuery.isError}
-        timezone={timezone}
-      />
-
-      <TerminalExplain title="Como começar a usar o 7x">
-        Aqui estão os fatos registrados, não palpites. Abra uma carteira para ver o histórico,
-        abra um alerta para conferir as evidências e use o Fluxo para entender cada resultado.
-        A ausência de dados não comprova ausência de operações.
-      </TerminalExplain>
+      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-[#111318] p-4">
+        <h3 className="text-sm font-bold">Como interpretar esta tela</h3>
+        <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <p><strong className="text-primary">1. Carteiras</strong><span className="mt-1 block text-muted-foreground">Quem movimentou pelo menos {terminalMoney(preferences.minTradeUsd)} no recorte registrado.</span></p>
+          <p><strong className="text-primary">2. Movimentos</strong><span className="mt-1 block text-muted-foreground">Compras, vendas e padrões incomuns. Isso não comprova manipulação.</span></p>
+          <p><strong className="text-primary">3. Evidências</strong><span className="mt-1 block text-muted-foreground">Abra cada sinal para conferir horário, mercado e transações.</span></p>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">A coleta é parcial e pode atrasar. Não confunda ausência de alerta com ausência de operações.</p>
+      </section>
       <nav aria-label="Explorar o Terminal" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {([
           ["/pro-terminal/wallets", "Quem comprou?", "Grandes Carteiras"],
@@ -382,13 +377,25 @@ export function DashboardView() {
       </div>
 
 
-      <div className="space-y-1">
-        <h3 className="text-xl font-bold">Operações públicas recentes</h3>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Ver gráfico do volume observado nas últimas 24 horas</summary>
+        <div className="mt-4"><WalletPulseChart trades={tradesQuery.data ?? []}
+          asOf={tradesQuery.dataUpdatedAt} loading={tradesQuery.isPending}
+          errored={tradesQuery.isError} timezone={timezone} /></div>
+      </details>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Ver consulta direta à Polymarket e diagnósticos técnicos</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Consulta pública limitada a mercados selecionados; os resultados não equivalem ao histórico completo.</p>
+        <div className="mt-4 space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-xl font-bold">Operações públicas recentes</h3>
         <p className="text-sm text-muted-foreground">
           Consulta parcial de alguns mercados. Não representa todas as operações do CS2.
         </p>
       </div>
       <LivePolymarketSource timezone={timezone} />
+        </div>
+      </details>
 
       {tradesQuery.isPending && (
         <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
@@ -405,7 +412,9 @@ export function DashboardView() {
         />
       )}
 
-      <div>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Saúde do coletor e métricas técnicas</summary>
+        <div className="mt-4">
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -486,8 +495,8 @@ export function DashboardView() {
             Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
-
-      </div>
+        </div>
+      </details>
 
     </div>
   );
