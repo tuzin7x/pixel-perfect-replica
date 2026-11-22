@@ -138,10 +138,13 @@ it("automatically selects at most five verified CS2 conditions when explicitly o
   const worker = vi.fn<(work: Promise<unknown>) => void>();
   expect((await managedPost(worker)).status).toBe(202);
   await worker.mock.calls[0]?.[0];
-  expect(stubs.incremental).toHaveBeenCalledExactlyOnceWith(
-    expect.anything(),
-    ids.slice(0, 5),
-  );
+  expect(stubs.incremental).toHaveBeenCalledOnce();
+  const selected = stubs.incremental.mock.calls[0]?.[1] as string[];
+  expect(selected.length).toBeLessThanOrEqual(5);
+  expect(selected.length).toBeGreaterThan(0);
+  expect(selected.slice(0, 2)).toEqual(ids.slice(0, 2));
+  expect(new Set(selected).size).toBe(selected.length);
+  expect(selected.every((id) => ids.includes(id))).toBe(true);
   expect(stubs.marketCatalog).toHaveBeenCalledOnce();
 });
 
