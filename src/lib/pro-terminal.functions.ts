@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
 import {
   validateTerminalArchiveConditions,
   validateTerminalMatch,
@@ -46,6 +47,19 @@ export const verifyTerminalArchivedLinks = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { readArchivedTerminalLinks } = await import("./terminal-market-archive.server");
     return readArchivedTerminalLinks(context.supabase, data);
+  });
+
+/** Market identity is read from Gamma by a strictly validated condition ID.
+ * Admin-only even though the metadata itself is public: do not leak the
+ * terminal's private selection of watched markets to non-admin accounts. */
+export const readTerminalMarketIdentities = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMarketIdentityRequest)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { fetchTerminalMarketIdentities } = await import("./terminal-market-identity.server");
+    return fetchTerminalMarketIdentities(data.conditionIds);
   });
 
 export const inspectTerminalMarket = createServerFn({ method: "GET" })
