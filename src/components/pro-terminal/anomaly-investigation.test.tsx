@@ -225,4 +225,40 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
     expect(state.readAlerts).toHaveBeenCalledTimes(previousCalls);
     expect(state.from).not.toHaveBeenCalled();
   });
+  it("explains a recorded cross-page switch with exact outcomes and timestamps, without calling a new reader", async () => {
+    state.report.rows[0]!.anomaly_type = "position_change";
+    state.report.rows[0]!.details = {
+      scoreVersion: "wallet-movement-v2",
+      movementKind: "side-switch",
+      movementUsd: 1200,
+      referenceUsd: 1000,
+      soldOutcomeIndex: 0,
+      boughtOutcomeIndex: 1,
+      soldOutcome: "WBT",
+      boughtOutcome: "Phantom",
+      soldUsd: 1200,
+      boughtUsd: 1500,
+      soldAt: "2026-11-22T10:00:00Z",
+      boughtAt: "2026-11-22T10:01:00Z",
+      firstTradeAt: "2026-11-22T10:00:00Z",
+      lastTradeAt: "2026-11-22T10:01:00Z",
+      intervalSeconds: 60,
+      tradeCount: 2,
+      totalVolume: 2700,
+      evidenceScope: "observed_persisted_five_minute_window",
+      transactionHashes: [transaction],
+    };
+    show();
+    const { panel } = await open();
+    const lab = within(panel);
+    expect(lab.getByRole("region", { name: "Troca de lado observada" })).toBeInTheDocument();
+    expect(lab.getByText("WBT")).toBeInTheDocument();
+    expect(lab.getByText("Phantom")).toBeInTheDocument();
+    expect(lab.getByText(/60 segundos/)).toBeInTheDocument();
+    expect(lab.getByText(/páginas distintas do histórico/)).toBeInTheDocument();
+    expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/)).toBeInTheDocument();
+    expect(state.readAlerts).toHaveBeenCalledTimes(1);
+    expect(state.from).not.toHaveBeenCalled();
+  });
+
 });
