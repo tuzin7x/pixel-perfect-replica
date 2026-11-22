@@ -338,6 +338,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    expect(screen.getAllByText("Compras observadas · últimos 15 min").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.change(screen.getByRole("combobox", { name: "Torneio" }), {
       target: { value: "first" },
     });
@@ -377,6 +379,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Com alertas no recorte" }));
     await waitFor(() =>
       expect(screen.queryByText("Equipe 1", { selector: "span" })).not.toBeInTheDocument(),
@@ -412,6 +415,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(
       screen.queryByText("Movimentação (24h): Nenhuma negociação armazenada no recorte."),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Com movimentação (24h)" }));
     expect(screen.getByText(/Quantidade filtrada indisponível/)).toBeInTheDocument();
   });
