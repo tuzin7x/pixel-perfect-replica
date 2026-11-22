@@ -37,7 +37,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from 
 
 describe("mlForecastsFor (policy p7)", () => {
   it("uses the first forecast of the shown version's revision, never a pre-revision one", async () => {
-    const { mlForecastsFor } = await import("./pregame-insights.server");
+    const { mlForecastsFor } = await import("@/lib/opinions/pregame-insights.server");
     const out = await mlForecastsFor(["m1", "m2"]);
     expect(out.get("m1")).toMatchObject({ version: "lgbm-v2-r3", p1: 0.55, recordedAt: "2026-11-09T13:10:00Z" });
     expect(out.has("m2")).toBe(false);
