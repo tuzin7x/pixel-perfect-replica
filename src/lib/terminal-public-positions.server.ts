@@ -26,6 +26,7 @@ export async function readTerminalPublicPositions(raw: {
   const work = (async () => {
     const positions: PublicPosition[] = [];
     const seen = new Set<string>();
+    const labels = new Map<number, string>();
     const cursors = new Set<string>();
     let cursor: string | null = null;
     let partial = false;
@@ -58,6 +59,15 @@ export async function readTerminalPublicPositions(raw: {
           continue;
         }
         seen.add(row.tokenId);
+        const label = row.outcome?.trim().toLowerCase();
+        const prior = labels.get(row.outcomeIndex);
+        if (label && prior && prior !== label) {
+          partial = true;
+          reason = "conflicting_outcome_labels";
+          // Conflicting token/outcome mapping must not be used for inference.
+          continue;
+        }
+        if (label) labels.set(row.outcomeIndex, label);
         positions.push(row);
       }
       if (!pageData.hasMore) break;
