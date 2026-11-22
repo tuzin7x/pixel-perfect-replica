@@ -19,17 +19,19 @@ export type WalletPulsePoint = { at: number; volume: number; trades: number };
 export function walletPulseBuckets(trades: readonly ObservedTrade[], asOf: number): WalletPulsePoint[] {
   if (!Number.isFinite(asOf) || asOf <= 0) return [];
   const bucketMs = 2 * 60 * 60_000;
-  const end = Math.floor(asOf / bucketMs) * bucketMs + bucketMs;
+  // Anchor to the actual asOf cutoff, not the next wall-clock boundary.
+  // Otherwise a "24h" chart silently drops up to two hours of valid trades.
+  const end = asOf;
   const start = end - 12 * bucketMs;
   const buckets = Array.from({ length: 12 }, (_, i) => ({
     at: start + i * bucketMs, volume: 0, trades: 0,
   }));
   for (const trade of trades) {
     const ts = Date.parse(trade.timestamp);
-    if (!Number.isFinite(ts) || ts > asOf || ts < start || ts >= end) continue;
+    if (!Number.isFinite(ts) || ts > asOf || ts < start) continue;
     const volume = terminalTradeValue(trade);
     if (volume == null || !Number.isFinite(volume) || volume <= 0) continue;
-    const bucket = buckets[Math.floor((ts - start) / bucketMs)];
+    const bucket = buckets[Math.min(11, Math.floor((ts - start) / bucketMs))];
     if (!bucket) continue;
     bucket.volume += volume;
     bucket.trades += 1;
