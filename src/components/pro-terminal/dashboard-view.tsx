@@ -29,7 +29,7 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
-import { WalletPulseChart } from "./wallet-pulse-chart";
+import { WalletPulseChart } from "@/features/terminal/components/wallet-pulse-chart";
 import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 
 const tileStyle =
