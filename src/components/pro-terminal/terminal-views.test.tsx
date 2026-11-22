@@ -92,9 +92,9 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
         status: "OPEN", redeemable: false },
     ],
   })),
-  readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await fixtures.readers.wallets())),
-  readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await fixtures.readers.trades())),
-  readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await fixtures.readers.individual())),
+  readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
