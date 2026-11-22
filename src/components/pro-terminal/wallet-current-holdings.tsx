@@ -1,0 +1,151 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { RefreshCw, ExternalLink } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  readTerminalMarketIdentities, readTerminalPublicWalletPositions,
+} from "@/lib/pro-terminal.functions";
+import { terminalMoney } from "@/lib/pro-terminal-view";
+import { TerminalSelect, terminalDate } from "./terminal-shared";
+
+const marketId = (id: unknown): id is string =>
+  typeof id === "string" && /^0x[0-9a-f]{64}$/i.test(id);
+
+/** User-triggered CURRENT position snapshot for any CS2 market observed in
+ * this tracked wallet. This is never a historical or official account balance.
+ */
+export function WalletCurrentHoldings({
+  wallet, conditions, timezone,
+}: {
+  wallet: string;
+  conditions: readonly string[];
+  timezone: string;
+}) {
+  const markets = useMemo(() =>
+    [...new Set(conditions.filter(marketId).map(x => x.toLowerCase()))].slice(0, 60),
+    [conditions]);
+  const [selected, setSelected] = useState("");
+  const active = markets.includes(selected) ? selected : (markets[0] ?? "");
+  const [requested, setRequested] = useState<string | null>(null);
+  const snapshotFn = useServerFn(readTerminalPublicWalletPositions);
+  const identityFn = useServerFn(readTerminalMarketIdentities);
+  const query = useQuery({
+    queryKey: ["pro-terminal", "wallet-current-holdings", wallet, requested],
+    enabled: requested != null && markets.includes(requested),
+    queryFn: async () => {
+      const conditionId = requested!;
+      const [snapshot, identities] = await Promise.all([
+        snapshotFn({ data: { wallet, conditionId } }),
+        identityFn({ data: { conditionIds: [conditionId] } }).catch(() => []),
+      ]);
+      return { snapshot, identity: identities.find(m => m.conditionId === conditionId) ?? null };
+    },
+    retry: false, staleTime: 45_000, refetchOnWindowFocus: false,
+  });
+  const ready = query.data && query.data.snapshot.conditionId === active &&
+    query.data.snapshot.wallet === wallet.toLowerCase();
+  const data = ready ? query.data : null;
+  const shares = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+  return (
+    <Card className="space-y-3 border-sky-500/25 p-4">
+      <div>
+        <h3 className="font-semibold">Posições públicas atuais por mercado</h3>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Escolha um mercado negociado por esta carteira e consulte a Polymarket Data API v2.
+          Sem chave privada, sem ordens e sem inferir o inventário no instante de uma aposta.
+        </p>
+      </div>
+      {markets.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Nenhum mercado com identidade verificável neste recorte.</p>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-56 flex-1">
+            <TerminalSelect label="Mercado negociado" value={active} onChange={setSelected}>
+              {markets.map((id) => (
+                <option key={id} value={id}>{id.slice(0, 12)}…{id.slice(-8)}</option>
+              ))}
+            </TerminalSelect>
+          </div>
+          <Button
+            size="sm" variant="outline" disabled={query.isFetching}
+            onClick={() => {
+              if (requested === active) void query.refetch();
+              else setRequested(active);
+            }}
+          >
+            <RefreshCw className={`mr-2 size-3.5 ${query.isFetching ? "animate-spin" : ""}`} />
+            {requested === active ? "Atualizar consulta" : "Consultar posições"}
+          </Button>
+        </div>
+      )}
+      {query.isPending && requested === active && (
+        <p role="status" className="text-xs text-muted-foreground">Consultando posições da carteira…</p>
+      )}
+      {query.isError && requested === active && (
+        <p role="alert" className="text-xs text-amber-300">
+          Não foi possível consultar as posições. Isso não equivale a posição zerada.
+        </p>
+      )}
+      {data && (
+        <div className="space-y-3 border-t border-border/60 pt-3">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold">
+              {data.identity?.eventTitle ?? "Partida não identificada na fonte Gamma"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {data.identity?.question ?? "Mercado identificado pelo condition ID"}
+              {data.identity?.marketType ? ` · ${data.identity.marketType}` : ""}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Posições consultadas em {terminalDate(data.snapshot.checkedAt, timezone)}
+              {" · "} {data.snapshot.pagesRead} página(s)
+            </p>
+            {data.identity?.eventSlug && (
+              <a href={`https://polymarket.com/event/${data.identity.eventSlug}`}
+                target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-sky-300 hover:underline">
+                Abrir evento na Polymarket <ExternalLink className="size-3" aria-hidden="true"/>
+              </a>
+            )}
+          </div>
+          {data.snapshot.status === "partial" ? (
+            <p role="status" className="text-xs text-amber-300">
+              Consulta parcial. Dados incompletos ou duplicados impedem afirmar que uma posição ausente vale zero.
+            </p>
+          ) : data.snapshot.positions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Nenhuma posição aberta retornada neste mercado. Mercados inativos podem ficar fora da fonte:
+              isso não comprova que a carteira encerrou sua exposição.
+            </p>
+          ) : null}
+          {data.snapshot.positions.length > 0 && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {data.snapshot.positions.map(position => (
+                <div key={position.tokenId} className="rounded-lg border border-border/70 bg-background/60 p-3">
+                  <p className="text-sm font-semibold">
+                    {position.outcome || `Resultado ${position.outcomeIndex}`}
+                  </p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{shares(position.currentShares)} cotas</p>
+                  <p className="text-xs text-muted-foreground">
+                    Valor informado pela API: {terminalMoney(position.currentValueUsd)}
+                  </p>
+                  {position.redeemable && (
+                    <p className="text-xs text-amber-300">Resgatável; não interpretar como exposição ativa à partida</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Isto é um snapshot atual da API, não prova de posse no horário do alerta.
+            A API pode omitir mercados inativos, e transferências ou operações fora da amostra
+            não estão reconstruídas. Não é P&L oficial nem confirmação de hedge.
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
