@@ -238,6 +238,10 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
       boughtOutcome: "Phantom",
       soldUsd: 1200,
       boughtUsd: 1500,
+      soldShares: 3000,
+      boughtShares: 3000,
+      soldWeightedPrice: 0.4,
+      boughtWeightedPrice: 0.5,
       soldAt: "2026-11-22T10:00:00Z",
       boughtAt: "2026-11-22T10:01:00Z",
       firstTradeAt: "2026-11-22T10:00:00Z",
@@ -255,6 +259,10 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
     expect(lab.getByText("WBT")).toBeInTheDocument();
     expect(lab.getByText("Phantom")).toBeInTheDocument();
     expect(lab.getByText(/60 segundos/)).toBeInTheDocument();
+    expect(lab.getByText(/Redução observada/)).toBeInTheDocument();
+    expect(lab.getByText(/Aumento observado/)).toBeInTheDocument();
+    expect(lab.getByText(/40.00¢/)).toBeInTheDocument();
+    expect(lab.getByText(/50.00¢/)).toBeInTheDocument();
     expect(lab.getByText(/páginas distintas do histórico/)).toBeInTheDocument();
     expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/i)).toBeInTheDocument();
     expect(state.readAlerts).toHaveBeenCalledTimes(1);
