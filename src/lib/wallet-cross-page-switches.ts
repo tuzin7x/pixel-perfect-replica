@@ -10,6 +10,8 @@ export type RecordedCrossPageSwitch = {
   conditionId: string;
   soldOutcomeIndex: number;
   boughtOutcomeIndex: number;
+  soldOutcome: string | null;
+  boughtOutcome: string | null;
   soldUsd: number;
   boughtUsd: number;
   observedUsd: number;
@@ -81,6 +83,10 @@ export function findRecordedCrossPageSwitches(
       conditionId: movement.conditionId,
       soldOutcomeIndex: soldIndex!,
       boughtOutcomeIndex: boughtIndex!,
+      soldOutcome: sells.every(row => row.outcome === sells[0]?.outcome) && typeof sells[0]?.outcome === "string"
+        ? sells[0]!.outcome! : null,
+      boughtOutcome: buys.every(row => row.outcome === buys[0]?.outcome) && typeof buys[0]?.outcome === "string"
+        ? buys[0]!.outcome! : null,
       soldUsd, boughtUsd,
       observedUsd: movement.valueUsd,
       soldAt: new Date(soldAt).toISOString(),
