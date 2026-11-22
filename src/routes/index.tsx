@@ -10,7 +10,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "7x Intelligence — O bot de CS2 com resultado real" },
-      { name: "description", content: "Palpites de Counter-Strike 2 gravados antes de cada jogo e conferidos pelo placar oficial. WinRate real, ao vivo." },
+      { name: "description", content: "Palpites de Counter-Strike 2 gravados antes de cada jogo e conferidos pelo placar oficial. WinRate atualizado com resultados oficiais." },
       { property: "og:title", content: "7x Intelligence — O bot de CS2 com resultado real" },
       { property: "og:description", content: "Cada palpite gravado antes do jogo, conferido pelo placar oficial. Veja o WinRate atualizado automaticamente." },
       { property: "og:type", content: "website" },
@@ -56,16 +56,12 @@ function Landing() {
       </header>
 
       {/* hero */}
-      <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-6 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pt-12">
+      <section className="relative z-10 mx-auto grid max-w-7xl items-center gap-6 px-4 pb-14 pt-2 sm:gap-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pt-12">
         <div>
-          <div className="lp-up flex items-center gap-4">
-            <HeroLogo size={92} />
-            <div>
-              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
-              <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
-            </div>
-          </div>
-          <p className="lp-up mt-8 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300" style={{ animationDelay: "0.1s" }}>
+          <p className="lp-up text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+            7x Intelligence · Inteligência de CS2
+          </p>
+          <p className="lp-up mt-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300" style={{ animationDelay: "0.1s" }}>
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
             Partidas monitoradas · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
@@ -88,7 +84,7 @@ function Landing() {
             <Link to="/auth" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
             </>)}
           </div>
-          <dl className="lp-up mt-10 grid max-w-xl grid-cols-3 gap-3" style={{ animationDelay: "0.5s" }}>
+          <dl className="lp-up mt-6 grid max-w-xl grid-cols-3 gap-3" style={{ animationDelay: "0.5s" }}>
             {[
               ["Palpites registrados", s?.picks ?? null, Crosshair],
               ["Partidas no histórico", s?.finishedMatches ?? null, Trophy],
@@ -99,13 +95,13 @@ function Landing() {
                 <div key={String(l)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 backdrop-blur">
                   <I className="size-4 text-[#ff858a]" aria-hidden="true" />
                   <dd><CountUp value={v as number | null} format={(n) => Math.round(n).toLocaleString("pt-BR")} className="mt-1 block font-display text-2xl font-black tabular-nums" /></dd>
-                  <dt className="text-[11px] text-muted-foreground">{String(l)}</dt>
+                  <dt className="text-xs text-muted-foreground">{String(l)}</dt>
                 </div>
               );
             })}
           </dl>
         </div>
-        <div className="lp-up" style={{ animationDelay: "0.25s" }}>
+        <div className="lp-up order-first lg:order-last" style={{ animationDelay: "0.25s" }}>
           <LiveScoreCard s={s} />
           {q.isError && !s && <QueryErrorNotice className="mt-3" what="os números ao vivo do bot" error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />}
         </div>
@@ -115,7 +111,7 @@ function Landing() {
 
       {/* how it works */}
       <section className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <p className="text-center text-[11px] font-bold uppercase tracking-[0.3em] text-[#ff858a]">Como o 7x funciona</p>
+        <p className="text-center text-xs font-bold uppercase tracking-[0.3em] text-[#ff858a]">Como o 7x funciona</p>
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -133,21 +129,21 @@ function Landing() {
 
       {/* tiers + format */}
       <section className="relative z-10 mx-auto grid max-w-7xl gap-4 px-4 pb-20 sm:px-6 lg:grid-cols-2">
-        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-500/10 to-transparent p-7">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-zinc-500/10 to-transparent p-7">
           <h3 className="font-display text-2xl font-black">Onde o bot rende mais</h3>
           <p className="mt-2 text-sm text-muted-foreground">
             A maioria dos jogos do dia é de campeonatos <b className="text-amber-300">Tier D</b>, com menos dados sobre os times.
             O acerto por tier ainda tem amostra pequena; dá para filtrar por tier dentro da plataforma e comparar com a odd antes de decidir.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold">
-            {[["Tier S", "bg-cyan-400/20 text-cyan-200 ring-cyan-300/40"], ["Tier 1", "bg-cyan-400/10 text-zinc-200 ring-cyan-300/30"], ["Tier 2", "bg-white/5 text-foreground ring-white/15"], ["Tier 3", "bg-white/5 text-muted-foreground ring-white/10"], ["Tier D", "bg-amber-400/10 text-amber-300 ring-amber-300/30"]].map(([t, c]) => (
-              <span key={t} className={`rounded-full px-3 py-1 ring-1 ${c}`}>{t}</span>
+            {["Tier S", "Tier 1", "Tier 2", "Tier 3", "Tier D"].map(t => (
+              <span key={t} className="border-b border-border px-1 py-1 text-xs font-semibold text-muted-foreground">{t}</span>
             ))}
           </div>
         </div>
         <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-red-500/10 to-transparent p-7">
           <h3 className="font-display text-2xl font-black">Resultado por formato</h3>
-          <p className="mt-2 text-sm text-muted-foreground">Números reais do placar oficial, atualizados ao vivo.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Resultados oficiais registrados e atualizados periodicamente.</p>
           <div className="mt-5 space-y-4">
             {(["bo3", "bo1"] as const).map((k) => {
               const f = s?.[k], n = f ? f.won + f.lost : 0, wr = n ? f!.won / n : null;
