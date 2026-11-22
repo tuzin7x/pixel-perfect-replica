@@ -32,10 +32,44 @@ describe("persisted cross-page wallet side-switch detection", () => {
       soldUsd: 1200, boughtUsd: 1500, observedUsd: 1200,
       soldShares: 3000, boughtShares: 3000,
       soldWeightedPrice: 0.4, boughtWeightedPrice: 0.5,
+      observedSoldBeforeShares: 0, observedSoldAfterShares: -3000,
+      observedBoughtBeforeShares: 0, observedBoughtAfterShares: 3000,
+      observedWindowStart: null,
       intervalSeconds: 60,
       tradeIds: ["buy-new", "sell-old"],
       pageEvidenceIds: ["buy-new"],
     });
+  });
+
+  it("shows only the signed exposure observed in the five-minute ledger, not official holdings", () => {
+    const earlierSoldOutcomeBuy = trade("old-buy-A", "BUY", 0, -120, {
+      price: 0.4, size: 4000, value_usd: 1600,
+    });
+    const earlierBoughtOutcomeBuy = trade("old-buy-B", "BUY", 1, -80, {
+      price: 0.5, size: 500, value_usd: 250,
+    });
+    const events = findRecordedCrossPageSwitches(
+      [earlierSoldOutcomeBuy, earlierBoughtOutcomeBuy, sale, buy],
+      new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      observedSoldBeforeShares: 4000,
+      observedSoldAfterShares: 1000,
+      observedBoughtBeforeShares: 500,
+      observedBoughtAfterShares: 3500,
+      observedWindowStart: time(-120),
+    });
+  });
+
+  it("does not confuse a zero observed starting balance with a proven zero inventory", () => {
+    const events = findRecordedCrossPageSwitches(
+      [sale, buy], new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    );
+    expect(events[0]?.observedWindowStart).toBeNull();
+    expect(events[0]?.observedSoldAfterShares).toBe(-3000);
+    // A negative observed balance is valid for incomplete historic coverage,
+    // never evidence that an account was actually short 3,000 shares.
   });
 
   it("weights execution price by shares, not by the number of fills", () => {
