@@ -18,9 +18,11 @@ describe("central navigation contract", () => {
     for (const route of ["/arena", "/meus-palpites", "/ranking", "/comunidade",
       "/odds-cs2", "/updates", "/notificacoes"]) {
       expect(paths, route).toContain(route);
-      expect(MOBILE_NAV_ITEMS.map(item => item.to), route).toContain(route);
+      // Secondary destinations are grouped in the mobile all-pages menu.
     }
     expect(new Set(paths).size).toBe(paths.length);
+    expect(MOBILE_NAV_ITEMS.map(item => item.to)).toContain("/arena");
+    expect(MOBILE_NAV_ITEMS.map(item => item.to)).toContain("/painel");
     expect(HIDDEN_NAV_ITEMS).toHaveLength(0);
     expect(ALL_NAV_ITEMS.map(item => item.to)).toEqual(paths);
   });
