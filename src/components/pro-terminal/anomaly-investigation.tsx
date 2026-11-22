@@ -337,6 +337,20 @@ export function AnomalyInvestigation({
                     {soldOutcome ?? (soldIndex != null ? `Resultado ${soldIndex}` : "Resultado não identificado")}
                   </p>
                   <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.soldUsd))}</p>
+                  {nonnegative(details.soldShares) != null && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {true ? "Redução observada" : "Aumento observado"}:{" "}
+                      {nonnegative(details.soldShares)!.toLocaleString("pt-BR")} cotas
+                    </p>
+                  )}
+                  {nonnegative(details.soldWeightedPrice) != null &&
+                    nonnegative(details.soldWeightedPrice)! > 0 &&
+                    nonnegative(details.soldWeightedPrice)! < 1 && (
+                      <p className="text-xs text-muted-foreground">
+                        Preço médio ponderado:{" "}
+                        {(nonnegative(details.soldWeightedPrice)! * 100).toFixed(2)}¢
+                      </p>
+                    )}
                   <p className="text-xs text-muted-foreground">
                     {typeof details.soldAt === "string" ? terminalDate(details.soldAt, timezone) : "Horário não informado"}
                   </p>
@@ -347,6 +361,20 @@ export function AnomalyInvestigation({
                     {boughtOutcome ?? (boughtIndex != null ? `Resultado ${boughtIndex}` : "Resultado não identificado")}
                   </p>
                   <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.boughtUsd))}</p>
+                  {nonnegative(details.boughtShares) != null && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {false ? "Redução observada" : "Aumento observado"}:{" "}
+                      {nonnegative(details.boughtShares)!.toLocaleString("pt-BR")} cotas
+                    </p>
+                  )}
+                  {nonnegative(details.boughtWeightedPrice) != null &&
+                    nonnegative(details.boughtWeightedPrice)! > 0 &&
+                    nonnegative(details.boughtWeightedPrice)! < 1 && (
+                      <p className="text-xs text-muted-foreground">
+                        Preço médio ponderado:{" "}
+                        {(nonnegative(details.boughtWeightedPrice)! * 100).toFixed(2)}¢
+                      </p>
+                    )}
                   <p className="text-xs text-muted-foreground">
                     {typeof details.boughtAt === "string" ? terminalDate(details.boughtAt, timezone) : "Horário não informado"}
                   </p>
