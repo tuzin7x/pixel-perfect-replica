@@ -274,7 +274,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
                           {
                             id: trade.wallet_id,
                             address: trade.wallet.address,
-                            alias: trade.wallet.alias,
+                            alias: trade.wallet.alias ?? null,
                           },
                         ]
                       : [],
