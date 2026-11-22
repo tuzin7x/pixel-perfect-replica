@@ -77,6 +77,20 @@ describe("verified on-chain wallet market to CS2 fixture linking", () => {
     expect(amb2.ambiguousConditions).toEqual([CONDITION]);
     expect(amb2.links).toEqual([]);
   });
+  it("fails closed when Gamma repeats a requested condition with malformed contradictory data", () => {
+    const accepted = market();
+    const malformed = { ...market(), id: "778899", outcomes: "not-json" };
+    const report = verifyObservedMarketLinks([accepted, malformed], [fixture], [CONDITION]);
+    expect(report.links).toEqual([]);
+    expect(report.ambiguousConditions).toEqual([CONDITION]);
+    expect(report.unsupportedConditions).toEqual([]);
+    expect(verifyObservedMarketLinks([malformed, accepted], [fixture], [CONDITION]).links).toEqual([]);
+  });
+  it("normalizes uppercase requested condition IDs without manufacturing unsupported results", () => {
+    const report = verifyObservedMarketLinks([market()], [fixture], [CONDITION.toUpperCase().replace("0X", "0x")]);
+    expect(report.links).toHaveLength(1);
+    expect(report.unsupportedConditions).toEqual([]);
+  });
   it("does not match a wallet market to another condition or take unsupported market IDs", () => {
     expect(verifyObservedMarketLinks([market(ALT)], [fixture], [CONDITION]).unsupportedConditions)
       .toEqual([CONDITION]);
