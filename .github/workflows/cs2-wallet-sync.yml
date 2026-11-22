@@ -1,6 +1,10 @@
 name: CS2 Wallet Tracker Sync
 
 on:
+  # GitHub scheduled workflows run from the default branch (main).
+  # The sync job stays OFF until the owner opts in via a repository variable.
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -21,13 +25,15 @@ concurrency:
 
 jobs:
   sync:
+    # Schedule activation is explicitly opt-in; manual preflight remains available.
+    if: github.event_name != 'schedule' || vars.WALLET_SYNC_SCHEDULE_ENABLED == 'true'
     runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Call wallet sync endpoint
         env:
           WALLET_SYNC_BASE_URL: https://screenshot-to-story-504.lovable.app
-          REQUESTED_MODE: ${{ inputs.mode }}
+          REQUESTED_MODE: ${{ github.event_name == 'schedule' && 'incremental' || inputs.mode }}
           WALLET_OIDC_AUDIENCE: 7x-wallet-sync-v1
         shell: bash
         run: |
