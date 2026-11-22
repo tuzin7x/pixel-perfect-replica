@@ -20,11 +20,10 @@ describe("sidebar navigation regressions", () => {
     }
   });
   it("marks only the active destination and uses valid collapsible group ids", () => {
-    render(<SidebarNav unread={0} isAdmin={false} />);
+    render(<SidebarNav unread={0} isAdmin />);
     expect(
       screen.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page"),
     ).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
     const toggle = screen.getByRole("button", { name: "Polymarket Fixers" });
     expect(toggle.getAttribute("aria-controls")).not.toMatch(/\s/);
     fireEvent.click(toggle);
@@ -34,9 +33,22 @@ describe("sidebar navigation regressions", () => {
     expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
   });
   it("exposes all six terminal destinations on mobile, including market flow and settings", () => {
-    render(<TerminalMobileNav />);
+    render(<TerminalMobileNav isAdmin />);
     expect(screen.getAllByRole("link")).toHaveLength(6);
     expect(screen.getByRole("link", { name: "Fluxo de Mercado" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
+  });
+  it("hides restricted Terminal destinations for other members", () => {
+    render(
+      <>
+        <SidebarNav unread={0} isAdmin={false} />
+        <TerminalMobileNav isAdmin={false} />
+      </>,
+    );
+    expect(screen.queryByText("Polymarket Fixers")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Seções do terminal" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Painel" })).toBeInTheDocument();
   });
 });

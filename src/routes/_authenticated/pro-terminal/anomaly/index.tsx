@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { AppShell, PageHeader } from '@/components/app-shell';
+import { AppShell } from '@/components/app-shell';
 import { AnomalyRadarView } from '@/components/pro-terminal/anomaly-radar-view';
 import { ArrowLeft } from 'lucide-react';
 
@@ -17,7 +17,7 @@ function AnomalyPage() {
   return (
     <AppShell>
       <Link
-        to='.'
+        to='/pro-terminal'
         className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
       >
         <ArrowLeft className='size-4' />

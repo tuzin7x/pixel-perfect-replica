@@ -28,6 +28,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
 import { SidebarNav, TerminalMobileNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
+import { getNavCategory } from "@/lib/nav-config";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
@@ -133,7 +134,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
         </div>
         {/* mobile / tablet nav */}
         <nav aria-label="Navegação" className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
-          {MOBILE_NAV_ITEMS.filter(item => item.to !== "/admin" || me?.isAdmin).map(({ to, label, icon: Icon }) => (
+          {MOBILE_NAV_ITEMS.filter(item => !getNavCategory(item.to)?.adminOnly || me?.isAdmin).map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
@@ -172,7 +173,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
-          <TerminalMobileNav />
+          <TerminalMobileNav isAdmin={!!me?.isAdmin} />
           {children}
         </main>
       </div>

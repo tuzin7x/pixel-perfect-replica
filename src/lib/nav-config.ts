@@ -64,6 +64,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
   {
     label: "Polymarket Fixers",
     icon: Activity,
+    adminOnly: true,
     items: [
       { to: "/pro-terminal", label: "Visão Geral", icon: LayoutDashboard },
       { to: "/pro-terminal/wallets", label: "Rastreador de Carteiras", icon: Rocket },

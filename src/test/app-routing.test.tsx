@@ -14,4 +14,20 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it.each([
+    "/pro-terminal",
+    "/pro-terminal/anomaly",
+    "/pro-terminal/market-flow",
+    "/pro-terminal/matches",
+    "/pro-terminal/matches/match-id",
+    "/pro-terminal/wallets",
+    "/pro-terminal/wallets/wallet-address",
+    "/pro-terminal/settings",
+  ])("includes the administrative parent in %s", (path) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes(path).map((match) => match.routeId)).toContain(
+      "/_authenticated/pro-terminal",
+    );
+  });
 });

@@ -28,6 +28,8 @@ export const getTerminalSyncStatus = createServerFn({ method: "GET" })
 export const verifyTerminalLinks = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
     const { readVerifiedTerminalLinks } = await import("./terminal-market-links.server");
     return readVerifiedTerminalLinks(context.supabase);
   });
@@ -44,6 +46,8 @@ export const inspectTerminalMarket = createServerFn({ method: "GET" })
     return input.matchId;
   })
   .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readTerminalMarketEvidence } = await import("./terminal-market-evidence.server");
     return readTerminalMarketEvidence(context.supabase, supabaseAdmin, data);

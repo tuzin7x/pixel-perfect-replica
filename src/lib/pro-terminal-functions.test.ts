@@ -1,0 +1,72 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { inspectTerminalMarket, verifyTerminalLinks } from "./pro-terminal.functions";
+
+const readers = vi.hoisted(() => ({
+  verify: vi.fn(),
+  inspect: vi.fn(),
+  privilegedClient: {},
+}));
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn() {
+    const builder = {
+      middleware: () => builder,
+      validator: () => builder,
+      handler: (run: unknown) => run,
+    };
+    return builder;
+  },
+}));
+vi.mock("@/integrations/supabase/auth-middleware", () => ({ requireSupabaseAuth: {} }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: readers.privilegedClient,
+}));
+vi.mock("./terminal-market-links.server", () => ({ readVerifiedTerminalLinks: readers.verify }));
+vi.mock("./terminal-market-evidence.server", () => ({
+  readTerminalMarketEvidence: readers.inspect,
+}));
+
+const matchId = "e17f3b34-cd42-47ce-970a-ca877e00b195";
+const inputFor = (admin: boolean, error: unknown = null) => ({
+  context: {
+    userId: "authenticated-user",
+    supabase: { rpc: vi.fn().mockResolvedValue({ data: admin, error }) },
+  },
+  data: matchId,
+});
+type RuntimeHandler = (input: ReturnType<typeof inputFor>) => Promise<unknown>;
+const verify = verifyTerminalLinks as unknown as RuntimeHandler;
+const inspect = inspectTerminalMarket as unknown as RuntimeHandler;
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("Terminal server authorization", () => {
+  it.each([
+    [false, null],
+    [true, new Error("role check unavailable")],
+  ])(
+    "denies market reads before accessing their data when admin is unconfirmed",
+    async (admin, error) => {
+      const input = inputFor(admin, error);
+      await expect(verify(input)).rejects.toThrow("Acesso restrito a administradores.");
+      await expect(inspect(input)).rejects.toThrow("Acesso restrito a administradores.");
+      expect(input.context.supabase.rpc).toHaveBeenCalledWith("has_role", {
+        _user_id: "authenticated-user",
+        _role: "admin",
+      });
+      expect(readers.verify).not.toHaveBeenCalled();
+      expect(readers.inspect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes the caller's scoped client to verified readers once the admin check succeeds", async () => {
+    const input = inputFor(true);
+    await verify(input);
+    await inspect(input);
+    expect(readers.verify).toHaveBeenCalledWith(input.context.supabase);
+    expect(readers.inspect).toHaveBeenCalledWith(
+      input.context.supabase,
+      readers.privilegedClient,
+      matchId,
+    );
+  });
+});

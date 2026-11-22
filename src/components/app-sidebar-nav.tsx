@@ -111,9 +111,9 @@ export function SidebarNav({ unread, isAdmin }: { unread: number; isAdmin: boole
 }
 
 /** All terminal destinations remain reachable when the desktop sidebar is hidden. */
-export function TerminalMobileNav() {
+export function TerminalMobileNav({ isAdmin }: { isAdmin: boolean }) {
   const path = useRouterState({ select: (state) => state.location.pathname }).replace(/\/$/, "");
-  if (path !== "/pro-terminal" && !path.startsWith("/pro-terminal/")) return null;
+  if (!isAdmin || (path !== "/pro-terminal" && !path.startsWith("/pro-terminal/"))) return null;
   const items = NAV_CATEGORIES.find((cat) => cat.label === "Polymarket Fixers")?.items ?? [];
   return (
     <nav aria-label="Seções do terminal" className="mb-5 flex flex-wrap gap-2 lg:hidden">
