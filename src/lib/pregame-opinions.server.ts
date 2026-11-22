@@ -7,7 +7,7 @@ import {ML_PICK_MIN} from "@/lib/engine/ml-pick";
  * identical to the one the Painel shows. Never retroactive.
  */
 import {pickSettlementDecision} from "./engine/settlement";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 import {voidAudit} from "./engine/void-audit";
 import {updatePendingOpinion} from "./void-audit.server";
 import {financialEligibility,finV2} from "./engine/financial-eligibility";
