@@ -240,12 +240,12 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Carteiras" }), {
       target: { value: "all" },
     });
-    await screen.findByText("0x" + "1".repeat(40));
-    fireEvent.change(screen.getByPlaceholderText("Buscar carteira..."), {
+    await screen.findByText("Alfa");
+    fireEvent.change(screen.getByPlaceholderText("Buscar carteira por endereço ou apelido"), {
       target: { value: "Beta" },
     });
-    await waitFor(() => expect(screen.queryByText("0x" + "1".repeat(40))).not.toBeInTheDocument());
-    expect(screen.getByText("0x" + "2".repeat(40))).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Alfa")).not.toBeInTheDocument());
+    expect(screen.getByText("Beta")).toBeInTheDocument();
   });
 
   it("shows only financially relevant wallets by default and retains the full registry on demand", async () => {
@@ -377,6 +377,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.queryByText("Equipe 0", { selector: "span" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Verificar vínculos CS2" }));
     expect(await screen.findByText("Equipe 0", { selector: "span" })).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Ver origem dos dados, limites e vínculos"));
     expect(screen.getByTitle(condition)).toHaveTextContent("verificado na sessão");
     expect(
       screen.getByRole("link", { name: "Mercado de referência na Polymarket" }),
@@ -889,7 +890,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Operação" }), {
       target: { value: "SELL" },
     });
-    expect(screen.queryByText(/Resultado comprado/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Resultado vendido/)).toBeInTheDocument();
+    expect(screen.queryByText(/Comprou cotas de Resultado comprado/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Vendeu cotas de Resultado vendido/)).toBeInTheDocument();
   });
 });
