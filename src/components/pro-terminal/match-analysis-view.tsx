@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
+import type { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
+import { readTerminalMatchDetailForView, readTerminalMatchTradesForView, readTerminalMatchAnomaliesForView } from "@/lib/pro-terminal.functions";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -42,6 +43,9 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const inspected = useTerminalInspectedLinks();
   const [inspection, setInspection] = useState<TimelineInspection | null>(null);
   const { polling, timezone, preferences } = useTerminalPreferences();
+  const loadDetail = useServerFn(readTerminalMatchDetailForView);
+  const loadTrades = useServerFn(readTerminalMatchTradesForView);
+  const loadAnomalies = useServerFn(readTerminalMatchAnomaliesForView);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -49,7 +53,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   };
   const detail = useQuery({
     queryKey: [...terminalKeys.all, "match", matchId],
-    queryFn: ({ signal }) => readMatchDetail(supabase, matchId, signal),
+    queryFn: async () => JSON.parse(await loadDetail({ data: { matchId } })) as Awaited<ReturnType<typeof readMatchDetail>>,
     ...options,
   });
   const maps = useQuery({
@@ -108,19 +112,16 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const trades = useQuery({
     queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
     enabled: !!detail.data?.match && conditions.length > 0,
-    queryFn: async ({ signal }) => {
+    queryFn: async () => {
       if (conditions.length > 10) throw new Error("Há mais mercados do que o limite desta tela.");
-      const rows = await Promise.all(
-        conditions.map((cid) => readMatchTrades(supabase, cid, 200, signal)),
-      );
-      return rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      return JSON.parse(await loadTrades({ data: { conditions } })) as Awaited<ReturnType<typeof readMatchTrades>>;
     },
     ...options,
   });
   const anomalies = useQuery({
     queryKey: [...terminalKeys.all, "match-anomalies", matchId, conditions],
     enabled: !!detail.data?.match,
-    queryFn: ({ signal }) => readMatchAnomalies(supabase, matchId, signal, conditions),
+    queryFn: async () => JSON.parse(await loadAnomalies({ data: { matchId, conditions } })) as Awaited<ReturnType<typeof readMatchAnomalies>>,
     ...options,
   });
   const match = detail.data?.match;
