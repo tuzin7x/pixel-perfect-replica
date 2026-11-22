@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { selectRotatingWalletMarkets } from "./polymarket/wallet-market-rotation";
 
 type WalletMode = "full" | "incremental";
 type Readiness = { privateReads: boolean; storage: boolean };
@@ -36,9 +37,7 @@ async function resolveIncrementalConditions(): Promise<string[]> {
   const { loadActiveCs2Markets } = await import("./wallet-sync.server");
   const { games, errors } = await loadActiveCs2Markets(7, Date.now() + 5_000);
   if (errors.length) throw new Error("incremental_market_discovery_failed");
-  return [...new Set(games.map((game) => game.marketId.toLowerCase()))]
-    .filter((id) => /^0x[0-9a-f]{64}$/.test(id))
-    .slice(0, 5);
+  return selectRotatingWalletMarkets(games, Date.now());
 }
 
 async function databaseBlocker() {
