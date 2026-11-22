@@ -156,7 +156,13 @@ export {
   Trophy,
 };
 /** Compact destinations share the same route definitions as the desktop navigation. */
-/** Navegação horizontal móvel usa os mesmos destinos da lateral.
- * O filtro por adminOnly acontece no AppShell para não expor links restritos.
+/** Only common shortcuts stay in the mobile horizontal strip.
+ * Every destination remains accessible in the grouped "Todas as páginas" menu.
  */
-export const MOBILE_NAV_ITEMS: NavItem[] = NAV_CATEGORIES.flatMap((category) => category.items);
+const MOBILE_SHORTCUTS = new Set([
+  "/painel", "/partidas-anteriores", "/bot-winrate",
+  "/arena", "/pro-terminal", "/configuracoes",
+]);
+export const MOBILE_NAV_ITEMS: NavItem[] = NAV_CATEGORIES
+  .flatMap((category) => category.items)
+  .filter((item) => MOBILE_SHORTCUTS.has(item.to));
