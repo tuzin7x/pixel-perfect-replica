@@ -5,11 +5,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Binoculars, Clock3, Landmark, Radio, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
-import {
+import type {
   readTrackedWallets, readRecentWalletTrades,
 } from "@/lib/pro-terminal-readers";
-import { readTerminalMarketIdentities, readTerminalUnresolvedWalletAnomalies } from "@/lib/pro-terminal.functions";
+import { readTerminalMarketIdentities, readTerminalUnresolvedWalletAnomalies, readTerminalListWallets, readTerminalListTrades } from "@/lib/pro-terminal.functions";
 import {
   terminalKeys, terminalMatchesSearch, terminalMoney, terminalNumber,
   terminalWalletName, terminalWalletVolumes, terminalTradeValue, terminalShortId,
@@ -27,10 +26,12 @@ export function WalletListView() {
   const [filter, setFilter] = useState("large");
   const { polling, timezone, preferences } = useTerminalPreferences();
   const readAnomalyBadges = useServerFn(readTerminalUnresolvedWalletAnomalies);
+  const readListWallets = useServerFn(readTerminalListWallets);
+  const readListTrades = useServerFn(readTerminalListTrades);
   const options = { staleTime: 30_000, refetchInterval: polling, refetchIntervalInBackground: false };
   const query = useQuery({
     queryKey: terminalKeys.wallets,
-    queryFn: ({ signal }) => readTrackedWallets(supabase, signal), ...options,
+    queryFn: async () => JSON.parse(await readListWallets()) as Awaited<ReturnType<typeof readTrackedWallets>>, ...options,
   });
   const anomalies = useQuery({
     queryKey: terminalKeys.walletAnomalies,
@@ -38,7 +39,7 @@ export function WalletListView() {
   });
   const recent = useQuery({
     queryKey: terminalKeys.trades,
-    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal), ...options,
+    queryFn: async () => JSON.parse(await readListTrades()) as Awaited<ReturnType<typeof readRecentWalletTrades>>, ...options,
   });
   const volumes = terminalWalletVolumes(recent.data ?? []);
   const large = useTerminalLargeMovements(
