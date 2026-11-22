@@ -1,6 +1,6 @@
 import {createHmac} from "node:crypto";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES} from "./faceit-webhook";
+import {FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES} from "@/lib/ingestion/faceit-webhook";
 
 const mocks=vi.hoisted(()=>({record:vi.fn(),persist:vi.fn(),handleFaceit:vi.fn()}));
 // Exercise the actual handlers without starting a router or connecting a DB.
@@ -9,7 +9,7 @@ vi.mock("@/lib/firecrawl-ranking.server",async importOriginal=>({
   ...await importOriginal<typeof import("./firecrawl-ranking.server")>(),
   recordVerifiedFirecrawlWebhook:mocks.record,persistRankedPage:mocks.persist,
 }));
-vi.mock("@/lib/faceit-webhook.server",()=>({handleFaceitEvent:mocks.handleFaceit}));
+vi.mock("@/lib/ingestion/faceit-webhook.server",()=>({handleFaceitEvent:mocks.handleFaceit}));
 import {Route as firecrawlRoute} from "@/routes/api/webhooks/firecrawl-ranking";
 import {Route as faceitRoute} from "@/routes/api/public/webhooks/faceit";
 
