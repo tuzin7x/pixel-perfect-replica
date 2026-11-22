@@ -27,8 +27,8 @@ export function Brand({ className, compact }: { className?: string; compact?: bo
           <span className="text-[#ff454b]">7x</span> Intelligence
         </span>
         {!compact && (
-          <span className="block text-[10px] font-medium uppercase tracking-[0.19em] text-muted-foreground">
-            Market Intelligence
+          <span className="block text-xs font-medium uppercase tracking-[0.19em] text-muted-foreground">
+            Inteligência de CS2
           </span>
         )}
         <span className="sr-only"> — início</span>
