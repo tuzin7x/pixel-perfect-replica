@@ -95,6 +95,16 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
   readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
   readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
+  readTerminalMatchesForView: vi.fn(async ({ data }: { data: { status: "all" | "live" | "upcoming" | "finished" } }) => {
+    const read = fixtures.readers.matches as unknown as (_db: unknown, status: string) => Promise<unknown[]>;
+    return JSON.stringify(data.status === "all"
+      ? (await Promise.all((["live", "upcoming", "finished"] as const).map(status => read(null, status)))).flat()
+      : await read(null, data.status));
+  }),
+  readTerminalMatchRankingForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.anomalies as unknown as (_db: unknown, limit: number) => Promise<unknown[]>)(null, 100))),
+  readTerminalClaimsForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.claims as unknown as () => Promise<unknown[]>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
@@ -325,6 +335,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalMatchesForView).toHaveBeenCalled();
     expect(screen.queryByText("Equipe 11", { selector: "span" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ver mais partidas/ }));
     expect(await screen.findByText("Equipe 11", { selector: "span" })).toBeInTheDocument();
