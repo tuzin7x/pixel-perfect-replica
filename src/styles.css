@@ -506,7 +506,7 @@
   background: #36d398; box-shadow: 0 0 0 3px rgb(54 211 152 / 12%);
   animation: intel-heartbeat 2.8s ease-in-out infinite;
 }
-.intel-live[data-status="disconnected"] .intel-live-dot { background: #ef4f58; }
+.intel-live[data-status="reconnecting"] .intel-live-dot { background: #ef4f58; }
 .brand-mark { filter: drop-shadow(0 0 8px rgb(240 68 75 / 15%)); transition: transform 220ms ease, filter 220ms ease; }
 .group:hover .brand-mark { transform: rotate(-5deg) scale(1.055); filter: drop-shadow(0 0 12px rgb(240 68 75 / 40%)); }
 .intel-shell aside nav a, .intel-shell aside nav button {
@@ -543,4 +543,23 @@
 @media (max-width: 640px) {
   .intel-topbar::after { width: 60%; }
   .intel-content > * { animation-duration: 260ms; }
+}
+
+/* Technology detail appears only where it helps orientation; not a continuous repaint. */
+.intel-hero { isolation: isolate; }
+.intel-hero::before {
+  content: ""; position: absolute; width: 220px; height: 220px;
+  right: -68px; top: -125px; pointer-events: none;
+  border: 1px solid rgb(255 91 97 / 19%); border-radius: 50%;
+  box-shadow: 0 0 0 24px rgb(240 68 75 / 2%), 0 0 0 48px rgb(240 68 75 / 1.4%);
+}
+.intel-hero::after {
+  content: ""; position: absolute; right: 28px; top: 0;
+  width: min(30%, 220px); height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #ff545b, transparent);
+  animation: intel-hero-arrive 680ms ease-out both;
+}
+@keyframes intel-hero-arrive { from { opacity: 0; transform: translateX(80px); } to { opacity: 0.7; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .intel-hero::after { animation: none; }
 }
