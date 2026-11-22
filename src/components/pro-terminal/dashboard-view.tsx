@@ -25,6 +25,7 @@ import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { LargeMovementList } from "./large-movement-list";
+import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 
 const tileStyle =
   "group block h-full rounded-xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.10] via-background to-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400";
@@ -229,6 +230,21 @@ export function DashboardView() {
             : "Alertas individuais documentados. Ver evidências."}
         />
       </div>
+
+      {tradesQuery.isPending && (
+        <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
+          Carregando operações registradas para identificar os mercados e resultados...
+        </p>
+      )}
+      {tradesQuery.isSuccess && (
+        <WalletTradeIntelligence
+          trades={tradesQuery.data}
+          wallets={wallets}
+          minimumUsd={preferences.minTradeUsd}
+          timezone={timezone}
+          asOf={tradesQuery.dataUpdatedAt}
+        />
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
         <Card className={`${sectionStyle} space-y-4`}>
