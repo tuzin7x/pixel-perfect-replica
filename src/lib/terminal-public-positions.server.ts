@@ -36,6 +36,9 @@ export async function readTerminalPublicPositions(raw: {
       const url = new URL("https://data-api.polymarket.com/v2/positions");
       url.searchParams.set("user", wallet);
       url.searchParams.set("condition", conditionId);
+      // Archived OPEN books may still contain holdings. Inactive books remain
+      // excluded by the upstream API; absence alone never proves disposal.
+      url.searchParams.set("include_archived", "true");
       if (cursor) url.searchParams.set("cursor", cursor);
       else {
         url.searchParams.set("limit", String(PAGE_LIMIT));
