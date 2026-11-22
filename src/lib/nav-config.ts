@@ -52,65 +52,60 @@ type NavItem = {
  */
 export const NAV_CATEGORIES: NavCategory[] = [
   {
-    label: "Painel",
-    icon: LayoutDashboard,
-    items: [{ to: "/painel", label: "Painel", icon: LayoutDashboard }],
+    label: "Bot 7x",
+    icon: Bot,
+    items: [
+      { to: "/painel", label: "Painel", icon: LayoutDashboard },
+      { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
+      { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
+      { to: "/bot-winrate", label: "Desempenho do bot", icon: Bot },
+      { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
+      { to: "/modelos", label: "Laboratório", icon: BrainCircuit },
+    ],
   },
   {
-    label: "Partidas",
-    icon: Swords,
-    items: [{ to: "/partidas-anteriores", label: "Partidas", icon: Swords }],
+    label: "Arena",
+    icon: Trophy,
+    items: [
+      { to: "/arena", label: "Arena de Palpites", icon: Trophy },
+      { to: "/meus-palpites", label: "Meus palpites", icon: Ticket },
+      { to: "/ranking", label: "Ranking", icon: Medal },
+      { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
+    ],
   },
   {
-    label: "Polymarket Fixers",
+    label: "Mercado",
     icon: Activity,
     adminOnly: true,
     items: [
-      { to: "/pro-terminal", label: "Visão Geral", icon: LayoutDashboard },
-      { to: "/pro-terminal/wallets", label: "Grandes Carteiras", icon: Rocket },
-      { to: "/pro-terminal/anomaly", label: "Radar de Anomalias", icon: AlertCircle },
-      { to: "/pro-terminal/signals", label: "Signal Center", icon: Bell },
-      { to: "/pro-terminal/market-flow", label: "Fluxo de Mercado", icon: Activity },
-      { to: "/pro-terminal/matches", label: "Partidas Monitoradas", icon: Swords },
+      { to: "/pro-terminal", label: "Terminal de mercado", icon: LayoutDashboard },
+      { to: "/pro-terminal/wallets", label: "Grandes carteiras", icon: Rocket },
+      { to: "/pro-terminal/anomaly", label: "Radar de anomalias", icon: AlertCircle },
+      { to: "/pro-terminal/signals", label: "Central de sinais", icon: Bell },
+      { to: "/pro-terminal/market-flow", label: "Fluxo de mercado", icon: Activity },
+      { to: "/pro-terminal/matches", label: "Partidas monitoradas", icon: Swords },
       { to: "/pro-terminal/settings", label: "Configurações do terminal", icon: Settings },
     ],
-    expanded: true, // Mantém aberto quando houver itens ativos
   },
   {
-    label: "Validação",
-    icon: Bot,
+    label: "Conta",
+    icon: Settings,
     items: [
-      { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
-      { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
-      { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
+      { to: "/notificacoes", label: "Notificações", icon: Bell },
+      { to: "/configuracoes", label: "Configurações", icon: Settings },
+      { to: "/updates", label: "Novidades", icon: ScrollText },
     ],
   },
   {
-    label: "Administração",
+    label: "Admin",
     icon: ShieldCheck,
     adminOnly: true,
     items: [{ to: "/admin", label: "Administração", icon: ShieldCheck }],
   },
-  {
-    label: "Configurações",
-    icon: Settings,
-    items: [{ to: "/configuracoes", label: "Configurações", icon: Settings }],
-  },
 ];
 
-/**
- * Itens ocultos (não excluídos, apenas não mostrados na sidebar)
- * Mantidos para reativação futura
- */
-export const HIDDEN_NAV_ITEMS: NavItem[] = [
-  { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
-  { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
-  { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
-  { to: "/ranking", label: "Rankings", icon: Medal },
-  { to: "/comunidade", label: "Comunidade", icon: MessagesSquare },
-  { to: "/notificacoes", label: "Notificações", icon: Bell },
-  { to: "/updates", label: "Novidades", icon: ScrollText },
-];
+/** As rotas que existiam sem link agora estão no menu. Nenhuma rota foi removida. */
+export const HIDDEN_NAV_ITEMS: NavItem[] = [];
 
 /**
  * Todos os itens (visíveis + ocultos) - para referência completa
@@ -161,11 +156,7 @@ export {
   Trophy,
 };
 /** Compact destinations share the same route definitions as the desktop navigation. */
-export const MOBILE_NAV_ITEMS: NavItem[] = [
-  { to: "/painel", label: "Painel", icon: LayoutDashboard },
-  { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
-  { to: "/bot-winrate", label: "Validação", icon: Bot },
-  { to: "/admin", label: "Administração", icon: ShieldCheck },
-  { to: "/configuracoes", label: "Configurações", icon: Settings },
-];
+/** Navegação horizontal móvel usa os mesmos destinos da lateral.
+ * O filtro por adminOnly acontece no AppShell para não expor links restritos.
+ */
+export const MOBILE_NAV_ITEMS: NavItem[] = NAV_CATEGORIES.flatMap((category) => category.items);
