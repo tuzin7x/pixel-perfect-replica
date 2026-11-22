@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { pageStrict } from "./model-lab.functions";
+import { pageStrict } from "@/lib/research/model-lab.functions";
 
 /** Fake PostgREST builder returning `total` rows in pages. */
 const builder = (total: number) => () => ({
