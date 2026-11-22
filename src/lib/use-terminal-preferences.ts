@@ -42,8 +42,11 @@ export function useTerminalPreferences() {
     staleTime: Infinity,
     queryFn: () => {
       try {
+        const storage = typeof localStorage !== "undefined" ? localStorage : null;
         return normalizeTerminalPreferences(
-          JSON.parse(localStorage.getItem(storageKey(id!)) ?? "null"),
+          storage
+            ? JSON.parse(storage.getItem(storageKey(id!)) ?? "null")
+            : null,
         );
       } catch {
         return DEFAULT_TERMINAL_PREFERENCES;
@@ -68,7 +71,9 @@ export function useTerminalPreferences() {
     save: (value: TerminalPreferences) => {
       if (!id) throw new Error("Entre na sua conta para salvar as preferências.");
       const next = normalizeTerminalPreferences(value);
-      localStorage.setItem(storageKey(id), JSON.stringify(next));
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(storageKey(id), JSON.stringify(next));
+      }
       client.setQueryData(["pro-terminal", "preferences", id], next);
     },
   };
