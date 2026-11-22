@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { uniqueConditionLinks, verifyTerminalMarketLinks } from "./terminal-market-links";
+import { uniqueConditionLinks, verifyTerminalMarketLinks, verifiedConditionMarketLabels } from "./terminal-market-links";
 
 const cid = `0x${"a".repeat(64)}`;
 const when = "2026-11-21T18:00:00Z";
@@ -82,5 +82,36 @@ describe("wallet market identity", () => {
         { match_id: "old", condition_id: cid },
       ]).get(cid),
     ).toBeNull();
+  });
+});
+
+describe("exact market labels in the Radar", () => {
+  const stored = {
+    condition_id: cid, match_id: "match",
+    market_name: "Counter-Strike: FURIA vs G2 - Map 2 Winner",
+    outcome_0_condition: "G2", outcome_1_condition: "FURIA",
+  };
+  it("shows only the actual persisted question and outcome order of a unique claim", () => {
+    const owners = uniqueConditionLinks([stored]);
+    expect(verifiedConditionMarketLabels([stored], owners).get(cid)).toEqual({
+      name: stored.market_name, outcomes: ["G2", "FURIA"],
+    });
+  });
+  it("hides a market name when the condition is disputed by another match", () => {
+    const claims = [stored, { ...stored, match_id: "wrong" }];
+    const owners = uniqueConditionLinks(claims);
+    expect(verifiedConditionMarketLabels(claims, owners).size).toBe(0);
+  });
+  it("does not infer market names from unverified source labels", () => {
+    expect(verifiedConditionMarketLabels([
+      { condition_id: cid, match_id: "match" },
+      { ...stored, market_name: "" },
+    ], uniqueConditionLinks([stored])).size).toBe(0);
+  });
+  it("refuses conflicting names even when match ownership is identical", () => {
+    const owners = uniqueConditionLinks([stored]);
+    expect(verifiedConditionMarketLabels([
+      stored, { ...stored, market_name: "Another result" },
+    ], owners).size).toBe(0);
   });
 });
