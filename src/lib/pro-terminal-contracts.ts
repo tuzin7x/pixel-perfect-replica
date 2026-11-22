@@ -1,3 +1,5 @@
+import { MAX_CLOSED_MARKET_CONDITIONS } from "./polymarket/market-data";
+
 export function validateTerminalWallet(input: { address: string; alias?: string }) {
   if (
     !input ||
@@ -17,4 +19,16 @@ export function isTerminalMatchId(value: unknown): value is string {
 export function validateTerminalMatch(input: { matchId: string }) {
   if (!isTerminalMatchId(input?.matchId)) throw new Error("Partida inválida.");
   return input.matchId.toLowerCase();
+}
+export function validateTerminalArchiveConditions(input: { conditionIds: string[] }) {
+  const ids = input?.conditionIds;
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > MAX_CLOSED_MARKET_CONDITIONS ||
+    ids.some((id) => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id))
+  ) {
+    throw new Error(`Informe entre 1 e ${MAX_CLOSED_MARKET_CONDITIONS} condições válidas.`);
+  }
+  return [...new Set(ids.map((id) => id.toLowerCase()))];
 }

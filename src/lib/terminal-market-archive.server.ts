@@ -2,11 +2,15 @@ import {
   formatFromTitle,
   isSeriesWinnerMarket,
   labelKey,
+  MAX_CLOSED_MARKET_CONDITIONS,
   normalizedTeam,
   parsePair,
   type GammaMarket,
 } from "./polymarket/market-data";
-import { loadPolymarketMarketById } from "./polymarket/market-data.server";
+import {
+  loadClosedMarketsByCondition,
+  loadPolymarketMarketById,
+} from "./polymarket/market-data.server";
 import { readConditionClaims, type Db } from "./pro-terminal-readers";
 import { conditionKey, uniqueConditionLinks } from "./terminal-market-links";
 import { terminalNumber } from "./pro-terminal-view";
@@ -138,4 +142,96 @@ export async function readArchivedTerminalLink(db: Db, admin: Db, fixture: Archi
   const claims = uniqueConditionLinks(await readConditionClaims(db, [link.condition_id]));
   if (claims.has(link.condition_id) && claims.get(link.condition_id) !== fixture.id) return null;
   return link;
+}
+
+/** Find finished fixtures starting from observed conditions, using the same archived proof. */
+export async function readArchivedTerminalLinks(db: Db, conditions: string[]) {
+  const requested = new Set(conditions);
+  const raw = await loadClosedMarketsByCondition(conditions);
+  const markets = raw.flatMap((row) => {
+    if (!row || typeof row !== "object") return [];
+    const market = row as GammaMarket & { conditionId?: unknown };
+    const id =
+      typeof market.id === "string" && /^[1-9]\d{0,17}$/.test(market.id) ? market.id : null;
+    const condition =
+      typeof market.conditionId === "string" ? conditionKey(market.conditionId) : "";
+    if (!requested.has(condition)) return [];
+    return [{ id, condition, market }];
+  });
+  // Count duplicate claims before checking the market type or choosing a fixture.
+  const series = markets.flatMap((row) => {
+    const id = row.id;
+    if (
+      !id ||
+      markets.filter((other) => other.condition === row.condition || other.id === id).length !==
+        1 ||
+      !isSeriesWinnerMarket(row.market)
+    )
+      return [];
+    return [{ ...row, id }];
+  });
+  if (!series.length) return { checkedConditions: conditions, links: [] };
+
+  const maxSnapshots = 2 * MAX_CLOSED_MARKET_CONDITIONS;
+  const { data: snapshots, error } = await db
+    .from("market_kickoff_snapshots")
+    .select("match_id,market_id,market_url,team1_id,team2_id,scheduled_at,observed_at,format")
+    .eq("source", "polymarket")
+    .in(
+      "market_id",
+      series.map(({ id }) => id),
+    )
+    .limit(maxSnapshots + 1);
+  if (error || !snapshots || snapshots.length > maxSnapshots)
+    throw new Error("Não foi possível verificar os registros históricos de mercado.");
+  if (!snapshots.length) return { checkedConditions: conditions, links: [] };
+  const uniqueSnapshots = snapshots.filter(
+    (snapshot) => snapshots.filter((other) => other.market_id === snapshot.market_id).length === 1,
+  );
+  const matchIds = [...new Set(uniqueSnapshots.map((row) => row.match_id))];
+  if (!matchIds.length) return { checkedConditions: conditions, links: [] };
+  const [fixtures, claims] = await Promise.all([
+    db
+      .from("matches")
+      .select(
+        "id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)",
+      )
+      .in("id", matchIds)
+      .limit(matchIds.length + 1),
+    readConditionClaims(
+      db,
+      series.map(({ condition }) => condition),
+    ),
+  ]);
+  if (fixtures.error || !fixtures.data)
+    throw new Error("Não foi possível verificar as partidas dos mercados encerrados.");
+  const fixtureById = new Map(fixtures.data.map((fixture) => [fixture.id, fixture]));
+  const snapshotByMarket = new Map(
+    uniqueSnapshots.map((snapshot) => [snapshot.market_id, snapshot]),
+  );
+  const owners = uniqueConditionLinks(claims);
+  const links = series.flatMap(({ id, condition, market }) => {
+    const snapshot = snapshotByMarket.get(id);
+    const fixture = snapshot && fixtureById.get(snapshot.match_id);
+    if (!snapshot || !fixture || (owners.has(condition) && owners.get(condition) !== fixture.id))
+      return [];
+    const link = verifyArchivedMarket(fixture, snapshot, market);
+    if (!link) return [];
+    return [
+      {
+        condition_id: condition,
+        match_id: fixture.id,
+        marketUrl: link.marketUrl,
+        match: {
+          id: fixture.id,
+          team1_name: fixture.team1?.name ?? "",
+          team2_name: fixture.team2?.name ?? "",
+          status: fixture.status,
+          scheduled_at: fixture.scheduled_at,
+          format: fixture.format,
+        },
+      },
+    ];
+  });
+  return { checkedConditions: conditions, links };
 }

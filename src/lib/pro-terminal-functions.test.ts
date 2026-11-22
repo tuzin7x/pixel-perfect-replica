@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { inspectTerminalMarket, verifyTerminalLinks } from "./pro-terminal.functions";
+import {
+  inspectTerminalMarket,
+  verifyTerminalArchivedLinks,
+  verifyTerminalLinks,
+} from "./pro-terminal.functions";
 import {
   evaluateTerminalSignalHistory,
   inspectTerminalMoneyMove,
@@ -9,6 +13,7 @@ import {
 
 const readers = vi.hoisted(() => ({
   verify: vi.fn(),
+  archive: vi.fn(),
   inspect: vi.fn(),
   listSignals: vi.fn(),
   recordSignal: vi.fn(),
@@ -31,6 +36,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: readers.privilegedClient,
 }));
 vi.mock("./terminal-market-links.server", () => ({ readVerifiedTerminalLinks: readers.verify }));
+vi.mock("./terminal-market-archive.server", () => ({ readArchivedTerminalLinks: readers.archive }));
 vi.mock("./terminal-market-evidence.server", () => ({
   readTerminalMarketEvidence: readers.inspect,
 }));
@@ -51,6 +57,9 @@ const inputFor = (admin: boolean, error: unknown = null) => ({
 });
 type RuntimeHandler = (input: ReturnType<typeof inputFor>) => Promise<unknown>;
 const verify = verifyTerminalLinks as unknown as RuntimeHandler;
+const archive = verifyTerminalArchivedLinks as unknown as (
+  input: Omit<ReturnType<typeof inputFor>, "data"> & { data: string[] },
+) => Promise<unknown>;
 const inspect = inspectTerminalMarket as unknown as RuntimeHandler;
 const signalList = listTerminalSignals as unknown as RuntimeHandler;
 const recordSignal = recordTerminalSignal as unknown as RuntimeHandler;
@@ -90,6 +99,15 @@ describe("Terminal server authorization", () => {
       readers.privilegedClient,
       matchId,
     );
+  });
+
+  it("uses the authenticated admin's client for archived links and denies an ordinary account", async () => {
+    const data = [`0x${"a".repeat(64)}`];
+    await expect(archive({ ...inputFor(false), data })).rejects.toThrow("administradores");
+    expect(readers.archive).not.toHaveBeenCalled();
+    const input = inputFor(true);
+    await archive({ ...input, data });
+    expect(readers.archive).toHaveBeenCalledWith(input.context.supabase, data);
   });
 
   it("checks the admin role before signal reads, Money Move, or privileged capture", async () => {

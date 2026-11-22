@@ -12,9 +12,19 @@ export function useVerifiedTerminalLinks() {
   }).data;
 }
 
-export type TerminalInspectedLink = ConditionLink & { marketUrl: string };
+export type TerminalInspectedLink = ConditionLink & {
+  marketUrl: string;
+  match?: {
+    id: string;
+    team1_name: string;
+    team2_name: string;
+    status: string;
+    scheduled_at: string | null;
+    format: string | null;
+  };
+};
 
-/** Proof from explicit inspection of a fixture, including historical markets. */
+/** Proof from explicit market or fixture inspection, including historical markets. */
 export function useTerminalInspectedLinks() {
   return useQuery<TerminalInspectedLink[]>({
     queryKey: terminalKeys.inspectedLinks,

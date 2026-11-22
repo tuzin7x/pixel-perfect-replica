@@ -14,6 +14,7 @@ import {
   addWatchedTerminalWallet,
   getTerminalSyncStatus,
   verifyTerminalLinks,
+  verifyTerminalArchivedLinks,
   inspectTerminalMarket,
 } from "@/lib/pro-terminal.functions";
 
@@ -25,6 +26,12 @@ const fixtures = vi.hoisted(() => ({
   detail: {} as any,
   alerts: [] as any[],
   verified: [] as any[],
+  archivedLink: null as null | {
+    condition_id: string;
+    match_id: string;
+    marketUrl: string;
+    match: { id: string; team1_name: string; team2_name: string; status: string };
+  },
   isAdmin: false,
   failSync: false,
   readers: {} as Record<string, ReturnType<typeof vi.fn>>,
@@ -75,6 +82,10 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     checkedFixtures: 1,
     refused: 0,
     ambiguous: 0,
+  })),
+  verifyTerminalArchivedLinks: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => ({
+    checkedConditions: data.conditionIds,
+    links: fixtures.archivedLink ? [fixtures.archivedLink] : [],
   })),
   addWatchedTerminalWallet: vi.fn(async () => ({ address: "0x" + "a".repeat(40) })),
 }));
@@ -142,6 +153,7 @@ beforeEach(() => {
   fixtures.failSync = false;
   fixtures.alerts = [];
   fixtures.verified = [];
+  fixtures.archivedLink = null;
   fixtures.wallets = [
     {
       id: "w1",
@@ -613,6 +625,59 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(await screen.findByText("Operação grande")).toBeInTheDocument();
     expect(screen.getByText(/Partida sem vínculo confirmado/)).toBeInTheDocument();
     expect(screen.getByText(/Não há pontuação por partida/)).toBeInTheDocument();
+  });
+
+  it("shares explicitly verified archived matches between the ranking and finished Market Flow", async () => {
+    const conditionId = marketCondition(0);
+    fixtures.alerts = [
+      {
+        id: "archive-fill",
+        match_id: null,
+        wallet_id: "w1",
+        condition_id: conditionId,
+        score: 61,
+        anomaly_type: "large_trade",
+        detected_at: "2026-11-21T10:00:00Z",
+        wallet: fixtures.wallets[0],
+      },
+    ];
+    fixtures.archivedLink = {
+      condition_id: conditionId,
+      match_id: "m-archive",
+      marketUrl: "https://polymarket.com/event/cs2-historical",
+      match: {
+        id: "m-archive",
+        team1_name: "Histórica",
+        team2_name: "Visitante",
+        status: "finished",
+      },
+    };
+    fixtures.matches = [{ ...fixtures.archivedLink.match, marketLinks: [], format: "BO3" }];
+    const { client, rerender } = show(<AnomalyRadarView />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+      target: { value: "history" },
+    });
+    const verify = await screen.findByRole("button", { name: "Verificar vínculos históricos" });
+    expect(verifyTerminalArchivedLinks).not.toHaveBeenCalled();
+    expect(screen.getByText(/Não há pontuação por partida/)).toBeInTheDocument();
+    fireEvent.click(verify);
+    expect(
+      await screen.findByRole("link", { name: /#1 .*Histórica vs Visitante/ }),
+    ).toBeInTheDocument();
+    expect(verifyTerminalArchivedLinks).toHaveBeenCalledWith({
+      data: { conditionIds: [conditionId] },
+    });
+    expect(screen.getByText(/Vínculos confirmados na última consulta: 1 de 1/)).toBeInTheDocument();
+    rerender(
+      <QueryClientProvider client={client}>
+        <MarketFlowView />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Agenda" }), {
+      target: { value: "finished" },
+    });
+    expect(await screen.findByRole("link", { name: "Histórica vs Visitante" })).toBeInTheDocument();
+    expect(verifyTerminalArchivedLinks).toHaveBeenCalledOnce();
   });
 
   it("explains the recorded movement magnitude and partial provider page in the investigation", async () => {

@@ -24,6 +24,8 @@ const state = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: state.from } }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/pro-terminal.functions", () => ({ verifyTerminalArchivedLinks: vi.fn() }));
 vi.mock("@/lib/pro-terminal-readers", () => ({
   readIndividualTerminalAnomalies: state.readAlerts,
   readAnomalyRanking: state.readRanking,

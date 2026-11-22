@@ -1,8 +1,11 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { MAX_CLOSED_MARKET_CONDITIONS } from "@/lib/polymarket/market-data";
+import { verifyTerminalArchivedLinks } from "@/lib/pro-terminal.functions";
 import {
   readAnomalyRanking,
   readFullTerminalTrades,
@@ -36,7 +39,11 @@ import {
   anomalyMatchId,
 } from "@/lib/terminal-anomalies";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
-import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
+import {
+  useTerminalInspectedLinks,
+  useVerifiedTerminalLinks,
+  type TerminalInspectedLink,
+} from "./use-verified-terminal-links";
 import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-investigation";
 import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
@@ -67,7 +74,23 @@ export function AnomalyRadarView() {
   const [period, setPeriod] = useState("24h");
   const [movementKind, setMovementKind] = useState("all");
   const [movementLimit, setMovementLimit] = useState(10);
+  const [checkedArchives, setCheckedArchives] = useState<Set<string>>(() => new Set());
   const { polling, preferences, timezone } = useTerminalPreferences();
+  const cache = useQueryClient();
+  const verifyArchive = useServerFn(verifyTerminalArchivedLinks);
+  const archiveVerification = useMutation({
+    mutationFn: (conditionIds: string[]) => verifyArchive({ data: { conditionIds } }),
+    onSuccess: ({ checkedConditions, links }) => {
+      setCheckedArchives((previous) => new Set([...previous, ...checkedConditions]));
+      cache.setQueryData<TerminalInspectedLink[]>(terminalKeys.inspectedLinks, (current = []) => {
+        const fresh = new Set(links.map((link) => `${link.condition_id}:${link.match_id}`));
+        return [
+          ...current.filter((link) => !fresh.has(`${link.condition_id}:${link.match_id}`)),
+          ...links,
+        ];
+      });
+    },
+  });
   const largeScope = scope === "large";
   const historical = useQuery({
     queryKey: [...terminalKeys.all, "trades-all-stored"],
@@ -114,10 +137,20 @@ export function AnomalyRadarView() {
   const links = [...(alerts.data?.links ?? []), ...(verified?.links ?? []), ...(inspected ?? [])];
   const owners = uniqueConditionLinks(links);
   const names = new Map(
-    [...(verified?.links.map((link) => link.match) ?? []), ...(alerts.data?.matches ?? [])].map(
-      (m) => [m.id, m],
-    ),
+    [
+      ...(verified?.links.map((link) => link.match) ?? []),
+      ...(inspected?.flatMap((link) => (link.match ? [link.match] : [])) ?? []),
+      ...(alerts.data?.matches ?? []),
+    ].map((m) => [m.id, m]),
   );
+  const archiveCandidates = [
+    ...new Set(
+      (largeScope
+        ? large.movements.map((movement) => movement.conditionId)
+        : (alerts.data?.rows ?? []).map((row) => row.condition_id)
+      ).map(conditionKey),
+    ),
+  ].filter((id) => /^0x[0-9a-f]{64}$/.test(id) && !owners.has(id) && !checkedArchives.has(id));
   const matchLinks = new Map<string, { id: string; name: string }>();
   for (const [condition, id] of owners) {
     const match = id ? names.get(id) : null;
@@ -223,6 +256,10 @@ export function AnomalyRadarView() {
         }}
         refreshing={query.isFetching || alerts.isFetching || (largeScope && trades.isFetching)}
         onRefresh={() => {
+          if (!archiveVerification.isPending) {
+            setCheckedArchives(new Set());
+            archiveVerification.reset();
+          }
           void query.refetch();
           void alerts.refetch();
           if (largeScope) {
@@ -333,6 +370,30 @@ export function AnomalyRadarView() {
         </section>
       )}
       <h3 className="font-semibold">Ranking por partida</h3>
+      {archiveCandidates.length > 0 && (
+        <Button
+          variant="outline"
+          disabled={archiveVerification.isPending}
+          onClick={() =>
+            archiveVerification.mutate(archiveCandidates.slice(0, MAX_CLOSED_MARKET_CONDITIONS))
+          }
+        >
+          {archiveVerification.isPending
+            ? "Verificando vínculos…"
+            : "Verificar vínculos históricos"}
+        </Button>
+      )}
+      {archiveVerification.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Falha ao verificar vínculos históricos. Tente novamente.
+        </p>
+      )}
+      {archiveVerification.isSuccess && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Vínculos confirmados na última consulta: {archiveVerification.data.links.length} de{" "}
+          {archiveVerification.data.checkedConditions.length}.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         {rows.length} partidas no ranking · mínimo visual: {preferences.minScore}/100. Atividade
         atípica não comprova manipulação nem prevê resultado.

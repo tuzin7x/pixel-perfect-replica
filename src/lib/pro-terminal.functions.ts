@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { validateTerminalMatch, validateTerminalWallet } from "./pro-terminal-contracts";
+import {
+  validateTerminalArchiveConditions,
+  validateTerminalMatch,
+  validateTerminalWallet,
+} from "./pro-terminal-contracts";
 
 export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -32,6 +36,16 @@ export const verifyTerminalLinks = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { readVerifiedTerminalLinks } = await import("./terminal-market-links.server");
     return readVerifiedTerminalLinks(context.supabase);
+  });
+
+export const verifyTerminalArchivedLinks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalArchiveConditions)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readArchivedTerminalLinks } = await import("./terminal-market-archive.server");
+    return readArchivedTerminalLinks(context.supabase, data);
   });
 
 export const inspectTerminalMarket = createServerFn({ method: "GET" })

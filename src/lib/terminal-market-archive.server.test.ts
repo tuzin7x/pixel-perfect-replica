@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readArchivedTerminalLink, verifyArchivedMarket } from "./terminal-market-archive.server";
+import {
+  readArchivedTerminalLink,
+  readArchivedTerminalLinks,
+  verifyArchivedMarket,
+} from "./terminal-market-archive.server";
+import { validateTerminalArchiveConditions } from "./pro-terminal-contracts";
 import type { Db } from "./pro-terminal-readers";
 
 const dependencies = vi.hoisted(() => ({
   loadMarket: vi.fn(),
+  loadClosedMarkets: vi.fn(),
   conditionClaims: vi.fn(),
 }));
 vi.mock("./polymarket/market-data.server", () => ({
   loadPolymarketMarketById: dependencies.loadMarket,
+  loadClosedMarketsByCondition: dependencies.loadClosedMarkets,
 }));
 vi.mock("./pro-terminal-readers", () => ({
   readConditionClaims: dependencies.conditionClaims,
@@ -58,7 +65,90 @@ function fakeAdmin(claims: string[] = [fixture.id]) {
 
 beforeEach(() => {
   dependencies.loadMarket.mockReset().mockResolvedValue(market);
+  dependencies.loadClosedMarkets.mockReset().mockResolvedValue([market]);
   dependencies.conditionClaims.mockReset().mockResolvedValue([]);
+});
+
+describe("archive verification from an observed condition", () => {
+  const fixtureSnapshot = { ...snapshot, match_id: fixture.id };
+  function archiveDb(snapshots = [fixtureSnapshot], fixtures = [fixture]) {
+    const query = (data: unknown) => {
+      const builder = {
+        select: vi.fn(() => builder),
+        eq: vi.fn(() => builder),
+        in: vi.fn(() => builder),
+        limit: vi.fn(async () => ({ data, error: null })),
+      };
+      return builder;
+    };
+    const snapshotRead = query(snapshots);
+    const fixtureRead = query(fixtures);
+    const from = vi.fn((table: string) => {
+      if (table === "market_kickoff_snapshots") return snapshotRead;
+      if (table === "matches") return fixtureRead;
+      throw new Error(`Unexpected table ${table}`);
+    });
+    return { db: { from } as unknown as Db, from, snapshotRead, fixtureRead };
+  }
+
+  it("validates the batch and canonicalizes duplicate conditions", () => {
+    expect(
+      validateTerminalArchiveConditions({ conditionIds: [condition.toUpperCase(), condition] }),
+    ).toEqual([condition]);
+    for (const conditionIds of [[], ["123"], Array(13).fill(condition)])
+      expect(() => validateTerminalArchiveConditions({ conditionIds })).toThrow(
+        "condições válidas",
+      );
+  });
+
+  it("finds the fixture with a recorded pregame snapshot and returns its display data", async () => {
+    const { db, snapshotRead, fixtureRead } = archiveDb();
+    await expect(readArchivedTerminalLinks(db, [condition])).resolves.toEqual({
+      checkedConditions: [condition],
+      links: [
+        {
+          condition_id: condition,
+          match_id: fixture.id,
+          match: {
+            id: fixture.id,
+            format: "BO3",
+            status: "finished",
+            scheduled_at: fixture.scheduled_at,
+            team1_name: "Team Liquid",
+            team2_name: "Team Spirit",
+          },
+          marketUrl: snapshot.market_url,
+        },
+      ],
+    });
+    expect(dependencies.loadClosedMarkets).toHaveBeenCalledOnce();
+    expect(dependencies.loadMarket).not.toHaveBeenCalled();
+    expect(snapshotRead.in).toHaveBeenCalledWith("market_id", ["123"]);
+    expect(fixtureRead.in).toHaveBeenCalledWith("id", [fixture.id]);
+  });
+
+  it("refuses duplicate conditions even if only one row is a series market", async () => {
+    dependencies.loadClosedMarkets.mockResolvedValue([
+      market,
+      { ...market, id: "124", sportsMarketType: "child_moneyline" },
+    ]);
+    const { db, from } = archiveDb();
+    expect((await readArchivedTerminalLinks(db, [condition])).links).toEqual([]);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("refuses contested snapshot owners, conflicting saved claims and missing sports evidence", async () => {
+    const duplicates = archiveDb([fixtureSnapshot, { ...fixtureSnapshot, match_id: "other" }]);
+    expect((await readArchivedTerminalLinks(duplicates.db, [condition])).links).toEqual([]);
+    dependencies.conditionClaims.mockResolvedValue([
+      { condition_id: condition, match_id: "other" },
+    ]);
+    expect((await readArchivedTerminalLinks(archiveDb().db, [condition])).links).toEqual([]);
+    dependencies.conditionClaims.mockResolvedValue([]);
+    expect(
+      (await readArchivedTerminalLinks(archiveDb([fixtureSnapshot], []).db, [condition])).links,
+    ).toEqual([]);
+  });
 });
 
 describe("archived terminal market identity", () => {

@@ -1,5 +1,6 @@
 import {
   linkFixturesToMarkets,buildQuoteResult,isSeriesWinnerMarket,marketKind,buildLabelAliases,
+  MAX_CLOSED_MARKET_CONDITIONS,
   type CLOBBook,type GammaEvent,type LabelAliases,type LocalFixture,type QuoteResult,
 } from "./market-data";
 import {cs2CatalogFromEvents,type PolymarketCatalogGame} from "./market-catalog";
@@ -35,6 +36,25 @@ async function getPublicJson(url:string,deadline=12000,init?:RequestInit):Promis
 export function loadPolymarketMarketById(marketId: string): Promise<unknown> {
   if (!/^[1-9]\d{0,17}$/.test(marketId)) throw new Error("Identificador de mercado inválido.");
   return getPublicJson(GAMMA + "/markets/" + marketId, 5000);
+}
+
+/** A bounded lookup of explicitly selected historical on-chain conditions. */
+export async function loadClosedMarketsByCondition(
+  conditions: readonly string[],
+): Promise<unknown[]> {
+  if (
+    !conditions.length ||
+    conditions.length > MAX_CLOSED_MARKET_CONDITIONS ||
+    conditions.some((id) => !/^0x[0-9a-f]{64}$/.test(id))
+  )
+    throw new Error("Condições inválidas para consultar mercados encerrados.");
+  const limit = 2 * MAX_CLOSED_MARKET_CONDITIONS + 1;
+  const params = new URLSearchParams({ closed: "true", limit: String(limit) });
+  for (const id of conditions) params.append("condition_ids", id);
+  const rows = await getPublicJson(GAMMA + "/markets?" + params, 5000);
+  if (!Array.isArray(rows) || rows.length >= limit)
+    throw new Error("Não foi possível verificar a resposta completa dos mercados encerrados.");
+  return rows;
 }
 
 /** Series 10310 is CS2 in the official /sports metadata; other games never enter. */

@@ -2,6 +2,8 @@
  * Conservative CS2 Polymarket matching and pricing.
  * Display-only data is NOT an input to the independent prediction model.
  */
+export const MAX_CLOSED_MARKET_CONDITIONS = 12;
+
 export type LocalFixture={
   id:string;team1Name:string;team2Name:string;
   scheduledAt:string|null;format:string|null;status:string;
