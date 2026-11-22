@@ -86,6 +86,9 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
           const official = market?.outcomes[fill.outcomeIndex];
           const discordant = official && official.trim().toLowerCase() !== fill.outcome.trim().toLowerCase();
           const outcome = discordant ? fill.outcome : official || fill.outcome;
+          const quote = !discordant && market?.closed !== true
+            ? market?.snapshotPrices[fill.outcomeIndex] : null;
+          const snapshot = typeof quote === "number" && Number.isFinite(quote) ? quote : null;
           const name = market?.eventTitle || market?.question || `Mercado ${terminalShortId(fill.conditionId)}`;
           const eventUrl = market?.eventSlug ? `https://polymarket.com/event/${market.eventSlug}` : null;
           return (
@@ -110,6 +113,14 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Valor / preço executado</p>
                   <p className="mt-1 text-lg font-black tabular-nums">{terminalMoney(fill.valueUsd)}</p>
                   <p className="text-xs text-muted-foreground">{(fill.price * 100).toFixed(1)}¢ por cota</p>
+                  {snapshot != null && (
+                    <p className="mt-1 text-xs text-violet-300">
+                      Cotação Gamma: {(snapshot * 100).toFixed(1)}¢
+                      {" · "}Diferença: {((snapshot - fill.price) * 100) >= 0 ? "+" : ""}
+                      {((snapshot - fill.price) * 100).toFixed(1)} pp
+                    </p>
+                  )}
+                  {market?.closed && <p className="mt-1 text-xs text-amber-300">Mercado encerrado. Sem cotação ao vivo.</p>}
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
