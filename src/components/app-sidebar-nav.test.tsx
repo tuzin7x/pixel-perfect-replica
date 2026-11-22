@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SidebarNav, TerminalMobileNav } from "./app-sidebar-nav";
+import { SidebarNav, TerminalMobileNav, MobileAllNav } from "./app-sidebar-nav";
 const route = vi.hoisted(() => ({ pathname: "/pro-terminal/wallets" }));
 vi.mock("@tanstack/react-router", () => ({
   useRouterState: ({ select }: any) => select({ location: route }),
-  Link: ({ to, preload, activeOptions, children, ...props }: any) => (
+  Link: ({ to, preload, activeOptions, activeProps, children, ...props }: any) => (
     <a href={to} {...props}>
       {children}
     </a>
@@ -59,6 +59,21 @@ describe("sidebar navigation regressions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Conta" }));
     expect(screen.getByRole("link", { name: "Novidades" })).toBeInTheDocument();
     route.pathname = "/pro-terminal/wallets";
+  });
+  it("shows grouped mobile destinations while respecting admin permissions", () => {
+    const { unmount } = render(<MobileAllNav isAdmin={false} />);
+    fireEvent.click(screen.getByText("Todas as páginas"));
+    for (const name of ["Arena de Palpites", "Meus palpites", "Ranking", "Comunidade",
+      "Odds CS2", "Novidades", "Notificações", "Desempenho do bot"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Terminal de mercado" })).not.toBeInTheDocument();
+    unmount();
+    render(<MobileAllNav isAdmin />);
+    fireEvent.click(screen.getByText("Todas as páginas"));
+    expect(screen.getAllByRole("link", { name: "Administração" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Terminal de mercado" })).toBeInTheDocument();
   });
   it("hides restricted Terminal destinations for other members", () => {
     render(
