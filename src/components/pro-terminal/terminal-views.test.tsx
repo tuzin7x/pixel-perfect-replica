@@ -805,6 +805,41 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.getByText(/Venda de 4 cotas/)).toBeInTheDocument();
     expect(screen.getByText("Variação acumulada no recorte de 6 cotas.")).toBeInTheDocument();
   });
+  it("uses searchable wallet position rows without inventing current prices or P&L", async () => {
+    const base = {
+      wallet_id: "w1",
+      condition_id: "0x" + "a".repeat(64),
+      token_id: "201",
+      outcome_index: 0,
+      outcome: "FURIA",
+    };
+    fixtures.trades = [{
+      ...base, id: "observed-buy", side: "BUY", size: 120, price: 0.4,
+      timestamp: "2026-11-21T10:00:00Z",
+      transaction_hash: "0x" + "1".repeat(64),
+    }];
+    show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Posições" }), {
+      button: 0, ctrlKey: false,
+    });
+    expect(await screen.findByRole("region", { name: "Posições observadas da carteira" })).toBeInTheDocument();
+    expect(screen.getByText("Variação observada: 120 cotas")).toBeInTheDocument();
+    expect(screen.getByText("Cotação não consultada")).toBeInTheDocument();
+    expect(screen.getByText(/O valor atual e o lucro\/prejuízo só aparecerão/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Buscar posições ou mercados"), {
+      target: { value: "mercado inexistente" },
+    });
+    expect(screen.getByText(/Nenhuma posição corresponde a este filtro/)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Buscar posições ou mercados"), {
+      target: { value: "FURIA" },
+    });
+    expect(screen.getByText("Variação observada: 120 cotas")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sem cotas" }));
+    expect(screen.getByText(/Nenhuma posição corresponde a este filtro/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Com cotas" }));
+    expect(screen.getByText("Variação observada: 120 cotas")).toBeInTheDocument();
+  });
+
   it("queries current positions only after a click, within the selected wallet and market", async () => {
     const currentPositions = (await import("@/lib/pro-terminal.functions")).readTerminalPublicWalletPositions;
     const read = vi.mocked(currentPositions);
