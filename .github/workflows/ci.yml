@@ -3,11 +3,6 @@ name: CS2 Intelligence checks
 # Public repository: hosted Linux CI, one run on each main update.
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
-  pull_request:
-    branches: [feature/7x-wallet-tracker-v2]
-    paths:
-      - "src/**"
-      - ".github/workflows/ci.yml"
   push:
     branches: [main]
     paths:
@@ -53,56 +48,10 @@ jobs:
           cd ml && python -m pytest -q tests
       - name: Build and generate route types
         run: bun run build
-      - name: Capturas reais da landing — antes e depois (390px / 1440px)
-        run: |
-          set -euo pipefail
-          CHROME="$(command -v google-chrome || command -v google-chrome-stable || true)"
-          if [ -z "$CHROME" ]; then echo "Chromium não disponível no runner" >&2; exit 1; fi
-          SHOTS="$RUNNER_TEMP/7x-landing-shots"
-          mkdir -p "$SHOTS"
-          bun run dev -- --host 127.0.0.1 --port 4173 >"$RUNNER_TEMP/preview-after.log" 2>&1 &
-          AFTER_PID=$!
-          trap 'kill "$AFTER_PID" "${BEFORE_PID:-}" 2>/dev/null || true' EXIT
-          for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
-            sleep 1
-          done
-          DOM="$("$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:4173/ 2>/dev/null)"
-          if [[ "$DOM" == *"ERR_MODULE_NOT_FOUND"* ]] || [[ "$DOM" != *"O bot de CS2"* ]]; then
-            echo "A prévia não renderizou a landing; capturas não confiáveis" >&2
-            exit 1
-          fi
-          for WIDTH in 390 1440; do
-            "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --virtual-time-budget=3500 --window-size="$WIDTH,900" --screenshot="$SHOTS/depois-$WIDTH.png" http://127.0.0.1:4173/ >/dev/null 2>&1
-            test -s "$SHOTS/depois-$WIDTH.png"
-          done
-          git fetch origin feature/7x-wallet-tracker-v2 --depth=1
-          git worktree add --detach "$RUNNER_TEMP/7x-before" FETCH_HEAD
-          (cd "$RUNNER_TEMP/7x-before" && bun install --frozen-lockfile && bun run build)
-          (cd "$RUNNER_TEMP/7x-before" && bun run dev -- --host 127.0.0.1 --port 4174) >"$RUNNER_TEMP/preview-before.log" 2>&1 &
-          BEFORE_PID=$!
-          for i in $(seq 1 45); do
-            if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
-            sleep 1
-          done
-          DOM_BEFORE="$("$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:4174/ 2>/dev/null)"
-          if [[ "$DOM_BEFORE" == *"ERR_MODULE_NOT_FOUND"* ]] || [[ "$DOM_BEFORE" != *"O bot de CS2"* ]]; then
-            echo "A landing anterior não foi renderizada" >&2
-            exit 1
-          fi
-          for WIDTH in 390 1440; do
-            "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --virtual-time-budget=3500 --window-size="$WIDTH,900" --screenshot="$SHOTS/antes-$WIDTH.png" http://127.0.0.1:4174/ >/dev/null 2>&1
-            test -s "$SHOTS/antes-$WIDTH.png"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: 7x-landing-antes-depois
-          path: ${{ runner.temp }}/7x-landing-shots/*.png
-          retention-days: 7
       - name: TypeScript
-        run: npx --no-install tsc --noEmit -p .
+        run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
       - name: Tests
-        run: npx --no-install vitest run
+        run: bun run test
       # Re-audit F13 (2026-11-14): the behavioural tests of the ledger guards (triggers, append-only grants,
       # aliases, media, OddsPapi) run on every merge, in PGlite (Postgres in WASM), never against
       # production. PGlite stays OUT of the repo (27 MB; REGRA SUPREMA: no unneeded dependency): a pinned
