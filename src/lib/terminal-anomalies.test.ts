@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregateTerminalAnomalies } from "./terminal-anomalies";
+import { aggregateTerminalAnomalies, terminalAlertTitle } from "./terminal-anomalies";
 const row = {
   condition_id: "condition",
   match_id: null,
@@ -45,5 +45,23 @@ describe("ranking from recorded individual alerts", () => {
         anomaly_types: ["large_trade"],
       },
     ]);
+  });
+});
+
+describe("specific titles for documented movement sequences", () => {
+  it("names the exact recorded sold and bought outcomes when both exist", () => {
+    expect(terminalAlertTitle({
+      anomaly_type: "position_change",
+      details: { movementKind: "side-switch", soldOutcome: "WBT", boughtOutcome: "Phantom" },
+    })).toBe("Vendeu WBT → comprou Phantom");
+  });
+  it("does not invent an outcome or mislabel an unrelated position change", () => {
+    expect(terminalAlertTitle({
+      anomaly_type: "position_change", details: { movementKind: "side-switch" },
+    })).toBe("Venda seguida de compra do outro resultado");
+    expect(terminalAlertTitle({
+      anomaly_type: "position_change", details: { movementKind: "accumulated-entry" },
+    })).toBe("Mudança de posição");
+    expect(terminalAlertTitle({ anomaly_type: "large_trade" })).toBe("Operação grande");
   });
 });
