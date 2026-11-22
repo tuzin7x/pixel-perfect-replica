@@ -1,4 +1,4 @@
-import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
+import { saveWalletAnalytics } from "@/features/terminal/server/wallet-analytics-write.server";
 /**
  * 7x Wallet Sync Server — coleta e persistência de trades públicos da Polymarket
  *
