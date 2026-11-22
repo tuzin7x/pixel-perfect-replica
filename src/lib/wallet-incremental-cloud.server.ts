@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { buildWalletMovementAlerts } from "./wallet-alert-evidence";
+import { WALLET_INCREMENTAL_LEASE_MS } from "./pro-terminal-contracts";
 import { DEFAULT_LARGE_TRADE_USD } from "./terminal-large-movements";
 import { anomalyEvidenceId, loadActiveCs2Markets, walletTradeKey } from "./wallet-sync.server";
 import {
@@ -15,7 +16,6 @@ import {
 
 const scope = "cs2-wallet-incremental-v1";
 const budgetMs = 18_000;
-const leaseMs = 45_000;
 const checkpointConfig = {
   maxConcurrent: 1,
   maxRequestsPerRound: 2,
@@ -85,7 +85,7 @@ async function acquire(db: CloudDb, leaseId: string, signal: AbortSignal) {
   if (bootstrap.error) throw new Error("checkpoint_storage_unavailable");
   const now = Date.now();
   const claim = await table()
-    .update({ lease_id: leaseId, lease_until: iso(now + leaseMs) })
+    .update({ lease_id: leaseId, lease_until: iso(now + WALLET_INCREMENTAL_LEASE_MS) })
     .eq("scope_id", scope)
     .lte("lease_until", iso(now))
     .select("checkpoint")

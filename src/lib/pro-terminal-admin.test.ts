@@ -84,6 +84,26 @@ describe("operational status matches the actual 0180 schema", () => {
     ],
     [
       {
+        run_started_at: new Date(Date.now() - 120_000).toISOString(),
+        run_completed_at: null,
+        error_count: 0,
+        metadata: { mode: "incremental", status: "running" },
+        duration_ms: null,
+      },
+      "interrupted",
+    ],
+    [
+      {
+        run_started_at: new Date().toISOString(),
+        run_completed_at: null,
+        error_count: 0,
+        metadata: { mode: "incremental", status: "running" },
+        duration_ms: null,
+      },
+      "running",
+    ],
+    [
+      {
         run_started_at: "2026-11-21T10:00:00Z",
         run_completed_at: "2026-11-21T10:00:01Z",
         error_count: 1,

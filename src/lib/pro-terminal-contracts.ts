@@ -1,5 +1,7 @@
 import { MAX_CLOSED_MARKET_CONDITIONS } from "./polymarket/market-data";
 
+export const WALLET_INCREMENTAL_LEASE_MS = 45_000;
+
 export function validateTerminalWallet(input: { address: string; alias?: string }) {
   if (
     !input ||

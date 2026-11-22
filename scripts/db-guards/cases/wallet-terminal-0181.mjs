@@ -19,7 +19,7 @@ const roleAndClaim = async (role, claim, run) => {
   await db.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [claim]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    await run();
+    return await run();
   } finally {
     await db.exec("RESET ROLE");
   }
@@ -35,6 +35,10 @@ const privateTables = [
   "wallet_activity_timeline",
 ];
 const allTables = [...privateTables, "wallet_sync_runs"];
+const readOnlyAudit = readFileSync(
+  new URL("../../../docs/operations/sql/terminal-wallet-privacy-audit.sql", import.meta.url),
+  "utf8",
+);
 
 async function assertVisibleRecords(tables, expected) {
   for (const table of tables) {
@@ -116,6 +120,7 @@ try {
   `),
   );
   await roleAndClaim("authenticated", member, () => assertVisibleRecords(privateTables, 1));
+  await db.exec(readOnlyAudit);
   const before = await snapshot();
 
   // Failure on the last policy must roll back the alterations to all earlier tables.
@@ -183,6 +188,7 @@ try {
       assert.deepEqual(rows[0].ready, { privateReads, storage });
     });
   await readiness(true);
+  await db.exec(readOnlyAudit);
   await db.exec("ALTER POLICY wallet_signed_in_read ON public.wallet_trades USING (true)");
   await readiness(false);
   await db.exec(migration("0181_wallet_terminal_private_reads.sql"));
@@ -269,6 +275,7 @@ try {
   assert.ok(!capturePath || publicFills.length > 0, "Provide an actual capture with fills");
   await roleAndClaim("service_role", "", async () => {
     const lease = randomUUID();
+    const contender = randomUUID();
     const append = (owner, rows) =>
       db.query(
         "SELECT * FROM public.wallet_append_incremental_page('fixture', $1, $2) ORDER BY fill_key",
@@ -279,7 +286,16 @@ try {
       VALUES ('fixture', $1, now() + interval '45 seconds')`,
       [lease],
     );
-    await assert.rejects(append(randomUUID(), sample.slice(0, 1)), /wallet_incremental_lease_lost/);
+    const claim = (owner) =>
+      db.query(
+        `UPDATE public.wallet_incremental_checkpoints
+          SET lease_id = $1, lease_until = now() + interval '45 seconds'
+        WHERE scope_id = 'fixture' AND lease_until <= now()
+        RETURNING lease_id`,
+        [owner],
+      );
+    assert.deepEqual((await claim(contender)).rows, []);
+    await assert.rejects(append(contender, sample.slice(0, 1)), /wallet_incremental_lease_lost/);
     for (let i = 0; i < sample.length; i += 100) {
       const page = sample.slice(i, i + 100);
       const { rows } = await append(lease, page);
@@ -295,11 +311,36 @@ try {
       );
       assert.ok(rows.every((row) => row.received_at.toISOString() === observed.get(row.fill_key)));
     }
+    await db.exec(
+      "UPDATE public.wallet_incremental_checkpoints SET lease_until = now() WHERE scope_id = 'fixture'",
+    );
+    assert.deepEqual((await claim(contender)).rows, [{ lease_id: contender }]);
+    await assert.rejects(append(lease, sample.slice(0, 1)), /wallet_incremental_lease_lost/);
+    const resumed = await append(contender, sample.slice(0, 1));
+    assert.equal(resumed.rows[0]?.inserted, false);
     await assertVisibleRecords(["wallet_trades"], 1 + sample.length);
   });
   console.log(
     `0183 local passou no portão, privilégios, lease e replay de ${sample.length} fills ${capturePath ? "públicos" : "de fixture"}`,
   );
+
+  await assert.rejects(db.exec(migration("0183_wallet_incremental_checkpoint.sql")), {
+    code: "42P07",
+  });
+  await db.exec("ROLLBACK");
+  await readiness(true);
+  await assertVisibleRecords(["wallet_trades"], 1 + sample.length);
+  await assertVisibleRecords(["wallet_incremental_checkpoints"], 1);
+
+  if (process.env.WALLET_TERMINAL_HTTP_PROOF === "1") {
+    assert.ok(capturePath && publicFills.length, "Use WALLET_PUBLIC_TRADE_CAPTURE with real data");
+    const { verifyTerminalReplay } = await import("./wallet-terminal-replay.ts");
+    await verifyTerminalReplay(db, sample, {
+      admin: (read) => roleAndClaim("authenticated", admin, read),
+      member: (read) => roleAndClaim("authenticated", member, read),
+      anonymous: (read) => roleAndClaim("anon", "", read),
+    });
+  }
 
   const teamA = "20000000-0000-0000-0000-000000000001";
   const teamB = "20000000-0000-0000-0000-000000000002";

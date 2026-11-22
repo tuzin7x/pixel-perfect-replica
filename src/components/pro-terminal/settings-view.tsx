@@ -226,7 +226,9 @@ export function SettingsView() {
                     ? "Falhou"
                     : status.data.status === "deferred"
                       ? "Adiada"
-                      : "Parcial"}
+                      : status.data.status === "interrupted"
+                        ? "Sem confirmação de término"
+                        : "Parcial"}
             </p>
             <p className="text-sm">
               {terminalDate(status.data.created_at, timezone)} · duração:{" "}

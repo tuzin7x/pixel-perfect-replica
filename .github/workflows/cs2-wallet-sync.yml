@@ -13,7 +13,6 @@ on:
           - incremental
 
 permissions:
-  contents: read
   id-token: write # GitHub supplies a short-lived signed JWT
 
 concurrency:
@@ -52,7 +51,8 @@ jobs:
             exit 1
           fi
 
-          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 10 --max-time 15 \
+          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 4 --max-time 8 \
+            --retry 2 --retry-max-time 15 \
             --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${WALLET_OIDC_AUDIENCE}" | jq -r '.value // empty')"
           if [[ -z "${OIDC_TOKEN}" ]]; then
@@ -63,8 +63,13 @@ jobs:
 
           RESPONSE="$(mktemp)"
           trap 'rm -f -- "${RESPONSE}"' EXIT
+          options=(--connect-timeout 10 --max-time 60)
+          if [[ "${METHOD}" == "GET" ]]; then
+            options=(--connect-timeout 4 --max-time 8 --retry 2 --retry-max-time 15)
+          fi
+          # Never retry a POST with an unknown result. The next managed round resumes the checkpoint.
           HTTP_CODE="$(curl --silent --show-error \
-            --connect-timeout 10 --max-time 60 \
+            "${options[@]}" \
             --output "${RESPONSE}" --write-out '%{http_code}' \
             --request "${METHOD}" \
             --header "Authorization: Bearer ${OIDC_TOKEN}" \

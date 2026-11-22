@@ -1,4 +1,4 @@
-import { validateTerminalWallet } from "./pro-terminal-contracts";
+import { validateTerminalWallet, WALLET_INCREMENTAL_LEASE_MS } from "./pro-terminal-contracts";
 
 /** Global watchlist writes are server-only and admin-only; never modify stored trade history. */
 export async function assertTerminalAdmin(context: { supabase: any; userId: string }) {
@@ -45,8 +45,15 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       ? run.metadata
       : {};
   const recorded = typeof metadata.status === "string" ? metadata.status : null;
+  // Past two lease windows an incremental worker has exceeded the allowed runtime.
+  // Keep the original timestamps and the unfinished log for the next investigation.
+  const interrupted =
+    metadata.mode === "incremental" &&
+    Date.now() - Date.parse(run.run_started_at) > 2 * WALLET_INCREMENTAL_LEASE_MS;
   const status = !run.run_completed_at
-    ? "running"
+    ? interrupted
+      ? "interrupted"
+      : "running"
     : recorded === "error" || recorded === "partial" || recorded === "deferred"
       ? recorded
       : run.error_count > 0
