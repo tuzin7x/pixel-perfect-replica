@@ -30,10 +30,30 @@ describe("persisted cross-page wallet side-switch detection", () => {
       walletId: "wallet-a", conditionId: market,
       soldOutcomeIndex: 0, boughtOutcomeIndex: 1,
       soldUsd: 1200, boughtUsd: 1500, observedUsd: 1200,
+      soldShares: 3000, boughtShares: 3000,
+      soldWeightedPrice: 0.4, boughtWeightedPrice: 0.5,
       intervalSeconds: 60,
       tradeIds: ["buy-new", "sell-old"],
       pageEvidenceIds: ["buy-new"],
     });
+  });
+
+  it("weights execution price by shares, not by the number of fills", () => {
+    const rows = [
+      trade("sell-1", "SELL", 0, 0, { size: 2000, price: 0.25, value_usd: 500 }),
+      trade("sell-2", "SELL", 0, 1, { size: 1000, price: 0.7, value_usd: 700 }),
+      trade("buy-1", "BUY", 1, 20, { size: 1000, price: 0.5, value_usd: 500 }),
+      trade("buy-2", "BUY", 1, 21, { size: 2000, price: 0.5, value_usd: 1000 }),
+    ];
+    const events = findRecordedCrossPageSwitches(
+      rows, new Set(["buy-1", "buy-2"]), new Set(["buy-1", "buy-2"]), asOf,
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.soldUsd).toBeCloseTo(1200);
+    expect(events[0]?.soldShares).toBe(3000);
+    expect(events[0]?.soldWeightedPrice).toBeCloseTo(0.4);
+    expect(events[0]?.boughtShares).toBe(3000);
+    expect(events[0]?.boughtWeightedPrice).toBeCloseTo(0.5);
   });
 
   it("reconstructs the same observed switch when an earlier sale is ingested after the buy", () => {
