@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
+import { relevantTerminalTrades } from "@/features/terminal/lib/terminal-transaction-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +11,7 @@ import {
   terminalMoney, terminalShortId, terminalTradeValue, terminalWalletName,
 } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
-import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { recordedAction, recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
 import { MarketPriceTimeline } from "./market-price-timeline";
 
