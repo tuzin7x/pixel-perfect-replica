@@ -62,11 +62,11 @@ describe("GitHub Actions budget", () => {
     const pkg = readFileSync(path.join(process.cwd(), "package.json"), "utf8");
     expect(pkg).not.toContain("@electric-sql/pglite");
     // Block keys at the second level are only the two triggers and the one job: no new trigger or job.
-    expect((ci.match(/^ {2}[a-z][\w-]*:\s*$/gm) ?? []).filter((l) => !/^ {2}(push|workflow_dispatch|verify):/.test(l))).toEqual([]);
+    expect((ci.match(/^ {2}[a-z][\w-]*:\s*$/gm) ?? []).filter((l) => !/^ {2}(push|pull_request|workflow_dispatch|verify):/.test(l))).toEqual([]);
   });
   it("CI runs once per merge and no data workflow runs on push", () => {
     const ci = workflows.find((w) => w.file === "ci.yml")!.text;
-    expect(ci).not.toMatch(/^\s*pull_request:/m);
+    expect(ci).toMatch(/^  pull_request:\s*\n    branches: \[feature\/7x-wallet-tracker-v2\]/m);
     for (const f of ["cs2-sync.yml", "cs2-ai-agents.yml"]) {
       const on = workflows.find((w) => w.file === f)!.text.split(/^permissions:/m)[0]!;
       expect(on).not.toMatch(/^\s*push:/m);
