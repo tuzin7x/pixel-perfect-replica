@@ -21,7 +21,7 @@ import { MarketEvidencePanel, type TerminalMarketInspection } from "./market-evi
 import { LargeMovementList } from "./large-movement-list";
 import { DEFAULT_LARGE_TRADE_USD } from "@/lib/terminal-large-movements";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
-import { movementContext } from "@/lib/terminal-movement-context";
+import { movementContext } from "@/features/terminal/lib/terminal-movement-context";
 import { WalletNetworkPanel } from "./wallet-network-panel";
 import { MatchTimeline } from "./match-timeline";
 import {
