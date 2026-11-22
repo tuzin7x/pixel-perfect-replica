@@ -50,7 +50,7 @@ describe("verified on-chain wallet market to CS2 fixture linking", () => {
   it("rejects markets that are a different type, sport or parent event", () => {
     for (const example of [
       { ...market(), groupItemTitle: "Map 1 Winner", sportsMarketType: "moneyline" },
-      { ...market(), events: [{ slug: "soccer-unity", title: market().events[0].title }] },
+      { ...market(), events: [{ slug: "soccer-unity", title: market().events[0]!.title }] },
       { ...market(), events: [{ slug: "cs2-unity", title: "Counter-Strike: Other vs Teams (BO3) - Playoffs" }] },
       { ...market(), events: [market().events[0], market().events[0]] },
       market(CONDITION, "O/U 2.5 Games", "totals", ["UNiTY esports","Monkeys"]),
