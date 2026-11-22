@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
+import { validateTerminalMarketTimelineRequest } from "./terminal-market-timeline.server";
 import {
   validateTerminalArchiveConditions,
   validateTerminalMatch,
@@ -53,6 +54,18 @@ export const verifyTerminalArchivedLinks = createServerFn({ method: "GET" })
  * Admin-only even though the metadata itself is public: do not leak the
  * terminal's private selection of watched markets to non-admin accounts. */
 /** Direct public API observation, read-only. Does not claim persistent 24/7 coverage. */
+/** Verifiable on-demand history for the exact outcome token in a public trade.
+ * Each lookup has a strict time window and is server-side, never a write. */
+export const getTerminalMarketTimeline = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMarketTimelineRequest)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalMarketTimeline } = await import("./terminal-market-timeline.server");
+    return readTerminalMarketTimeline(data);
+  });
+
 export const readTerminalLivePublicFills = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
