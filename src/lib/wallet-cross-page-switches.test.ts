@@ -88,6 +88,21 @@ describe("persisted cross-page wallet side-switch detection", () => {
     )).toEqual([]);
   });
 
+
+  it("handles ordinary high-cardinality collection batches with over 60 wallet/market pairs", () => {
+    const additional = Array.from({ length: 95 }, (_, i) => trade(
+      `noise-${i}`, "BUY", 0, 0, {
+        wallet_id: `unrelated-wallet-${i}`,
+        size: 10, price: 0.5, value_usd: 5,
+      },
+    ));
+    const result = findRecordedCrossPageSwitches(
+      [sale, buy, ...additional],
+      new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]?.tradeIds).toEqual(["buy-new", "sell-old"]);
+  });
   it("refuses repeated trade IDs and excessive or ambiguous ledgers", () => {
     expect(() => findRecordedCrossPageSwitches(
       [sale, sale], new Set(["sell-old"]), new Set(["sell-old"]), asOf,
