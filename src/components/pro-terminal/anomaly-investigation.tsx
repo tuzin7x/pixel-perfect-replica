@@ -74,6 +74,8 @@ export function AnomalyInvestigation({
   alert,
   match,
   matchState,
+  marketName,
+  marketOutcomes,
   sourceUnavailable,
   limited,
   timezone,
@@ -83,6 +85,8 @@ export function AnomalyInvestigation({
   alert: InvestigationAlert | null;
   match: InvestigationMatch | null;
   matchState: InvestigationMatchState;
+  marketName?: string | null;
+  marketOutcomes?: readonly [string, string] | null;
   sourceUnavailable: boolean;
   limited: boolean;
   timezone: string;
@@ -233,6 +237,17 @@ export function AnomalyInvestigation({
                 )}
               </dd>
             </div>
+            {marketName && matchState === "verified" && (
+              <div className="min-w-0 sm:col-span-2">
+                <dt className="text-muted-foreground">Mercado verificado da Polymarket</dt>
+                <dd className="break-words font-medium">{marketName}</dd>
+                {marketOutcomes && (
+                  <p className="text-xs text-muted-foreground">
+                    Resultados: {marketOutcomes[0]} / {marketOutcomes[1]}
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <dt className="text-muted-foreground">Carteira</dt>
               <dd>
