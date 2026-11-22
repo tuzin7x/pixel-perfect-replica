@@ -32,7 +32,7 @@ describe("persisted cross-page wallet side-switch detection", () => {
       soldUsd: 1200, boughtUsd: 1500, observedUsd: 1200,
       intervalSeconds: 60,
       tradeIds: ["buy-new", "sell-old"],
-      newlyRecordedIds: ["buy-new"],
+      pageEvidenceIds: ["buy-new"],
     });
   });
 
@@ -42,7 +42,18 @@ describe("persisted cross-page wallet side-switch detection", () => {
     )).toHaveLength(0);
   });
 
-  it("never treats replayed/old ledger rows as new evidence", () => {
+  it("reruns classification on checkpoint replay while keeping identical evidence IDs", () => {
+    const first = findRecordedCrossPageSwitches(
+      [sale, buy], new Set(["buy-new"]), new Set(["buy-new"]), asOf);
+    const replayed = findRecordedCrossPageSwitches(
+      [sale, buy], new Set(["buy-new"]), new Set(["buy-new"]), asOf);
+    expect(replayed).toEqual(first);
+    // The caller uses the same evidence trade IDs to create one deterministic
+    // database alert, with INSERT ON CONFLICT DO NOTHING on every replay.
+    expect(first[0]?.tradeIds).toEqual(replayed[0]?.tradeIds);
+  });
+
+  it("does not generate a new event without any active page evidence", () => {
     expect(findRecordedCrossPageSwitches([sale, buy], new Set(["buy-new"]),
       new Set(), asOf)).toEqual([]);
   });
