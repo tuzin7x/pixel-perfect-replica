@@ -280,6 +280,8 @@ function createSink(
                 movementUsd: entry.observedUsd,
                 soldOutcomeIndex: entry.soldOutcomeIndex,
                 boughtOutcomeIndex: entry.boughtOutcomeIndex,
+                soldOutcome: entry.soldOutcome,
+                boughtOutcome: entry.boughtOutcome,
                 soldUsd: entry.soldUsd,
                 boughtUsd: entry.boughtUsd,
                 soldAt: entry.soldAt,
