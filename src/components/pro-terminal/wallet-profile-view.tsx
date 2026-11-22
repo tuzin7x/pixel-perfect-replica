@@ -78,7 +78,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     const target = document.getElementById(`trade-${linkedTradeId}`);
     if (!target) return;
     lastFocusedTrade.current = linkedTradeId;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }, [linkedTradeId, query.isSuccess, trades, tab]);
 
   const recent = useQuery({
