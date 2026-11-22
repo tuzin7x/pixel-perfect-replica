@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -75,6 +75,15 @@ export function AnomalyRadarView() {
   const [movementKind, setMovementKind] = useState("all");
   const [movementLimit, setMovementLimit] = useState(10);
   const [checkedArchives, setCheckedArchives] = useState<Set<string>>(() => new Set());
+  // The overview links directly to a specific stored anomaly. Never infer an
+  // alert from a hash: only select an ID that exists in the authorized reader.
+  useEffect(() => {
+    const hit = /^#alert-([0-9a-f-]{36})$/i.exec(window.location.hash);
+    if (!hit) return;
+    setScope("history");
+    setSelectedId(hit[1]!);
+    setAlertLimit(200);
+  }, []);
   const { polling, preferences, timezone } = useTerminalPreferences();
   const cache = useQueryClient();
   const verifyArchive = useServerFn(verifyTerminalArchivedLinks);
