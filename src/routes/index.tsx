@@ -12,7 +12,7 @@ export const Route = createFileRoute("/")({
       { title: "7x Intelligence — O bot de CS2 com resultado real" },
       { name: "description", content: "Palpites de Counter-Strike 2 gravados antes de cada jogo e conferidos pelo placar oficial. WinRate real, ao vivo." },
       { property: "og:title", content: "7x Intelligence — O bot de CS2 com resultado real" },
-      { property: "og:description", content: "Cada palpite gravado antes do jogo, conferido pelo placar oficial. Veja o WinRate real ao vivo." },
+      { property: "og:description", content: "Cada palpite gravado antes do jogo, conferido pelo placar oficial. Veja o WinRate atualizado automaticamente." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -67,14 +67,14 @@ function Landing() {
           </div>
           <p className="lp-up mt-8 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300" style={{ animationDelay: "0.1s" }}>
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
-            Bot rodando 24/7 · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
+            Partidas monitoradas · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
             O bot de CS2 que grava cada palpite{" "}
             <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
-            Sem palpite depois do resultado, sem número inventado. Cada acerto e cada erro é conferido pelo <b className="text-foreground">placar oficial</b>, e o WinRate ao lado é o <b className="text-foreground">real</b>, atualizado ao vivo.
+            Sem palpite depois do resultado, sem número inventado. Cada acerto e cada erro é conferido pelo <b className="text-foreground">placar oficial</b>, e o WinRate ao lado é o <b className="text-foreground">real</b>, atualizado periodicamente.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
