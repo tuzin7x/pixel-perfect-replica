@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, Wallet } from "lucide-react";
+import { ArrowRight, BookOpen, Wallet, Search, ArrowUpDown } from "lucide-react";
 import { recordedAction, recordedActionExplanation } from "@/lib/terminal-friendly-copy";
 import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { parseTerminalDeepLink } from "@/lib/terminal-deep-links";
@@ -405,43 +405,156 @@ function ReconciliationState({ loading, failed }: { loading: boolean; failed: bo
 }
 
 function PositionsTab({ result, timezone }: { result: WalletReconciliation; timezone: string }) {
-  if (!result.positions.length)
-    return (
-      <Card className="p-4">Nenhuma posição reconstruível a partir das operações registradas.</Card>
-    );
+  const [search, setSearch] = useState("");
+  const [holdingFilter, setHoldingFilter] = useState<"with-shares" | "zero" | "all">("with-shares");
+  const [sortBy, setSortBy] = useState<"recent" | "shares" | "name">("recent");
+  const rows = result.positions.filter((position) => {
+    const quantity = position.observedNetShares;
+    const eligible = holdingFilter === "all" ||
+      (holdingFilter === "with-shares" && quantity != null && quantity > 0) ||
+      (holdingFilter === "zero" && quantity != null && quantity <= 0);
+    return eligible && terminalMatchesSearch(search, position.outcome, position.conditionId);
+  }).sort((a, b) => {
+    if (sortBy === "shares")
+      return (b.observedNetShares ?? Number.NEGATIVE_INFINITY) -
+        (a.observedNetShares ?? Number.NEGATIVE_INFINITY);
+    if (sortBy === "name") return (a.outcome || "").localeCompare(b.outcome || "");
+    return Date.parse(b.lastEventAt ?? b.firstTradeAt ?? "") -
+      Date.parse(a.lastEventAt ?? a.firstTradeAt ?? "") || a.conditionId.localeCompare(b.conditionId);
+  });
+
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        Compras menos vendas observadas por ativo. O saldo oficial depende do inventário e da
-        confirmação dos resgates.
-      </p>
-      {result.positions.slice(0, 100).map((position) => (
-        <Card
-          key={`${position.conditionId}:${position.tokenId}:${position.outcomeIndex}`}
-          className="space-y-2 p-4 text-sm"
-        >
-          <h3 className="font-semibold">{position.outcome || "Resultado não informado"}</h3>
-          <p title={position.conditionId} className="font-mono text-xs text-muted-foreground">
-            {terminalShortId(position.conditionId)}
+    <section className="space-y-4" aria-label="Posições observadas da carteira">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-xl font-bold tracking-tight">Posições</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Compras menos vendas registradas. Não representa o saldo oficial da carteira.
           </p>
-          <p>
-            Variação observada: {position.observedNetShares?.toLocaleString("pt-BR") ?? "—"} cotas
-          </p>
-          <p>
-            Posição conciliada: {position.quantity?.toLocaleString("pt-BR") ?? "—"} · Custo de
-            aquisição restante: {terminalMoney(position.grossCostBasisUsd)}
-          </p>
-          {!!position.observedTimeline.length && (
-            <ObservedPositionTimeline rows={position.observedTimeline} timezone={timezone} />
-          )}
-        </Card>
-      ))}
-      {result.positions.length > 100 && (
-        <p className="text-xs text-muted-foreground">
-          Exibindo 100 de {result.positions.length} ativos observados.
+        </div>
+        <span className="rounded-full border border-border/70 px-3 py-1 text-xs text-muted-foreground">
+          {rows.length} mercados neste filtro
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-xl border border-border/70 bg-background/50 p-1" role="group" aria-label="Filtrar posições observadas">
+          {([
+            ["with-shares", "Com cotas"],
+            ["zero", "Sem cotas"],
+            ["all", "Todas"],
+          ] as const).map(([key, label]) => (
+            <button type="button" key={key} onClick={() => setHoldingFilter(key)}
+              aria-pressed={holdingFilter === key}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${holdingFilter === key
+                ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="relative min-w-48 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">Buscar posições</span>
+          <Input value={search} onChange={event => setSearch(event.target.value)}
+            placeholder="Buscar posições ou mercados"
+            className="h-10 rounded-xl border-border/70 bg-background pl-9" />
+        </label>
+        <label className="flex items-center gap-2 rounded-xl border border-border/70 px-3">
+          <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">Ordenar posições</span>
+          <select value={sortBy} onChange={event => setSortBy(event.target.value as typeof sortBy)}
+            className="h-10 bg-transparent text-xs font-semibold outline-none">
+            <option value="recent">Recentes</option>
+            <option value="shares">Cotas</option>
+            <option value="name">Mercado A–Z</option>
+          </select>
+        </label>
+      </div>
+      {result.positions.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground">
+          Nenhuma posição reconstruível com as operações registradas.
         </p>
+      ) : rows.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground">
+          Nenhuma posição corresponde a este filtro. Experimente “Todas”.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <div className="hidden grid-cols-[minmax(0,1fr)_100px_110px_120px] gap-3 px-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
+            <span>Mercado / resultado</span>
+            <span className="text-right">Cotas</span>
+            <span className="text-right">Preço médio</span>
+            <span className="text-right">Valor atual</span>
+          </div>
+          {rows.slice(0, 100).map((position) => {
+            const average = position.quantity != null && position.quantity > 0 &&
+              position.grossCostBasisUsd != null && result.inventoryReconciled
+                ? position.grossCostBasisUsd / position.quantity : null;
+            return (
+              <article key={`${position.conditionId}:${position.tokenId}:${position.outcomeIndex}`}
+                className="rounded-xl border border-border/50 bg-card/80 px-4 py-3 shadow-sm transition-colors hover:bg-muted/30">
+                <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[minmax(0,1fr)_100px_110px_120px]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-300">
+                      <Wallet className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h4 className="truncate text-sm font-semibold" title={position.conditionId}>
+                        Mercado {terminalShortId(position.conditionId)}
+                      </h4>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-300">
+                          {position.outcome || `Resultado ${position.outcomeIndex}`}
+                        </span>
+                        <span className="text-xs text-muted-foreground" title="Quantidade líquida registrada, não inventário oficial">
+                          Variação observada: {position.observedNetShares?.toLocaleString("pt-BR") ?? "—"} cotas
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <p className="text-sm font-semibold tabular-nums">{position.observedNetShares?.toLocaleString("pt-BR") ?? "—"}</p>
+                    <p className="text-[11px] text-muted-foreground md:hidden">Cotas observadas</p>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <p className="text-sm font-semibold tabular-nums">{average != null && Number.isFinite(average)
+                      ? `${(average * 100).toFixed(1)}¢` : "—"}</p>
+                    <p className="text-[11px] text-muted-foreground">{average == null ? "Não verificado" : "Custo conciliado"}</p>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <p className="text-sm font-semibold text-muted-foreground">—</p>
+                    <p className="text-[11px] text-muted-foreground">Cotação não consultada</p>
+                  </div>
+                </div>
+                <details className="mt-3 border-t border-border/50 pt-2 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer font-medium text-foreground hover:text-sky-300">
+                    Ver histórico e evidências
+                  </summary>
+                  <div className="mt-3 space-y-2">
+                    <p>Custo de aquisição restante: {terminalMoney(position.grossCostBasisUsd)}.
+                      Posição conciliada: {position.quantity?.toLocaleString("pt-BR") ?? "Não verificada"}.
+                    </p>
+                    <Link to="/pro-terminal/market-flow" hash={`market-${position.conditionId}`}
+                      className="inline-flex items-center gap-1 text-sky-300 hover:underline">
+                      Ver mercado <ArrowRight className="size-3" aria-hidden="true" />
+                    </Link>
+                    {!!position.observedTimeline.length && (
+                      <ObservedPositionTimeline rows={position.observedTimeline} timezone={timezone} />
+                    )}
+                  </div>
+                </details>
+              </article>
+            );
+          })}
+          {rows.length > 100 && (
+            <p className="text-xs text-muted-foreground">Exibindo 100 de {rows.length} posições filtradas.</p>
+          )}
+        </div>
       )}
-    </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        O valor atual e o lucro/prejuízo só aparecerão quando houver cotação verificável e histórico
+        conciliado. Os filtros “Com cotas” e “Sem cotas” descrevem apenas as operações observadas.
+      </p>
+    </section>
   );
 }
 
