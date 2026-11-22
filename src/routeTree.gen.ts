@@ -49,6 +49,7 @@ import { Route as AuthenticatedProTerminalMatchesIndexRouteImport } from './rout
 import { Route as AuthenticatedProTerminalMatchesMatchIdRouteImport } from './routes/_authenticated/pro-terminal/matches/$matchId'
 import { Route as AuthenticatedProTerminalSettingsIndexRouteImport } from './routes/_authenticated/pro-terminal/settings/index'
 import { Route as AuthenticatedProTerminalSignalsIndexRouteImport } from './routes/_authenticated/pro-terminal/signals/index'
+import { Route as AuthenticatedProTerminalSignalsValidationRouteImport } from './routes/_authenticated/pro-terminal/signals/validation'
 import { Route as AuthenticatedProTerminalWalletsIndexRouteImport } from './routes/_authenticated/pro-terminal/wallets/index'
 import { Route as AuthenticatedProTerminalWalletsAddressRouteImport } from './routes/_authenticated/pro-terminal/wallets/$address'
 import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
@@ -274,6 +275,12 @@ const AuthenticatedProTerminalSignalsIndexRoute =
     path: '/signals/',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const AuthenticatedProTerminalSignalsValidationRoute =
+  AuthenticatedProTerminalSignalsValidationRouteImport.update({
+    id: '/signals/validation',
+    path: '/signals/validation',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
 const AuthenticatedProTerminalWalletsIndexRoute =
   AuthenticatedProTerminalWalletsIndexRouteImport.update({
     id: '/wallets/',
@@ -363,6 +370,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
@@ -413,6 +421,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/pro-terminal': typeof AuthenticatedProTerminalIndexRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
@@ -466,6 +475,7 @@ export interface FileRoutesById {
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/_authenticated/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
   '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  '/_authenticated/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/_authenticated/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
@@ -519,6 +529,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/firecrawl-ranking'
     | '/pro-terminal/'
     | '/pro-terminal/matches/$matchId'
+    | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
@@ -569,6 +580,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/firecrawl-ranking'
     | '/pro-terminal'
     | '/pro-terminal/matches/$matchId'
+    | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
@@ -621,6 +633,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/firecrawl-ranking'
     | '/_authenticated/pro-terminal/'
     | '/_authenticated/pro-terminal/matches/$matchId'
+    | '/_authenticated/pro-terminal/signals/validation'
     | '/_authenticated/pro-terminal/wallets/$address'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
@@ -948,6 +961,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalSignalsIndexRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/_authenticated/pro-terminal/signals/validation': {
+      id: '/_authenticated/pro-terminal/signals/validation'
+      path: '/signals/validation'
+      fullPath: '/pro-terminal/signals/validation'
+      preLoaderRoute: typeof AuthenticatedProTerminalSignalsValidationRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/_authenticated/pro-terminal/wallets/': {
       id: '/_authenticated/pro-terminal/wallets/'
       path: '/wallets'
@@ -1024,6 +1044,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
   AuthenticatedProTerminalMatchesMatchIdRoute: typeof AuthenticatedProTerminalMatchesMatchIdRoute
+  AuthenticatedProTerminalSignalsValidationRoute: typeof AuthenticatedProTerminalSignalsValidationRoute
   AuthenticatedProTerminalWalletsAddressRoute: typeof AuthenticatedProTerminalWalletsAddressRoute
   AuthenticatedProTerminalAnomalyIndexRoute: typeof AuthenticatedProTerminalAnomalyIndexRoute
   AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
@@ -1038,6 +1059,8 @@ const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteR
     AuthenticatedProTerminalIndexRoute: AuthenticatedProTerminalIndexRoute,
     AuthenticatedProTerminalMatchesMatchIdRoute:
       AuthenticatedProTerminalMatchesMatchIdRoute,
+    AuthenticatedProTerminalSignalsValidationRoute:
+      AuthenticatedProTerminalSignalsValidationRoute,
     AuthenticatedProTerminalWalletsAddressRoute:
       AuthenticatedProTerminalWalletsAddressRoute,
     AuthenticatedProTerminalAnomalyIndexRoute:

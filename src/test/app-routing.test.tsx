@@ -25,10 +25,12 @@ describe("App routing", () => {
     "/pro-terminal/wallets/wallet-address",
     "/pro-terminal/settings",
     "/pro-terminal/signals",
+    "/pro-terminal/signals/validation",
   ])("includes the administrative parent in %s", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
-    expect(router.matchRoutes(path).map((match) => match.routeId)).toContain(
-      "/_authenticated/pro-terminal",
-    );
+    const matches = router.matchRoutes(path).map((match) => match.routeId);
+    expect(matches).toContain("/_authenticated/pro-terminal");
+    if (path === "/pro-terminal/signals/validation")
+      expect(matches.at(-1)).toBe("/_authenticated/pro-terminal/signals/validation");
   });
 });

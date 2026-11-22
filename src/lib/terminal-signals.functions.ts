@@ -11,6 +11,20 @@ export const listTerminalSignals = createServerFn({ method: "GET" })
     return readTerminalSignals(context.supabase);
   });
 
+export const evaluateTerminalSignalHistory = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { period: number }) => {
+    const period = input?.period;
+    if (period !== 7 && period !== 30 && period !== 90) throw new Error("Período inválido.");
+    return period;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalSignalEvaluation } = await import("./terminal-signals.server");
+    return readTerminalSignalEvaluation(context.supabase, data);
+  });
+
 export const recordTerminalSignal = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(validateTerminalMatch)

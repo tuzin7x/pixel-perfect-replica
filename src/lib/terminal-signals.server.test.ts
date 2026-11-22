@@ -3,8 +3,10 @@ import type { Db } from "./pro-terminal-readers";
 import {
   captureTerminalInitialSignal,
   readTerminalMoneyMove,
+  readTerminalSignalEvaluation,
   readTerminalSignals,
 } from "./terminal-signals.server";
+import { buildInitialSignal } from "./terminal-initial-signal";
 
 const catalog = vi.hoisted(() => ({ readLinks: vi.fn() }));
 vi.mock("./terminal-market-links.server", () => ({ readVerifiedTerminalLinks: catalog.readLinks }));
@@ -27,6 +29,7 @@ function mockDb(reply: (name: string, steps: Step[]) => Result) {
       "lt",
       "lte",
       "gt",
+      "gte",
       "order",
       "limit",
       "in",
@@ -49,9 +52,9 @@ const t = (minute: number) => new Date(Date.UTC(2026, 10, 22, 12, minute)).toISO
 const condition = `0x${"a".repeat(64)}`;
 const fixture = {
   id: "match",
-  status: "upcoming",
+  status: "upcoming" as const,
   scheduled_at: t(30),
-  format: "BO3",
+  format: "BO3" as const,
   team1_id: "one",
   team2_id: "two",
 };
@@ -61,7 +64,8 @@ const market = {
   marketId: "700",
   eventId: "400",
   marketStartAt: t(25),
-  outcomes: ["One", "Two"],
+  outcomes: ["One", "Two"] as const,
+  match: { id: fixture.id, team1_name: "One", team2_name: "Two" },
   marketUrl: "https://polymarket.com/event/cs2-one-two",
 };
 const opening = {
@@ -98,6 +102,76 @@ beforeEach(() => {
   vi.setSystemTime(new Date(t(10)));
   vi.stubEnv("TERMINAL_SIGNALS_RECORDING_ENABLED", "true");
   catalog.readLinks.mockResolvedValue({ links: [market] });
+});
+
+describe("Terminal signal evaluation reads", () => {
+  it("returns no metrics when the ledger has no records, with both time bounds and the active version", async () => {
+    const sql = mockDb(() => ({ data: [] }));
+    const result = await readTerminalSignalEvaluation(sql.db, 7);
+    expect(result).toMatchObject({
+      status: "ready",
+      version: "initial-price-v1",
+      report: { recorded: 0, hitRate: null, signalBrier: null, paper: null },
+    });
+    expect(sql.calls).toEqual([
+      {
+        table: "terminal_initial_signals",
+        steps: [
+          ["select", "*"],
+          ["eq", "rule_version", "initial-price-v1"],
+          ["gte", "recorded_at", "2026-11-15T12:10:00.000Z"],
+          ["lte", "recorded_at", t(10)],
+          ["order", "recorded_at"],
+          ["order", "condition_id"],
+          ["limit", 501],
+        ],
+      },
+    ]);
+  });
+
+  it("withholds an evaluation when the schema is absent or the period exceeds the cap", async () => {
+    const missing = mockDb(() => ({ error: { code: "PGRST205" } }));
+    const overflow = mockDb(() => ({ data: Array.from({ length: 501 }, () => ({})) }));
+    expect(await readTerminalSignalEvaluation(missing.db, 30)).toEqual({ status: "unavailable" });
+    expect(await readTerminalSignalEvaluation(overflow.db, 90)).toEqual({
+      status: "limit",
+      limit: 500,
+    });
+    expect(overflow.from).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares a frozen signal with its exactly matched official result using read-only queries", async () => {
+    const signal = buildInitialSignal({
+      fixture,
+      link: market,
+      opening,
+      quote,
+      now: Date.parse(t(10)),
+    })!;
+    vi.setSystemTime(new Date(t(60)));
+    const sql = mockDb((table) => ({
+      data:
+        table === "terminal_initial_signals"
+          ? [{ ...signal, recorded_at: t(10) }]
+          : [
+              {
+                ...fixture,
+                status: "finished",
+                updated_at: t(50),
+                team1_score: 2,
+                team2_score: 1,
+                winner_team_id: "one",
+              },
+            ],
+    }));
+    expect(await readTerminalSignalEvaluation(sql.db, 30)).toMatchObject({
+      status: "ready",
+      report: { recorded: 1, evaluated: 1, hits: 1, hitRate: 1, openingBrier: 0.25, paper: null },
+    });
+    expect(sql.calls.map((call) => call.table)).toEqual(["terminal_initial_signals", "matches"]);
+    expect(sql.calls[1]?.steps).toContainEqual(["in", "id", [fixture.id]]);
+    expect(sql.calls.every((call) => call.steps[0]?.[0] === "select")).toBe(true);
+  });
 });
 afterEach(() => {
   vi.useRealTimers();

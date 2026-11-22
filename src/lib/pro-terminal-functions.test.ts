@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { inspectTerminalMarket, verifyTerminalLinks } from "./pro-terminal.functions";
 import {
+  evaluateTerminalSignalHistory,
   inspectTerminalMoneyMove,
   listTerminalSignals,
   recordTerminalSignal,
@@ -12,6 +13,7 @@ const readers = vi.hoisted(() => ({
   listSignals: vi.fn(),
   recordSignal: vi.fn(),
   moneyMove: vi.fn(),
+  evaluate: vi.fn(),
   privilegedClient: {},
 }));
 vi.mock("@tanstack/react-start", () => ({
@@ -36,6 +38,7 @@ vi.mock("./terminal-signals.server", () => ({
   readTerminalSignals: readers.listSignals,
   captureTerminalInitialSignal: readers.recordSignal,
   readTerminalMoneyMove: readers.moneyMove,
+  readTerminalSignalEvaluation: readers.evaluate,
 }));
 
 const matchId = "e17f3b34-cd42-47ce-970a-ca877e00b195";
@@ -52,6 +55,9 @@ const inspect = inspectTerminalMarket as unknown as RuntimeHandler;
 const signalList = listTerminalSignals as unknown as RuntimeHandler;
 const recordSignal = recordTerminalSignal as unknown as RuntimeHandler;
 const moneyMove = inspectTerminalMoneyMove as unknown as RuntimeHandler;
+const evaluate = evaluateTerminalSignalHistory as unknown as (
+  input: Omit<ReturnType<typeof inputFor>, "data"> & { data: 30 },
+) => Promise<unknown>;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -101,5 +107,15 @@ describe("Terminal server authorization", () => {
       readers.privilegedClient,
       matchId,
     );
+  });
+
+  it("restricts signal evaluation to confirmed admins and uses the caller's RLS context", async () => {
+    await expect(evaluate({ ...inputFor(false), data: 30 })).rejects.toThrow(
+      "Acesso restrito a administradores.",
+    );
+    expect(readers.evaluate).not.toHaveBeenCalled();
+    const admin = inputFor(true);
+    await evaluate({ ...admin, data: 30 });
+    expect(readers.evaluate).toHaveBeenCalledWith(admin.context.supabase, 30);
   });
 });

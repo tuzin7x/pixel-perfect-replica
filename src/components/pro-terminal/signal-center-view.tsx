@@ -138,7 +138,15 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
   );
   return (
     <section className="space-y-4">
-      <h1 className="text-2xl font-semibold">Signal Center</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Signal Center</h1>
+        <Link
+          className="text-sm text-primary hover:underline"
+          to="/pro-terminal/signals/validation"
+        >
+          Avaliação dos sinais
+        </Link>
+      </div>
       <p className="text-sm text-muted-foreground">
         Primeiras observações experimentais de preço pré-jogo por mercado.
       </p>

@@ -5,9 +5,14 @@ import type { Db } from "./pro-terminal-readers";
 import { readVerifiedTerminalLinks } from "./terminal-market-links.server";
 import {
   buildInitialSignal,
+  INITIAL_SIGNAL_VERSION,
   type InitialSignal,
   type InitialSignalDraft,
 } from "./terminal-initial-signal";
+import {
+  evaluateTerminalSignals,
+  type TerminalEvaluationFixture,
+} from "./terminal-signal-evaluation";
 
 // Temporary typed boundary for the development migration, until live types are regenerated.
 type SignalDatabase = Database & {
@@ -32,6 +37,8 @@ const TICK =
 const HISTORY_LIMIT = 50;
 const TRADES_LIMIT = 100;
 const QUOTES_LIMIT = 60;
+const EVALUATION_LIMIT = 500;
+export type TerminalEvaluationPeriod = 7 | 30 | 90;
 
 export async function readTerminalSignals(db: Db) {
   const { data, error } = await store(db)
@@ -68,6 +75,47 @@ export async function readTerminalSignals(db: Db) {
     captureEnabled: captureEnabled(),
     limited: (data?.length ?? 0) > HISTORY_LIMIT,
     signals: rows.map((signal) => ({ ...signal, fixture: fixtures.get(signal.match_id) ?? null })),
+  };
+}
+
+/** Fixed cutoff, exhaustive within the selected range, with one batched read per 100 fixtures. */
+export async function readTerminalSignalEvaluation(db: Db, period: TerminalEvaluationPeriod) {
+  const asOf = Date.now();
+  const through = new Date(asOf).toISOString();
+  const from = new Date(asOf - period * 86_400_000).toISOString();
+  const { data, error } = await store(db)
+    .select("*")
+    .eq("rule_version", INITIAL_SIGNAL_VERSION)
+    .gte("recorded_at", from)
+    .lte("recorded_at", through)
+    .order("recorded_at")
+    .order("condition_id")
+    .limit(EVALUATION_LIMIT + 1);
+  if (error) {
+    if (!migrationPending(error)) throw error;
+    return { status: "unavailable" as const };
+  }
+  const signals = data ?? [];
+  if (signals.length > EVALUATION_LIMIT)
+    return { status: "limit" as const, limit: EVALUATION_LIMIT };
+  const ids = [...new Set(signals.map((signal) => signal.match_id))];
+  const fixtures: TerminalEvaluationFixture[] = [];
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const { data: batch, error: matchError } = await db
+      .from("matches")
+      .select(
+        "id,status,scheduled_at,updated_at,format,team1_id,team2_id,team1_score,team2_score,winner_team_id",
+      )
+      .in("id", ids.slice(offset, offset + 100));
+    if (matchError) throw matchError;
+    fixtures.push(...(batch ?? []));
+  }
+  return {
+    status: "ready" as const,
+    version: INITIAL_SIGNAL_VERSION,
+    from,
+    through,
+    report: evaluateTerminalSignals(signals, fixtures, asOf),
   };
 }
 
