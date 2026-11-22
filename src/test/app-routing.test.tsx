@@ -24,6 +24,7 @@ describe("App routing", () => {
     "/pro-terminal/wallets",
     "/pro-terminal/wallets/wallet-address",
     "/pro-terminal/settings",
+    "/pro-terminal/signals",
   ])("includes the administrative parent in %s", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     expect(router.matchRoutes(path).map((match) => match.routeId)).toContain(

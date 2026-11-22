@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { validateTerminalWallet } from "./pro-terminal-contracts";
+import { validateTerminalMatch, validateTerminalWallet } from "./pro-terminal-contracts";
 
 export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -36,15 +36,7 @@ export const verifyTerminalLinks = createServerFn({ method: "GET" })
 
 export const inspectTerminalMarket = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .validator((input: { matchId: string }) => {
-    if (
-      !input ||
-      typeof input.matchId !== "string" ||
-      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.matchId)
-    )
-      throw new Error("Partida inválida.");
-    return input.matchId;
-  })
+  .validator(validateTerminalMatch)
   .handler(async ({ context, data }) => {
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);

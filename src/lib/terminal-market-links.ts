@@ -15,6 +15,8 @@ export type VerifiedConditionLink = ConditionLink & {
   marketId: string;
   eventId: string;
   marketUrl: string;
+  marketStartAt: string;
+  outcomes: readonly [string, string];
   match: { id: string; team1_name: string; team2_name: string };
 };
 
@@ -80,6 +82,8 @@ export function verifyTerminalMarketLinks(
       marketId: link.marketId,
       eventId: link.eventId,
       marketUrl: `https://polymarket.com/event/${link.slug}`,
+      marketStartAt: link.gameStartTime,
+      outcomes: [link.outcome1, link.outcome2],
       match: { id: fixture.id, team1_name: fixture.team1Name, team2_name: fixture.team2Name },
     });
   }

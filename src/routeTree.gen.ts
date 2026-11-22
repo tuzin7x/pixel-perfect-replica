@@ -48,6 +48,7 @@ import { Route as AuthenticatedProTerminalMarketFlowIndexRouteImport } from './r
 import { Route as AuthenticatedProTerminalMatchesIndexRouteImport } from './routes/_authenticated/pro-terminal/matches/index'
 import { Route as AuthenticatedProTerminalMatchesMatchIdRouteImport } from './routes/_authenticated/pro-terminal/matches/$matchId'
 import { Route as AuthenticatedProTerminalSettingsIndexRouteImport } from './routes/_authenticated/pro-terminal/settings/index'
+import { Route as AuthenticatedProTerminalSignalsIndexRouteImport } from './routes/_authenticated/pro-terminal/signals/index'
 import { Route as AuthenticatedProTerminalWalletsIndexRouteImport } from './routes/_authenticated/pro-terminal/wallets/index'
 import { Route as AuthenticatedProTerminalWalletsAddressRouteImport } from './routes/_authenticated/pro-terminal/wallets/$address'
 import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
@@ -267,6 +268,12 @@ const AuthenticatedProTerminalSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const AuthenticatedProTerminalSignalsIndexRoute =
+  AuthenticatedProTerminalSignalsIndexRouteImport.update({
+    id: '/signals/',
+    path: '/signals/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
 const AuthenticatedProTerminalWalletsIndexRoute =
   AuthenticatedProTerminalWalletsIndexRouteImport.update({
     id: '/wallets/',
@@ -369,6 +376,7 @@ export interface FileRoutesByFullPath {
   '/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/pro-terminal/signals/': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -418,6 +426,7 @@ export interface FileRoutesByTo {
   '/pro-terminal/market-flow': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/pro-terminal/settings': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/pro-terminal/signals': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/pro-terminal/wallets': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRoutesById {
@@ -470,6 +479,7 @@ export interface FileRoutesById {
   '/_authenticated/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/_authenticated/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/_authenticated/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
+  '/_authenticated/pro-terminal/signals/': typeof AuthenticatedProTerminalSignalsIndexRoute
   '/_authenticated/pro-terminal/wallets/': typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 export interface FileRouteTypes {
@@ -522,6 +532,7 @@ export interface FileRouteTypes {
     | '/pro-terminal/market-flow/'
     | '/pro-terminal/matches/'
     | '/pro-terminal/settings/'
+    | '/pro-terminal/signals/'
     | '/pro-terminal/wallets/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -571,6 +582,7 @@ export interface FileRouteTypes {
     | '/pro-terminal/market-flow'
     | '/pro-terminal/matches'
     | '/pro-terminal/settings'
+    | '/pro-terminal/signals'
     | '/pro-terminal/wallets'
   id:
     | '__root__'
@@ -622,6 +634,7 @@ export interface FileRouteTypes {
     | '/_authenticated/pro-terminal/market-flow/'
     | '/_authenticated/pro-terminal/matches/'
     | '/_authenticated/pro-terminal/settings/'
+    | '/_authenticated/pro-terminal/signals/'
     | '/_authenticated/pro-terminal/wallets/'
   fileRoutesById: FileRoutesById
 }
@@ -928,6 +941,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalSettingsIndexRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/_authenticated/pro-terminal/signals/': {
+      id: '/_authenticated/pro-terminal/signals/'
+      path: '/signals'
+      fullPath: '/pro-terminal/signals/'
+      preLoaderRoute: typeof AuthenticatedProTerminalSignalsIndexRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/_authenticated/pro-terminal/wallets/': {
       id: '/_authenticated/pro-terminal/wallets/'
       path: '/wallets'
@@ -1009,6 +1029,7 @@ interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
   AuthenticatedProTerminalMatchesIndexRoute: typeof AuthenticatedProTerminalMatchesIndexRoute
   AuthenticatedProTerminalSettingsIndexRoute: typeof AuthenticatedProTerminalSettingsIndexRoute
+  AuthenticatedProTerminalSignalsIndexRoute: typeof AuthenticatedProTerminalSignalsIndexRoute
   AuthenticatedProTerminalWalletsIndexRoute: typeof AuthenticatedProTerminalWalletsIndexRoute
 }
 
@@ -1027,6 +1048,8 @@ const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteR
       AuthenticatedProTerminalMatchesIndexRoute,
     AuthenticatedProTerminalSettingsIndexRoute:
       AuthenticatedProTerminalSettingsIndexRoute,
+    AuthenticatedProTerminalSignalsIndexRoute:
+      AuthenticatedProTerminalSignalsIndexRoute,
     AuthenticatedProTerminalWalletsIndexRoute:
       AuthenticatedProTerminalWalletsIndexRoute,
   }

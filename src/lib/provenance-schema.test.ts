@@ -53,6 +53,7 @@ const NOT_ENTITY: Record<string, string> = {
   match_market_links: "decisão de vínculo partida↔mercado (condition_id)",
   trade_anomalies: "sinal calculado por nós (display/auditoria, nunca entrada de modelo)",
   match_anomaly_scores: "métrica calculada por nós (display/auditoria, nunca entrada de modelo)",
+  terminal_initial_signals: "observação prospectiva calculada por nós, com snapshots e proveniência Polymarket; append-only",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

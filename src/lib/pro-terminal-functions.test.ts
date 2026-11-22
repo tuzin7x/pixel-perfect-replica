@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { inspectTerminalMarket, verifyTerminalLinks } from "./pro-terminal.functions";
+import {
+  inspectTerminalMoneyMove,
+  listTerminalSignals,
+  recordTerminalSignal,
+} from "./terminal-signals.functions";
 
 const readers = vi.hoisted(() => ({
   verify: vi.fn(),
   inspect: vi.fn(),
+  listSignals: vi.fn(),
+  recordSignal: vi.fn(),
+  moneyMove: vi.fn(),
   privilegedClient: {},
 }));
 vi.mock("@tanstack/react-start", () => ({
@@ -24,6 +32,11 @@ vi.mock("./terminal-market-links.server", () => ({ readVerifiedTerminalLinks: re
 vi.mock("./terminal-market-evidence.server", () => ({
   readTerminalMarketEvidence: readers.inspect,
 }));
+vi.mock("./terminal-signals.server", () => ({
+  readTerminalSignals: readers.listSignals,
+  captureTerminalInitialSignal: readers.recordSignal,
+  readTerminalMoneyMove: readers.moneyMove,
+}));
 
 const matchId = "e17f3b34-cd42-47ce-970a-ca877e00b195";
 const inputFor = (admin: boolean, error: unknown = null) => ({
@@ -36,6 +49,9 @@ const inputFor = (admin: boolean, error: unknown = null) => ({
 type RuntimeHandler = (input: ReturnType<typeof inputFor>) => Promise<unknown>;
 const verify = verifyTerminalLinks as unknown as RuntimeHandler;
 const inspect = inspectTerminalMarket as unknown as RuntimeHandler;
+const signalList = listTerminalSignals as unknown as RuntimeHandler;
+const recordSignal = recordTerminalSignal as unknown as RuntimeHandler;
+const moneyMove = inspectTerminalMoneyMove as unknown as RuntimeHandler;
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -65,6 +81,23 @@ describe("Terminal server authorization", () => {
     expect(readers.verify).toHaveBeenCalledWith(input.context.supabase);
     expect(readers.inspect).toHaveBeenCalledWith(
       input.context.supabase,
+      readers.privilegedClient,
+      matchId,
+    );
+  });
+
+  it("checks the admin role before signal reads, Money Move, or privileged capture", async () => {
+    const nonAdmin = inputFor(false);
+    for (const method of [signalList, recordSignal, moneyMove])
+      await expect(method(nonAdmin)).rejects.toThrow("Acesso restrito a administradores.");
+    expect(readers.listSignals).not.toHaveBeenCalled();
+    expect(readers.recordSignal).not.toHaveBeenCalled();
+    expect(readers.moneyMove).not.toHaveBeenCalled();
+
+    const admin = inputFor(true);
+    await recordSignal(admin);
+    expect(readers.recordSignal).toHaveBeenCalledWith(
+      admin.context.supabase,
       readers.privilegedClient,
       matchId,
     );

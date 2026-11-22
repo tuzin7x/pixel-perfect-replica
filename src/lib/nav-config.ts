@@ -69,6 +69,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
       { to: "/pro-terminal", label: "Visão Geral", icon: LayoutDashboard },
       { to: "/pro-terminal/wallets", label: "Rastreador de Carteiras", icon: Rocket },
       { to: "/pro-terminal/anomaly", label: "Radar de Anomalias", icon: AlertCircle },
+      { to: "/pro-terminal/signals", label: "Signal Center", icon: Bell },
       { to: "/pro-terminal/market-flow", label: "Fluxo de Mercado", icon: Activity },
       { to: "/pro-terminal/matches", label: "Partidas Monitoradas", icon: Swords },
       { to: "/pro-terminal/settings", label: "Configurações do terminal", icon: Settings },

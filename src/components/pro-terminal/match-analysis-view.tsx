@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -96,6 +97,15 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
         <>
           <Card className="space-y-2 p-4">
             <h2 className="text-xl font-bold">{terminalMatchName(match)}</h2>
+            {match.status === "upcoming" && (
+              <Link
+                className="text-sm text-primary hover:underline"
+                to="/pro-terminal/signals"
+                search={{ match: matchId }}
+              >
+                Signal Center da partida
+              </Link>
+            )}
             <p className="text-sm text-muted-foreground">
               {match.tournament_name} · {match.format || "Formato não informado"} ·{" "}
               {terminalStatus(match.status)} · {terminalDate(match.scheduled_at, timezone)}

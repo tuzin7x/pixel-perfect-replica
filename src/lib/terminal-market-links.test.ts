@@ -35,6 +35,8 @@ describe("wallet market identity", () => {
         marketId: "53123",
         eventId: "42",
         marketUrl: `https://polymarket.com/event/${event.slug}`,
+        marketStartAt: "2026-11-21T18:00:00.000Z",
+        outcomes: ["FURIA", "G2"],
         match: { id: "match", team1_name: "FURIA", team2_name: "G2" },
       },
     ]);
