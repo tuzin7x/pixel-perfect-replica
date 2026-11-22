@@ -1,7 +1,7 @@
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
-import type { TerminalPriceMarker } from "@/lib/terminal-price-markers";
+import type { TerminalPriceMarker } from "@/features/terminal/lib/terminal-price-markers";
 import { terminalDate } from "./terminal-shared";
 
 export default function MarketPriceHistoryChart({
