@@ -20,14 +20,14 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest # one-off hosted verification; no Lovable credits
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - name: TypeScript
         run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
-      - name: Wallet detection and public positions regression tests
-        run: bunx vitest run src/lib/wallet-cross-page-switches.test.ts src/lib/wallet-observed-exposure.test.ts src/lib/terminal-public-positions.test.ts src/lib/terminal-public-positions.server.test.ts src/lib/terminal-large-movements.test.ts src/lib/terminal-anomalies.test.ts src/components/pro-terminal/anomaly-investigation.test.tsx src/components/pro-terminal/terminal-views.test.tsx
+      - name: Full Vitest regression suite
+        run: bun run test
       - name: Production build
         run: bun run build
