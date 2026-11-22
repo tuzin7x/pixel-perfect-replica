@@ -37,7 +37,7 @@ export interface WalletIncrementalSink {
    */
   append(
     rows: readonly WalletIncrementalRow[],
-    context: { signal: AbortSignal },
+    context: { signal: AbortSignal; providerPageTruncated?: boolean },
   ): Promise<{ acknowledgedKeys: readonly string[] }>;
 }
 export type WalletIncrementalConfig = {
@@ -119,6 +119,7 @@ export type WalletIncrementalOptions = {
   store: WalletIncrementalCheckpointStore;
   sink: WalletIncrementalSink;
   fetchPage?: WalletIncrementalFetch;
+  shouldFetch?: (conditionId: string) => boolean;
   now?: () => number;
   config?: WalletIncrementalConfig;
 };
@@ -422,7 +423,13 @@ export class WalletIncrementalController {
       if (!pending) return;
       assertBudget();
       const reply = pending.rows.length
-        ? await bounded(this.options.sink.append(clone(pending.rows), { signal }), signal)
+        ? await bounded(
+            this.options.sink.append(clone(pending.rows), {
+              signal,
+              providerPageTruncated: pending.hasMore || pending.invalidRows > 0,
+            }),
+            signal,
+          )
         : { acknowledgedKeys: [] };
       const acknowledgements = new Set(reply.acknowledgedKeys);
       if (
@@ -593,6 +600,7 @@ export class WalletIncrementalController {
   private selectTasks(checkpoint: WalletIncrementalCheckpoint, limit: number, now: number): Task[] {
     const tasks: Task[] = [];
     for (const conditionId of this.rotatedIds(checkpoint)) {
+      if (this.options.shouldFetch?.(conditionId) === false) continue;
       const market = checkpoint.markets[conditionId]!;
       if (market.pending || market.retryAt > now) continue;
       const dueHead = market.headDueAt <= now;

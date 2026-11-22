@@ -411,6 +411,25 @@ function ObservedPositionTimeline({
             {step.order === "grouped" && (
               <p>{step.tradeCount} operações no mesmo instante, sem ordem comprovada.</p>
             )}
+            {!!step.transactionHashes.length && (
+              <details className="mt-1">
+                <summary className="cursor-pointer">Transações da operação</summary>
+                <ul className="break-all font-mono">
+                  {step.transactionHashes.map((hash) => (
+                    <li key={hash}>
+                      <a
+                        className="underline"
+                        href={`https://polygonscan.com/tx/${hash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {hash}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </li>
         ))}
       </ol>

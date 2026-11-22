@@ -224,7 +224,9 @@ export function SettingsView() {
                   ? "Iniciada"
                   : status.data.status === "error"
                     ? "Falhou"
-                    : "Parcial"}
+                    : status.data.status === "deferred"
+                      ? "Adiada"
+                      : "Parcial"}
             </p>
             <p className="text-sm">
               {terminalDate(status.data.created_at, timezone)} · duração:{" "}
@@ -270,6 +272,14 @@ export function SettingsView() {
                 {status.data.metrics.stoppedByDeadline && (
                   <p className="text-xs text-muted-foreground">
                     A execução atingiu o limite de tempo e deixou dados pendentes.
+                  </p>
+                )}
+                {status.data.latency && (
+                  <p className="text-xs text-muted-foreground">
+                    Mediana em ms · Fonte {status.data.latency.source.p50 ?? "—"} · Ingestão{" "}
+                    {status.data.latency.ingestion.p50 ?? "—"} · Processamento{" "}
+                    {status.data.latency.processing.p50 ?? "—"}. Disponibilidade no Terminal ainda
+                    sem medição.
                   </p>
                 )}
               </>

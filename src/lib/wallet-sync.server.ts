@@ -222,7 +222,7 @@ export function walletTradeKey(t: WalletTradeKeyFields): string {
 /** Stable evidence identity permits append-only retries without a schema change.
  * Windows with additional trades are separate observations and may overlap.
  */
-async function anomalyEvidenceId(
+export async function anomalyEvidenceId(
   walletId: string,
   conditionId: string,
   kind: string,

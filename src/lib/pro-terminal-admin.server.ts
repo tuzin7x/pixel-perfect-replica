@@ -47,18 +47,36 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
   const recorded = typeof metadata.status === "string" ? metadata.status : null;
   const status = !run.run_completed_at
     ? "running"
-    : recorded === "error" || recorded === "partial"
+    : recorded === "error" || recorded === "partial" || recorded === "deferred"
       ? recorded
       : run.error_count > 0
         ? "partial"
         : "success";
   const count = (value: unknown) =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const object = (value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const measured = object(metadata.latency);
+  const stage = (key: string) => {
+    const entry = object(measured?.[key]);
+    return { n: count(entry?.n), p50: count(entry?.p50), p95: count(entry?.p95) };
+  };
   return {
     status,
     created_at: run.run_started_at,
     completed_at: run.run_completed_at,
     duration_ms: count(run.duration_ms),
+    ...(measured
+      ? {
+          latency: {
+            source: stage("sourceMs"),
+            ingestion: stage("ingestionMs"),
+            processing: stage("processingMs"),
+          },
+        }
+      : {}),
     metrics: {
       marketsAvailable: count(metadata.marketsAvailable),
       marketsProcessed: count(metadata.marketsProcessed),

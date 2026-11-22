@@ -127,6 +127,7 @@ export type WalletObservedStep = {
   sellUsd: number | null;
   cumulativeShares: number | null;
   order: "exact" | "grouped";
+  transactionHashes: string[];
 };
 export type WalletRealizedPerformance = {
   disposedCostUsd: number;
@@ -221,8 +222,18 @@ function identity(conditionId: unknown, tokenId: unknown, outcomeIndex: unknown,
   return { conditionId: condition, tokenId: token, outcomeIndex: index, outcome: typeof outcome === "string" ? outcome : "",
     key: JSON.stringify([condition, token, index]) };
 }
-type Event = { key: string; kind: "BUY" | "SELL" | "REDEEM"; quantity: bigint; gross: bigint; fee: bigint | null;
-  at: number; instant: bigint; block: number | null; log: number | null };
+type Event = {
+  key: string;
+  kind: "BUY" | "SELL" | "REDEEM";
+  quantity: bigint;
+  gross: bigint;
+  fee: bigint | null;
+  at: number;
+  instant: bigint;
+  block: number | null;
+  log: number | null;
+  transactionHash?: string;
+};
 type Lot = { quantity: bigint; grossCost: bigint; fee: bigint | null };
 type Group = { identity: Identity; events: Event[]; reasons: string[]; observedNet: bigint; firstTrade: number | null };
 
@@ -318,8 +329,18 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
     const block = ordinal(trade.block_number), log = ordinal(trade.log_index);
     const eventInstant = instant(trade.timestamp)!;
     const key = JSON.stringify([trade.transaction_hash.toLowerCase(), id.key, trade.wallet_id, trade.side, quantity.toString(), price.toString(), eventInstant.toString(), log]);
-    const event: Event = { key, kind: trade.side as "BUY" | "SELL", quantity, gross: quantity * price / SCALE,
-      fee: fee(trade.feeUsd, asOfInstant), at, instant: eventInstant, block, log };
+    const event: Event = {
+      key,
+      kind: trade.side as "BUY" | "SELL",
+      quantity,
+      gross: (quantity * price) / SCALE,
+      fee: fee(trade.feeUsd, asOfInstant),
+      at,
+      instant: eventInstant,
+      block,
+      log,
+      transactionHash: trade.transaction_hash.toLowerCase(),
+    };
     const previous = seen.get(key);
     if (previous) {
       duplicatesSkipped++;
@@ -416,6 +437,9 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
         buyUsd: number(buys.reduce((sum, event) => sum + event.gross, 0n)),
         sellUsd: number(sells.reduce((sum, event) => sum + event.gross, 0n)),
         cumulativeShares: number(cumulativeShares),
+        transactionHashes: unique(
+          batch.flatMap((event) => (event.transactionHash ? [event.transactionHash] : [])),
+        ),
       });
     };
     for (let start = 0; start < events.length;) {

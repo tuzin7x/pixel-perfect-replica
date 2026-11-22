@@ -1,7 +1,11 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
-  authorizedCronRequest, matchesGithubCronClaims, verifyGithubCronJwt, CRON_AUDIENCE,
+  authorizedCronRequest,
+  authorizedWalletWorkflow,
+  matchesGithubCronClaims,
+  verifyGithubCronJwt,
+  CRON_AUDIENCE,
 } from "./cron-oidc.server";
 
 const now = Math.floor(Date.now()/1000);
@@ -59,6 +63,26 @@ describe("GitHub Actions OIDC cron authorization",()=>{
     expect(await authorizedCronRequest(new Request("https://example.test/api/cron/pandascore",{
       headers:{Authorization:"Bearer "+jwt()},
     }))).toBe(true);
+  });
+  it("accepts only the signed manual main wallet workflow on the wallet route", async () => {
+    const wallet = {
+      workflow_ref:
+        "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-wallet-sync.yml@refs/heads/main",
+      event_name: "workflow_dispatch",
+    };
+    const call = (token: string) =>
+      authorizedWalletWorkflow(
+        new Request("https://example.test/api/cron/wallet-sync", {
+          headers: { Authorization: "Bearer " + token },
+        }),
+      );
+    expect(await call(jwt(wallet))).toBe(true);
+    expect(await call(jwt())).toBe(false);
+    expect(await call(jwt({ ...wallet, ref: "refs/heads/feature/7x-wallet-tracker-v2" }))).toBe(
+      false,
+    );
+    expect(await call(jwt({ ...wallet, event_name: "push" }))).toBe(false);
+    expect(await verifyGithubCronJwt(jwt(wallet))).toBe(false);
   });
   it("rejects mismatched signature and claims",async()=>{
     expect(await verifyGithubCronJwt(jwt({ref:"refs/heads/other"}))).toBe(false);

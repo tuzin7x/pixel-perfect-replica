@@ -50,6 +50,7 @@ const NOT_ENTITY: Record<string, string> = {
   wallet_analytics: "métrica calculada por nós a partir de wallet_trades",
   wallet_activity_timeline: "linha do tempo calculada por nós",
   wallet_sync_runs: "log de sincronização",
+  wallet_incremental_checkpoints: "estado interno de cursor, concessão e recuperação de páginas",
   match_market_links: "decisão de vínculo partida↔mercado (condition_id)",
   trade_anomalies: "sinal calculado por nós (display/auditoria, nunca entrada de modelo)",
   match_anomaly_scores: "métrica calculada por nós (display/auditoria, nunca entrada de modelo)",
