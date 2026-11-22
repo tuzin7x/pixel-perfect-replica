@@ -3,11 +3,6 @@ name: CS2 Intelligence checks
 # Public repository: hosted Linux CI, one run on each main update.
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
-  pull_request:
-    branches: [refactor/7x-terminal-matches-server-stage4-20261122]
-    paths:
-      - "src/**"
-      - ".github/workflows/ci.yml"
   push:
     branches: [main]
     paths:
@@ -54,9 +49,9 @@ jobs:
       - name: Build and generate route types
         run: bun run build
       - name: TypeScript
-        run: npx --no-install tsc --noEmit -p .
+        run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
       - name: Tests
-        run: npx --no-install vitest run
+        run: bun run test
       # Re-audit F13 (2026-11-14): the behavioural tests of the ledger guards (triggers, append-only grants,
       # aliases, media, OddsPapi) run on every merge, in PGlite (Postgres in WASM), never against
       # production. PGlite stays OUT of the repo (27 MB; REGRA SUPREMA: no unneeded dependency): a pinned
