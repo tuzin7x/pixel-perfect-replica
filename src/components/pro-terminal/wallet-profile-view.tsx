@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
+import { parseTerminalDeepLink } from "@/lib/terminal-deep-links";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -65,10 +66,9 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
   // TanStack Router changes hashes via history navigation, which need not
   // dispatch a native hashchange event when the profile stays mounted.
   useEffect(() => {
-    const hash = currentHash.startsWith("#") ? currentHash : `#${currentHash}`;
-    const hit = /^#trade-([0-9a-f-]{36})$/i.exec(hash);
-    if (!hit) return;
-    setLinkedTradeId(hit[1]!);
+    const link = parseTerminalDeepLink(currentHash);
+    if (link?.kind !== "trade") return;
+    setLinkedTradeId(link.id);
     setTab("trades");
   }, [address, currentHash]);
 
