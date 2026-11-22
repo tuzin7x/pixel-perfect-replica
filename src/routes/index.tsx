@@ -32,12 +32,12 @@ function Landing() {
   const s = q.data;
   const signedIn = useHasLocalSession();
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#07050d] text-foreground">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#08090c] text-foreground">
       {/* backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(167,139,250,.8) 1px,transparent 1px),linear-gradient(90deg,rgba(167,139,250,.8) 1px,transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 75%)" }} />
-        <div className="lp-glow absolute -left-40 top-20 size-[520px] rounded-full bg-violet-700/25 blur-[120px]" />
-        <div className="lp-glow absolute -right-40 top-60 size-[480px] rounded-full bg-fuchsia-600/20 blur-[120px]" style={{ animationDelay: "1.5s" }} />
+        <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,91,98,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,91,98,.55) 1px,transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 75%)" }} />
+        <div className="lp-glow absolute -left-40 top-20 size-[520px] rounded-full bg-red-700/15 blur-[120px]" />
+        <div className="lp-glow absolute -right-40 top-60 size-[480px] rounded-full bg-rose-700/10 blur-[120px]" style={{ animationDelay: "1.5s" }} />
         <img src={operatorImg} alt="" className="absolute right-0 top-0 hidden h-[900px] w-[60%] object-cover opacity-[0.22] lg:block"
           style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 40%, #000 25%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 40%, #000 25%, transparent 72%)" }} />
       </div>
@@ -47,10 +47,10 @@ function Landing() {
         <span className="font-display text-lg font-black sm:hidden">7x</span>
         <nav className="flex items-center gap-2 whitespace-nowrap">
           {signedIn ? (
-            <Link to="/painel" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Abrir Painel</Link>
+            <Link to="/painel" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Abrir Painel</Link>
           ) : (<>
             <Link to="/auth" className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">Entrar</Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110">Criar conta</Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Criar conta</Link>
           </>)}
         </nav>
       </header>
@@ -61,7 +61,7 @@ function Landing() {
           <div className="lp-up flex items-center gap-4">
             <HeroLogo size={92} />
             <div>
-              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-violet-300 to-fuchsia-400 bg-clip-text text-transparent">7x</span> Intelligence</p>
+              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
             </div>
           </div>
@@ -71,18 +71,18 @@ function Landing() {
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
             O bot de CS2 que grava cada palpite{" "}
-            <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">antes do jogo</span>.
+            <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
             Sem palpite depois do resultado, sem número inventado. Cada acerto e cada erro é conferido pelo <b className="text-foreground">placar oficial</b>, e o WinRate ao lado é o <b className="text-foreground">real</b>, atualizado ao vivo.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
-              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
+              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
                 Abrir Painel <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
               </Link>
             ) : (<>
-            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-violet-600 bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition-[background-position] duration-500 hover:bg-right">
+            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
               Começar agora <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
             </Link>
             <Link to="/auth" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
@@ -97,7 +97,7 @@ function Landing() {
               const I = Icon as typeof Radar;
               return (
                 <div key={String(l)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 backdrop-blur">
-                  <I className="size-4 text-violet-300" aria-hidden="true" />
+                  <I className="size-4 text-[#ff858a]" aria-hidden="true" />
                   <dd><CountUp value={v as number | null} format={(n) => Math.round(n).toLocaleString("pt-BR")} className="mt-1 block font-display text-2xl font-black tabular-nums" /></dd>
                   <dt className="text-[11px] text-muted-foreground">{String(l)}</dt>
                 </div>
@@ -115,14 +115,14 @@ function Landing() {
 
       {/* how it works */}
       <section className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <p className="text-center text-[11px] font-bold uppercase tracking-[0.3em] text-violet-300">Como o 7x funciona</p>
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.3em] text-[#ff858a]">Como o 7x funciona</p>
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-violet-400/50 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-violet-400/50 hover:shadow-[0_0_40px_-12px_#ff5058]">
               <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-violet-400/10">0{i + 1}</span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600/40 to-fuchsia-600/20 ring-1 ring-violet-400/30">
-                <Icon className="size-5 text-violet-200" aria-hidden="true" />
+              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#c9333e]/40 to-[#ff575f]/20 ring-1 ring-violet-400/30">
+                <Icon className="size-5 text-[#ffb4b6]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
@@ -140,7 +140,7 @@ function Landing() {
             O acerto por tier ainda tem amostra pequena; dá para filtrar por tier dentro da plataforma e comparar com a odd antes de decidir.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold">
-            {[["Tier S", "bg-cyan-400/20 text-cyan-200 ring-cyan-300/40"], ["Tier 1", "bg-cyan-400/10 text-cyan-300 ring-cyan-300/30"], ["Tier 2", "bg-white/5 text-foreground ring-white/15"], ["Tier 3", "bg-white/5 text-muted-foreground ring-white/10"], ["Tier D", "bg-amber-400/10 text-amber-300 ring-amber-300/30"]].map(([t, c]) => (
+            {[["Tier S", "bg-cyan-400/20 text-cyan-200 ring-cyan-300/40"], ["Tier 1", "bg-cyan-400/10 text-zinc-200 ring-cyan-300/30"], ["Tier 2", "bg-white/5 text-foreground ring-white/15"], ["Tier 3", "bg-white/5 text-muted-foreground ring-white/10"], ["Tier D", "bg-amber-400/10 text-amber-300 ring-amber-300/30"]].map(([t, c]) => (
               <span key={t} className={`rounded-full px-3 py-1 ring-1 ${c}`}>{t}</span>
             ))}
           </div>
@@ -155,7 +155,7 @@ function Landing() {
                 <div key={k}>
                   <div className="flex items-baseline justify-between text-sm"><b>{k.toUpperCase()}</b><span className="tabular-nums text-muted-foreground">{f ? `${f.won}V · ${f.lost}D` : "—"} · <b className="text-foreground">{pct(wr)}</b></span></div>
                   <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/10">
-                    <div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_12px_#c084fc] transition-[width] duration-[1500ms] ease-out" style={{ width: `${(wr ?? 0) * 100}%` }} />
+                    <div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_12px_#ff858a] transition-[width] duration-[1500ms] ease-out" style={{ width: `${(wr ?? 0) * 100}%` }} />
                   </div>
                 </div>
               );
@@ -167,11 +167,11 @@ function Landing() {
       {/* final CTA */}
       <section className="relative z-10 mx-auto max-w-4xl px-4 pb-20 text-center sm:px-6">
         <div className="lp-card rounded-3xl p-[1.5px]">
-          <div className="rounded-3xl bg-[#0b0814]/95 px-6 py-12">
+          <div className="rounded-3xl bg-[#111318]/95 px-6 py-12">
             <div className="flex justify-center"><HeroLogo size={110} /></div>
             <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Entre no 7x e acompanhe os palpites ao vivo</h2>
             <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Ranking com os amigos, Arena com coins virtuais e o histórico completo do bot.</p>
-            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#a855f7] transition hover:brightness-110">
+            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition hover:brightness-110">
               Criar conta grátis <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </div>
