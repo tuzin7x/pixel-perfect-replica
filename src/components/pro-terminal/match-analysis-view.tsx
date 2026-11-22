@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import type { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
+import type { readMatchDetail, readMatchAnomalies, WalletTradeRow, WalletAddressRow } from "@/lib/pro-terminal-readers";
 import {
   readTerminalMatchAnalysisDetail,
   readTerminalMatchAnalysisTrades,
@@ -34,6 +34,8 @@ import {
   useVerifiedTerminalLinks,
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
+
+type LinkedTrade = WalletTradeRow & { wallet?: Pick<WalletAddressRow, "id" | "address" | "alias"> | null };
 
 type TimelineInspection = {
   matchId: string;
@@ -118,7 +120,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     enabled: !!detail.data?.match && conditions.length > 0,
     queryFn: async () => {
       if (conditions.length > 10) throw new Error("Há mais mercados do que o limite desta tela.");
-      return JSON.parse(await getMatchTrades({ data: { conditionIds: conditions } })) as Awaited<ReturnType<typeof readMatchTrades>>;
+      return JSON.parse(await getMatchTrades({ data: { conditionIds: conditions } })) as LinkedTrade[];
     },
     ...options,
   });
