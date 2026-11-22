@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { readTerminalLivePublicFills } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalShortId } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
-import { MarketPriceTimeline } from "./market-price-timeline";
+import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 
 function since(iso: string, now = Date.now()) {
