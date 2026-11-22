@@ -306,37 +306,39 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
   const [direction, setDirection] = useState("all");
   const [range, setRange] = useState("all");
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"recent" | "value">("recent");
   const duration = range === "24h" ? 86_400_000 : range === "week" ? 7 * 86_400_000 : Infinity;
-  const filtered = trades.filter(
-    (trade) =>
-      (direction === "all" || trade.side === direction) &&
-      (range === "all" ||
-        (Date.parse(trade.timestamp) >= asOf - duration && Date.parse(trade.timestamp) <= asOf)) &&
-      terminalMatchesSearch(
-        search,
-        trade.outcome,
-        trade.condition_id,
-        terminalMatchName(trade.match),
-      ),
-  );
-  if (trades.length === 0) {
-    return (
-      <Card className="p-4">
-        <p className="text-muted-foreground">Nenhum trade registrado para esta carteira.</p>
-      </Card>
-    );
-  }
+  const filtered = trades.filter((trade) =>
+    (direction === "all" || trade.side === direction) &&
+    (range === "all" || (Date.parse(trade.timestamp) >= asOf - duration &&
+      Date.parse(trade.timestamp) <= asOf)) &&
+    terminalMatchesSearch(search, trade.outcome, trade.condition_id, terminalMatchName(trade.match)),
+  ).sort((a, b) => sortBy === "value"
+    ? (terminalTradeValue(b) ?? -1) - (terminalTradeValue(a) ?? -1)
+    : Date.parse(b.timestamp) - Date.parse(a.timestamp));
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label="Buscar mercado ou resultado"
-          placeholder="Buscar mercado ou resultado..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-full sm:w-72"
-        />
+    <section className="space-y-3" aria-label="Atividade registrada da carteira">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-xl font-bold tracking-tight">Atividade</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Compras e vendas reais deste recorte, até 100 operações recentes.
+          </p>
+        </div>
+        <span className="rounded-full border border-border/70 px-3 py-1 text-xs text-muted-foreground">
+          {filtered.length} operações
+        </span>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="relative min-w-52 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">Buscar mercado ou resultado</span>
+          <Input aria-label="Buscar mercado ou resultado"
+            placeholder="Buscar mercado ou resultado..."
+            value={search} onChange={(event) => setSearch(event.target.value)}
+            className="h-10 rounded-xl border-border/70 bg-background pl-9" />
+        </label>
         <TerminalSelect label="Operação" value={direction} onChange={setDirection}>
           <option value="all">Todas</option>
           <option value="BUY">Compras</option>
@@ -347,50 +349,98 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
           <option value="24h">Últimas 24h</option>
           <option value="week">Últimos 7 dias</option>
         </TerminalSelect>
+        <label className="flex h-10 items-center gap-2 rounded-xl border border-border/70 px-3">
+          <ArrowUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span className="sr-only">Ordenar operações</span>
+          <select value={sortBy} onChange={event => setSortBy(event.target.value as typeof sortBy)}
+            className="bg-transparent text-xs font-semibold outline-none">
+            <option value="recent">Recentes</option>
+            <option value="value">Maior valor</option>
+          </select>
+        </label>
       </div>
-      {filtered.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhuma operação nesse recorte.</p>
-      )}
-      {filtered.map((trade: any) => (
-        <Card key={trade.id} id={`trade-${trade.id}`} className="scroll-mt-24 rounded-xl border-border/70 bg-card p-4 target:border-sky-400">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Badge variant={trade.side === "BUY" ? "default" : "destructive"}>
-                  {trade.side === "BUY" ? "Compra" : "Venda"}
-                </Badge>
-                <h3 className="text-base font-bold">{recordedAction(trade.side, trade.outcome)}</h3>
-              </div>
-              <p className="text-sm font-semibold">
-                {terminalMoney(terminalTradeValue(trade))}
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  {trade.timestamp ? terminalDate(trade.timestamp, timezone) : "—"}
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground">{recordedActionExplanation(trade.side)}</p>
-              <p className="text-xs text-muted-foreground">
-                Preço executado: {typeof trade.price === "number" || typeof trade.price === "string"
-                  ? (Number.isFinite(Number(trade.price)) ? `${(Number(trade.price) * 100).toFixed(1)}¢` : "não informado")
-                  : "não informado"}
-              </p>
-              <div className="flex flex-wrap items-center gap-3 text-sm">
-                {trade.match?.id ? (
-                  <MatchLink id={trade.match.id}>{terminalMatchName(trade.match)}</MatchLink>
-                ) : (
-                  <span title={trade.condition_id}>
-                    Condição {terminalShortId(trade.condition_id)}
-                  </span>
-                )}
-                <Link to="/pro-terminal/market-flow"
-                  hash={`market-${trade.condition_id}`} className={friendlyAction}>
-                  Ver fluxo do mercado <ArrowRight className="size-3.5"/>
-                </Link>
-              </div>
-            </div>
+      {trades.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground">
+          Nenhuma operação registrada para esta carteira.
+        </p>
+      ) : !filtered.length ? (
+        <p className="rounded-xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground">
+          Nenhuma operação encontrada. Ajuste a busca ou os filtros.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <div className="hidden grid-cols-[minmax(0,1fr)_105px_125px] gap-3 px-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground md:grid">
+            <span>Mercado / ação</span><span className="text-right">Preço</span>
+            <span className="text-right">Valor</span>
           </div>
-        </Card>
-      ))}
-    </div>
+          {filtered.map((trade: any) => {
+            const amount = terminalTradeValue(trade);
+            const price = terminalNumber(trade.price);
+            const validPrice = price != null && price >= 0 && price <= 1;
+            const buying = trade.side === "BUY";
+            return (
+              <article key={trade.id} id={`trade-${trade.id}`}
+                className="scroll-mt-24 rounded-xl border border-border/50 bg-card/80 px-4 py-3 shadow-sm transition-colors hover:bg-muted/30 target:border-sky-400">
+                <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[minmax(0,1fr)_105px_125px]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${buying
+                      ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                      <History className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <p className="truncate text-sm font-semibold" title={trade.condition_id}>
+                        {trade.match?.id
+                          ? terminalMatchName(trade.match)
+                          : `Mercado ${terminalShortId(trade.condition_id)}`}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${buying
+                          ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
+                          {buying ? "Comprou" : "Vendeu"} {trade.outcome || "resultado não informado"}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{terminalDate(trade.timestamp, timezone)}</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{recordedAction(trade.side, trade.outcome)}</p>
+                    </div>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <p className="text-sm font-semibold tabular-nums">
+                      {validPrice ? `${(price * 100).toFixed(1)}¢` : "—"}
+                    </p>
+                    <span className="text-[11px] text-muted-foreground md:hidden">Preço executado</span>
+                  </div>
+                  <div className="text-left md:text-right">
+                    <p className="text-base font-bold tabular-nums">{terminalMoney(amount)}</p>
+                    <span className="text-[11px] text-muted-foreground">Valor executado</span>
+                  </div>
+                </div>
+                <details className="mt-3 border-t border-border/50 pt-2 text-xs">
+                  <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                    Ver transação e evidências
+                  </summary>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <span className="text-muted-foreground">{recordedActionExplanation(trade.side)}</span>
+                    {trade.match?.id && (
+                      <MatchLink id={trade.match.id}>Ver partida vinculada</MatchLink>
+                    )}
+                    <Link to="/pro-terminal/market-flow" hash={`market-${trade.condition_id}`}
+                      className={friendlyAction}>
+                      Ver fluxo do mercado <ArrowRight className="size-3.5" />
+                    </Link>
+                    {typeof trade.transaction_hash === "string" && /^0x[0-9a-f]{64}$/i.test(trade.transaction_hash) && (
+                      <a href={`https://polygonscan.com/tx/${trade.transaction_hash}`}
+                        target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">
+                        Conferir transação na Polygon
+                      </a>
+                    )}
+                  </div>
+                </details>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
