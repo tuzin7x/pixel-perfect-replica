@@ -1,5 +1,6 @@
 import { readTerminalConditionTrades, type Db } from "./pro-terminal-readers";
 import { readVerifiedTerminalLinks } from "./terminal-market-links.server";
+import { readArchivedTerminalLink } from "./terminal-market-archive.server";
 import { COMPOSITE_TRADE_WINDOW_MS, terminalCompositeScore } from "./terminal-composite-score";
 import { terminalNumber } from "./pro-terminal-view";
 
@@ -11,17 +12,25 @@ const mid = (ask: number | null, bid: number | null) =>
 /** Only authenticated, uniquely matched markets. Quotes are fields of existing pre-game ticks. */
 export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: string) {
   const asOf = Date.now();
-  const report = await readVerifiedTerminalLinks(db);
-  const link = report.links.find((row) => row.match_id === matchId);
-  if (!link) return { status: "unlinked" as const };
   const { data: fixture, error } = await db
     .from("matches")
-    .select("team1_id,team2_id")
+    .select(
+      "id,status,scheduled_at,format,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)",
+    )
     .eq("id", matchId)
     .maybeSingle();
   if (error) throw error;
   if (!fixture?.team1_id || !fixture.team2_id) return { status: "unlinked" as const };
+  const archived =
+    fixture.status === "finished" ? await readArchivedTerminalLink(db, admin, fixture) : null;
+  const link =
+    fixture.status === "finished"
+      ? archived
+      : (await readVerifiedTerminalLinks(db)).links.find((row) => row.match_id === matchId);
+  if (!link) return { status: "unlinked" as const };
   const asOfIso = new Date(asOf).toISOString();
+  const quotesThrough =
+    archived && archived.quotesThrough < asOfIso ? archived.quotesThrough : asOfIso;
   const query = () =>
     admin
       .from("polymarket_odds_ticks")
@@ -31,7 +40,7 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
       .eq("source", "polymarket")
       .eq("team1_id", fixture.team1_id!)
       .eq("team2_id", fixture.team2_id!)
-      .lte("observed_at", asOfIso);
+      .lte("observed_at", quotesThrough);
   const [opening, recent, trades] = await Promise.all([
     query().eq("tradeable", true).order("observed_at", { ascending: true }).limit(1),
     query().order("observed_at", { ascending: false }).limit(60),
@@ -75,5 +84,6 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
     history,
     conditionId: link.condition_id,
     marketUrl: link.marketUrl,
+    archive: archived ? { providerVolumeUsd: archived.providerVolumeUsd } : null,
   };
 }

@@ -9,10 +9,12 @@ import { AnomalyRadarView } from "./anomaly-radar-view";
 import { WalletProfileView } from "./wallet-profile-view";
 import { SettingsView } from "./settings-view";
 import { MatchAnalysisView } from "./match-analysis-view";
+import { terminalCompositeScore } from "@/lib/terminal-composite-score";
 import {
   addWatchedTerminalWallet,
   getTerminalSyncStatus,
   verifyTerminalLinks,
+  inspectTerminalMarket,
 } from "@/lib/pro-terminal.functions";
 
 const fixtures = vi.hoisted(() => ({
@@ -51,6 +53,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 vi.mock("@/lib/queries", () => ({
+  matchMapsQuery: (id: string) => ({ queryKey: ["match_maps", id], queryFn: async () => [] }),
   currentUserQuery: {
     queryKey: ["me"],
     queryFn: async () => ({
@@ -75,12 +78,14 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
   })),
   addWatchedTerminalWallet: vi.fn(async () => ({ address: "0x" + "a".repeat(40) })),
 }));
-vi.mock("@/lib/pro-terminal-readers", () => {
+vi.mock("@/lib/pro-terminal-readers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/pro-terminal-readers")>();
   const reader = (name: string, fn: (...args: any[]) => unknown) => {
     fixtures.readers[name] = vi.fn(fn);
     return fixtures.readers[name];
   };
   return {
+    projectTerminalMatchEvidence: actual.projectTerminalMatchEvidence,
     readWalletLedger: reader("ledger", async () => fixtures.trades),
     readConditionClaims: reader("claims", async () =>
       fixtures.matches.flatMap((m) =>
@@ -162,7 +167,15 @@ beforeEach(() => {
   }));
   fixtures.anomalies = [];
   fixtures.trades = [
-    { id: "t1", condition_id: "condition-0", size: 25, price: 0.5, value_usd: 12.5, side: "BUY" },
+    {
+      id: "t1",
+      condition_id: "condition-0",
+      size: 25,
+      price: 0.5,
+      value_usd: 12.5,
+      side: "BUY",
+      timestamp: new Date().toISOString(),
+    },
   ];
   fixtures.detail = {
     wallet: {
@@ -198,13 +211,102 @@ describe("Terminal Pro — regressões independentes de interação", () => {
   it("matches refresh is connected and load more starts from a bounded page", async () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
-    await screen.findByText("Equipe 0");
-    expect(screen.queryByText("Equipe 11")).not.toBeInTheDocument();
+    await screen.findByText("Equipe 0", { selector: "span" });
+    expect(screen.queryByText("Equipe 11", { selector: "span" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ver mais partidas/ }));
-    expect(await screen.findByText("Equipe 11")).toBeInTheDocument();
+    expect(await screen.findByText("Equipe 11", { selector: "span" })).toBeInTheDocument();
     const calls = fixtures.readers.matches!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() => expect(fixtures.readers.matches!.mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  it("Live Matches filters tournament, team and the stored activity cut without requests per card", async () => {
+    const condition = `0x${"a".repeat(64)}`;
+    fixtures.matches[0].marketLinks = [{ condition_id: condition }];
+    fixtures.trades[0].condition_id = condition;
+    fixtures.matches[0].tournament_id = "first";
+    fixtures.matches[0].tournaments.name = "Primeiro torneio";
+    fixtures.matches[0].team1.id = "first-team";
+    fixtures.matches[1].tournament_id = "second";
+    fixtures.matches[1].tournaments.name = "Segundo torneio";
+    show(<MatchesView />);
+    fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
+    await screen.findByText("Equipe 0", { selector: "span" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Torneio" }), {
+      target: { value: "first" },
+    });
+    expect(screen.queryByText("Equipe 1", { selector: "span" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Equipe" }), {
+      target: { value: "first-team" },
+    });
+    expect(screen.getByText("Equipe 0", { selector: "span" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Com movimentação (24h)" }));
+    expect(
+      await screen.findByText("Movimentação (24h): 1 negociação(ões) armazenada(s)."),
+    ).toBeInTheDocument();
+    expect(fixtures.readers.trades).toHaveBeenCalledTimes(1);
+    expect(fixtures.readers.matchTrades).not.toHaveBeenCalled();
+    expect(verifyTerminalLinks).not.toHaveBeenCalled();
+  });
+
+  it("Live Matches uses the manual session cache and actual alert rows rather than saved scores", async () => {
+    const condition = `0x${"b".repeat(64)}`;
+    fixtures.matches[0].marketLinks = [];
+    fixtures.verified = [
+      {
+        match_id: "m0",
+        condition_id: condition,
+        marketUrl: "https://polymarket.com/event/verified-test",
+      },
+    ];
+    fixtures.alerts = [
+      {
+        id: "individual",
+        condition_id: condition,
+        match_id: null,
+        detected_at: new Date().toISOString(),
+      },
+    ];
+    fixtures.anomalies = [{ match_id: "m1", score: 90 }];
+    show(<MatchesView />);
+    fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
+    await screen.findByText("Equipe 0", { selector: "span" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Com alertas no recorte" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Equipe 1", { selector: "span" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Equipe 0", { selector: "span" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Verificar vínculos CS2" }));
+    expect(await screen.findByText("Equipe 0", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByTitle(condition)).toHaveTextContent("verificado na sessão");
+    expect(
+      screen.getByRole("link", { name: "Mercado de referência na Polymarket" }),
+    ).toHaveAttribute("href", "https://polymarket.com/event/verified-test");
+    expect(screen.getByText("Alertas individuais: 1 no recorte consultado.")).toBeInTheDocument();
+    expect(screen.queryByText("Equipe 1", { selector: "span" })).not.toBeInTheDocument();
+  });
+
+  it("Live Matches reports evidence failures as unavailable, including after a successful cache read", async () => {
+    const condition = `0x${"c".repeat(64)}`;
+    fixtures.matches[0].marketLinks = [{ condition_id: condition }];
+    fixtures.trades[0].condition_id = condition;
+    show(<MatchesView />);
+    fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
+    await screen.findByText("Movimentação (24h): 1 negociação(ões) armazenada(s).");
+    fixtures.readers.trades!.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(
+      await screen.findByText(/Evidências de vínculo, movimentação ou alertas indisponíveis/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Movimentação (24h): Não confirmada; fonte ou vínculo indisponível.")
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText("Movimentação (24h): Nenhuma negociação armazenada no recorte."),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Com movimentação (24h)" }));
+    expect(screen.getByText(/Quantidade filtrada indisponível/)).toBeInTheDocument();
   });
 
   it("market flow refresh and search work without a trade request per card", async () => {
@@ -276,6 +378,32 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>
       expect(fixtures.readers.matchTrades!.mock.calls.length).toBeGreaterThan(count),
+    );
+  });
+
+  it("manual market evidence enables a condition trade read when the match initially has no relation", async () => {
+    const inspected = `0x${"a".repeat(64)}`;
+    fixtures.matches[0].marketLinks = [];
+    vi.mocked(inspectTerminalMarket).mockResolvedValueOnce({
+      status: "verified",
+      conditionId: inspected,
+      asOf: new Date().toISOString(),
+      marketUrl: "https://polymarket.com/event/test-only",
+      archive: null,
+      history: [],
+      assessment: terminalCompositeScore({ asOf: Date.now(), trades: [] }),
+    });
+    show(<MatchAnalysisView matchId="m0" />);
+    await screen.findByRole("button", { name: "Consultar evidências" });
+    expect(fixtures.readers.matchTrades).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Consultar evidências" }));
+    await waitFor(() =>
+      expect(fixtures.readers.matchTrades).toHaveBeenCalledWith(
+        expect.anything(),
+        inspected,
+        200,
+        expect.anything(),
+      ),
     );
   });
 

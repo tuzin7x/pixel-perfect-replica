@@ -12,14 +12,21 @@ export function MarketEvidencePanel({
   team1,
   team2,
   timezone,
+  onVerifiedCondition,
 }: {
   matchId: string;
   team1: string;
   team2: string;
   timezone: string;
+  onVerifiedCondition: (condition: string | null) => void;
 }) {
   const inspect = useServerFn(inspectTerminalMarket);
-  const result = useMutation({ mutationFn: () => inspect({ data: { matchId } }) });
+  const result = useMutation({
+    mutationFn: () => inspect({ data: { matchId } }),
+    onSuccess: (report) =>
+      onVerifiedCondition(report.status === "verified" ? report.conditionId : null),
+    onError: () => onVerifiedCondition(null),
+  });
   const [limit, setLimit] = useState(12);
   const report = result.data?.status === "verified" ? result.data : null;
   const labels = {
@@ -64,6 +71,12 @@ export function MarketEvidencePanel({
               Mercado de referência
             </a>
           </div>
+          {report.archive && (
+            <p className="text-sm">
+              Mercado encerrado · volume total informado pela Polymarket{" "}
+              {terminalMoney(report.archive.providerVolumeUsd)}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Recorte das carteiras armazenadas em {terminalDate(report.asOf, timezone)}. O radar
             exige os quatro componentes para calcular a pontuação.

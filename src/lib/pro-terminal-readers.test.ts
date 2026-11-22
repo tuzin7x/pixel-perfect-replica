@@ -15,6 +15,7 @@ import {
   readMarketFlow,
   readConditionClaims,
   readIndividualTerminalAnomalies,
+  projectTerminalMatchEvidence,
   type Db,
 } from "./pro-terminal-readers";
 
@@ -407,5 +408,187 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
       links: [],
       linkReadFailed: true,
     });
+  });
+});
+
+describe("Live Matches — proofs from shared batched source rows", () => {
+  const asOf = "2026-11-22T12:00:00.000Z";
+  const condition = `0x${"ab".repeat(32)}`;
+  const mixedCondition = `0x${"aB".repeat(32)}`;
+  const rows = [
+    { id: "m1", marketLinks: [{ condition_id: condition }] },
+    { id: "m2", marketLinks: [] },
+  ];
+  const claim = { condition_id: condition, match_id: "m1" };
+  const alerts = {
+    rows: [] as Array<{
+      id: string;
+      condition_id: string;
+      match_id: string | null;
+      detected_at: string;
+    }>,
+    links: [],
+    linkReadFailed: false,
+  };
+  it("uses registered, unique condition identities and the same 24h stored trade cut", () => {
+    const projected = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      asOf,
+      alertReport: alerts,
+      trades: [
+        { id: "a", condition_id: mixedCondition, timestamp: "2026-11-22T11:00:00Z" },
+        { id: "a", condition_id: mixedCondition, timestamp: "2026-11-22T11:00:00Z" },
+        { id: "old", condition_id: condition, timestamp: "2026-11-21T11:59:59Z" },
+        { id: "future", condition_id: condition, timestamp: "2026-11-22T12:00:01Z" },
+      ],
+    });
+    expect(projected.get("m1")).toMatchObject({
+      market: { state: "present", conditions: [{ conditionId: condition, source: "registered" }] },
+      activity: { state: "present", count: 1 },
+      alerts: { state: "none", count: 0 },
+    });
+    expect(projected.get("m2")).toMatchObject({
+      market: { state: "unconfirmed" },
+      activity: { state: "unknown", count: null },
+    });
+  });
+  it("uses manually verified session links but rejects competing claims outside the displayed matches", () => {
+    const input = {
+      matches: rows,
+      registeredClaims: [] as Array<typeof claim>,
+      verifiedLinks: [claim],
+      trades: [],
+      alertReport: alerts,
+      asOf,
+    };
+    expect(projectTerminalMatchEvidence(input).get("m1")?.market.conditions[0]).toMatchObject({
+      source: "session",
+    });
+    input.registeredClaims = [{ condition_id: mixedCondition, match_id: "outside-the-100" }];
+    const result = projectTerminalMatchEvidence(input).get("m1")!;
+    expect(result.market).toMatchObject({
+      state: "conflict",
+      conditions: [],
+      conflicts: [condition],
+    });
+    expect(result.activity).toEqual({ state: "unknown", count: null });
+  });
+  it("does not promote stale cache or missing/error source rows to confirmation or measured zero", () => {
+    const missingClaims = projectTerminalMatchEvidence({
+      matches: rows,
+      verifiedLinks: [claim],
+      trades: [],
+      alertReport: alerts,
+      asOf,
+    }).get("m1")!;
+    expect(missingClaims).toMatchObject({
+      market: { state: "unknown" },
+      activity: { count: null },
+      alerts: { count: null },
+    });
+    const missingSources = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      asOf,
+    }).get("m1")!;
+    expect(missingSources.activity).toEqual({ state: "unknown", count: null });
+    expect(missingSources.alerts).toEqual({ state: "unknown", count: null });
+    const completeEmptyCut = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      trades: [],
+      alertReport: alerts,
+      asOf,
+    }).get("m1")!;
+    expect(completeEmptyCut.activity).toEqual({ state: "none", count: 0 });
+  });
+  it("attributes an actual direct alert FK even without a market and never substitutes a stored score", () => {
+    const report = {
+      ...alerts,
+      rows: [
+        { id: "alert", condition_id: "unlinked-condition", match_id: "m2", detected_at: asOf },
+      ],
+    };
+    const result = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [],
+      trades: [],
+      alertReport: report,
+      asOf,
+    });
+    expect(result.get("m2")).toMatchObject({
+      market: { state: "unconfirmed" },
+      alerts: { state: "present", count: 1 },
+    });
+    expect(result.get("m1")?.alerts).toEqual({ state: "none", count: 0 });
+  });
+  it("refuses conflicting alert ownership and preserves failed associations as unknown", () => {
+    const report = {
+      ...alerts,
+      rows: [{ id: "alert", condition_id: condition, match_id: "m2", detected_at: asOf }],
+    };
+    const result = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      alertReport: report,
+      asOf,
+    });
+    expect(result.get("m1")?.alerts.count).toBeNull();
+    expect(result.get("m2")?.alerts.count).toBeNull();
+    const failed = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      alertReport: { ...report, linkReadFailed: true },
+      asOf,
+    });
+    expect(failed.get("m1")?.alerts).toEqual({ state: "unknown", count: null });
+  });
+  it("does not understate activity when a matching stored row has an invalid timestamp", () => {
+    const result = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [claim],
+      asOf,
+      trades: [{ id: "invalid", condition_id: condition, timestamp: "invalid" }],
+    });
+    expect(result.get("m1")?.activity).toEqual({ state: "unknown", count: null });
+  });
+  it("does not treat arbitrary condition text from schema 0180 as an unambiguous market identity", () => {
+    const invalid = { condition_id: "not-an-on-chain-condition", match_id: "m1" };
+    const result = projectTerminalMatchEvidence({
+      matches: rows,
+      registeredClaims: [invalid],
+      verifiedLinks: [invalid],
+      trades: [],
+      alertReport: alerts,
+      asOf,
+    }).get("m1")!;
+    expect(result.market).toMatchObject({
+      state: "unknown",
+      conditions: [],
+      invalidConditions: [invalid.condition_id],
+    });
+    expect(result.activity).toEqual({ state: "unknown", count: null });
+  });
+  it("preserves an official cache URL only after checking its exact origin and event path", () => {
+    const project = (marketUrl: string) =>
+      projectTerminalMatchEvidence({
+        matches: rows,
+        registeredClaims: [],
+        verifiedLinks: [{ ...claim, marketUrl }],
+        asOf,
+      }).get("m1")!.market.conditions[0];
+    expect(
+      project("https://polymarket.com/event/real-market?tracking=discarded#ignored")?.marketUrl,
+    ).toBe("https://polymarket.com/event/real-market");
+    for (const unsafe of [
+      "https://polymarket.com.evil.test/event/market",
+      "http://polymarket.com/event/market",
+      "https://user@polymarket.com/event/market",
+      "https://polymarket.com/event/a%2Fb",
+      "https://polymarket.com/settings",
+      "javascript:alert(1)",
+    ])
+      expect(project(unsafe)?.marketUrl).toBeUndefined();
   });
 });

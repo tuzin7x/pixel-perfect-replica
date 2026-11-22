@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -5,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { matchMapsQuery } from "@/lib/queries";
 import {
   TerminalState,
   WalletLink,
@@ -17,6 +19,7 @@ import { MarketEvidencePanel } from "./market-evidence-panel";
 import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
+  const [inspected, setInspected] = useState<Record<string, string | null>>({});
   const { polling, timezone } = useTerminalPreferences();
   const options = {
     staleTime: 30_000,
@@ -28,12 +31,20 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     queryFn: ({ signal }) => readMatchDetail(supabase, matchId, signal),
     ...options,
   });
+  const maps = useQuery({
+    ...matchMapsQuery(matchId),
+    ...options,
+    enabled: !!detail.data?.match,
+  });
+  const confirmedMaps = maps.data?.filter((map) => map.confirmed && map.map);
   const verified = useVerifiedTerminalLinks();
+  const inspectedCondition = inspected[matchId];
   const conditions = [
     ...new Set(
       [
         ...(detail.data?.marketLinks ?? []),
         ...(verified?.links.filter((l) => l.match_id === matchId) ?? []),
+        ...(inspectedCondition ? [{ condition_id: inspectedCondition }] : []),
       ].map((l) => l.condition_id),
     ),
   ].sort();
@@ -60,11 +71,12 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     <div className="space-y-6">
       <Button
         variant="outline"
-        disabled={detail.isFetching || trades.isFetching || anomalies.isFetching}
+        disabled={detail.isFetching || trades.isFetching || anomalies.isFetching || maps.isFetching}
         onClick={() => {
           void detail.refetch();
           if (conditions.length && match) void trades.refetch();
           if (match) void anomalies.refetch();
+          if (match) void maps.refetch();
         }}
       >
         Atualizar
@@ -80,14 +92,38 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
           <Card className="space-y-2 p-4">
             <h2 className="text-xl font-bold">{terminalMatchName(match)}</h2>
             <p className="text-sm text-muted-foreground">
-              {match.tournament_name} · {terminalStatus(match.status)} ·{" "}
-              {terminalDate(match.scheduled_at, timezone)}
+              {match.tournament_name} · {match.format || "Formato não informado"} ·{" "}
+              {terminalStatus(match.status)} · {terminalDate(match.scheduled_at, timezone)}
             </p>
+            {match.team1_score != null && match.team2_score != null && (
+              <p>
+                Placar da série {match.team1_score} × {match.team2_score}
+              </p>
+            )}
             <p>
               {detail.data?.anomalyScore
                 ? `Pontuação de anomalia: ${detail.data.anomalyScore.score}/100`
                 : "Sem pontuação de anomalia registrada."}
             </p>
+          </Card>
+          <Card className="space-y-2 p-4">
+            <h3 className="font-semibold">Mapas confirmados</h3>
+            <TerminalState
+              loading={maps.isPending}
+              error={maps.isError}
+              empty={!confirmedMaps?.length}
+              noun="mapas confirmados"
+            />
+            <ul className="space-y-1 text-sm">
+              {confirmedMaps?.map((map) => (
+                <li key={map.id}>
+                  {map.map?.display_name}
+                  {map.team1_score != null && map.team2_score != null
+                    ? ` · ${map.team1_score} × ${map.team2_score}`
+                    : ""}
+                </li>
+              ))}
+            </ul>
           </Card>
           <MarketEvidencePanel
             key={matchId}
@@ -95,6 +131,9 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             team1={match.team1_name || match.team1?.name || "Equipe 1"}
             team2={match.team2_name || match.team2?.name || "Equipe 2"}
             timezone={timezone}
+            onVerifiedCondition={(condition) =>
+              setInspected((current) => ({ ...current, [matchId]: condition }))
+            }
           />
           <Card className="space-y-3 p-4">
             <h3 className="font-semibold">Negociações vinculadas</h3>
@@ -104,8 +143,8 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             </p>
             {!conditions.length ? (
               <p>
-                Nenhum mercado confirmado para esta partida. O Fluxo de Mercado permite verificar os
-                vínculos do calendário CS2.
+                Nenhum mercado confirmado para esta partida. Consulte as evidências do mercado para
+                tentar verificar o vínculo.
               </p>
             ) : (
               <TerminalState

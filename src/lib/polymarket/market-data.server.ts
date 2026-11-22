@@ -30,6 +30,13 @@ async function getPublicJson(url:string,deadline=12000,init?:RequestInit):Promis
   if(text.length>8_000_000)throw new Error("Resposta Polymarket excedeu o limite.");
   try{return JSON.parse(text);}catch{throw new Error("Polymarket retornou dados inválidos.");}
 }
+
+/** Explicit historical lookup from a locally recorded numeric Gamma ID. */
+export function loadPolymarketMarketById(marketId: string): Promise<unknown> {
+  if (!/^[1-9]\d{0,17}$/.test(marketId)) throw new Error("Identificador de mercado inválido.");
+  return getPublicJson(GAMMA + "/markets/" + marketId, 5000);
+}
+
 /** Series 10310 is CS2 in the official /sports metadata; other games never enter. */
 export async function loadMarkets():Promise<GammaEvent[]>{
   if(marketCache&&Date.now()-marketCache.at<GAMMA_CACHE_MS)return marketCache.data;

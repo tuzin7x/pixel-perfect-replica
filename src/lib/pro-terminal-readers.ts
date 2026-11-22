@@ -1,4 +1,5 @@
 import { conditionKey, uniqueConditionLinks, type ConditionLink } from "./terminal-market-links";
+import { anomalyMatchId } from "./terminal-anomalies";
 /**
  * Reads for the Pro Terminal V2
  * Wallet tracking, anomaly radar, and market flow data
@@ -752,4 +753,186 @@ export function readTerminalConditionTrades(
       .gte("timestamp", since)
       .lte("timestamp", asOf),
   );
+}
+
+export type TerminalMatchProof = {
+  market: {
+    state: "present" | "unconfirmed" | "unknown" | "conflict";
+    conditions: Array<{
+      conditionId: string;
+      source: "registered" | "session";
+      marketUrl?: string;
+    }>;
+    conflicts: string[];
+    invalidConditions: string[];
+  };
+  activity: { state: "present" | "none" | "unknown"; count: number | null };
+  alerts: { state: "present" | "none" | "unknown"; count: number | null };
+};
+
+/** Project already batched/cached reads. Counts describe these stored rows only,
+ * never provider completeness, and no saved score substitutes for an alert row.
+ */
+export function projectTerminalMatchEvidence(input: {
+  matches: readonly { id: string; marketLinks?: readonly { condition_id: string }[] }[];
+  registeredClaims?: readonly ConditionLink[];
+  verifiedLinks?: readonly (ConditionLink & { marketUrl?: string })[];
+  trades?: readonly { id: string; condition_id: string; timestamp: string }[];
+  alertReport?: {
+    rows: readonly {
+      id: string;
+      condition_id: string;
+      match_id: string | null;
+      detected_at: string;
+    }[];
+    links: readonly ConditionLink[];
+    linkReadFailed: boolean;
+  };
+  asOf: string;
+}): Map<string, TerminalMatchProof> {
+  const asOf = Date.parse(input.asOf);
+  const since = asOf - 24 * 3600_000;
+  const claimsKnown = input.registeredClaims !== undefined && Number.isFinite(asOf);
+  const alertLinks = input.alertReport?.linkReadFailed ? [] : (input.alertReport?.links ?? []);
+  const rawRegistered = [...(input.registeredClaims ?? []), ...alertLinks];
+  const rawLinks = [...rawRegistered, ...(input.verifiedLinks ?? [])];
+  const canonical = (link: Pick<ConditionLink, "condition_id">) =>
+    /^0x[0-9a-f]{64}$/i.test(link.condition_id);
+  const registered = rawRegistered.filter(canonical);
+  const links = [...registered, ...(input.verifiedLinks ?? []).filter(canonical)];
+  const owners = uniqueConditionLinks(links);
+  const registeredKeys = new Set(
+    registered.map((link) => JSON.stringify([conditionKey(link.condition_id), link.match_id])),
+  );
+  const verifiedUrls = new Map<string, string>();
+  for (const link of input.verifiedLinks ?? []) {
+    if (!canonical(link) || !link.marketUrl) continue;
+    try {
+      const url = new URL(link.marketUrl);
+      if (
+        url.origin === "https://polymarket.com" &&
+        !url.username &&
+        !url.password &&
+        /^\/event\/[a-z0-9][a-z0-9-]*$/.test(url.pathname)
+      )
+        verifiedUrls.set(
+          JSON.stringify([conditionKey(link.condition_id), link.match_id]),
+          `${url.origin}${url.pathname}`,
+        );
+    } catch {
+      /* Untrusted or malformed cache URLs never become external links. */
+    }
+  }
+  const result = new Map<string, TerminalMatchProof>();
+  for (const match of input.matches) {
+    const conditions = claimsKnown
+      ? [...owners]
+          .filter(([, owner]) => owner === match.id)
+          .map(([conditionId]) => {
+            const key = JSON.stringify([conditionId, match.id]);
+            const marketUrl = verifiedUrls.get(key);
+            return {
+              conditionId,
+              source: registeredKeys.has(key) ? ("registered" as const) : ("session" as const),
+              ...(marketUrl ? { marketUrl } : {}),
+            };
+          })
+      : [];
+    const conflicts = claimsKnown
+      ? [
+          ...new Set(
+            links
+              .filter(
+                (link) =>
+                  link.match_id === match.id &&
+                  owners.get(conditionKey(link.condition_id)) === null,
+              )
+              .map((link) => conditionKey(link.condition_id)),
+          ),
+        ]
+      : [];
+    const invalidConditions = [
+      ...new Set([
+        ...rawLinks
+          .filter((link) => link.match_id === match.id && !canonical(link))
+          .map((link) => link.condition_id),
+        ...(match.marketLinks ?? [])
+          .filter((link) => !canonical(link))
+          .map((link) => link.condition_id),
+      ]),
+    ];
+    result.set(match.id, {
+      market: {
+        state: !claimsKnown
+          ? "unknown"
+          : conditions.length
+            ? "present"
+            : conflicts.length
+              ? "conflict"
+              : invalidConditions.length
+                ? "unknown"
+                : "unconfirmed",
+        conditions,
+        conflicts,
+        invalidConditions,
+      },
+      activity: { state: "unknown", count: null },
+      alerts: { state: "unknown", count: null },
+    });
+  }
+  if (claimsKnown && input.trades !== undefined) {
+    const counts = new Map<string, Set<string>>(),
+      invalid = new Set<string>();
+    for (const trade of input.trades) {
+      const owner = owners.get(conditionKey(trade.condition_id));
+      if (!owner || !result.has(owner)) continue;
+      const at = Date.parse(trade.timestamp);
+      if (!trade.id || !Number.isFinite(at)) {
+        invalid.add(owner);
+        continue;
+      }
+      if (at < since || at > asOf) continue;
+      const ids = counts.get(owner) ?? new Set<string>();
+      ids.add(trade.id);
+      counts.set(owner, ids);
+    }
+    for (const [id, proof] of result) {
+      if (proof.market.state !== "present" || invalid.has(id)) continue;
+      const count = counts.get(id)?.size ?? 0;
+      proof.activity = { state: count ? "present" : "none", count };
+    }
+  }
+  if (claimsKnown && input.alertReport && !input.alertReport.linkReadFailed) {
+    const counts = new Map<string, Set<string>>(),
+      invalid = new Set<string>();
+    for (const alert of input.alertReport.rows) {
+      const id = anomalyMatchId(alert, owners);
+      // Direct FK and condition ownership must agree; conflicting records prove no attribution.
+      if (!id) {
+        if (alert.match_id && result.has(alert.match_id)) invalid.add(alert.match_id);
+        for (const link of links)
+          if (
+            conditionKey(link.condition_id) === conditionKey(alert.condition_id) &&
+            result.has(link.match_id)
+          )
+            invalid.add(link.match_id);
+        continue;
+      }
+      if (!result.has(id)) continue;
+      const at = Date.parse(alert.detected_at);
+      if (!alert.id || !Number.isFinite(at) || at > asOf) {
+        invalid.add(id);
+        continue;
+      }
+      const ids = counts.get(id) ?? new Set<string>();
+      ids.add(alert.id);
+      counts.set(id, ids);
+    }
+    for (const [id, proof] of result) {
+      if (invalid.has(id)) continue;
+      const count = counts.get(id)?.size ?? 0;
+      proof.alerts = { state: count ? "present" : "none", count };
+    }
+  }
+  return result;
 }

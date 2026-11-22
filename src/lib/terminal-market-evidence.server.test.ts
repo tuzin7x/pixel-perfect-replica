@@ -5,11 +5,14 @@ import { readTerminalMarketEvidence } from "./terminal-market-evidence.server";
 const fixture = vi.hoisted(() => ({
   links: [] as { match_id: string; marketId: string; marketUrl: string; condition_id: string }[],
   trades: vi.fn(),
+  archived: vi.fn(),
+  visibleMatch: vi.fn(),
 }));
 vi.mock("./terminal-market-links.server", () => ({
   readVerifiedTerminalLinks: async () => ({ links: fixture.links }),
 }));
 vi.mock("./pro-terminal-readers", () => ({ readTerminalConditionTrades: fixture.trades }));
+vi.mock("./terminal-market-archive.server", () => ({ readArchivedTerminalLink: fixture.archived }));
 
 const condition = "0x" + "a".repeat(64);
 const tick = {
@@ -57,7 +60,7 @@ const memberDb = {
     select: () => ({
       eq: () => ({
         maybeSingle: async () => ({
-          data: { team1_id: "team-a", team2_id: "team-b" },
+          data: fixture.visibleMatch(),
           error: null,
         }),
       }),
@@ -76,9 +79,44 @@ beforeEach(() => {
     },
   ];
   fixture.trades.mockReset().mockResolvedValue([]);
+  fixture.archived.mockReset();
+  fixture.visibleMatch.mockReset().mockReturnValue({ team1_id: "team-a", team2_id: "team-b" });
 });
 
 describe("Terminal verified market evidence reader", () => {
+  it("does not read snapshots or quotes when the match is invisible to the user", async () => {
+    fixture.visibleMatch.mockReturnValue(null);
+    const admin = adminDb([]);
+    expect(await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "match")).toEqual({
+      status: "unlinked",
+    });
+    expect(fixture.archived).not.toHaveBeenCalled();
+    expect(admin.from).not.toHaveBeenCalled();
+  });
+
+  it("exposes a historical link and excludes price ticks at or after kickoff", async () => {
+    fixture.visibleMatch.mockReturnValue({
+      status: "finished",
+      team1_id: "team-a",
+      team2_id: "team-b",
+    });
+    const quotesThrough = ago(50);
+    fixture.archived.mockResolvedValue({
+      ...fixture.links[0],
+      quotesThrough,
+      providerVolumeUsd: 1820,
+    });
+    const eligible = { ...tick, observed_at: ago(60) };
+    const admin = adminDb([eligible, { ...tick, observed_at: ago(49) }]);
+    const result = await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "match");
+    expect(result).toMatchObject({
+      status: "verified",
+      conditionId: condition,
+      archive: { providerVolumeUsd: 1820 },
+      history: [{ at: eligible.observed_at }],
+    });
+  });
+
   it("never reads private tick data or trades for an unverified fixture", async () => {
     const admin = adminDb([]);
     expect(await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "other")).toEqual({
