@@ -40,7 +40,7 @@ import {
   anomalyMatchId,
   terminalAlertTitle,
 } from "@/lib/terminal-anomalies";
-import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
+import { conditionKey, uniqueConditionLinks, verifiedConditionMarketLabels } from "@/lib/terminal-market-links";
 import {
   useTerminalInspectedLinks,
   useVerifiedTerminalLinks,
@@ -164,6 +164,7 @@ export function AnomalyRadarView() {
   const inspected = useTerminalInspectedLinks();
   const links = [...(alerts.data?.links ?? []), ...(verified?.links ?? []), ...(inspected ?? [])];
   const owners = uniqueConditionLinks(links);
+  const marketLabels = verifiedConditionMarketLabels(alerts.data?.links ?? [], owners);
   const names = new Map(
     [
       ...(verified?.links.map((link) => link.match) ?? []),
@@ -202,6 +203,7 @@ export function AnomalyRadarView() {
         search,
         movement.conditionId,
         matchLinks.get(movement.conditionId)?.name,
+        marketLabels.get(conditionKey(movement.conditionId))?.name,
         largeMovementLabels[movement.kind],
         ...movement.walletIds.flatMap((id) => {
           const wallet = walletById.get(id);
@@ -249,6 +251,7 @@ export function AnomalyRadarView() {
       terminalMatchesSearch(
         search,
         row.condition_id,
+        marketLabels.get(conditionKey(row.condition_id))?.name,
         row.wallet?.alias,
         row.wallet?.address,
         anomalyLabels[row.anomaly_type],
@@ -556,6 +559,8 @@ export function AnomalyRadarView() {
               sourceUnavailable={alerts.isError || !selected}
               limited={alerts.data?.limited === true}
               timezone={timezone}
+              marketName={selected ? marketLabels.get(conditionKey(selected.condition_id))?.name ?? null : null}
+              marketOutcomes={selected ? marketLabels.get(conditionKey(selected.condition_id))?.outcomes ?? null : null}
               onClose={() => {
                 document.getElementById(`investigate-${selectedId}`)?.focus();
                 setSelectedId(null);
@@ -566,6 +571,7 @@ export function AnomalyRadarView() {
           {matchingAlerts.slice(0, alertLimit).map((alert) => {
             const matchId = anomalyMatchId(alert, owners);
             const match = names.get(matchId);
+            const market = marketLabels.get(conditionKey(alert.condition_id));
             const evidence =
               alert.details && typeof alert.details === "object" && !Array.isArray(alert.details)
                 ? (alert.details as Record<string, unknown>)
@@ -605,6 +611,17 @@ export function AnomalyRadarView() {
                     {terminalShortId(alert.condition_id)}
                   </span>
                 </p>
+                {market && (
+                  <p className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
+                    <span className="font-semibold">Mercado negociado:</span>{" "}
+                    {market.name}
+                    {market.outcomes && (
+                      <span className="block text-muted-foreground">
+                        Resultados: {market.outcomes[0]} / {market.outcomes[1]}
+                      </span>
+                    )}
+                  </p>
+                )}
                 {(count != null || volume != null || first || last) && (
                   <dl className="grid gap-2 border-t pt-2 sm:grid-cols-3 text-xs">
                     <div>
