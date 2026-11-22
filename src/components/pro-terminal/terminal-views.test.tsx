@@ -577,6 +577,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     const detailFunctions = await import("@/lib/pro-terminal.functions");
     expect(detailFunctions.readTerminalMatchDetailForView).toHaveBeenCalled();
     expect(detailFunctions.readTerminalMatchTradesForView).toHaveBeenCalled();
+    expect(detailFunctions.readTerminalMatchAnomaliesForView).toHaveBeenCalled();
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>
