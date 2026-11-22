@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { summarizePublicFill } from "./terminal-live-source.server";
+
+const trade = {
+  proxy_wallet: "0x" + "a".repeat(40),
+  condition_id: "0x" + "b".repeat(64),
+  transaction_hash: "0x" + "c".repeat(64),
+  token_id: "123456789",
+  outcome: "Phantom",
+  outcome_index: 1,
+  side: "BUY" as const,
+  size: "2000",
+  price: "0.55",
+  timestamp: "2026-11-22T12:00:00.000Z",
+};
+
+describe("public live source fill filtering", () => {
+  it("uses measured notional and preserves wallet, outcome and source timestamp", () => {
+    const observed = summarizePublicFill(trade);
+    expect(observed).toMatchObject({
+      wallet: trade.proxy_wallet,
+      conditionId: trade.condition_id,
+      outcome: "Phantom", outcomeIndex: 1,
+      side: "BUY", size: 2000, price: 0.55,
+      valueUsd: 1100, at: trade.timestamp,
+      transactionHash: trade.transaction_hash,
+    });
+  });
+  it("excludes fills below $1,000 and malformed evidence without inventing a trade", () => {
+    expect(summarizePublicFill({ ...trade, size: "100", price: "0.55" })).toBeNull();
+    expect(summarizePublicFill({ ...trade, size: "2000", price: "1.2" })).toBeNull();
+    expect(summarizePublicFill({ ...trade, transaction_hash: "not-a-tx" })).toBeNull();
+    expect(summarizePublicFill({ ...trade, proxy_wallet: "nobody" })).toBeNull();
+    expect(summarizePublicFill({ ...trade, timestamp: "invalid" })).toBeNull();
+  });
+});
