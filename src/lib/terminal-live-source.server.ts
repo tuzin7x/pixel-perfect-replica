@@ -43,6 +43,7 @@ const numeric = (value: unknown): number | null => {
   return Number.isFinite(x) && x >= 0 ? x : null;
 };
 export function summarizePublicFill(item: {
+  id: string;
   transaction_hash: string; proxy_wallet: string; condition_id: string; outcome: string;
   outcome_index: number; side: "BUY" | "SELL"; size: string; price: string; timestamp: string;
   token_id: string;
