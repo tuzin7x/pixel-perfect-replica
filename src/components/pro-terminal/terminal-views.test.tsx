@@ -80,6 +80,18 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     sampling: "five_markets_first_page_only",
   })),
   readTerminalMarketIdentities: vi.fn(async () => []),
+  readTerminalPublicWalletPositions: vi.fn(async ({ data }: {
+    data: { wallet: string; conditionId: string };
+  }) => ({
+    wallet: data.wallet, conditionId: data.conditionId,
+    checkedAt: "2026-11-22T15:00:00Z",
+    status: "complete", pagesRead: 1, reason: null,
+    positions: [
+      { outcomeIndex: 0, outcome: "FURIA", tokenId: "1234",
+        currentShares: 1250, currentValueUsd: 500,
+        status: "OPEN", redeemable: false },
+    ],
+  })),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
@@ -792,6 +804,30 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.getByText(/Venda de 4 cotas/)).toBeInTheDocument();
     expect(screen.getByText("Variação acumulada no recorte de 6 cotas.")).toBeInTheDocument();
   });
+  it("queries current positions only after a click, within the selected wallet and market", async () => {
+    const currentPositions = (await import("@/lib/pro-terminal.functions")).readTerminalPublicWalletPositions;
+    const read = vi.mocked(currentPositions);
+    fixtures.detail.trades = [
+      { ...fixtures.trades[0], id: "trade-current", outcome: "FURIA", wallet_id: "w1" },
+    ];
+    show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Posições" }), {
+      button: 0, ctrlKey: false,
+    });
+    expect(await screen.findByText("Posições públicas atuais por mercado")).toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Consultar posições" }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith({
+      data: {
+        wallet: fixtures.wallets[0].address,
+        conditionId: marketCondition(0),
+      },
+    }));
+    expect(await screen.findByText("1.250 cotas")).toBeInTheDocument();
+    expect(screen.getByText(/snapshot atual da API/)).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("orders linked evidence by score and filters match status without removing individual alerts", async () => {
     fixtures.anomalies = [
       {
