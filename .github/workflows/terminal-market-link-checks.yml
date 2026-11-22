@@ -6,6 +6,13 @@ on:
       - fix/7x-market-links-signal-0182
     paths:
       - ".github/workflows/terminal-market-link-checks.yml"
+      - "src/lib/terminal-observed-market-link*"
+      - "src/lib/wallet-collection.server.ts"
+      - "drizzle/migrations/0184_wallet_market_condition_uniqueness.sql"
+
+concurrency:
+  group: terminal-market-link-ci-${{ github.ref }}
+  cancel-in-progress: true
   workflow_dispatch:
 
 permissions:
