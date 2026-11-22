@@ -5,9 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { supabase } from "@/integrations/supabase/client";
-import { readWatchedWallets } from "@/lib/pro-terminal-readers";
-import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
+import { addWatchedTerminalWallet, getTerminalSyncStatus, readWatchedTerminalWallets } from "@/lib/pro-terminal.functions";
 import { validateTerminalWallet } from "@/lib/pro-terminal-contracts";
 import { terminalKeys, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -26,13 +24,14 @@ export function SettingsView() {
     [alias, setAlias] = useState(""),
     [saving, setSaving] = useState(false);
   const addWallet = useServerFn(addWatchedTerminalWallet),
-    getStatus = useServerFn(getTerminalSyncStatus);
+    getStatus = useServerFn(getTerminalSyncStatus),
+    readWatched = useServerFn(readWatchedTerminalWallets);
   useEffect(() => {
     if (!dirty) setDraft(preferences);
   }, [preferences, dirty]);
   const wallets = useQuery({
     queryKey: terminalKeys.watched,
-    queryFn: ({ signal }) => readWatchedWallets(supabase, signal),
+    queryFn: () => readWatched(),
     staleTime: 30_000,
     refetchInterval: polling,
     refetchIntervalInBackground: false,
