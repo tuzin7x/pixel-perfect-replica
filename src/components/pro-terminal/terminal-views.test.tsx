@@ -95,6 +95,20 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
   readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
   readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
+  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) =>
+    JSON.stringify(await fixtures.readers.matchDetail({}, data.matchId, {}))),
+  readTerminalMatchAnalysisTrades: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => {
+    const rows = await Promise.all(
+      data.conditionIds.map((id) => fixtures.readers.matchTrades({}, id, 200, {})),
+    );
+    return JSON.stringify(rows.flat().sort(
+      (a: { timestamp: string }, b: { timestamp: string }) =>
+        Date.parse(b.timestamp) - Date.parse(a.timestamp),
+    ));
+  }),
+  readTerminalMatchAnalysisAnomalies: vi.fn(async ({ data }: {
+    data: { matchId: string; conditionIds: string[] };
+  }) => JSON.stringify(await fixtures.readers.matchAnomalies({}, data.matchId, {}, data.conditionIds))),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
@@ -549,6 +563,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
   it("match analysis reads actual linked trades and refreshes them", async () => {
     show(<MatchAnalysisView matchId="m0" />);
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalMatchAnalysisDetail).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisTrades).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisAnomalies).toHaveBeenCalled();
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>
