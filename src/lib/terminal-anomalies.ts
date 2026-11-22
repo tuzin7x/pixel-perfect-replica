@@ -8,6 +8,24 @@ export const anomalyLabels: Record<string, string> = {
   timing_suspicion: "Concentração temporal",
 };
 
+/** Keep alert headings specific without treating a reported outcome as proof
+ * of insider activity. Names are from persisted provider evidence, not guesses.
+ */
+export function terminalAlertTitle(alert: { anomaly_type: string; details?: unknown }): string {
+  const fallback = anomalyLabels[alert.anomaly_type] ?? "Atividade atípica";
+  if (alert.anomaly_type !== "position_change" || !alert.details ||
+      typeof alert.details !== "object" || Array.isArray(alert.details)) return fallback;
+  const fields = alert.details as Record<string, unknown>;
+  if (fields.movementKind !== "side-switch") return fallback;
+  const outcome = (raw: unknown) =>
+    typeof raw === "string" && raw.trim().length > 0 && raw.trim().length <= 80
+      ? raw.trim() : null;
+  const before = outcome(fields.soldOutcome), after = outcome(fields.boughtOutcome);
+  return before && after && before !== after
+    ? `Vendeu ${before} → comprou ${after}`
+    : "Venda seguida de compra do outro resultado";
+}
+
 export function anomalyMatchId(
   row: { condition_id: string; match_id: string | null },
   owners: Map<string, string | null>,
