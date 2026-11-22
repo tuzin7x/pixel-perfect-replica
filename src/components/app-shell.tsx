@@ -14,7 +14,7 @@ import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
-import { SidebarNav, TerminalMobileNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
+import { SidebarNav, TerminalMobileNav, MobileAllNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
 import { getNavCategory, NAV_CATEGORIES } from "@/lib/nav-config";
 
 /** Compatibility export for existing readers, derived from one permission-aware
@@ -117,6 +117,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             </Link>
           ))}
         </nav>
+        <MobileAllNav isAdmin={!!me?.isAdmin} />
       </header>
 
       <div className="flex">
