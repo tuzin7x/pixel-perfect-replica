@@ -129,6 +129,6 @@ export function interpretPublicPositionSnapshot(
       ? "Mantém cotas apenas do resultado anteriormente vendido nesta consulta."
       : kind === "bought_only"
         ? "Mantém cotas apenas do resultado posteriormente comprado nesta consulta."
-        : "Nenhuma posição aberta nesses resultados foi retornada nesta consulta.";
+        : "A fonte não retornou posições abertas para estes resultados. Mercados inativos ou eventos fora da cobertura podem estar ausentes; não comprova posição encerrada.";
   return { kind, soldShares, boughtShares, soldOutcome: name(soldIndex), boughtOutcome: name(boughtIndex), detail };
 }
