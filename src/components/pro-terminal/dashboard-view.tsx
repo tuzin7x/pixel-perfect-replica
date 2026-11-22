@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
+import {
+  Activity, AlertTriangle, ArrowRight, ArrowUpRight, Clock3, Database,
+  Radio, RefreshCw, ShieldAlert, Wallet, Zap,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -8,18 +12,57 @@ import {
   readTrackedWallets,
   readAnomalyRanking,
   readRecentWalletTrades,
+  readIndividualTerminalAnomalies,
 } from "@/lib/pro-terminal-readers";
 import {
-  terminalKeys,
-  terminalMoney,
-  terminalTradeTotal,
-  terminalWalletName,
+  terminalKeys, terminalMoney, terminalTradeTotal,
+  terminalWalletName, terminalShortId,
 } from "@/lib/pro-terminal-view";
+import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
+import { anomalyLabels } from "@/lib/terminal-anomalies";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
-import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
+import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { MatchLink, WalletLink, terminalDate, terminalMatchName } from "./terminal-shared";
 import { LargeMovementList } from "./large-movement-list";
+
+const tileStyle =
+  "group block h-full rounded-xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.10] via-background to-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400";
+const sectionStyle =
+  "rounded-xl border border-border/70 bg-card/90 p-4 shadow-[0_12px_30px_-24px_rgba(139,92,246,0.7)] sm:p-5";
+const freshStatus: Record<string, string> = {
+  live: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
+  running: "border-sky-500/40 bg-sky-500/10 text-sky-300",
+  degraded: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  stale: "border-rose-500/40 bg-rose-500/10 text-rose-300",
+  unknown: "border-border bg-muted/30 text-muted-foreground",
+};
+
+function MetricLink({
+  to, label, value, detail, icon: Icon,
+}: {
+  to: "/pro-terminal/wallets" | "/pro-terminal/market-flow" | "/pro-terminal/anomaly";
+  label: string;
+  value: string | number;
+  detail: string;
+  icon: typeof Wallet;
+}) {
+  return (
+    <Link to={to} className={tileStyle} aria-label={`${label}: ${value}. Abrir análise`}>
+      <div className="flex items-center justify-between text-muted-foreground">
+        <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
+        <Icon className="size-4 text-violet-300" aria-hidden="true" />
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <span className="min-w-0 break-words text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">
+          {value}
+        </span>
+        <ArrowUpRight className="mb-1 size-4 shrink-0 text-violet-300 opacity-70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{detail}</p>
+    </Link>
+  );
+}
 
 export function DashboardView() {
   const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
@@ -34,9 +77,14 @@ export function DashboardView() {
     queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
     ...options,
   });
-  const anomalyQuery = useQuery({
+  const scoreQuery = useQuery({
     queryKey: terminalKeys.anomalies(10),
     queryFn: ({ signal }) => readAnomalyRanking(supabase, 10, signal),
+    ...options,
+  });
+  const alertsQuery = useQuery({
+    queryKey: [...terminalKeys.all, "individual-alerts"],
+    queryFn: ({ signal }) => readIndividualTerminalAnomalies(supabase, signal),
     ...options,
   });
   const tradesQuery = useQuery({
@@ -50,161 +98,345 @@ export function DashboardView() {
     enabled: isAdmin,
     ...options,
   });
-  const wallets = walletsQuery.data ?? [],
-    anomalies = anomalyQuery.data ?? [];
+
+  const wallets = walletsQuery.data ?? [];
   const large = useTerminalLargeMovements(
     tradesQuery.isError ? undefined : tradesQuery.data,
     tradesQuery.dataUpdatedAt,
     preferences.minTradeUsd,
   );
+  const now = Date.now();
+  const health = collectorHealth(syncQuery.isError ? null : syncQuery.data, now);
+  const collector = isAdmin && !syncQuery.isError
+    ? health
+    : { level: "unknown", label: "NÃO VERIFICADO", detail: "Status indisponível nesta sessão." };
+  const lastTrade = tradesQuery.data?.reduce<string | null>((latest, trade) => {
+    const at = trade.timestamp;
+    return !latest || Date.parse(at) > Date.parse(latest) ? at : latest;
+  }, null);
   const featured = wallets
     .flatMap((wallet) => {
       const evidence = large.wallets.get(wallet.id);
       return evidence ? [{ wallet, evidence }] : [];
     })
     .sort((a, b) => Date.parse(b.evidence.lastAt) - Date.parse(a.evidence.lastAt));
-  const failed =
-    walletsQuery.isError || anomalyQuery.isError || tradesQuery.isError || syncQuery.isError;
-  const status = !isAdmin
-    ? "Restrito a administradores"
-    : syncQuery.isError
-      ? "Falha na leitura"
-      : !syncQuery.data
-        ? "Sem execução registrada"
-        : syncQuery.data.status === "success"
-          ? "Última execução concluída"
-          : syncQuery.data.status === "running"
-            ? "Última execução iniciada"
-            : syncQuery.data.status === "error"
-              ? "Última execução com falha"
-              : "Última execução parcial";
+  const alerts = alertsQuery.data?.rows ?? [];
+  const recentAlerts = alerts.filter((alert) => {
+    const time = Date.parse(alert.detected_at);
+    return Number.isFinite(time) && time <= now && time >= now - 24 * 60 * 60_000;
+  });
+  const failed = walletsQuery.isError || scoreQuery.isError || alertsQuery.isError ||
+    tradesQuery.isError || (isAdmin && syncQuery.isError);
+  const refreshing = walletsQuery.isFetching || scoreQuery.isFetching ||
+    alertsQuery.isFetching || tradesQuery.isFetching || syncQuery.isFetching;
+  const refresh = () => {
+    void walletsQuery.refetch();
+    void scoreQuery.refetch();
+    void alertsQuery.refetch();
+    void tradesQuery.refetch();
+    if (isAdmin) void syncQuery.refetch();
+  };
+  const errors = syncQuery.data?.metrics.errors;
+  const freshness = syncQuery.data?.completed_at ?? syncQuery.data?.created_at;
+  const topAlerts = recentAlerts.slice(0, 4);
+  const movements = large.movements.slice(0, 4);
+
   return (
-    <div className="space-y-6">
-      {failed && (
-        <p role="alert" className="text-destructive">
-          Não foi possível carregar todos os dados. Atualize para tentar novamente.
-        </p>
-      )}
-      <Button
-        variant="outline"
-        disabled={
-          walletsQuery.isFetching ||
-          anomalyQuery.isFetching ||
-          tradesQuery.isFetching ||
-          syncQuery.isFetching
-        }
-        onClick={() => {
-          void walletsQuery.refetch();
-          void anomalyQuery.refetch();
-          void tradesQuery.refetch();
-          if (isAdmin) void syncQuery.refetch();
-        }}
-      >
-        Atualizar
-      </Button>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Grandes carteiras (24h)</p>
-          <p className="text-2xl font-bold">
-            {tradesQuery.isSuccess && !large.error ? large.wallets.size : "—"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Mínimo de {terminalMoney(preferences.minTradeUsd)} por operação ou entrada no mesmo
-            mercado
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Volume de negociações (24h)</p>
-          <p className="text-2xl font-bold">
-            {terminalMoney(
-              tradesQuery.data && !tradesQuery.isError
-                ? terminalTradeTotal(tradesQuery.data)
-                : null,
-            )}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {tradesQuery.data?.length ?? "—"} compras e vendas registradas · janela móvel de 24h
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Scores salvos por partida</p>
-          <p className="text-2xl font-bold">{anomalyQuery.data ? anomalies.length : "—"}</p>
-          <p className="text-xs text-muted-foreground">
-            Até 10 partidas; sinal de atividade, sem acusação
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Status do coletor</p>
-          <p className="font-semibold">{status}</p>
-          <p className="text-xs text-muted-foreground">
-            {terminalDate(isAdmin ? syncQuery.data?.created_at : null, timezone)}
-          </p>
-        </Card>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="space-y-2 p-4">
-          <h3 className="font-semibold">Ações rápidas</h3>
-          {[
-            ["/pro-terminal/wallets", "Radar de Grandes Carteiras"],
-            ["/pro-terminal/matches", "Partidas Monitoradas"],
-            ["/pro-terminal/anomaly", "Radar de Anomalias"],
-            ["/pro-terminal/market-flow", "Fluxo de Mercado"],
-            ["/pro-terminal/settings", "Configurações do terminal"],
-          ].map(([to, label]) => (
-            <Button key={to} asChild variant="outline" className="w-full justify-start">
-              <Link to={to!}>{label}</Link>
+    <div className="space-y-5">
+      <div className="relative overflow-hidden rounded-2xl border border-violet-500/30 bg-gradient-to-r from-violet-600/20 via-background to-fuchsia-700/10 p-5 sm:p-6">
+        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-violet-500/10 blur-3xl" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
+              <Radio className="size-4" aria-hidden="true" />
+              Central operacional · Polymarket Fixers
+            </div>
+            <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
+              Acompanhe o mercado. Investigue o movimento.
+            </h2>
+            <p className="max-w-2xl text-sm text-muted-foreground">
+              Dados públicos observados, carteiras relevantes e evidências para revisão.
+              Os sinais não são prova de manipulação.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={refresh} variant="outline" size="sm" disabled={refreshing}>
+              <RefreshCw className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+              Atualizar dados
             </Button>
-          ))}
-        </Card>
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Principais anomalias</h3>
-          {anomalies.map((a) => (
-            <div key={a.match_id} className="rounded-lg border p-3">
-              <MatchLink id={a.match_id}>{terminalMatchName(a.match)}</MatchLink>
-              <p className="text-sm">Pontuação: {a.score}/100</p>
+            <Button asChild size="sm">
+              <Link to="/pro-terminal/anomaly">
+                Investigar alertas <ArrowRight className="ml-2 size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+        <div className="relative mt-5 flex flex-wrap items-center gap-2 text-xs">
+          <span role="status" className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 font-bold tracking-wide ${freshStatus[collector.level]}`}>
+            <span className={`size-2 rounded-full bg-current ${collector.level === "live" ? "animate-pulse" : ""}`} />
+            COLETOR {collector.label}
+          </span>
+          <span className="rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-muted-foreground">
+            Última coleta {elapsedLabel(freshness, now)}
+          </span>
+          <span className="rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-muted-foreground">
+            Última operação da fonte {tradesQuery.isSuccess ? elapsedLabel(lastTrade, now) : "não verificada"}
+          </span>
+          <span className="rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-muted-foreground">
+            {polling ? `Tela atualiza a cada ${Math.round(polling / 1000)}s` : "Atualização automática da tela desligada"}
+          </span>
+        </div>
+      </div>
+
+      {failed && (
+        <div role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          Parte dos dados não pôde ser carregada. Métricas indisponíveis não representam zero.
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricLink
+          to="/pro-terminal/wallets"
+          icon={Wallet}
+          label="Carteiras relevantes · 24h"
+          value={tradesQuery.isSuccess && !large.error ? large.wallets.size : "—"}
+          detail={`A partir de ${terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada. Ver carteiras.`}
+        />
+        <MetricLink
+          to="/pro-terminal/market-flow"
+          icon={Activity}
+          label="Volume observado · 24h"
+          value={tradesQuery.isSuccess ? terminalMoney(terminalTradeTotal(tradesQuery.data ?? [])) : "—"}
+          detail={tradesQuery.isSuccess
+            ? `${tradesQuery.data.length} operações registradas na janela. Abrir fluxo.`
+            : "Volume não verificado. Abrir fluxo."}
+        />
+        <MetricLink
+          to="/pro-terminal/anomaly"
+          icon={Zap}
+          label="Movimentos relevantes · 24h"
+          value={tradesQuery.isSuccess && !large.error ? large.movements.length : "—"}
+          detail="Entradas, vendas e concentrações observadas. Não são acusações."
+        />
+        <MetricLink
+          to="/pro-terminal/anomaly"
+          icon={ShieldAlert}
+          label="Alertas registrados · 24h"
+          value={alertsQuery.isSuccess ? recentAlerts.length : "—"}
+          detail={alertsQuery.data?.limited
+            ? "Amostra limitada aos 200 alertas recentes. Ver radar."
+            : "Alertas individuais documentados. Ver evidências."}
+        />
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+        <Card className={`${sectionStyle} space-y-4`}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-lg font-bold">
+                <Zap className="size-5 text-violet-400" aria-hidden="true" />
+                Alertas para investigar
+              </h3>
+              <p className="text-xs text-muted-foreground">Eventos registrados com evidências; movimentações observadas aparecem abaixo quando não há alertas recentes.</p>
+            </div>
+            <Link to="/pro-terminal/anomaly" className="text-xs font-semibold text-violet-300 hover:underline">
+              Abrir radar <ArrowUpRight className="inline size-3" aria-hidden="true" />
+            </Link>
+          </div>
+          {alertsQuery.isPending && <p className="text-sm text-muted-foreground">Carregando alertas...</p>}
+          {alertsQuery.isSuccess && topAlerts.map((alert) => (
+            <div key={alert.id} className="rounded-lg border border-border/70 bg-background/60 p-3 transition-colors hover:border-violet-500/50">
+              <div className="flex items-start justify-between gap-3">
+                <Link to="/pro-terminal/anomaly" className="min-w-0 font-semibold hover:text-violet-300 hover:underline">
+                  {anomalyLabels[alert.anomaly_type] ?? "Evento para revisão"}
+                  <ArrowUpRight className="ml-1 inline size-3" aria-hidden="true" />
+                </Link>
+                <span className="shrink-0 rounded-md bg-amber-500/10 px-2 py-1 text-xs font-bold tabular-nums text-amber-300">
+                  Score {alert.score}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Clock3 className="size-3" aria-hidden="true" />
+                {terminalDate(alert.detected_at, timezone)}
+                <span>·</span>
+                {alert.wallet?.address ? (
+                  <WalletLink address={alert.wallet.address}>
+                    {terminalWalletName(alert.wallet)}
+                  </WalletLink>
+                ) : <span>Carteira não vinculada</span>}
+                <span>· Mercado {terminalShortId(alert.condition_id)}</span>
+              </div>
             </div>
           ))}
-          {!anomalyQuery.isPending && !anomalyQuery.isError && !anomalies.length && (
-            <p className="text-sm text-muted-foreground">
-              Sem pontuações por partida gravadas. Confira os alertas individuais no radar.
-            </p>
+          {alertsQuery.isSuccess && !topAlerts.length && (
+            <div className="rounded-lg border border-dashed border-violet-500/30 bg-violet-500/[0.06] p-4">
+              <p className="font-semibold">Sem alertas individuais nas últimas 24h</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Isso não significa ausência de negociações. Movimentos relevantes são observações,
+                enquanto um alerta precisa cumprir critérios adicionais.
+              </p>
+              {movements.slice(0, 2).map((movement) => (
+                <Link
+                  key={movement.id}
+                  to="/pro-terminal/anomaly"
+                  className="mt-3 flex items-center justify-between gap-2 rounded-md border border-border/70 bg-background/80 px-3 py-2 text-sm hover:border-violet-400/50"
+                >
+                  <span className="min-w-0 truncate">{largeMovementLabels[movement.kind]}</span>
+                  <span className="shrink-0 font-semibold tabular-nums">{terminalMoney(movement.valueUsd)}</span>
+                </Link>
+              ))}
+            </div>
           )}
         </Card>
-        <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Atividade das grandes carteiras</h3>
-          {featured.slice(0, 3).map(({ wallet: w, evidence }) => (
-            <div key={w.id} className="rounded-lg border p-3 text-sm">
-              <WalletLink address={w.address}>{terminalWalletName(w)}</WalletLink>
-              <p className="text-muted-foreground">
-                {terminalMoney(Math.max(evidence.largestTradeUsd, evidence.peakEntryUsd))} ·{" "}
-                {terminalDate(evidence.lastAt, timezone)}
-              </p>
+
+        <Card className={`${sectionStyle} space-y-4`}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-lg font-bold">
+                <Wallet className="size-5 text-violet-400" aria-hidden="true" />
+                Carteiras em destaque
+              </h3>
+              <p className="text-xs text-muted-foreground">Clique para abrir perfil, operações e cronologia.</p>
             </div>
+            <Link to="/pro-terminal/wallets" className="text-xs font-semibold text-violet-300 hover:underline">
+              Ver todas <ArrowUpRight className="inline size-3" aria-hidden="true" />
+            </Link>
+          </div>
+          {featured.slice(0, 5).map(({ wallet, evidence }, index) => (
+            <Link
+              key={wallet.id}
+              to="/pro-terminal/wallets/$address"
+              params={{ address: wallet.address }}
+              className="group flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-background/60 p-3 transition-all hover:border-violet-400/60 hover:bg-violet-500/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-xs font-bold text-violet-300">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-sm font-semibold">{terminalWalletName(wallet)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Último movimento {elapsedLabel(evidence.lastAt, now)}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="text-sm font-bold tabular-nums">
+                  {terminalMoney(Math.max(evidence.largestTradeUsd, evidence.peakEntryUsd))}
+                </span>
+                <ArrowUpRight className="size-4 text-violet-300 opacity-60 group-hover:opacity-100" aria-hidden="true" />
+              </div>
+            </Link>
           ))}
           {walletsQuery.isSuccess && tradesQuery.isSuccess && !large.error && !featured.length && (
-            <p className="text-sm text-muted-foreground">
-              Nenhuma grande carteira na lista carregada.
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              Nenhuma carteira acima do critério no recorte carregado.
+              <Link to="/pro-terminal/wallets" className="ml-1 text-violet-300 underline">Ver todas as carteiras</Link>.
             </p>
           )}
+          {large.error && <p role="alert" className="text-sm text-destructive">{large.error}</p>}
         </Card>
       </div>
-      <section className="space-y-3">
-        <h2 className="font-semibold">Movimentações relevantes nas últimas 24h</h2>
-        {large.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {large.error}
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+        <Card className={`${sectionStyle} space-y-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-lg font-bold">
+                <Database className="size-5 text-violet-400" aria-hidden="true" />
+                Saúde do coletor
+              </h3>
+              <p className="text-xs text-muted-foreground">{collector.detail}</p>
+            </div>
+            <span className={`rounded-full border px-3 py-1 text-xs font-bold ${freshStatus[collector.level]}`}>
+              {collector.label}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Última conclusão</p>
+              <p className="mt-1 text-sm font-semibold">{terminalDate(syncQuery.data?.completed_at, timezone)}</p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Latência fonte → observação (p50)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">
+                {syncQuery.data?.latency?.source?.p50 == null
+                  ? "Não medida"
+                  : `${(syncQuery.data.latency.source.p50 / 1000).toFixed(1)}s`}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Mercados processados (última rodada)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.metrics.marketsProcessed ?? "—"}</p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Erros registrados (última rodada)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{errors ?? "—"}</p>
+            </div>
+          </div>
+          <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            LIVE indica execução bem-sucedida recente no banco, não streaming de cada operação.
+            Um status antigo nunca é apresentado como ao vivo.
           </p>
-        )}
+          <Link to="/pro-terminal/settings" className="inline-flex items-center gap-1 text-sm font-semibold text-violet-300 hover:underline">
+            Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </Card>
+
+        <Card className={`${sectionStyle} space-y-4`}>
+          <h3 className="text-lg font-bold">Onde investigar agora</h3>
+          <p className="text-xs text-muted-foreground">
+            Todos os caminhos abrem telas reais do Terminal Pro.
+          </p>
+          {([
+            ["/pro-terminal/wallets", "Grandes carteiras", "Perfis, compras e vendas"],
+            ["/pro-terminal/market-flow", "Fluxo de mercado", "Negociações e direção do fluxo"],
+            ["/pro-terminal/anomaly", "Radar de anomalias", "Movimentos, alertas e evidências"],
+            ["/pro-terminal/matches", "Partidas monitoradas", "Contexto esportivo e vínculos"],
+          ] as const).map(([to, title, detail]) => (
+            <Link
+              key={to}
+              to={to}
+              className="group flex items-center justify-between rounded-lg border border-border/70 bg-background/50 px-3 py-3 transition-colors hover:border-violet-400/60 hover:bg-violet-500/[0.08]"
+            >
+              <span>
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className="block text-xs text-muted-foreground">{detail}</span>
+              </span>
+              <ArrowUpRight className="size-4 text-violet-300 opacity-60 group-hover:opacity-100" aria-hidden="true" />
+            </Link>
+          ))}
+          <div className="border-t border-border/70 pt-3 text-xs text-muted-foreground">
+            {scoreQuery.isSuccess
+              ? `${scoreQuery.data.length} scores por partida armazenados no recorte de até 10.`
+              : "Scores por partida indisponíveis."}
+            {" "}Alertas individuais são exibidos independentemente desses scores.
+          </div>
+        </Card>
+      </div>
+
+      <section className={`${sectionStyle} space-y-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-lg font-bold">
+              <Activity className="size-5 text-violet-400" aria-hidden="true" />
+              Movimentações relevantes · 24h
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Cada evidência pode ser investigada pelo perfil da carteira ou pelo radar.
+            </p>
+          </div>
+          <Link to="/pro-terminal/anomaly" className="inline-flex items-center gap-1 text-sm font-semibold text-violet-300 hover:underline">
+            Ver histórico <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
+        {tradesQuery.isPending && <p className="text-sm text-muted-foreground">Carregando movimentações...</p>}
         {tradesQuery.isSuccess && !large.error && (
-          <LargeMovementList
-            movements={large.movements.slice(0, 5)}
-            timezone={timezone}
-            wallets={wallets}
-          />
+          <LargeMovementList movements={large.movements.slice(0, 6)} timezone={timezone} wallets={wallets} />
         )}
-        <Link to="/pro-terminal/anomaly" className="text-sm text-primary hover:underline">
-          Abrir histórico de movimentações
-        </Link>
+        {large.error && <p role="alert" className="text-sm text-destructive">{large.error}</p>}
       </section>
     </div>
   );
