@@ -9,6 +9,7 @@ export type TerminalMarketIdentity = {
   eventSlug: string | null;
   marketType: string | null;
   outcomes: string[];
+  clobTokenIds: string[];
   snapshotPrices: Array<number | null>;
   closed: boolean | null;
   fetchedAt: string;
@@ -55,6 +56,10 @@ export function parseTerminalGammaMarket(row: unknown, requested: Set<string>, f
   const conditionId = typeof item.conditionId === "string" ? item.conditionId.toLowerCase() : "";
   if (!validCondition(conditionId) || !requested.has(conditionId)) return null;
   const outcomes = stringArray(item.outcomes);
+  const tokens = stringArray(item.clobTokenIds);
+  const clobTokenIds = tokens.length === outcomes.length &&
+    tokens.every((token) => /^(?:[0-9]{1,100}|0x[0-9a-f]{64})$/i.test(token))
+    ? tokens : [];
   const prices = priceArray(item.outcomePrices, outcomes.length);
   const event = Array.isArray(item.events) && item.events.length === 1
     && item.events[0] && typeof item.events[0] === "object"
@@ -67,6 +72,7 @@ export function parseTerminalGammaMarket(row: unknown, requested: Set<string>, f
     eventSlug,
     marketType: safeText(item.sportsMarketType) ?? safeText(item.marketType),
     outcomes,
+    clobTokenIds,
     snapshotPrices: prices,
     closed: typeof item.closed === "boolean" ? item.closed : null,
     fetchedAt,
