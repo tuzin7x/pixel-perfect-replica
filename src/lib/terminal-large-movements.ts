@@ -77,7 +77,7 @@ const iso = (at: number) => new Date(at).toISOString();
 const outcomeIndex = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 255;
 const validPrice = (value: number | null): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0 && value < 1;
+  typeof value === "number" && Number.isFinite(value) && value > 0 && value <= 1;
 const condition = (value: string) => {
   const id = conditionKey(value);
   return /^0x[0-9a-f]{64}$/.test(id) ? id : null;
@@ -522,7 +522,9 @@ export function analyzeLargeMovements(
         continue;
       }
       if (sells.length && row.at - sells[0]!.at > WINDOW_MS) resetSwitch();
-      if (row.outcome == null) {
+      // CS2 winner markets are binary. An invalid/nonbinary outcome must never
+      // be classified as an opposite side based only on different numeric IDs.
+      if (row.outcome !== 0 && row.outcome !== 1) {
         resetSwitch();
         continue;
       }
@@ -531,8 +533,7 @@ export function analyzeLargeMovements(
         sells.push(row);
         sold += row.usd;
       } else if (sells.length && (sells[0]?.outcome === 0 || sells[0]?.outcome === 1) &&
-          (row.outcome === 0 || row.outcome === 1) && sells[0]?.outcome !== row.outcome &&
-          row.at > (sells.at(-1)?.at ?? Infinity)) {
+          sells[0]?.outcome !== row.outcome && row.at > (sells.at(-1)?.at ?? Infinity)) {
         if (buys.length && buys[0]!.outcome !== row.outcome) {
           resetSwitch();
           continue;
