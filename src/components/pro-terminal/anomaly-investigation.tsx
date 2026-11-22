@@ -339,7 +339,7 @@ export function AnomalyInvestigation({
                   <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.soldUsd))}</p>
                   {nonnegative(details.soldShares) != null && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {true ? "Redução observada" : "Aumento observado"}:{" "}
+                      {"Redução observada"}:{" "}
                       {nonnegative(details.soldShares)!.toLocaleString("pt-BR")} cotas
                     </p>
                   )}
@@ -363,7 +363,7 @@ export function AnomalyInvestigation({
                   <p className="mt-1 text-lg font-bold tabular-nums">{terminalMoney(nonnegative(details.boughtUsd))}</p>
                   {nonnegative(details.boughtShares) != null && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {false ? "Redução observada" : "Aumento observado"}:{" "}
+                      {"Aumento observado"}:{" "}
                       {nonnegative(details.boughtShares)!.toLocaleString("pt-BR")} cotas
                     </p>
                   )}
