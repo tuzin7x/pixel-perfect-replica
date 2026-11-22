@@ -249,7 +249,6 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       target: { value: "all" },
     });
     await screen.findByText("Alfa");
-    expect(await import("@/lib/pro-terminal.functions").then(mod => mod.readWatchedTerminalWallets)).toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("Buscar carteira por endereço ou apelido"), {
       target: { value: "Beta" },
     });
@@ -523,6 +522,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<SettingsView />);
     await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
     await screen.findByText("Alfa");
+    expect(await import("@/lib/pro-terminal.functions").then(mod => mod.readWatchedTerminalWallets)).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.change(screen.getByRole("combobox", { name: "Pontuação mínima no radar" }), {
       target: { value: "80" },
