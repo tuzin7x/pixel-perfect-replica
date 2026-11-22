@@ -395,7 +395,8 @@ export function MatchesView() {
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-xl font-bold leading-snug">
                   <MatchLink id={match.id}>
-                    {match.team1?.name || "Equipe não vinculada"} vs {match.team2?.name || "Equipe não vinculada"}
+                    <span>{match.team1?.name || "Equipe não vinculada"}</span> vs{" "}
+                    <span>{match.team2?.name || "Equipe não vinculada"}</span>
                   </MatchLink>
                 </h2>
                 {match.team1_score != null && match.team2_score != null && (
@@ -459,6 +460,72 @@ export function MatchesView() {
                   )}
                 </div>
               )}
+              <details className="mt-3 rounded-xl border border-border/60 p-3 text-sm">
+                <summary className="cursor-pointer font-semibold">Ver origem dos dados, limites e vínculos</summary>
+                <div className="mt-3">
+              <div className="space-y-1 text-sm" aria-label="Evidências desta partida">
+                <p>
+                  Mercado:{" "}
+                  {proof.market.state === "present"
+                    ? `${proof.market.conditions.length} vínculo(s) inequívoco(s)`
+                    : proof.market.state === "conflict"
+                      ? "Conflito de vínculo; associação não confirmada"
+                      : proof.market.invalidConditions.length
+                        ? "Condição inválida; vínculo não confirmado"
+                        : proof.market.state === "unknown"
+                          ? "Verificação indisponível ou em andamento"
+                          : "Sem vínculo confirmado neste recorte"}
+                  .
+                </p>
+                {proof.market.conditions.slice(0, 3).map((link) => (
+                  <div key={link.conditionId} className="space-y-1">
+                    <p className="break-all font-mono text-xs" title={link.conditionId}>
+                      {terminalShortId(link.conditionId)} ·{" "}
+                      {link.source === "registered" ? "registrado" : "verificado na sessão"}
+                    </p>
+                    {link.marketUrl && (
+                      <a
+                        href={link.marketUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-primary hover:underline"
+                      >
+                        Mercado de referência na Polymarket
+                      </a>
+                    )}
+                  </div>
+                ))}
+                {proof.market.conditions.length > 3 && (
+                  <p className="text-xs">
+                    Mais {proof.market.conditions.length - 3} vínculo(s) inequívoco(s).
+                  </p>
+                )}
+                {!!proof.market.conflicts.length && proof.market.state === "present" && (
+                  <p className="text-xs">
+                    {proof.market.conflicts.length} condição(ões) com conflito desconsiderada(s).
+                  </p>
+                )}
+                <p>
+                  Movimentação (24h):{" "}
+                  {proof.activity.state === "unknown"
+                    ? "Não confirmada; fonte ou vínculo indisponível"
+                    : proof.activity.state === "present"
+                      ? `${proof.activity.count} negociação(ões) armazenada(s)`
+                      : "Nenhuma negociação armazenada no recorte"}
+                  .
+                </p>
+                <p>
+                  Alertas individuais:{" "}
+                  {proof.alerts.state === "unknown"
+                    ? "Consulta ou associação não confirmada"
+                    : proof.alerts.state === "present"
+                      ? `${proof.alerts.count} no recorte consultado`
+                      : "Nenhum no recorte consultado"}
+                  .
+                </p>
+              </div>
+                </div>
+              </details>
               <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-4">
                 <Link to="/pro-terminal/matches/$matchId" params={{matchId: match.id}}
                   className={friendlyAction}>
