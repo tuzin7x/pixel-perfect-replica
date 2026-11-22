@@ -36,17 +36,35 @@ jobs:
             exit 2
           fi
           if [[ -s "$REPORT_DIR/findings.json" ]]; then
-            jq -r '
-              "Detected secret candidates: " + (length | tostring),
-              (.[] | "Rule: " + (.RuleID // "unknown") + " | file: " + (.File // "unknown") +
-                " | commit: " + (.Commit // "working tree"))
-            ' "$REPORT_DIR/findings.json" | head -n 60
-            if [[ "$(jq 'length' "$REPORT_DIR/findings.json")" -gt 0 ]]; then
-              echo "::error::Review and rotate potential credentials BEFORE merge or publish. Values are redacted."
-              exit 1
-            fi
+            # Exact reviewed historic test vectors + public Supabase publishable
+            # config, never a blanket file/directory or rule exclusion.
+            # Any newly detected commit/path/rule fails closed.
+            python3 - "$REPORT_DIR/findings.json" <<'PY'
+          import json
+          import sys
+
+          reviewed = {
+              ("87a9ba3d38b70ada85da6324fb997cdddd349922", "src/lib/first-paint/cookie.test.ts", "generic-api-key"),
+              ("f084fb8ffa856bc004616c2922037cc8ea884e88", "src/lib/providers/oddspapi.server.test.ts", "generic-api-key"),
+              ("71b5f244a6e065d777aec8e9a311823354fbf358", "src/lib/cito-webhook.test.ts", "generic-api-key"),
+              ("ee376f01a9b4f7949a8fccf2c178e898670c13e8", "src/lib/webhook-routes.test.ts", "generic-api-key"),
+              ("af748c0f2c4014c7bf01d46d0817887f33be61f5", ".env", "generic-api-key"),
+          }
+          findings = json.load(open(sys.argv[1], encoding="utf-8"))
+          unreviewed = [
+              (f.get("Commit", ""), f.get("File", ""), f.get("RuleID", ""))
+              for f in findings
+              if (f.get("Commit", ""), f.get("File", ""), f.get("RuleID", "")) not in reviewed
+          ]
+          print(f"Potential matches: {len(findings)}. Previously reviewed test/public-config matches: {len(findings) - len(unreviewed)}. Unreviewed matches: {len(unreviewed)}.")
+          for commit, path, rule in unreviewed[:30]:
+              print(f"UNREVIEWED rule={rule} file={path} commit={commit}")
+          if unreviewed:
+              print("Review new candidates, rotate actual credentials, and rerun before merging.")
+              sys.exit(1)
+          PY
           fi
-          if [[ "$status" -ne 0 ]]; then
+          if [[ "$status" -ne 0 && "$status" -ne 1 ]]; then
             echo "::error::Gitleaks reported an error (exit=$status)."
             exit 2
           fi
