@@ -76,6 +76,16 @@ describe("large movement threshold and qualification", () => {
       largeWalletMarketKey("wallet-a", `0x${"a".repeat(64)}`),
     );
   });
+  it("accepts a verified $1.00 share price without accepting out-of-range prices", () => {
+    const atOne = fill("at-one", 1000, 0, { size: 1000, price: 1 });
+    expect(ofKind([atOne], "large-buy")).toHaveLength(1);
+    expect(analyze([atOne]).wallets.get("wallet-a")?.largestTradeUsd).toBe(1000);
+    for (const invalidPrice of [0, -0.01, 1.001, Infinity, NaN]) {
+      const bad = fill("invalid", 1000, 0, { size: 1000, price: invalidPrice });
+      expect(ofKind([bad], "large-buy")).toHaveLength(0);
+    }
+    expect(ofKind([fill("conflict", 1000, 0, { size: 1001, price: 1 })], "large-buy")).toHaveLength(0);
+  });
   it("never adds small fills or exposure across different conditions", () => {
     const result = analyze(
       Array.from({ length: 10 }, (_, i) =>
