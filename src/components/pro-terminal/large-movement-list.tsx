@@ -163,7 +163,7 @@ export function LargeMovementList({
                           to="/pro-terminal/wallets/$address"
                           params={{ address: soloWallet.address }}
                           hash={`trade-${id}`}
-                          className="text-violet-300 hover:underline"
+                          className="text-red-300 hover:underline"
                         >
                           {id} <ArrowUpRight className="inline size-3" aria-hidden="true" />
                         </Link>
