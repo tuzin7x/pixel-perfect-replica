@@ -100,11 +100,11 @@ function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#07050d]">
+    <div className="relative min-h-screen overflow-hidden bg-[#08090c]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: "linear-gradient(rgba(167,139,250,.8) 1px,transparent 1px),linear-gradient(90deg,rgba(167,139,250,.8) 1px,transparent 1px)", backgroundSize: "44px 44px" }} />
-        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-violet-700/25 blur-[110px]" />
-        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-fuchsia-600/20 blur-[110px]" style={{ animationDelay: "1.5s" }} />
+        <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: "linear-gradient(rgba(255,91,98,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,91,98,.55) 1px,transparent 1px)", backgroundSize: "44px 44px" }} />
+        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-red-700/15 blur-[110px]" />
+        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-rose-700/10 blur-[110px]" style={{ animationDelay: "1.5s" }} />
       </div>
       <div className="relative mx-auto grid min-h-screen max-w-7xl items-center gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[1.1fr_minmax(0,26rem)]">
         {/* showcase */}
@@ -115,12 +115,12 @@ function AuthPage() {
             <Link to="/" className="lp-up flex items-center gap-4" aria-label="7x Intelligence — início">
               <HeroLogo size={104} />
               <div>
-                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-violet-300 to-fuchsia-400 bg-clip-text text-transparent">7x</span> Intelligence</p>
+                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
                 <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
-              Palpites gravados <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
+              Palpites gravados <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
             </h1>
             <div className="lp-up mt-8 max-w-xl" style={{ animationDelay: "0.2s" }}><LiveScoreCard s={stats} compact /></div>
           </div>
@@ -133,7 +133,7 @@ function AuthPage() {
             {stats?.winrate != null && <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">WinRate {pct(stats.winrate)}</span>}
           </div>
           <div className="lp-card rounded-3xl p-[1.5px]">
-            <div className="rounded-3xl bg-[#0b0814]/95 p-6 backdrop-blur-xl sm:p-7">
+            <div className="rounded-3xl bg-[#111318]/95 p-6 backdrop-blur-xl sm:p-7">
               <Brand className="mb-5 hidden lg:flex" />
               {sent ? (
                 <div className="space-y-2">
@@ -155,7 +155,7 @@ function AuthPage() {
                     <form method="post" action="/auth" onSubmit={signIn} className="space-y-3">
                       <Field id="si-email" name="email" label="E-mail" type="email" />
                       <Field id="si-pass" name="password" label="Senha" type="password" />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#c9333e] to-[#ff575f] font-bold text-white shadow-[0_0_24px_-6px_#ff5058] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Entrando…" : "Entrar"}
                       </Button>
                     </form>
@@ -167,7 +167,7 @@ function AuthPage() {
                       <Field id="su-name" name="name" label="Nome" required={false} />
                       <Field id="su-email" name="email" label="E-mail" type="email" />
                       <Field id="su-pass" name="password" label="Senha (mín. 8 caracteres)" type="password" minLength={8} />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 font-bold text-white shadow-[0_0_24px_-6px_#a855f7] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#c9333e] to-[#ff575f] font-bold text-white shadow-[0_0_24px_-6px_#ff5058] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Criando…" : "Criar conta"}
                       </Button>
                     </form>
