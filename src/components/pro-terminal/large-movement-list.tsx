@@ -1,4 +1,6 @@
 import { Card } from "@/components/ui/card";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { terminalMoney, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
 import type { LargeMovement } from "@/lib/terminal-large-movements";
 import { largeMovementLabels } from "@/lib/use-terminal-large-movements";
@@ -36,7 +38,7 @@ export function LargeMovementList({
           <li key={movement.id}>
             <Card className="space-y-1 p-3 text-sm">
               <p className="flex flex-wrap justify-between gap-2 font-semibold">
-                <span>{largeMovementLabels[movement.kind]}</span>
+                <Link to="/pro-terminal/anomaly" className="hover:text-violet-300 hover:underline">{largeMovementLabels[movement.kind]} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
                 <span className="tabular-nums">{terminalMoney(movement.valueUsd)}</span>
               </p>
               <p className="text-muted-foreground">
@@ -48,7 +50,7 @@ export function LargeMovementList({
                 {match ? (
                   <MatchLink id={match.id}>{match.name}</MatchLink>
                 ) : (
-                  `Mercado ${terminalShortId(movement.conditionId)}`
+                  <Link to="/pro-terminal/market-flow" className="hover:text-violet-300 hover:underline">Mercado {terminalShortId(movement.conditionId)} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
                 )}
               </p>
               <div className="flex flex-wrap gap-x-3 text-xs">
