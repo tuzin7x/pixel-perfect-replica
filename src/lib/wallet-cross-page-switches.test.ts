@@ -36,6 +36,25 @@ describe("persisted cross-page wallet side-switch detection", () => {
     });
   });
 
+  it("reconstructs the same observed switch when an earlier sale is ingested after the buy", () => {
+    const result = findRecordedCrossPageSwitches(
+      [sale, buy],
+      // Only the earlier sale was returned by this provider page; the
+      // later buy was previously persisted in a different round.
+      new Set(["sell-old"]),
+      new Set(["sell-old"]),
+      asOf,
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      soldAt: time(0),
+      boughtAt: time(60),
+      pageEvidenceIds: ["sell-old"],
+      soldOutcome: "WBT",
+      boughtOutcome: "Phantom",
+    });
+  });
+
   it("does not duplicate a switch that is fully contained in the current provider page", () => {
     expect(findRecordedCrossPageSwitches(
       [sale, buy], new Set(["sell-old","buy-new"]), new Set(["buy-new"]), asOf,
