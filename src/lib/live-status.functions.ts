@@ -65,7 +65,7 @@ export const refreshLiveMatchStatuses = createServerFn({ method: "POST" })
         // Only the settlement ledgers run here, under a time budget: recording
         // picks, analyses and shadow forecasts stays in the scheduled jobs.
         // Running them inline got this request killed at the 3-min reaper.
-        const { settlePendingLedgers } = await import("@/lib/settlement.server");
+        const { settlePendingLedgers } = await import("@/lib/settlement/settlement.server");
         const settlement = await settlePendingLedgers(supabaseAdmin, {
           deadline: Date.parse(startedAt) + BROWSER_LIVE_SETTLE_BUDGET_MS,
         });
