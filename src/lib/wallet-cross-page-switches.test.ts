@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { findRecordedCrossPageSwitches, type RecordedSwitchTrade } from "./wallet-cross-page-switches";
+
+const market = "0x" + "a".repeat(64);
+const base = Date.parse("2026-11-22T14:00:00.000Z");
+const time = (seconds: number) => new Date(base + seconds * 1000).toISOString();
+const trade = (id: string, side: "BUY" | "SELL", outcome: number, seconds: number,
+  patch: Partial<RecordedSwitchTrade> = {}): RecordedSwitchTrade => ({
+  id, wallet_id: "wallet-a", condition_id: market,
+  transaction_hash: "0x" + (id.includes("sell") ? "b" : "c").repeat(64),
+  side, outcome_index: outcome, outcome: outcome === 0 ? "WBT" : "Phantom",
+  price: side === "SELL" ? 0.4 : 0.5,
+  size: 3000,
+  value_usd: side === "SELL" ? 1200 : 1500,
+  timestamp: time(seconds),
+  received_at: time(seconds + 2),
+  created_at: time(seconds + 3),
+  ...patch,
+});
+const asOf = base + 20 * 60_000;
+const sale = trade("sell-old", "SELL", 0, 0);
+const buy = trade("buy-new", "BUY", 1, 60);
+
+describe("persisted cross-page wallet side-switch detection", () => {
+  it("links a stored prior sale to a newly inserted buy of the opposite outcome", () => {
+    const events = findRecordedCrossPageSwitches(
+      [sale, buy], new Set(["buy-new"]), new Set(["buy-new"]), asOf);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      walletId: "wallet-a", conditionId: market,
+      soldOutcomeIndex: 0, boughtOutcomeIndex: 1,
+      soldUsd: 1200, boughtUsd: 1500, observedUsd: 1200,
+      intervalSeconds: 60,
+      tradeIds: ["buy-new", "sell-old"],
+      newlyRecordedIds: ["buy-new"],
+    });
+  });
+
+  it("does not duplicate a switch that is fully contained in the current provider page", () => {
+    expect(findRecordedCrossPageSwitches(
+      [sale, buy], new Set(["sell-old","buy-new"]), new Set(["buy-new"]), asOf,
+    )).toHaveLength(0);
+  });
+
+  it("never treats replayed/old ledger rows as new evidence", () => {
+    expect(findRecordedCrossPageSwitches([sale, buy], new Set(["buy-new"]),
+      new Set(), asOf)).toEqual([]);
+  });
+
+  it("does not mistake selling one outcome then buying the SAME outcome for a switch", () => {
+    expect(findRecordedCrossPageSwitches(
+      [sale, { ...buy, outcome_index: 0, outcome: "WBT" }],
+      new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    )).toEqual([]);
+  });
+
+  it("requires five-minute temporal order and sufficient size", () => {
+    for (const sample of [
+      trade("buy-new", "BUY", 1, 301),
+      trade("buy-new", "BUY", 1, -10),
+      trade("buy-new", "BUY", 1, 60, { size: 100, value_usd: 50 }),
+    ]) {
+      expect(findRecordedCrossPageSwitches(
+        [sale, sample], new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+      )).toEqual([]);
+    }
+  });
+
+  it("never crosses wallet or market boundaries", () => {
+    expect(findRecordedCrossPageSwitches(
+      [sale, { ...buy, wallet_id: "wallet-b" }],
+      new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    )).toEqual([]);
+    expect(findRecordedCrossPageSwitches(
+      [sale, { ...buy, condition_id: "0x" + "c".repeat(64) }],
+      new Set(["buy-new"]), new Set(["buy-new"]), asOf,
+    )).toEqual([]);
+  });
+
+  it("refuses repeated trade IDs and excessive or ambiguous ledgers", () => {
+    expect(() => findRecordedCrossPageSwitches(
+      [sale, sale], new Set(["sell-old"]), new Set(["sell-old"]), asOf,
+    )).toThrow("cross_page_ambiguous_trade_id");
+    expect(() => findRecordedCrossPageSwitches(
+      Array(1001).fill(sale), new Set(["sell-old"]), new Set(["sell-old"]), asOf,
+    )).toThrow("cross_page_history_incomplete");
+  });
+});
