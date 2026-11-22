@@ -238,7 +238,47 @@ export function MatchesView() {
           claims.isFetching
         }
         onRefresh={refresh}
-      >
+      />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <TerminalStat label="Partidas na seleção" value={query.isSuccess ? matches.length : "—"}
+          footnote="Após os filtros de status, equipe e torneio." icon={CalendarDays}/>
+        <TerminalStat label="Com mercado identificado" value={claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.market.state === "present").length : "—"}
+          footnote="Vínculo exato do mercado com a partida." icon={Trophy}/>
+        <TerminalStat label="Com atividade observada" value={trades.isSuccess && claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.activity.state === "present").length : "—"}
+          footnote="Pelo menos uma operação na amostra das últimas 24h." icon={Activity}/>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", "Todos"],
+            ["live", "Ao Vivo"],
+            ["upcoming", "Próximas"],
+            ["finished", "Encerradas"],
+          ] as const
+        ).map(([value, label]) => (
+          <Button
+            key={value}
+            size="sm"
+            variant={status === value ? "default" : "outline"}
+            aria-pressed={status === value}
+            onClick={() => {
+              setStatus(value);
+              setTournament("all");
+              setTeam("all");
+              setLimit(10);
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <details className="rounded-2xl border border-border/70 bg-card/40 p-4">
+        <summary className="cursor-pointer text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          Filtros avançados e verificação
+        </summary>
+        <div className="mt-4 flex flex-wrap gap-3">
         <TerminalSelect
           label="Formato"
           value={format}
@@ -286,47 +326,15 @@ export function MatchesView() {
               </option>
             ))}
         </TerminalSelect>
-      </TerminalToolbar>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <TerminalStat label="Partidas na seleção" value={query.isSuccess ? matches.length : "—"}
-          footnote="Após os filtros de status, equipe e torneio." icon={CalendarDays}/>
-        <TerminalStat label="Com mercado identificado" value={claimsReady
-          ? matches.filter(m => proofs.get(m.id)?.market.state === "present").length : "—"}
-          footnote="Vínculo exato do mercado com a partida." icon={Trophy}/>
-        <TerminalStat label="Com atividade observada" value={trades.isSuccess && claimsReady
-          ? matches.filter(m => proofs.get(m.id)?.activity.state === "present").length : "—"}
-          footnote="Pelo menos uma operação na amostra das últimas 24h." icon={Activity}/>
-      </div>
+        </div>
+        <div className="mt-4">
       <div className="flex flex-wrap gap-4">
         {checkbox("Com mercado vinculado", marketOnly, setMarketOnly)}
         {checkbox("Com movimentação (24h)", activityOnly, setActivityOnly)}
         {checkbox("Com alertas no recorte", alertsOnly, setAlertsOnly)}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ["all", "Todos"],
-            ["live", "Ao Vivo"],
-            ["upcoming", "Próximas"],
-            ["finished", "Encerradas"],
-          ] as const
-        ).map(([value, label]) => (
-          <Button
-            key={value}
-            size="sm"
-            variant={status === value ? "default" : "outline"}
-            aria-pressed={status === value}
-            onClick={() => {
-              setStatus(value);
-              setTournament("all");
-              setTeam("all");
-              setLimit(10);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+        </div>
+        <div className="mt-4">
       <div className="space-y-2">
         <Button
           variant="outline"
@@ -351,6 +359,8 @@ export function MatchesView() {
           </p>
         )}
       </div>
+        </div>
+      </details>
       <p className="text-xs text-muted-foreground">
         Movimentação: operações armazenadas nas últimas 24h, apenas nos vínculos inequívocos.
         Alertas: até 200 registros individuais recentes não resolvidos
