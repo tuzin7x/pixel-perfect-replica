@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import {
@@ -70,6 +71,9 @@ function MetricLink({
 }
 
 export function DashboardView() {
+  const [showPulse, setShowPulse] = useState(false);
+  const [showPublic, setShowPublic] = useState(false);
+  const [showCollector, setShowCollector] = useState(false);
   const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
   const getStatus = useServerFn(getTerminalSyncStatus);
   const options = {
@@ -377,13 +381,13 @@ export function DashboardView() {
       </div>
 
 
-      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowPulse(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-semibold">Ver gráfico do volume observado nas últimas 24 horas</summary>
-        <div className="mt-4"><WalletPulseChart trades={tradesQuery.data ?? []}
+        {showPulse && <div className="mt-4"><WalletPulseChart trades={tradesQuery.data ?? []}
           asOf={tradesQuery.dataUpdatedAt} loading={tradesQuery.isPending}
-          errored={tradesQuery.isError} timezone={timezone} /></div>
+          errored={tradesQuery.isError} timezone={timezone} /></div>}
       </details>
-      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowPublic(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-semibold">Ver consulta direta à Polymarket e diagnósticos técnicos</summary>
         <p className="mt-2 text-xs text-muted-foreground">Consulta pública limitada a mercados selecionados; os resultados não equivalem ao histórico completo.</p>
         <div className="mt-4 space-y-4">
@@ -393,7 +397,7 @@ export function DashboardView() {
           Consulta parcial de alguns mercados. Não representa todas as operações do CS2.
         </p>
       </div>
-      <LivePolymarketSource timezone={timezone} />
+      {showPublic && <LivePolymarketSource timezone={timezone} />}
         </div>
       </details>
 
@@ -412,9 +416,9 @@ export function DashboardView() {
         />
       )}
 
-      <details className="rounded-xl border border-border/70 bg-card/50 p-4">
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowCollector(event.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-semibold">Saúde do coletor e métricas técnicas</summary>
-        <div className="mt-4">
+        {showCollector && <div className="mt-4">
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -495,7 +499,7 @@ export function DashboardView() {
             Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
-        </div>
+        </div>}
       </details>
 
     </div>
