@@ -93,6 +93,9 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       tradesInserted: count(run.trades_inserted),
       tradesSkipped: count(run.trades_skipped),
       errors: count(run.error_count),
+      crossPageChecked: count(metadata.crossPageChecked),
+      crossPageCapped: count(metadata.crossPageCapped),
+      crossPageUnavailable: count(metadata.crossPageUnavailable),
       stoppedByDeadline:
         typeof metadata.stoppedByDeadline === "boolean" ? metadata.stoppedByDeadline : null,
     },
