@@ -3,6 +3,11 @@ name: CS2 Intelligence checks
 # Public repository: hosted Linux CI, one run on each main update.
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
+  pull_request:
+    branches: [feature/7x-wallet-tracker-v2]
+    paths:
+      - "src/**"
+      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
