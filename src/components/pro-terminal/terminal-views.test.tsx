@@ -95,20 +95,24 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
   readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
   readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
-  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) =>
-    JSON.stringify(await fixtures.readers.matchDetail({}, data.matchId, {}))),
+  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) => {
+    const read = fixtures.readers.matchDetail as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}));
+  }),
   readTerminalMatchAnalysisTrades: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => {
-    const rows = await Promise.all(
-      data.conditionIds.map((id) => fixtures.readers.matchTrades({}, id, 200, {})),
-    );
-    return JSON.stringify(rows.flat().sort(
-      (a: { timestamp: string }, b: { timestamp: string }) =>
-        Date.parse(b.timestamp) - Date.parse(a.timestamp),
-    ));
+    const read = fixtures.readers.matchTrades as unknown as (
+      db: unknown, conditionId: string, limit: number, signal: unknown,
+    ) => Promise<Array<{ timestamp: string }>>;
+    const rows = await Promise.all(data.conditionIds.map((id) => read({}, id, 200, {})));
+    return JSON.stringify(rows.flat().sort((a, b) =>
+      Date.parse(b.timestamp) - Date.parse(a.timestamp)));
   }),
   readTerminalMatchAnalysisAnomalies: vi.fn(async ({ data }: {
     data: { matchId: string; conditionIds: string[] };
-  }) => JSON.stringify(await fixtures.readers.matchAnomalies({}, data.matchId, {}, data.conditionIds))),
+  }) => {
+    const read = fixtures.readers.matchAnomalies as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}, data.conditionIds));
+  }),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
