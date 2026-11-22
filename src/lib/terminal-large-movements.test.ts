@@ -233,6 +233,21 @@ describe("observed sequence and proximity", () => {
       ofKind([rows[0]!, fill("same-time", 1100, 0, { outcome_index: 1 })], "side-switch"),
     ).toEqual([]);
   });
+  it("does not report a binary side switch for invalid or nonbinary outcomes", () => {
+    const sale = fill("sale", 1200, 0, { side: "SELL", outcome_index: 0 });
+    const opposite = fill("opposite", 1200, 10, { outcome_index: 1 });
+    expect(ofKind([sale, opposite], "side-switch")).toHaveLength(1);
+    for (const invalid of [2, 3, 255, -1, 0.5]) {
+      expect(ofKind([sale, fill("invalid-buy", 1200, 10, { outcome_index: invalid })], "side-switch"))
+        .toEqual([]);
+      expect(ofKind([fill("invalid-sale", 1200, 0, { side: "SELL", outcome_index: invalid }), opposite], "side-switch"))
+        .toEqual([]);
+    }
+    expect(ofKind([sale, fill("same-outcome", 1200, 10, { outcome_index: 0 })], "side-switch"))
+      .toEqual([]);
+    expect(ofKind([sale, fill("other-wallet", 1200, 10, { outcome_index: 1, wallet_id: "wallet-b" })], "side-switch"))
+      .toEqual([]);
+  });
   it("requires real burst volume and each correlated wallet to contribute the threshold itself", () => {
     const burst = Array.from({ length: 3 }, (_, i) => fill(`burst-${i}`, 400, i));
     expect(ofKind(burst, "burst")).toHaveLength(1);
