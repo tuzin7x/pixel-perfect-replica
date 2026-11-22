@@ -522,7 +522,9 @@ export function analyzeLargeMovements(
         continue;
       }
       if (sells.length && row.at - sells[0]!.at > WINDOW_MS) resetSwitch();
-      if (row.outcome == null) {
+      // CS2 winner markets are binary. An invalid/nonbinary outcome must never
+      // be classified as an opposite side based only on different numeric IDs.
+      if (row.outcome !== 0 && row.outcome !== 1) {
         resetSwitch();
         continue;
       }
