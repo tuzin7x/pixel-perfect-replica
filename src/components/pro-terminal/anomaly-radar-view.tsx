@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
+import { ArrowUpRight, Radar } from "lucide-react";
+import { recordedMarketKind, scoreIntensity } from "@/lib/terminal-friendly-copy";
+import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction } from "./terminal-friendly";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { MAX_CLOSED_MARKET_CONDITIONS } from "@/lib/polymarket/market-data";
@@ -301,7 +304,24 @@ export function AnomalyRadarView() {
   }, [selectedId, selected]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <TerminalPageIntro icon={Radar} eyebrow="Entenda o que foge do normal"
+        title="Radar de Anomalias"
+        description="O que aconteceu, em qual partida e por que merece atenção. Abra cada caso para conferir a sequência de operações e as limitações da análise."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant={scope === "large" ? "default" : "outline"} size="sm"
+              onClick={() => { setScope("large"); setSelectedId(null); }}>Movimentos</Button>
+            <Button variant={scope === "history" ? "default" : "outline"} size="sm"
+              onClick={() => { setScope("history"); setSelectedMovementId(null); }}>Alertas registrados</Button>
+          </div>
+        }
+      />
+      <TerminalExplain title="Um alerta não é uma acusação" variant="attention">
+        A intensidade é um desvio calculado pelo sistema, não a chance de fraude.
+        Compras e vendas podem ter explicações normais. A investigação mostra o que foi observado
+        e o que ainda não pode ser comprovado.
+      </TerminalExplain>
       <TerminalToolbar
         placeholder="Buscar partida, equipe ou mercado..."
         search={search}
@@ -428,6 +448,7 @@ export function AnomalyRadarView() {
               timezone={timezone}
               wallets={wallets}
               matches={matchLinks}
+              markets={marketLabels}
             />
           )}
           {movements.length > movementLimit && (
@@ -487,12 +508,12 @@ export function AnomalyRadarView() {
         )}
       <div className="grid gap-4">
         {rows.slice(0, limit).map((a, i) => (
-          <Card key={a.match_id} className="space-y-2 p-4">
+          <Card key={a.match_id} className={friendlyCard}>
             <div className="flex items-start justify-between gap-4">
               <MatchLink id={a.match_id}>
                 #{i + 1} · <span>{terminalMatchName(a.match)}</span>
               </MatchLink>
-              <strong>{a.score}/100</strong>
+              <span className="rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-xs font-semibold">{scoreIntensity(terminalNumber(a.score)).label}</span>
             </div>
             <p className="text-xs text-muted-foreground">
               {[
@@ -581,14 +602,16 @@ export function AnomalyRadarView() {
             const first = typeof evidence?.firstTradeAt === "string" ? evidence.firstTradeAt : null;
             const last = typeof evidence?.lastTradeAt === "string" ? evidence.lastTradeAt : null;
             return (
-              <Card key={alert.id} className="space-y-2 p-4 text-sm">
+              <Card key={alert.id} className={`${friendlyCard} space-y-3 text-sm`}>
                 <div className="flex flex-wrap justify-between gap-2">
-                  <strong>{terminalAlertTitle(alert)}</strong>
-                  <strong>
-                    {recordedScore(alert.score) == null
-                      ? "Pontuação não informada"
-                      : `${recordedScore(alert.score)}/100`}
-                  </strong>
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Fato registrado</p>
+                    <h4 className="text-lg font-bold leading-snug">{terminalAlertTitle(alert)}</h4>
+                  </div>
+                  <span className="rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3 py-1.5 text-xs font-semibold text-amber-200"
+                    title="Intensidade de desvio, não probabilidade de fraude">
+                    {scoreIntensity(recordedScore(alert.score)).label}
+                  </span>
                 </div>
                 <p>
                   {alert.wallet ? (
@@ -613,8 +636,8 @@ export function AnomalyRadarView() {
                 </p>
                 {market && (
                   <p className="rounded-md border border-border/60 bg-background/60 p-2 text-xs">
-                    <span className="font-semibold">Mercado negociado:</span>{" "}
-                    {market.name}
+                    <span className="block text-xs text-muted-foreground">{recordedMarketKind(market.name)}</span>
+                    <span className="mt-1 block font-semibold">Mercado: {market.name}</span>
                     {market.outcomes && (
                       <span className="block text-muted-foreground">
                         Resultados: {market.outcomes[0]} / {market.outcomes[1]}
@@ -640,15 +663,19 @@ export function AnomalyRadarView() {
                     </div>
                   </dl>
                 )}
-                <Button
-                  id={`investigate-${alert.id}`}
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Investigar registro ${alert.id}`}
-                  onClick={() => setSelectedId(alert.id)}
-                >
-                  Investigar registro
-                </Button>
+                <div className="flex flex-wrap gap-2 border-t border-border/60 pt-3">
+                  <Button id={`investigate-${alert.id}`} variant="default" size="sm"
+                    aria-label={`Investigar registro ${alert.id}`} onClick={() => setSelectedId(alert.id)}>
+                    Entender este alerta <ArrowUpRight className="ml-1 size-3.5"/>
+                  </Button>
+                  <Link to="/pro-terminal/market-flow" hash={`market-${alert.condition_id}`}
+                    className={friendlyAction}>Ver mercado</Link>
+                  {alert.wallet && <WalletLink address={alert.wallet.address}>Abrir perfil da carteira</WalletLink>}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Pontuação interna: {recordedScore(alert.score) ?? "indisponível"}/100.
+                  Não comprova intenção, lucro ou resultado futuro.
+                </p>
               </Card>
             );
           })}
