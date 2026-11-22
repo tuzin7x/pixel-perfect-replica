@@ -238,7 +238,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       disconnect() {}
     });
     show(<DashboardView />);
-    await waitFor(() => expect(screen.getByText(/12,50/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/12,50/).length).toBeGreaterThan(0));
     expect(fixtures.readers.trades).toHaveBeenCalled();
   });
 
