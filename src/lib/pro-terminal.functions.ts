@@ -20,6 +20,36 @@ export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
     return addTerminalWallet(supabaseAdmin, data);
   });
 
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTrackedWallets } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readTrackedWallets(context.supabase));
+  });
+
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readRecentWalletTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readRecentWalletTrades(context.supabase));
+  });
+
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardAlerts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readIndividualTerminalAnomalies } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readIndividualTerminalAnomalies(context.supabase));
+  });
+
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
 export const getTerminalSyncStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
