@@ -84,6 +84,14 @@ describe("verified context for Large Movements", () => {
     expect(movementContext(market, trades, { ...match, team1_id: "other" })).toEqual([]);
   });
 
+  it("uses the verified provider index on a one-sided ledger and refuses a contradictory row", () => {
+    const indexed = { ...market, outcomeIndices: [1, 0] as const };
+    expect(movementContext(indexed, trades.slice(0, 1), match)).toEqual(
+      movementContext(market, trades, match),
+    );
+    expect(movementContext(indexed, [{ ...trades[0]!, outcome_index: 0 }], match)).toEqual([]);
+  });
+
   it("withholds prices without an ingestion timestamp and never infers a live state from a finished fixture", () => {
     const unobserved = {
       ...market,

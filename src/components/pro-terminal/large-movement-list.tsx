@@ -75,6 +75,24 @@ export function LargeMovementList({
                   {movement.intensity.sampleSize} operações anteriores do mesmo resultado e direção
                 </p>
               )}
+              {movement.walletIntensity && (
+                <p className="text-xs text-muted-foreground">
+                  Percentil na carteira {Math.round(movement.walletIntensity.percentile)} ·{" "}
+                  {movement.walletIntensity.sampleSize} operações anteriores da mesma direção
+                </p>
+              )}
+              {movement.historicalDeviation && (
+                <p className="text-xs font-medium">
+                  Desvio histórico com{" "}
+                  {movement.historicalDeviation.context === "price"
+                    ? "cotação verificada"
+                    : "placar observado"}{" "}
+                  · Evidência disponível em{" "}
+                  {terminalDate(movement.historicalDeviation.availableAt, timezone)} · Percentil{" "}
+                  {Math.round(movement.historicalDeviation.peers.percentile)} entre{" "}
+                  {movement.historicalDeviation.peers.sampleSize} operações de outras carteiras
+                </p>
+              )}
               <details className="text-xs text-muted-foreground">
                 <summary className="cursor-pointer">Ver IDs das operações</summary>
                 <ul className="max-h-28 overflow-y-auto pl-3 font-mono">

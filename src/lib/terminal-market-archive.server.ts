@@ -252,6 +252,7 @@ export function verifyArchivedMarket(
     marketUrl,
     condition_id: conditionKey(market.conditionId),
     outcomes: [rawLabels[labels.indexOf(t1)]!, rawLabels[labels.indexOf(t2)]!] as const,
+    outcomeIndices: [labels.indexOf(t1), labels.indexOf(t2)] as const,
     quotesThrough: new Date(Math.min(kickoff, frozenKickoff, gammaStart) - 1).toISOString(),
     providerVolumeUsd: nonNegative(market.volumeNum),
     ...(quote

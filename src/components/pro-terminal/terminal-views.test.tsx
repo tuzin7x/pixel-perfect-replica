@@ -756,6 +756,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     });
     expect(await screen.findByText("Variação observada: 6 cotas")).toBeInTheDocument();
     expect(screen.getByText(/Posição conciliada: —/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Histórico de compras e vendas"));
+    expect(screen.getByText(/Compra de 10 cotas/)).toBeInTheDocument();
+    expect(screen.getByText(/Venda de 4 cotas/)).toBeInTheDocument();
+    expect(screen.getByText("Variação acumulada no recorte de 6 cotas.")).toBeInTheDocument();
   });
   it("orders linked evidence by score and filters match status without removing individual alerts", async () => {
     fixtures.anomalies = [

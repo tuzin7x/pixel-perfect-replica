@@ -106,6 +106,7 @@ export type WalletReconciliationPosition = {
   outcome: string;
   /** Sum of stored BUY minus SELL sizes, not an attestation of actual holdings. */
   observedNetShares: number | null;
+  observedTimeline: WalletObservedStep[];
   quantity: number | null;
   grossCostBasisUsd: number | null;
   realizedPnlGrossUsd: number | null;
@@ -116,6 +117,16 @@ export type WalletReconciliationPosition = {
   reasons: string[];
   firstTradeAt: string | null;
   lastEventAt: string | null;
+};
+export type WalletObservedStep = {
+  at: string;
+  tradeCount: number;
+  buyShares: number | null;
+  sellShares: number | null;
+  buyUsd: number | null;
+  sellUsd: number | null;
+  cumulativeShares: number | null;
+  order: "exact" | "grouped";
 };
 export type WalletRealizedPerformance = {
   disposedCostUsd: number;
@@ -387,6 +398,26 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
   for (const group of [...groups.values()].sort((a, b) => a.identity.key.localeCompare(b.identity.key))) {
     const hardReasons = [...group.reasons, ...baseReasons];
     const events = [...group.events].sort((a, b) => a.instant < b.instant ? -1 : a.instant > b.instant ? 1 : 0);
+    const observedTimeline: WalletObservedStep[] = [];
+    let cumulativeShares = 0n;
+    const recordStep = (batch: Event[], order: WalletObservedStep["order"]) => {
+      const buys = batch.filter((event) => event.kind === "BUY");
+      const sells = batch.filter((event) => event.kind === "SELL");
+      if (!buys.length && !sells.length) return;
+      const buyShares = buys.reduce((sum, event) => sum + event.quantity, 0n);
+      const sellShares = sells.reduce((sum, event) => sum + event.quantity, 0n);
+      cumulativeShares += buyShares - sellShares;
+      observedTimeline.push({
+        at: new Date(batch[0]!.at).toISOString(),
+        order,
+        tradeCount: buys.length + sells.length,
+        buyShares: number(buyShares),
+        sellShares: number(sellShares),
+        buyUsd: number(buys.reduce((sum, event) => sum + event.gross, 0n)),
+        sellUsd: number(sells.reduce((sum, event) => sum + event.gross, 0n)),
+        cumulativeShares: number(cumulativeShares),
+      });
+    };
     for (let start = 0; start < events.length;) {
       let end = start + 1;
       while (end < events.length && events[end]!.instant === events[start]!.instant) end++;
@@ -394,9 +425,15 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
         const simultaneous = events.slice(start, end);
         const onChainOrder = simultaneous.every(event => event.block != null && event.log != null)
           && new Set(simultaneous.map(event => `${event.block}:${event.log}`)).size === simultaneous.length;
-        if (!onChainOrder) hardReasons.push("ambiguous_event_order");
-        else events.splice(start, end - start, ...simultaneous.sort((a, b) => a.block! - b.block! || a.log! - b.log!));
-      }
+        if (!onChainOrder) {
+          hardReasons.push("ambiguous_event_order");
+          recordStep(simultaneous, "grouped");
+        } else {
+          simultaneous.sort((a, b) => a.block! - b.block! || a.log! - b.log!);
+          events.splice(start, end - start, ...simultaneous);
+          for (const event of simultaneous) recordStep([event], "exact");
+        }
+      } else recordStep([events[start]!], "exact");
       start = end;
     }
     if (from != null && events.some(event => event.instant <= from)) hardReasons.push("event_outside_coverage");
@@ -473,7 +510,9 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
     }
     const output: WalletReconciliationPosition = {
       conditionId: group.identity.conditionId, tokenId: group.identity.tokenId, outcomeIndex: group.identity.outcomeIndex, outcome: group.identity.outcome,
-      observedNetShares: number(group.observedNet), quantity: inventoryKnown ? number(quantity) : null,
+      observedNetShares: number(group.observedNet),
+      observedTimeline,
+      quantity: inventoryKnown ? number(quantity) : null,
       grossCostBasisUsd: inventoryKnown ? number(costBasis) : null,
       realizedPnlGrossUsd: inventoryKnown ? number(realizedGross) : null,
       realizedPnlNetUsd: inventoryKnown && feesKnown ? number(realizedNet) : null,

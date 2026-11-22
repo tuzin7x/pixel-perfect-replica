@@ -37,6 +37,10 @@ describe("wallet reconciliation — stored observations and evidence", () => {
     expect(result.observations).toEqual({ tradeCount: 2, duplicatesSkipped: 0, invalidTrades: 0, buyVolumeUsd: 4, sellVolumeUsd: 2.4 });
     expect(result.positions[0]).toMatchObject({ observedNetShares: 6, quantity: null, grossCostBasisUsd: null,
       realizedPnlGrossUsd: null, realizedPnlNetUsd: null, unrealizedPnlGrossUsd: null, status: "unreconciled" });
+    expect(result.positions[0]?.observedTimeline).toMatchObject([
+      { buyShares: 10, sellShares: 0, cumulativeShares: 10, order: "exact" },
+      { buyShares: 0, sellShares: 4, cumulativeShares: 6, order: "exact" },
+    ]);
     expect(result.reasons).toEqual(expect.arrayContaining(["coverage_missing", "opening_inventory_missing", "final_inventory_missing"]));
     expect(result.realizedPnlGrossUsd).toBeNull();
   });
@@ -214,6 +218,12 @@ describe("wallet reconciliation — ordering, identity and invalid rows", () => 
       trade(1, "BUY", 10, 0.8, { timestamp: sameTime }), trade(2, "SELL", 10, 0.5)], 10));
     expect(result.reasons).toContain("ambiguous_event_order");
     expect(result.realizedPnlGrossUsd).toBeNull();
+    expect(result.positions[0]?.observedTimeline[0]).toMatchObject({
+      order: "grouped",
+      tradeCount: 2,
+      buyShares: 20,
+      cumulativeShares: 20,
+    });
   });
   it("uses actual block/log sequence rather than hash or array order for equal timestamps", () => {
     const sameTime = "2026-11-03T00:00:00Z";

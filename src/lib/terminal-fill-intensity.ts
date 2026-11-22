@@ -7,6 +7,7 @@ type ReferenceFill = {
   at: number;
   knownAt: number | null;
   usd: number;
+  wallet?: string;
 };
 
 const MIN_SAMPLE = 20;
@@ -17,12 +18,14 @@ const groupKey = (fill: ReferenceFill) => `${fill.condition}:${fill.side}:${fill
 export function observedFillIntensities(
   fills: Iterable<ReferenceFill>,
   targets: ReadonlySet<string>,
+  baseline: "market" | "wallet" | "peers" = "market",
 ) {
   type KnownFill = ReferenceFill & { knownAt: number };
   const groups = new Map<string, { references: KnownFill[]; selected: KnownFill[] }>();
   for (const fill of fills) {
     if (fill.knownAt == null || fill.outcome == null) continue;
-    const group = groupKey(fill);
+    if (baseline !== "market" && !fill.wallet) continue;
+    const group = baseline === "wallet" ? JSON.stringify([fill.wallet, fill.side]) : groupKey(fill);
     let bucket = groups.get(group);
     if (!bucket) groups.set(group, (bucket = { references: [], selected: [] }));
     const known = { ...fill, knownAt: fill.knownAt };
@@ -37,7 +40,9 @@ export function observedFillIntensities(
     let cursor = 0;
     for (const fill of selected) {
       while (cursor < references.length && references[cursor]!.knownAt < fill.at) cursor++;
-      const sample = references.slice(Math.max(0, cursor - MAX_SAMPLE), cursor);
+      const recent = references.slice(Math.max(0, cursor - MAX_SAMPLE), cursor);
+      const sample =
+        baseline === "peers" ? recent.filter((prior) => prior.wallet !== fill.wallet) : recent;
       if (sample.length < MIN_SAMPLE) continue;
       const rank = sample.reduce(
         (sum, prior) => sum + (prior.usd < fill.usd ? 1 : prior.usd === fill.usd ? 0.5 : 0),

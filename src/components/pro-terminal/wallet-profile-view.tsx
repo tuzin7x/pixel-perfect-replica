@@ -26,7 +26,13 @@ import {
   readWalletLedger,
 } from "@/lib/pro-terminal-readers";
 
-import { reconcileWalletTrades, type WalletReconciliation } from "@/lib/wallet-reconciliation";
+import {
+  reconcileWalletTrades,
+  type WalletObservedStep,
+  type WalletReconciliation,
+} from "@/lib/wallet-reconciliation";
+import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
+import { LargeMovementList } from "./large-movement-list";
 
 interface WalletProfileViewProps {
   address: string;
@@ -38,7 +44,7 @@ interface WalletProfileViewProps {
  */
 export function WalletProfileView({ address }: WalletProfileViewProps) {
   const [tab, setTab] = useState("trades");
-  const { polling, timezone } = useTerminalPreferences();
+  const { polling, timezone, preferences } = useTerminalPreferences();
   const query = useQuery({
     queryKey: terminalKeys.wallet(address),
     queryFn: ({ signal }) => readWalletDetail(supabase, address, signal),
@@ -65,10 +71,20 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     queryFn: async ({ signal }) => {
       const asOf = new Date().toISOString();
       const rows = await readWalletLedger(supabase, wallet!.id, asOf, signal);
-      return reconcileWalletTrades({ walletId: wallet!.id, trades: rows, asOf });
+      return {
+        result: reconcileWalletTrades({ walletId: wallet!.id, trades: rows, asOf }),
+        rows,
+        asOf: Date.parse(asOf),
+      };
     },
     staleTime: 60_000,
   });
+  const movementAnalysis = useTerminalLargeMovements(
+    tab === "positions" && !ledger.isError ? ledger.data?.rows : undefined,
+    ledger.data?.asOf ?? 0,
+    preferences.minTradeUsd,
+  );
+  const switches = movementAnalysis.movements.filter((event) => event.kind === "side-switch");
 
   if (query.isLoading) {
     return (
@@ -105,7 +121,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
     recent.data && !recent.isError
       ? (volumes.get(wallet.id) ?? (volumes.has(wallet.id) ? null : 0))
       : null;
-  const reconciled = ledger.isError ? undefined : ledger.data;
+  const reconciled = ledger.isError ? undefined : ledger.data?.result;
 
   return (
     <div className="space-y-6">
@@ -194,7 +210,14 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
 
         <TabsContent value="positions" className="mt-4">
           <ReconciliationState loading={ledger.isPending} failed={ledger.isError} />
-          {reconciled && <PositionsTab result={reconciled} />}
+          {reconciled && <PositionsTab result={reconciled} timezone={timezone} />}
+          {movementAnalysis.error && <p role="alert">{movementAnalysis.error}</p>}
+          {!!switches.length && (
+            <section className="mt-4 space-y-2">
+              <h3 className="font-semibold">Vendas seguidas de compras do outro lado</h3>
+              <LargeMovementList movements={switches} timezone={timezone} wallets={[wallet]} />
+            </section>
+          )}
           {!!openPositions.length && <RecordedPositions positions={openPositions} />}
         </TabsContent>
 
@@ -317,7 +340,7 @@ function ReconciliationState({ loading, failed }: { loading: boolean; failed: bo
   return loading ? <p role="status">Carregando histórico registrado…</p> : null;
 }
 
-function PositionsTab({ result }: { result: WalletReconciliation }) {
+function PositionsTab({ result, timezone }: { result: WalletReconciliation; timezone: string }) {
   if (!result.positions.length)
     return (
       <Card className="p-4">Nenhuma posição reconstruível a partir das operações registradas.</Card>
@@ -344,6 +367,9 @@ function PositionsTab({ result }: { result: WalletReconciliation }) {
             Posição conciliada: {position.quantity?.toLocaleString("pt-BR") ?? "—"} · Custo de
             aquisição restante: {terminalMoney(position.grossCostBasisUsd)}
           </p>
+          {!!position.observedTimeline.length && (
+            <ObservedPositionTimeline rows={position.observedTimeline} timezone={timezone} />
+          )}
         </Card>
       ))}
       {result.positions.length > 100 && (
@@ -352,6 +378,48 @@ function PositionsTab({ result }: { result: WalletReconciliation }) {
         </p>
       )}
     </div>
+  );
+}
+
+function ObservedPositionTimeline({
+  rows,
+  timezone,
+}: {
+  rows: WalletObservedStep[];
+  timezone: string;
+}) {
+  const [limit, setLimit] = useState(20);
+  const shares = (value: number | null) => value?.toLocaleString("pt-BR") ?? "—";
+  return (
+    <details className="border-t pt-2">
+      <summary className="cursor-pointer font-medium">Histórico de compras e vendas</summary>
+      <ol className="mt-2 space-y-2 text-xs">
+        {rows.slice(-limit).map((step, index) => (
+          <li key={`${step.at}:${rows.length - Math.min(limit, rows.length) + index}`}>
+            <p>{terminalDate(step.at, timezone)}</p>
+            {(step.buyShares == null || step.buyShares > 0) && (
+              <p>
+                Compra de {shares(step.buyShares)} cotas · {terminalMoney(step.buyUsd)}
+              </p>
+            )}
+            {(step.sellShares == null || step.sellShares > 0) && (
+              <p>
+                Venda de {shares(step.sellShares)} cotas · {terminalMoney(step.sellUsd)}
+              </p>
+            )}
+            <p>Variação acumulada no recorte de {shares(step.cumulativeShares)} cotas.</p>
+            {step.order === "grouped" && (
+              <p>{step.tradeCount} operações no mesmo instante, sem ordem comprovada.</p>
+            )}
+          </li>
+        ))}
+      </ol>
+      {rows.length > limit && (
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => setLimit(limit + 20)}>
+          Ver operações anteriores
+        </Button>
+      )}
+    </details>
   );
 }
 

@@ -38,6 +38,14 @@ export type LargeMovement = {
   coverage: "trades" | "price" | "sport";
   detail?: string;
   intensity?: FillIntensity;
+  walletIntensity?: FillIntensity;
+  historicalDeviation?: {
+    version: "contextual-fill-v1";
+    context: "price" | "sport";
+    contextMovementId: string;
+    availableAt: string;
+    peers: FillIntensity;
+  };
 };
 export type LargeMovementContext = {
   conditionId: string;
@@ -740,13 +748,47 @@ export function analyzeLargeMovements(
     .map((row) => row.value);
   const fills = ordered.filter((row) => row.kind === "large-buy" || row.kind === "large-sell");
   if (fills.length) {
-    const intensities = observedFillIntensities(
-      byId.values(),
-      new Set(fills.map((row) => row.tradeIds[0]!)),
-    );
+    const targetIds = new Set(fills.map((row) => row.tradeIds[0]!));
+    const intensities = observedFillIntensities(byId.values(), targetIds);
+    const walletIntensities = observedFillIntensities(byId.values(), targetIds, "wallet");
+    const peerIntensities = context.length
+      ? observedFillIntensities(byId.values(), targetIds, "peers")
+      : null;
+    const contextByTrade = new Map<string, LargeMovement>();
+    for (const event of ordered) {
+      if (event.coverage === "trades") continue;
+      for (const id of event.tradeIds) {
+        if (!targetIds.has(id)) continue;
+        // Ordered newest first so a later pass retains the earliest admissible evidence.
+        contextByTrade.set(id, event);
+      }
+    }
     for (const fill of fills) {
-      const intensity = intensities.get(fill.tradeIds[0]!);
+      const tradeId = fill.tradeIds[0]!;
+      const intensity = intensities.get(tradeId);
+      const walletIntensity = walletIntensities.get(tradeId);
+      const peers = peerIntensities?.get(tradeId);
       if (intensity) fill.intensity = intensity;
+      if (walletIntensity) fill.walletIntensity = walletIntensity;
+      const contextEvent = contextByTrade.get(tradeId);
+      const fillKnownAt = byId.get(tradeId)?.knownAt;
+      if (
+        peers &&
+        peers.percentile >= 95 &&
+        walletIntensity &&
+        walletIntensity.percentile >= 95 &&
+        contextEvent &&
+        contextEvent.coverage !== "trades" &&
+        fillKnownAt != null
+      ) {
+        fill.historicalDeviation = {
+          version: "contextual-fill-v1",
+          context: contextEvent.coverage,
+          contextMovementId: contextEvent.id,
+          availableAt: iso(Math.max(fillKnownAt, Date.parse(contextEvent.at))),
+          peers,
+        };
+      }
     }
   }
   return {

@@ -192,6 +192,7 @@ describe("archived terminal market identity", () => {
       marketId: "123",
       condition_id: condition,
       outcomes: ["Liquid", "Spirit"],
+      outcomeIndices: [1, 0],
       marketUrl: snapshot.market_url,
       providerVolumeUsd: 1820,
       quotesThrough: "2026-10-01T09:49:59.999Z",

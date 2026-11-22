@@ -1,6 +1,7 @@
 import {
   isSeriesWinnerMarket,
   linkFixturesToMarkets,
+  parsePair,
   type GammaEvent,
   type LabelAliases,
   type LocalFixture,
@@ -17,6 +18,7 @@ export type VerifiedConditionLink = ConditionLink & {
   marketUrl: string;
   marketStartAt: string;
   outcomes: readonly [string, string];
+  outcomeIndices?: readonly [number, number];
   match: { id: string; team1_name: string; team2_name: string };
 };
 
@@ -76,6 +78,10 @@ export function verifyTerminalMarketLinks(
     );
     if (!fixture || !Number.isFinite(offset) || offset > 15 * 60_000) continue;
     if (savedOwners.has(condition) && savedOwners.get(condition) !== link.fixtureId) continue;
+    const labels = parsePair(row.market.outcomes);
+    const first = labels?.indexOf(link.outcome1) ?? -1;
+    const second = labels?.indexOf(link.outcome2) ?? -1;
+    if (first < 0 || second < 0 || first === second) continue;
     projected.push({
       match_id: link.fixtureId,
       condition_id: condition,
@@ -84,6 +90,7 @@ export function verifyTerminalMarketLinks(
       marketUrl: `https://polymarket.com/event/${link.slug}`,
       marketStartAt: link.gameStartTime,
       outcomes: [link.outcome1, link.outcome2],
+      outcomeIndices: [first, second],
       match: { id: fixture.id, team1_name: fixture.team1Name, team2_name: fixture.team2Name },
     });
   }

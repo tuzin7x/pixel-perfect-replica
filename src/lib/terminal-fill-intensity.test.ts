@@ -66,3 +66,55 @@ it("publishes intensity only for a large fill and includes valid small fills in 
     sampleSize: 20,
   });
 });
+
+it("requires a prior wallet and peer sample plus timestamped context for a historical deviation", () => {
+  const condition = `0x${"a".repeat(64)}`;
+  const otherCondition = `0x${"b".repeat(64)}`;
+  const at = 1_000_000;
+  const iso = (value: number) => new Date(value).toISOString();
+  const tradeRow = (
+    id: string,
+    wallet: string,
+    market: string,
+    time: number,
+    valueUsd: number,
+  ) => ({
+    id,
+    wallet_id: wallet,
+    condition_id: market,
+    side: "BUY",
+    outcome_index: 0,
+    timestamp: iso(time),
+    received_at: iso(time + 10),
+    created_at: iso(time + 20),
+    size: valueUsd * 2,
+    price: 0.5,
+  });
+  const rows = Array.from({ length: 20 }, (_, index) => [
+    tradeRow(`self-${index}`, "large", otherCondition, 300_000 + index * 1000, 10),
+    tradeRow(`peer-${index}`, "other", condition, 300_000 + index * 1000, 10),
+  ]).flat();
+  rows.push(tradeRow("large-entry", "large", condition, at, 1200));
+  const quotes = [
+    { at: iso(at - 1000), knownAt: iso(at - 500), midpoint: 0.45 },
+    { at: iso(at + 1000), knownAt: iso(at + 2000), midpoint: 0.57 },
+  ].map((quote) => ({
+    ...quote,
+    conditionId: condition,
+    kind: "price" as const,
+    outcomeIndex: 0,
+    source: "Polymarket",
+  }));
+  const result = (cut: number) =>
+    analyzeLargeMovements(rows, 1000, cut, quotes).movements.find((m) => m.kind === "large-buy");
+  expect(result(at + 1500)?.historicalDeviation).toBeUndefined();
+  expect(result(at + 3000)).toMatchObject({
+    walletIntensity: { percentile: 100, sampleSize: 20 },
+    historicalDeviation: {
+      version: "contextual-fill-v1",
+      context: "price",
+      availableAt: iso(at + 2000),
+      peers: { percentile: 100, sampleSize: 20 },
+    },
+  });
+});

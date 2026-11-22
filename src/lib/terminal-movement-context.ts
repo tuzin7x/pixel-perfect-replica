@@ -4,6 +4,7 @@ import type { LargeMovementContext, LargeWalletTrade } from "./terminal-large-mo
 type MarketEvidence = {
   conditionId: string;
   outcomes?: readonly [string, string];
+  outcomeIndices?: readonly [number, number];
   teamIds?: readonly [string, string];
   history: readonly {
     at: string;
@@ -52,10 +53,18 @@ export function movementContext(
     const side = labels.indexOf(key(trade.outcome));
     if (side >= 0) indices[side]?.add(trade.outcome_index);
   }
-  if (indices[0]?.size !== 1 || indices[1]?.size !== 1) return [];
-  const [first] = indices[0]!;
-  const [second] = indices[1]!;
-  if (first === undefined || second === undefined || first === second) return [];
+  const first =
+    market.outcomeIndices?.[0] ?? (indices[0]?.size === 1 ? [...indices[0]][0] : undefined);
+  const second =
+    market.outcomeIndices?.[1] ?? (indices[1]?.size === 1 ? [...indices[1]][0] : undefined);
+  if (
+    (first !== 0 && first !== 1) ||
+    (second !== 0 && second !== 1) ||
+    first === second ||
+    [...indices[0]!].some((index) => index !== first) ||
+    [...indices[1]!].some((index) => index !== second)
+  )
+    return [];
 
   const context: LargeMovementContext[] = [];
   for (const tick of market.history) {

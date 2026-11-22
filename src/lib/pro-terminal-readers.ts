@@ -730,9 +730,10 @@ export function readWalletLedger(db: Db, walletId: string, asOf: string, signal?
       db
         .from("wallet_trades")
         .select(
-          "id,wallet_id,condition_id,token_id,outcome,outcome_index,side,size,price,timestamp,transaction_hash,block_number,log_index",
+          "id,wallet_id,condition_id,token_id,outcome,outcome_index,side,size,price,timestamp,transaction_hash,block_number,log_index,received_at,created_at",
         )
         .eq("wallet_id", walletId)
+        .lte("created_at", asOf)
         .lte("timestamp", asOf),
     signal,
   );

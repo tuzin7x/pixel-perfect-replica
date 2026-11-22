@@ -98,6 +98,7 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
     conditionId: link.condition_id,
     marketUrl: link.marketUrl,
     outcomes: link.outcomes,
+    ...(link.outcomeIndices ? { outcomeIndices: link.outcomeIndices } : {}),
     teamIds: [fixture.team1_id, fixture.team2_id] as const,
     archive: archived ? { providerVolumeUsd: archived.providerVolumeUsd } : null,
   };

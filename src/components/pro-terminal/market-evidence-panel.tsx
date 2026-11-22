@@ -15,6 +15,7 @@ export type TerminalMarketInspection = {
   marketUrl: string;
   asOf: string;
   outcomes?: readonly [string, string];
+  outcomeIndices?: readonly [number, number];
   teamIds?: readonly [string, string];
   history: readonly {
     at: string;
