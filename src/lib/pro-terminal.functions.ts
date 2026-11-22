@@ -20,6 +20,26 @@ export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
     return addTerminalWallet(supabaseAdmin, data);
   });
 
+/** Wallet-list read through authenticated, RLS-scoped Supabase client. */
+export const readTerminalListWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTrackedWallets } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readTrackedWallets(context.supabase));
+  });
+
+/** Wallet-list read through authenticated, RLS-scoped Supabase client. */
+export const readTerminalListTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readRecentWalletTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readRecentWalletTrades(context.supabase));
+  });
+
 /** Unresolved wallet anomaly badges, read with the caller's RLS permissions. */
 export const readTerminalUnresolvedWalletAnomalies = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
