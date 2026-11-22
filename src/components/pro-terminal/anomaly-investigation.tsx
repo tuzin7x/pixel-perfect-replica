@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { anomalyLabels } from "@/features/terminal/lib/terminal-anomalies";
 import { terminalMoney, terminalNumber, terminalWalletName } from "@/lib/pro-terminal-view";
-import { WALLET_MOVEMENT_SCORE_VERSION } from "@/lib/wallet-alert-evidence";
+import { WALLET_MOVEMENT_SCORE_VERSION } from "@/features/terminal/lib/wallet-alert-evidence";
 import { PublicWalletPositionContext } from "./public-wallet-position-context";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
 
