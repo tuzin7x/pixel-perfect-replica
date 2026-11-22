@@ -19,7 +19,7 @@ import {
 
 import { MarketEvidencePanel, type TerminalMarketInspection } from "./market-evidence-panel";
 import { LargeMovementList } from "./large-movement-list";
-import { DEFAULT_LARGE_TRADE_USD } from "@/lib/terminal-large-movements";
+import { DEFAULT_LARGE_TRADE_USD } from "@/features/terminal/lib/terminal-large-movements";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { movementContext } from "@/features/terminal/lib/terminal-movement-context";
 import { WalletNetworkPanel } from "./wallet-network-panel";

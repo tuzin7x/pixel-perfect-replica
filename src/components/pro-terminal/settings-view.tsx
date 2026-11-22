@@ -11,7 +11,7 @@ import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-termi
 import { validateTerminalWallet } from "@/lib/pro-terminal-contracts";
 import { terminalKeys, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
-import { normalizeLargeTradeThreshold } from "@/lib/terminal-large-movements";
+import { normalizeLargeTradeThreshold } from "@/features/terminal/lib/terminal-large-movements";
 import { TerminalSelect, TerminalState, WalletLink, terminalDate } from "./terminal-shared";
 
 export function SettingsView() {

@@ -2,7 +2,7 @@ import {
   analyzeLargeMovements,
   DEFAULT_LARGE_TRADE_USD,
   type LargeWalletTrade,
-} from "@/lib/terminal-large-movements";
+} from "@/features/terminal/lib/terminal-large-movements";
 
 export const WALLET_MOVEMENT_SCORE_VERSION = "wallet-movement-v2";
 
