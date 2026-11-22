@@ -119,9 +119,9 @@ function Landing() {
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-violet-400/50 hover:shadow-[0_0_40px_-12px_#ff5058]">
-              <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-violet-400/10">0{i + 1}</span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#c9333e]/40 to-[#ff575f]/20 ring-1 ring-violet-400/30">
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#ff5058]">
+              <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-red-400/10">0{i + 1}</span>
+              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#c9333e]/40 to-[#ff575f]/20 ring-1 ring-red-400/25">
                 <Icon className="size-5 text-[#ffb4b6]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
@@ -145,7 +145,7 @@ function Landing() {
             ))}
           </div>
         </div>
-        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-violet-500/10 to-transparent p-7">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-red-500/10 to-transparent p-7">
           <h3 className="font-display text-2xl font-black">Resultado por formato</h3>
           <p className="mt-2 text-sm text-muted-foreground">Números reais do placar oficial, atualizados ao vivo.</p>
           <div className="mt-5 space-y-4">
@@ -155,7 +155,7 @@ function Landing() {
                 <div key={k}>
                   <div className="flex items-baseline justify-between text-sm"><b>{k.toUpperCase()}</b><span className="tabular-nums text-muted-foreground">{f ? `${f.won}V · ${f.lost}D` : "—"} · <b className="text-foreground">{pct(wr)}</b></span></div>
                   <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/10">
-                    <div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_12px_#ff858a] transition-[width] duration-[1500ms] ease-out" style={{ width: `${(wr ?? 0) * 100}%` }} />
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#b72c35] via-[#ff555d] to-[#ff969a] shadow-[0_0_12px_#ff858a] transition-[width] duration-[1500ms] ease-out" style={{ width: `${(wr ?? 0) * 100}%` }} />
                   </div>
                 </div>
               );
