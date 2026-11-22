@@ -390,7 +390,7 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
                     <div className="min-w-0 space-y-1">
                       <p className="truncate text-sm font-semibold" title={trade.condition_id}>
                         {trade.match?.id
-                          ? terminalMatchName(trade.match)
+                          ? <MatchLink id={trade.match.id}>{terminalMatchName(trade.match)}</MatchLink>
                           : `Mercado ${terminalShortId(trade.condition_id)}`}
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
@@ -581,7 +581,7 @@ function PositionsTab({ result, timezone }: { result: WalletReconciliation; time
                   </summary>
                   <div className="mt-3 space-y-2">
                     <p>Custo de aquisição restante: {terminalMoney(position.grossCostBasisUsd)}.
-                      Posição conciliada: {position.quantity?.toLocaleString("pt-BR") ?? "Não verificada"}.
+                      Posição conciliada: {position.quantity?.toLocaleString("pt-BR") ?? "—"}.
                     </p>
                     <Link to="/pro-terminal/market-flow" hash={`market-${position.conditionId}`}
                       className="inline-flex items-center gap-1 text-sky-300 hover:underline">
