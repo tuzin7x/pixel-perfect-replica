@@ -114,7 +114,6 @@ export function AnomalyInvestigation({
         ),
       ]
     : [];
-  const isSideSwitch = isMovementScore && details.movementKind === "side-switch";
   const soldOutcome = typeof details.soldOutcome === "string" && details.soldOutcome.trim()
     ? details.soldOutcome.trim() : null;
   const boughtOutcome = typeof details.boughtOutcome === "string" && details.boughtOutcome.trim()
@@ -126,6 +125,10 @@ export function AnomalyInvestigation({
     Number.isSafeInteger(details.boughtOutcomeIndex) && details.boughtOutcomeIndex >= 0
     ? details.boughtOutcomeIndex : null;
   const intervalSeconds = nonnegative(details.intervalSeconds);
+  const isSideSwitch = isMovementScore && details.movementKind === "side-switch" &&
+    soldIndex != null && boughtIndex != null && soldIndex !== boughtIndex &&
+    typeof details.soldAt === "string" && Number.isFinite(Date.parse(details.soldAt)) &&
+    typeof details.boughtAt === "string" && Number.isFinite(Date.parse(details.boughtAt));
   const componentCount = Object.keys(components).filter(
     (key) => scoreValue(recordedComponents[key]) != null,
   ).length;
@@ -282,7 +285,9 @@ export function AnomalyInvestigation({
             <p className="text-xs text-muted-foreground">
               {details.evidenceScope === "current_provider_window"
                 ? "A janela devolvida pelo provedor não comprova histórico completo."
-                : "Escopo e completude da coleta não comprovados nos campos carregados."}
+                : details.evidenceScope === "observed_persisted_five_minute_window"
+                  ? "Sequência reconstruída de registros persistidos em até 5 minutos. Isso não comprova inventário total ou cobertura completa."
+                  : "Escopo e completude da coleta não comprovados nos campos carregados."}
             </p>
             {details.providerPageTruncated === true && (
               <p className="text-xs text-muted-foreground">
