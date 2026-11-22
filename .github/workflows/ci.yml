@@ -60,13 +60,18 @@ jobs:
           if [ -z "$CHROME" ]; then echo "Chromium não disponível no runner" >&2; exit 1; fi
           SHOTS="$RUNNER_TEMP/7x-landing-shots"
           mkdir -p "$SHOTS"
-          bun run preview -- --host 127.0.0.1 --port 4173 >"$RUNNER_TEMP/preview-after.log" 2>&1 &
+          bun run dev -- --host 127.0.0.1 --port 4173 >"$RUNNER_TEMP/preview-after.log" 2>&1 &
           AFTER_PID=$!
           trap 'kill "$AFTER_PID" "${BEFORE_PID:-}" 2>/dev/null || true' EXIT
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
             sleep 1
           done
+          DOM="$("$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:4173/ 2>/dev/null)"
+          if [[ "$DOM" == *"ERR_MODULE_NOT_FOUND"* ]] || [[ "$DOM" != *"O bot de CS2"* ]]; then
+            echo "A prévia não renderizou a landing; capturas não confiáveis" >&2
+            exit 1
+          fi
           for WIDTH in 390 1440; do
             "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --virtual-time-budget=3500 --window-size="$WIDTH,900" --screenshot="$SHOTS/depois-$WIDTH.png" http://127.0.0.1:4173/ >/dev/null 2>&1
             test -s "$SHOTS/depois-$WIDTH.png"
@@ -74,12 +79,17 @@ jobs:
           git fetch origin feature/7x-wallet-tracker-v2 --depth=1
           git worktree add --detach "$RUNNER_TEMP/7x-before" FETCH_HEAD
           (cd "$RUNNER_TEMP/7x-before" && bun install --frozen-lockfile && bun run build)
-          (cd "$RUNNER_TEMP/7x-before" && bun run preview -- --host 127.0.0.1 --port 4174) >"$RUNNER_TEMP/preview-before.log" 2>&1 &
+          (cd "$RUNNER_TEMP/7x-before" && bun run dev -- --host 127.0.0.1 --port 4174) >"$RUNNER_TEMP/preview-before.log" 2>&1 &
           BEFORE_PID=$!
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:4174/ >/dev/null; then break; fi
             sleep 1
           done
+          DOM_BEFORE="$("$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=3000 --dump-dom http://127.0.0.1:4174/ 2>/dev/null)"
+          if [[ "$DOM_BEFORE" == *"ERR_MODULE_NOT_FOUND"* ]] || [[ "$DOM_BEFORE" != *"O bot de CS2"* ]]; then
+            echo "A landing anterior não foi renderizada" >&2
+            exit 1
+          fi
           for WIDTH in 390 1440; do
             "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --hide-scrollbars --virtual-time-budget=3500 --window-size="$WIDTH,900" --screenshot="$SHOTS/antes-$WIDTH.png" http://127.0.0.1:4174/ >/dev/null 2>&1
             test -s "$SHOTS/antes-$WIDTH.png"
