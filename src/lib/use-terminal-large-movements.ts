@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { individualTransactionAnalysis } from "./terminal-transaction-evidence";
+import { individualTransactionAnalysis } from "@/features/terminal/lib/terminal-transaction-evidence";
 import {
   analyzeLargeMovements,
   type LargeMovementAnalysis,
