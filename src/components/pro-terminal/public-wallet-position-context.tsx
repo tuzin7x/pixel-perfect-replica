@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowUpRight, RefreshCw, ShieldAlert, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { readTerminalPublicWalletPositions } from "@/lib/pro-terminal.functions";
-import { interpretPublicPositionSnapshot } from "@/lib/terminal-public-positions";
+import { interpretPublicPositionSnapshot } from "@/features/terminal/lib/terminal-public-positions";
 import { terminalDate } from "./terminal-shared";
 
 const shares = (n: number | null) =>
