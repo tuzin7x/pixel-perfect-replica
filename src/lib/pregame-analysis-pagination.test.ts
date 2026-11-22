@@ -1,7 +1,7 @@
 import {describe,expect,it,vi} from "vitest";
 import {snapshotPregameAnalyses,OPINION_ANALYSIS_VERSION,ANALYSIS_T3H_VERSION} from "./pregame-opinions.server";
 
-vi.mock("./pregame-insights.server",()=>({
+vi.mock("@/lib/opinions/pregame-insights.server",()=>({
   computePregameInsights:vi.fn(async(_db:unknown,input:{matchIds:string[]})=>({
     insights:Object.fromEntries(input.matchIds.map(id=>[id,{
       pickTeamId:null,
