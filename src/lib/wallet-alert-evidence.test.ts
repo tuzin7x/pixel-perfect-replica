@@ -16,7 +16,7 @@ function trade(
     id,
     wallet_id: "wallet-a",
     condition_id: condition,
-    transaction_hash: hash(Number(id.replace(/\\D/g, "")) || 1),
+    transaction_hash: hash(Number(id.replace(/\D/g, "")) || 1),
     outcome_index: 0,
     outcome: "Team A",
     side: "BUY",
@@ -31,7 +31,7 @@ function trade(
 }
 
 const alerts = (rows: ReturnType<typeof trade>[]) =>
-  buildWalletMovementAlerts(rows as Parameters<typeof buildWalletMovementAlerts>[0] extends readonly (infer T)[] ? T[] : never, base + 600_000, false);
+  buildWalletMovementAlerts(rows, base + 600_000, false);
 
 describe("wallet alert ledger evidence", () => {
   it("deduplicates repeated identical fills before testing the $1000 threshold", () => {
