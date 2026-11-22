@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
 import { validateTerminalMarketTimelineRequest } from "./terminal-market-timeline.server";
+import { validatePublicPositionInput } from "./terminal-public-positions";
 import {
   validateTerminalArchiveConditions,
   validateTerminalMatch,
@@ -64,6 +65,19 @@ export const getTerminalMarketTimeline = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { readTerminalMarketTimeline } = await import("./terminal-market-timeline.server");
     return readTerminalMarketTimeline(data);
+  });
+
+/** Admin-only snapshot of one wallet + condition via the public Data API.
+ * Read on demand: NEVER infer historical inventory from this response.
+ */
+export const readTerminalPublicWalletPositions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validatePublicPositionInput)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalPublicPositions } = await import("./terminal-public-positions.server");
+    return readTerminalPublicPositions(data);
   });
 
 export const readTerminalLivePublicFills = createServerFn({ method: "GET" })
