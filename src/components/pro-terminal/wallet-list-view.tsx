@@ -7,9 +7,9 @@ import { ArrowRight, Binoculars, Clock3, Landmark, Radio, Wallet } from "lucide-
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  readTrackedWallets, readUnresolvedWalletAnomalies, readRecentWalletTrades,
+  readTrackedWallets, readRecentWalletTrades,
 } from "@/lib/pro-terminal-readers";
-import { readTerminalMarketIdentities } from "@/lib/pro-terminal.functions";
+import { readTerminalMarketIdentities, readTerminalUnresolvedWalletAnomalies } from "@/lib/pro-terminal.functions";
 import {
   terminalKeys, terminalMatchesSearch, terminalMoney, terminalNumber,
   terminalWalletName, terminalWalletVolumes, terminalTradeValue, terminalShortId,
@@ -26,6 +26,7 @@ export function WalletListView() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("large");
   const { polling, timezone, preferences } = useTerminalPreferences();
+  const readAnomalyBadges = useServerFn(readTerminalUnresolvedWalletAnomalies);
   const options = { staleTime: 30_000, refetchInterval: polling, refetchIntervalInBackground: false };
   const query = useQuery({
     queryKey: terminalKeys.wallets,
@@ -33,7 +34,7 @@ export function WalletListView() {
   });
   const anomalies = useQuery({
     queryKey: terminalKeys.walletAnomalies,
-    queryFn: ({ signal }) => readUnresolvedWalletAnomalies(supabase, signal), ...options,
+    queryFn: () => readAnomalyBadges(), ...options,
   });
   const recent = useQuery({
     queryKey: terminalKeys.trades,
