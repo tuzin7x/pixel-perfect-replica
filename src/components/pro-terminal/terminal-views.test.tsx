@@ -46,6 +46,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "",
   Link: ({ to, params, children, ...props }: any) => (
     <a
       href={
@@ -72,6 +73,14 @@ vi.mock("@/lib/queries", () => ({
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
+  readTerminalLivePublicFills: vi.fn(async () => ({
+    status: "no_active_markets", checkedAt: new Date().toISOString(),
+    conditionIds: [], markets: [], fills: [], errors: [],
+    marketsChecked: 0, marketsIncomplete: 0,
+    sampling: "five_markets_first_page_only",
+  })),
+  readTerminalMarketIdentities: vi.fn(async () => []),
+  getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
     return null;
