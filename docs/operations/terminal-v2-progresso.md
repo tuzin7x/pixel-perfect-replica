@@ -94,9 +94,17 @@ A prova da 0182 foi incorporada ao executor SQL já usado pelo CI. O Postgres is
 
 Prova com operações públicas: o recorte histórico de 200 fills da etapa E somou US$ 18.048,90 em volume bruto, US$ 5.832,55 em compras e US$ 12.216,35 em vendas. O saldo do fluxo foi −US$ 6.383,80. Os outcomes BESTIA e Voca somaram 95 e 105 operações, respectivamente. A rede derivada das 58 carteiras selecionou 12 nós, com 66 pares na condição comum e 23 com pelo menos uma proximidade observada nos critérios do recorte. Esses valores referem-se às operações realmente retornadas e guardadas localmente. O volume acumulado do mercado inteiro, informado pela Gamma, tem outro escopo. O teste não comprova o estado do banco publicado nem uma influência entre carteiras.
 
-Arquivos principais: `market-flow-view.tsx`, `terminal-market-flow.ts`, `wallet-network-panel.tsx`, `terminal-wallet-network.ts`, `market-price-history-chart.tsx`, `market-evidence-panel.tsx`, `anomaly-investigation.tsx` e `anomaly-radar-view.tsx`. Pendente na H: timeline conjunta com eventos esportivos e financeiros, histórico de exposições conciliadas, marcadores de trades nos gráficos de preço e série de eventos ao vivo. Evidência de transferências e cobertura entre mercados além do recorte da partida permanecem indisponíveis. O teste real autenticado e visual continua pendente.
+Arquivos principais: `market-flow-view.tsx`, `terminal-market-flow.ts`, `wallet-network-panel.tsx`, `terminal-wallet-network.ts`, `market-price-history-chart.tsx`, `market-evidence-panel.tsx`, `anomaly-investigation.tsx` e `anomaly-radar-view.tsx`.
 
 Validação local da H: 2.566 testes em 345 arquivos e 40 testes na bateria final focada. TypeScript, build, ESLint das funcionalidades alteradas e `git diff --check` passaram. O gráfico pré-jogo está em um módulo carregado sob demanda.
+
+Complemento após G (`798b8b2`). A Análise da partida reúne horário agendado, horário conhecido da coleta de mapas, negociações, alertas e ticks em uma linha do tempo. A agenda fica marcada como planejada. Mapas sem horário de coleta permanecem no resumo de mapas e ficam fora da cronologia. O corte da inspeção conserva apenas registros conhecidos naquele momento, com vínculo ainda inequívoco. A projeção reutiliza as consultas existentes.
+
+O gráfico inclui até cinco das maiores operações carregadas da condição verificada, dentro da janela de cotações mostrada. Recebimento e gravação precisam anteceder ou coincidir com o corte. Dados de outros mercados, ingestões posteriores e duplicatas ficam fora. A linha pré-jogo termina no primeiro horário confirmado entre a fixture e a fonte do mercado. Os ticks precisam ter sido recebidos até o momento da inspeção.
+
+Continuam pendentes o histórico comprovado de exposições conciliadas, transferências e a série de eventos esportivos ao vivo com horário oficial. O teste autenticado visual do complemento depende de dados verificados no ambiente.
+
+O complemento passou 2.653 testes em 354 arquivos, TypeScript, build, lint dos arquivos novos e checagem de diff. Os testes focados incluem perda de vínculo, troca de partida, falha com cache anterior, identificadores de condição inválidos e ingestão após o corte.
 
 ## I — Performance e validação prospectiva
 

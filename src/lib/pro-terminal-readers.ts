@@ -762,7 +762,9 @@ export function readTerminalConditionTrades(
       .select("id,wallet_id,timestamp,side,size,price,value_usd")
       .ilike("condition_id", condition)
       .gte("timestamp", since)
-      .lte("timestamp", asOf),
+      .lte("timestamp", asOf)
+      .lte("received_at", asOf)
+      .lte("created_at", asOf),
   );
 }
 

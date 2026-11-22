@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { inspectTerminalMarket } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
+import { terminalPriceMarkers, type TerminalMarkerTrade } from "@/lib/terminal-price-markers";
 import { terminalDate } from "./terminal-shared";
 
 const MarketPriceHistoryChart = lazy(() => import("./market-price-history-chart"));
@@ -15,12 +16,26 @@ export function MarketEvidencePanel({
   team2,
   timezone,
   onVerifiedMarket,
+  markerTrades,
 }: {
   matchId: string;
   team1: string;
   team2: string;
   timezone: string;
-  onVerifiedMarket: (market: { conditionId: string; marketUrl: string } | null) => void;
+  markerTrades?: readonly TerminalMarkerTrade[];
+  onVerifiedMarket: (
+    market: {
+      conditionId: string;
+      marketUrl: string;
+      asOf: string;
+      history: readonly {
+        at: string;
+        midpoint1: number | null;
+        midpoint2: number | null;
+        tradeable: boolean;
+      }[];
+    } | null,
+  ) => void;
 }) {
   const inspect = useServerFn(inspectTerminalMarket);
   const result = useMutation({
@@ -108,6 +123,12 @@ export function MarketEvidencePanel({
             >
               <MarketPriceHistoryChart
                 ticks={report.history}
+                markers={terminalPriceMarkers(
+                  report.conditionId,
+                  Date.parse(report.asOf),
+                  report.history,
+                  markerTrades ?? [],
+                )}
                 team1={team1}
                 team2={team2}
                 timezone={timezone}

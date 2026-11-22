@@ -3,7 +3,13 @@ import type { Db } from "./pro-terminal-readers";
 import { readTerminalMarketEvidence } from "./terminal-market-evidence.server";
 
 const fixture = vi.hoisted(() => ({
-  links: [] as { match_id: string; marketId: string; marketUrl: string; condition_id: string }[],
+  links: [] as {
+    match_id: string;
+    marketId: string;
+    marketUrl: string;
+    condition_id: string;
+    marketStartAt?: string;
+  }[],
   trades: vi.fn(),
   archived: vi.fn(),
   visibleMatch: vi.fn(),
@@ -29,7 +35,7 @@ const tick = {
   team1_depth_1c: 200,
   team2_depth_1c: 300,
 };
-function adminDb(rows: (typeof tick & { observed_at: string })[]) {
+function adminDb(rows: (typeof tick & { observed_at: string; fetched_at?: string })[]) {
   return {
     from: vi.fn(() => {
       let result = [...rows];
@@ -39,8 +45,8 @@ function adminDb(rows: (typeof tick & { observed_at: string })[]) {
           result = result.filter((row) => row[k] === value);
           return query;
         },
-        lte: (_k: "observed_at", value: string) => {
-          result = result.filter((row) => row.observed_at <= value);
+        lte: (key: "observed_at" | "fetched_at", value: string) => {
+          result = result.filter((row) => (row[key] ?? row.observed_at) <= value);
           return query;
         },
         order: (_k: "observed_at", opts: { ascending: boolean }) => {
@@ -141,6 +147,7 @@ describe("Terminal verified market evidence reader", () => {
       { ...recent, market_id: "other" },
       { ...recent, team1_id: "team-b", team2_id: "team-a" },
       { ...recent, observed_at: ago(-1) },
+      { ...recent, observed_at: ago(0.5), fetched_at: ago(-1) },
     ]);
     const result = await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "match");
     expect(result.status).toBe("verified");
@@ -159,5 +166,20 @@ describe("Terminal verified market evidence reader", () => {
     expect(result.assessment.components.odds).toBeCloseTo(100);
     expect(result.assessment.score).toBeNull();
     expect(fixture.trades.mock.calls[0]?.[1]).toBe(condition);
+  });
+
+  it("clips a live fixture's pregame prices using the earlier verified market start", async () => {
+    fixture.visibleMatch.mockReturnValue({
+      status: "live",
+      scheduled_at: ago(6),
+      team1_id: "team-a",
+      team2_id: "team-b",
+    });
+    fixture.links[0]!.marketStartAt = ago(8);
+    const eligible = { ...tick, observed_at: ago(9) };
+    const admin = adminDb([eligible, { ...tick, observed_at: ago(7) }]);
+    const result = await readTerminalMarketEvidence(memberDb, admin as unknown as Db, "match");
+    expect(result).toMatchObject({ status: "verified", history: [{ at: eligible.observed_at }] });
+    if (result.status === "verified") expect(result.history).toHaveLength(1);
   });
 });

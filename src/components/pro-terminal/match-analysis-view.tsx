@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
@@ -5,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
-import { uniqueConditionLinks } from "@/lib/terminal-market-links";
+import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { matchMapsQuery } from "@/lib/queries";
 import {
@@ -18,15 +19,21 @@ import {
 
 import { MarketEvidencePanel } from "./market-evidence-panel";
 import { WalletNetworkPanel } from "./wallet-network-panel";
+import { MatchTimeline } from "./match-timeline";
+import type { TimelineMarket } from "./match-timeline-data";
 import {
   useTerminalInspectedLinks,
   useVerifiedTerminalLinks,
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
 
+type TimelineInspection = { matchId: string; asOf: number; market: TimelineMarket | null };
+const NO_CONDITIONS: readonly string[] = [];
+
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const client = useQueryClient();
   const inspected = useTerminalInspectedLinks();
+  const [inspection, setInspection] = useState<TimelineInspection | null>(null);
   const { polling, timezone } = useTerminalPreferences();
   const options = {
     staleTime: 30_000,
@@ -45,15 +52,52 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   });
   const confirmedMaps = maps.data?.filter((map) => map.confirmed && map.map);
   const verified = useVerifiedTerminalLinks();
-  const owners = uniqueConditionLinks([
-    ...(detail.data?.marketLinks ?? []),
-    ...(verified?.links ?? []),
-    ...(inspected ?? []),
-  ]);
-  const conditions = [...owners]
-    .filter(([condition, owner]) => owner === matchId && /^0x[0-9a-f]{64}$/.test(condition))
-    .map(([condition]) => condition)
-    .sort();
+  // A completed mutation updates this cache synchronously, before its observer's
+  // batched notification. Reading it here avoids discarding that new proof.
+  const inspectedNow =
+    client.getQueryData<TerminalInspectedLink[]>(terminalKeys.inspectedLinks) ?? inspected;
+  const owners = useMemo(
+    () =>
+      uniqueConditionLinks([
+        ...(detail.data?.marketLinks ?? []),
+        ...(verified?.links ?? []),
+        ...(inspectedNow ?? []),
+      ]),
+    [detail.data?.marketLinks, verified?.links, inspectedNow],
+  );
+  const conditions = useMemo(
+    () =>
+      [...owners]
+        .filter(([condition, owner]) => owner === matchId && /^0x[0-9a-f]{64}$/.test(condition))
+        .map(([condition]) => condition)
+        .sort(),
+    [owners, matchId],
+  );
+  const activeInspection =
+    inspection?.matchId === matchId &&
+    (!inspection.market || conditions.includes(conditionKey(inspection.market.conditionId)))
+      ? inspection
+      : null;
+  useEffect(() => {
+    if (inspection && (!activeInspection || detail.isError)) setInspection(null);
+  }, [inspection, activeInspection, detail.isError]);
+  const onVerifiedMarket = useCallback(
+    (market: (TimelineMarket & { marketUrl: string; asOf: string }) | null) => {
+      client.setQueryData<TerminalInspectedLink[]>(terminalKeys.inspectedLinks, (current = []) => [
+        ...current.filter((link) => link.match_id !== matchId),
+        ...(market
+          ? [{ match_id: matchId, condition_id: market.conditionId, marketUrl: market.marketUrl }]
+          : []),
+      ]);
+      const reportedAt = Date.parse(market?.asOf ?? "");
+      setInspection({
+        matchId,
+        asOf: Number.isFinite(reportedAt) ? reportedAt : Date.now(),
+        market,
+      });
+    },
+    [client, matchId],
+  );
   const trades = useQuery({
     queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
     enabled: !!detail.data?.match && conditions.length > 0,
@@ -146,22 +190,40 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             team1={match.team1_name || match.team1?.name || "Equipe 1"}
             team2={match.team2_name || match.team2?.name || "Equipe 2"}
             timezone={timezone}
-            onVerifiedMarket={(market) => {
-              client.setQueryData<TerminalInspectedLink[]>(
-                terminalKeys.inspectedLinks,
-                (current = []) => [
-                  ...current.filter((link) => link.match_id !== matchId),
-                  ...(market
-                    ? [
-                        {
-                          match_id: matchId,
-                          condition_id: market.conditionId,
-                          marketUrl: market.marketUrl,
-                        },
-                      ]
-                    : []),
-                ],
-              );
+            markerTrades={trades.isSuccess ? (trades.data ?? []) : []}
+            onVerifiedMarket={onVerifiedMarket}
+          />
+          <MatchTimeline
+            key={`timeline:${matchId}`}
+            matchId={matchId}
+            scheduledAt={match.scheduled_at}
+            timezone={timezone}
+            conditions={detail.isSuccess ? conditions : NO_CONDITIONS}
+            asOf={
+              activeInspection?.asOf ??
+              Math.max(
+                detail.dataUpdatedAt,
+                maps.dataUpdatedAt,
+                trades.dataUpdatedAt,
+                anomalies.dataUpdatedAt,
+              )
+            }
+            maps={maps.isSuccess ? (maps.data ?? []) : undefined}
+            trades={trades.isSuccess ? (trades.data ?? []) : undefined}
+            alerts={anomalies.isSuccess ? (anomalies.data ?? []) : undefined}
+            market={detail.isSuccess ? (activeInspection?.market ?? null) : null}
+            inspected={!!activeInspection}
+            sources={{
+              maps: maps.isError ? "error" : maps.isPending ? "loading" : "ready",
+              trades: !conditions.length
+                ? "unlinked"
+                : trades.isError
+                  ? "error"
+                  : trades.isPending
+                    ? "loading"
+                    : "ready",
+              alerts: anomalies.isError ? "error" : anomalies.isPending ? "loading" : "ready",
+              links: detail.isError ? "error" : "ready",
             }}
           />
           <Card className="space-y-3 p-4">

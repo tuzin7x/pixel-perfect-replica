@@ -31,8 +31,15 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
       : (await readVerifiedTerminalLinks(db)).links.find((row) => row.match_id === matchId);
   if (!link) return { status: "unlinked" as const };
   const asOfIso = new Date(asOf).toISOString();
-  const quotesThrough =
-    archived && archived.quotesThrough < asOfIso ? archived.quotesThrough : asOfIso;
+  const scheduled = Date.parse(fixture.scheduled_at ?? "");
+  const providerStart = "marketStartAt" in link ? Date.parse(link.marketStartAt) : NaN;
+  const latestAllowed = Math.min(
+    asOf,
+    ...[Date.parse(archived?.quotesThrough ?? ""), scheduled - 1, providerStart - 1].filter(
+      Number.isFinite,
+    ),
+  );
+  const quotesThrough = new Date(latestAllowed).toISOString();
   const query = () =>
     admin
       .from("polymarket_odds_ticks")
@@ -42,7 +49,8 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
       .eq("source", "polymarket")
       .eq("team1_id", fixture.team1_id!)
       .eq("team2_id", fixture.team2_id!)
-      .lte("observed_at", quotesThrough);
+      .lte("observed_at", quotesThrough)
+      .lte("fetched_at", asOfIso);
   const [opening, recent, trades] = await Promise.all([
     query().eq("tradeable", true).order("observed_at", { ascending: true }).limit(1),
     query().order("observed_at", { ascending: false }).limit(60),
