@@ -31,6 +31,19 @@ export function WalletCurrentHoldings({
   const [requested, setRequested] = useState<string | null>(null);
   const snapshotFn = useServerFn(readTerminalPublicWalletPositions);
   const identityFn = useServerFn(readTerminalMarketIdentities);
+  // Source-verified market names, limited to 20 identities per Gamma request.
+  // This fetches metadata only, not wallet positions.
+  const topIds = markets.slice(0, 20);
+  const marketLabels = useQuery({
+    queryKey: ["pro-terminal", "wallet-market-labels", ...topIds],
+    queryFn: () => identityFn({ data: { conditionIds: topIds } }),
+    enabled: topIds.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const names = new Map((marketLabels.data ?? []).map(m => [
+    m.conditionId, m.question ?? m.eventTitle,
+  ]));
   const query = useQuery({
     queryKey: ["pro-terminal", "wallet-current-holdings", wallet, requested],
     enabled: requested != null && markets.includes(requested),
@@ -65,7 +78,11 @@ export function WalletCurrentHoldings({
           <div className="min-w-56 flex-1">
             <TerminalSelect label="Mercado negociado" value={active} onChange={setSelected}>
               {markets.map((id) => (
-                <option key={id} value={id}>{id.slice(0, 12)}…{id.slice(-8)}</option>
+                <option key={id} value={id}>
+                  {names.get(id)
+                    ? `${names.get(id)!.slice(0, 105)} · ${id.slice(0, 10)}…`
+                    : `${id.slice(0, 12)}…${id.slice(-8)}`}
+                </option>
               ))}
             </TerminalSelect>
           </div>
