@@ -222,7 +222,7 @@ export function AnomalyRadarView() {
     const target = document.getElementById(terminalMovementHash(selectedMovementId));
     if (target) {
       lastFocusedMovement.current = selectedMovementId;
-      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.scrollIntoView?.({ behavior: "smooth", block: "center" });
     }
   }, [selectedMovementId, trades.isSuccess, large.error, movements, movementLimit]);
 
@@ -293,7 +293,7 @@ export function AnomalyRadarView() {
     const target = document.getElementById(`alert-${selectedId}`);
     if (!target) return;
     lastFocusedAlert.current = selectedId;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }, [selectedId, selected]);
 
   return (
