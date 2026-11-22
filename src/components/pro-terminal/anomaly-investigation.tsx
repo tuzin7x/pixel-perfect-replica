@@ -355,7 +355,7 @@ export function AnomalyInvestigation({
             )}
           </section>
           {isSideSwitch && (
-            <section aria-label="Troca de lado observada" className="space-y-3 rounded-xl border border-violet-500/40 bg-violet-500/[0.07] p-4">
+            <section aria-label="Troca de lado observada" className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/[0.07] p-4">
               <h4 className="font-semibold">Troca de resultado observada na carteira</h4>
               <p className="text-xs text-muted-foreground">
                 A sequência abaixo descreve operações registradas no mesmo mercado.
