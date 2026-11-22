@@ -4,20 +4,7 @@ import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Activity,
-  Bell,
-  Bot,
-  BrainCircuit,
-  ChevronRight,
-  FlaskConical,
-  LayoutDashboard,
-  Radio,
-  Search,
-  Settings,
-  ShieldCheck,
-  Swords,
-} from "lucide-react";
+import { Radio, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUserQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -28,27 +15,14 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
 import { SidebarNav, TerminalMobileNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
-import { getNavCategory } from "@/lib/nav-config";
+import { getNavCategory, NAV_CATEGORIES } from "@/lib/nav-config";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
-
-/** Exported for the pt-BR copy test (designer v1). */
-/**
- * Navegação reorganizada (2026-11-21):
- * - Polymarket Fixers como seção principal destacada
- * - Validação com Bot WinRate e Histórico/Tests
- * - Itens secundários (Arena, Odds, Rankings, Comunidade) ocultos mas funcionais
+/** Compatibility export for existing readers, derived from one permission-aware
+ * navigation source. Restricted links never appear in this public set.
  */
-export const SIDE_NAV: NavItem[] = [
-  { to: "/painel", label: "Painel", icon: LayoutDashboard },
-  { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
-  { to: "/bot-winrate", label: "Validação", icon: Bot },
-  { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
-  { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
-  { to: "/admin", label: "Administração", icon: ShieldCheck },
-  { to: "/configuracoes", label: "Configurações", icon: Settings },
-];
+export const SIDE_NAV = NAV_CATEGORIES
+  .filter((category) => !category.adminOnly)
+  .flatMap((category) => category.items);
 
 export { Brand, Monogram } from "@/components/brand";
 import { Brand } from "@/components/brand";
@@ -104,9 +78,6 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
     navigate({ to: "/auth", replace: true });
   };
 
-  const side = me?.isAdmin
-    ? [...SIDE_NAV, { to: "/admin", label: "Administração", icon: ShieldCheck }]
-    : SIDE_NAV;
   const liveLabel =
     dbLive === "connected" ? "Tempo real conectado" : dbLive === "connecting" ? "Conectando…" : "Reconectando dados…";
 
