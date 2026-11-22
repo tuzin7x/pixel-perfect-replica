@@ -114,7 +114,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
         <div className="relative flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#ff858a]">
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
-            WinRate real · ao vivo
+            WinRate com resultados verificados
           </p>
           <span className="text-[10px] text-muted-foreground">atualizado há {ago}s</span>
         </div>
