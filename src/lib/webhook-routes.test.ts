@@ -9,7 +9,7 @@ vi.mock("@/lib/firecrawl-ranking.server",async importOriginal=>({
   ...await importOriginal<typeof import("./firecrawl-ranking.server")>(),
   recordVerifiedFirecrawlWebhook:mocks.record,persistRankedPage:mocks.persist,
 }));
-vi.mock("@/lib/ingestion/faceit-webhook.server",()=>({handleFaceitEvent:mocks.handleFaceit}));
+vi.mock("@/lib/faceit-webhook.server",()=>({handleFaceitEvent:mocks.handleFaceit}));
 import {Route as firecrawlRoute} from "@/routes/api/webhooks/firecrawl-ranking";
 import {Route as faceitRoute} from "@/routes/api/public/webhooks/faceit";
 
