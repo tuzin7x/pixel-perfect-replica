@@ -116,7 +116,7 @@ function AuthPage() {
               <HeroLogo size={104} />
               <div>
                 <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
-                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
+                <p className="text-xs font-bold uppercase tracking-[0.3em] text-muted-foreground">Inteligência de CS2</p>
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
@@ -178,7 +178,7 @@ function AuthPage() {
                   <Button variant="outline" className="h-11 w-full" onClick={google}>Continuar com Google</Button>
                 </Tabs>
               )}
-              <p className="mt-5 text-center text-[11px] text-muted-foreground">Beta fechado · não é recomendação de aposta.</p>
+              <p className="mt-5 text-center text-xs text-muted-foreground">Beta fechado · não é recomendação de aposta.</p>
             </div>
           </div>
         </div>
