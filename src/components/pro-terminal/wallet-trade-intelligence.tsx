@@ -13,7 +13,7 @@ import {
 import { terminalDate } from "./terminal-shared";
 import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
-import { MarketPriceTimeline } from "./market-price-timeline";
+import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 
 type Trade = {
   id: string;
