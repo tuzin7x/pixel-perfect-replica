@@ -1,4 +1,6 @@
 import { Card } from "@/components/ui/card";
+import { movementHumanTitle, movementHumanExplanation, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { friendlyAction } from "./terminal-friendly";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { terminalMovementHash } from "@/lib/terminal-deep-links";
@@ -20,11 +22,13 @@ export function LargeMovementList({
   timezone,
   wallets = [],
   matches,
+  markets,
 }: {
   movements: readonly LargeMovement[];
   timezone: string;
   wallets?: readonly MovementWallet[];
   matches?: ReadonlyMap<string, { id: string; name: string }>;
+  markets?: ReadonlyMap<string, { name: string }>;
 }) {
   const walletById = new Map(wallets.map((wallet) => [wallet.id, wallet]));
   if (!movements.length)
@@ -35,23 +39,43 @@ export function LargeMovementList({
     <ul className="space-y-2">
       {movements.map((movement) => {
         const match = matches?.get(movement.conditionId);
+        const market = markets?.get(movement.conditionId);
         return (
           <li key={movement.id}>
-            <Card id={terminalMovementHash(movement.id)} className="space-y-1 scroll-mt-24 border-border/80 p-3 text-sm transition-colors target:border-violet-400 target:bg-violet-500/10">
-              <p className="flex flex-wrap justify-between gap-2 font-semibold">
-                <Link to="/pro-terminal/anomaly" hash={terminalMovementHash(movement.id)} className="hover:text-violet-300 hover:underline">{largeMovementLabels[movement.kind]} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
-                <span className="tabular-nums">{terminalMoney(movement.valueUsd)}</span>
-              </p>
-              <p className="text-muted-foreground">
+            <Card id={terminalMovementHash(movement.id)} className="space-y-3 scroll-mt-24 rounded-2xl border-border/70 bg-card p-4 text-sm shadow-sm transition-colors hover:border-foreground/20 target:border-sky-400 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Movimento observado</p>
+                  <h4 className="mt-1 text-lg font-bold leading-snug">{movementHumanTitle(movement.kind)}</h4>
+                  <Link to="/pro-terminal/anomaly" hash={terminalMovementHash(movement.id)}
+                    className="text-xs font-medium text-sky-300 hover:underline">
+                    {largeMovementLabels[movement.kind]}
+                  </Link>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{movementHumanExplanation(movement.kind)}</p>
+                </div>
+                <div className="rounded-lg bg-muted/30 px-3 py-2 text-right">
+                  <p className="text-xs text-muted-foreground">Valor registrado</p>
+                  <p className="text-xl font-black tabular-nums">{terminalMoney(movement.valueUsd)}</p>
+                </div>
+              </div>
+              <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {terminalDate(movement.at, timezone)} · {movement.tradeIds.length}{" "}
                 {movement.tradeIds.length === 1 ? "operação" : "operações"} ·{" "}
                 {coverageLabels[movement.coverage]}
               </p>
-              <p className="text-xs" title={movement.conditionId}>
+              {market && (
+                <div className="rounded-lg border border-border/60 bg-background/60 p-3">
+                  <p className="text-xs text-muted-foreground">
+                    {recordedMarketKind(market.name)}
+                  </p>
+                  <p className="mt-1 font-semibold">{market.name}</p>
+                </div>
+              )}
+              <p className="text-sm" title={movement.conditionId}>
                 {match ? (
                   <MatchLink id={match.id}>{match.name}</MatchLink>
                 ) : (
-                  <Link to="/pro-terminal/market-flow" className="hover:text-violet-300 hover:underline">Mercado {terminalShortId(movement.conditionId)} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
+                  <Link to="/pro-terminal/market-flow" hash={`market-${movement.conditionId}`} className="font-semibold text-sky-300 hover:underline">Abrir mercado {terminalShortId(movement.conditionId)} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
                 )}
               </p>
               <div className="flex flex-wrap gap-x-3 text-xs">
@@ -70,8 +94,19 @@ export function LargeMovementList({
                 )}
               </div>
               {movement.detail && (
-                <p className="text-xs text-muted-foreground">{movement.detail}</p>
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer font-semibold">Ver detalhe técnico da detecção</summary>
+                  <p className="mt-1">{movement.detail}</p>
+                </details>
               )}
+              <div className="flex flex-wrap gap-2 border-t border-border/60 pt-3">
+                <Link to="/pro-terminal/market-flow" hash={`market-${movement.conditionId}`} className={friendlyAction}>Ver mercado <ArrowUpRight className="size-3.5"/></Link>
+                {movement.walletIds.length === 1 && walletById.get(movement.walletIds[0]!) && (
+                  <Link to="/pro-terminal/wallets/$address"
+                    params={{address: walletById.get(movement.walletIds[0]!)!.address}}
+                    className={friendlyAction}>Ver carteira</Link>
+                )}
+              </div>
               {movement.intensity && (
                 <p className="text-xs text-muted-foreground">
                   Percentil de tamanho {Math.round(movement.intensity.percentile)} ·{" "}

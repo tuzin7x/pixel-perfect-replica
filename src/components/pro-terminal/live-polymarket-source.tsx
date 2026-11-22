@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { friendlyAction } from "./terminal-friendly";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, ArrowUpRight, CircleAlert, Clock3, ExternalLink, RefreshCw, Radio } from "lucide-react";
@@ -35,14 +38,14 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
   const freshEvent = last && Date.now() - Date.parse(last) < 5 * 60_000 &&
     Date.now() >= Date.parse(last);
   return (
-    <section className="space-y-4 overflow-hidden rounded-2xl border border-violet-500/30 bg-gradient-to-br from-violet-950/30 via-card/90 to-card p-4 shadow-[0_18px_40px_-28px_rgba(139,92,246,0.6)] sm:p-6" aria-label="Operações públicas recentes da Polymarket">
+    <section className="space-y-4 overflow-hidden rounded-2xl border border-border/75 bg-card p-4 shadow-sm sm:p-6" aria-label="Operações públicas recentes da Polymarket">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-sky-300">
             <Radio className="size-4" aria-hidden="true" />
             Polymarket · consulta direta
           </p>
-          <h3 className="mt-2 text-xl font-black sm:text-2xl">Movimentações observadas agora</h3>
+          <h3 className="mt-2 text-xl font-black sm:text-2xl">O que acabou de ser negociado</h3>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Dados públicos da Data API v2, consultados periodicamente. Primeira página de até 5 mercados CS2 selecionados; não é cobertura integral nem histórico persistido.
           </p>
@@ -93,18 +96,22 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
           const name = market?.eventTitle || market?.question || `Mercado ${terminalShortId(fill.conditionId)}`;
           const eventUrl = market?.eventSlug ? `https://polymarket.com/event/${market.eventSlug}` : null;
           return (
-            <article key={fill.key} className="min-w-0 rounded-xl border border-border/70 bg-background/75 p-4 transition-colors hover:border-violet-400/50">
+            <article key={fill.key} className="min-w-0 rounded-xl border border-border/70 bg-background/55 p-4 transition-colors hover:border-foreground/20">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold leading-snug">{name}</p>
+                  <p className="text-xs font-semibold text-sky-300">
+                    {market?.question ? recordedMarketKind(market.question) : "Mercado não identificado"}
+                  </p>
+                  <h4 className="mt-1 text-lg font-bold leading-snug">{recordedAction(fill.side, outcome)}</h4>
+                  <p className="mt-1 text-sm text-muted-foreground">{name}</p>
                   {market?.question && market.question !== name && <p className="mt-1 text-xs text-muted-foreground">Mercado: {market.question}</p>}
                   {market?.marketType && <p className="mt-1 text-xs text-muted-foreground">Tipo: {market.marketType}</p>}
                 </div>
-                <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${fill.side === "BUY" ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>
+                <span className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${fill.side === "BUY" ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
                   {fill.side === "BUY" ? "COMPRA" : "VENDA"}
                 </span>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-violet-500/[0.06] p-3">
+              <div className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-muted/30 p-3">
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Resultado negociado</p>
                   <p className="mt-1 break-words font-semibold">{outcome}</p>
@@ -115,8 +122,8 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
                   <p className="mt-1 text-lg font-black tabular-nums">{terminalMoney(fill.valueUsd)}</p>
                   <p className="text-xs text-muted-foreground">{(fill.price * 100).toFixed(1)}¢ por cota</p>
                   {snapshot != null && (
-                    <p className="mt-1 text-xs text-violet-300">
-                      Cotação Gamma: {(snapshot * 100).toFixed(1)}¢
+                    <p className="mt-1 text-xs text-sky-300">
+                      Cotação consultada: {(snapshot * 100).toFixed(1)}¢
                       {" · "}Diferença: {((snapshot - fill.price) * 100) >= 0 ? "+" : ""}
                       {((snapshot - fill.price) * 100).toFixed(1)} pp
                     </p>
@@ -131,7 +138,9 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
                 </span>
               </div>
               <MarketPriceTimeline conditionId={fill.conditionId} tokenId={fill.tokenId} at={fill.at} timezone={timezone} />
-              <div className="mt-3 flex flex-wrap gap-3 border-t border-border/60 pt-3 text-xs font-medium text-violet-300">
+              <div className="mt-3 flex flex-wrap gap-3 border-t border-border/60 pt-3 text-xs font-medium text-sky-300">
+                <Link to="/pro-terminal/market-flow" hash={`market-${fill.conditionId}`}
+                  className={friendlyAction}>Ver fluxo deste mercado <ArrowUpRight className="size-3.5"/></Link>
                 <a href={`https://polygonscan.com/address/${fill.wallet}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
                   Ver carteira <ArrowUpRight className="size-3" aria-hidden="true" />
                 </a>
