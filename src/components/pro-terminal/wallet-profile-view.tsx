@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +44,8 @@ interface WalletProfileViewProps {
  */
 export function WalletProfileView({ address }: WalletProfileViewProps) {
   const [tab, setTab] = useState("trades");
+  const [linkedTradeId, setLinkedTradeId] = useState<string | null>(null);
+  const lastFocusedTrade = useRef<string | null>(null);
   const { polling, timezone, preferences } = useTerminalPreferences();
   const query = useQuery({
     queryKey: terminalKeys.wallet(address),
@@ -57,6 +59,28 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
   const wallet = loaded.wallet;
   const trades = loaded.trades;
   const openPositions = loaded.openPositions;
+
+  // Handle deep links on first load and when the hash changes in the same profile.
+  useEffect(() => {
+    const resolveLink = () => {
+      const hit = /^#trade-([0-9a-f-]{36})$/i.exec(window.location.hash);
+      if (!hit) return;
+      setLinkedTradeId(hit[1]!);
+      setTab("trades");
+    };
+    resolveLink();
+    window.addEventListener("hashchange", resolveLink);
+    return () => window.removeEventListener("hashchange", resolveLink);
+  }, [address]);
+
+  useEffect(() => {
+    if (!linkedTradeId || !query.isSuccess || lastFocusedTrade.current === linkedTradeId) return;
+    if (!trades.some((trade) => trade.id === linkedTradeId)) return;
+    const target = document.getElementById(`trade-${linkedTradeId}`);
+    if (!target) return;
+    lastFocusedTrade.current = linkedTradeId;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [linkedTradeId, query.isSuccess, trades, tab]);
 
   const recent = useQuery({
     queryKey: terminalKeys.trades,
@@ -205,6 +229,12 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
 
         <TabsContent value="trades" className="mt-4">
           <p className="mb-3 text-xs text-muted-foreground">Até 100 negociações mais recentes.</p>
+          {linkedTradeId && !trades.some((trade) => trade.id === linkedTradeId) && (
+            <p role="status" className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+              A operação compartilhada não está entre as 100 negociações recentes desta carteira.
+              O registro pode ser mais antigo ou estar indisponível neste recorte.
+            </p>
+          )}
           <TradesTab trades={trades} timezone={timezone} asOf={query.dataUpdatedAt} />
         </TabsContent>
 
@@ -298,7 +328,7 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
         <p className="text-sm text-muted-foreground">Nenhuma operação nesse recorte.</p>
       )}
       {filtered.map((trade: any) => (
-        <Card key={trade.id} className="p-3">
+        <Card key={trade.id} id={`trade-${trade.id}`} className="scroll-mt-24 border-border/80 p-3 target:border-violet-400 target:bg-violet-500/10">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
