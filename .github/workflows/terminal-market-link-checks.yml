@@ -1,0 +1,34 @@
+name: Verified CS2 Market Link Release Checks
+
+on:
+  push:
+    branches:
+      - fix/7x-market-links-signal-0182
+    paths:
+      - ".github/workflows/terminal-market-link-checks.yml"
+      - "src/lib/terminal-observed-market-link*"
+      - "src/lib/wallet-collection.server.ts"
+      - "drizzle/migrations/0184_wallet_market_condition_uniqueness.sql"
+  workflow_dispatch:
+
+concurrency:
+  group: terminal-market-link-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: TypeScript
+        run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
+      - name: Full Vitest regression suite
+        run: bun run test
+      - name: Build for production
+        run: bun run build
