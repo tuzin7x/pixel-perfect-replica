@@ -25,7 +25,7 @@ export const getTerminalSyncStatus = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
-    return readTerminalSyncStatus(supabaseAdmin);
+    return await readTerminalSyncStatus(supabaseAdmin);
   });
 
 /** Explicit on-demand reconciliation. No writer or scheduled job is involved. */
