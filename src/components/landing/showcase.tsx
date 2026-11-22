@@ -22,7 +22,8 @@ export function CountUp({ value, format, duration = 1400, className }: { value: 
   const from = useRef(0);
   useEffect(() => {
     if (value === null) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    if ((typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches) ||
         document.visibilityState === "hidden") {
       from.current = value;
       setShown(value);
