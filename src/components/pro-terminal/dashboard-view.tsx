@@ -23,7 +23,7 @@ import { anomalyLabels } from "@/lib/terminal-anomalies";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
-import { MatchLink, WalletLink, terminalDate, terminalMatchName } from "./terminal-shared";
+import { WalletLink, terminalDate } from "./terminal-shared";
 import { LargeMovementList } from "./large-movement-list";
 
 const tileStyle =
@@ -248,7 +248,7 @@ export function DashboardView() {
           {alertsQuery.isSuccess && topAlerts.map((alert) => (
             <div key={alert.id} className="rounded-lg border border-border/70 bg-background/60 p-3 transition-colors hover:border-violet-500/50">
               <div className="flex items-start justify-between gap-3">
-                <Link to="/pro-terminal/anomaly" className="min-w-0 font-semibold hover:text-violet-300 hover:underline">
+                <Link to="/pro-terminal/anomaly" hash={`alert-${alert.id}`} className="min-w-0 font-semibold hover:text-violet-300 hover:underline">
                   {anomalyLabels[alert.anomaly_type] ?? "Evento para revisão"}
                   <ArrowUpRight className="ml-1 inline size-3" aria-hidden="true" />
                 </Link>
