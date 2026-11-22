@@ -9,11 +9,11 @@ on:
       - "src/lib/terminal-observed-market-link*"
       - "src/lib/wallet-collection.server.ts"
       - "drizzle/migrations/0184_wallet_market_condition_uniqueness.sql"
+  workflow_dispatch:
 
 concurrency:
   group: terminal-market-link-ci-${{ github.ref }}
   cancel-in-progress: true
-  workflow_dispatch:
 
 permissions:
   contents: read
