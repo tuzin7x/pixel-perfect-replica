@@ -234,88 +234,99 @@ function createSink(
         // must not trap already persisted fills in an endless checkpoint replay.
         // Report reduced evidence coverage instead of silently calling it live.
         try {
-        const times = rows.map(({ trade }) => Date.parse(trade.timestamp));
-        if (times.some((at) => !Number.isFinite(at))) throw new Error("cross_page_trade_time_invalid");
-        // History can arrive out of event-time order: a backfilled SALE may
-        // arrive after a later BUY was already stored. Read both directions.
-        const earliest = Math.min(...times) - 5 * 60_000;
-        const latest = Math.min(Date.now(), Math.max(...times) + 5 * 60_000);
-        const affectedWallets = [...grouped.keys()];
-        const affectedConditions = [...new Set(rows.map(({ trade }) => trade.condition_id.toLowerCase()))];
-        const history = await db
-          .from("wallet_trades")
-          .select("id,wallet_id,condition_id,transaction_hash,outcome_index,outcome,side,size,price,value_usd,timestamp,received_at,created_at")
-          .in("wallet_id", affectedWallets)
-          .in("condition_id", affectedConditions)
-          .gte("timestamp", iso(earliest))
-          .lte("timestamp", iso(latest))
-          .order("timestamp", { ascending: true })
-          .limit(1001)
-          .abortSignal(signal);
-        if (history.error || !history.data)
-          throw new Error("cross_page_history_unavailable");
-        const capped = history.data.length > 1000;
-        for (const { key } of rows)
-          trace.get(key)!.crossPageHistory = capped ? "capped" : "checked";
-        if (!capped) {
-          const allHistory = history.data.map((trade) => ({
-            ...trade,
-            size: Number(trade.size),
-            price: Number(trade.price),
-          })) as RecordedSwitchTrade[];
-          const currentTradeIds = new Set(receipt.data.map((row) => row.trade_id));
-          const switches = findRecordedCrossPageSwitches(
-            allHistory, currentTradeIds, activePageIds, Date.now(),
-          );
-          const fillByTradeId = new Map(receipt.data.map((row) => [row.trade_id, row.fill_key]));
-          for (const entry of switches) {
-            const id = await anomalyEvidenceId(
-              entry.walletId, entry.conditionId, "side-switch", entry.tradeIds,
+          const crossPageAlerts: typeof alerts = [];
+          const crossPageAlertIds = new Map<string, string[]>();
+          const times = rows.map(({ trade }) => Date.parse(trade.timestamp));
+          if (times.some((at) => !Number.isFinite(at))) throw new Error("cross_page_trade_time_invalid");
+          // History can arrive out of event-time order: a backfilled SALE may
+          // arrive after a later BUY was already stored. Read both directions.
+          const earliest = Math.min(...times) - 5 * 60_000;
+          const latest = Math.min(Date.now(), Math.max(...times) + 5 * 60_000);
+          const affectedWallets = [...grouped.keys()];
+          const affectedConditions = [...new Set(rows.map(({ trade }) => trade.condition_id.toLowerCase()))];
+          const history = await db
+            .from("wallet_trades")
+            .select("id,wallet_id,condition_id,transaction_hash,outcome_index,outcome,side,size,price,value_usd,timestamp,received_at,created_at")
+            .in("wallet_id", affectedWallets)
+            .in("condition_id", affectedConditions)
+            .gte("timestamp", iso(earliest))
+            .lte("timestamp", iso(latest))
+            .order("timestamp", { ascending: true })
+            .limit(1001)
+            .abortSignal(signal);
+          if (history.error || !history.data)
+            throw new Error("cross_page_history_unavailable");
+          const capped = history.data.length > 1000;
+          for (const { key } of rows)
+            trace.get(key)!.crossPageHistory = capped ? "capped" : "checked";
+          if (!capped) {
+            const allHistory = history.data.map((trade) => ({
+              ...trade,
+              size: Number(trade.size),
+              price: Number(trade.price),
+            })) as RecordedSwitchTrade[];
+            const currentTradeIds = new Set(receipt.data.map((row) => row.trade_id));
+            const switches = findRecordedCrossPageSwitches(
+              allHistory, currentTradeIds, activePageIds, Date.now(),
             );
-            const score = Math.round(
-              (100 * entry.observedUsd) / (entry.observedUsd + DEFAULT_LARGE_TRADE_USD),
-            );
-            alerts.push({
-              id,
-              wallet_id: entry.walletId,
-              condition_id: entry.conditionId,
-              anomaly_type: "position_change",
-              score,
-              details: {
-                scoreVersion: WALLET_MOVEMENT_SCORE_VERSION,
-                movementKind: "side-switch",
-                referenceUsd: DEFAULT_LARGE_TRADE_USD,
-                movementUsd: entry.observedUsd,
-                soldOutcomeIndex: entry.soldOutcomeIndex,
-                boughtOutcomeIndex: entry.boughtOutcomeIndex,
-                soldOutcome: entry.soldOutcome,
-                boughtOutcome: entry.boughtOutcome,
-                soldUsd: entry.soldUsd,
-                boughtUsd: entry.boughtUsd,
-                soldAt: entry.soldAt,
-                boughtAt: entry.boughtAt,
-                firstTradeAt: entry.soldAt,
-                lastTradeAt: entry.boughtAt,
-                totalVolume: entry.soldUsd + entry.boughtUsd,
-                intervalSeconds: entry.intervalSeconds,
-                tradeCount: entry.tradeIds.length,
-                transactionCount: entry.transactionHashes.length,
-                transactionHashes: entry.transactionHashes,
-                tradeIds: entry.tradeIds,
-                evidenceScope: "observed_persisted_five_minute_window",
-                providerPageTruncated: !!providerPageTruncated,
-                incompletePositionHistory: true,
-                explanation: "Venda de um resultado seguida de compra do oposto, observadas no ledger em páginas diferentes. Não comprova liquidação ou manipulação.",
-              },
-            });
-            for (const tradeId of entry.pageEvidenceIds) {
-              const fillKey = fillByTradeId.get(tradeId);
-              if (fillKey) alertIds.set(fillKey, [...(alertIds.get(fillKey) ?? []), id]);
+            const fillByTradeId = new Map(receipt.data.map((row) => [row.trade_id, row.fill_key]));
+            for (const entry of switches) {
+              const id = await anomalyEvidenceId(
+                entry.walletId, entry.conditionId, "side-switch", entry.tradeIds,
+              );
+              const score = Math.round(
+                (100 * entry.observedUsd) / (entry.observedUsd + DEFAULT_LARGE_TRADE_USD),
+              );
+              crossPageAlerts.push({
+                id,
+                wallet_id: entry.walletId,
+                condition_id: entry.conditionId,
+                anomaly_type: "position_change",
+                score,
+                details: {
+                  scoreVersion: WALLET_MOVEMENT_SCORE_VERSION,
+                  movementKind: "side-switch",
+                  referenceUsd: DEFAULT_LARGE_TRADE_USD,
+                  movementUsd: entry.observedUsd,
+                  soldOutcomeIndex: entry.soldOutcomeIndex,
+                  boughtOutcomeIndex: entry.boughtOutcomeIndex,
+                  soldOutcome: entry.soldOutcome,
+                  boughtOutcome: entry.boughtOutcome,
+                  soldUsd: entry.soldUsd,
+                  boughtUsd: entry.boughtUsd,
+                  soldAt: entry.soldAt,
+                  boughtAt: entry.boughtAt,
+                  firstTradeAt: entry.soldAt,
+                  lastTradeAt: entry.boughtAt,
+                  totalVolume: entry.soldUsd + entry.boughtUsd,
+                  intervalSeconds: entry.intervalSeconds,
+                  tradeCount: entry.tradeIds.length,
+                  transactionCount: entry.transactionHashes.length,
+                  transactionHashes: entry.transactionHashes,
+                  tradeIds: entry.tradeIds,
+                  evidenceScope: "observed_persisted_five_minute_window",
+                  providerPageTruncated: !!providerPageTruncated,
+                  incompletePositionHistory: true,
+                  explanation: "Venda de um resultado seguida de compra do oposto, observadas no ledger em páginas diferentes. Não comprova liquidação ou manipulação.",
+                },
+              });
+              for (const tradeId of entry.pageEvidenceIds) {
+                const fillKey = fillByTradeId.get(tradeId);
+                if (fillKey) crossPageAlertIds.set(
+                  fillKey, [...(crossPageAlertIds.get(fillKey) ?? []), id],
+                );
+              }
             }
           }
-        }
-        } catch {
-          crossPageIssues.add("cross_page_history_unavailable");
+          // Publish enrichment atomically: a failed lookup/classifier must not
+          // leave half an event attached to an otherwise valid provider page.
+          alerts.push(...crossPageAlerts);
+          for (const [fillKey, ids] of crossPageAlertIds)
+            alertIds.set(fillKey, [...(alertIds.get(fillKey) ?? []), ...ids]);
+        } catch (error) {
+          const reason = error instanceof Error && /^cross_page_[a-z_]+$/.test(error.message)
+            ? error.message : "cross_page_classifier_unavailable";
+          crossPageIssues.add(reason);
           for (const { key } of rows)
             trace.get(key)!.crossPageHistory = "unavailable";
         }
