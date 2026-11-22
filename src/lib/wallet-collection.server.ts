@@ -106,7 +106,20 @@ export async function handleWalletCollection(
   const collect = async () => {
     if (mode === "incremental") {
       const { runWalletIncrementalCloud } = await import("./wallet-incremental-cloud.server");
-      return runWalletIncrementalCloud(supabaseAdmin, conditions);
+      const result = await runWalletIncrementalCloud(supabaseAdmin, conditions);
+      // Reconcile stored market identities only after a confirmed collector pass.
+      // A missing Gamma response / unmatched match MUST NOT block the wallet
+      // checkpoint or convert an ingested fill into a failed collection.
+      if (result.status !== "error" && result.status !== "deferred") {
+        try {
+          const { syncVerifiedObservedWalletMarketLinks } =
+            await import("./terminal-observed-market-link.server");
+          await syncVerifiedObservedWalletMarketLinks(supabaseAdmin);
+        } catch {
+          console.warn("Wallet market link reconciliation unavailable; collection retained.");
+        }
+      }
+      return result;
     }
     const { runWalletSync } = await import("./wallet-sync.server");
     return runWalletSync("full");
