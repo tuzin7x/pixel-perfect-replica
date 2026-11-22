@@ -224,10 +224,11 @@ function createSink(
       // *persisted* five-minute ledger around newly recorded fills, not merely
       // the present provider response. The RPC above has already acknowledged
       // each fill, so this query can safely include current and preceding pages.
-      const newlyRecorded = new Set(
-        receipt.data.filter((row) => row.inserted).map((row) => row.trade_id),
-      );
-      if (newlyRecorded.size) {
+      // Use acknowledged page IDs even on replay. If the earlier attempt wrote
+      // fills but failed before alerts/checkpoint, classification must retry;
+      // the deterministic anomaly ID and ON CONFLICT make this idempotent.
+      const activePageIds = new Set(receipt.data.map((row) => row.trade_id));
+      if (activePageIds.size) {
         const times = rows.map(({ trade }) => Date.parse(trade.timestamp));
         if (times.some((at) => !Number.isFinite(at))) throw new Error("cross_page_trade_time_invalid");
         const earliest = Math.min(...times) - 5 * 60_000;
@@ -257,7 +258,7 @@ function createSink(
           })) as RecordedSwitchTrade[];
           const currentTradeIds = new Set(receipt.data.map((row) => row.trade_id));
           const switches = findRecordedCrossPageSwitches(
-            allHistory, currentTradeIds, newlyRecorded, Date.now(),
+            allHistory, currentTradeIds, activePageIds, Date.now(),
           );
           const fillByTradeId = new Map(receipt.data.map((row) => [row.trade_id, row.fill_key]));
           for (const entry of switches) {
@@ -300,7 +301,7 @@ function createSink(
                 explanation: "Venda de um resultado seguida de compra do oposto, observadas no ledger em páginas diferentes. Não comprova liquidação ou manipulação.",
               },
             });
-            for (const tradeId of entry.newlyRecordedIds) {
+            for (const tradeId of entry.pageEvidenceIds) {
               const fillKey = fillByTradeId.get(tradeId);
               if (fillKey) alertIds.set(fillKey, [...(alertIds.get(fillKey) ?? []), id]);
             }
