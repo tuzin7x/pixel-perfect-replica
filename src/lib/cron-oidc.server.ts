@@ -76,7 +76,9 @@ export function matchesGithubWalletCronClaims(
     (claims.ref === "refs/heads/main" ||
       (intent === "preflight" && claims.ref === WALLET_DEVELOPMENT_REF)) &&
     claims.workflow_ref === `${WALLET_WORKFLOW}@${claims.ref}` &&
-    claims.event_name === "workflow_dispatch"
+    (claims.event_name === "workflow_dispatch" ||
+      // Scheduled collection can only run from main, never from a dev branch.
+      (claims.event_name === "schedule" && claims.ref === "refs/heads/main" && intent === "write"))
   );
 }
 
