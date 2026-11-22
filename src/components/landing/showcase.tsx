@@ -22,6 +22,12 @@ export function CountUp({ value, format, duration = 1400, className }: { value: 
   const from = useRef(0);
   useEffect(() => {
     if (value === null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        document.visibilityState === "hidden") {
+      from.current = value;
+      setShown(value);
+      return;
+    }
     const start = performance.now(), a = from.current, b = value;
     let raf = 0;
     const step = (t: number) => {
@@ -44,7 +50,7 @@ export function HeroLogo({ size = 160 }: { size?: number }) {
       <span className="absolute inset-[16%] rounded-full bg-[#111318] shadow-[inset_0_0_30px_rgba(240,68,75,0.20)]" />
       <span className="lp-sweep absolute inset-[16%] overflow-hidden rounded-full" />
       <Monogram className="lp-mono relative h-[52%] w-[52%] drop-shadow-[0_0_18px_#ff5058]" />
-      {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="lp-spark absolute size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_#f6f6f7]"
+      {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="lp-spark absolute size-1.5 rounded-full bg-rose-300 shadow-[0_0_8px_#f6f6f7]"
         style={{ ["--a" as string]: `${i * 60}deg`, animationDelay: `${i * 0.35}s` }} />)}
     </span>
   );
@@ -99,7 +105,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
   const ci = s ? wilson(s.won, s.won + s.lost) : null;
   const bo3n = s ? s.bo3.won + s.bo3.lost : 0, bo1n = s ? s.bo1.won + s.bo1.lost : 0;
   const [ago, setAgo] = useState(0);
-  useEffect(() => { setAgo(0); const t = setInterval(() => setAgo((a) => a + 1), 1000); return () => clearInterval(t); }, [s?.updatedAt]);
+  useEffect(() => { setAgo(0); const t = setInterval(() => setAgo((a) => a + 15), 15_000); return () => clearInterval(t); }, [s?.updatedAt]);
   return (
     <div className="lp-card relative rounded-3xl p-[1.5px]">
       <div className="relative overflow-hidden rounded-3xl bg-[#111318]/90 p-5 backdrop-blur-xl sm:p-6">
@@ -118,7 +124,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
         <div className="relative mt-2 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40"><CountUp value={s?.won ?? null} format={(n) => String(Math.round(n))} /> vitórias</span>
           <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40"><CountUp value={s?.lost ?? null} format={(n) => String(Math.round(n))} /> derrotas</span>
-          {bo3n > 0 && <span className="rounded-full bg-red-500/10 px-2.5 py-1 font-bold text-[#ffb4b6] ring-1 ring-violet-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
+          {bo3n > 0 && <span className="rounded-full bg-red-500/10 px-2.5 py-1 font-bold text-[#ffb4b6] ring-1 ring-red-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
           {bo1n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO1 {pct(s!.bo1.won / bo1n)}</span>}
         </div>
         <div className="relative mt-4">{s && <LiveChart key={s.updatedAt} series={s.series} height={compact ? 90 : 130} />}</div>
