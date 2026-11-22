@@ -4,7 +4,7 @@ import { Activity, ArrowRight, CalendarDays, Swords, Trophy } from "lucide-react
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
-import { recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
 import { TerminalPageIntro, TerminalExplain, TerminalStat, TerminalEmpty, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
