@@ -1,8 +1,23 @@
 name: CS2 Intelligence checks
 
-# Public repository: hosted Linux CI, one run on each main update.
+# Validate every relevant PR before merge, then rerun on main after merge.
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "ml/**"
+      - "scripts/**"
+      - "drizzle/**"
+      - "server/**"
+      - "supabase/**"
+      - "package.json"
+      - "bun.lock"
+      - "tsconfig.json"
+      - "vitest.config.ts"
+      - "vite.config.*"
+      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
