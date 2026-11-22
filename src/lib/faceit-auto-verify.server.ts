@@ -41,7 +41,7 @@ export async function runFaceitAutoVerify(db:Db):Promise<Response>{
     // here, a few per run with growing waits and a cap (never more than the managed window allows).
     let webhookRetry:Record<string,unknown>;
     try{
-      const {retryFaceitVerifications}=await import("@/lib/faceit-webhook.server");
+      const {retryFaceitVerifications}=await import("@/lib/ingestion/faceit-webhook.server");
       webhookRetry=await retryFaceitVerifications(db,{deadline:jobStart+18_000});
     }catch(e){webhookRetry={error:e instanceof Error?e.message.slice(0,120):"erro"};}
     const status=result.failures||"error" in webhookRetry?"partial":"success";
