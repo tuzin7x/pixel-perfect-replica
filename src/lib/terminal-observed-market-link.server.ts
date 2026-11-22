@@ -3,7 +3,7 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   verifyObservedMarketLinks,
   type ObservedMarketFixture,
-} from "./terminal-observed-market-link";
+} from "@/features/terminal/lib/terminal-observed-market-link";
 
 type Db = SupabaseClient<Database>;
 const CONDITION = /^0x[0-9a-f]{64}$/;
