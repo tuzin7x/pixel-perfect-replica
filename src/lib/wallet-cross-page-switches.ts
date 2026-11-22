@@ -23,7 +23,10 @@ export type RecordedCrossPageSwitch = {
   pageEvidenceIds: string[];
 };
 const MAX_INPUT_ROWS = 1000;
-const MAX_PAIRS = 60;
+// The bounded ledger already caps inputs at 1,000 rows. A market can contain
+// more than 60 distinct wallets even in a normal round; that must not block
+// processing or create a false shortage of evidence.
+const MAX_PAIRS = MAX_INPUT_ROWS;
 const MAX_USD = Number.MAX_SAFE_INTEGER / 100;
 
 export function findRecordedCrossPageSwitches(
