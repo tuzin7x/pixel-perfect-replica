@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Activity, ArrowUpRight, BarChart3, Radar, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { terminalMoney, terminalNumber, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
+import { terminalMoney, terminalNumber, terminalShortId, terminalTradeValue, terminalWalletName } from "@/lib/pro-terminal-view";
 import { conditionKey } from "@/lib/terminal-market-links";
 import type { LargeMovement } from "@/lib/terminal-large-movements";
 import {
@@ -21,7 +21,7 @@ type Props = {
   timezone: string;
   minUsd: number;
   state: ReadState;
-  anomalyScore?: number | null;
+  anomalyScore?: number | null | undefined;
 };
 
 function FlowWindowCard({ flow }: { flow: WindowFlow }) {
@@ -61,7 +61,7 @@ export function LiveMatchBoard({
   const score = terminalNumber(anomalyScore);
   const latest = snapshot?.recent[0];
   const lastPrice = latest ? terminalNumber(latest.price) : null;
-  const validPrice = lastPrice !== null && lastPrice > 0 && lastPrice <= 1;
+  const executedCents = lastPrice !== null && lastPrice > 0 && lastPrice <= 1 ? lastPrice * 100 : null;
 
   return (
     <section className="space-y-4" aria-label="Monitor de dinheiro da partida">
@@ -141,7 +141,7 @@ export function LiveMatchBoard({
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>Mercado: {marketNames.get(conditionKey(selected)) ?? terminalShortId(selected)}</span>
                 {snapshot.lastTradeAt && <span>Última operação registrada: {terminalDate(snapshot.lastTradeAt, timezone)}</span>}
-                {validPrice && <span>Último preço executado: {(lastPrice * 100).toFixed(1)}¢ (não é odd atual)</span>}
+                {executedCents !== null && <span>Último preço executado: {executedCents.toFixed(1)}¢ (não é odd atual)</span>}
               </div>
             </div>
             <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-2">
@@ -216,12 +216,7 @@ export function LiveMatchBoard({
                     </span>{" · "}<span className="break-words">{trade.outcome || "Resultado não identificado"}</span>
                     <p className="text-xs text-muted-foreground">{terminalDate(trade.timestamp, timezone)}</p>
                   </div>
-                  <span className="font-semibold tabular-nums">{terminalMoney(
-                    terminalNumber(trade.value_usd) ?? (
-                      terminalNumber(trade.size) !== null && terminalNumber(trade.price) !== null
-                        ? terminalNumber(trade.size)! * terminalNumber(trade.price)! : null
-                    ),
-                  )}</span>
+                  <span className="font-semibold tabular-nums">{terminalMoney(terminalTradeValue(trade))}</span>
                   <div className="hidden min-w-0 text-right text-xs text-muted-foreground sm:block">
                     {trade.wallet && /^0x[0-9a-f]{40}$/i.test(trade.wallet.address)
                       ? <WalletLink address={trade.wallet.address}>{terminalWalletName(trade.wallet)} <ArrowUpRight className="inline size-3" /></WalletLink>
