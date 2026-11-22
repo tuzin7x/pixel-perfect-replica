@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: wallet-detection-verify-${{ github.ref }}
+  group: wallet-detection-verify-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -27,5 +27,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: TypeScript
         run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
-      - name: Wallet cross-page and terminal alert regression tests
-        run: bunx vitest run src/lib/wallet-cross-page-switches.test.ts src/lib/terminal-large-movements.test.ts src/lib/terminal-anomalies.test.ts src/components/pro-terminal/anomaly-investigation.test.tsx
+      - name: Wallet detection and public positions regression tests
+        run: bunx vitest run src/lib/wallet-cross-page-switches.test.ts src/lib/wallet-observed-exposure.test.ts src/lib/terminal-public-positions.test.ts src/lib/terminal-public-positions.server.test.ts src/lib/terminal-large-movements.test.ts src/lib/terminal-anomalies.test.ts src/components/pro-terminal/anomaly-investigation.test.tsx src/components/pro-terminal/terminal-views.test.tsx
+      - name: Production build
+        run: bun run build
