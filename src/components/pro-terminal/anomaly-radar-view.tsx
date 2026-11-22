@@ -3,7 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { readAnomalyRanking, readIndividualTerminalAnomalies } from "@/lib/pro-terminal-readers";
+import {
+  readAnomalyRanking,
+  readFullTerminalTrades,
+  readIndividualTerminalAnomalies,
+  readRecentWalletTrades,
+  readTrackedWallets,
+} from "@/lib/pro-terminal-readers";
 import {
   terminalKeys,
   terminalMatchesSearch,
@@ -30,13 +36,25 @@ import {
   anomalyMatchId,
 } from "@/lib/terminal-anomalies";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
-import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
+import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-investigation";
+import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
+import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
+import { LargeMovementList } from "./large-movement-list";
 
 const recordedScore = (value: unknown) => {
   const score = terminalNumber(value);
   return score != null && score >= 0 && score <= 100 ? score : null;
 };
+const tradeKinds = [
+  "large-buy",
+  "large-sell",
+  "accumulated-entry",
+  "side-switch",
+  "burst",
+  "correlated",
+  "exposure-change",
+] as const;
 
 export function AnomalyRadarView() {
   const [search, setSearch] = useState(""),
@@ -45,7 +63,38 @@ export function AnomalyRadarView() {
     [limit, setLimit] = useState(10),
     [alertLimit, setAlertLimit] = useState(10),
     [selectedId, setSelectedId] = useState<string | null>(null);
+  const [scope, setScope] = useState("large");
+  const [period, setPeriod] = useState("24h");
+  const [movementKind, setMovementKind] = useState("all");
+  const [movementLimit, setMovementLimit] = useState(10);
   const { polling, preferences, timezone } = useTerminalPreferences();
+  const largeScope = scope === "large";
+  const historical = useQuery({
+    queryKey: [...terminalKeys.all, "trades-all-stored"],
+    queryFn: ({ signal }) => readFullTerminalTrades(supabase, new Date().toISOString(), signal),
+    enabled: largeScope && period === "all",
+    staleTime: 60_000,
+  });
+  const recent = useQuery({
+    queryKey: terminalKeys.trades,
+    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    enabled: largeScope && period === "24h",
+    staleTime: 30_000,
+    refetchInterval: polling,
+    refetchIntervalInBackground: false,
+  });
+  const catalog = useQuery({
+    queryKey: terminalKeys.wallets,
+    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    enabled: largeScope,
+    staleTime: 30_000,
+  });
+  const trades = period === "all" ? historical : recent;
+  const large = useTerminalLargeMovements(
+    largeScope && !trades.isError ? trades.data : undefined,
+    trades.dataUpdatedAt,
+    preferences.minTradeUsd,
+  );
   const query = useQuery({
     queryKey: terminalKeys.anomalies(50),
     queryFn: ({ signal }) => readAnomalyRanking(supabase, 50, signal),
@@ -61,17 +110,54 @@ export function AnomalyRadarView() {
     refetchIntervalInBackground: false,
   });
   const verified = useVerifiedTerminalLinks();
-  const links = [...(alerts.data?.links ?? []), ...(verified?.links ?? [])];
+  const inspected = useTerminalInspectedLinks();
+  const links = [...(alerts.data?.links ?? []), ...(verified?.links ?? []), ...(inspected ?? [])];
   const owners = uniqueConditionLinks(links);
   const names = new Map(
     [...(verified?.links.map((link) => link.match) ?? []), ...(alerts.data?.matches ?? [])].map(
       (m) => [m.id, m],
     ),
   );
+  const matchLinks = new Map<string, { id: string; name: string }>();
+  for (const [condition, id] of owners) {
+    const match = id ? names.get(id) : null;
+    if (id)
+      matchLinks.set(condition, {
+        id,
+        name: match ? terminalMatchName(match) : "Partida vinculada",
+      });
+  }
+  const wallets = catalog.isError ? [] : (catalog.data ?? []);
+  const walletById = new Map(wallets.map((wallet) => [wallet.id, wallet] as const));
+  const largeMatchIds = new Set(
+    large.movements.map((movement) => owners.get(movement.conditionId)),
+  );
+  const movements = large.movements.filter(
+    (movement) =>
+      (movementKind === "all" || movement.kind === movementKind) &&
+      (matchStatus === "all" ||
+        names.get(owners.get(movement.conditionId))?.status === matchStatus) &&
+      terminalMatchesSearch(
+        search,
+        movement.conditionId,
+        matchLinks.get(movement.conditionId)?.name,
+        largeMovementLabels[movement.kind],
+        ...movement.walletIds.flatMap((id) => {
+          const wallet = walletById.get(id);
+          return [wallet?.address, wallet?.alias];
+        }),
+      ),
+  );
+  const validAlerts = (alerts.data?.rows ?? []).filter(
+    (row) =>
+      !largeScope ||
+      (row.wallet_id != null &&
+        large.qualifyingPairs.has(largeWalletMarketKey(row.wallet_id, row.condition_id))),
+  );
   const derived = aggregateTerminalAnomalies(
     alerts.data?.linkReadFailed
       ? []
-      : (alerts.data?.rows ?? []).filter((row) => recordedScore(row.score) != null),
+      : validAlerts.filter((row) => recordedScore(row.score) != null),
     links,
   ).map((row) => ({ ...row, match: names.get(row.match_id) }));
   const storedIds = new Set((query.data ?? []).map((row) => row.match_id));
@@ -95,6 +181,7 @@ export function AnomalyRadarView() {
     .filter(
       (a) =>
         (terminalNumber(a.score) ?? 0) >= preferences.minScore &&
+        (!largeScope || largeMatchIds.has(a.match_id)) &&
         (matchStatus === "all" || a.match?.status === matchStatus) &&
         terminalMatchesSearch(
           search,
@@ -132,13 +219,30 @@ export function AnomalyRadarView() {
           setSearch(v);
           setLimit(10);
           setAlertLimit(10);
+          setMovementLimit(10);
         }}
-        refreshing={query.isFetching || alerts.isFetching}
+        refreshing={query.isFetching || alerts.isFetching || (largeScope && trades.isFetching)}
         onRefresh={() => {
           void query.refetch();
           void alerts.refetch();
+          if (largeScope) {
+            void trades.refetch();
+            void catalog.refetch();
+          }
         }}
       >
+        <TerminalSelect
+          label="Recorte do radar"
+          value={scope}
+          onChange={(value) => {
+            setScope(value);
+            setSelectedId(null);
+            setLimit(10);
+          }}
+        >
+          <option value="large">Movimentações relevantes</option>
+          <option value="history">Alertas registrados</option>
+        </TerminalSelect>
         <TerminalSelect
           label="Ordenar por"
           value={sort}
@@ -158,6 +262,7 @@ export function AnomalyRadarView() {
           onChange={(value) => {
             setMatchStatus(value);
             setLimit(10);
+            setMovementLimit(10);
           }}
         >
           <option value="all">Todas</option>
@@ -166,6 +271,67 @@ export function AnomalyRadarView() {
           <option value="finished">Encerradas</option>
         </TerminalSelect>
       </TerminalToolbar>
+      {largeScope && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Histórico de operações relevantes</h3>
+          <div className="flex flex-wrap gap-3">
+            <TerminalSelect
+              label="Período das operações"
+              value={period}
+              onChange={(value) => {
+                setPeriod(value);
+                setMovementLimit(10);
+              }}
+            >
+              <option value="24h">Últimas 24h</option>
+              <option value="all">Histórico armazenado</option>
+            </TerminalSelect>
+            <TerminalSelect
+              label="Tipo de movimentação"
+              value={movementKind}
+              onChange={(value) => {
+                setMovementKind(value);
+                setMovementLimit(10);
+              }}
+            >
+              <option value="all">Todas</option>
+              {tradeKinds.map((kind) => (
+                <option key={kind} value={kind}>
+                  {largeMovementLabels[kind]}
+                </option>
+              ))}
+            </TerminalSelect>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Mínimo de {terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada no
+            mesmo mercado. Preço e placar verificáveis entram na análise da partida.
+          </p>
+          <TerminalState
+            loading={trades.isPending}
+            error={trades.isError}
+            empty={false}
+            noun="movimentações relevantes"
+          />
+          {large.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {large.error}
+            </p>
+          )}
+          {trades.isSuccess && !large.error && (
+            <LargeMovementList
+              movements={movements.slice(0, movementLimit)}
+              timezone={timezone}
+              wallets={wallets}
+              matches={matchLinks}
+            />
+          )}
+          {movements.length > movementLimit && (
+            <Button variant="outline" onClick={() => setMovementLimit((n) => n + 10)}>
+              Ver mais movimentações
+            </Button>
+          )}
+        </section>
+      )}
       <h3 className="font-semibold">Ranking por partida</h3>
       <p className="text-sm text-muted-foreground">
         {rows.length} partidas no ranking · mínimo visual: {preferences.minScore}/100. Atividade
@@ -181,10 +347,13 @@ export function AnomalyRadarView() {
         !alerts.isPending &&
         !query.isError &&
         !alerts.isError &&
+        (!largeScope || (trades.isSuccess && !large.error)) &&
         !rows.length && (
           <p className="text-sm text-muted-foreground">
-            Não há pontuação por partida nos filtros atuais. Alertas sem vínculo continuam visíveis
-            na lista individual.
+            Não há pontuação por partida nos filtros atuais.{" "}
+            {largeScope
+              ? "O ranking exige vínculo verificado e evidência suficiente."
+              : "Alertas sem vínculo continuam visíveis na lista individual."}
           </p>
         )}
       <div className="grid gap-4">
@@ -226,123 +395,125 @@ export function AnomalyRadarView() {
           Ver mais 10 anomalias
         </Button>
       )}
-      <section className="space-y-3">
-        <h3 className="font-semibold">Anomalias individuais</h3>
-        {alerts.data?.linkReadFailed && (
-          <p role="alert">Os alertas foram carregados. A consulta dos vínculos falhou.</p>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Alertas não resolvidos, até os 200 mais recentes
-          {alerts.data?.limited ? ". Há alertas anteriores fora deste recorte" : ""}.
-        </p>
-        <TerminalState
-          loading={alerts.isPending}
-          error={alerts.isError}
-          empty={false}
-          noun="alertas individuais"
-        />
-        {alerts.isSuccess && !matchingAlerts.length && (
-          <p className="text-sm text-muted-foreground">
-            Nenhum alerta individual nos filtros atuais.
+      {!largeScope && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Anomalias individuais</h3>
+          {alerts.data?.linkReadFailed && (
+            <p role="alert">Os alertas foram carregados. A consulta dos vínculos falhou.</p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Alertas não resolvidos, até os 200 mais recentes
+            {alerts.data?.limited ? ". Há alertas anteriores fora deste recorte" : ""}.
           </p>
-        )}
-        {selectedId && (
-          <AnomalyInvestigation
-            recordId={selectedId}
-            alert={selected}
-            match={
-              inspectedId && inspectedMatch
-                ? { id: inspectedId, name: terminalMatchName(inspectedMatch) }
-                : null
-            }
-            matchState={matchState}
-            sourceUnavailable={alerts.isError || !selected}
-            limited={alerts.data?.limited === true}
-            timezone={timezone}
-            onClose={() => {
-              document.getElementById(`investigate-${selectedId}`)?.focus();
-              setSelectedId(null);
-            }}
+          <TerminalState
+            loading={alerts.isPending}
+            error={alerts.isError}
+            empty={false}
+            noun="alertas individuais"
           />
-        )}
-        {matchingAlerts.slice(0, alertLimit).map((alert) => {
-          const matchId = anomalyMatchId(alert, owners);
-          const match = names.get(matchId);
-          const evidence =
-            alert.details && typeof alert.details === "object" && !Array.isArray(alert.details)
-              ? (alert.details as Record<string, unknown>)
-              : null;
-          const count = terminalNumber(evidence?.tradeCount);
-          const volume = terminalNumber(evidence?.totalVolume);
-          const first = typeof evidence?.firstTradeAt === "string" ? evidence.firstTradeAt : null;
-          const last = typeof evidence?.lastTradeAt === "string" ? evidence.lastTradeAt : null;
-          return (
-            <Card key={alert.id} className="space-y-2 p-4 text-sm">
-              <div className="flex flex-wrap justify-between gap-2">
-                <strong>{anomalyLabels[alert.anomaly_type] ?? "Atividade atípica"}</strong>
-                <strong>
-                  {recordedScore(alert.score) == null
-                    ? "Pontuação não informada"
-                    : `${recordedScore(alert.score)}/100`}
-                </strong>
-              </div>
-              <p>
-                {alert.wallet ? (
-                  <WalletLink address={alert.wallet.address}>
-                    {terminalWalletName(alert.wallet)}
-                  </WalletLink>
-                ) : (
-                  "Carteira não vinculada"
-                )}{" "}
-                · {terminalDate(alert.detected_at, timezone)}
-              </p>
-              <p className="text-muted-foreground">
-                {matchId && match ? (
-                  <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>
-                ) : (
-                  "Partida sem vínculo confirmado"
-                )}{" "}
-                ·{" "}
-                <span className="font-mono" title={alert.condition_id}>
-                  {terminalShortId(alert.condition_id)}
-                </span>
-              </p>
-              {(count != null || volume != null || first || last) && (
-                <dl className="grid gap-2 border-t pt-2 sm:grid-cols-3 text-xs">
-                  <div>
-                    <dt>Operações na janela</dt>
-                    <dd>{count ?? "—"}</dd>
-                  </div>
-                  <div>
-                    <dt>Volume observado</dt>
-                    <dd>{terminalMoney(volume)}</dd>
-                  </div>
-                  <div>
-                    <dt>Janela da evidência</dt>
-                    <dd>
-                      {terminalDate(first, timezone)} a {terminalDate(last, timezone)}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-              <Button
-                id={`investigate-${alert.id}`}
-                variant="outline"
-                size="sm"
-                aria-label={`Investigar registro ${alert.id}`}
-                onClick={() => setSelectedId(alert.id)}
-              >
-                Investigar registro
-              </Button>
-            </Card>
-          );
-        })}
-        {matchingAlerts.length > alertLimit && (
-          <Button variant="outline" onClick={() => setAlertLimit((n) => n + 10)}>
-            Ver mais alertas individuais
-          </Button>
-        )}
-      </section>
+          {alerts.isSuccess && !matchingAlerts.length && (
+            <p className="text-sm text-muted-foreground">
+              Nenhum alerta individual nos filtros atuais.
+            </p>
+          )}
+          {selectedId && (
+            <AnomalyInvestigation
+              recordId={selectedId}
+              alert={selected}
+              match={
+                inspectedId && inspectedMatch
+                  ? { id: inspectedId, name: terminalMatchName(inspectedMatch) }
+                  : null
+              }
+              matchState={matchState}
+              sourceUnavailable={alerts.isError || !selected}
+              limited={alerts.data?.limited === true}
+              timezone={timezone}
+              onClose={() => {
+                document.getElementById(`investigate-${selectedId}`)?.focus();
+                setSelectedId(null);
+              }}
+            />
+          )}
+          {matchingAlerts.slice(0, alertLimit).map((alert) => {
+            const matchId = anomalyMatchId(alert, owners);
+            const match = names.get(matchId);
+            const evidence =
+              alert.details && typeof alert.details === "object" && !Array.isArray(alert.details)
+                ? (alert.details as Record<string, unknown>)
+                : null;
+            const count = terminalNumber(evidence?.tradeCount);
+            const volume = terminalNumber(evidence?.totalVolume);
+            const first = typeof evidence?.firstTradeAt === "string" ? evidence.firstTradeAt : null;
+            const last = typeof evidence?.lastTradeAt === "string" ? evidence.lastTradeAt : null;
+            return (
+              <Card key={alert.id} className="space-y-2 p-4 text-sm">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <strong>{anomalyLabels[alert.anomaly_type] ?? "Atividade atípica"}</strong>
+                  <strong>
+                    {recordedScore(alert.score) == null
+                      ? "Pontuação não informada"
+                      : `${recordedScore(alert.score)}/100`}
+                  </strong>
+                </div>
+                <p>
+                  {alert.wallet ? (
+                    <WalletLink address={alert.wallet.address}>
+                      {terminalWalletName(alert.wallet)}
+                    </WalletLink>
+                  ) : (
+                    "Carteira não vinculada"
+                  )}{" "}
+                  · {terminalDate(alert.detected_at, timezone)}
+                </p>
+                <p className="text-muted-foreground">
+                  {matchId && match ? (
+                    <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>
+                  ) : (
+                    "Partida sem vínculo confirmado"
+                  )}{" "}
+                  ·{" "}
+                  <span className="font-mono" title={alert.condition_id}>
+                    {terminalShortId(alert.condition_id)}
+                  </span>
+                </p>
+                {(count != null || volume != null || first || last) && (
+                  <dl className="grid gap-2 border-t pt-2 sm:grid-cols-3 text-xs">
+                    <div>
+                      <dt>Operações na janela</dt>
+                      <dd>{count ?? "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Volume observado</dt>
+                      <dd>{terminalMoney(volume)}</dd>
+                    </div>
+                    <div>
+                      <dt>Janela da evidência</dt>
+                      <dd>
+                        {terminalDate(first, timezone)} a {terminalDate(last, timezone)}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+                <Button
+                  id={`investigate-${alert.id}`}
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Investigar registro ${alert.id}`}
+                  onClick={() => setSelectedId(alert.id)}
+                >
+                  Investigar registro
+                </Button>
+              </Card>
+            );
+          })}
+          {matchingAlerts.length > alertLimit && (
+            <Button variant="outline" onClick={() => setAlertLimit((n) => n + 10)}>
+              Ver mais alertas individuais
+            </Button>
+          )}
+        </section>
+      )}
     </div>
   );
 }

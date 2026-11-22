@@ -22,6 +22,8 @@ import {
   type EngineTrade,
 } from "@/lib/polymarket/wallet-engine";
 import { calculateAnomalyScore } from "@/lib/pro-terminal-readers";
+import { conditionKey } from "@/lib/terminal-market-links";
+import { isSeriesWinnerMarket } from "@/lib/polymarket/market-data";
 import type { Database } from "@/integrations/supabase/types";
 import { createClient } from "@supabase/supabase-js";
 
@@ -78,6 +80,26 @@ async function getSupabase(): Promise<ReturnType<typeof createClient<Database>>>
   return supabaseAdmin;
 }
 
+type WalletMarketCandidate = { game: PolymarketCatalogGame; volume: number; series: boolean };
+
+/** Rank the finite discovery budget before querying trades. A repeated condition gets one slot. */
+export function prioritizeWalletMarkets(candidates: readonly WalletMarketCandidate[]) {
+  const ranked = candidates
+    .filter(({ volume }) => Number.isFinite(volume) && volume > 0)
+    .sort((a, b) => b.volume - a.volume || Number(b.series) - Number(a.series));
+  const distinct = new Map<string, WalletMarketCandidate>();
+  for (const candidate of ranked) {
+    const { game } = candidate;
+    const id = conditionKey(game.marketId);
+    if (!distinct.has(id)) distinct.set(id, { ...candidate, game: { ...game, marketId: id } });
+  }
+  // Keep the collection's volume-based scope. Prioritize within it for the discovery calls.
+  return [...distinct.values()]
+    .slice(0, 20)
+    .sort((a, b) => Number(b.series) - Number(a.series))
+    .map(({ game }) => game);
+}
+
 /**
  * Descobre mercados CS2 ativos usando a API Gamma
  */
@@ -110,8 +132,7 @@ async function loadActiveCs2Markets(
     if (!Array.isArray(events)) throw new Error("Resposta inválida da Gamma.");
 
     // Extrair markets válidos
-    const games: PolymarketCatalogGame[] = [];
-    const volumeOf = new Map<string, number>();
+    const candidates: WalletMarketCandidate[] = [];
 
     for (const event of events) {
       for (const market of event.markets || []) {
@@ -130,18 +151,21 @@ async function loadActiveCs2Markets(
             const now = Date.now();
 
             if (Number.isFinite(start) && start > now - horizonDays * 86400_000) {
-              volumeOf.set(market.conditionId, Number(market.volume) || 0);
-              games.push({
-                marketId: market.conditionId,
-                team1: outcomes[0]!,
-                team2: outcomes[1]!,
-                gameStartTime: new Date(start).toISOString(),
-                format: "BO3",
-                tournament: "CS2",
-                eventId: event.id,
-                eventTitle: event.title || "",
-                marketUrl: `https://polymarket.com/event/${event.slug}`,
-                startedBySchedule: start <= now,
+              candidates.push({
+                volume: Number(market.volume),
+                series: isSeriesWinnerMarket(market),
+                game: {
+                  marketId: market.conditionId,
+                  team1: outcomes[0]!,
+                  team2: outcomes[1]!,
+                  gameStartTime: new Date(start).toISOString(),
+                  format: "BO3",
+                  tournament: "CS2",
+                  eventId: event.id,
+                  eventTitle: event.title || "",
+                  marketUrl: `https://polymarket.com/event/${event.slug}`,
+                  startedBySchedule: start <= now,
+                },
               });
             }
           }
@@ -151,9 +175,7 @@ async function loadActiveCs2Markets(
 
     // Mercados com negociação primeiro: a Gamma ordena por data e os primeiros são jogos futuros
     // sem nenhum trade, o que fazia a descoberta (5 primeiros mercados) voltar vazia.
-    const traded = games.filter((g) => (volumeOf.get(g.marketId) ?? 0) > 0);
-    traded.sort((a, b) => (volumeOf.get(b.marketId) ?? 0) - (volumeOf.get(a.marketId) ?? 0));
-    return { games: traded.slice(0, 20), errors };
+    return { games: prioritizeWalletMarkets(candidates), errors };
   } catch (e) {
     errors.push(`Failed to load markets: ${String(e)}`);
     return { games: [], errors };

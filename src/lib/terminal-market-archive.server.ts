@@ -67,7 +67,8 @@ export function verifyArchivedMarket(
   };
   const t1 = normalizedTeam(fixture.team1?.name ?? "");
   const t2 = normalizedTeam(fixture.team2?.name ?? "");
-  const labels = parsePair(market.outcomes)?.map((label) => labelKey(label));
+  const rawLabels = parsePair(market.outcomes);
+  const labels = rawLabels?.map((label) => labelKey(label));
   const kickoff = Date.parse(fixture.scheduled_at ?? "");
   const frozenKickoff = Date.parse(snapshot.scheduled_at);
   const gammaStart = Date.parse(
@@ -78,6 +79,7 @@ export function verifyArchivedMarket(
     !t2 ||
     t1 === t2 ||
     !labels ||
+    !rawLabels ||
     !labels.includes(t1) ||
     !labels.includes(t2) ||
     market.id !== snapshot.market_id ||
@@ -102,6 +104,7 @@ export function verifyArchivedMarket(
     marketId: snapshot.market_id,
     marketUrl,
     condition_id: conditionKey(market.conditionId),
+    outcomes: [rawLabels[labels.indexOf(t1)]!, rawLabels[labels.indexOf(t2)]!] as const,
     quotesThrough: new Date(Math.min(kickoff, frozenKickoff, gammaStart) - 1).toISOString(),
     providerVolumeUsd: nonNegative(market.volumeNum),
   };

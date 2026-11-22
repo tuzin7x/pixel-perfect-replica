@@ -17,10 +17,12 @@ import {
 } from "@/lib/pro-terminal-view";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { MatchLink, WalletLink, terminalDate, terminalMatchName } from "./terminal-shared";
+import { LargeMovementList } from "./large-movement-list";
 
 export function DashboardView() {
-  const { polling, timezone, isAdmin } = useTerminalPreferences();
+  const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
   const getStatus = useServerFn(getTerminalSyncStatus);
   const options = {
     staleTime: 30_000,
@@ -50,9 +52,17 @@ export function DashboardView() {
   });
   const wallets = walletsQuery.data ?? [],
     anomalies = anomalyQuery.data ?? [];
-  const active = wallets.filter(
-    (w) => Date.parse(w.last_activity_at ?? "") >= Date.now() - 86400_000,
-  ).length;
+  const large = useTerminalLargeMovements(
+    tradesQuery.isError ? undefined : tradesQuery.data,
+    tradesQuery.dataUpdatedAt,
+    preferences.minTradeUsd,
+  );
+  const featured = wallets
+    .flatMap((wallet) => {
+      const evidence = large.wallets.get(wallet.id);
+      return evidence ? [{ wallet, evidence }] : [];
+    })
+    .sort((a, b) => Date.parse(b.evidence.lastAt) - Date.parse(a.evidence.lastAt));
   const failed =
     walletsQuery.isError || anomalyQuery.isError || tradesQuery.isError || syncQuery.isError;
   const status = !isAdmin
@@ -94,10 +104,13 @@ export function DashboardView() {
       </Button>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Carteiras monitoradas</p>
-          <p className="text-2xl font-bold">{walletsQuery.data ? wallets.length : "—"}</p>
+          <p className="text-sm text-muted-foreground">Grandes carteiras (24h)</p>
+          <p className="text-2xl font-bold">
+            {tradesQuery.isSuccess && !large.error ? large.wallets.size : "—"}
+          </p>
           <p className="text-xs text-muted-foreground">
-            {active} ativas nas últimas 24h · até 100 mais recentes
+            Mínimo de {terminalMoney(preferences.minTradeUsd)} por operação ou entrada no mesmo
+            mercado
           </p>
         </Card>
         <Card className="p-4">
@@ -132,7 +145,7 @@ export function DashboardView() {
         <Card className="space-y-2 p-4">
           <h3 className="font-semibold">Ações rápidas</h3>
           {[
-            ["/pro-terminal/wallets", "Rastreador de Carteiras"],
+            ["/pro-terminal/wallets", "Radar de Grandes Carteiras"],
             ["/pro-terminal/matches", "Partidas Monitoradas"],
             ["/pro-terminal/anomaly", "Radar de Anomalias"],
             ["/pro-terminal/market-flow", "Fluxo de Mercado"],
@@ -158,21 +171,41 @@ export function DashboardView() {
           )}
         </Card>
         <Card className="space-y-3 p-4">
-          <h3 className="font-semibold">Últimas atividades registradas</h3>
-          {wallets.slice(0, 3).map((w) => (
+          <h3 className="font-semibold">Atividade das grandes carteiras</h3>
+          {featured.slice(0, 3).map(({ wallet: w, evidence }) => (
             <div key={w.id} className="rounded-lg border p-3 text-sm">
               <WalletLink address={w.address}>{terminalWalletName(w)}</WalletLink>
               <p className="text-muted-foreground">
-                {w.analytics?.total_trades ?? "—"} negociações ·{" "}
-                {terminalDate(w.last_activity_at, timezone)}
+                {terminalMoney(Math.max(evidence.largestTradeUsd, evidence.peakEntryUsd))} ·{" "}
+                {terminalDate(evidence.lastAt, timezone)}
               </p>
             </div>
           ))}
-          {!walletsQuery.isPending && !walletsQuery.isError && !wallets.length && (
-            <p className="text-sm text-muted-foreground">Nenhuma carteira registrada.</p>
+          {walletsQuery.isSuccess && tradesQuery.isSuccess && !large.error && !featured.length && (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma grande carteira na lista carregada.
+            </p>
           )}
         </Card>
       </div>
+      <section className="space-y-3">
+        <h2 className="font-semibold">Movimentações relevantes nas últimas 24h</h2>
+        {large.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {large.error}
+          </p>
+        )}
+        {tradesQuery.isSuccess && !large.error && (
+          <LargeMovementList
+            movements={large.movements.slice(0, 5)}
+            timezone={timezone}
+            wallets={wallets}
+          />
+        )}
+        <Link to="/pro-terminal/anomaly" className="text-sm text-primary hover:underline">
+          Abrir histórico de movimentações
+        </Link>
+      </section>
     </div>
   );
 }

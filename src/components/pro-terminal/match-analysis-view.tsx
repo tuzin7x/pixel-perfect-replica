@@ -17,24 +17,31 @@ import {
   terminalStatus,
 } from "./terminal-shared";
 
-import { MarketEvidencePanel } from "./market-evidence-panel";
+import { MarketEvidencePanel, type TerminalMarketInspection } from "./market-evidence-panel";
+import { LargeMovementList } from "./large-movement-list";
+import { DEFAULT_LARGE_TRADE_USD } from "@/lib/terminal-large-movements";
+import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
+import { movementContext } from "@/lib/terminal-movement-context";
 import { WalletNetworkPanel } from "./wallet-network-panel";
 import { MatchTimeline } from "./match-timeline";
-import type { TimelineMarket } from "./match-timeline-data";
 import {
   useTerminalInspectedLinks,
   useVerifiedTerminalLinks,
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
 
-type TimelineInspection = { matchId: string; asOf: number; market: TimelineMarket | null };
+type TimelineInspection = {
+  matchId: string;
+  asOf: number;
+  market: TerminalMarketInspection | null;
+};
 const NO_CONDITIONS: readonly string[] = [];
 
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const client = useQueryClient();
   const inspected = useTerminalInspectedLinks();
   const [inspection, setInspection] = useState<TimelineInspection | null>(null);
-  const { polling, timezone } = useTerminalPreferences();
+  const { polling, timezone, preferences } = useTerminalPreferences();
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -82,7 +89,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     if (inspection && (!activeInspection || detail.isError)) setInspection(null);
   }, [inspection, activeInspection, detail.isError]);
   const onVerifiedMarket = useCallback(
-    (market: (TimelineMarket & { marketUrl: string; asOf: string }) | null) => {
+    (market: TerminalMarketInspection | null) => {
       client.setQueryData<TerminalInspectedLink[]>(terminalKeys.inspectedLinks, (current = []) => [
         ...current.filter((link) => link.match_id !== matchId),
         ...(market
@@ -117,6 +124,19 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     ...options,
   });
   const match = detail.data?.match;
+  const minimumUsd = preferences?.minTradeUsd ?? DEFAULT_LARGE_TRADE_USD;
+  const inspectedMarket = detail.isSuccess ? (activeInspection?.market ?? null) : null;
+  const movementTrades = trades.isSuccess ? trades.data : undefined;
+  const context = useMemo(
+    () => movementContext(inspectedMarket, movementTrades ?? [], match ?? {}),
+    [inspectedMarket, movementTrades, match],
+  );
+  const largeMoves = useTerminalLargeMovements(
+    movementTrades,
+    Math.max(trades.dataUpdatedAt, detail.dataUpdatedAt, activeInspection?.asOf ?? 0),
+    minimumUsd,
+    context,
+  );
   return (
     <div className="space-y-6">
       <Button
@@ -226,6 +246,36 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
               links: detail.isError ? "error" : "ready",
             }}
           />
+          {detail.isSuccess && trades.isSuccess && (
+            <section className="space-y-3" aria-label="Grandes movimentações da partida">
+              <h3 className="font-semibold">Grandes movimentações da partida</h3>
+              <p className="text-xs text-muted-foreground">
+                Recorte das operações vinculadas. A cobertura de preço ou placar é indicada em cada
+                observação disponível.
+              </p>
+              {largeMoves.error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {largeMoves.error}
+                </p>
+              ) : (
+                <LargeMovementList
+                  movements={largeMoves.movements.slice(0, 8)}
+                  timezone={timezone}
+                  wallets={(trades.data ?? []).flatMap((trade) =>
+                    trade.wallet_id && trade.wallet?.address
+                      ? [
+                          {
+                            id: trade.wallet_id,
+                            address: trade.wallet.address,
+                            alias: trade.wallet.alias,
+                          },
+                        ]
+                      : [],
+                  )}
+                />
+              )}
+            </section>
+          )}
           <Card className="space-y-3 p-4">
             <h3 className="font-semibold">Negociações vinculadas</h3>
             <p className="text-xs text-muted-foreground">

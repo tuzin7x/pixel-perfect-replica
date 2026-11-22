@@ -5,7 +5,7 @@ import { COMPOSITE_TRADE_WINDOW_MS, terminalCompositeScore } from "./terminal-co
 import { terminalNumber } from "./pro-terminal-view";
 
 const TICK_FIELDS =
-  "observed_at,tradeable,team1_ask,team1_bid,team2_ask,team2_bid,team1_depth_1c,team2_depth_1c";
+  "observed_at,fetched_at,tradeable,team1_ask,team1_bid,team2_ask,team2_bid,team1_depth_1c,team2_depth_1c";
 const mid = (ask: number | null, bid: number | null) =>
   ask != null && bid != null && 0 < bid && bid <= ask && ask < 1 ? (ask + bid) / 2 : null;
 const spread = (ask: number | null, bid: number | null) =>
@@ -65,6 +65,7 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
     throw new Error("Não foi possível consultar a linha Polymarket registrada.");
   const history = (recent.data ?? []).map((row) => ({
     at: row.observed_at,
+    knownAt: row.fetched_at,
     midpoint1: mid(row.team1_ask, row.team1_bid),
     midpoint2: mid(row.team2_ask, row.team2_bid),
     spread1: spread(row.team1_ask, row.team1_bid),
@@ -96,6 +97,8 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
     history,
     conditionId: link.condition_id,
     marketUrl: link.marketUrl,
+    outcomes: link.outcomes,
+    teamIds: [fixture.team1_id, fixture.team2_id] as const,
     archive: archived ? { providerVolumeUsd: archived.providerVolumeUsd } : null,
   };
 }

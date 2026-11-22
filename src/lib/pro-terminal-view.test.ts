@@ -35,11 +35,21 @@ describe("terminal measurements and bounded viewer preferences", () => {
   it("keeps cache scopes and preferences bounded independently", () => {
     expect(terminalKeys.anomalies(10)).not.toEqual(terminalKeys.anomalies(50));
     expect(
-      normalizeTerminalPreferences({ intervalMs: 1, minScore: -1, autoRefresh: "true" }),
-    ).toEqual({ autoRefresh: true, intervalMs: 60000, minScore: 0 });
+      normalizeTerminalPreferences({
+        intervalMs: 1,
+        minScore: -1,
+        autoRefresh: "true",
+        minTradeUsd: -1000,
+      }),
+    ).toEqual({ autoRefresh: true, intervalMs: 60000, minScore: 0, minTradeUsd: 1000 });
     expect(
-      normalizeTerminalPreferences({ intervalMs: 120000, minScore: 80, autoRefresh: false }),
-    ).toEqual({ autoRefresh: false, intervalMs: 120000, minScore: 80 });
+      normalizeTerminalPreferences({
+        intervalMs: 120000,
+        minScore: 80,
+        autoRefresh: false,
+        minTradeUsd: 750.25,
+      }),
+    ).toEqual({ autoRefresh: false, intervalMs: 120000, minScore: 80, minTradeUsd: 750.25 });
   });
 });
 

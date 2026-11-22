@@ -27,15 +27,21 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: state.from 
 vi.mock("@/lib/pro-terminal-readers", () => ({
   readIndividualTerminalAnomalies: state.readAlerts,
   readAnomalyRanking: state.readRanking,
+  readRecentWalletTrades: async () => [],
+  readFullTerminalTrades: async () => [],
+  readTrackedWallets: async () => [],
 }));
 vi.mock("@/lib/use-terminal-preferences", () => ({
   useTerminalPreferences: () => ({
     polling: false,
-    preferences: { minScore: 0 },
+    preferences: { minScore: 0, minTradeUsd: 1000 },
     timezone: "UTC",
   }),
 }));
-vi.mock("./use-verified-terminal-links", () => ({ useVerifiedTerminalLinks: () => undefined }));
+vi.mock("./use-verified-terminal-links", () => ({
+  useVerifiedTerminalLinks: () => undefined,
+  useTerminalInspectedLinks: () => undefined,
+}));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, params, children, ...props }: TestLinkProps) => (
     <a
@@ -56,12 +62,16 @@ const transaction = `0x${"c".repeat(64)}`;
 const matchId = "stored-match";
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const result = render(
+    <QueryClientProvider client={client}>
+      <AnomalyRadarView />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+    target: { value: "history" },
+  });
   return {
-    ...render(
-      <QueryClientProvider client={client}>
-        <AnomalyRadarView />
-      </QueryClientProvider>,
-    ),
+    ...result,
     client,
   };
 }

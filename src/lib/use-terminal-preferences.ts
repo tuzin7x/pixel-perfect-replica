@@ -2,12 +2,19 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentUserQuery } from "./queries";
 import { DEFAULT_TZ } from "./format";
+import { DEFAULT_LARGE_TRADE_USD, normalizeLargeTradeThreshold } from "./terminal-large-movements";
 
-export type TerminalPreferences = { autoRefresh: boolean; intervalMs: number; minScore: number };
+export type TerminalPreferences = {
+  autoRefresh: boolean;
+  intervalMs: number;
+  minScore: number;
+  minTradeUsd: number;
+};
 export const DEFAULT_TERMINAL_PREFERENCES: TerminalPreferences = {
   autoRefresh: true,
   intervalMs: 60_000,
   minScore: 0,
+  minTradeUsd: DEFAULT_LARGE_TRADE_USD,
 };
 const storageKey = (id: string) => `7x-terminal-preferences-v1:${id}`;
 
@@ -17,6 +24,7 @@ export function normalizeTerminalPreferences(raw: unknown): TerminalPreferences 
     autoRefresh: typeof x.autoRefresh === "boolean" ? x.autoRefresh : true,
     intervalMs: [30_000, 60_000, 120_000].includes(x.intervalMs as number) ? x.intervalMs! : 60_000,
     minScore: [0, 50, 65, 80].includes(x.minScore as number) ? x.minScore! : 0,
+    minTradeUsd: normalizeLargeTradeThreshold(x.minTradeUsd),
   };
 }
 

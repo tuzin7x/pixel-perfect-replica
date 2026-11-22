@@ -10,6 +10,21 @@ import { terminalDate } from "./terminal-shared";
 
 const MarketPriceHistoryChart = lazy(() => import("./market-price-history-chart"));
 
+export type TerminalMarketInspection = {
+  conditionId: string;
+  marketUrl: string;
+  asOf: string;
+  outcomes?: readonly [string, string];
+  teamIds?: readonly [string, string];
+  history: readonly {
+    at: string;
+    knownAt?: string;
+    midpoint1: number | null;
+    midpoint2: number | null;
+    tradeable: boolean;
+  }[];
+};
+
 export function MarketEvidencePanel({
   matchId,
   team1,
@@ -23,19 +38,7 @@ export function MarketEvidencePanel({
   team2: string;
   timezone: string;
   markerTrades?: readonly TerminalMarkerTrade[];
-  onVerifiedMarket: (
-    market: {
-      conditionId: string;
-      marketUrl: string;
-      asOf: string;
-      history: readonly {
-        at: string;
-        midpoint1: number | null;
-        midpoint2: number | null;
-        tradeable: boolean;
-      }[];
-    } | null,
-  ) => void;
+  onVerifiedMarket: (market: TerminalMarketInspection | null) => void;
 }) {
   const inspect = useServerFn(inspectTerminalMarket);
   const result = useMutation({

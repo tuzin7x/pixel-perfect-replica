@@ -66,6 +66,7 @@ describe("archived terminal market identity", () => {
     expect(verifyArchivedMarket(fixture, snapshot, market)).toEqual({
       marketId: "123",
       condition_id: condition,
+      outcomes: ["Liquid", "Spirit"],
       marketUrl: snapshot.market_url,
       providerVolumeUsd: 1820,
       quotesThrough: "2026-10-01T09:49:59.999Z",

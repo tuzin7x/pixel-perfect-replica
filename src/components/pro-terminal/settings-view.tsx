@@ -11,6 +11,7 @@ import { addWatchedTerminalWallet, getTerminalSyncStatus } from "@/lib/pro-termi
 import { validateTerminalWallet } from "@/lib/pro-terminal-contracts";
 import { terminalKeys, terminalWalletName } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { normalizeLargeTradeThreshold } from "@/lib/terminal-large-movements";
 import { TerminalSelect, TerminalState, WalletLink, terminalDate } from "./terminal-shared";
 
 export function SettingsView() {
@@ -117,10 +118,32 @@ export function SettingsView() {
           <option value="65">65</option>
           <option value="80">80</option>
         </TerminalSelect>
+        <label className="block space-y-1 text-sm">
+          <span>Valor mínimo de relevância (USD)</span>
+          <Input
+            className="max-w-48"
+            type="number"
+            min="0.01"
+            step="0.01"
+            value={Number.isFinite(draft.minTradeUsd) ? draft.minTradeUsd : ""}
+            onChange={(event) => {
+              setDirty(true);
+              const minTradeUsd = event.currentTarget.valueAsNumber;
+              setDraft((current) => ({ ...current, minTradeUsd }));
+            }}
+          />
+          <span className="block text-xs text-muted-foreground">
+            Uma operação ou entrada observada no mesmo mercado. O padrão é US$ 1.000.
+          </span>
+        </label>
         <Button
           onClick={() => {
             setError("");
             setMessage("");
+            if (normalizeLargeTradeThreshold(draft.minTradeUsd) !== draft.minTradeUsd) {
+              setError("Informe um valor positivo em dólares com até duas casas decimais.");
+              return;
+            }
             try {
               save(draft);
               setDirty(false);

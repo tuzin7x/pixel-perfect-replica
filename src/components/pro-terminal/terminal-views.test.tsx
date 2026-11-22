@@ -204,12 +204,74 @@ describe("Terminal Pro — regressões independentes de interação", () => {
 
   it("wallet search actually filters aliases and addresses", async () => {
     show(<WalletListView />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Carteiras" }), {
+      target: { value: "all" },
+    });
     await screen.findByText("0x" + "1".repeat(40));
     fireEvent.change(screen.getByPlaceholderText("Buscar carteira..."), {
       target: { value: "Beta" },
     });
     await waitFor(() => expect(screen.queryByText("0x" + "1".repeat(40))).not.toBeInTheDocument());
     expect(screen.getByText("0x" + "2".repeat(40))).toBeInTheDocument();
+  });
+
+  it("shows only financially relevant wallets by default and retains the full registry on demand", async () => {
+    const sample = fixtures.trades[0];
+    fixtures.trades = [
+      { ...sample, id: "large", wallet_id: "w1", outcome_index: 0, size: 2000, value_usd: 1000 },
+      ...Array.from({ length: 120 }, (_, index) => ({
+        ...sample,
+        id: `micro-${index}`,
+        condition_id: marketCondition(index + 5),
+        wallet_id: "w2",
+        outcome_index: 0,
+        size: 20,
+        value_usd: 10,
+      })),
+    ];
+    show(<WalletListView />);
+    expect(await screen.findByText("Alfa")).toBeInTheDocument();
+    expect(screen.queryByText("Beta")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Carteiras" }), {
+      target: { value: "all" },
+    });
+    expect(screen.getByText("Beta")).toBeInTheDocument();
+    expect(fixtures.readers.trades).toHaveBeenCalledTimes(1);
+  });
+
+  it("filters relevant history by type and loads stored history only when selected", async () => {
+    const sample = fixtures.trades[0];
+    fixtures.trades = [
+      {
+        ...sample,
+        id: "large-buy",
+        wallet_id: "w1",
+        outcome_index: 0,
+        size: 2000,
+        value_usd: 1000,
+      },
+      {
+        ...sample,
+        id: "large-sell",
+        wallet_id: "w2",
+        outcome_index: 0,
+        size: 2400,
+        value_usd: 1200,
+        side: "SELL",
+      },
+    ];
+    show(<AnomalyRadarView />);
+    expect(await screen.findByText("Grande compra", { selector: "span" })).toBeInTheDocument();
+    expect(fixtures.readers.fullTrades).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Tipo de movimentação" }), {
+      target: { value: "large-sell" },
+    });
+    expect(screen.getByText("Grande venda", { selector: "span" })).toBeInTheDocument();
+    expect(screen.queryByText("Grande compra", { selector: "span" })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Período das operações" }), {
+      target: { value: "all" },
+    });
+    await waitFor(() => expect(fixtures.readers.fullTrades).toHaveBeenCalledTimes(1));
   });
 
   it("matches refresh is connected and load more starts from a bounded page", async () => {
@@ -379,6 +441,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(["anomalyRanking"], fixtures.anomalies.slice(0, 10));
     show(<AnomalyRadarView />, client);
+    fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+      target: { value: "history" },
+    });
     await screen.findByText("Alerta 0 vs B");
     fireEvent.change(screen.getByPlaceholderText("Buscar partida, equipe ou mercado..."), {
       target: { value: "Alerta 14" },
@@ -407,10 +472,13 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Pontuação mínima no radar" }), {
       target: { value: "80" },
     });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /valor mínimo de relevância/i }), {
+      target: { value: "1500.50" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Salvar configurações" }));
     expect(await screen.findByText("Preferências salvas neste navegador.")).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("7x-terminal-preferences-v1:test-user")!)).toMatchObject(
-      { autoRefresh: false, minScore: 80 },
+      { autoRefresh: false, minScore: 80, minTradeUsd: 1500.5 },
     );
     expect(screen.queryByRole("button", { name: /Adicionar carteira/ })).not.toBeInTheDocument();
     expect(
@@ -434,6 +502,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     vi.mocked(inspectTerminalMarket).mockResolvedValueOnce({
       status: "verified",
       conditionId: inspected,
+      outcomes: ["Equipe 0", "Visitante"],
+      teamIds: ["one", "two"],
       asOf: new Date().toISOString(),
       marketUrl: "https://polymarket.com/event/test-only",
       archive: null,
@@ -537,6 +607,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       },
     ];
     show(<AnomalyRadarView />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+      target: { value: "history" },
+    });
     expect(await screen.findByText("Operação grande")).toBeInTheDocument();
     expect(screen.getByText(/Partida sem vínculo confirmado/)).toBeInTheDocument();
     expect(screen.getByText(/Não há pontuação por partida/)).toBeInTheDocument();
@@ -617,6 +690,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       },
     ];
     show(<AnomalyRadarView />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Recorte do radar" }), {
+      target: { value: "history" },
+    });
     const active = await screen.findByText("Ativa vs B");
     const upcoming = screen.getByText("Próxima vs B");
     expect(

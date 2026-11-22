@@ -136,6 +136,7 @@ describe("Terminal verified market evidence reader", () => {
     const recent = {
       ...tick,
       observed_at: ago(1),
+      fetched_at: ago(0.8),
       team1_ask: 0.61,
       team1_bid: 0.59,
       team2_ask: 0.41,
@@ -155,6 +156,7 @@ describe("Terminal verified market evidence reader", () => {
     expect(result.history).toHaveLength(2);
     expect(result.history[0]).toEqual({
       at: recent.observed_at,
+      knownAt: recent.fetched_at,
       midpoint1: 0.6,
       midpoint2: 0.4,
       spread1: expect.closeTo(0.02),
