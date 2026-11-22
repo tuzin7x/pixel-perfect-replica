@@ -439,6 +439,11 @@ describe("Terminal Pro — regressões independentes de interação", () => {
   it("market flow refresh and search work without a trade request per card", async () => {
     show(<MarketFlowView />);
     await screen.findByText("Equipe 0 vs Visitante");
+    const functions = await import("@/lib/pro-terminal.functions");
+    expect(functions.readTerminalMatchesForView).toHaveBeenCalled();
+    expect(functions.readTerminalDashboardWallets).toHaveBeenCalled();
+    expect(functions.readTerminalDashboardTrades).toHaveBeenCalled();
+    expect(functions.readTerminalClaimsForView).toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("Buscar mercado..."), {
       target: { value: "Equipe 3" },
     });
