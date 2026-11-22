@@ -53,5 +53,6 @@ else console.log("verify-append-only-grants.sql: 0 rows");
 // Additional isolated guards run in this existing CI job. A thrown failure must
 // reach the runner, rather than being overwritten by its legacy process.exit.
 await db.close();
+await import("./cases/wallet-terminal-0181.mjs");
 await import("./cases/terminal-signals-0182.mjs");
 process.exit(fail === 0 && bad.length === 0 ? 0 : 1);
