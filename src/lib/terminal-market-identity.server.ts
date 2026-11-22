@@ -7,6 +7,7 @@ export type TerminalMarketIdentity = {
   question: string | null;
   eventTitle: string | null;
   eventSlug: string | null;
+  marketType: string | null;
   outcomes: string[];
   snapshotPrices: Array<number | null>;
   closed: boolean | null;
@@ -64,6 +65,7 @@ export function parseTerminalGammaMarket(row: unknown, requested: Set<string>, f
     question: safeText(item.question),
     eventTitle: safeText(event?.title),
     eventSlug,
+    marketType: safeText(item.sportsMarketType) ?? safeText(item.marketType),
     outcomes,
     snapshotPrices: prices,
     closed: typeof item.closed === "boolean" ? item.closed : null,
