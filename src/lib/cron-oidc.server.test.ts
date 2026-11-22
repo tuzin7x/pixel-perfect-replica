@@ -98,7 +98,11 @@ describe("GitHub Actions OIDC cron authorization",()=>{
     expect(await call(jwt({ ...development, repository_id: "123" }), "preflight")).toBe(false);
     expect(await call(jwt({ ...wallet, aud: CRON_AUDIENCE }))).toBe(false);
     expect(await call(jwt({ ...wallet, event_name: "push" }))).toBe(false);
-    expect(await call(jwt({ ...wallet, event_name: "schedule" }))).toBe(false);
+    // Scheduled writes are accepted only for the signed wallet workflow on main.
+    expect(await call(jwt({ ...wallet, event_name: "schedule" }))).toBe(true);
+    expect(await call(jwt({ ...wallet, event_name: "schedule" }), "preflight")).toBe(false);
+    expect(await call(jwt({ ...development, event_name: "schedule" }))).toBe(false);
+    expect(await call(jwt({ ...wallet, event_name: "repository_dispatch" }))).toBe(false);
     expect(await verifyGithubCronJwt(jwt(wallet))).toBe(false);
   });
   it("rejects mismatched signature and claims",async()=>{
