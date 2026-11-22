@@ -242,6 +242,12 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
       boughtShares: 3000,
       soldWeightedPrice: 0.4,
       boughtWeightedPrice: 0.5,
+      observedSoldBeforeShares: 4000,
+      observedSoldAfterShares: 1000,
+      observedBoughtBeforeShares: 500,
+      observedBoughtAfterShares: 3500,
+      observedWindowStart: "2026-11-22T09:58:00Z",
+      balanceEvidenceScope: "bounded_recorded_window_not_full_inventory",
       soldAt: "2026-11-22T10:00:00Z",
       boughtAt: "2026-11-22T10:01:00Z",
       firstTradeAt: "2026-11-22T10:00:00Z",
@@ -263,6 +269,9 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
     expect(lab.getByText(/Aumento observado/)).toBeInTheDocument();
     expect(lab.getByText(/40.00¢/)).toBeInTheDocument();
     expect(lab.getByText(/50.00¢/)).toBeInTheDocument();
+    expect(lab.getByText(/Exposição líquida observada somente no recorte/)).toBeInTheDocument();
+    expect(lab.getByText(/compras anteriores suficientes no recorte/)).toBeInTheDocument();
+    expect(lab.getByText(/saldo mostrado considera apenas as operações/)).toBeInTheDocument();
     expect(lab.getByText(/páginas distintas do histórico/)).toBeInTheDocument();
     expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/i)).toBeInTheDocument();
     expect(state.readAlerts).toHaveBeenCalledTimes(1);
