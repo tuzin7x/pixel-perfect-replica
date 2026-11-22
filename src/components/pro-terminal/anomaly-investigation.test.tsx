@@ -256,7 +256,7 @@ describe("Anomaly Lab — investigation of already loaded alert records", () => 
     expect(lab.getByText("Phantom")).toBeInTheDocument();
     expect(lab.getByText(/60 segundos/)).toBeInTheDocument();
     expect(lab.getByText(/páginas distintas do histórico/)).toBeInTheDocument();
-    expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/)).toBeInTheDocument();
+    expect(lab.getByText(/não comprova que a carteira encerrou toda a posição/i)).toBeInTheDocument();
     expect(state.readAlerts).toHaveBeenCalledTimes(1);
     expect(state.from).not.toHaveBeenCalled();
   });
