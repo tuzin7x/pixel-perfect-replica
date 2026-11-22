@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { summarizePublicFill } from "./terminal-live-source.server";
 
 const trade = {
+  id: "public-fill-test",
   proxy_wallet: "0x" + "a".repeat(40),
   condition_id: "0x" + "b".repeat(64),
   transaction_hash: "0x" + "c".repeat(64),
