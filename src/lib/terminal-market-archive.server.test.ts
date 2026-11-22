@@ -10,11 +10,13 @@ import type { Db } from "./pro-terminal-readers";
 const dependencies = vi.hoisted(() => ({
   loadMarket: vi.fn(),
   loadClosedMarkets: vi.fn(),
+  loadClosedEvents: vi.fn(),
   conditionClaims: vi.fn(),
 }));
 vi.mock("./polymarket/market-data.server", () => ({
   loadPolymarketMarketById: dependencies.loadMarket,
   loadClosedMarketsByCondition: dependencies.loadClosedMarkets,
+  loadClosedCs2EventsById: dependencies.loadClosedEvents,
 }));
 vi.mock("./pro-terminal-readers", () => ({
   readConditionClaims: dependencies.conditionClaims,
@@ -66,6 +68,7 @@ function fakeAdmin(claims: string[] = [fixture.id]) {
 beforeEach(() => {
   dependencies.loadMarket.mockReset().mockResolvedValue(market);
   dependencies.loadClosedMarkets.mockReset().mockResolvedValue([market]);
+  dependencies.loadClosedEvents.mockReset().mockResolvedValue([]);
   dependencies.conditionClaims.mockReset().mockResolvedValue([]);
 });
 
@@ -149,6 +152,38 @@ describe("archive verification from an observed condition", () => {
       (await readArchivedTerminalLinks(archiveDb([fixtureSnapshot], []).db, [condition])).links,
     ).toEqual([]);
   });
+
+  it("links only the map listed under the verified official series event", async () => {
+    const mapCondition = `0x${"b".repeat(64)}`;
+    const event = {
+      id: "7",
+      slug: market.slug,
+      gameId: 81,
+      seriesSlug: "counter-strike",
+      closed: true,
+    };
+    const child = {
+      ...market,
+      id: "124",
+      conditionId: mapCondition,
+      gameId: 82,
+      groupItemTitle: "Map 2 Winner",
+      sportsMarketType: "child_moneyline",
+      events: [event],
+    };
+    dependencies.loadClosedMarkets.mockResolvedValue([child]);
+    dependencies.loadClosedEvents.mockResolvedValue([
+      { ...event, markets: [child, { ...market, gameId: 81 }] },
+    ]);
+    const { db } = archiveDb();
+    const { links } = await readArchivedTerminalLinks(db, [mapCondition]);
+    expect(links).toMatchObject([{ match_id: fixture.id, condition_id: mapCondition }]);
+    expect(dependencies.loadClosedEvents).toHaveBeenCalledWith([event.id]);
+    dependencies.loadClosedEvents.mockResolvedValue([
+      { ...event, gameId: 99, markets: [child, { ...market, gameId: 99 }] },
+    ]);
+    expect((await readArchivedTerminalLinks(db, [mapCondition])).links).toEqual([]);
+  });
 });
 
 describe("archived terminal market identity", () => {
@@ -181,6 +216,36 @@ describe("archived terminal market identity", () => {
     expect(verifyArchivedMarket(fixture, { ...snapshot, team1_id: "team-b" }, market)).toBeNull();
     expect(
       verifyArchivedMarket(fixture, { ...snapshot, observed_at: "2026-10-01T09:54:00Z" }, market),
+    ).toBeNull();
+  });
+
+  it("uses an archived pregame quote to verify a reschedule and keeps the original quote cutoff", () => {
+    const delayed = { ...fixture, scheduled_at: "2026-10-01T10:50:00Z" };
+    const renamed = {
+      ...market,
+      gameStartTime: "2026-10-01T10:45:00Z",
+      outcomes: '["Spirit","Sponsor Liquid"]',
+    };
+    const quote = {
+      id: 5,
+      match_id: fixture.id,
+      market_id: snapshot.market_id,
+      team1_id: snapshot.team1_id,
+      team2_id: snapshot.team2_id,
+      scheduled_at: "2026-10-01T10:45:00Z",
+      observed_at: "2026-10-01T10:30:00Z",
+      fetched_at: "2026-10-01T10:30:01Z",
+      source: "polymarket",
+      source_url: snapshot.market_url,
+    };
+    const aliases = new Map([["sponsorliquid", "liquid"]]);
+    expect(verifyArchivedMarket(delayed, snapshot, renamed, { aliases })).toBeNull();
+    expect(
+      verifyArchivedMarket(delayed, snapshot, renamed, { aliases, quotes: [quote] }),
+    ).toMatchObject({ quotesThrough: "2026-10-01T09:59:59.999Z", scheduleProof: { tickId: 5 } });
+    const late = { ...quote, fetched_at: "2026-10-01T10:46:00Z" };
+    expect(
+      verifyArchivedMarket(delayed, snapshot, renamed, { aliases, quotes: [late] }),
     ).toBeNull();
   });
 

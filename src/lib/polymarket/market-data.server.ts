@@ -57,6 +57,22 @@ export async function loadClosedMarketsByCondition(
   return rows;
 }
 
+export async function loadClosedCs2EventsById(ids: readonly string[]): Promise<unknown[]> {
+  if (
+    !ids.length ||
+    ids.length > MAX_CLOSED_MARKET_CONDITIONS ||
+    ids.some((id) => !/^[1-9]\d{0,17}$/.test(id))
+  )
+    throw new Error("Eventos inválidos para consultar mercados de mapa.");
+  const limit = 2 * MAX_CLOSED_MARKET_CONDITIONS + 1;
+  const params = new URLSearchParams({ series_id: "10310", closed: "true", limit: String(limit) });
+  for (const id of ids) params.append("id", id);
+  const rows = await getPublicJson(GAMMA + "/events?" + params, 5000);
+  if (!Array.isArray(rows) || rows.length >= limit)
+    throw new Error("Não foi possível verificar os eventos encerrados.");
+  return rows;
+}
+
 /** Series 10310 is CS2 in the official /sports metadata; other games never enter. */
 export async function loadMarkets():Promise<GammaEvent[]>{
   if(marketCache&&Date.now()-marketCache.at<GAMMA_CACHE_MS)return marketCache.data;
