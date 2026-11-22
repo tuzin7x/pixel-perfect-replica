@@ -5,8 +5,8 @@ const mocks=vi.hoisted(()=>({from:vi.fn(),reap:vi.fn(),settle:vi.fn(),managedAut
 vi.mock("@tanstack/react-router",()=>({createFileRoute:()=>(options:unknown)=>options}));
 vi.mock("@/integrations/supabase/cron-auth",()=>({authenticateCronRequest:mocks.managedAuth}));
 vi.mock("@/integrations/supabase/client.server",()=>({supabaseAdmin:{from:mocks.from}}));
-vi.mock("./settlement.server",()=>({reapStaleSyncJobs:mocks.reap,settlePendingLedgers:mocks.settle}));
-vi.mock("@/lib/settlement.server",()=>({reapStaleSyncJobs:mocks.reap,settlePendingLedgers:mocks.settle}));
+vi.mock("@/lib/settlement/settlement.server",()=>({reapStaleSyncJobs:mocks.reap,settlePendingLedgers:mocks.settle}));
+vi.mock("@/lib/settlement/settlement.server",()=>({reapStaleSyncJobs:mocks.reap,settlePendingLedgers:mocks.settle}));
 import {runScheduledSettlement,SETTLEMENT_BUDGET_MS,SETTLEMENT_BACKGROUND_BUDGET_MS,SETTLEMENT_WATCHDOG_MESSAGE} from "./scheduled-settlement.server";
 import {Route} from "@/routes/api/public/jobs/settle";
 import {consecutiveFailures} from "./engine/integration-health";
