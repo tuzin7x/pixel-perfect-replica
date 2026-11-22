@@ -1,8 +1,7 @@
 name: CS2 Intelligence checks
 
-# GitHub Actions budget (2026-11-10): the repository is private (2 000 free minutes a
-# month, spent in 8 days: 840 CI runs). One run per merge (push to main) instead of
-# two (pull_request + push); the same checks run locally before every PR.
+# Public repository: hosted Linux CI, one run on each main update.
+# Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
   push:
     branches: [main]
@@ -30,7 +29,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's runner while hosted minutes are spent (2026-11-12)
+    runs-on: ubuntu-latest # Public repository: use hosted GitHub runner; avoid the unavailable self-hosted runner variable.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
