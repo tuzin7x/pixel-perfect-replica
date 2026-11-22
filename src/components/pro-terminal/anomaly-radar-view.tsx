@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -70,6 +70,8 @@ export function AnomalyRadarView() {
     [limit, setLimit] = useState(10),
     [alertLimit, setAlertLimit] = useState(10),
     [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedMovementId, setSelectedMovementId] = useState<string | null>(null);
+  const lastFocusedMovement = useRef<string | null>(null);
   const [scope, setScope] = useState("large");
   const [period, setPeriod] = useState("24h");
   const [movementKind, setMovementKind] = useState("all");
@@ -79,10 +81,28 @@ export function AnomalyRadarView() {
   // alert from a hash: only select an ID that exists in the authorized reader.
   useEffect(() => {
     const hit = /^#alert-([0-9a-f-]{36})$/i.exec(window.location.hash);
-    if (!hit) return;
-    setScope("history");
-    setSelectedId(hit[1]!);
-    setAlertLimit(200);
+    if (hit) {
+      setScope("history");
+      setSelectedId(hit[1]!);
+      setAlertLimit(200);
+      return;
+    }
+    const encoded = window.location.hash.startsWith("#movement-")
+      ? window.location.hash.slice("#movement-".length)
+      : null;
+    if (!encoded || encoded.length > 4096) return;
+    try {
+      const id = decodeURIComponent(encoded);
+      if (!id || id.length > 2048) return;
+      setScope("large");
+      setPeriod("24h");
+      setMovementKind("all");
+      setMatchStatus("all");
+      setSearch("");
+      setSelectedMovementId(id);
+    } catch {
+      // Malformed links are ignored, never used to populate an investigation.
+    }
   }, []);
   const { polling, preferences, timezone } = useTerminalPreferences();
   const cache = useQueryClient();
@@ -190,6 +210,24 @@ export function AnomalyRadarView() {
         }),
       ),
   );
+  // A shared link must resolve to the exact saved movement, not just the radar landing.
+  // Load enough rows to include its position, then focus it only once (never on every poll).
+  useEffect(() => {
+    if (!selectedMovementId || !trades.isSuccess || large.error) return;
+    const index = movements.findIndex((movement) => movement.id === selectedMovementId);
+    if (index === -1) return;
+    if (index >= movementLimit) {
+      setMovementLimit(index + 1);
+      return;
+    }
+    if (lastFocusedMovement.current === selectedMovementId) return;
+    const target = document.getElementById(`movement-${encodeURIComponent(selectedMovementId)}`);
+    if (target) {
+      lastFocusedMovement.current = selectedMovementId;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [selectedMovementId, trades.isSuccess, large.error, movements, movementLimit]);
+
   const validAlerts = (alerts.data?.rows ?? []).filter(
     (row) =>
       !largeScope ||
@@ -320,6 +358,17 @@ export function AnomalyRadarView() {
       {largeScope && (
         <section className="space-y-3">
           <h3 className="font-semibold">Histórico de operações relevantes</h3>
+          {selectedMovementId && trades.isSuccess && !large.error &&
+            !movements.some((movement) => movement.id === selectedMovementId) && (
+              <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+                A movimentação compartilhada não está mais na janela de 24h ou está fora do recorte disponível.
+                Confira o histórico armazenado para investigar operações anteriores.
+                <Button variant="outline" size="sm" className="ml-2"
+                  onClick={() => { setPeriod("all"); setSelectedMovementId(null); }}>
+                  Abrir histórico
+                </Button>
+              </div>
+            )}
           <div className="flex flex-wrap gap-3">
             <TerminalSelect
               label="Período das operações"
