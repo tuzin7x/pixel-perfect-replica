@@ -21,7 +21,7 @@ export const getPregameInsights=createServerFn({method:"POST"})
     return {matchIds:[...new Set(ids)],includeNews:false};
   })
   .handler(async({context,data}):Promise<InsightsResult>=>{
-    const {computePregameInsights}=await import("@/lib/pregame-insights.server");
+    const {computePregameInsights}=await import("@/lib/opinions/pregame-insights.server");
     // Shared short-lived cache: every signed-in user sees the same board, and the
     // dossier only reads signed-in-readable tables (admin-only plumbing is read
     // with the service role, identical for everyone), so one computation per
@@ -134,7 +134,7 @@ async function responseWaitUntil(){
     return currentWaitUntil(request);
   }catch{return null;}
 }
-type InsightsResult=Awaited<ReturnType<typeof import("@/lib/pregame-insights.server").computePregameInsights>>;
+type InsightsResult=Awaited<ReturnType<typeof import("@/lib/opinions/pregame-insights.server").computePregameInsights>>;
 const INSIGHT_CACHE=new Map<string,{at:number;value:InsightsResult}>();
 const INSIGHT_INFLIGHT=new Map<string,Promise<InsightsResult>>();
 
