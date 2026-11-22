@@ -49,6 +49,7 @@ import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-in
 import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
+import { parseTerminalDeepLink, terminalMovementHash } from "@/lib/terminal-deep-links";
 
 const recordedScore = (value: unknown) => {
   const score = terminalNumber(value);
@@ -83,29 +84,22 @@ export function AnomalyRadarView() {
   // The overview links directly to a specific stored anomaly. Never infer an
   // alert from a hash: only select an ID that exists in the authorized reader.
   useEffect(() => {
-    const hash = currentHash.startsWith("#") ? currentHash : `#${currentHash}`;
-    const hit = /^#alert-([0-9a-f-]{36})$/i.exec(hash);
-    if (hit) {
+    const link = parseTerminalDeepLink(currentHash);
+    if (link?.kind === "alert") {
       setScope("history");
-      setSelectedId(hit[1]!);
+      setSelectedId(link.id);
+      setSelectedMovementId(null);
       setAlertLimit(200);
       return;
     }
-    const encoded = hash.startsWith("#movement-")
-      ? hash.slice("#movement-".length)
-      : null;
-    if (!encoded || encoded.length > 4096) return;
-    try {
-      const id = decodeURIComponent(encoded);
-      if (!id || id.length > 2048) return;
+    if (link?.kind === "movement") {
       setScope("large");
       setPeriod("24h");
       setMovementKind("all");
       setMatchStatus("all");
       setSearch("");
-      setSelectedMovementId(id);
-    } catch {
-      // Malformed links are ignored, never used to populate an investigation.
+      setSelectedId(null);
+      setSelectedMovementId(link.id);
     }
   }, [currentHash]);
   const { polling, preferences, timezone } = useTerminalPreferences();
@@ -225,7 +219,7 @@ export function AnomalyRadarView() {
       return;
     }
     if (lastFocusedMovement.current === selectedMovementId) return;
-    const target = document.getElementById(`movement-${encodeURIComponent(selectedMovementId)}`);
+    const target = document.getElementById(terminalMovementHash(selectedMovementId));
     if (target) {
       lastFocusedMovement.current = selectedMovementId;
       target.scrollIntoView({ behavior: "smooth", block: "center" });
