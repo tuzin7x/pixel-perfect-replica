@@ -11,7 +11,14 @@ export function conditionKey(value: string) {
   return /^0x[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : value;
 }
 
-export type ConditionLink = { condition_id: string; match_id: string };
+export type ConditionLink = {
+  condition_id: string;
+  match_id: string;
+  /** Exact market question as recorded from Gamma at verification, if saved. */
+  market_name?: string | null;
+  outcome_0_condition?: string | null;
+  outcome_1_condition?: string | null;
+};
 export type VerifiedConditionLink = ConditionLink & {
   marketId: string;
   eventId: string;
