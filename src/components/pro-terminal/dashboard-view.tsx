@@ -386,6 +386,33 @@ export function DashboardView() {
               <p className="mt-1 text-sm font-semibold tabular-nums">{errors ?? "—"}</p>
             </div>
           </div>
+          {(syncQuery.data?.metrics.crossPageChecked != null ||
+            syncQuery.data?.metrics.crossPageCapped != null ||
+            syncQuery.data?.metrics.crossPageUnavailable != null) && (
+            <div className="space-y-2 rounded-lg border border-violet-500/20 bg-violet-500/[0.06] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-violet-300">
+                Reconstrução entre coletas · última rodada
+              </p>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div>
+                  <p className="text-lg font-bold tabular-nums">{syncQuery.data?.metrics.crossPageChecked ?? "—"}</p>
+                  <p className="text-muted-foreground">Operações verificadas</p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold tabular-nums">{syncQuery.data?.metrics.crossPageCapped ?? "—"}</p>
+                  <p className="text-muted-foreground">Fora do limite</p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold tabular-nums">{syncQuery.data?.metrics.crossPageUnavailable ?? "—"}</p>
+                  <p className="text-muted-foreground">Não verificadas</p>
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                São operações avaliadas para reconstrução histórica, não a quantidade de
+                trocas confirmadas. A falta de alerta não comprova ausência de movimentos.
+              </p>
+            </div>
+          )}
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             LIVE indica execução bem-sucedida recente no banco, não streaming de cada operação.
