@@ -1,0 +1,53 @@
+name: Public repository security audit
+
+on:
+  push:
+    branches:
+      - feature/7x-wallet-tracker-v2
+    paths:
+      - ".github/workflows/security-public-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout all history for audit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan current sources and all Git history for secrets
+        shell: bash
+        run: |
+          set -uo pipefail
+          export REPORT_DIR="$(mktemp -d)"
+          trap 'rm -rf -- "$REPORT_DIR"' EXIT
+          # Gitleaks scans the repository history, not only today's tracked .env.
+          # The report is stored outside the checkout and is never uploaded.
+          # --redact masks tokens in both stdout and the JSON report.
+          status=0
+          docker run --rm             -v "$PWD:/workspace:ro"             -v "$REPORT_DIR:/audit"             --workdir /workspace             ghcr.io/gitleaks/gitleaks:latest             git --no-banner --redact=100 --log-level error             --log-opts="--all"             --report-format json --report-path /audit/findings.json .             > "$REPORT_DIR/scanner.log" 2>&1 || status=$?
+          if [[ "$status" -ne 0 && ! -s "$REPORT_DIR/findings.json" ]]; then
+            echo "::error::Scanner could not complete (exit=$status)."
+            exit 2
+          fi
+          if [[ -s "$REPORT_DIR/findings.json" ]]; then
+            jq -r '
+              "Detected secret candidates: " + (length | tostring),
+              (.[] | "Rule: " + (.RuleID // "unknown") + " | file: " + (.File // "unknown") +
+                " | commit: " + (.Commit // "working tree"))
+            ' "$REPORT_DIR/findings.json" | head -n 60
+            if [[ "$(jq 'length' "$REPORT_DIR/findings.json")" -gt 0 ]]; then
+              echo "::error::Review and rotate potential credentials BEFORE merge or publish. Values are redacted."
+              exit 1
+            fi
+          fi
+          if [[ "$status" -ne 0 ]]; then
+            echo "::error::Gitleaks reported an error (exit=$status)."
+            exit 2
+          fi
+          echo "Git history scan completed: no secret candidates reported."
