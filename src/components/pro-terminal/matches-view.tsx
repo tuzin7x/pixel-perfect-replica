@@ -8,17 +8,10 @@ import { recordedMarketKind } from "@/lib/terminal-friendly-copy";
 import { TerminalPageIntro, TerminalExplain, TerminalStat, TerminalEmpty, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import {
-  readMatches,
-  readAnomalyRanking,
-  readConditionClaims,
-  readRecentWalletTrades,
-  readIndividualTerminalAnomalies,
-  projectTerminalMatchEvidence,
-} from "@/lib/pro-terminal-readers";
+import { projectTerminalMatchEvidence } from "@/lib/pro-terminal-readers";
+import type { readMatches, readAnomalyRanking, readConditionClaims, readRecentWalletTrades, readIndividualTerminalAnomalies } from "@/lib/pro-terminal-readers";
 import { terminalKeys, terminalMatchesSearch, terminalShortId } from "@/lib/pro-terminal-view";
-import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
+import { verifyTerminalLinks, readTerminalMatchesForView, readTerminalMatchRankingForView, readTerminalClaimsForView, readTerminalDashboardTrades, readTerminalDashboardAlerts } from "@/lib/pro-terminal.functions";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
@@ -63,6 +56,11 @@ export function MatchesView() {
     [alertsOnly, setAlertsOnly] = useState(false),
     [limit, setLimit] = useState(10);
   const { polling, timezone } = useTerminalPreferences();
+  const loadMatches = useServerFn(readTerminalMatchesForView);
+  const loadRanking = useServerFn(readTerminalMatchRankingForView);
+  const loadClaims = useServerFn(readTerminalClaimsForView);
+  const loadTrades = useServerFn(readTerminalDashboardTrades);
+  const loadAlerts = useServerFn(readTerminalDashboardAlerts);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -70,25 +68,22 @@ export function MatchesView() {
   };
   const query = useQuery({
     queryKey: status === "all" ? [...terminalKeys.all, "monitored-all-statuses"] : terminalKeys.matches(status),
-    queryFn: async ({ signal }) => status === "all"
-      ? (await Promise.all((["live", "upcoming", "finished"] as const)
-          .map(value => readMatches(supabase, value, signal)))).flat()
-      : readMatches(supabase, status, signal),
+    queryFn: async () => JSON.parse(await loadMatches({ data: { status } })) as Awaited<ReturnType<typeof readMatches>>,
     ...options,
   });
   const anomalies = useQuery({
     queryKey: terminalKeys.anomalies(100),
-    queryFn: ({ signal }) => readAnomalyRanking(supabase, 100, signal),
+    queryFn: async () => JSON.parse(await loadRanking()) as Awaited<ReturnType<typeof readAnomalyRanking>>,
     ...options,
   });
   const trades = useQuery({
     queryKey: terminalKeys.trades,
-    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    queryFn: async () => JSON.parse(await loadTrades()) as Awaited<ReturnType<typeof readRecentWalletTrades>>,
     ...options,
   });
   const alerts = useQuery({
     queryKey: [...terminalKeys.all, "individual-alerts"],
-    queryFn: ({ signal }) => readIndividualTerminalAnomalies(supabase, signal),
+    queryFn: async () => JSON.parse(await loadAlerts()) as Awaited<ReturnType<typeof readIndividualTerminalAnomalies>>,
     ...options,
   });
   const verified = useVerifiedTerminalLinks();
@@ -117,7 +112,7 @@ export function MatchesView() {
   const claims = useQuery({
     queryKey: [...terminalKeys.all, "condition-claims", conditions],
     enabled: conditions.length > 0,
-    queryFn: ({ signal }) => readConditionClaims(supabase, conditions, signal),
+    queryFn: async () => JSON.parse(await loadClaims({ data: { conditionIds: conditions } })) as Awaited<ReturnType<typeof readConditionClaims>>,
     ...options,
   });
   const claimsReady =
