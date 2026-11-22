@@ -70,7 +70,7 @@ type Trace = {
   outcome: "alert_recorded" | "below_reference" | "no_confirmed_pattern" | "processing_pending";
   alertIds: string[];
   inserted: boolean;
-  crossPageHistory: "checked" | "capped" | "not_applicable";
+  crossPageHistory: "checked" | "capped" | "unavailable" | "not_applicable";
 };
 
 async function acquire(db: CloudDb, leaseId: string, signal: AbortSignal) {
@@ -121,6 +121,7 @@ function createSink(
   db: CloudDb,
   leaseId: string,
   trace: Map<string, Trace>,
+  crossPageIssues: Set<string>,
 ): WalletIncrementalSink {
   return {
     async append(rows, { signal, providerPageTruncated }) {
@@ -229,6 +230,10 @@ function createSink(
       // the deterministic anomaly ID and ON CONFLICT make this idempotent.
       const activePageIds = new Set(receipt.data.map((row) => row.trade_id));
       if (activePageIds.size) {
+        // Additional alert enrichment is best-effort. An unavailable ledger
+        // must not trap already persisted fills in an endless checkpoint replay.
+        // Report reduced evidence coverage instead of silently calling it live.
+        try {
         const times = rows.map(({ trade }) => Date.parse(trade.timestamp));
         if (times.some((at) => !Number.isFinite(at))) throw new Error("cross_page_trade_time_invalid");
         const earliest = Math.min(...times) - 5 * 60_000;
@@ -307,6 +312,11 @@ function createSink(
             }
           }
         }
+        } catch {
+          crossPageIssues.add("cross_page_history_unavailable");
+          for (const { key } of rows)
+            trace.get(key)!.crossPageHistory = "unavailable";
+        }
       }
       // A failed alert write keeps the page pending, and the fill receipts are safe to replay.
       if (alerts.length) {
@@ -360,6 +370,7 @@ export async function runWalletIncrementalCloud(
   const signal = AbortSignal.timeout(budgetMs);
   const leaseId = randomUUID();
   const trace = new Map<string, Trace>();
+  const crossPageIssues = new Set<string>();
   let runId: string | undefined;
   let release = false;
   let requestCount = 0,
@@ -402,7 +413,7 @@ export async function runWalletIncrementalCloud(
       conditionIds: [...new Set([...pending, ...conditions])],
       config: { ...checkpointConfig, maxRoundMs: Math.max(1, started + budgetMs - Date.now()) },
       store,
-      sink: createSink(db, leaseId, trace),
+      sink: createSink(db, leaseId, trace, crossPageIssues),
       shouldFetch: (conditionId) => conditions.includes(conditionId),
       fetchPage: async (request) => {
         const page = await fetchWalletIncrementalPage(request);
@@ -449,6 +460,10 @@ export async function runWalletIncrementalCloud(
   const inserted = rows.filter((row) => row.inserted);
   const crossPageChecked = rows.filter((row) => row.crossPageHistory === "checked").length;
   const crossPageCapped = rows.filter((row) => row.crossPageHistory === "capped").length;
+  const crossPageUnavailable = rows.filter((row) => row.crossPageHistory === "unavailable").length;
+  for (const issue of crossPageIssues)
+    if (!reportedIssues.includes(issue)) reportedIssues.push(issue);
+  if (crossPageUnavailable && status === "success") status = "partial";
   if (crossPageCapped) {
     if (!reportedIssues.includes("cross_page_history_capped"))
       reportedIssues.push("cross_page_history_capped");
@@ -467,6 +482,7 @@ export async function runWalletIncrementalCloud(
     tradesReplayed: rows.length - inserted.length,
     crossPageChecked,
     crossPageCapped,
+    crossPageUnavailable,
     latency: latency(inserted),
     terminalAvailability: "not_observed" as const,
   };
