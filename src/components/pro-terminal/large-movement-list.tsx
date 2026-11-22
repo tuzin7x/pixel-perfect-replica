@@ -1,6 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
+import { terminalMovementHash } from "@/lib/terminal-deep-links";
 import { terminalMoney, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
 import type { LargeMovement } from "@/lib/terminal-large-movements";
 import { largeMovementLabels } from "@/lib/use-terminal-large-movements";
@@ -36,9 +37,9 @@ export function LargeMovementList({
         const match = matches?.get(movement.conditionId);
         return (
           <li key={movement.id}>
-            <Card id={`movement-${encodeURIComponent(movement.id)}`} className="space-y-1 scroll-mt-24 border-border/80 p-3 text-sm transition-colors target:border-violet-400 target:bg-violet-500/10">
+            <Card id={terminalMovementHash(movement.id)} className="space-y-1 scroll-mt-24 border-border/80 p-3 text-sm transition-colors target:border-violet-400 target:bg-violet-500/10">
               <p className="flex flex-wrap justify-between gap-2 font-semibold">
-                <Link to="/pro-terminal/anomaly" hash={`movement-${encodeURIComponent(movement.id)}`} className="hover:text-violet-300 hover:underline">{largeMovementLabels[movement.kind]} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
+                <Link to="/pro-terminal/anomaly" hash={terminalMovementHash(movement.id)} className="hover:text-violet-300 hover:underline">{largeMovementLabels[movement.kind]} <ArrowUpRight className="inline size-3" aria-hidden="true" /></Link>
                 <span className="tabular-nums">{terminalMoney(movement.valueUsd)}</span>
               </p>
               <p className="text-muted-foreground">
