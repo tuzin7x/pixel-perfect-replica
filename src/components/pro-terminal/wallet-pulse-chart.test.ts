@@ -19,6 +19,16 @@ describe("observed volume pulse", () => {
     expect(rows.reduce((sum, p) => sum + p.volume, 0)).toBe(1500);
     expect(rows.every((p, i) => i === 0 || p.at - rows[i - 1]!.at === 2 * 60 * 60_000)).toBe(true);
   });
+  it("includes the exact last 24 hours instead of rounding the observation window forward", () => {
+    const rows = walletPulseBuckets([
+      trade("edge-old", end - 24 * 60 * 60_000, 100),
+      trade("edge-current", end, 200),
+      trade("too-old", end - 24 * 60 * 60_000 - 1, 900),
+    ], end);
+    expect(rows.reduce((sum, point) => sum + point.volume, 0)).toBe(300);
+    expect(rows.reduce((sum, point) => sum + point.trades, 0)).toBe(2);
+    expect(rows[0]?.at).toBe(end - 24 * 60 * 60_000);
+  });
   it("rejects future, invalid, negative, zero and old observations", () => {
     const rows = walletPulseBuckets([
       trade("valid", end - 1000, 100),
