@@ -21,6 +21,10 @@ function makeDb() {
         update(payload: unknown) { call.op = "update"; call.payload = payload; return q; },
         eq(k: string, v: unknown) { call.filters.push([k, v]); return q; },
         gte(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        lte(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        lt(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        in(k: string, v: unknown) { call.filters.push([k, v]); return q; },
+        not(k: string, _o: string, v: unknown) { call.filters.push([k, v]); return q; },
         is(k: string, v: unknown) { call.filters.push([k, v]); return q; },
         order() { return q; }, limit() { return q; }, single() { return q; }, maybeSingle() { return q; },
         then(ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
@@ -59,6 +63,7 @@ vi.mock("./liquipedia-backfill.server", () => ({ runLiquipediaBackfill: vi.fn(as
 vi.mock("./bankrolls.server", () => ({ placeBankBets: stepSpy, settleBankBets: stepSpy }));
 vi.mock("./cito-collector.server", () => ({ runCitoFreeVeto: vi.fn(async () => "nada a pedir"), runCitoFreeStats: vi.fn(async () => "nada a pedir"), runCitoLink: vi.fn(async () => { await stepSpy(); return "ok"; }), runCitoProCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
 vi.mock("./ledger-digest.server", () => ({ sealLedgerDays: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
+vi.mock("./oddspapi-collector.server", () => ({ runOddspapiCollector: vi.fn(async () => { await stepSpy(); return "ok"; }) }));
 vi.mock("./job-queue.server", () => ({ heavyQueueCheck: vi.fn(async () => ({ run: true })), markSkipped: vi.fn(async () => undefined) }));
 
 import { runScheduledResearch } from "./scheduled-research.server";

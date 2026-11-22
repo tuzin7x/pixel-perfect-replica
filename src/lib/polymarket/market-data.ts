@@ -2,6 +2,8 @@
  * Conservative CS2 Polymarket matching and pricing.
  * Display-only data is NOT an input to the independent prediction model.
  */
+export const MAX_CLOSED_MARKET_CONDITIONS = 12;
+
 export type LocalFixture={
   id:string;team1Name:string;team2Name:string;
   scheduledAt:string|null;format:string|null;status:string;
@@ -126,7 +128,7 @@ export function buildLabelAliases(rows:readonly {alias:string;teamName:string|nu
   for(const [k,v] of seen)if(v.size===1)out.set(k,[...v][0]!);
   return out;
 }
-function parsePair(raw:unknown):string[]|null {
+export function parsePair(raw:unknown):string[]|null {
   let data:unknown=raw;
   if(typeof raw==="string"){
     try{data=JSON.parse(raw);}catch{return null;}
@@ -142,7 +144,7 @@ export function officialGameId(raw:unknown):string|undefined{
 }
 const SERIES_TITLE=/^Counter-Strike:\s*.+?\s+vs\s+.+?\s+\(BO([135])\)\s+-\s+(.+)$/i;
 const eligibleTitle=(title:string)=>SERIES_TITLE.test(title);
-const formatFromTitle=(title:string)=>SERIES_TITLE.exec(title)?.[1]??null;
+export const formatFromTitle=(title:string)=>SERIES_TITLE.exec(title)?.[1]??null;
 const tournamentFromTitle=(title:string)=>SERIES_TITLE.exec(title)?.[2]?.trim().slice(0,160)??null;
 
 /** Series-winner market of a CS2 event: never a map, total or handicap. */

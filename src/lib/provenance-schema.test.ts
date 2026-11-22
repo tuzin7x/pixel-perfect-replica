@@ -42,6 +42,19 @@ const NOT_ENTITY: Record<string, string> = {
   awpy_demo_reports: "upload local de demo (demo_sha256)", awpy_team_attestations: "atestado do admin sobre upload local",
   ai_verified_identity_links: "migração 0008_ai_temporal_provenance não aplicada (ausente em produção, 2026-11-09)",
   ai_team_feature_observations: "migração 0008_ai_temporal_provenance não aplicada (ausente em produção, 2026-11-09)",
+  // Wallet Tracker V2 (migração 0180): trades públicos on-chain da Polymarket e derivados.
+  // Proveniência por transaction_hash + block_number + log_index + received_at (não source_id/source_url/fetched_at).
+  wallet_trades: "trade on-chain público (transaction_hash, block_number, log_index, received_at); append-only",
+  wallet_addresses: "carteira acompanhada (source manual/automatic/discovered)",
+  wallet_positions: "posição calculada por nós a partir de wallet_trades",
+  wallet_analytics: "métrica calculada por nós a partir de wallet_trades",
+  wallet_activity_timeline: "linha do tempo calculada por nós",
+  wallet_sync_runs: "log de sincronização",
+  wallet_incremental_checkpoints: "estado interno de cursor, concessão e recuperação de páginas",
+  match_market_links: "decisão de vínculo partida↔mercado (condition_id)",
+  trade_anomalies: "sinal calculado por nós (display/auditoria, nunca entrada de modelo)",
+  match_anomaly_scores: "métrica calculada por nós (display/auditoria, nunca entrada de modelo)",
+  terminal_initial_signals: "observação prospectiva calculada por nós, com snapshots e proveniência Polymarket; append-only",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

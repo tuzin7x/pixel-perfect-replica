@@ -1,0 +1,33 @@
+name: Wallet Switch Detection - One-time Branch Verification
+
+# Run only when this dedicated workflow file is added/edited. Normal code
+# pushes to the feature branch do NOT spend CI minutes; manual dispatch remains available.
+on:
+  push:
+    branches:
+      - feature/7x-wallet-tracker-v2
+    paths:
+      - ".github/workflows/wallet-detection-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallet-detection-verify-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest # one-off hosted verification; no Lovable credits
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: TypeScript
+        run: bunx tsc --noEmit --noPropertyAccessFromIndexSignature false
+      - name: Full Vitest regression suite
+        run: bun run test
+      - name: Production build
+        run: bun run build

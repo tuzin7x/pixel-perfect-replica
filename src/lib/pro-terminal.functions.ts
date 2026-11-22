@@ -1,0 +1,111 @@
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
+import { validateTerminalMarketTimelineRequest } from "./terminal-market-timeline.server";
+import { validatePublicPositionInput } from "./terminal-public-positions";
+import {
+  validateTerminalArchiveConditions,
+  validateTerminalMatch,
+  validateTerminalWallet,
+} from "./pro-terminal-contracts";
+
+export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalWallet)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { addTerminalWallet } = await import("./pro-terminal-admin.server");
+    return addTerminalWallet(supabaseAdmin, data);
+  });
+
+/** Return only operational status to an authorized admin, never a service-role client or secret. */
+export const getTerminalSyncStatus = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
+    return await readTerminalSyncStatus(supabaseAdmin);
+  });
+
+/** Explicit on-demand reconciliation. No writer or scheduled job is involved. */
+export const verifyTerminalLinks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readVerifiedTerminalLinks } = await import("./terminal-market-links.server");
+    return readVerifiedTerminalLinks(context.supabase);
+  });
+
+export const verifyTerminalArchivedLinks = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalArchiveConditions)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readArchivedTerminalLinks } = await import("./terminal-market-archive.server");
+    return readArchivedTerminalLinks(context.supabase, data);
+  });
+
+/** Market identity is read from Gamma by a strictly validated condition ID.
+ * Admin-only even though the metadata itself is public: do not leak the
+ * terminal's private selection of watched markets to non-admin accounts. */
+/** Direct public API observation, read-only. Does not claim persistent 24/7 coverage. */
+/** Verifiable on-demand history for the exact outcome token in a public trade.
+ * Each lookup has a strict time window and is server-side, never a write. */
+export const getTerminalMarketTimeline = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMarketTimelineRequest)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalMarketTimeline } = await import("./terminal-market-timeline.server");
+    return readTerminalMarketTimeline(data);
+  });
+
+/** Admin-only snapshot of one wallet + condition via the public Data API.
+ * Read on demand: NEVER infer historical inventory from this response.
+ */
+export const readTerminalPublicWalletPositions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validatePublicPositionInput)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalPublicPositions } = await import("./terminal-public-positions.server");
+    return readTerminalPublicPositions(data);
+  });
+
+export const readTerminalLivePublicFills = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalLivePublicSource } = await import("./terminal-live-source.server");
+    return readTerminalLivePublicSource();
+  });
+
+export const readTerminalMarketIdentities = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMarketIdentityRequest)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { fetchTerminalMarketIdentities } = await import("./terminal-market-identity.server");
+    return fetchTerminalMarketIdentities(data.conditionIds);
+  });
+
+export const inspectTerminalMarket = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readTerminalMarketEvidence } = await import("./terminal-market-evidence.server");
+    return readTerminalMarketEvidence(context.supabase, supabaseAdmin, data);
+  });

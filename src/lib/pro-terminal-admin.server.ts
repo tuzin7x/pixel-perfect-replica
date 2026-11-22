@@ -1,0 +1,103 @@
+import { validateTerminalWallet, WALLET_INCREMENTAL_LEASE_MS } from "./pro-terminal-contracts";
+
+/** Global watchlist writes are server-only and admin-only; never modify stored trade history. */
+export async function assertTerminalAdmin(context: { supabase: any; userId: string }) {
+  const { data, error } = await context.supabase.rpc("has_role", {
+    _user_id: context.userId,
+    _role: "admin",
+  });
+  if (error || data !== true) throw new Error("Acesso restrito a administradores.");
+}
+
+export async function addTerminalWallet(db: any, input: ReturnType<typeof validateTerminalWallet>) {
+  const { data: existing, error: readError } = await db
+    .from("wallet_addresses")
+    .select("id,address")
+    .eq("address", input.address)
+    .maybeSingle();
+  if (readError) throw new Error("Não foi possível consultar a carteira.");
+  const values = { is_watched: true, ...(input.alias ? { alias: input.alias } : {}) };
+  // Preserve discovery source, first observation, metadata and every trade on an existing wallet.
+  const q = existing
+    ? db.from("wallet_addresses").update(values).eq("id", existing.id)
+    : db
+        .from("wallet_addresses")
+        .insert({ address: input.address, alias: input.alias, source: "manual", is_watched: true });
+  const { error } = await q;
+  if (error) throw new Error("Não foi possível adicionar a carteira à lista de acompanhamento.");
+  return { address: input.address };
+}
+
+/** Read operational logs only after the server function has checked the admin role. */
+export async function readTerminalSyncStatus(db: import("./pro-terminal-readers").Db) {
+  const { data, error } = await db
+    .from("wallet_sync_runs")
+    .select(
+      "run_started_at,run_completed_at,error_count,metadata,duration_ms,wallets_processed,trades_inserted,trades_skipped",
+    )
+    .order("run_started_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error("Não foi possível consultar o status da coleta.");
+  const run = data?.[0];
+  if (!run) return null;
+  const metadata =
+    run.metadata && typeof run.metadata === "object" && !Array.isArray(run.metadata)
+      ? run.metadata
+      : {};
+  const recorded = typeof metadata.status === "string" ? metadata.status : null;
+  // Past two lease windows an incremental worker has exceeded the allowed runtime.
+  // Keep the original timestamps and the unfinished log for the next investigation.
+  const interrupted =
+    metadata.mode === "incremental" &&
+    Date.now() - Date.parse(run.run_started_at) > 2 * WALLET_INCREMENTAL_LEASE_MS;
+  const status = !run.run_completed_at
+    ? interrupted
+      ? "interrupted"
+      : "running"
+    : recorded === "error" || recorded === "partial" || recorded === "deferred"
+      ? recorded
+      : run.error_count > 0
+        ? "partial"
+        : "success";
+  const count = (value: unknown) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const object = (value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const measured = object(metadata.latency);
+  const stage = (key: string) => {
+    const entry = object(measured?.[key]);
+    return { n: count(entry?.n), p50: count(entry?.p50), p95: count(entry?.p95) };
+  };
+  return {
+    status,
+    created_at: run.run_started_at,
+    completed_at: run.run_completed_at,
+    duration_ms: count(run.duration_ms),
+    ...(measured
+      ? {
+          latency: {
+            source: stage("sourceMs"),
+            ingestion: stage("ingestionMs"),
+            processing: stage("processingMs"),
+          },
+        }
+      : {}),
+    metrics: {
+      marketsAvailable: count(metadata.marketsAvailable),
+      marketsProcessed: count(metadata.marketsProcessed),
+      walletsDiscovered: count(metadata.walletsDiscovered),
+      walletsProcessed: count(run.wallets_processed),
+      tradesReceived: count(metadata.tradesReceived),
+      tradesInserted: count(run.trades_inserted),
+      tradesSkipped: count(run.trades_skipped),
+      errors: count(run.error_count),
+      crossPageChecked: count(metadata.crossPageChecked),
+      crossPageCapped: count(metadata.crossPageCapped),
+      crossPageUnavailable: count(metadata.crossPageUnavailable),
+      stoppedByDeadline:
+        typeof metadata.stoppedByDeadline === "boolean" ? metadata.stoppedByDeadline : null,
+    },
+  };
+}

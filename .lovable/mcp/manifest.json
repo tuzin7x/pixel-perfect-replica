@@ -36,7 +36,7 @@
       {
         "name": "list_matches",
         "title": "Listar partidas",
-        "description": "Lista partidas de CS2 registradas a partir de fontes conectadas, com filtro opcional por status e equipe. Retorna lista vazia quando nenhuma fonte está conectada.",
+        "description": "Lista partidas de CS2 registradas a partir de fontes conectadas, com filtro opcional por status e equipe e paginação (offset). Retorna lista vazia quando nenhuma fonte está conectada; indica quando há mais partidas.",
         "annotations": {
           "readOnlyHint": true,
           "idempotentHint": true,
@@ -68,6 +68,12 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            },
+            "offset": {
+              "description": "Partidas a pular, para a página seguinte (padrão 0).",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
             }
           },
           "additionalProperties": false

@@ -1,0 +1,98 @@
+name: CS2 Wallet Tracker Sync
+
+on:
+  # GitHub scheduled workflows run from the default branch (main).
+  # The sync job stays OFF until the owner opts in via a repository variable.
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pré-verificação somente leitura ou piloto incremental autorizado"
+        type: choice
+        required: true
+        default: preflight
+        options:
+          - preflight
+          - incremental
+
+permissions:
+  id-token: write # GitHub supplies a short-lived signed JWT
+
+concurrency:
+  group: wallet-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Schedule activation is explicitly opt-in; manual preflight remains available.
+    if: github.event_name != 'schedule' || vars.WALLET_SYNC_SCHEDULE_ENABLED == 'true'
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Call wallet sync endpoint
+        env:
+          WALLET_SYNC_BASE_URL: https://screenshot-to-story-504.lovable.app
+          REQUESTED_MODE: ${{ github.event_name == 'schedule' && 'incremental' || inputs.mode }}
+          WALLET_OIDC_AUDIENCE: 7x-wallet-sync-v1
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${REQUESTED_MODE}:${GITHUB_REF}" in
+            preflight:refs/heads/main|preflight:refs/heads/feature/7x-wallet-tracker-v2)
+              METHOD=GET
+              QUERY=""
+              ;;
+            incremental:refs/heads/main)
+              METHOD=POST
+              QUERY="?mode=incremental"
+              ;;
+            *)
+              echo "::error::Modo ou branch fora do escopo autorizado."
+              exit 1
+              ;;
+          esac
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]]; then
+            echo "::error::GitHub OIDC indisponível neste workflow."
+            exit 1
+          fi
+
+          OIDC_TOKEN="$(curl --fail --silent --show-error --connect-timeout 4 --max-time 8 \
+            --retry 2 --retry-max-time 15 \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${WALLET_OIDC_AUDIENCE}" | jq -r '.value // empty')"
+          if [[ -z "${OIDC_TOKEN}" ]]; then
+            echo "::error::O GitHub não emitiu um token OIDC."
+            exit 1
+          fi
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          RESPONSE="$(mktemp)"
+          trap 'rm -f -- "${RESPONSE}"' EXIT
+          options=(--connect-timeout 10 --max-time 60)
+          if [[ "${METHOD}" == "GET" ]]; then
+            options=(--connect-timeout 4 --max-time 8 --retry 2 --retry-max-time 15)
+          fi
+          # Never retry a POST with an unknown result. The next managed round resumes the checkpoint.
+          HTTP_CODE="$(curl --silent --show-error \
+            "${options[@]}" \
+            --output "${RESPONSE}" --write-out '%{http_code}' \
+            --request "${METHOD}" \
+            --header "Authorization: Bearer ${OIDC_TOKEN}" \
+            "${WALLET_SYNC_BASE_URL%/}/api/cron/wallet-sync${QUERY}")"
+
+          jq -c 'objects | {status, reason, runId, checkpointRevision, tradesInserted, tradesReplayed, latency}' \
+            "${RESPONSE}" 2>/dev/null || true
+          if [[ "${HTTP_CODE}" != "200" ]]; then
+            echo "::error::A carteira retornou HTTP ${HTTP_CODE}."
+            exit 1
+          fi
+          if [[ "${METHOD}" == "GET" ]]; then
+            jq -e '.status == "ready"' "${RESPONSE}" >/dev/null
+          else
+            jq -e '(.status == "success" or .status == "partial") and (.runId | type == "string")' \
+              "${RESPONSE}" >/dev/null
+            if jq -e '.status == "partial"' "${RESPONSE}" >/dev/null; then
+              echo "::warning::Rodada parcial. Consulte o log e o checkpoint antes de prosseguir."
+            fi
+          fi

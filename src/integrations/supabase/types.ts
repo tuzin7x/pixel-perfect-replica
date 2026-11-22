@@ -1617,6 +1617,7 @@ export type Database = {
           fetched_at: string | null
           id: string
           linked_match_id: string | null
+          next_verify_at: string | null
           organizer_id: string | null
           processing_status: string
           received_at: string
@@ -1625,6 +1626,7 @@ export type Database = {
           transaction_id: string | null
           verified_at: string | null
           verified_result: Json | null
+          verify_attempts: number
         }
         Insert: {
           dedupe_key: string
@@ -1638,6 +1640,7 @@ export type Database = {
           fetched_at?: string | null
           id?: string
           linked_match_id?: string | null
+          next_verify_at?: string | null
           organizer_id?: string | null
           processing_status?: string
           received_at?: string
@@ -1646,6 +1649,7 @@ export type Database = {
           transaction_id?: string | null
           verified_at?: string | null
           verified_result?: Json | null
+          verify_attempts?: number
         }
         Update: {
           dedupe_key?: string
@@ -1659,6 +1663,7 @@ export type Database = {
           fetched_at?: string | null
           id?: string
           linked_match_id?: string | null
+          next_verify_at?: string | null
           organizer_id?: string | null
           processing_status?: string
           received_at?: string
@@ -1667,6 +1672,7 @@ export type Database = {
           transaction_id?: string | null
           verified_at?: string | null
           verified_result?: Json | null
+          verify_attempts?: number
         }
         Relationships: [
           {
@@ -2527,6 +2533,50 @@ export type Database = {
           },
         ]
       }
+      match_anomaly_scores: {
+        Row: {
+          anomaly_types: string[]
+          calculated_at: string
+          created_at: string
+          data_quality: number | null
+          id: string
+          match_id: string
+          score: number
+          trade_count: number
+          wallet_count: number
+        }
+        Insert: {
+          anomaly_types: string[]
+          calculated_at?: string
+          created_at?: string
+          data_quality?: number | null
+          id?: string
+          match_id: string
+          score: number
+          trade_count?: number
+          wallet_count?: number
+        }
+        Update: {
+          anomaly_types?: string[]
+          calculated_at?: string
+          created_at?: string
+          data_quality?: number | null
+          id?: string
+          match_id?: string
+          score?: number
+          trade_count?: number
+          wallet_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_anomaly_scores_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: true
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_maps: {
         Row: {
           confirmed: boolean
@@ -2607,6 +2657,44 @@ export type Database = {
             columns: ["winner_team_id"]
             isOneToOne: false
             referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      match_market_links: {
+        Row: {
+          condition_id: string
+          created_at: string
+          id: string
+          market_name: string
+          match_id: string
+          outcome_0_condition: string
+          outcome_1_condition: string
+        }
+        Insert: {
+          condition_id: string
+          created_at?: string
+          id?: string
+          market_name: string
+          match_id: string
+          outcome_0_condition: string
+          outcome_1_condition: string
+        }
+        Update: {
+          condition_id?: string
+          created_at?: string
+          id?: string
+          market_name?: string
+          match_id?: string
+          outcome_0_condition?: string
+          outcome_1_condition?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_market_links_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
             referencedColumns: ["id"]
           },
         ]
@@ -4061,6 +4149,63 @@ export type Database = {
           },
         ]
       }
+      trade_anomalies: {
+        Row: {
+          anomaly_type: string
+          condition_id: string
+          created_at: string
+          details: Json
+          detected_at: string
+          id: string
+          match_id: string | null
+          resolved: boolean
+          resolved_at: string | null
+          score: number
+          wallet_id: string | null
+        }
+        Insert: {
+          anomaly_type: string
+          condition_id: string
+          created_at?: string
+          details: Json
+          detected_at?: string
+          id?: string
+          match_id?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          score: number
+          wallet_id?: string | null
+        }
+        Update: {
+          anomaly_type?: string
+          condition_id?: string
+          created_at?: string
+          details?: Json
+          detected_at?: string
+          id?: string
+          match_id?: string | null
+          resolved?: boolean
+          resolved_at?: string | null
+          score?: number
+          wallet_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trade_anomalies_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_anomalies_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_presence: {
         Row: {
           last_seen_at: string
@@ -4255,6 +4400,382 @@ export type Database = {
         }
         Relationships: []
       }
+      wallet_activity_timeline: {
+        Row: {
+          activity_type: string
+          condition_id: string | null
+          created_at: string
+          description: string | null
+          evidence: Json | null
+          id: string
+          match_id: string | null
+          outcome: string | null
+          trade_id: string | null
+          value: number | null
+          value_usd: number | null
+          wallet_id: string | null
+        }
+        Insert: {
+          activity_type: string
+          condition_id?: string | null
+          created_at?: string
+          description?: string | null
+          evidence?: Json | null
+          id?: string
+          match_id?: string | null
+          outcome?: string | null
+          trade_id?: string | null
+          value?: number | null
+          value_usd?: number | null
+          wallet_id?: string | null
+        }
+        Update: {
+          activity_type?: string
+          condition_id?: string | null
+          created_at?: string
+          description?: string | null
+          evidence?: Json | null
+          id?: string
+          match_id?: string | null
+          outcome?: string | null
+          trade_id?: string | null
+          value?: number | null
+          value_usd?: number | null
+          wallet_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_activity_timeline_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_activity_timeline_trade_id_fkey"
+            columns: ["trade_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_trades"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wallet_activity_timeline_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_addresses: {
+        Row: {
+          address: string
+          alias: string | null
+          created_at: string
+          first_observed_at: string
+          id: string
+          is_watched: boolean
+          last_activity_at: string
+          metadata: Json
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          address: string
+          alias?: string | null
+          created_at?: string
+          first_observed_at?: string
+          id?: string
+          is_watched?: boolean
+          last_activity_at?: string
+          metadata?: Json
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string
+          alias?: string | null
+          created_at?: string
+          first_observed_at?: string
+          id?: string
+          is_watched?: boolean
+          last_activity_at?: string
+          metadata?: Json
+          source?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      wallet_analytics: {
+        Row: {
+          avg_return: number | null
+          calculated_for_market: string | null
+          created_at: string
+          id: string
+          last_calculated_at: string
+          max_drawdown: number | null
+          realized_pnl: number | null
+          sharpe_ratio: number | null
+          total_buy_volume: number | null
+          total_buys: number
+          total_sell_volume: number | null
+          total_sells: number
+          total_trades: number
+          unrealized_pnl: number | null
+          updated_at: string
+          wallet_id: string | null
+          win_rate: number | null
+        }
+        Insert: {
+          avg_return?: number | null
+          calculated_for_market?: string | null
+          created_at?: string
+          id?: string
+          last_calculated_at?: string
+          max_drawdown?: number | null
+          realized_pnl?: number | null
+          sharpe_ratio?: number | null
+          total_buy_volume?: number | null
+          total_buys?: number
+          total_sell_volume?: number | null
+          total_sells?: number
+          total_trades?: number
+          unrealized_pnl?: number | null
+          updated_at?: string
+          wallet_id?: string | null
+          win_rate?: number | null
+        }
+        Update: {
+          avg_return?: number | null
+          calculated_for_market?: string | null
+          created_at?: string
+          id?: string
+          last_calculated_at?: string
+          max_drawdown?: number | null
+          realized_pnl?: number | null
+          sharpe_ratio?: number | null
+          total_buy_volume?: number | null
+          total_buys?: number
+          total_sell_volume?: number | null
+          total_sells?: number
+          total_trades?: number
+          unrealized_pnl?: number | null
+          updated_at?: string
+          wallet_id?: string | null
+          win_rate?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_analytics_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_incremental_checkpoints: {
+        Row: {
+          checkpoint: Json | null
+          lease_id: string | null
+          lease_until: string
+          revision: number
+          scope_id: string
+        }
+        Insert: {
+          checkpoint?: Json | null
+          lease_id?: string | null
+          lease_until?: string
+          revision?: number
+          scope_id: string
+        }
+        Update: {
+          checkpoint?: Json | null
+          lease_id?: string | null
+          lease_until?: string
+          revision?: number
+          scope_id?: string
+        }
+        Relationships: []
+      }
+      wallet_positions: {
+        Row: {
+          avg_price: number | null
+          condition_id: string
+          created_at: string
+          entry_price: number | null
+          entry_size: number | null
+          first_trade_at: string
+          id: string
+          last_update_at: string
+          outcome: string
+          outcome_index: number
+          position_status: string
+          realized_pnl: number | null
+          size: number
+          token_id: string
+          unrealized_pnl: number | null
+          wallet_id: string | null
+        }
+        Insert: {
+          avg_price?: number | null
+          condition_id: string
+          created_at?: string
+          entry_price?: number | null
+          entry_size?: number | null
+          first_trade_at: string
+          id?: string
+          last_update_at?: string
+          outcome: string
+          outcome_index: number
+          position_status: string
+          realized_pnl?: number | null
+          size?: number
+          token_id: string
+          unrealized_pnl?: number | null
+          wallet_id?: string | null
+        }
+        Update: {
+          avg_price?: number | null
+          condition_id?: string
+          created_at?: string
+          entry_price?: number | null
+          entry_size?: number | null
+          first_trade_at?: string
+          id?: string
+          last_update_at?: string
+          outcome?: string
+          outcome_index?: number
+          position_status?: string
+          realized_pnl?: number | null
+          size?: number
+          token_id?: string
+          unrealized_pnl?: number | null
+          wallet_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_positions_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      wallet_sync_runs: {
+        Row: {
+          created_at: string
+          duration_ms: number | null
+          error_count: number
+          id: string
+          metadata: Json
+          run_completed_at: string | null
+          run_started_at: string
+          trades_inserted: number
+          trades_skipped: number
+          wallets_processed: number
+        }
+        Insert: {
+          created_at?: string
+          duration_ms?: number | null
+          error_count?: number
+          id?: string
+          metadata?: Json
+          run_completed_at?: string | null
+          run_started_at: string
+          trades_inserted?: number
+          trades_skipped?: number
+          wallets_processed?: number
+        }
+        Update: {
+          created_at?: string
+          duration_ms?: number | null
+          error_count?: number
+          id?: string
+          metadata?: Json
+          run_completed_at?: string | null
+          run_started_at?: string
+          trades_inserted?: number
+          trades_skipped?: number
+          wallets_processed?: number
+        }
+        Relationships: []
+      }
+      wallet_trades: {
+        Row: {
+          block_number: number | null
+          condition_id: string
+          created_at: string
+          fee: string | null
+          id: string
+          log_index: number | null
+          metadata: Json
+          observed_latency_ms: number | null
+          outcome: string
+          outcome_index: number
+          price: number
+          received_at: string
+          side: string
+          size: number
+          timestamp: string
+          token_id: string | null
+          transaction_hash: string
+          value_usd: number | null
+          wallet_id: string | null
+        }
+        Insert: {
+          block_number?: number | null
+          condition_id: string
+          created_at?: string
+          fee?: string | null
+          id?: string
+          log_index?: number | null
+          metadata?: Json
+          observed_latency_ms?: number | null
+          outcome: string
+          outcome_index: number
+          price: number
+          received_at?: string
+          side: string
+          size: number
+          timestamp: string
+          token_id?: string | null
+          transaction_hash: string
+          value_usd?: number | null
+          wallet_id?: string | null
+        }
+        Update: {
+          block_number?: number | null
+          condition_id?: string
+          created_at?: string
+          fee?: string | null
+          id?: string
+          log_index?: number | null
+          metadata?: Json
+          observed_latency_ms?: number | null
+          outcome?: string
+          outcome_index?: number
+          price?: number
+          received_at?: string
+          side?: string
+          size?: number
+          timestamp?: string
+          token_id?: string | null
+          transaction_hash?: string
+          value_usd?: number | null
+          wallet_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_trades_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "wallet_addresses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -4369,6 +4890,18 @@ export type Database = {
         }
         Returns: string
       }
+      wallet_append_incremental_page: {
+        Args: { p_lease: string; p_rows: Json; p_scope: string }
+        Returns: {
+          created_at: string
+          fill_key: string
+          inserted: boolean
+          received_at: string
+          trade_id: string
+          wallet_id: string
+        }[]
+      }
+      wallet_incremental_preflight: { Args: never; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "user"

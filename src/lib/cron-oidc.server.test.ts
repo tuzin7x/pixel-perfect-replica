@@ -1,7 +1,12 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
-  authorizedCronRequest, matchesGithubCronClaims, verifyGithubCronJwt, CRON_AUDIENCE,
+  authorizedCronRequest,
+  authorizedWalletWorkflow,
+  matchesGithubCronClaims,
+  verifyGithubCronJwt,
+  CRON_AUDIENCE,
+  WALLET_CRON_AUDIENCE,
 } from "./cron-oidc.server";
 
 const now = Math.floor(Date.now()/1000);
@@ -59,6 +64,46 @@ describe("GitHub Actions OIDC cron authorization",()=>{
     expect(await authorizedCronRequest(new Request("https://example.test/api/cron/pandascore",{
       headers:{Authorization:"Bearer "+jwt()},
     }))).toBe(true);
+  });
+  it("scopes signed wallet tokens to the manual workflow and limits development to preflight", async () => {
+    const wallet = {
+      aud: WALLET_CRON_AUDIENCE,
+      workflow_ref:
+        "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-wallet-sync.yml@refs/heads/main",
+      event_name: "workflow_dispatch",
+    };
+    const call = (token: string, intent: "write" | "preflight" = "write") =>
+      authorizedWalletWorkflow(
+        new Request("https://example.test/api/cron/wallet-sync", {
+          headers: { Authorization: "Bearer " + token },
+        }),
+        intent,
+      );
+    expect(await call(jwt(wallet))).toBe(true);
+    expect(await call(jwt(wallet), "preflight")).toBe(true);
+    expect(await call(jwt())).toBe(false);
+    expect(await call(jwt({ ...wallet, ref: "refs/heads/feature/7x-wallet-tracker-v2" }))).toBe(
+      false,
+    );
+    const development = {
+      ...wallet,
+      ref: "refs/heads/feature/7x-wallet-tracker-v2",
+      workflow_ref: wallet.workflow_ref.replace(
+        "refs/heads/main",
+        "refs/heads/feature/7x-wallet-tracker-v2",
+      ),
+    };
+    expect(await call(jwt(development), "preflight")).toBe(true);
+    expect(await call(jwt(development))).toBe(false);
+    expect(await call(jwt({ ...development, repository_id: "123" }), "preflight")).toBe(false);
+    expect(await call(jwt({ ...wallet, aud: CRON_AUDIENCE }))).toBe(false);
+    expect(await call(jwt({ ...wallet, event_name: "push" }))).toBe(false);
+    // Scheduled writes are accepted only for the signed wallet workflow on main.
+    expect(await call(jwt({ ...wallet, event_name: "schedule" }))).toBe(true);
+    expect(await call(jwt({ ...wallet, event_name: "schedule" }), "preflight")).toBe(false);
+    expect(await call(jwt({ ...development, event_name: "schedule" }))).toBe(false);
+    expect(await call(jwt({ ...wallet, event_name: "repository_dispatch" }))).toBe(false);
+    expect(await verifyGithubCronJwt(jwt(wallet))).toBe(false);
   });
   it("rejects mismatched signature and claims",async()=>{
     expect(await verifyGithubCronJwt(jwt({ref:"refs/heads/other"}))).toBe(false);

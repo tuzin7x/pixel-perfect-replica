@@ -155,6 +155,20 @@
       "when": 1794233314280,
       "tag": "0021_perf_indexes_logs_liquipedia",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795356428502,
+      "tag": "0022_0181_wallet_terminal_private_reads",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795356467096,
+      "tag": "0023_0183_wallet_incremental_checkpoint",
+      "breakpoints": true
     }
   ]
 }
