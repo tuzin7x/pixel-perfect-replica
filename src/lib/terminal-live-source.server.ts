@@ -10,6 +10,7 @@ export type TerminalPublicFill = {
   key: string;
   wallet: string;
   conditionId: string;
+  tokenId: string;
   outcome: string;
   outcomeIndex: number;
   side: "BUY" | "SELL";
@@ -55,11 +56,13 @@ export function summarizePublicFill(item: {
   if (!/^0x[0-9a-f]{40}$/i.test(item.proxy_wallet) ||
       !/^0x[0-9a-f]{64}$/i.test(item.condition_id) ||
       !/^0x[0-9a-f]{64}$/i.test(item.transaction_hash) ||
+      !/^(?:[0-9]{1,100}|0x[0-9a-f]{64})$/i.test(item.token_id) ||
       !Number.isFinite(Date.parse(item.timestamp))) return null;
   return {
     key: walletEngineTradeKey(item),
     wallet: item.proxy_wallet.toLowerCase(),
     conditionId: item.condition_id.toLowerCase(),
+    tokenId: item.token_id,
     outcome: item.outcome,
     outcomeIndex: item.outcome_index,
     side: item.side,
