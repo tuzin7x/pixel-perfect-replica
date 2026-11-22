@@ -226,10 +226,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("Terminal Pro — regressões independentes de interação", () => {
   it("dashboard measures trade volume from unwrapped rows and does not invent sync health", async () => {
+    // Recharts uses the browser ResizeObserver; jsdom has no layout observer.
+    vi.stubGlobal("ResizeObserver", class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
     show(<DashboardView />);
     await waitFor(() => expect(screen.getByText(/12,50/)).toBeInTheDocument());
     expect(fixtures.readers.trades).toHaveBeenCalled();
