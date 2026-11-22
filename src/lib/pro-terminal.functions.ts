@@ -52,6 +52,16 @@ export const verifyTerminalArchivedLinks = createServerFn({ method: "GET" })
 /** Market identity is read from Gamma by a strictly validated condition ID.
  * Admin-only even though the metadata itself is public: do not leak the
  * terminal's private selection of watched markets to non-admin accounts. */
+/** Direct public API observation, read-only. Does not claim persistent 24/7 coverage. */
+export const readTerminalLivePublicFills = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTerminalLivePublicSource } = await import("./terminal-live-source.server");
+    return readTerminalLivePublicSource();
+  });
+
 export const readTerminalMarketIdentities = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator(validateTerminalMarketIdentityRequest)
