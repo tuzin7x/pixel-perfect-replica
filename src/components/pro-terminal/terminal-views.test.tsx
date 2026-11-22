@@ -105,6 +105,8 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     JSON.stringify(await (fixtures.readers.anomalies as unknown as (_db: unknown, limit: number) => Promise<unknown[]>)(null, 100))),
   readTerminalClaimsForView: vi.fn(async () =>
     JSON.stringify(await (fixtures.readers.claims as unknown as () => Promise<unknown[]>)())),
+  readTerminalFullTradesForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.fullTrades as unknown as () => Promise<unknown[]>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
@@ -490,6 +492,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     });
     expect(await screen.findByText("Lado histórico")).toBeInTheDocument();
     expect(fixtures.readers.fullTrades).toHaveBeenCalledTimes(1);
+    const funcs = await import("@/lib/pro-terminal.functions");
+    expect(funcs.readTerminalFullTradesForView).toHaveBeenCalled();
   });
 
   it("radar does not reuse the dashboard's ten-row query for its fifty-row list", async () => {
