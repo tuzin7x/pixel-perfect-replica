@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { inspectTerminalMarket } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
-import { terminalPriceMarkers, type TerminalMarkerTrade } from "@/lib/terminal-price-markers";
+import { terminalPriceMarkers, type TerminalMarkerTrade } from "@/features/terminal/lib/terminal-price-markers";
 import { terminalDate } from "./terminal-shared";
 
 const MarketPriceHistoryChart = lazy(() => import("./market-price-history-chart"));
