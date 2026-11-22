@@ -86,7 +86,7 @@ export function projectLiveMarket(
         byOutcome.set(name, (byOutcome.get(name) ?? 0) + terminalTradeValue(trade)!);
       }
     }
-    const leaders = complete && buyUsd > 0
+    const leaders = complete && buyUsd !== null && buyUsd > 0
       ? [...byOutcome].map(([name, usd]) => ({
           name, usd, percent: (usd / buyUsd) * 100,
         })).sort((a, b) => b.usd - a.usd || a.name.localeCompare(b.name))
