@@ -5,6 +5,8 @@ import { recordedAction, recordedActionExplanation } from "@/lib/terminal-friend
 import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { parseTerminalDeepLink } from "@/lib/terminal-deep-links";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { readTerminalMarketIdentities } from "@/lib/pro-terminal.functions";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -458,12 +460,25 @@ function PositionsTab({ result, timezone }: { result: WalletReconciliation; time
   const [search, setSearch] = useState("");
   const [holdingFilter, setHoldingFilter] = useState<"with-shares" | "zero" | "all">("with-shares");
   const [sortBy, setSortBy] = useState<"recent" | "shares" | "name">("recent");
+  const identityReader = useServerFn(readTerminalMarketIdentities);
+  const conditions = [...new Set(result.positions.map(p => p.conditionId.toLowerCase()))]
+    .filter(id => /^0x[0-9a-f]{64}$/.test(id)).slice(0, 20);
+  const identities = useQuery({
+    queryKey: ["pro-terminal", "wallet-position-market-identities", ...conditions],
+    queryFn: () => identityReader({ data: { conditionIds: conditions } }),
+    enabled: conditions.length > 0,
+    staleTime: 120_000,
+    retry: false,
+  });
+  const marketNames = new Map((identities.data ?? []).map(m =>
+    [m.conditionId, m.question || m.eventTitle] as const));
   const rows = result.positions.filter((position) => {
     const quantity = position.observedNetShares;
     const eligible = holdingFilter === "all" ||
       (holdingFilter === "with-shares" && quantity != null && quantity > 0) ||
       (holdingFilter === "zero" && quantity != null && quantity <= 0);
-    return eligible && terminalMatchesSearch(search, position.outcome, position.conditionId);
+    return eligible && terminalMatchesSearch(search, position.outcome, position.conditionId,
+      marketNames.get(position.conditionId.toLowerCase()));
   }).sort((a, b) => {
     if (sortBy === "shares")
       return (b.observedNetShares ?? Number.NEGATIVE_INFINITY) -
@@ -519,6 +534,11 @@ function PositionsTab({ result, timezone }: { result: WalletReconciliation; time
           </select>
         </label>
       </div>
+      {identities.isError && (
+        <p role="status" className="text-xs text-amber-300">
+          Não foi possível carregar os nomes da Gamma. Os identificadores dos mercados continuam disponíveis.
+        </p>
+      )}
       {result.positions.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border/70 p-5 text-sm text-muted-foreground">
           Nenhuma posição reconstruível com as operações registradas.
@@ -549,7 +569,8 @@ function PositionsTab({ result, timezone }: { result: WalletReconciliation; time
                     </span>
                     <div className="min-w-0">
                       <h4 className="truncate text-sm font-semibold" title={position.conditionId}>
-                        Mercado {terminalShortId(position.conditionId)}
+                        {marketNames.get(position.conditionId.toLowerCase()) ||
+                          `Mercado ${terminalShortId(position.conditionId)}`}
                       </h4>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         <span className="rounded-md bg-sky-500/10 px-2 py-0.5 text-xs font-semibold text-sky-300">
