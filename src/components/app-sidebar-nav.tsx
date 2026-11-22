@@ -110,6 +110,35 @@ export function SidebarNav({ unread, isAdmin }: { unread: number; isAdmin: boole
   );
 }
 
+/** All public destinations and authorized admin destinations remain discoverable
+ * on small screens without a horizontal list of twenty links.
+ */
+export function MobileAllNav({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <details className="border-b border-border/60 px-3 pb-2.5 lg:hidden">
+      <summary className="cursor-pointer select-none text-xs font-semibold text-foreground">
+        Todas as páginas
+      </summary>
+      <nav aria-label="Menu completo" className="mt-3 max-h-[60vh] space-y-3 overflow-y-auto rounded-xl border border-border/70 bg-card p-3">
+        {NAV_CATEGORIES.filter((category) => !category.adminOnly || isAdmin).map((category) => (
+          <section key={category.label} aria-label={category.label}>
+            <h2 className="px-2 text-xs font-semibold text-muted-foreground">{category.label}</h2>
+            <div className="mt-1 grid grid-cols-2 gap-1">
+              {category.items.map((item) => (
+                <Link key={item.to} to={item.to} preload="intent"
+                  className="min-w-0 rounded-lg px-2 py-2.5 text-xs text-foreground hover:bg-accent"
+                  activeProps={{ className: "bg-primary/15 font-semibold text-primary" }}>
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+      </nav>
+    </details>
+  );
+}
+
 /** All terminal destinations remain reachable when the desktop sidebar is hidden. */
 export function TerminalMobileNav({ isAdmin }: { isAdmin: boolean }) {
   const path = useRouterState({ select: (state) => state.location.pathname }).replace(/\/$/, "");
