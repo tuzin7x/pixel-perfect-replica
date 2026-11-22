@@ -53,7 +53,7 @@ import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-in
 import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
-import { parseTerminalDeepLink, terminalMovementHash } from "@/lib/terminal-deep-links";
+import { parseTerminalDeepLink, terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";
 
 const recordedScore = (value: unknown) => {
   const score = terminalNumber(value);
