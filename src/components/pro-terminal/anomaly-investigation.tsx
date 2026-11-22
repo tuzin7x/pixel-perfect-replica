@@ -56,6 +56,12 @@ const nonnegative = (value: unknown) => {
   const parsed = terminalNumber(value);
   return parsed != null && parsed >= 0 ? parsed : null;
 };
+const signedShareValue = (value: unknown): number | null => {
+  const number = terminalNumber(value);
+  return number != null && Number.isFinite(number) && Math.abs(number) <= 1e12 ? number : null;
+};
+const signedSharesLabel = (value: number) =>
+  `${value > 0 ? "+" : ""}${value.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}`;
 const scoreValue = (value: unknown) => {
   const parsed = terminalNumber(value);
   return parsed != null && parsed >= 0 && parsed <= 100 ? parsed : null;
@@ -125,6 +131,15 @@ export function AnomalyInvestigation({
     Number.isSafeInteger(details.boughtOutcomeIndex) && details.boughtOutcomeIndex >= 0
     ? details.boughtOutcomeIndex : null;
   const intervalSeconds = nonnegative(details.intervalSeconds);
+  const beforeSold = signedShareValue(details.observedSoldBeforeShares);
+  const afterSold = signedShareValue(details.observedSoldAfterShares);
+  const beforeBought = signedShareValue(details.observedBoughtBeforeShares);
+  const afterBought = signedShareValue(details.observedBoughtAfterShares);
+  const hasObservedBalances = [beforeSold, afterSold, beforeBought, afterBought]
+    .every((v) => v != null);
+  const recordedPriorInventorySupportsSale =
+    beforeSold != null && nonnegative(details.soldShares) != null &&
+    beforeSold >= nonnegative(details.soldShares)!;
   const isSideSwitch = isMovementScore && details.movementKind === "side-switch" &&
     soldIndex != null && boughtIndex != null && soldIndex !== boughtIndex &&
     typeof details.soldAt === "string" && Number.isFinite(Date.parse(details.soldAt)) &&
@@ -380,6 +395,36 @@ export function AnomalyInvestigation({
                   </p>
                 </div>
               </div>
+              {hasObservedBalances && (
+                <div className="rounded-lg border border-border/70 bg-background/60 p-3 text-xs">
+                  <p className="font-semibold">Exposição líquida observada somente no recorte</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <p>
+                      {soldOutcome || "Resultado vendido"}:{" "}
+                      <span className="font-mono">{signedSharesLabel(beforeSold!)}</span>
+                      {" → "}
+                      <span className="font-mono">{signedSharesLabel(afterSold!)}</span>
+                      {" cotas"}
+                    </p>
+                    <p>
+                      {boughtOutcome || "Resultado comprado"}:{" "}
+                      <span className="font-mono">{signedSharesLabel(beforeBought!)}</span>
+                      {" → "}
+                      <span className="font-mono">{signedSharesLabel(afterBought!)}</span>
+                      {" cotas"}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-muted-foreground">
+                    {recordedPriorInventorySupportsSale
+                      ? "Há compras anteriores suficientes no recorte para cobrir a quantidade vendida, mas a posição total continua não verificada."
+                      : "Histórico anterior insuficiente para comprovar a origem das cotas vendidas."}
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    O saldo mostrado considera apenas as operações presentes nesta janela.
+                    Valores negativos indicam possível histórico anterior ausente, não uma posição vendida comprovada.
+                  </p>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">
                 Intervalo entre venda e compra: {intervalSeconds == null ? "não verificado" : `${intervalSeconds.toFixed(0)} segundos`}.
                 {details.evidenceScope === "observed_persisted_five_minute_window"
