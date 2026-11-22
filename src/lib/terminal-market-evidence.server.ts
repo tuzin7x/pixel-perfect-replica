@@ -8,6 +8,8 @@ const TICK_FIELDS =
   "observed_at,tradeable,team1_ask,team1_bid,team2_ask,team2_bid,team1_depth_1c,team2_depth_1c";
 const mid = (ask: number | null, bid: number | null) =>
   ask != null && bid != null && 0 < bid && bid <= ask && ask < 1 ? (ask + bid) / 2 : null;
+const spread = (ask: number | null, bid: number | null) =>
+  ask != null && bid != null && 0 < bid && bid <= ask && ask < 1 ? ask - bid : null;
 
 /** Only authenticated, uniquely matched markets. Quotes are fields of existing pre-game ticks. */
 export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: string) {
@@ -57,6 +59,8 @@ export async function readTerminalMarketEvidence(db: Db, admin: Db, matchId: str
     at: row.observed_at,
     midpoint1: mid(row.team1_ask, row.team1_bid),
     midpoint2: mid(row.team2_ask, row.team2_bid),
+    spread1: spread(row.team1_ask, row.team1_bid),
+    spread2: spread(row.team2_ask, row.team2_bid),
     depth1: terminalNumber(row.team1_depth_1c),
     depth2: terminalNumber(row.team2_depth_1c),
     tradeable: row.tradeable,

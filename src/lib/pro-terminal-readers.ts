@@ -209,6 +209,9 @@ function walletQuery(db: Db) {
     .limit(100);
 }
 
+const FLOW_TRADE_FIELDS =
+  "id,wallet_id,condition_id,side,size,price,value_usd,timestamp,outcome_index,outcome";
+
 export async function readRecentWalletTrades(db: Db, signal?: AbortSignal) {
   const now = Date.now();
   const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
@@ -216,9 +219,17 @@ export async function readRecentWalletTrades(db: Db, signal?: AbortSignal) {
     () =>
       db
         .from("wallet_trades")
-        .select("id,wallet_id,condition_id,side,size,price,value_usd,timestamp")
+        .select(FLOW_TRADE_FIELDS)
         .gte("timestamp", since)
         .lte("timestamp", new Date(now).toISOString()),
+    signal,
+  );
+}
+
+/** The same complete-or-error paging budget applies to the on-demand stored history. */
+export function readFullTerminalTrades(db: Db, asOf: string, signal?: AbortSignal) {
+  return aggregateRows(
+    () => db.from("wallet_trades").select(FLOW_TRADE_FIELDS).lte("timestamp", asOf),
     signal,
   );
 }

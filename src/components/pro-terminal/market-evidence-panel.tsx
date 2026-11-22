@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
@@ -7,25 +7,26 @@ import { inspectTerminalMarket } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
 
+const MarketPriceHistoryChart = lazy(() => import("./market-price-history-chart"));
+
 export function MarketEvidencePanel({
   matchId,
   team1,
   team2,
   timezone,
-  onVerifiedCondition,
+  onVerifiedMarket,
 }: {
   matchId: string;
   team1: string;
   team2: string;
   timezone: string;
-  onVerifiedCondition: (condition: string | null) => void;
+  onVerifiedMarket: (market: { conditionId: string; marketUrl: string } | null) => void;
 }) {
   const inspect = useServerFn(inspectTerminalMarket);
   const result = useMutation({
     mutationFn: () => inspect({ data: { matchId } }),
-    onSuccess: (report) =>
-      onVerifiedCondition(report.status === "verified" ? report.conditionId : null),
-    onError: () => onVerifiedCondition(null),
+    onSuccess: (report) => onVerifiedMarket(report.status === "verified" ? report : null),
+    onError: () => onVerifiedMarket(null),
   });
   const [limit, setLimit] = useState(12);
   const report = result.data?.status === "verified" ? result.data : null;
@@ -100,6 +101,19 @@ export function MarketEvidencePanel({
             ))}
           </dl>
           <h4 className="font-semibold">Linha e profundidade registradas antes do jogo</h4>
+          {report.history.filter((tick) => tick.midpoint1 != null && tick.midpoint2 != null)
+            .length >= 2 && (
+            <Suspense
+              fallback={<p className="text-sm text-muted-foreground">Carregando gráfico…</p>}
+            >
+              <MarketPriceHistoryChart
+                ticks={report.history}
+                team1={team1}
+                team2={team2}
+                timezone={timezone}
+              />
+            </Suspense>
+          )}
           {!report.history.length ? (
             <p className="text-sm text-muted-foreground">
               Nenhum tick registrado para este mercado.
@@ -126,11 +140,13 @@ export function MarketEvidencePanel({
                       <td className="p-2">{terminalDate(tick.at, timezone)}</td>
                       <td className="p-2">
                         {terminalPercent(tick.midpoint1)} ·{" "}
-                        {tick.depth1?.toLocaleString("pt-BR") ?? "—"} cotas
+                        {tick.depth1?.toLocaleString("pt-BR") ?? "—"} cotas · spread{" "}
+                        {terminalPercent(tick.spread1)}
                       </td>
                       <td className="p-2">
                         {terminalPercent(tick.midpoint2)} ·{" "}
-                        {tick.depth2?.toLocaleString("pt-BR") ?? "—"} cotas
+                        {tick.depth2?.toLocaleString("pt-BR") ?? "—"} cotas · spread{" "}
+                        {terminalPercent(tick.spread2)}
                       </td>
                     </tr>
                   ))}

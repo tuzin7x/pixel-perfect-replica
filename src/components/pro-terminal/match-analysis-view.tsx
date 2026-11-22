@@ -1,10 +1,10 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
+import { uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { matchMapsQuery } from "@/lib/queries";
 import {
@@ -16,10 +16,16 @@ import {
 } from "./terminal-shared";
 
 import { MarketEvidencePanel } from "./market-evidence-panel";
-import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
+import { WalletNetworkPanel } from "./wallet-network-panel";
+import {
+  useTerminalInspectedLinks,
+  useVerifiedTerminalLinks,
+  type TerminalInspectedLink,
+} from "./use-verified-terminal-links";
 
 export function MatchAnalysisView({ matchId }: { matchId: string }) {
-  const [inspected, setInspected] = useState<Record<string, string | null>>({});
+  const client = useQueryClient();
+  const inspected = useTerminalInspectedLinks();
   const { polling, timezone } = useTerminalPreferences();
   const options = {
     staleTime: 30_000,
@@ -38,16 +44,15 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   });
   const confirmedMaps = maps.data?.filter((map) => map.confirmed && map.map);
   const verified = useVerifiedTerminalLinks();
-  const inspectedCondition = inspected[matchId];
-  const conditions = [
-    ...new Set(
-      [
-        ...(detail.data?.marketLinks ?? []),
-        ...(verified?.links.filter((l) => l.match_id === matchId) ?? []),
-        ...(inspectedCondition ? [{ condition_id: inspectedCondition }] : []),
-      ].map((l) => l.condition_id),
-    ),
-  ].sort();
+  const owners = uniqueConditionLinks([
+    ...(detail.data?.marketLinks ?? []),
+    ...(verified?.links ?? []),
+    ...(inspected ?? []),
+  ]);
+  const conditions = [...owners]
+    .filter(([condition, owner]) => owner === matchId && /^0x[0-9a-f]{64}$/.test(condition))
+    .map(([condition]) => condition)
+    .sort();
   const trades = useQuery({
     queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
     enabled: !!detail.data?.match && conditions.length > 0,
@@ -131,9 +136,23 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             team1={match.team1_name || match.team1?.name || "Equipe 1"}
             team2={match.team2_name || match.team2?.name || "Equipe 2"}
             timezone={timezone}
-            onVerifiedCondition={(condition) =>
-              setInspected((current) => ({ ...current, [matchId]: condition }))
-            }
+            onVerifiedMarket={(market) => {
+              client.setQueryData<TerminalInspectedLink[]>(
+                terminalKeys.inspectedLinks,
+                (current = []) => [
+                  ...current.filter((link) => link.match_id !== matchId),
+                  ...(market
+                    ? [
+                        {
+                          match_id: matchId,
+                          condition_id: market.conditionId,
+                          marketUrl: market.marketUrl,
+                        },
+                      ]
+                    : []),
+                ],
+              );
+            }}
           />
           <Card className="space-y-3 p-4">
             <h3 className="font-semibold">Negociações vinculadas</h3>
@@ -168,6 +187,13 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
               </div>
             ))}
           </Card>
+          {!!trades.data?.length && !trades.isError && (
+            <WalletNetworkPanel
+              trades={trades.data}
+              asOf={trades.dataUpdatedAt}
+              timezone={timezone}
+            />
+          )}
           <Card className="space-y-3 p-4">
             <h3 className="font-semibold">Anomalias não resolvidas</h3>
             <TerminalState

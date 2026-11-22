@@ -150,6 +150,8 @@ describe("Terminal verified market evidence reader", () => {
       at: recent.observed_at,
       midpoint1: 0.6,
       midpoint2: 0.4,
+      spread1: expect.closeTo(0.02),
+      spread2: expect.closeTo(0.02),
       depth1: 200,
       depth2: 300,
       tradeable: true,

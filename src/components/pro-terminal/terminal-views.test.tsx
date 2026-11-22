@@ -102,6 +102,7 @@ vi.mock("@/lib/pro-terminal-readers", async (importOriginal) => {
     readTrackedWallets: reader("wallets", async () => fixtures.wallets),
     readWatchedWallets: reader("watched", async () => fixtures.wallets),
     readRecentWalletTrades: reader("trades", async () => fixtures.trades),
+    readFullTerminalTrades: reader("fullTrades", async () => fixtures.trades),
     readLatestWalletSyncRuns: reader("sync", async () => []),
     readUnresolvedWalletAnomalies: reader("walletAnomalies", async () => []),
     readAnomalyRanking: reader("anomalies", async (_db: unknown, limit = 20) =>
@@ -113,7 +114,9 @@ vi.mock("@/lib/pro-terminal-readers", async (importOriginal) => {
     readWalletDetail: reader("detail", async () => fixtures.detail),
     readMatchDetail: reader("matchDetail", async () => ({
       match: fixtures.matches[0],
-      marketLinks: fixtures.matches[0]?.marketLinks ?? [],
+      marketLinks: (fixtures.matches[0]?.marketLinks ?? []).map(
+        (link: { condition_id: string }) => ({ ...link, match_id: fixtures.matches[0]?.id }),
+      ),
       anomalyScore: null,
     })),
     readMatchTrades: reader("matchTrades", async () => fixtures.trades),
@@ -131,6 +134,7 @@ function show(
     client,
   };
 }
+const marketCondition = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
@@ -163,13 +167,13 @@ beforeEach(() => {
     team1: { name: `Equipe ${i}` },
     team2: { name: "Visitante" },
     tournaments: { name: "Torneio" },
-    marketLinks: [{ condition_id: `condition-${i}` }],
+    marketLinks: [{ condition_id: marketCondition(i) }],
   }));
   fixtures.anomalies = [];
   fixtures.trades = [
     {
       id: "t1",
-      condition_id: "condition-0",
+      condition_id: marketCondition(0),
       size: 25,
       price: 0.5,
       value_usd: 12.5,
@@ -323,6 +327,49 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(fixtures.readers.flow).not.toHaveBeenCalled();
   });
 
+  it("Market Flow reuses its recent read and requests the stored history only when selected", async () => {
+    const sample = fixtures.trades[0];
+    fixtures.trades = [
+      {
+        ...sample,
+        id: "recent",
+        outcome: "Lado recente",
+        outcome_index: 0,
+        timestamp: new Date(Date.now() - 5 * 60_000).toISOString(),
+      },
+      {
+        ...sample,
+        id: "older",
+        outcome: "Lado anterior",
+        outcome_index: 1,
+        side: "SELL",
+        timestamp: new Date(Date.now() - 40 * 60_000).toISOString(),
+      },
+      {
+        ...sample,
+        id: "historical",
+        outcome: "Lado histórico",
+        outcome_index: 2,
+        timestamp: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      },
+    ];
+    show(<MarketFlowView />);
+    expect(await screen.findByText("Lado anterior")).toBeInTheDocument();
+    expect(screen.queryByText("Lado histórico")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Período" }), {
+      target: { value: "15m" },
+    });
+    expect(screen.getByText("Lado recente")).toBeInTheDocument();
+    expect(screen.queryByText("Lado anterior")).not.toBeInTheDocument();
+    expect(fixtures.readers.trades).toHaveBeenCalledTimes(1);
+    expect(fixtures.readers.fullTrades).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("combobox", { name: "Período" }), {
+      target: { value: "total" },
+    });
+    expect(await screen.findByText("Lado histórico")).toBeInTheDocument();
+    expect(fixtures.readers.fullTrades).toHaveBeenCalledTimes(1);
+  });
+
   it("radar does not reuse the dashboard's ten-row query for its fifty-row list", async () => {
     fixtures.anomalies = Array.from({ length: 15 }, (_, i) => ({
       match_id: `m${i}`,
@@ -393,7 +440,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       history: [],
       assessment: terminalCompositeScore({ asOf: Date.now(), trades: [] }),
     });
-    show(<MatchAnalysisView matchId="m0" />);
+    const { client, rerender } = show(<MatchAnalysisView matchId="m0" />);
     await screen.findByRole("button", { name: "Consultar evidências" });
     expect(fixtures.readers.matchTrades).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Consultar evidências" }));
@@ -405,6 +452,33 @@ describe("Terminal Pro — regressões independentes de interação", () => {
         expect.anything(),
       ),
     );
+    rerender(
+      <QueryClientProvider client={client}>
+        <MarketFlowView />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Equipe 0 vs Visitante")).toBeInTheDocument();
+  });
+
+  it("opens the market network and follows each selected wallet without a new data read", async () => {
+    const sample = fixtures.trades[0];
+    fixtures.trades = fixtures.wallets.map((wallet, index) => ({
+      ...sample,
+      id: `trade-${index}`,
+      wallet,
+      wallet_id: wallet.id,
+      outcome_index: 0,
+      timestamp: new Date(Date.now() - (10 + 3 * index) * 1000).toISOString(),
+    }));
+    show(<MatchAnalysisView matchId="m0" />);
+    const toggle = await screen.findByRole("button", { name: "Ver rede de carteiras" });
+    const reads = fixtures.readers.matchTrades!.mock.calls.length;
+    fireEvent.click(toggle);
+    expect(screen.getByRole("heading", { name: "Conexões de Alfa" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Beta/ }));
+    expect(screen.getByRole("heading", { name: "Conexões de Beta" })).toBeInTheDocument();
+    expect(screen.getByText(/mesmo lado e resultado em 3 s/)).toBeInTheDocument();
+    expect(fixtures.readers.matchTrades).toHaveBeenCalledTimes(reads);
   });
 
   it("does not pretend a failed radar read is a clean empty result", async () => {
@@ -455,7 +529,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
         id: "a",
         match_id: null,
         wallet_id: "w1",
-        condition_id: "condition-0",
+        condition_id: marketCondition(0),
         score: 45,
         anomaly_type: "large_trade",
         detected_at: "2026-11-21T10:00:00Z",
@@ -470,7 +544,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
 
   it("shows unmatched operations, then associates a match only after explicit verification", async () => {
     fixtures.matches[0].marketLinks = [];
-    fixtures.verified = [{ match_id: "m0", condition_id: "condition-0" }];
+    fixtures.verified = [{ match_id: "m0", condition_id: marketCondition(0) }];
     show(<MarketFlowView />);
     expect(await screen.findByText(/Condições fora das partidas vinculadas/)).toBeInTheDocument();
     expect(screen.queryByText("Equipe 0 vs Visitante")).not.toBeInTheDocument();
@@ -534,7 +608,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
         id: "single",
         match_id: null,
         wallet_id: "w1",
-        condition_id: "condition-0",
+        condition_id: marketCondition(0),
         score: 37,
         anomaly_type: "large_trade",
         detected_at: "2026-11-21T10:00:00Z",

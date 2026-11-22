@@ -57,6 +57,7 @@ export const terminalKeys = {
   walletAnomalies: ["pro-terminal", "wallet-anomalies"] as const,
   trades: ["pro-terminal", "trades-24h"] as const,
   verifiedLinks: ["pro-terminal", "session-verified-links"] as const,
+  inspectedLinks: ["pro-terminal", "session-inspected-links"] as const,
   matches: (status?: string) => ["pro-terminal", "matches", status ?? "all"] as const,
   wallet: (address: string) => ["pro-terminal", "wallet", address.toLowerCase()] as const,
 };

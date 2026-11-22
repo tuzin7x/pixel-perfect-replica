@@ -29,15 +29,22 @@ import {
   anomalyLabels,
   anomalyMatchId,
 } from "@/lib/terminal-anomalies";
-import { uniqueConditionLinks } from "@/lib/terminal-market-links";
+import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useVerifiedTerminalLinks } from "./use-verified-terminal-links";
+import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-investigation";
+
+const recordedScore = (value: unknown) => {
+  const score = terminalNumber(value);
+  return score != null && score >= 0 && score <= 100 ? score : null;
+};
 
 export function AnomalyRadarView() {
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("score"),
     [matchStatus, setMatchStatus] = useState("all"),
     [limit, setLimit] = useState(10),
-    [alertLimit, setAlertLimit] = useState(10);
+    [alertLimit, setAlertLimit] = useState(10),
+    [selectedId, setSelectedId] = useState<string | null>(null);
   const { polling, preferences, timezone } = useTerminalPreferences();
   const query = useQuery({
     queryKey: terminalKeys.anomalies(50),
@@ -62,14 +69,18 @@ export function AnomalyRadarView() {
     ),
   );
   const derived = aggregateTerminalAnomalies(
-    alerts.data?.linkReadFailed ? [] : (alerts.data?.rows ?? []),
+    alerts.data?.linkReadFailed
+      ? []
+      : (alerts.data?.rows ?? []).filter((row) => recordedScore(row.score) != null),
     links,
   ).map((row) => ({ ...row, match: names.get(row.match_id) }));
   const storedIds = new Set((query.data ?? []).map((row) => row.match_id));
   const matchingAlerts = (alerts.data?.rows ?? []).filter((row) => {
     const match = names.get(anomalyMatchId(row, owners));
     return (
-      Number(row.score) >= preferences.minScore &&
+      (recordedScore(row.score) == null
+        ? preferences.minScore === 0
+        : recordedScore(row.score)! >= preferences.minScore) &&
       terminalMatchesSearch(
         search,
         row.condition_id,
@@ -97,6 +108,21 @@ export function AnomalyRadarView() {
         ? (Date.parse(b.calculated_at) || 0) - (Date.parse(a.calculated_at) || 0)
         : (terminalNumber(b[sort]) ?? 0) - (terminalNumber(a[sort]) ?? 0),
     );
+  const selected = alerts.data?.rows.find((row) => row.id === selectedId) ?? null;
+  const investigationOwners = uniqueConditionLinks(
+    links.filter((link) => /^0x[0-9a-f]{64}$/i.test(link.condition_id)),
+  );
+  const inspectedId = selected ? anomalyMatchId(selected, investigationOwners) : null;
+  const inspectedMatch = inspectedId ? names.get(inspectedId) : null;
+  const owner = selected ? investigationOwners.get(conditionKey(selected.condition_id)) : undefined;
+  const matchState: InvestigationMatchState =
+    alerts.isError || alerts.data?.linkReadFailed
+      ? "unavailable"
+      : selected && (owner === null || (owner && selected.match_id && owner !== selected.match_id))
+        ? "conflict"
+        : inspectedId && inspectedMatch?.id === inspectedId
+          ? "verified"
+          : "unlinked";
   return (
     <div className="space-y-6">
       <TerminalToolbar
@@ -220,6 +246,25 @@ export function AnomalyRadarView() {
             Nenhum alerta individual nos filtros atuais.
           </p>
         )}
+        {selectedId && (
+          <AnomalyInvestigation
+            recordId={selectedId}
+            alert={selected}
+            match={
+              inspectedId && inspectedMatch
+                ? { id: inspectedId, name: terminalMatchName(inspectedMatch) }
+                : null
+            }
+            matchState={matchState}
+            sourceUnavailable={alerts.isError || !selected}
+            limited={alerts.data?.limited === true}
+            timezone={timezone}
+            onClose={() => {
+              document.getElementById(`investigate-${selectedId}`)?.focus();
+              setSelectedId(null);
+            }}
+          />
+        )}
         {matchingAlerts.slice(0, alertLimit).map((alert) => {
           const matchId = anomalyMatchId(alert, owners);
           const match = names.get(matchId);
@@ -235,7 +280,11 @@ export function AnomalyRadarView() {
             <Card key={alert.id} className="space-y-2 p-4 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
                 <strong>{anomalyLabels[alert.anomaly_type] ?? "Atividade atípica"}</strong>
-                <strong>{alert.score}/100</strong>
+                <strong>
+                  {recordedScore(alert.score) == null
+                    ? "Pontuação não informada"
+                    : `${recordedScore(alert.score)}/100`}
+                </strong>
               </div>
               <p>
                 {alert.wallet ? (
@@ -276,6 +325,15 @@ export function AnomalyRadarView() {
                   </div>
                 </dl>
               )}
+              <Button
+                id={`investigate-${alert.id}`}
+                variant="outline"
+                size="sm"
+                aria-label={`Investigar registro ${alert.id}`}
+                onClick={() => setSelectedId(alert.id)}
+              >
+                Investigar registro
+              </Button>
             </Card>
           );
         })}

@@ -1,0 +1,311 @@
+import { useEffect, useRef } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { anomalyLabels } from "@/lib/terminal-anomalies";
+import { terminalMoney, terminalNumber, terminalWalletName } from "@/lib/pro-terminal-view";
+import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
+
+export type InvestigationAlert = {
+  id: string;
+  condition_id: string;
+  match_id: string | null;
+  wallet_id: string | null;
+  anomaly_type: string;
+  score: unknown;
+  detected_at: string;
+  details: unknown;
+  wallet: { address: string; alias: string | null } | null;
+};
+export type InvestigationMatch = { id: string; name: string };
+export type InvestigationMatchState = "verified" | "unlinked" | "conflict" | "unavailable";
+
+const components = {
+  volume: "Volume",
+  concentration: "Concentração",
+  timing: "Relação temporal com eventos",
+  odds: "Desvio de preço",
+};
+const alternatives: Record<string, string[]> = {
+  large_trade: [
+    "Execução de uma ordem de maior porte ou rebalanceamento de exposição.",
+    "Hedge ou arbitragem entre mercados podem produzir operações grandes.",
+  ],
+  repeated_activity: [
+    "Uma ordem pode gerar vários preenchimentos.",
+    "Ajustes de posição ou execução programada podem produzir repetição.",
+  ],
+  position_change: [
+    "Redução de exposição ou hedge podem alterar o saldo observado.",
+    "Histórico incompleto ou transferências podem impedir reconstruir a posição real.",
+  ],
+  price_deviation: [
+    "Informação pública ou mudanças de liquidez podem deslocar o preço.",
+    "Spreads e poucas operações podem ampliar a variação observada.",
+  ],
+  timing_suspicion: [
+    "Operações podem coincidir com informação pública ou rotinas de execução.",
+    "Sem horário e fonte do evento, não se estabelece causalidade ou vantagem informacional.",
+  ],
+};
+const object = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+const nonnegative = (value: unknown) => {
+  const parsed = terminalNumber(value);
+  return parsed != null && parsed >= 0 ? parsed : null;
+};
+const scoreValue = (value: unknown) => {
+  const parsed = terminalNumber(value);
+  return parsed != null && parsed >= 0 && parsed <= 100 ? parsed : null;
+};
+
+/** Investigation of one already loaded row. No reader, request or review writer. */
+export function AnomalyInvestigation({
+  recordId,
+  alert,
+  match,
+  matchState,
+  sourceUnavailable,
+  limited,
+  timezone,
+  onClose,
+}: {
+  recordId: string;
+  alert: InvestigationAlert | null;
+  match: InvestigationMatch | null;
+  matchState: InvestigationMatchState;
+  sourceUnavailable: boolean;
+  limited: boolean;
+  timezone: string;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.focus();
+  }, [recordId]);
+  const details = object(alert?.details);
+  const recordedComponents = object(details.components);
+  const score = scoreValue(alert?.score);
+  const version =
+    typeof details.scoreVersion === "string" && details.scoreVersion.trim()
+      ? details.scoreVersion.trim()
+      : null;
+  const count = nonnegative(details.tradeCount);
+  const tradeCount = count != null && Number.isSafeInteger(count) ? count : null;
+  const volume = nonnegative(details.totalVolume);
+  const first = typeof details.firstTradeAt === "string" ? details.firstTradeAt : null;
+  const last = typeof details.lastTradeAt === "string" ? details.lastTradeAt : null;
+  const validWindow =
+    first != null &&
+    last != null &&
+    Number.isFinite(Date.parse(first)) &&
+    Date.parse(last) >= Date.parse(first);
+  const hashes = Array.isArray(details.transactionHashes)
+    ? [
+        ...new Set(
+          details.transactionHashes
+            .filter(
+              (hash): hash is string => typeof hash === "string" && /^0x[0-9a-f]{64}$/i.test(hash),
+            )
+            .map((hash) => hash.toLowerCase()),
+        ),
+      ]
+    : [];
+  const componentCount = Object.keys(components).filter(
+    (key) => scoreValue(recordedComponents[key]) != null,
+  ).length;
+  const wallet =
+    !sourceUnavailable &&
+    alert?.wallet_id &&
+    alert.wallet &&
+    /^0x[0-9a-f]{40}$/i.test(alert.wallet.address)
+      ? alert.wallet
+      : null;
+  const hypotheses = alternatives[alert?.anomaly_type ?? ""] ?? [
+    "Mudanças de liquidez e execução de ordens podem produzir atividade atípica.",
+    "A coleta parcial pode ocultar o contexto anterior e outras operações.",
+  ];
+  return (
+    <Card
+      ref={panel}
+      role="region"
+      aria-labelledby="anomaly-investigation-title"
+      tabIndex={-1}
+      className="space-y-4 p-4 outline-offset-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="anomaly-investigation-title" className="font-semibold">
+          Investigação do alerta
+        </h3>
+        <Button variant="outline" size="sm" onClick={onClose}>
+          Fechar investigação
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Anomaly Lab · leitura do registro individual já carregado. Até 200 alertas recentes não
+        resolvidos.{limited ? " Há registros anteriores fora deste recorte." : ""}
+      </p>
+      <p className="break-all font-mono text-xs">ID do registro: {recordId}</p>
+      {sourceUnavailable && (
+        <p role="alert">
+          O registro não está disponível na consulta atual. Dados anteriores, quando presentes, não
+          confirmam associações nesta leitura.
+        </p>
+      )}
+      {!alert ? (
+        <p>Registro fora do recorte carregado. Atualize o Radar ou selecione outro alerta.</p>
+      ) : (
+        <>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-muted-foreground">Tipo armazenado</dt>
+              <dd>
+                {anomalyLabels[alert.anomaly_type] ?? "Tipo não reconhecido"} ·{" "}
+                <code>{alert.anomaly_type}</code>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Detectado em</dt>
+              <dd>{terminalDate(alert.detected_at, timezone)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Pontuação armazenada</dt>
+              <dd>{score == null ? "Não informada ou inválida" : `${score}/100`}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Versão do score</dt>
+              <dd>{version ?? "Não registrada"}</dd>
+            </div>
+            <div className="min-w-0 sm:col-span-2">
+              <dt className="text-muted-foreground">Condição do registro</dt>
+              <dd className="break-all font-mono text-xs">
+                {alert.condition_id || "Não informada"}
+              </dd>
+              {!/^0x[0-9a-f]{64}$/i.test(alert.condition_id) && (
+                <p>Identificador de condição inválido.</p>
+              )}
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Partida</dt>
+              <dd>
+                {matchState === "verified" && match ? (
+                  <MatchLink id={match.id}>{match.name}</MatchLink>
+                ) : matchState === "conflict" ? (
+                  "Conflito na associação à partida"
+                ) : matchState === "unavailable" ? (
+                  "Consulta de vínculos indisponível"
+                ) : (
+                  "Sem vínculo confirmado"
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Carteira</dt>
+              <dd>
+                {wallet ? (
+                  <WalletLink address={wallet.address}>{terminalWalletName(wallet)}</WalletLink>
+                ) : (
+                  "Sem vínculo confirmado"
+                )}
+              </dd>
+              {wallet && <p className="break-all font-mono text-xs">{wallet.address}</p>}
+            </div>
+          </dl>
+          {!version && (
+            <p className="text-xs text-muted-foreground">
+              Sem versão registrada, este painel não reproduz nem valida o critério histórico da
+              pontuação.
+            </p>
+          )}
+          <section className="space-y-2">
+            <h4 className="font-semibold">Evidência e cobertura do registro</h4>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-muted-foreground">Operações informadas</dt>
+                <dd>{tradeCount ?? "Não informadas"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Volume informado em USD</dt>
+                <dd>{terminalMoney(volume)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Janela informada</dt>
+                <dd>
+                  {validWindow
+                    ? `${terminalDate(first, timezone)} a ${terminalDate(last, timezone)}`
+                    : "Não informada ou inconsistente"}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-sm">Componentes registrados: {componentCount}/4.</p>
+            <dl className="grid gap-2 text-xs sm:grid-cols-2">
+              {Object.entries(components).map(([key, label]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {scoreValue(recordedComponents[key]) == null
+                      ? "Não informado"
+                      : `${scoreValue(recordedComponents[key])}/100`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              A pontuação individual armazenada é distinta da pontuação composta do Radar. Este
+              painel apresenta os campos existentes, sem recalcular componentes ausentes.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {details.evidenceScope === "current_provider_window"
+                ? "A janela devolvida pelo provedor não comprova histórico completo."
+                : "Escopo e completude da coleta não comprovados nos campos carregados."}
+            </p>
+            {details.overlappingWindowsPossible === true && (
+              <p className="text-xs text-muted-foreground">
+                O registro indica possíveis janelas sobrepostas. Alertas distintos podem reutilizar
+                operações e não são evidências independentes.
+              </p>
+            )}
+            {hashes.length ? (
+              <details>
+                <summary className="cursor-pointer text-sm">
+                  {hashes.length} referência(s) de transação registrada(s)
+                </summary>
+                <ul className="space-y-1 pt-2 font-mono text-xs">
+                  {hashes.map((hash) => (
+                    <li key={hash} className="break-all">
+                      {hash}
+                    </li>
+                  ))}
+                </ul>
+                <p className="pt-2 text-xs text-muted-foreground">
+                  Uma transação pode reunir vários preenchimentos. Esta lista não comprova a
+                  cobertura de todos eles.
+                </p>
+              </details>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Sem hashes de transação válidos entre os campos carregados.
+              </p>
+            )}
+          </section>
+          <section className="space-y-2">
+            <h4 className="font-semibold">Explicações alternativas a verificar</h4>
+            <p className="text-xs text-muted-foreground">
+              Hipóteses ainda sem confirmação neste registro.
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {hypotheses.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </section>
+          <p className="text-xs text-muted-foreground">
+            Não há dados de revisão nos campos carregados. Atividade atípica não comprova
+            manipulação, informação privilegiada ou resultado futuro.
+          </p>
+        </>
+      )}
+    </Card>
+  );
+}
