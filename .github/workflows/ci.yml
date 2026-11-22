@@ -4,7 +4,7 @@ name: CS2 Intelligence checks
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
   pull_request:
-    branches: [feature/7x-wallet-tracker-v2]
+    branches: [refactor/7x-live-monitor-helpers-stage5-20261122]
     paths:
       - "src/**"
       - ".github/workflows/ci.yml"
