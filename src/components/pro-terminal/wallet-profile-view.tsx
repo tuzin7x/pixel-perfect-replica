@@ -52,7 +52,7 @@ interface WalletProfileViewProps {
  */
 export function WalletProfileView({ address }: WalletProfileViewProps) {
   const currentHash = useLocation({ select: (location) => location.hash });
-  const [tab, setTab] = useState("trades");
+  const [tab, setTab] = useState("positions");
   const [linkedTradeId, setLinkedTradeId] = useState<string | null>(null);
   const lastFocusedTrade = useRef<string | null>(null);
   const { polling, timezone, preferences } = useTerminalPreferences();
@@ -230,13 +230,13 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
       {recent.isError && <p role="alert">Não foi possível ler o volume das últimas 24h.</p>}
       <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="flex h-auto flex-wrap">
-          <TabsTrigger value="trades">
-            <History className="mr-2 size-4" />
-            Negociações
-          </TabsTrigger>
           <TabsTrigger value="positions">
             <TrendingUp className="mr-2 size-4" />
             Posições
+          </TabsTrigger>
+          <TabsTrigger value="trades">
+            <History className="mr-2 size-4" />
+            Atividade
           </TabsTrigger>
           <TabsTrigger value="markets">
             <Users className="mr-2 size-4" />
