@@ -4574,6 +4574,30 @@ export type Database = {
           },
         ]
       }
+      wallet_incremental_checkpoints: {
+        Row: {
+          checkpoint: Json | null
+          lease_id: string | null
+          lease_until: string
+          revision: number
+          scope_id: string
+        }
+        Insert: {
+          checkpoint?: Json | null
+          lease_id?: string | null
+          lease_until?: string
+          revision?: number
+          scope_id: string
+        }
+        Update: {
+          checkpoint?: Json | null
+          lease_id?: string | null
+          lease_until?: string
+          revision?: number
+          scope_id?: string
+        }
+        Relationships: []
+      }
       wallet_positions: {
         Row: {
           avg_price: number | null
@@ -4866,6 +4890,18 @@ export type Database = {
         }
         Returns: string
       }
+      wallet_append_incremental_page: {
+        Args: { p_lease: string; p_rows: Json; p_scope: string }
+        Returns: {
+          created_at: string
+          fill_key: string
+          inserted: boolean
+          received_at: string
+          trade_id: string
+          wallet_id: string
+        }[]
+      }
+      wallet_incremental_preflight: { Args: never; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "user"
