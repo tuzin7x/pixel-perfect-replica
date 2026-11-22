@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Activity, ArrowRight, CalendarDays, Swords, Trophy } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
+import { recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { TerminalPageIntro, TerminalExplain, TerminalStat, TerminalEmpty, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -49,7 +53,7 @@ const tournamentKey = (match: ListedMatch) =>
   match.tournament_id ?? (match.tournaments?.name ? `name:${match.tournaments.name}` : null);
 
 export function MatchesView() {
-  const [status, setStatus] = useState<ViewMode>("live"),
+  const [status, setStatus] = useState<ViewMode>("all"),
     [search, setSearch] = useState(""),
     [format, setFormat] = useState("all"),
     [tournament, setTournament] = useState("all"),
@@ -65,8 +69,11 @@ export function MatchesView() {
     refetchIntervalInBackground: false,
   };
   const query = useQuery({
-    queryKey: terminalKeys.matches(status === "all" ? undefined : status),
-    queryFn: ({ signal }) => readMatches(supabase, status === "all" ? undefined : status, signal),
+    queryKey: status === "all" ? [...terminalKeys.all, "monitored-all-statuses"] : terminalKeys.matches(status),
+    queryFn: async ({ signal }) => status === "all"
+      ? (await Promise.all((["live", "upcoming", "finished"] as const)
+          .map(value => readMatches(supabase, value, signal)))).flat()
+      : readMatches(supabase, status, signal),
     ...options,
   });
   const anomalies = useQuery({
@@ -145,6 +152,7 @@ export function MatchesView() {
       asOf,
     ],
   );
+  const marketNames = new Map((claims.data ?? []).map(link => [conditionKey(link.condition_id), link.market_name]));
   const scores = new Map(
     (anomalies.isError ? [] : (anomalies.data ?? [])).map((a) => [a.match_id, a.score]),
   );
@@ -206,7 +214,15 @@ export function MatchesView() {
     </label>
   );
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <TerminalPageIntro icon={Swords} eyebrow="Agenda e contexto das partidas"
+        title="Partidas Monitoradas"
+        description="Quais jogos têm mercados verificados, movimentações relevantes e alertas? Veja o placar quando a fonte informar, compare os resultados e abra a análise com um clique."
+      />
+      <TerminalExplain title="O que significa “monitorada”?">
+        A partida veio da agenda esportiva; “mercado vinculado” exige comprovação de identidade na Polymarket.
+        Alertas e operações só aparecem quando há registros na janela consultada. A falta de dados não é evidência de inatividade.
+      </TerminalExplain>
       <TerminalToolbar
         placeholder="Buscar partida, equipe ou mercado..."
         search={search}
@@ -271,6 +287,16 @@ export function MatchesView() {
             ))}
         </TerminalSelect>
       </TerminalToolbar>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <TerminalStat label="Partidas na seleção" value={query.isSuccess ? matches.length : "—"}
+          footnote="Após os filtros de status, equipe e torneio." icon={CalendarDays}/>
+        <TerminalStat label="Com mercado identificado" value={claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.market.state === "present").length : "—"}
+          footnote="Vínculo exato do mercado com a partida." icon={Trophy}/>
+        <TerminalStat label="Com atividade observada" value={trades.isSuccess && claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.activity.state === "present").length : "—"}
+          footnote="Pelo menos uma operação na amostra das últimas 24h." icon={Activity}/>
+      </div>
       <div className="flex flex-wrap gap-4">
         {checkbox("Com mercado vinculado", marketOnly, setMarketOnly)}
         {checkbox("Com movimentação (24h)", activityOnly, setActivityOnly)}
@@ -348,95 +374,103 @@ export function MatchesView() {
           Pontuações salvas indisponíveis.
         </p>
       )}
+      {query.isSuccess && !matches.length && !loadingProofs && (
+        <TerminalEmpty title="Nenhuma partida corresponde aos filtros">
+          Experimente “Todas” ou desative os filtros de movimentação e alertas. Pode haver partidas fora do limite de consulta.
+        </TerminalEmpty>
+      )}
       <div id="matches-list" className="grid gap-4">
         {matches.slice(0, limit).map((match) => {
           const proof = proofs.get(match.id)!;
           return (
-            <Card key={match.id} className="space-y-2 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline">{match.format || "Formato não informado"}</Badge>
-                <span className="text-xs text-muted-foreground">
-                  {match.tournaments?.name || "Torneio não informado"}
-                </span>
-                <Badge variant={match.status === "live" ? "destructive" : "secondary"}>
+            <article key={match.id} className={friendlyCard}>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant={match.status === "live" ? "destructive" : "outline"}>
                   {terminalStatus(match.status)}
                 </Badge>
+                <span>{match.tournaments?.name || "Torneio não informado"}</span>
+                <span>· {match.format || "Formato não informado"}</span>
+                <span>· {terminalDate(match.scheduled_at, timezone)}</span>
               </div>
-              <MatchLink id={match.id}>
-                <span>{match.team1?.name || "Equipe não vinculada"}</span> vs{" "}
-                <span>{match.team2?.name || "Equipe não vinculada"}</span>
-              </MatchLink>
-              {match.team1_score != null && match.team2_score != null && (
-                <p>
-                  {match.team1_score} × {match.team2_score}
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Início: {terminalDate(match.scheduled_at, timezone)}
-                {scores.has(match.id) ? ` · Score salvo: ${scores.get(match.id)}/100` : ""}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-bold leading-snug">
+                  <MatchLink id={match.id}>
+                    {match.team1?.name || "Equipe não vinculada"} vs {match.team2?.name || "Equipe não vinculada"}
+                  </MatchLink>
+                </h2>
+                {match.team1_score != null && match.team2_score != null && (
+                  <span className="rounded-xl bg-muted/40 px-4 py-2 text-2xl font-black tabular-nums">
+                    {match.team1_score} : {match.team2_score}
+                  </span>
+                )}
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {proof.market.state === "present"
+                  ? `${proof.market.conditions.length} mercado(s) verificado(s) nesta partida`
+                  : proof.market.state === "conflict"
+                    ? "Conflito nos vínculos de mercado, sem atribuição confirmada."
+                    : "Ainda sem mercado comprovado neste recorte."}
               </p>
-              <div className="space-y-1 text-sm" aria-label="Evidências desta partida">
-                <p>
-                  Mercado:{" "}
-                  {proof.market.state === "present"
-                    ? `${proof.market.conditions.length} vínculo(s) inequívoco(s)`
-                    : proof.market.state === "conflict"
-                      ? "Conflito de vínculo; associação não confirmada"
-                      : proof.market.invalidConditions.length
-                        ? "Condição inválida; vínculo não confirmado"
-                        : proof.market.state === "unknown"
-                          ? "Verificação indisponível ou em andamento"
-                          : "Sem vínculo confirmado neste recorte"}
-                  .
-                </p>
-                {proof.market.conditions.slice(0, 3).map((link) => (
-                  <div key={link.conditionId} className="space-y-1">
-                    <p className="break-all font-mono text-xs" title={link.conditionId}>
-                      {terminalShortId(link.conditionId)} ·{" "}
-                      {link.source === "registered" ? "registrado" : "verificado na sessão"}
-                    </p>
-                    {link.marketUrl && (
-                      <a
-                        href={link.marketUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs text-primary hover:underline"
-                      >
-                        Mercado de referência na Polymarket
-                      </a>
-                    )}
-                  </div>
-                ))}
-                {proof.market.conditions.length > 3 && (
-                  <p className="text-xs">
-                    Mais {proof.market.conditions.length - 3} vínculo(s) inequívoco(s).
+              <div className="mt-4 grid gap-2 sm:grid-cols-3">
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Operações observadas · 24h</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {proof.activity.state === "unknown" ? "—" : proof.activity.count}
                   </p>
-                )}
-                {!!proof.market.conflicts.length && proof.market.state === "present" && (
-                  <p className="text-xs">
-                    {proof.market.conflicts.length} condição(ões) com conflito desconsiderada(s).
+                </div>
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Alertas registrados</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {proof.alerts.state === "unknown" ? "—" : proof.alerts.count}
                   </p>
-                )}
-                <p>
-                  Movimentação (24h):{" "}
-                  {proof.activity.state === "unknown"
-                    ? "Não confirmada; fonte ou vínculo indisponível"
-                    : proof.activity.state === "present"
-                      ? `${proof.activity.count} negociação(ões) armazenada(s)`
-                      : "Nenhuma negociação armazenada no recorte"}
-                  .
-                </p>
-                <p>
-                  Alertas individuais:{" "}
-                  {proof.alerts.state === "unknown"
-                    ? "Consulta ou associação não confirmada"
-                    : proof.alerts.state === "present"
-                      ? `${proof.alerts.count} no recorte consultado`
-                      : "Nenhum no recorte consultado"}
-                  .
-                </p>
+                </div>
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Pontuação da partida</p>
+                  <p className="mt-1 text-xl font-bold tabular-nums">
+                    {scores.has(match.id) ? `${scores.get(match.id)}/100` : "—"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">Não é chance de vitória</p>
+                </div>
               </div>
-            </Card>
+              {proof.market.conditions.length > 0 && (
+                <div className="mt-3 rounded-xl border border-border/60 p-3 text-sm">
+                  <p className="mb-2 font-semibold">Mercados que podemos identificar</p>
+                  <ul className="space-y-2">
+                    {proof.market.conditions.slice(0, 3).map(link => {
+                      const name = marketNames.get(conditionKey(link.conditionId));
+                      return (
+                        <li key={link.conditionId} className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="font-medium">{name || "Mercado confirmado, nome não carregado"}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {name ? recordedMarketKind(name) : `ID ${terminalShortId(link.conditionId)}`}
+                            </p>
+                          </div>
+                          <Link to="/pro-terminal/market-flow" hash={`market-${link.conditionId}`}
+                            className="text-sm font-semibold text-sky-300 hover:underline">Ver fluxo</Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {proof.market.conditions.length > 3 && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      +{proof.market.conditions.length - 3} mercados vinculados. Abra a análise para mais informações.
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-4">
+                <Link to="/pro-terminal/matches/$matchId" params={{matchId: match.id}}
+                  className={friendlyAction}>
+                  Entender esta partida <ArrowRight className="size-3.5"/>
+                </Link>
+                {proof.market.conditions[0] && (
+                  <Link to="/pro-terminal/market-flow"
+                    hash={`market-${proof.market.conditions[0].conditionId}`}
+                    className={friendlyAction}>Ver fluxo do mercado</Link>
+                )}
+              </div>
+            </article>
           );
         })}
       </div>
