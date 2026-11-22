@@ -8,6 +8,10 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/matches/$matc
     meta: [
       { title: 'Análise da Partida — Terminal Pro' },
       { name: 'description', content: "Detalhes completos de análise de partida e anomalias." },
+      { "property": "og:title", "content": "Análise da Partida — Terminal Pro" },
+      { "property": "og:description", "content": "Detalhes completos de análise de partida e anomalias." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: MatchDetailPage,

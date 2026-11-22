@@ -5,7 +5,13 @@ import { SignalCenterView } from "@/components/pro-terminal/signal-center-view";
 import { isTerminalMatchId } from "@/lib/pro-terminal-contracts";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/signals/")({
-  head: () => ({ meta: [{ title: "Signal Center — Terminal Pro" }] }),
+  head: () => ({ meta: [{ title: "Signal Center — Terminal Pro" },
+      { "name": "description", "content": "Sinais registrados do Terminal Pro com evidências de mercado e limitações." },
+      { "property": "og:title", "content": "Signal Center — Terminal Pro" },
+      { "property": "og:description", "content": "Sinais registrados do Terminal Pro com evidências de mercado e limitações." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ] }),
   validateSearch: (search: Record<string, unknown>) =>
     isTerminalMatchId(search.match) ? { match: search.match.toLowerCase() } : {},
   component: SignalCenterPage,

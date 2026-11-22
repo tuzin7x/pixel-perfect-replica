@@ -6,6 +6,7 @@ import { fetchTradesByCondition, walletEngineTradeKey } from "./polymarket/walle
 import { loadActiveCs2Markets } from "./wallet-sync.server";
 import { selectRotatingWalletMarkets } from "./polymarket/wallet-market-rotation";
 import { fetchTerminalMarketIdentities, type TerminalMarketIdentity } from "./terminal-market-identity.server";
+import { DEFAULT_LARGE_TRADE_USD } from "./terminal-large-movements";
 
 export type TerminalPublicFill = {
   key: string;
@@ -34,7 +35,7 @@ export type TerminalLiveSourceSnapshot = {
 };
 const PAGE_MARKETS = 5;
 const MAX_VISIBLE = 20;
-const MIN_USD = 1_000;
+const MIN_USD = DEFAULT_LARGE_TRADE_USD;
 const SOURCE_TIMEOUT_MS = 12_000;
 const CACHE_MS = 25_000;
 let cache: { at: number; data: TerminalLiveSourceSnapshot } | null = null;
@@ -51,14 +52,16 @@ export function summarizePublicFill(item: {
   token_id: string;
 }): TerminalPublicFill | null {
   const size = numeric(item.size), price = numeric(item.price);
-  if (size == null || price == null || price > 1 || !Number.isSafeInteger(item.outcome_index)) return null;
+  if (size == null || size <= 0 || price == null || price <= 0 || price >= 1 ||
+      (item.side !== "BUY" && item.side !== "SELL") ||
+      (item.outcome_index !== 0 && item.outcome_index !== 1)) return null;
   const amount = size * price;
   if (!Number.isFinite(amount) || amount < MIN_USD) return null;
   if (!/^0x[0-9a-f]{40}$/i.test(item.proxy_wallet) ||
       !/^0x[0-9a-f]{64}$/i.test(item.condition_id) ||
       !/^0x[0-9a-f]{64}$/i.test(item.transaction_hash) ||
       !/^(?:[0-9]{1,100}|0x[0-9a-f]{64})$/i.test(item.token_id) ||
-      !Number.isFinite(Date.parse(item.timestamp))) return null;
+      !Number.isFinite(Date.parse(item.timestamp)) || Date.parse(item.timestamp) > Date.now()) return null;
   return {
     key: walletEngineTradeKey(item),
     wallet: item.proxy_wallet.toLowerCase(),
@@ -73,6 +76,14 @@ export function summarizePublicFill(item: {
     at: item.timestamp,
     transactionHash: item.transaction_hash,
   };
+}
+
+/** A token for one outcome must never inherit another outcome's label. */
+export function publicFillMatchesMarket(fill: TerminalPublicFill, market: TerminalMarketIdentity) {
+  const index = fill.outcomeIndex;
+  return fill.conditionId === market.conditionId && market.outcomes.length === 2 &&
+    market.clobTokenIds[index] === fill.tokenId &&
+    market.outcomes[index]?.trim().toLowerCase() === fill.outcome.trim().toLowerCase();
 }
 
 async function pullSnapshot(): Promise<TerminalLiveSourceSnapshot> {
@@ -100,6 +111,8 @@ async function pullSnapshot(): Promise<TerminalLiveSourceSnapshot> {
     fetchTerminalMarketIdentities(conditionIds).catch(() => [] as TerminalMarketIdentity[]),
   ]);
   const observed: TerminalPublicFill[] = [];
+  const identities = new Map(marketResult.map(m => [m.conditionId, m]));
+  if (marketResult.length !== conditionIds.length) errors.push("market_identity_incomplete");
   const keys = new Set<string>();
   let marketsChecked = 0, marketsIncomplete = 0;
   for (const response of pages) {
@@ -116,6 +129,11 @@ async function pullSnapshot(): Promise<TerminalLiveSourceSnapshot> {
     for (const raw of page.items) {
       const fill = summarizePublicFill(raw);
       if (!fill || keys.has(fill.key)) continue;
+      const market = identities.get(fill.conditionId);
+      if (market && !publicFillMatchesMarket(fill, market)) {
+        errors.push("public_fill_market_identity_mismatch");
+        continue;
+      }
       keys.add(fill.key);
       observed.push(fill);
     }

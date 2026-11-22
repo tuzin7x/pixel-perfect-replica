@@ -10,6 +10,7 @@ import { readTerminalLivePublicFills } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalShortId } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
 import { MarketPriceTimeline } from "./market-price-timeline";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 
 function since(iso: string, now = Date.now()) {
   const elapsed = now - Date.parse(iso);
@@ -32,9 +33,12 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
     retry: 1,
   });
   const snapshot = query.data;
+  const { preferences } = useTerminalPreferences();
+  const minimum = Math.max(1000, preferences.minTradeUsd);
+  const fills = snapshot?.fills.filter(fill => fill.valueUsd >= minimum) ?? [];
   const byMarket = new Map((snapshot?.markets ?? []).map((m) => [m.conditionId, m]));
   const checked = snapshot?.checkedAt;
-  const last = snapshot?.fills?.[0]?.at;
+  const last = fills[0]?.at;
   const freshEvent = last && Date.now() - Date.parse(last) < 5 * 60_000 &&
     Date.now() >= Date.parse(last);
   return (
@@ -62,7 +66,7 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
       <div className="flex flex-wrap gap-x-5 gap-y-1 border-y border-border/60 py-3 text-xs text-muted-foreground">
         <span>API consultada: <strong className="text-foreground">{checked ? terminalDate(checked, timezone) : "—"}</strong></span>
         <span>Mercados consultados: <strong className="text-foreground">{snapshot?.marketsChecked ?? "—"}</strong></span>
-        <span>Última operação acima de US$ 1 mil: <strong className="text-foreground">{last ? since(last) : "não observada"}</strong></span>
+        <span>Última operação a partir de {terminalMoney(minimum)}: <strong className="text-foreground">{last ? since(last) : "não observada"}</strong></span>
         <span>Próxima atualização da tela: a cada 30s, com a página aberta</span>
       </div>
       {query.isPending && (
@@ -79,13 +83,13 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
           Consulta parcial: páginas ou mercados não cobertos. Não representa todas as compras e vendas do CS2.
         </p>
       )}
-      {snapshot && !snapshot.fills.length && (
+      {snapshot && !fills.length && (
         <p className="rounded-lg border border-dashed border-border/70 p-4 text-sm text-muted-foreground">
-          Nenhuma compra ou venda de US$ 1.000 ou mais apareceu nas primeiras páginas dos mercados consultados. Isso não significa que não existam operações em outros mercados.
+          Nenhuma compra ou venda de {terminalMoney(minimum)} ou mais apareceu nas primeiras páginas dos mercados consultados. Isso não significa que não existam operações em outros mercados.
         </p>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
-        {snapshot?.fills.slice(0, expanded ? 20 : 6).map((fill) => {
+        {fills.slice(0, expanded ? 20 : 6).map((fill) => {
           const market = byMarket.get(fill.conditionId);
           const official = market?.outcomes[fill.outcomeIndex];
           const discordant = official && official.trim().toLowerCase() !== fill.outcome.trim().toLowerCase();
@@ -157,14 +161,14 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
           );
         })}
       </div>
-      {(snapshot?.fills.length ?? 0) > 6 && (
+      {fills.length > 6 && (
         <Button size="sm" variant="outline" onClick={() => setExpanded((x) => !x)}>
-          {expanded ? "Mostrar menos" : `Ver mais ${Math.min(14, snapshot!.fills.length - 6)} operações`}
+          {expanded ? "Mostrar menos" : `Ver mais ${Math.min(14, fills.length - 6)} operações`}
         </Button>
       )}
       <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
         <Activity className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        Este módulo verifica a fonte com a página aberta. Sem migração, agendador e armazenamento contínuo, não há garantia de captura de todas as operações ou alertas 24/7.
+        Esta consulta é separada das operações gravadas pelo coletor. Ambas têm cobertura parcial; atualização da tela não garante captura de todas as operações.
       </p>
     </section>
   );

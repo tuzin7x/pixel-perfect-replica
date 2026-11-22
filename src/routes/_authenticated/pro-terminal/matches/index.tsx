@@ -8,6 +8,10 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/matches/')({
     meta: [
       { title: 'Partidas — Terminal Pro' },
       { name: 'description', content: "Partidas CS2 com links para mercados Polymarket." },
+      { "property": "og:title", "content": "Partidas — Terminal Pro" },
+      { "property": "og:description", "content": "Partidas CS2 com links para mercados Polymarket." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: MatchesPage,

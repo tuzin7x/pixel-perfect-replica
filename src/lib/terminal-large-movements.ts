@@ -530,7 +530,9 @@ export function analyzeLargeMovements(
         if (buys.length || (sells.length && sells[0]!.outcome !== row.outcome)) resetSwitch();
         sells.push(row);
         sold += row.usd;
-      } else if (sells.length && sells[0]!.outcome !== row.outcome && row.at > sells.at(-1)!.at) {
+      } else if (sells.length && (sells[0]?.outcome === 0 || sells[0]?.outcome === 1) &&
+          (row.outcome === 0 || row.outcome === 1) && sells[0]?.outcome !== row.outcome &&
+          row.at > (sells.at(-1)?.at ?? Infinity)) {
         if (buys.length && buys[0]!.outcome !== row.outcome) {
           resetSwitch();
           continue;

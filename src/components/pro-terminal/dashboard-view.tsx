@@ -28,6 +28,7 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
+import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 
 const tileStyle =
   "group block h-full rounded-2xl border border-border/75 bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -104,6 +105,7 @@ export function DashboardView() {
     preferences.minTradeUsd,
   );
   const now = Date.now();
+  const individualTrades = relevantTerminalTrades(tradesQuery.data ?? [], tradesQuery.dataUpdatedAt, preferences.minTradeUsd);
   const health = collectorHealth(syncQuery.isError ? null : syncQuery.data, now);
   const collector = isAdmin && !syncQuery.isError
     ? health
@@ -200,7 +202,7 @@ export function DashboardView() {
           icon={Wallet}
           label="Carteiras relevantes · 24h"
           value={tradesQuery.isSuccess && !large.error ? large.wallets.size : "—"}
-          detail={`A partir de ${terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada. Ver carteiras.`}
+          detail={`A partir de ${terminalMoney(preferences.minTradeUsd)} por operação individual. Ver carteiras.`}
         />
         <MetricLink
           to="/pro-terminal/market-flow"
@@ -341,7 +343,7 @@ export function DashboardView() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">
                       {(() => {
-                        const latest = (tradesQuery.data ?? []).filter(t => t.wallet_id === wallet.id)
+                        const latest = individualTrades.filter(t => t.wallet_id === wallet.id)
                           .sort((a,b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
                         return latest ? recordedAction(latest.side, latest.outcome) : "Carteira com movimento relevante";
                       })()}
@@ -354,7 +356,7 @@ export function DashboardView() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="text-sm font-bold tabular-nums">
-                  {terminalMoney(Math.max(evidence.largestTradeUsd, evidence.peakEntryUsd))}
+                  {terminalMoney(evidence.largestTradeUsd)}
                 </span>
                 <ArrowUpRight className="size-4 text-violet-300 opacity-60 group-hover:opacity-100" aria-hidden="true" />
               </div>
@@ -422,14 +424,23 @@ export function DashboardView() {
               </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
-              <p className="text-xs text-muted-foreground">Mercados processados (última rodada)</p>
-              <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.metrics.marketsProcessed ?? "—"}</p>
+              <p className="text-xs text-muted-foreground">Consultas à fonte (última rodada)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.diagnostics?.requestCount ?? "—"}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Erros registrados (última rodada)</p>
               <p className="mt-1 text-sm font-semibold tabular-nums">{errors ?? "—"}</p>
             </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Operações realmente gravadas / repetidas ignoradas</p>
+              <p className="mt-1 text-sm font-semibold">{syncQuery.data?.metrics.tradesInserted ?? "—"} / {syncQuery.data?.metrics.tradesSkipped ?? "—"}</p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Páginas pendentes / tarefas de histórico</p>
+              <p className="mt-1 text-sm font-semibold">{syncQuery.data?.diagnostics?.pendingPages ?? "—"} / {syncQuery.data?.diagnostics?.historyJobs ?? "—"}</p>
+            </div>
           </div>
+          {!!syncQuery.data?.diagnostics?.recentThrottledRuns && <p role="status" className="text-sm text-muted-foreground">A Polymarket limitou consultas (HTTP 429) em {syncQuery.data.diagnostics.recentThrottledRuns} das últimas 5 execuções. As tentativas foram adiadas; a captura não é integral.</p>}
           {(syncQuery.data?.metrics.crossPageChecked != null ||
             syncQuery.data?.metrics.crossPageCapped != null ||
             syncQuery.data?.metrics.crossPageUnavailable != null) && (

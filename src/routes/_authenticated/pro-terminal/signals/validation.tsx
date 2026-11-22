@@ -4,7 +4,13 @@ import { AppShell } from "@/components/app-shell";
 import { SignalEvaluationView } from "@/components/pro-terminal/signal-evaluation-view";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/signals/validation")({
-  head: () => ({ meta: [{ title: "Avaliação de sinais — Terminal Pro" }] }),
+  head: () => ({ meta: [{ title: "Avaliação de sinais — Terminal Pro" },
+      { "name": "description", "content": "Avaliação dos sinais registrados do Terminal Pro, sem garantia de lucro." },
+      { "property": "og:title", "content": "Avaliação de sinais — Terminal Pro" },
+      { "property": "og:description", "content": "Avaliação dos sinais registrados do Terminal Pro, sem garantia de lucro." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ] }),
   component: SignalEvaluationPage,
 });
 

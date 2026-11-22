@@ -137,6 +137,10 @@ describe("persisted cross-page wallet side-switch detection", () => {
       new Set(["buy-new"]), new Set(["buy-new"]), asOf,
     )).toEqual([]);
   });
+  it("does not infer opposite sides from nonbinary outcome indexes", () => {
+    expect(findRecordedCrossPageSwitches([sale, { ...buy, outcome_index: 2 }],
+      new Set([buy.id]), new Set([buy.id]), asOf)).toEqual([]);
+  });
 
   it("requires five-minute temporal order and sufficient size", () => {
     for (const sample of [

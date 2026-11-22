@@ -8,6 +8,10 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/wallets/$addr
     meta: [
       { title: 'Perfil da Carteira — Terminal Pro' },
       { name: 'description', content: "Detalhes completos de análise de carteira e histórico de trades." },
+      { "property": "og:title", "content": "Perfil da Carteira — Terminal Pro" },
+      { "property": "og:description", "content": "Detalhes completos de análise de carteira e histórico de trades." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: WalletProfilePage,

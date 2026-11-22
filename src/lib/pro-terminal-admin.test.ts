@@ -70,6 +70,16 @@ describe("Terminal global watchlist authorization and preservation", () => {
 });
 
 describe("operational status matches the actual 0180 schema", () => {
+  it("reports provider throttling and backlog without leaking raw conditions or issues", async () => {
+    const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
+    const q = { select: () => q, order: () => q, limit: async () => ({ error: null, data: [{
+      run_started_at: "2026-11-22T17:00:00Z", run_completed_at: "2026-11-22T17:00:01Z", error_count: 1,
+      metadata: { status: "deferred", issues: ["private-condition:HTTP 429; provider retry deferred"], pendingPages: 0, historyJobs: 22, requestCount: 1 },
+    }] }) };
+    const result = await readTerminalSyncStatus({ from: () => q } as any);
+    expect(result?.diagnostics).toMatchObject({ recentThrottledRuns: 1, pendingPages: 0, historyJobs: 22, requestCount: 1 });
+    expect(JSON.stringify(result)).not.toContain("private-condition");
+  });
   it.each([
     [null, null],
     [

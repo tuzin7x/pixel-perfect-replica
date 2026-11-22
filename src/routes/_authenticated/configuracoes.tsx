@@ -20,6 +20,8 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
       { name: "description", content: "Preferências de visualização e fuso horário." },
       { property: "og:title", content: "Configurações — 7x Intelligence" },
       { property: "og:description", content: "Preferências de visualização." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(currentUserQuery),

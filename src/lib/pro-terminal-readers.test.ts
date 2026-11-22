@@ -422,6 +422,10 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
     expect(rows.find((w) => w.id === "new-manual")?.last_activity_at).toBeNull();
     expect(rows.find((w) => w.id === "traded")?.last_activity_at).toBe("2026-11-20T08:00:00Z");
   });
+  it("does not hide qualifying wallets behind the first 100 catalog entries", async () => {
+    const rows = Array.from({ length: 135 }, (_, index) => ({ id: String(index).padStart(4, "0"), latestTrades: [] }));
+    expect(await readTrackedWallets(database({ wallet_addresses: rows }, {}, 30).db)).toHaveLength(135);
+  });
   it("reads exact conditions across mixed hex casing and preserves competing registered claims", async () => {
     const condition = `0x${"ab".repeat(32)}`;
     const mixed = `0x${"aB".repeat(32)}`;
