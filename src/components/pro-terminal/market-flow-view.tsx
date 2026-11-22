@@ -5,8 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { supabase } from "@/integrations/supabase/client";
-import {
+import type {
   readConditionClaims,
   readFullTerminalTrades,
   readMatches,
@@ -26,7 +25,14 @@ import {
   type FlowTrade,
   type FlowWindow,
 } from "@/lib/terminal-market-flow";
-import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
+import {
+  verifyTerminalLinks,
+  readTerminalMatchesForView,
+  readTerminalDashboardWallets,
+  readTerminalDashboardTrades,
+  readTerminalClaimsForView,
+  readTerminalMarketFlowHistory,
+} from "@/lib/pro-terminal.functions";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 import { terminalShortId } from "@/lib/pro-terminal-view";
@@ -57,6 +63,11 @@ export function MarketFlowView() {
     if (match) { setSearch(match[1]!.toLowerCase()); setStatus("all"); }
   }, [currentHash]);
   const { polling, timezone } = useTerminalPreferences();
+  const loadMatches = useServerFn(readTerminalMatchesForView);
+  const loadWallets = useServerFn(readTerminalDashboardWallets);
+  const loadRecent = useServerFn(readTerminalDashboardTrades);
+  const loadHistory = useServerFn(readTerminalMarketFlowHistory);
+  const loadClaims = useServerFn(readTerminalClaimsForView);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -64,26 +75,23 @@ export function MarketFlowView() {
   };
   const query = useQuery({
     queryKey: terminalKeys.matches(status),
-    queryFn: async ({ signal }) => status === "all"
-      ? (await Promise.all((["live", "upcoming", "finished"] as const)
-          .map(value => readMatches(supabase, value, signal)))).flat()
-      : readMatches(supabase, status, signal),
+    queryFn: async () => JSON.parse(await loadMatches({ data: { status } })) as Awaited<ReturnType<typeof readMatches>>,
     ...options,
   });
   const catalog = useQuery({
     queryKey: terminalKeys.wallets,
-    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    queryFn: async () => JSON.parse(await loadWallets()) as Awaited<ReturnType<typeof readTrackedWallets>>,
     staleTime: 30_000, refetchInterval: polling, refetchIntervalInBackground: false,
   });
   const recent = useQuery({
     queryKey: terminalKeys.trades,
-    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    queryFn: async () => JSON.parse(await loadRecent()) as Awaited<ReturnType<typeof readRecentWalletTrades>>,
     enabled: window !== "total",
     ...options,
   });
   const historical = useQuery({
     queryKey: [...terminalKeys.all, "trades-all-stored"],
-    queryFn: ({ signal }) => readFullTerminalTrades(supabase, new Date().toISOString(), signal),
+    queryFn: async () => JSON.parse(await loadHistory()) as Awaited<ReturnType<typeof readFullTerminalTrades>>,
     enabled: window === "total",
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -122,7 +130,7 @@ export function MarketFlowView() {
   const claims = useQuery({
     queryKey: [...terminalKeys.all, "condition-claims", savedConditions],
     enabled: savedConditions.length > 0,
-    queryFn: ({ signal }) => readConditionClaims(supabase, savedConditions, signal),
+    queryFn: async () => JSON.parse(await loadClaims({ data: { conditionIds: savedConditions } })) as Awaited<ReturnType<typeof readConditionClaims>>,
     ...options,
   });
   const claimsReady =
