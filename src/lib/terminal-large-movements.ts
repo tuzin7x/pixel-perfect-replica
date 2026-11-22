@@ -1,6 +1,6 @@
 import { conditionKey } from "./terminal-market-links";
 import { terminalNumber } from "./pro-terminal-view";
-import { observedFillIntensities, type FillIntensity } from "./terminal-fill-intensity";
+import { observedFillIntensities, type FillIntensity } from "@/features/terminal/lib/terminal-fill-intensity";
 
 export const DEFAULT_LARGE_TRADE_USD = 1000;
 export type LargeWalletTrade = {
