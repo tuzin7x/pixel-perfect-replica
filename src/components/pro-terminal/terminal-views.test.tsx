@@ -427,4 +427,26 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(screen.queryByText("Próxima vs B")).not.toBeInTheDocument();
     expect(screen.getByText("Operação grande")).toBeInTheDocument();
   });
+  it("filters the wallet's recent trades and opens the linked fixture", async () => {
+    fixtures.detail.trades = [
+      {
+        ...fixtures.trades[0],
+        id: "buy",
+        outcome: "Resultado comprado",
+        side: "BUY",
+        match: { id: "m0", team1_name: "FURIA", team2_name: "G2" },
+      },
+      { ...fixtures.trades[0], id: "sell", outcome: "Resultado vendido", side: "SELL" },
+    ];
+    show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    expect(await screen.findByRole("link", { name: "FURIA vs G2" })).toHaveAttribute(
+      "href",
+      "/pro-terminal/matches/m0",
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Operação" }), {
+      target: { value: "SELL" },
+    });
+    expect(screen.queryByText(/Resultado comprado/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Resultado vendido/)).toBeInTheDocument();
+  });
 });

@@ -117,6 +117,18 @@ export type WalletReconciliationPosition = {
   firstTradeAt: string | null;
   lastEventAt: string | null;
 };
+export type WalletRealizedPerformance = {
+  disposedCostUsd: number;
+  roi: number | null;
+  closedMarkets: number;
+  redeemedMarkets: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRate: number | null;
+  maxRealizedDrawdownUsd: number;
+  realizedTimeline: { at: string; pnlUsd: number; cumulativeUsd: number }[];
+};
 export type WalletReconciliation = {
   method: "fifo-v1";
   status: "observations_only" | "partial" | "reconciled";
@@ -130,6 +142,7 @@ export type WalletReconciliation = {
     sellVolumeUsd: number | null;
   };
   positions: WalletReconciliationPosition[];
+  performance: WalletRealizedPerformance | null;
   realizedPnlGrossUsd: number | null;
   realizedPnlNetUsd: number | null;
   unrealizedPnlGrossUsd: number | null;
@@ -201,6 +214,53 @@ type Event = { key: string; kind: "BUY" | "SELL" | "REDEEM"; quantity: bigint; g
   at: number; instant: bigint; block: number | null; log: number | null };
 type Lot = { quantity: bigint; grossCost: bigint; fee: bigint | null };
 type Group = { identity: Identity; events: Event[]; reasons: string[]; observedNet: bigint; firstTrade: number | null };
+
+type Disposition = { when: bigint; basis: bigint; pnl: bigint };
+
+/** Uses only reconciled shares. Cash flows and open-position marks are outside this realized series. */
+function realizedPerformance(
+  positions: WalletReconciliationPosition[],
+  disposals: Disposition[],
+  markets: Map<string, { pnl: bigint; redeemed: boolean }>,
+): WalletRealizedPerformance | null {
+  if (!disposals.length) return null;
+  const basis = disposals.reduce((sum, row) => sum + row.basis, 0n);
+  const cost = number(basis);
+  if (cost == null) return null;
+  const open = new Set(positions.filter((p) => p.status === "open").map((p) => p.conditionId));
+  const closed = [...markets].filter(([condition]) => !open.has(condition)).map(([, row]) => row);
+  const wins = closed.filter((row) => row.pnl > 0n).length;
+  const losses = closed.filter((row) => row.pnl < 0n).length;
+  const byInstant = new Map<bigint, bigint>();
+  for (const row of disposals) byInstant.set(row.when, (byInstant.get(row.when) ?? 0n) + row.pnl);
+  const timeline: WalletRealizedPerformance["realizedTimeline"] = [];
+  let cumulative = 0n,
+    peak = 0n,
+    drawdown = 0n;
+  for (const [time, pnl] of [...byInstant].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    cumulative += pnl;
+    if (cumulative > peak) peak = cumulative;
+    if (peak - cumulative > drawdown) drawdown = peak - cumulative;
+    const pnlUsd = number(pnl),
+      cumulativeUsd = number(cumulative);
+    if (pnlUsd == null || cumulativeUsd == null) return null;
+    timeline.push({ at: new Date(Number(time / 1_000_000n)).toISOString(), pnlUsd, cumulativeUsd });
+  }
+  const maxRealizedDrawdownUsd = number(drawdown);
+  if (maxRealizedDrawdownUsd == null) return null;
+  return {
+    disposedCostUsd: cost,
+    roi: cost > 0 ? number(cumulative)! / cost : null,
+    closedMarkets: closed.length,
+    redeemedMarkets: closed.filter((row) => row.redeemed).length,
+    wins,
+    losses,
+    breakeven: closed.length - wins - losses,
+    winRate: wins + losses > 0 ? wins / (wins + losses) : null,
+    maxRealizedDrawdownUsd,
+    realizedTimeline: timeline,
+  };
+}
 
 /**
  * Only verified, complete boundary evidence can turn observations into reconciled
@@ -322,6 +382,8 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
 
   const baseReasons = unique(reasons);
   const positions: WalletReconciliationPosition[] = [];
+  const disposals: Disposition[] = [];
+  const markets = new Map<string, { pnl: bigint; redeemed: boolean }>();
   for (const group of [...groups.values()].sort((a, b) => a.identity.key.localeCompare(b.identity.key))) {
     const hardReasons = [...group.reasons, ...baseReasons];
     const events = [...group.events].sort((a, b) => a.instant < b.instant ? -1 : a.instant > b.instant ? 1 : 0);
@@ -340,29 +402,53 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
     if (from != null && events.some(event => event.instant <= from)) hardReasons.push("event_outside_coverage");
     const initial = openingLots.get(group.identity.key);
     const lots: Lot[] = initial && initial.quantity > 0n ? [{ ...initial }] : [];
-    let realizedGross = 0n, realizedNet = 0n, feesKnown = !initial || initial.quantity === 0n || initial.fee != null;
+    let realizedGross = 0n,
+      realizedNet = 0n,
+      feesKnown = !initial || initial.quantity === 0n || initial.fee != null;
+    let available = initial?.quantity ?? 0n,
+      head = 0;
+    const positionDisposals: Disposition[] = [];
+    let redeemed = false;
     for (const event of events) {
       feesKnown &&= event.fee != null;
-      if (event.kind === "BUY") { lots.push({ quantity: event.quantity, grossCost: event.gross, fee: event.fee }); continue; }
-      const available = lots.reduce((sum, lot) => sum + lot.quantity, 0n);
-      if (available < event.quantity) { hardReasons.push("acquisition_cost_missing"); continue; }
-      let remaining = event.quantity, cost = 0n, acquisitionFees = 0n;
-      for (const lot of lots) {
-        if (remaining === 0n) break;
+      if (event.kind === "BUY") {
+        available += event.quantity;
+        lots.push({ quantity: event.quantity, grossCost: event.gross, fee: event.fee });
+        continue;
+      }
+      if (available < event.quantity) {
+        hardReasons.push("acquisition_cost_missing");
+        continue;
+      }
+      let remaining = event.quantity,
+        cost = 0n,
+        acquisitionFees = 0n;
+      while (remaining > 0n) {
+        const lot = lots[head]!;
         const take = remaining < lot.quantity ? remaining : lot.quantity;
-        if (take === 0n) continue;
-        const allocatedCost = take === lot.quantity ? lot.grossCost : lot.grossCost * take / lot.quantity;
-        const allocatedFee = lot.fee == null ? null : take === lot.quantity ? lot.fee : lot.fee * take / lot.quantity;
+        const allocatedCost =
+          take === lot.quantity ? lot.grossCost : (lot.grossCost * take) / lot.quantity;
+        const allocatedFee =
+          lot.fee == null
+            ? null
+            : take === lot.quantity
+              ? lot.fee
+              : (lot.fee * take) / lot.quantity;
         cost += allocatedCost;
         if (allocatedFee != null) acquisitionFees += allocatedFee;
         else feesKnown = false;
         lot.quantity -= take;
         lot.grossCost -= allocatedCost;
         if (allocatedFee != null && lot.fee != null) lot.fee -= allocatedFee;
+        if (lot.quantity === 0n) head++;
         remaining -= take;
       }
+      available -= event.quantity;
       realizedGross += event.gross - cost;
-      realizedNet += event.gross - cost - acquisitionFees - (event.fee ?? 0n);
+      const realized = event.gross - cost - acquisitionFees - (event.fee ?? 0n);
+      realizedNet += realized;
+      redeemed ||= event.kind === "REDEEM";
+      positionDisposals.push({ when: event.instant, basis: cost + acquisitionFees, pnl: realized });
     }
     const quantity = lots.reduce((sum, lot) => sum + lot.quantity, 0n);
     const costBasis = lots.reduce((sum, lot) => sum + lot.grossCost, 0n);
@@ -402,6 +488,14 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
       output.quantity = output.grossCostBasisUsd = output.realizedPnlGrossUsd = output.realizedPnlNetUsd = output.unrealizedPnlGrossUsd = null;
     }
     positions.push(output);
+    if (output.realizedPnlNetUsd != null && positionDisposals.length) {
+      for (const disposal of positionDisposals) disposals.push(disposal);
+      const previous = markets.get(output.conditionId);
+      markets.set(output.conditionId, {
+        pnl: (previous?.pnl ?? 0n) + realizedNet,
+        redeemed: Boolean(previous?.redeemed || redeemed),
+      });
+    }
   }
   const inventoryReconciled = baseReasons.length === 0 && positions.every(position => position.status !== "unreconciled");
   const allReasons = unique([...baseReasons, ...positions.flatMap(position => position.reasons)]);
@@ -410,11 +504,29 @@ export function reconcileWalletTrades(input: WalletReconciliationInput): WalletR
     const total = positions.reduce((value, position) => value + position[field]!, 0);
     return Number.isFinite(total) && Math.abs(total) <= Number.MAX_SAFE_INTEGER ? total : null;
   };
+  const net = sum("realizedPnlNetUsd");
   return {
-    method: "fifo-v1", status: inventoryReconciled ? allReasons.length ? "partial" : "reconciled"
-      : positions.some(position => position.status !== "unreconciled") ? "partial" : "observations_only",
-    inventoryReconciled, reasons: allReasons,
-    observations: { tradeCount, duplicatesSkipped, invalidTrades, buyVolumeUsd: invalidTrades ? null : number(buyVolume), sellVolumeUsd: invalidTrades ? null : number(sellVolume) },
-    positions, realizedPnlGrossUsd: sum("realizedPnlGrossUsd"), realizedPnlNetUsd: sum("realizedPnlNetUsd"), unrealizedPnlGrossUsd: sum("unrealizedPnlGrossUsd"),
+    method: "fifo-v1",
+    status: inventoryReconciled
+      ? allReasons.length
+        ? "partial"
+        : "reconciled"
+      : positions.some((position) => position.status !== "unreconciled")
+        ? "partial"
+        : "observations_only",
+    inventoryReconciled,
+    reasons: allReasons,
+    observations: {
+      tradeCount,
+      duplicatesSkipped,
+      invalidTrades,
+      buyVolumeUsd: invalidTrades ? null : number(buyVolume),
+      sellVolumeUsd: invalidTrades ? null : number(sellVolume),
+    },
+    positions,
+    performance: net == null ? null : realizedPerformance(positions, disposals, markets),
+    realizedPnlGrossUsd: sum("realizedPnlGrossUsd"),
+    realizedPnlNetUsd: net,
+    unrealizedPnlGrossUsd: sum("unrealizedPnlGrossUsd"),
   };
 }

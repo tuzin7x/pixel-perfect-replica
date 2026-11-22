@@ -24,3 +24,20 @@ Testes: suíte local com 2.483 testes aprovados; mais três casos de delimitaç�
 Pendências da C: fonte com timestamp e cobertura verificados de notícias/lineup; ranking prospectivo da pontuação composta e histórico de versões; teste com série real e ticks/alertas persistidos; estatística de falsos positivos. A condição histórica pública serve como referência para a etapa F, que ampliará a associação de mercados encerrados. O painel da C usa mercados confirmáveis pelo catálogo atual. Os vínculos ainda ficam em sessão ou vêm de registros existentes. Não há nova escrita de scores ou vínculos.
 
 Operação: nenhum monitor, job ou serviço ativado. Elo, palpites, settlement, migrações e dados antigos permanecem no estado anterior. Próxima etapa: D, completar métricas financeiras quando a evidência permitir, explicitar o denominador e integrar ao perfil. Em E, usar os resultados de auditoria do coletor. Para H, existe rascunho local em `/workspace/terminal-v2-work/etapa-h` de recortes e fluxo por outcome, deixado fora desta entrega para seguir a ordem da seção 23. O rascunho ainda precisa de teste integrado atualizado.
+
+## D — Métricas financeiras conciliadas e perfil
+
+Implementado no motor FIFO existente e no perfil:
+
+- ROI líquido realizado = P&L realizado líquido / custo FIFO das cotas vendidas ou resgatadas, incluindo as taxas de aquisição alocadas. Taxas de saída reduzem o numerador. Em caso de divisor zero, ausência de baixa ou falta de evidência, o ROI fica indisponível.
+- Taxa de lucro por condição: agrupa todos os outcomes da condição, exige posição final zerada em todos eles e exclui empates do denominador. Conta resgates verificados separadamente. O cálculo é financeiro, sem usar o vencedor esportivo como proxy.
+- Série de P&L realizado em USD por instante, resultado acumulado e queda máxima do acumulado entre pico e vale. Eventos simultâneos são agregados. A queda mede o resultado realizado, sem estimar o saldo diário da carteira. Exibir Sharpe e drawdown patrimonial ainda exige série de capital, valores de mercado e fluxos confirmados.
+- Perfil exibe as métricas e os últimos 20 pontos da série quando houver conciliação. A aba de negociações filtra compra/venda, período e nome ou resultado do mercado nas 100 operações carregadas. Vínculo registrado abre a partida e operação sem vínculo mostra a condição. A mesma fila FIFO usa índice do lote ativo e saldo acumulado, evitando reexaminar lotes já consumidos.
+
+Arquivos: `src/lib/wallet-reconciliation.ts`, `src/lib/wallet-reconciliation.test.ts`, `src/components/pro-terminal/wallet-profile-view.tsx` e `src/components/pro-terminal/terminal-views.test.tsx`.
+
+Evidência real isolada: cinco vendas públicas válidas de cinco carteiras entraram no motor. Nenhuma produziu P&L, ROI ou taxa de lucro porque eram amostras incompletas e sem inventário e taxas comprovados. Os valores da seção financeira da API de posições ainda carecem de reconciliação independente. Benchmark local sintético de 10 mil operações no Bun: 174 ms nesta execução, saldo observado reconciliado aritmeticamente em zero. O benchmark não mede banco, rede, renderização ou latência de produção.
+
+Pendente: trazer histórico completo por condição, inventários, taxas de fills e resgates identificados; confrontar com posição final pública em uma carteira de referência; incorporar eventos de transferência, split e merge ao custo quando tais eventos existirem; produzir série patrimonial; estudar comportamento estatisticamente incomum em coorte representativa; validar perfil publicado. A função calcula as métricas de forma verificável com evidência completa em testes. O produto em operação usa o ledger disponível e mostra os valores como indisponíveis até a entrada dos dados exigidos. O histórico real não foi reescrito.
+
+Testes da etapa D: 2.490 testes em 340 arquivos passaram. TypeScript, build e `git diff --check` passaram. ESLint comparado à base manteve os avisos de tipos/estilo preexistentes e reduziu nove ocorrências de formatação, sem novos problemas por regra nos arquivos alterados.

@@ -273,3 +273,63 @@ describe("wallet reconciliation — ordering, identity and invalid rows", () => 
     expect(JSON.stringify(data)).toBe(original);
   });
 });
+
+describe("wallet realized returns and risk", () => {
+  it("uses disposed FIFO cost including acquisition fees, while both fees reduce P&L", () => {
+    const result = reconcileWalletTrades(
+      input(
+        [
+          trade(0, "BUY", 10, 0.4, { feeUsd: knownFee(0.1) }),
+          trade(1, "SELL", 4, 0.6, { feeUsd: knownFee(0.08) }),
+        ],
+        6,
+      ),
+    );
+    expect(result.performance).toMatchObject({
+      disposedCostUsd: 1.64,
+      closedMarkets: 0,
+      winRate: null,
+    });
+    expect(result.performance?.roi).toBeCloseTo(0.68 / 1.64);
+    expect(result.performance?.realizedTimeline[0]).toMatchObject({
+      pnlUsd: 0.68,
+      cumulativeUsd: 0.68,
+    });
+  });
+
+  it("counts closed conditions, not individual exits, and measures chronological realized drawdown", () => {
+    const other = { condition_id: "0x" + "b".repeat(64), token_id: "2" };
+    const result = reconcileWalletTrades(
+      input([
+        trade(0, "BUY", 10, 0.4),
+        trade(1, "SELL", 5, 0.8),
+        trade(2, "SELL", 5, 0.8),
+        trade(3, "BUY", 10, 0.7, other),
+        trade(4, "SELL", 10, 0.3, other),
+      ]),
+    );
+    expect(result.performance).toMatchObject({
+      closedMarkets: 2,
+      wins: 1,
+      losses: 1,
+      breakeven: 0,
+      winRate: 0.5,
+      redeemedMarkets: 0,
+      maxRealizedDrawdownUsd: 4,
+      roi: 0,
+    });
+    expect(result.performance?.realizedTimeline.map((r) => r.cumulativeUsd)).toEqual([2, 4, 0]);
+  });
+
+  it("declines performance without complete fees, inventory or a disposal", () => {
+    expect(
+      reconcileWalletTrades({ walletId, asOf, trades: [trade(0, "BUY", 10, 0.4)] }).performance,
+    ).toBeNull();
+    expect(reconcileWalletTrades(input([trade(0, "BUY", 10, 0.4)], 10)).performance).toBeNull();
+    expect(
+      reconcileWalletTrades(
+        input([trade(0, "BUY", 10, 0.4), trade(1, "SELL", 10, 0.6, { feeUsd: null })]),
+      ).performance,
+    ).toBeNull();
+  });
+});

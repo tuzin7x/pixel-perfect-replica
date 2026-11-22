@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarChart3, Users, TrendingUp, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   terminalKeys,
   terminalMoney,
+  terminalMatchesSearch,
+  terminalPercent,
   terminalNumber,
   terminalWalletName,
   terminalShortId,
@@ -16,7 +19,7 @@ import {
   terminalWalletVolumes,
 } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
-import { terminalDate } from "./terminal-shared";
+import { MatchLink, TerminalSelect, terminalDate, terminalMatchName } from "./terminal-shared";
 import {
   readRecentWalletTrades,
   readWalletDetail,
@@ -186,7 +189,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
 
         <TabsContent value="trades" className="mt-4">
           <p className="mb-3 text-xs text-muted-foreground">Até 100 negociações mais recentes.</p>
-          <TradesTab trades={trades} timezone={timezone} />
+          <TradesTab trades={trades} timezone={timezone} asOf={query.dataUpdatedAt} />
         </TabsContent>
 
         <TabsContent value="positions" className="mt-4">
@@ -201,7 +204,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
 
         <TabsContent value="analysis" className="mt-4">
           <ReconciliationState loading={ledger.isPending} failed={ledger.isError} />
-          {reconciled && <AnalysisTab result={reconciled} />}
+          {reconciled && <AnalysisTab result={reconciled} timezone={timezone} />}
         </TabsContent>
       </Tabs>
     </div>
@@ -222,7 +225,23 @@ function StatCard({ title, value, change }: { title: string; value: string; chan
   );
 }
 
-function TradesTab({ trades, timezone }: { trades: any[]; timezone: string }) {
+function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string; asOf: number }) {
+  const [direction, setDirection] = useState("all");
+  const [range, setRange] = useState("all");
+  const [search, setSearch] = useState("");
+  const duration = range === "24h" ? 86_400_000 : range === "week" ? 7 * 86_400_000 : Infinity;
+  const filtered = trades.filter(
+    (trade) =>
+      (direction === "all" || trade.side === direction) &&
+      (range === "all" ||
+        (Date.parse(trade.timestamp) >= asOf - duration && Date.parse(trade.timestamp) <= asOf)) &&
+      terminalMatchesSearch(
+        search,
+        trade.outcome,
+        trade.condition_id,
+        terminalMatchName(trade.match),
+      ),
+  );
   if (trades.length === 0) {
     return (
       <Card className="p-4">
@@ -233,7 +252,29 @@ function TradesTab({ trades, timezone }: { trades: any[]; timezone: string }) {
 
   return (
     <div className="grid gap-4">
-      {trades.map((trade: any) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Buscar mercado ou resultado"
+          placeholder="Buscar mercado ou resultado..."
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="w-full sm:w-72"
+        />
+        <TerminalSelect label="Operação" value={direction} onChange={setDirection}>
+          <option value="all">Todas</option>
+          <option value="BUY">Compras</option>
+          <option value="SELL">Vendas</option>
+        </TerminalSelect>
+        <TerminalSelect label="Período da carteira" value={range} onChange={setRange}>
+          <option value="all">Recorte inteiro</option>
+          <option value="24h">Últimas 24h</option>
+          <option value="week">Últimos 7 dias</option>
+        </TerminalSelect>
+      </div>
+      {filtered.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nenhuma operação nesse recorte.</p>
+      )}
+      {filtered.map((trade: any) => (
         <Card key={trade.id} className="p-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
@@ -248,6 +289,15 @@ function TradesTab({ trades, timezone }: { trades: any[]; timezone: string }) {
               <p className="text-xs text-muted-foreground">
                 Valor: {terminalMoney(terminalTradeValue(trade))} |{" "}
                 {trade.timestamp ? terminalDate(trade.timestamp, timezone) : "—"}
+              </p>
+              <p className="text-xs">
+                {trade.match?.id ? (
+                  <MatchLink id={trade.match.id}>{terminalMatchName(trade.match)}</MatchLink>
+                ) : (
+                  <span title={trade.condition_id}>
+                    Condição {terminalShortId(trade.condition_id)}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -376,7 +426,8 @@ function MarketsTab({ trades }: { trades: any[] }) {
   );
 }
 
-function AnalysisTab({ result }: { result: WalletReconciliation }) {
+function AnalysisTab({ result, timezone }: { result: WalletReconciliation; timezone: string }) {
+  const { performance } = result;
   return (
     <Card className="space-y-4 p-4">
       <div className="grid gap-4 md:grid-cols-3">
@@ -396,6 +447,67 @@ function AnalysisTab({ result }: { result: WalletReconciliation }) {
           <p className="text-xs">Com preço verificado</p>
         </div>
       </div>
+      <dl className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+        <div>
+          <dt className="text-muted-foreground">ROI líquido realizado</dt>
+          <dd>{terminalPercent(performance?.roi)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Custo das cotas baixadas</dt>
+          <dd>{terminalMoney(performance?.disposedCostUsd)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Mercados zerados com lucro</dt>
+          <dd>
+            {terminalPercent(performance?.winRate)}
+            {performance && (
+              <>
+                {" "}
+                · {performance.wins} ganhos, {performance.losses} perdas e {performance.breakeven}{" "}
+                empates
+              </>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Queda máxima do P&L realizado</dt>
+          <dd>{terminalMoney(performance?.maxRealizedDrawdownUsd)}</dd>
+        </div>
+      </dl>
+      {performance && (
+        <p className="text-xs text-muted-foreground">
+          ROI sobre o custo FIFO das cotas vendidas ou resgatadas, incluindo taxas de aquisição. A
+          taxa exclui empates e mercados com exposição restante. A queda usa a série realizada em
+          USD.
+        </p>
+      )}
+      {!!performance?.realizedTimeline.length && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold">
+            Histórico de P&L líquido realizado
+          </summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr>
+                  <th scope="col">Data</th>
+                  <th scope="col">P&L</th>
+                  <th scope="col">Acumulado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {performance.realizedTimeline.slice(-20).map((item, index) => (
+                  <tr key={`${item.at}:${index}`} className="border-t">
+                    <td className="py-1">{terminalDate(item.at, timezone)}</td>
+                    <td>{terminalMoney(item.pnlUsd)}</td>
+                    <td>{terminalMoney(item.cumulativeUsd)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {result.observations.invalidTrades > 0 && (
         <p className="text-sm text-muted-foreground">
           {result.observations.invalidTrades} registros sem identidade ou dados válidos para a
