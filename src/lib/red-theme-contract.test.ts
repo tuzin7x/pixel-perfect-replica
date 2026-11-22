@@ -15,7 +15,7 @@ describe("7x black-red theme", () => {
   });
   it("keeps the default bot and monitor explanations clear for first-time visitors", () => {
     const painel = readFileSync("src/components/painel-dashboard.tsx", "utf8");
-    const fixers = readFileSync("src/components/pro-terminal/dashboard-view.tsx", "utf8");
+    const fixers = readFileSync("src/features/terminal/components/dashboard-view.tsx", "utf8");
     expect(painel).toContain("Entenda o que o bot está fazendo");
     expect(painel).toContain("Ver WinRate, histórico e rankings detalhados");
     expect(fixers).toContain("Como interpretar esta tela");
