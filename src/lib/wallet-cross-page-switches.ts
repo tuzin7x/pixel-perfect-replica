@@ -20,7 +20,7 @@ export type RecordedCrossPageSwitch = {
   intervalSeconds: number;
   tradeIds: string[];
   transactionHashes: string[];
-  newlyRecordedIds: string[];
+  pageEvidenceIds: string[];
 };
 const MAX_INPUT_ROWS = 1000;
 const MAX_PAIRS = 60;
@@ -29,12 +29,13 @@ const MAX_USD = Number.MAX_SAFE_INTEGER / 100;
 export function findRecordedCrossPageSwitches(
   ledger: readonly RecordedSwitchTrade[],
   currentPageIds: ReadonlySet<string>,
-  newlyInsertedIds: ReadonlySet<string>,
+  activePageIds: ReadonlySet<string>,
   asOf: number,
 ): RecordedCrossPageSwitch[] {
   if (ledger.length > MAX_INPUT_ROWS || !Number.isFinite(asOf))
     throw new RangeError("cross_page_history_incomplete");
-  if (!ledger.length || !newlyInsertedIds.size) return [];
+  // Replays also need classification: the alert insert is deterministic/idempotent.
+  if (!ledger.length || !activePageIds.size) return [];
   const rowsById = new Map<string, RecordedSwitchTrade>();
   const pairs = new Set<string>();
   for (const row of ledger) {
@@ -47,7 +48,7 @@ export function findRecordedCrossPageSwitches(
   const result: RecordedCrossPageSwitch[] = [];
   for (const movement of events) {
     if (movement.kind !== "side-switch" || movement.walletIds.length !== 1 ||
-        !movement.tradeIds.some(id => newlyInsertedIds.has(id)) ||
+        !movement.tradeIds.some(id => activePageIds.has(id)) ||
         // The ordinary page classifier already handles wholly same-page events.
         !movement.tradeIds.some(id => !currentPageIds.has(id))) continue;
     const evidence = movement.tradeIds.map(id => rowsById.get(id)).filter(
@@ -94,7 +95,7 @@ export function findRecordedCrossPageSwitches(
       intervalSeconds: interval / 1000,
       tradeIds: movement.tradeIds,
       transactionHashes: [...new Set(evidence.map(row => row.transaction_hash))].sort(),
-      newlyRecordedIds: movement.tradeIds.filter(id => newlyInsertedIds.has(id)),
+      pageEvidenceIds: movement.tradeIds.filter(id => activePageIds.has(id)),
     });
   }
   return result;
