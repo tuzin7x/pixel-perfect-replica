@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { readTerminalLivePublicFills } from "@/lib/pro-terminal.functions";
 import { terminalMoney, terminalShortId } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
+import { MarketPriceTimeline } from "./market-price-timeline";
 
 function since(iso: string, now = Date.now()) {
   const elapsed = now - Date.parse(iso);
@@ -129,6 +130,7 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
                   <Clock3 className="size-3" aria-hidden="true" />{since(fill.at)} · {terminalDate(fill.at, timezone)}
                 </span>
               </div>
+              <MarketPriceTimeline conditionId={fill.conditionId} tokenId={fill.tokenId} at={fill.at} timezone={timezone} />
               <div className="mt-3 flex flex-wrap gap-3 border-t border-border/60 pt-3 text-xs font-medium text-violet-300">
                 <a href={`https://polygonscan.com/address/${fill.wallet}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
                   Ver carteira <ArrowUpRight className="size-3" aria-hidden="true" />
