@@ -10,7 +10,7 @@ import {SINGLE_MODEL} from "./engine/single-model";
 import {buildShadowForecasts,buildV6ShadowForecasts,buildV7ShadowForecasts,sha256Hex,shadowEligible,shadowSettlementDecision,SHADOW_RECORD_WINDOW_MS,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V6_Q3,SHADOW_V7,SHADOW_V6_WINDOW_MS,SHADOW_CLOCK_MARGIN_MS,type ShadowForecastDraft} from "./engine/shadow-forecast";
 import {V4_EMBARGO_MS} from "./engine/ai-v4-lab";
 import {v7RosterEvents,type V7Evidence} from "./engine/v7-lab";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 import {pageByKickoff} from "./kickoff-pages";
 import {pageById} from "./id-pages";
 
