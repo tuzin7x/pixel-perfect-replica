@@ -29,7 +29,10 @@ export const readWatchedTerminalWallets = createServerFn({ method: "GET" })
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);
     const { readWatchedWallets } = await import("./pro-terminal-readers");
-    return readWatchedWallets(context.supabase);
+    // Only fields consumed by SettingsView cross the server boundary. Metadata
+    // is intentionally not serialized (Record<string, unknown> is not safe).
+    const wallets = await readWatchedWallets(context.supabase);
+    return wallets.map(({ id, address, alias }) => ({ id, address, alias: alias ?? null }));
   });
 
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
