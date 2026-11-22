@@ -15,6 +15,10 @@ type PreflightDb = SupabaseClient<
 >;
 
 const incrementalEnabled = () => process.env.WALLET_INCREMENTAL_ENABLED === "true";
+const autoDiscoverEnabled = () =>
+  process.env.WALLET_INCREMENTAL_AUTO_DISCOVERY === "true";
+const configuredConditions = () =>
+  (process.env.WALLET_INCREMENTAL_CONDITIONS ?? "").trim().length > 0;
 
 function incrementalConditions(): string[] {
   const conditions = (process.env.WALLET_INCREMENTAL_CONDITIONS ?? "")
@@ -22,6 +26,19 @@ function incrementalConditions(): string[] {
     .map((id) => id.trim().toLowerCase());
   if (conditions.length > 5 || conditions.some((id) => !/^0x[0-9a-f]{64}$/.test(id))) return [];
   return [...new Set(conditions)].sort();
+}
+
+/** Auto-discovery is opt-in and never trusts an unverified condition ID. */
+async function resolveIncrementalConditions(): Promise<string[]> {
+  const staticConditions = incrementalConditions();
+  // A configured but invalid allowlist must fail closed, not silently switch modes.
+  if (configuredConditions() || !autoDiscoverEnabled()) return staticConditions;
+  const { loadActiveCs2Markets } = await import("./wallet-sync.server");
+  const { games, errors } = await loadActiveCs2Markets(7, Date.now() + 5_000);
+  if (errors.length) throw new Error("incremental_market_discovery_failed");
+  return [...new Set(games.map((game) => game.marketId.toLowerCase()))]
+    .filter((id) => /^0x[0-9a-f]{64}$/.test(id))
+    .slice(0, 5);
 }
 
 async function databaseBlocker() {
@@ -43,7 +60,7 @@ async function databaseBlocker() {
 export async function walletCollectionPreflight() {
   const blocker = await databaseBlocker();
   const enabled = incrementalEnabled();
-  const configured = incrementalConditions().length > 0;
+  const configured = incrementalConditions().length > 0 || (!configuredConditions() && autoDiscoverEnabled());
   const reason =
     blocker ??
     (!enabled ? "incremental_disabled" : !configured ? "incremental_conditions_missing" : null);
@@ -75,7 +92,15 @@ export async function handleWalletCollection(
   mode: WalletMode,
   waitUntil?: ((work: Promise<unknown>) => void) | null,
 ) {
-  const conditions = incrementalConditions();
+  let conditions: string[];
+  try {
+    conditions = mode === "incremental" ? await resolveIncrementalConditions() : [];
+  } catch {
+    return Response.json(
+      { status: "error", reason: "incremental_market_discovery_failed" },
+      { status: 503 },
+    );
+  }
   const reason = await walletCollectionBlocker(mode, conditions);
   if (reason) return Response.json({ status: "error", reason }, { status: 503 });
 
