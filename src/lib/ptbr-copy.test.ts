@@ -65,7 +65,7 @@ describe("visible copy is pt-BR (designer v1)", () => {
     expect(hits).toEqual([]);
   });
   it("side menu labels", async () => {
-    const src = readFileSync("src/components/app-shell.tsx", "utf8");
+    const src = readFileSync("src/lib/nav-config.ts", "utf8");
     const labels = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
     expect(labels).toContain("Painel");
     expect(labels).toContain("Novidades");

@@ -23,6 +23,10 @@ export const Route = createFileRoute("/api/cron/run-wallet-test")({
           }, { status: 401 });
         }
 
+        const { walletCollectionBlocker } = await import("@/lib/wallet-collection.server");
+        const reason = await walletCollectionBlocker("full");
+        if (reason) return Response.json({ status: "error", reason }, { status: 503 });
+
         const results: any = {
           diagnostics: {
             timestamp: new Date().toISOString(),

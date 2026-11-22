@@ -7,7 +7,7 @@ WITH ao(t, fill_once) AS (VALUES
   ('ledger_digests', false), ('ledger_outcome_digests', false), ('ledger_digests_v2', false),
   ('market_kickoff_snapshots', false), ('polymarket_odds_ticks', false), ('arena_coin_grants', false),
   ('fixture_schedule_changes', false), ('cito_series_vetoes', false), ('cito_map_player_stats', false),
-  ('cito_odds_observations', false)),
+  ('cito_odds_observations', false), ('terminal_initial_signals', false)),
 present AS (SELECT t, fill_once FROM ao WHERE to_regclass('public.' || t) IS NOT NULL),
 want(role, priv, should_have, scope) AS (VALUES
   ('service_role', 'DELETE', false, 'all'), ('service_role', 'TRUNCATE', false, 'all'),

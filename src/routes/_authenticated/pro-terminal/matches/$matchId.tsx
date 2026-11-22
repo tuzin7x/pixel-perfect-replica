@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { AppShell, PageHeader } from '@/components/app-shell';
+import { AppShell } from '@/components/app-shell';
 import { MatchAnalysisView } from '@/components/pro-terminal/match-analysis-view';
 import { ArrowLeft } from 'lucide-react';
 
@@ -19,7 +19,7 @@ function MatchDetailPage() {
   return (
     <AppShell>
       <Link
-        to='.'
+        to='/pro-terminal/matches'
         className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
       >
         <ArrowLeft className='size-4' />

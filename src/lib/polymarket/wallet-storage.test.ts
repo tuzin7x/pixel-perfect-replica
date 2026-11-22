@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   validateStoredWalletAddress,
@@ -11,30 +12,30 @@ import {
   type StoredWallet,
 } from "./wallet-storage";
 
-// Caminho para o arquivo de armazenamento de teste
-const TEST_STORAGE_DIR = join(process.cwd(), ".dev", "wallets");
-const TEST_STORAGE_PATH = join(TEST_STORAGE_DIR, "wallet-storage.json");
+let testWorkspace: string;
+let testStorageDir: string;
+let testStoragePath: string;
 
 // Funções helper para manipular o estado de teste
 async function cleanupTestStorage(): Promise<void> {
-  try {
-    await fs.rm(TEST_STORAGE_DIR, { recursive: true, force: true });
-  } catch {
-    // Ignora erros de limpeza
-  }
+  await fs.rm(testStorageDir, { recursive: true, force: true });
 }
 
 async function ensureTestStorageDir(): Promise<void> {
-  await fs.mkdir(TEST_STORAGE_DIR, { recursive: true });
+  await fs.mkdir(testStorageDir, { recursive: true });
 }
 
 // Setup e teardown
 beforeEach(async () => {
-  await cleanupTestStorage();
+  testWorkspace = await fs.mkdtemp(join(tmpdir(), "7x-wallet-storage-"));
+  testStorageDir = join(testWorkspace, ".dev", "wallets");
+  testStoragePath = join(testStorageDir, "wallet-storage.json");
+  vi.spyOn(process, "cwd").mockReturnValue(testWorkspace);
 });
 
 afterEach(async () => {
-  await cleanupTestStorage();
+  vi.mocked(process.cwd).mockRestore();
+  await fs.rm(testWorkspace, { recursive: true, force: true });
 });
 
 describe("validateStoredWalletAddress", () => {
@@ -120,7 +121,7 @@ describe("addStoredWallet", () => {
     expect(wallet).not.toBeNull();
     // Verifica que o diretório foi criado
     const dirExists = await fs
-      .access(TEST_STORAGE_DIR)
+      .access(testStorageDir)
       .then(() => true)
       .catch(() => false);
     expect(dirExists).toBe(true);
@@ -256,7 +257,7 @@ describe("updateWalletLabel", () => {
 describe("corrupted file handling", () => {
   it("handles empty file gracefully", async () => {
     await ensureTestStorageDir();
-    await fs.writeFile(TEST_STORAGE_PATH, "", "utf-8");
+    await fs.writeFile(testStoragePath, "", "utf-8");
 
     const wallets = await listStoredWallets();
     expect(wallets).toEqual([]);
@@ -264,14 +265,14 @@ describe("corrupted file handling", () => {
 
   it("handles invalid JSON gracefully", async () => {
     await ensureTestStorageDir();
-    await fs.writeFile(TEST_STORAGE_PATH, "not valid json {}", "utf-8");
+    await fs.writeFile(testStoragePath, "not valid json {}", "utf-8");
 
     await expect(listStoredWallets()).rejects.toThrow("Falha ao carregar carteiras");
   });
 
   it("handles file with invalid structure", async () => {
     await ensureTestStorageDir();
-    await fs.writeFile(TEST_STORAGE_PATH, '{"version":1,"wallets":"not an array"}', "utf-8");
+    await fs.writeFile(testStoragePath, '{"version":1,"wallets":"not an array"}', "utf-8");
 
     await expect(listStoredWallets()).rejects.toThrow();
   });
@@ -295,7 +296,7 @@ describe("corrupted file handling", () => {
         },
       ],
     };
-    await fs.writeFile(TEST_STORAGE_PATH, JSON.stringify(invalidFile), "utf-8");
+    await fs.writeFile(testStoragePath, JSON.stringify(invalidFile), "utf-8");
 
     // Deve carregar apenas as carteiras válidas
     const wallets = await listStoredWallets();
@@ -314,7 +315,7 @@ describe("corrupted file handling", () => {
         },
       ],
     };
-    await fs.writeFile(TEST_STORAGE_PATH, JSON.stringify(invalidFile), "utf-8");
+    await fs.writeFile(testStoragePath, JSON.stringify(invalidFile), "utf-8");
 
     const wallets = await listStoredWallets();
     expect(wallets).toHaveLength(0);
@@ -327,13 +328,13 @@ describe("atomic write", () => {
 
     // Verifica que o arquivo final existe
     const fileExists = await fs
-      .access(TEST_STORAGE_PATH)
+      .access(testStoragePath)
       .then(() => true)
       .catch(() => false);
     expect(fileExists).toBe(true);
 
     // Verifica que não sobraram arquivos temporários
-    const dirContents = await fs.readdir(TEST_STORAGE_DIR);
+    const dirContents = await fs.readdir(testStorageDir);
     const tempFiles = dirContents.filter((f) => f.startsWith(".wallet-storage.json.tmp"));
     expect(tempFiles).toHaveLength(0);
   });
@@ -344,7 +345,7 @@ describe("atomic write", () => {
       source: "manual",
     });
 
-    const content = await fs.readFile(TEST_STORAGE_PATH, "utf-8");
+    const content = await fs.readFile(testStoragePath, "utf-8");
     const data = JSON.parse(content);
 
     expect(data.version).toBe(1);

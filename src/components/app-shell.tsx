@@ -27,7 +27,8 @@ import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
-import { SidebarNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
+import { SidebarNav, TerminalMobileNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
+import { getNavCategory } from "@/lib/nav-config";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
@@ -51,12 +52,6 @@ export const SIDE_NAV: NavItem[] = [
 
 export { Brand, Monogram } from "@/components/brand";
 import { Brand } from "@/components/brand";
-
-/** Coins and XP next to the profile chip (server-derived, never self-awarded). */
-function CoinsXp() {
-  // Ocultado conforme solicitação do dono (2026-11-21): "Ocultar também os elementos de Coins, XP, recompensas"
-  return null;
-}
 
 /** Global search: Ctrl+K focuses it; Enter opens Partidas filtered by the text. */
 function GlobalSearch() {
@@ -133,14 +128,13 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               role="img"
               aria-label={liveLabel}
             />
-            <CoinsXp />
-            <NotificationBell />
+            <NotificationBell privateHeader />
             <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} onSignOut={() => void signOut()} />
           </div>
         </div>
         {/* mobile / tablet nav */}
         <nav aria-label="Navegação" className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:hidden">
-          {MOBILE_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+          {MOBILE_NAV_ITEMS.filter(item => !getNavCategory(item.to)?.adminOnly || me?.isAdmin).map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
@@ -179,6 +173,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
+          <TerminalMobileNav isAdmin={!!me?.isAdmin} />
           {children}
         </main>
       </div>

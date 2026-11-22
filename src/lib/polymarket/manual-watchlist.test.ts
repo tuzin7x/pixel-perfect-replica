@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addToManualWatchlist,
@@ -14,24 +15,16 @@ import {
   type CsvImportResult,
 } from "./manual-watchlist";
 
-// Limpar storage antes de cada teste
-const TEST_STORAGE_DIR = join(process.cwd(), ".dev", "wallets");
-const TEST_STORAGE_PATH = join(TEST_STORAGE_DIR, "wallet-storage.json");
-
-async function cleanupTestStorage(): Promise<void> {
-  try {
-    await fs.rm(TEST_STORAGE_DIR, { recursive: true, force: true });
-  } catch {
-    // Ignora
-  }
-}
+let testWorkspace: string;
 
 beforeEach(async () => {
-  await cleanupTestStorage();
+  testWorkspace = await fs.mkdtemp(join(tmpdir(), "7x-manual-watchlist-"));
+  vi.spyOn(process, "cwd").mockReturnValue(testWorkspace);
 });
 
 afterEach(async () => {
-  await cleanupTestStorage();
+  vi.mocked(process.cwd).mockRestore();
+  await fs.rm(testWorkspace, { recursive: true, force: true });
 });
 
 describe("Manual Watchlist", () => {
