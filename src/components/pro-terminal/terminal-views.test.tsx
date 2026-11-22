@@ -107,6 +107,15 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     JSON.stringify(await (fixtures.readers.claims as unknown as () => Promise<unknown[]>)())),
   readTerminalFullTradesForView: vi.fn(async () =>
     JSON.stringify(await (fixtures.readers.fullTrades as unknown as () => Promise<unknown[]>)())),
+  readTerminalMatchDetailForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.matchDetail as unknown as () => Promise<unknown>)())),
+  readTerminalMatchTradesForView: vi.fn(async ({ data }: { data: { conditions: string[] } }) => {
+    const read = fixtures.readers.matchTrades as unknown as () => Promise<Array<{ timestamp: string }>>;
+    return JSON.stringify((await Promise.all(data.conditions.map(() => read())))
+      .flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  }),
+  readTerminalMatchAnomaliesForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.matchAnomalies as unknown as () => Promise<unknown>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
@@ -565,6 +574,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
   it("match analysis reads actual linked trades and refreshes them", async () => {
     show(<MatchAnalysisView matchId="m0" />);
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
+    const detailFunctions = await import("@/lib/pro-terminal.functions");
+    expect(detailFunctions.readTerminalMatchDetailForView).toHaveBeenCalled();
+    expect(detailFunctions.readTerminalMatchTradesForView).toHaveBeenCalled();
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>
