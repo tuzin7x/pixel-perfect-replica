@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
-import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
+import { conditionKey, uniqueConditionLinks, verifiedConditionMarketLabels } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { matchMapsQuery } from "@/lib/queries";
 import {
@@ -24,6 +24,7 @@ import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { movementContext } from "@/lib/terminal-movement-context";
 import { WalletNetworkPanel } from "./wallet-network-panel";
 import { MatchTimeline } from "./match-timeline";
+import { LiveMatchBoard } from "./live-match-board";
 import {
   useTerminalInspectedLinks,
   useVerifiedTerminalLinks,
@@ -137,6 +138,10 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
     minimumUsd,
     context,
   );
+  const marketNames = useMemo(() => new Map(
+    [...verifiedConditionMarketLabels(detail.data?.marketLinks ?? [], owners)]
+      .map(([id, market]) => [id, market.name]),
+  ), [detail.data?.marketLinks, owners]);
   return (
     <div className="space-y-6">
       <Button
@@ -179,12 +184,19 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
                 Placar da série {match.team1_score} × {match.team2_score}
               </p>
             )}
-            <p>
-              {detail.data?.anomalyScore
-                ? `Pontuação de anomalia: ${detail.data.anomalyScore.score}/100`
-                : "Sem pontuação de anomalia registrada."}
-            </p>
+            <p className="text-xs text-muted-foreground">Os indicadores de mercado abaixo são observações, não recomendações de aposta.</p>
           </Card>
+          <LiveMatchBoard
+            conditions={conditions}
+            marketNames={marketNames}
+            trades={trades.isSuccess ? (trades.data ?? []) : []}
+            movements={largeMoves.error ? [] : largeMoves.movements}
+            asOf={trades.dataUpdatedAt}
+            timezone={timezone}
+            minUsd={minimumUsd}
+            state={!conditions.length ? "unlinked" : trades.isError ? "error" : trades.isPending ? "loading" : "ready"}
+            anomalyScore={detail.data?.anomalyScore?.score}
+          />
           <Card className="space-y-2 p-4">
             <h3 className="font-semibold">Mapas confirmados</h3>
             <TerminalState
@@ -246,6 +258,11 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
               links: detail.isError ? "error" : "ready",
             }}
           />
+          <details className="group rounded-2xl border border-border/70 bg-card/40">
+            <summary className="cursor-pointer px-4 py-4 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+              Ver dados técnicos completos: operações, rede de carteiras e alertas
+            </summary>
+            <div className="space-y-5 px-4 pb-4">
           {detail.isSuccess && trades.isSuccess && (
             <section className="space-y-3" aria-label="Grandes movimentações da partida">
               <h3 className="font-semibold">Grandes movimentações da partida</h3>
@@ -330,6 +347,8 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
               </p>
             ))}
           </Card>
+            </div>
+          </details>
         </>
       )}
     </div>
