@@ -106,7 +106,7 @@ describe("FACEIT webhook handler",()=>{
   };
   const finished={match_id:"1-abcd-1234",status:"FINISHED",results:{winner:"faction2",score:{faction1:0,faction2:2}}};
   it("verifies finished via API and dedupes replays",async()=>{
-    const {handleFaceitEvent}=await import("./faceit-webhook.server");
+    const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
     const fetchMatch=vi.fn(async()=>finished);
     expect(await handleFaceitEvent(parsed("match_status_finished"),fetchMatch)).toBe("verified");
     expect(await handleFaceitEvent(parsed("match_status_finished"),fetchMatch)).toBe("duplicate");
@@ -114,7 +114,7 @@ describe("FACEIT webhook handler",()=>{
     expect(db.rows[0]?.processing_status).toBe("verified");
   });
   it("marks network failures and re-verifies on a later retry",async()=>{
-    const {handleFaceitEvent}=await import("./faceit-webhook.server");
+    const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
     expect(await handleFaceitEvent(parsed("match_status_finished"),async()=>{throw new TypeError("fetch failed");}))
       .toBe("verification_failed");
     expect(db.rows[0]?.error_code).toBe("network_error");
@@ -125,17 +125,17 @@ describe("FACEIT webhook handler",()=>{
     expect(db.rows[0]?.next_verify_at).toBeNull();
   });
   it("flags an API answer that is not FINISHED as mismatch",async()=>{
-    const {handleFaceitEvent}=await import("./faceit-webhook.server");
+    const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
     expect(await handleFaceitEvent(parsed("match_status_finished"),async()=>({...finished,status:"ONGOING"}))).toBe("mismatch");
   });
   it("records demo links without authorizing processing",async()=>{
-    const {handleFaceitEvent}=await import("./faceit-webhook.server");
+    const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
     expect(await handleFaceitEvent(parsed("match_demo_ready",{demo_url:["https://demos.faceit-cdn.net/x.dem.gz"]}))).toBe("recorded");
     expect(db.rows[0]?.demo_urls).toEqual(["https://demos.faceit-cdn.net/x.dem.gz"]);
     expect(db.rows[0]?.demo_processing_authorized).toBeUndefined();
   });
   it("links only through an explicit FACEIT match mapping",async()=>{
-    const {handleFaceitEvent}=await import("./faceit-webhook.server");
+    const {handleFaceitEvent}=await import("@/lib/faceit-webhook.server");
     await handleFaceitEvent(parsed("match_status_ready"));
     expect(db.rows[0]?.linked_match_id).toBeNull();
     db.links.push({source_id:"faceit",entity_type:"match",external_id:"1-abcd-1234",entity_id:"m-uuid"});
