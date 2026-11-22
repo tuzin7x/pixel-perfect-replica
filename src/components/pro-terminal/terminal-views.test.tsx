@@ -918,6 +918,9 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       { ...fixtures.trades[0], id: "sell", outcome: "Resultado vendido", side: "SELL" },
     ];
     show(<WalletProfileView address={fixtures.wallets[0].address} />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Atividade" }), {
+      button: 0, ctrlKey: false,
+    });
     expect(await screen.findByRole("link", { name: "FURIA vs G2" })).toHaveAttribute(
       "href",
       "/pro-terminal/matches/m0",
