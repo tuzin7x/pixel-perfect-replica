@@ -66,7 +66,7 @@ describe("GitHub Actions budget", () => {
   });
   it("CI runs once per merge and no data workflow runs on push", () => {
     const ci = workflows.find((w) => w.file === "ci.yml")!.text;
-    expect(ci).toContain("branches: [feature/7x-wallet-tracker-v2]");
+    expect(ci).toContain("branches: [refactor/7x-match-live-panels-stage5-20261122]");
     for (const f of ["cs2-sync.yml", "cs2-ai-agents.yml"]) {
       const on = workflows.find((w) => w.file === f)!.text.split(/^permissions:/m)[0]!;
       expect(on).not.toMatch(/^\s*push:/m);
