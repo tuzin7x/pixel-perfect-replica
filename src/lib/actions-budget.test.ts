@@ -64,7 +64,7 @@ describe("GitHub Actions budget", () => {
     // Block keys at the second level are only the two triggers and the one job: no new trigger or job.
     expect((ci.match(/^ {2}[a-z][\w-]*:\s*$/gm) ?? []).filter((l) => !/^ {2}(push|workflow_dispatch|verify):/.test(l))).toEqual([]);
   });
-  it("CI runs once per merge and no data workflow runs on push", () => {
+  it("CI only runs on relevant main PRs and merges; no data workflow runs on push", () => {
     const ci = workflows.find((w) => w.file === "ci.yml")!.text;
     expect(ci).not.toMatch(/^\s*pull_request:/m);
     for (const f of ["cs2-sync.yml", "cs2-ai-agents.yml"]) {
