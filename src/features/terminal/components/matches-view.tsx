@@ -17,7 +17,8 @@ import {
   readIndividualTerminalAnomalies,
   projectTerminalMatchEvidence,
 } from "@/lib/pro-terminal-readers";
-import { terminalKeys, terminalMatchesSearch, terminalShortId } from "@/lib/pro-terminal-view";
+import { terminalKeys, terminalMatchesSearch, terminalMoney, terminalShortId } from "@/lib/pro-terminal-view";
+import { projectLiveMarket } from "@/features/terminal/lib/live-market-board";
 import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -392,6 +393,11 @@ export function MatchesView() {
       <div id="matches-list" className="grid gap-4">
         {matches.slice(0, limit).map((match) => {
           const proof = proofs.get(match.id)!;
+          const firstMarket = proof.market.state === "present" ? proof.market.conditions[0] : undefined;
+          const sample = firstMarket && trades.isSuccess && !trades.isError
+            ? projectLiveMarket(trades.data ?? [], firstMarket.conditionId, Date.parse(asOf), [])
+            : null;
+          const leading = sample?.windows[2]?.leaders[0];
           return (
             <article key={match.id} className={friendlyCard}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -422,6 +428,57 @@ export function MatchesView() {
                     ? "Conflito nos vínculos de mercado, sem atribuição confirmada."
                     : "Ainda sem mercado comprovado neste recorte."}
               </p>
+              {firstMarket && (
+                <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 sm:p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-400">
+                        Compras observadas · últimos 15 min
+                      </p>
+                      <p className="mt-1 break-words text-lg font-bold">
+                        {leading ? leading.name : "Sem liderança de compras verificável"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {leading
+                          ? `${leading.percent.toFixed(0)}% das compras do recorte · ${terminalMoney(leading.usd)}`
+                          : trades.isPending ? "Consultando operações…" : trades.isError
+                            ? "Consulta indisponível" : "Sem volume verificável por resultado"}
+                      </p>
+                    </div>
+                    <p className="max-w-60 truncate text-xs text-muted-foreground">
+                      {marketNames.get(conditionKey(firstMarket.conditionId)) || "Mercado confirmado"}
+                    </p>
+                  </div>
+                  {sample && (
+                    <div className="grid gap-2 sm:grid-cols-3" aria-label="Movimentação de compras por intervalo">
+                      {sample.windows.map((window) => {
+                        const lead = window.leaders[0];
+                        return (
+                          <div key={window.minutes} className="rounded-lg border border-border/60 bg-background/40 p-2.5">
+                            <p className="text-xs text-muted-foreground">Últimos {window.minutes} min</p>
+                            <p className="mt-1 truncate text-xs font-semibold">
+                              {lead ? `${lead.name}: ${lead.percent.toFixed(0)}%` : "Sem proporção"}
+                            </p>
+                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                              role="img" aria-label={lead
+                                ? `${lead.name} tem ${lead.percent.toFixed(0)}% das compras observadas`
+                                : "Porcentagem indisponível"}>
+                              {lead && <div className="h-full bg-emerald-400" style={{ width: `${lead.percent}%` }} />}
+                            </div>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              {window.buyUsd === null ? "Volume incompleto" : terminalMoney(window.buyUsd)}
+                              {" · "}{window.buyCount} compras
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Recorte das operações armazenadas, não odds atuais, indicação de aposta ou prova de fraude.
+                  </p>
+                </div>
+              )}
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 <div className={friendlySubcard}>
                   <p className="text-xs text-muted-foreground">Operações observadas · 24h</p>
