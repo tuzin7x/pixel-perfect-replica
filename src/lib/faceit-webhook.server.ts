@@ -48,7 +48,7 @@ export async function handleFaceitEvent(ev:ParsedFaceitEvent,fetchMatch:FetchMat
   // Lineups and picked maps as a dated observation (migration 0160). Only for a NEW receipt
   // (a retry of the same event saw nothing new); best effort, after the reply when possible.
   if(isMatch&&!error){
-    const capture=import("./faceit-observation.server")
+    const capture=import("@/lib/ingestion/faceit-observation.server")
       .then(({captureFaceitObservation})=>captureFaceitObservation(supabaseAdmin,ev.entityId,fetchOnce))
       .catch(()=>undefined);
     if(defer)defer(capture);else await capture;
