@@ -19,6 +19,9 @@ import {
 } from "@/lib/pro-terminal-view";
 import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
 import { terminalAlertTitle } from "@/lib/terminal-anomalies";
+import { recordedAction } from "@/lib/terminal-friendly-copy";
+import { verifiedConditionMarketLabels, uniqueConditionLinks, conditionKey } from "@/lib/terminal-market-links";
+import { TerminalExplain, friendlyAction } from "./terminal-friendly";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
@@ -27,9 +30,9 @@ import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
 
 const tileStyle =
-  "group block h-full rounded-xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.10] via-background to-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400";
+  "group block h-full rounded-2xl border border-border/75 bg-card p-4 transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const sectionStyle =
-  "rounded-xl border border-border/70 bg-card/90 p-4 shadow-[0_12px_30px_-24px_rgba(139,92,246,0.7)] sm:p-5";
+  "rounded-2xl border border-border/75 bg-card p-4 shadow-sm sm:p-5";
 const freshStatus: Record<string, string> = {
   live: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
   running: "border-sky-500/40 bg-sky-500/10 text-sky-300",
@@ -57,7 +60,7 @@ function MetricLink({
         <span className="min-w-0 break-words text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">
           {value}
         </span>
-        <ArrowUpRight className="mb-1 size-4 shrink-0 text-violet-300 opacity-70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+        <ArrowUpRight className="mb-1 size-4 shrink-0 text-sky-300 opacity-70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
       </div>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{detail}</p>
     </Link>
@@ -116,6 +119,8 @@ export function DashboardView() {
     })
     .sort((a, b) => Date.parse(b.evidence.lastAt) - Date.parse(a.evidence.lastAt));
   const alerts = alertsQuery.data?.rows ?? [];
+  const conditionOwners = uniqueConditionLinks(alertsQuery.data?.links ?? []);
+  const marketLabels = verifiedConditionMarketLabels(alertsQuery.data?.links ?? [], conditionOwners);
   const recentAlerts = alerts.filter((alert) => {
     const time = Date.parse(alert.detected_at);
     return Number.isFinite(time) && time <= now && time >= now - 24 * 60 * 60_000;
@@ -137,20 +142,20 @@ export function DashboardView() {
 
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl border border-violet-500/30 bg-gradient-to-r from-violet-600/20 via-background to-fuchsia-700/10 p-5 sm:p-6">
-        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-violet-500/10 blur-3xl" />
+      <div className="relative overflow-hidden rounded-2xl border border-border/75 bg-card p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-sky-500/[0.06] blur-3xl" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-violet-300">
               <Radio className="size-4" aria-hidden="true" />
-              Central operacional · Polymarket Fixers
+              Visão Geral · o que importa agora
             </div>
             <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
-              Acompanhe o mercado. Investigue o movimento.
+              O que está acontecendo no CS2 agora?
             </h2>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Dados públicos observados, carteiras relevantes e evidências para revisão.
-              Os sinais não são prova de manipulação.
+              Entenda quem comprou ou vendeu, em quais mercados e o que merece ser investigado.
+              Cada número leva às evidências, sem promessas de acerto ou lucro.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -224,34 +229,42 @@ export function DashboardView() {
         />
       </div>
 
-      <LivePolymarketSource timezone={timezone} />
-
-      {tradesQuery.isPending && (
-        <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
-          Carregando operações registradas para identificar os mercados e resultados...
+      <TerminalExplain title="Como começar a usar o 7x">
+        Aqui estão os fatos registrados, não palpites. Abra uma carteira para ver o histórico,
+        abra um alerta para conferir as evidências e use o Fluxo para entender cada resultado.
+        A ausência de dados não comprova ausência de operações.
+      </TerminalExplain>
+      <nav aria-label="Explorar o Terminal" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {([
+          ["/pro-terminal/wallets", "Quem comprou?", "Grandes Carteiras"],
+          ["/pro-terminal/anomaly", "O que é incomum?", "Radar"],
+          ["/pro-terminal/signals", "Há sinais?", "Signal Center"],
+          ["/pro-terminal/market-flow", "Como andou o preço?", "Fluxo de Mercado"],
+          ["/pro-terminal/matches", "Quais jogos?", "Partidas"],
+        ] as const).map(([to, question, name]) => (
+          <Link key={to} to={to} className={friendlyAction+" flex-col items-start gap-1"}>
+            <span className="text-[11px] font-medium text-muted-foreground">{question}</span>
+            <span>{name} <ArrowUpRight className="ml-1 inline size-3.5"/></span>
+          </Link>
+        ))}
+      </nav>
+      <div>
+        <h3 className="text-xl font-bold">O que merece atenção agora</h3>
+        <p className="text-sm text-muted-foreground">
+          Primeiro o que aconteceu; depois as operações e os detalhes técnicos.
         </p>
-      )}
-      {tradesQuery.isSuccess && (
-        <WalletTradeIntelligence
-          trades={tradesQuery.data}
-          wallets={wallets}
-          minimumUsd={preferences.minTradeUsd}
-          timezone={timezone}
-          asOf={tradesQuery.dataUpdatedAt}
-        />
-      )}
-
+      </div>
       <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="flex items-center gap-2 text-lg font-bold">
-                <Zap className="size-5 text-violet-400" aria-hidden="true" />
+                <Zap className="size-5 text-sky-300" aria-hidden="true" />
                 Alertas para investigar
               </h3>
               <p className="text-xs text-muted-foreground">Eventos registrados com evidências; movimentações observadas aparecem abaixo quando não há alertas recentes.</p>
             </div>
-            <Link to="/pro-terminal/anomaly" className="text-xs font-semibold text-violet-300 hover:underline">
+            <Link to="/pro-terminal/anomaly" className="text-xs font-semibold text-sky-300 hover:underline">
               Abrir radar <ArrowUpRight className="inline size-3" aria-hidden="true" />
             </Link>
           </div>
@@ -259,7 +272,7 @@ export function DashboardView() {
           {alertsQuery.isSuccess && topAlerts.map((alert) => (
             <div key={alert.id} className="rounded-lg border border-border/70 bg-background/60 p-3 transition-colors hover:border-violet-500/50">
               <div className="flex items-start justify-between gap-3">
-                <Link to="/pro-terminal/anomaly" hash={`alert-${alert.id}`} className="min-w-0 font-semibold hover:text-violet-300 hover:underline">
+                <Link to="/pro-terminal/anomaly" hash={`alert-${alert.id}`} className="min-w-0 font-semibold hover:text-sky-300 hover:underline">
                   {terminalAlertTitle(alert)}
                   <ArrowUpRight className="ml-1 inline size-3" aria-hidden="true" />
                 </Link>
@@ -276,12 +289,12 @@ export function DashboardView() {
                     {terminalWalletName(alert.wallet)}
                   </WalletLink>
                 ) : <span>Carteira não vinculada</span>}
-                <span>· Mercado {terminalShortId(alert.condition_id)}</span>
+                <span>· {marketLabels.get(conditionKey(alert.condition_id))?.name || `Mercado não identificado (${terminalShortId(alert.condition_id)})`}</span>
               </div>
             </div>
           ))}
           {alertsQuery.isSuccess && !topAlerts.length && (
-            <div className="rounded-lg border border-dashed border-violet-500/30 bg-violet-500/[0.06] p-4">
+            <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4">
               <p className="font-semibold">Sem alertas individuais nas últimas 24h</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Isso não significa ausência de negociações. Movimentos relevantes são observações,
@@ -305,12 +318,12 @@ export function DashboardView() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-lg font-bold">
-                <Wallet className="size-5 text-violet-400" aria-hidden="true" />
+                <Wallet className="size-5 text-sky-300" aria-hidden="true" />
                 Carteiras em destaque
               </h3>
-              <p className="text-xs text-muted-foreground">Clique para abrir perfil, operações e cronologia.</p>
+              <p className="text-xs text-muted-foreground">Abra o perfil para ver a sequência de operações e as posições observadas.</p>
             </div>
-            <Link to="/pro-terminal/wallets" className="text-xs font-semibold text-violet-300 hover:underline">
+            <Link to="/pro-terminal/wallets" className="text-xs font-semibold text-sky-300 hover:underline">
               Ver todas <ArrowUpRight className="inline size-3" aria-hidden="true" />
             </Link>
           </div>
@@ -326,7 +339,14 @@ export function DashboardView() {
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-mono text-sm font-semibold">{terminalWalletName(wallet)}</p>
+                  <p className="truncate text-sm font-semibold">
+                      {(() => {
+                        const latest = (tradesQuery.data ?? []).filter(t => t.wallet_id === wallet.id)
+                          .sort((a,b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
+                        return latest ? recordedAction(latest.side, latest.outcome) : "Carteira com movimento relevante";
+                      })()}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">{terminalWalletName(wallet)}</p>
                   <p className="text-xs text-muted-foreground">
                     Último movimento {elapsedLabel(evidence.lastAt, now)}
                   </p>
@@ -350,12 +370,36 @@ export function DashboardView() {
         </Card>
       </div>
 
+
+      <div className="space-y-1">
+        <h3 className="text-xl font-bold">Operações públicas recentes</h3>
+        <p className="text-sm text-muted-foreground">
+          Consulta parcial de alguns mercados. Não representa todas as operações do CS2.
+        </p>
+      </div>
+      <LivePolymarketSource timezone={timezone} />
+
+      {tradesQuery.isPending && (
+        <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
+          Carregando operações registradas para identificar os mercados e resultados...
+        </p>
+      )}
+      {tradesQuery.isSuccess && (
+        <WalletTradeIntelligence
+          trades={tradesQuery.data}
+          wallets={wallets}
+          minimumUsd={preferences.minTradeUsd}
+          timezone={timezone}
+          asOf={tradesQuery.dataUpdatedAt}
+        />
+      )}
+
       <div>
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-lg font-bold">
-                <Database className="size-5 text-violet-400" aria-hidden="true" />
+                <Database className="size-5 text-sky-300" aria-hidden="true" />
                 Saúde do coletor
               </h3>
               <p className="text-xs text-muted-foreground">{collector.detail}</p>
@@ -418,7 +462,7 @@ export function DashboardView() {
             LIVE indica execução bem-sucedida recente no banco, não streaming de cada operação.
             Um status antigo nunca é apresentado como ao vivo.
           </p>
-          <Link to="/pro-terminal/settings" className="inline-flex items-center gap-1 text-sm font-semibold text-violet-300 hover:underline">
+          <Link to="/pro-terminal/settings" className="inline-flex items-center gap-1 text-sm font-semibold text-sky-300 hover:underline">
             Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>

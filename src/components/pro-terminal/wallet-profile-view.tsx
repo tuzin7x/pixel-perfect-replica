@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
+import { ArrowRight, BookOpen, Wallet } from "lucide-react";
+import { recordedAction, recordedActionExplanation } from "@/lib/terminal-friendly-copy";
+import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
 import { parseTerminalDeepLink } from "@/lib/terminal-deep-links";
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -154,7 +157,11 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
   ])].filter((id) => /^0x[0-9a-f]{64}$/i.test(id)).slice(0, 60);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <TerminalPageIntro eyebrow="Perfil de uma carteira observada" title="Entenda a atividade desta carteira"
+        icon={Wallet}
+        description="Explore cada compra e venda, os mercados negociados e as posições que conseguimos reconstruir. Operações observadas não são o saldo completo da conta."
+      />
       <Button
         variant="outline"
         disabled={query.isFetching || recent.isFetching || ledger.isFetching}
@@ -167,7 +174,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         Atualizar
       </Button>
       {/* Wallet Header */}
-      <Card className="p-4">
+      <Card className="rounded-2xl border-border/70 bg-card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
             <h2 className="text-xl font-bold mb-1">{terminalWalletName(wallet)}</h2>
@@ -182,9 +189,10 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
                     ? "Descoberta em mercado CS2"
                     : "Auto-descoberto"}
               </Badge>
-              <span className="break-all font-mono text-xs text-muted-foreground bg-muted/50 px-2 py-0.5 rounded">
-                {wallet.address}
-              </span>
+              <details className="rounded-md bg-muted/30 px-2 py-1 text-xs text-muted-foreground">
+                <summary className="cursor-pointer">Ver endereço da carteira</summary>
+                <p className="mt-2 break-all font-mono">{wallet.address}</p>
+              </details>
             </div>
             <div className="text-xs text-muted-foreground">
               Primeira observação:{" "}
@@ -195,11 +203,16 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
           </div>
           <div className="text-right">
             <div className="text-xl font-bold">{terminalMoney(reconciled?.realizedPnlNetUsd)}</div>
-            <span className="text-xs text-muted-foreground">P&L líquido realizado</span>
+            <span className="text-xs text-muted-foreground">Resultado realizado reconstruído no recorte</span>
           </div>
         </div>
       </Card>
 
+      <TerminalExplain title="O que estes números não mostram">
+        Resultados e posições são calculados sobre operações capturadas, não sobre toda a blockchain.
+        Depósitos, transferências, posições anteriores e mercados não observados podem estar ausentes.
+        Use “Ver operações” para conferir o registro que sustenta cada movimentação.
+      </TerminalExplain>
       <div className="grid gap-4 sm:grid-cols-2">
         <StatCard
           title="Negociações acumuladas"
@@ -234,7 +247,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         </TabsList>
 
         <TabsContent value="trades" className="mt-4">
-          <p className="mb-3 text-xs text-muted-foreground">Até 100 negociações mais recentes.</p>
+          <p className="mb-3 text-sm text-muted-foreground">Cada linha conta uma ação que a carteira realizou. A lista contém até 100 operações mais recentes.</p>
           {linkedTradeId && !trades.some((trade) => trade.id === linkedTradeId) && (
             <p role="status" className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
               A operação compartilhada não está entre as 100 negociações recentes desta carteira.
@@ -339,22 +352,28 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
         <p className="text-sm text-muted-foreground">Nenhuma operação nesse recorte.</p>
       )}
       {filtered.map((trade: any) => (
-        <Card key={trade.id} id={`trade-${trade.id}`} className="scroll-mt-24 border-border/80 p-3 target:border-violet-400 target:bg-violet-500/10">
+        <Card key={trade.id} id={`trade-${trade.id}`} className="scroll-mt-24 rounded-xl border-border/70 bg-card p-4 target:border-sky-400">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Badge variant={trade.side === "BUY" ? "default" : "destructive"}>
                   {trade.side === "BUY" ? "Compra" : "Venda"}
                 </Badge>
-                <span className="font-mono text-xs">
-                  {trade.outcome} @ {trade.price}
-                </span>
+                <h3 className="text-base font-bold">{recordedAction(trade.side, trade.outcome)}</h3>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Valor: {terminalMoney(terminalTradeValue(trade))} |{" "}
-                {trade.timestamp ? terminalDate(trade.timestamp, timezone) : "—"}
+              <p className="text-sm font-semibold">
+                {terminalMoney(terminalTradeValue(trade))}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {trade.timestamp ? terminalDate(trade.timestamp, timezone) : "—"}
+                </span>
               </p>
-              <p className="text-xs">
+              <p className="text-xs text-muted-foreground">{recordedActionExplanation(trade.side)}</p>
+              <p className="text-xs text-muted-foreground">
+                Preço executado: {typeof trade.price === "number" || typeof trade.price === "string"
+                  ? (Number.isFinite(Number(trade.price)) ? `${(Number(trade.price) * 100).toFixed(1)}¢` : "não informado")
+                  : "não informado"}
+              </p>
+              <div className="flex flex-wrap items-center gap-3 text-sm">
                 {trade.match?.id ? (
                   <MatchLink id={trade.match.id}>{terminalMatchName(trade.match)}</MatchLink>
                 ) : (
@@ -362,7 +381,11 @@ function TradesTab({ trades, timezone, asOf }: { trades: any[]; timezone: string
                     Condição {terminalShortId(trade.condition_id)}
                   </span>
                 )}
-              </p>
+                <Link to="/pro-terminal/market-flow"
+                  hash={`market-${trade.condition_id}`} className={friendlyAction}>
+                  Ver fluxo do mercado <ArrowRight className="size-3.5"/>
+                </Link>
+              </div>
             </div>
           </div>
         </Card>
@@ -536,17 +559,23 @@ function MarketsTab({ trades }: { trades: any[] }) {
         Recorte das 100 negociações mais recentes. Valores brutos de compras e vendas.
       </p>
       {Array.from(marketMap.values()).map((market) => (
-        <Card key={market.conditionId} className="p-3">
+        <Card key={market.conditionId} className="rounded-xl border-border/70 bg-card p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="font-medium">Mercado: {terminalShortId(market.conditionId)}</p>
+              <p className="font-semibold">
+                {market.trades[0]?.match?.id
+                  ? terminalMatchName(market.trades[0].match)
+                  : "Mercado ainda sem partida verificada"}
+              </p>
               <p className="text-xs text-muted-foreground">
-                {market.trades.length} trades | Volume: {terminalMoney(market.totalVolume)}
+                Resultado(s) observados: {[...new Set(market.trades.map(t => t.outcome).filter(Boolean))].join(" / ") || "não identificados"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {market.trades.length} operações · Volume observado: {terminalMoney(market.totalVolume)}
               </p>
             </div>
-            <Badge variant="outline" className="text-xs">
-              {market.conditionId.slice(0, 8)}...
-            </Badge>
+            <Link to="/pro-terminal/market-flow" hash={`market-${market.conditionId}`}
+              className={friendlyAction}>Ver mercado <ArrowRight className="size-3.5"/></Link>
           </div>
         </Card>
       ))}

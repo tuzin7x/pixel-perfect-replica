@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { Activity, BarChart3, ArrowRight, Info, TrendingUp, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
@@ -9,13 +11,14 @@ import {
   readFullTerminalTrades,
   readMatches,
   readRecentWalletTrades,
+  readTrackedWallets,
 } from "@/lib/pro-terminal-readers";
 import {
   terminalKeys,
   terminalMatchesSearch,
   terminalMoney,
   terminalPercent,
-  terminalTradeTotal,
+  terminalTradeTotal, terminalTradeValue,
 } from "@/lib/pro-terminal-view";
 import {
   flowWindowRows,
@@ -28,6 +31,11 @@ import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links"
 import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 import { terminalShortId } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { MarketPriceTimeline } from "./market-price-timeline";
+import {
+  TerminalPageIntro, TerminalExplain, TerminalEmpty, friendlyCard, friendlySubcard, friendlyAction,
+} from "./terminal-friendly";
 import {
   TerminalToolbar,
   TerminalSelect,
@@ -35,13 +43,19 @@ import {
   MatchLink,
   terminalMatchName,
   terminalDate,
+  WalletLink,
 } from "./terminal-shared";
 
 export function MarketFlowView() {
+  const currentHash = useLocation({ select: location => location.hash });
   const [search, setSearch] = useState(""),
     [format, setFormat] = useState("all"),
     [window, setWindow] = useState<FlowWindow>("24h"),
-    [status, setStatus] = useState<"upcoming" | "live" | "finished">("upcoming");
+    [status, setStatus] = useState<"all" | "upcoming" | "live" | "finished">("all");
+  useEffect(() => {
+    const match = currentHash.match(/market-(0x[0-9a-f]{64})/i);
+    if (match) { setSearch(match[1]!.toLowerCase()); setStatus("all"); }
+  }, [currentHash]);
   const { polling, timezone } = useTerminalPreferences();
   const options = {
     staleTime: 30_000,
@@ -50,8 +64,16 @@ export function MarketFlowView() {
   };
   const query = useQuery({
     queryKey: terminalKeys.matches(status),
-    queryFn: ({ signal }) => readMatches(supabase, status, signal),
+    queryFn: async ({ signal }) => status === "all"
+      ? (await Promise.all((["live", "upcoming", "finished"] as const)
+          .map(value => readMatches(supabase, value, signal)))).flat()
+      : readMatches(supabase, status, signal),
     ...options,
+  });
+  const catalog = useQuery({
+    queryKey: terminalKeys.wallets,
+    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    staleTime: 30_000, refetchInterval: polling, refetchIntervalInBackground: false,
   });
   const recent = useQuery({
     queryKey: terminalKeys.trades,
@@ -132,6 +154,10 @@ export function MarketFlowView() {
       (format === "all" || m.format?.toUpperCase() === format),
   );
   const tradeDataReady = trades.isSuccess && !trades.isError;
+  const marketById = new Map((claims.data ?? [])
+    .filter(link => typeof link.market_name === "string" && !!link.market_name.trim())
+    .map(link => [conditionKey(link.condition_id), link]));
+  const walletById = new Map((catalog.data ?? []).map(w => [w.id, w]));
   const byCondition = useMemo(() => {
     const grouped = new Map<string, FlowTrade[]>();
     if (!tradeDataReady) return grouped;
@@ -150,7 +176,17 @@ export function MarketFlowView() {
     ([cid]) => !allUpcoming.has(cid) && terminalMatchesSearch(search, cid),
   );
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <TerminalPageIntro
+        icon={Activity}
+        eyebrow="Como o dinheiro está circulando"
+        title="Fluxo de Mercado"
+        description="Escolha uma partida e veja as compras e vendas registradas de cada resultado, em ordem de tempo. Este fluxo é das carteiras observadas, não do mercado inteiro."
+      />
+      <TerminalExplain title="O que significa fluxo líquido?">
+        É o valor comprado menos o valor vendido nas operações registradas. Uma compra não garante alta de preço,
+        e um fluxo positivo não é uma previsão. Cotação histórica só aparece quando a fonte confirma o token.
+      </TerminalExplain>
       <TerminalToolbar
         placeholder="Buscar mercado..."
         search={search}
@@ -179,11 +215,12 @@ export function MarketFlowView() {
           label="Agenda"
           value={status}
           onChange={(value) => {
-            if (value === "upcoming" || value === "live" || value === "finished") setStatus(value);
+            if (value === "all" || value === "upcoming" || value === "live" || value === "finished") setStatus(value);
           }}
         >
-          <option value="upcoming">Próximas</option>
+          <option value="all">Todas com mercado</option>
           <option value="live">Ao vivo</option>
+          <option value="upcoming">Próximas</option>
           <option value="finished">Encerradas</option>
         </TerminalSelect>
         <TerminalSelect label="Formato" value={format} onChange={setFormat}>
@@ -224,7 +261,7 @@ export function MarketFlowView() {
           aparecem por condição abaixo.
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
           <p>Volume vinculado ({windowLabel})</p>
           <p className="text-2xl font-bold">
@@ -253,22 +290,42 @@ export function MarketFlowView() {
           ? `Última leitura: ${terminalDate(new Date(trades.dataUpdatedAt).toISOString(), timezone)}.`
           : ""}
       </p>
+      {claimsReady && !matches.length && !trades.isPending && (
+        <TerminalEmpty title="Nenhuma partida vinculada neste filtro">
+          Tente “Todas com mercado” ou procure o ID de uma condição. Os mercados sem partida confirmada
+          aparecem separadamente abaixo, sem atribuição fictícia a uma equipe.
+        </TerminalEmpty>
+      )}
       <div className="grid gap-4">
         {matches.map((m) => {
           const ids = conditionsByMatch.get(m.id) ?? [];
           const rows = [...ids].flatMap((cid) => byCondition.get(cid) ?? []);
           const flow = tradeDataReady ? marketOutcomeFlows(rows) : null;
           return (
-            <Card key={m.id} className="space-y-2 p-4">
-              <MatchLink id={m.id}>{terminalMatchName(m)}</MatchLink>
+            <article key={m.id} className={friendlyCard}>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold"><MatchLink id={m.id}>{terminalMatchName(m)}</MatchLink></h2>
+                <Link to="/pro-terminal/matches/$matchId" params={{matchId:m.id}} className={friendlyAction}>
+                  Ver partida <ArrowRight className="size-3.5"/>
+                </Link>
+              </div>
               <p className="text-xs text-muted-foreground">
                 {m.tournaments?.name} · {m.format || "Formato não informado"} ·{" "}
                 {terminalDate(m.scheduled_at, timezone)}
               </p>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <span>Compras: {terminalMoney(flow?.buys)}</span>
-                <span>Vendas: {terminalMoney(flow?.sells)}</span>
-                <span>Fluxo líquido: {terminalMoney(flow?.net)}</span>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Compras registradas</p>
+                  <p className="mt-1 text-lg font-bold text-emerald-300">{terminalMoney(flow?.buys)}</p>
+                </div>
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Vendas registradas</p>
+                  <p className="mt-1 text-lg font-bold text-rose-300">{terminalMoney(flow?.sells)}</p>
+                </div>
+                <div className={friendlySubcard}>
+                  <p className="text-xs text-muted-foreground">Compras − vendas</p>
+                  <p className="mt-1 text-lg font-bold">{terminalMoney(flow?.net)}</p>
+                </div>
               </div>
               {flow && flow.count > 0 && (
                 <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -284,20 +341,90 @@ export function MarketFlowView() {
                   )}
                 </div>
               )}
-              {!!flow?.outcomes.length && (
-                <ul className="grid gap-1 border-t pt-2 text-xs">
-                  {flow.outcomes.map((outcome) => (
-                    <li key={outcome.key} className="flex flex-wrap gap-x-3 gap-y-1">
-                      <strong>{outcome.label ?? "Resultado sem rótulo confirmado"}</strong>
-                      <span>Mercado {terminalShortId(outcome.conditionId)}</span>
-                      <span>Compras {terminalMoney(outcome.buys)}</span>
-                      <span>Vendas {terminalMoney(outcome.sells)}</span>
-                      <span>Saldo {terminalMoney(outcome.net)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+              <h3 className="pt-3 font-semibold">Mercados e resultados desta partida</h3>
+              <div className="grid gap-3">
+                {ids.slice(0, 8).map(id => {
+                  const saved = marketById.get(id);
+                  const rows = byCondition.get(id) ?? [];
+                  const perMarket = tradeDataReady ? marketOutcomeFlows(rows) : null;
+                  const latest = [...rows].sort((a,b) => Date.parse(b.timestamp)-Date.parse(a.timestamp))[0];
+                  const walletCount = new Set(rows.map(row => row.wallet_id).filter(Boolean)).size;
+                  return (
+                    <section key={id} id={`market-${id}`} className="scroll-mt-24 space-y-3 rounded-xl border border-border/70 bg-background/45 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-sky-300">
+                            {saved?.market_name ? recordedMarketKind(saved.market_name) : "Mercado sem nome confirmado"}
+                          </p>
+                          <h4 className="mt-1 font-semibold">{saved?.market_name || `Mercado ${terminalShortId(id)}`}</h4>
+                        </div>
+                        <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
+                          {rows.length} operações nesta janela
+                        </span>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <div className="rounded-lg bg-muted/30 p-3 text-sm">
+                          <p className="text-xs text-muted-foreground">Compras</p>
+                          <p className="mt-1 font-bold text-emerald-300">{terminalMoney(perMarket?.buys)}</p>
+                        </div>
+                        <div className="rounded-lg bg-muted/30 p-3 text-sm">
+                          <p className="text-xs text-muted-foreground">Vendas</p>
+                          <p className="mt-1 font-bold text-rose-300">{terminalMoney(perMarket?.sells)}</p>
+                        </div>
+                        <div className="rounded-lg bg-muted/30 p-3 text-sm">
+                          <p className="text-xs text-muted-foreground">Carteiras identificadas</p>
+                          <p className="mt-1 font-bold">{tradeDataReady ? walletCount : "—"}</p>
+                        </div>
+                      </div>
+                      {perMarket?.outcomes.length ? (
+                        <div className="grid gap-2 md:grid-cols-2">
+                          {perMarket.outcomes.map(outcome => (
+                            <div key={outcome.key} className="rounded-lg border border-border/60 p-3 text-sm">
+                              <p className="font-semibold">{outcome.label || "Resultado não verificado"}</p>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                Compraram {terminalMoney(outcome.buys)} · Venderam {terminalMoney(outcome.sells)}
+                              </p>
+                              <p className="mt-1 text-xs">Saldo observado: <strong>{terminalMoney(outcome.net)}</strong></p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : <p className="text-sm text-muted-foreground">Nenhuma operação observada neste período.</p>}
+                      {!!rows.length && (
+                        <details className="rounded-lg border border-border/60 p-3">
+                          <summary className="cursor-pointer text-sm font-semibold">
+                            Ver cronologia: últimas {Math.min(rows.length, 5)} operações
+                          </summary>
+                          <ol className="mt-3 space-y-3 border-l border-border pl-4 text-sm">
+                            {[...rows].sort((a,b) => Date.parse(b.timestamp)-Date.parse(a.timestamp))
+                              .slice(0,5).map((trade,index) => {
+                                const wallet = trade.wallet_id ? walletById.get(trade.wallet_id) : null;
+                                return (
+                                  <li key={`${trade.timestamp}-${index}`} className="space-y-1">
+                                    <p className="font-semibold">{recordedAction(trade.side, trade.outcome)}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                      {terminalDate(trade.timestamp, timezone)} · {terminalMoney(terminalTradeValue(trade))}
+                                    </p>
+                                    {wallet && <WalletLink address={wallet.address}>Ver carteira que operou</WalletLink>}
+                                  </li>
+                                );
+                              })}
+                          </ol>
+                        </details>
+                      )}
+                      {latest && (
+                        <MarketPriceTimeline conditionId={id}
+                          tokenId={(latest as {token_id?: string | null}).token_id}
+                          at={latest.timestamp} timezone={timezone}/>
+                      )}
+                      <p className="text-[11px] text-muted-foreground">
+                        Mercado {terminalShortId(id)}. O histórico é parcial; variação do preço não é atribuída automaticamente a uma carteira.
+                      </p>
+                    </section>
+                  );
+                })}
+                {ids.length > 8 && <p className="text-xs text-muted-foreground">Mais {ids.length - 8} mercados; abra a partida para consultar outros vínculos.</p>}
+              </div>
+            </article>
           );
         })}
       </div>
@@ -310,8 +437,9 @@ export function MarketFlowView() {
           </p>
           {unmatched.slice(0, 50).map(([id, rows]) => (
             <Card key={id} className="p-4 text-sm">
-              <p className="font-mono" title={id}>
-                {terminalShortId(id)}
+              <h4 className="font-semibold">Mercado ainda sem partida confirmada</h4>
+              <p className="text-xs text-muted-foreground" title={id}>
+                ID da condição: {terminalShortId(id)}
               </p>
               <p>
                 {rows.length} negociações · {terminalMoney(terminalTradeTotal(rows))}
