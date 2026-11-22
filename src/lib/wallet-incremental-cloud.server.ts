@@ -71,15 +71,6 @@ type Trace = {
   inserted: boolean;
 };
 
-function configConditions() {
-  const list = (process.env.WALLET_INCREMENTAL_CONDITIONS ?? "")
-    .split(",")
-    .map((id) => id.trim().toLowerCase());
-  if (list.length > 5 || list.some((id) => !/^0x[0-9a-f]{64}$/.test(id)))
-    throw new Error("Configure de uma a cinco condições CS2 para a rodada incremental.");
-  return [...new Set(list)].sort();
-}
-
 async function acquire(db: CloudDb, leaseId: string, signal: AbortSignal) {
   const table = () => db.from("wallet_incremental_checkpoints");
   const bootstrap = await table()
@@ -269,9 +260,11 @@ function latency(traces: Trace[]) {
   };
 }
 
-export async function runWalletIncrementalCloud(baseDb: SupabaseClient<Database>) {
+export async function runWalletIncrementalCloud(
+  baseDb: SupabaseClient<Database>,
+  conditions: string[],
+) {
   const db = baseDb as unknown as CloudDb;
-  const conditions = configConditions();
   const started = Date.now();
   const signal = AbortSignal.timeout(budgetMs);
   const leaseId = randomUUID();

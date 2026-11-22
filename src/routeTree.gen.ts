@@ -56,6 +56,7 @@ import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/job
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
 import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/jobs/settle'
+import { Route as ApiPublicJobsWalletSyncRouteImport } from './routes/api/public/jobs/wallet-sync'
 import { Route as ApiPublicLedgerOutcomesDayRouteImport } from './routes/api/public/ledger-outcomes/$day'
 import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledger/$day'
 import { Route as ApiPublicWebhooksCitoRouteImport } from './routes/api/public/webhooks/cito'
@@ -313,6 +314,11 @@ const ApiPublicJobsSettleRoute = ApiPublicJobsSettleRouteImport.update({
   path: '/api/public/jobs/settle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicJobsWalletSyncRoute = ApiPublicJobsWalletSyncRouteImport.update({
+  id: '/api/public/jobs/wallet-sync',
+  path: '/api/public/jobs/wallet-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicLedgerOutcomesDayRoute =
   ApiPublicLedgerOutcomesDayRouteImport.update({
     id: '/api/public/ledger-outcomes/$day',
@@ -376,6 +382,7 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
@@ -427,6 +434,7 @@ export interface FileRoutesByTo {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
@@ -481,6 +489,7 @@ export interface FileRoutesById {
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
   '/api/public/jobs/settle': typeof ApiPublicJobsSettleRoute
+  '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
@@ -535,6 +544,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
@@ -586,6 +596,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
@@ -639,6 +650,7 @@ export interface FileRouteTypes {
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
     | '/api/public/jobs/settle'
+    | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
@@ -673,6 +685,7 @@ export interface RootRouteChildren {
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
   ApiPublicJobsSettleRoute: typeof ApiPublicJobsSettleRoute
+  ApiPublicJobsWalletSyncRoute: typeof ApiPublicJobsWalletSyncRoute
   ApiPublicLedgerOutcomesDayRoute: typeof ApiPublicLedgerOutcomesDayRoute
   ApiPublicLedgerDayRoute: typeof ApiPublicLedgerDayRoute
   ApiPublicWebhooksCitoRoute: typeof ApiPublicWebhooksCitoRoute
@@ -1010,6 +1023,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicJobsSettleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/wallet-sync': {
+      id: '/api/public/jobs/wallet-sync'
+      path: '/api/public/jobs/wallet-sync'
+      fullPath: '/api/public/jobs/wallet-sync'
+      preLoaderRoute: typeof ApiPublicJobsWalletSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ledger-outcomes/$day': {
       id: '/api/public/ledger-outcomes/$day'
       path: '/api/public/ledger-outcomes/$day'
@@ -1147,6 +1167,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,
   ApiPublicJobsSettleRoute: ApiPublicJobsSettleRoute,
+  ApiPublicJobsWalletSyncRoute: ApiPublicJobsWalletSyncRoute,
   ApiPublicLedgerOutcomesDayRoute: ApiPublicLedgerOutcomesDayRoute,
   ApiPublicLedgerDayRoute: ApiPublicLedgerDayRoute,
   ApiPublicWebhooksCitoRoute: ApiPublicWebhooksCitoRoute,

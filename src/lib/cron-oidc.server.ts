@@ -9,6 +9,7 @@ import { createPublicKey, timingSafeEqual, verify } from "node:crypto";
  */
 const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 export const CRON_AUDIENCE = "cs2-intelligence-cron-v1";
+export const WALLET_CRON_AUDIENCE = "7x-wallet-sync-v1";
 const REPO_ID = "1442365526";
 const WORKFLOW_REFS = [
   "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-sync.yml@refs/heads/main",
@@ -18,7 +19,8 @@ const WORKFLOW_REFS = [
   "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-ml.yml@refs/heads/main",
 ] as const;
 const WALLET_WORKFLOW =
-  "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-wallet-sync.yml@refs/heads/main";
+  "tuzin7x/pixel-perfect-replica/.github/workflows/cs2-wallet-sync.yml";
+const WALLET_DEVELOPMENT_REF = "refs/heads/feature/7x-wallet-tracker-v2";
 const GITHUB_JWKS_URL = "https://token.actions.githubusercontent.com/.well-known/jwks";
 type Jwk = JsonWebKey & { kid?:string; kty?:string; use?:string; alg?:string };
 type Claims = Record<string,unknown>;
@@ -34,14 +36,13 @@ function parseJwtPart<T>(value:string):T|null {
   } catch { return null; }
 }
 
-function matchesCommonClaims(claims: Claims, now: number): boolean {
+function matchesCommonClaims(claims: Claims, now: number, audience: string): boolean {
   return (
     claims.iss === GITHUB_ISSUER &&
-    claims.aud === CRON_AUDIENCE &&
+    claims.aud === audience &&
     claims.repository === "tuzin7x/pixel-perfect-replica" &&
     String(claims.repository_id) === REPO_ID &&
     claims.repository_owner === "tuzin7x" &&
-    claims.ref === "refs/heads/main" &&
     typeof claims.exp === "number" &&
     claims.exp >= now - 30 &&
     typeof claims.nbf === "number" &&
@@ -56,7 +57,8 @@ export function matchesGithubCronClaims(
   now = Math.floor(Date.now() / 1000),
 ): boolean {
   return (
-    matchesCommonClaims(claims, now) &&
+    matchesCommonClaims(claims, now, CRON_AUDIENCE) &&
+    claims.ref === "refs/heads/main" &&
     WORKFLOW_REFS.some((ref) => claims.workflow_ref === ref) &&
     (claims.event_name === "schedule" ||
       claims.event_name === "workflow_dispatch" ||
@@ -64,10 +66,16 @@ export function matchesGithubCronClaims(
   );
 }
 
-export function matchesGithubWalletCronClaims(claims: Claims, now = Math.floor(Date.now() / 1000)) {
+export function matchesGithubWalletCronClaims(
+  claims: Claims,
+  now = Math.floor(Date.now() / 1000),
+  intent: "write" | "preflight" = "write",
+) {
   return (
-    matchesCommonClaims(claims, now) &&
-    claims.workflow_ref === WALLET_WORKFLOW &&
+    matchesCommonClaims(claims, now, WALLET_CRON_AUDIENCE) &&
+    (claims.ref === "refs/heads/main" ||
+      (intent === "preflight" && claims.ref === WALLET_DEVELOPMENT_REF)) &&
+    claims.workflow_ref === `${WALLET_WORKFLOW}@${claims.ref}` &&
     claims.event_name === "workflow_dispatch"
   );
 }
@@ -116,9 +124,17 @@ export async function verifyGithubCronJwt(
   } catch { return false; }
 }
 
-export async function authorizedWalletWorkflow(request: Request): Promise<boolean> {
+export async function authorizedWalletWorkflow(
+  request: Request,
+  intent: "write" | "preflight" = "write",
+): Promise<boolean> {
   const auth = /^Bearer ([^\s,]+)$/.exec(request.headers.get("authorization") ?? "");
-  return !!auth?.[1] && verifyGithubCronJwt(auth[1], matchesGithubWalletCronClaims);
+  return (
+    !!auth?.[1] &&
+    verifyGithubCronJwt(auth[1], (claims) =>
+      matchesGithubWalletCronClaims(claims, undefined, intent),
+    )
+  );
 }
 
 /** Legacy secret is still supported for a future migration, if set by the owner. */

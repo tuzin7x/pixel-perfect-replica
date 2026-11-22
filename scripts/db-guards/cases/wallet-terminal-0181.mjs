@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
 
 const dir = process.env.PGLITE_DIR;
 assert.ok(dir, "Set PGLITE_DIR to a local PGlite installation");
@@ -175,6 +176,131 @@ try {
   assert.equal(absent[0].relation, null);
   await db.exec("DROP FUNCTION public.guard_terminal_initial_signal()");
   await db.exec(migration("0182_terminal_initial_signals.sql"));
+  await db.exec(migration("0183_wallet_incremental_checkpoint.sql"));
+  const readiness = async (privateReads, storage = true) =>
+    roleAndClaim("service_role", "", async () => {
+      const { rows } = await db.query("SELECT public.wallet_incremental_preflight() AS ready");
+      assert.deepEqual(rows[0].ready, { privateReads, storage });
+    });
+  await readiness(true);
+  await db.exec("ALTER POLICY wallet_signed_in_read ON public.wallet_trades USING (true)");
+  await readiness(false);
+  await db.exec(migration("0181_wallet_terminal_private_reads.sql"));
+  await db.exec(`
+    CREATE ROLE wallet_reader_fixture;
+    GRANT wallet_reader_fixture TO authenticated;
+    CREATE POLICY wallet_extra_read ON public.wallet_trades FOR SELECT TO wallet_reader_fixture USING (true);
+  `);
+  await readiness(false);
+  await db.exec("DROP POLICY wallet_extra_read ON public.wallet_trades");
+  await db.exec(
+    "CREATE POLICY wallet_extra_read ON public.wallet_trades FOR SELECT TO PUBLIC USING (true)",
+  );
+  await readiness(false);
+  await db.exec("DROP POLICY wallet_extra_read ON public.wallet_trades");
+  await db.exec("REVOKE UPDATE ON public.wallet_incremental_checkpoints FROM service_role");
+  await readiness(true, false);
+  await db.exec("GRANT UPDATE ON public.wallet_incremental_checkpoints TO service_role");
+  await readiness(true);
+  await db.exec("BEGIN");
+  await db.exec(`
+    DROP INDEX public.wallet_trades_unique_idx;
+    CREATE UNIQUE INDEX wallet_trades_unique_idx ON public.wallet_trades (id) NULLS NOT DISTINCT;
+  `);
+  await readiness(true, false);
+  await db.exec("ROLLBACK");
+  await roleAndClaim("authenticated", admin, async () => {
+    await assertDeniedRead(["wallet_incremental_checkpoints"]);
+    await assert.rejects(db.query("SELECT public.wallet_incremental_preflight()"), {
+      code: "42501",
+    });
+    await assert.rejects(db.query("SELECT public.wallet_append_incremental_page('', NULL, '[]')"), {
+      code: "42501",
+    });
+  });
+  await roleAndClaim("anon", "", async () => {
+    await assertDeniedRead(["wallet_incremental_checkpoints"]);
+    await assert.rejects(db.query("SELECT public.wallet_incremental_preflight()"), {
+      code: "42501",
+    });
+  });
+
+  const capturePath = process.env.WALLET_PUBLIC_TRADE_CAPTURE;
+  const publicFills = capturePath ? JSON.parse(readFileSync(capturePath, "utf8")).trades : [];
+  const sample = publicFills.length
+    ? publicFills.map(({ key, trade }) => ({
+        fill_key: key,
+        address: trade.proxy_wallet,
+        transaction_hash: trade.transaction_hash,
+        condition_id: trade.condition_id,
+        token_id: trade.token_id || null,
+        side: trade.side,
+        outcome_index: trade.outcome_index,
+        outcome: trade.outcome,
+        size: trade.size,
+        price: trade.price,
+        event_at: trade.timestamp,
+        log_index: trade.log_index,
+        observed_at: trade.receivedAt,
+        observed_latency_ms: trade.observedLatencyMs,
+        metadata: {
+          source_id: trade.source_id,
+          source_url: trade.source_url,
+          fetched_at: trade.fetched_at,
+        },
+      }))
+    : [
+        {
+          fill_key: "fixture-fill",
+          address: `0x${"c".repeat(40)}`,
+          transaction_hash: "fixture-transaction",
+          condition_id: "fixture-condition",
+          outcome: "A",
+          outcome_index: 0,
+          side: "BUY",
+          size: 5,
+          price: 0.6,
+          event_at: "2026-11-21T00:00:00Z",
+          observed_at: "2026-11-21T00:00:01Z",
+          observed_latency_ms: 1000,
+          metadata: {},
+        },
+      ];
+  assert.ok(!capturePath || publicFills.length > 0, "Provide an actual capture with fills");
+  await roleAndClaim("service_role", "", async () => {
+    const lease = randomUUID();
+    const append = (owner, rows) =>
+      db.query(
+        "SELECT * FROM public.wallet_append_incremental_page('fixture', $1, $2) ORDER BY fill_key",
+        [owner, JSON.stringify(rows)],
+      );
+    await db.query(
+      `INSERT INTO public.wallet_incremental_checkpoints(scope_id, lease_id, lease_until)
+      VALUES ('fixture', $1, now() + interval '45 seconds')`,
+      [lease],
+    );
+    await assert.rejects(append(randomUUID(), sample.slice(0, 1)), /wallet_incremental_lease_lost/);
+    for (let i = 0; i < sample.length; i += 100) {
+      const page = sample.slice(i, i + 100);
+      const { rows } = await append(lease, page);
+      assert.equal(rows.length, page.length);
+      assert.ok(rows.every((row) => row.inserted === true));
+      const replay = await append(lease, page);
+      assert.deepEqual(
+        replay.rows,
+        rows.map((row) => ({ ...row, inserted: false })),
+      );
+      const observed = new Map(
+        page.map((row) => [row.fill_key, new Date(row.observed_at).toISOString()]),
+      );
+      assert.ok(rows.every((row) => row.received_at.toISOString() === observed.get(row.fill_key)));
+    }
+    await assertVisibleRecords(["wallet_trades"], 1 + sample.length);
+  });
+  console.log(
+    `0183 local passou no portão, privilégios, lease e replay de ${sample.length} fills ${capturePath ? "públicos" : "de fixture"}`,
+  );
+
   const teamA = "20000000-0000-0000-0000-000000000001";
   const teamB = "20000000-0000-0000-0000-000000000002";
   const matchId = "30000000-0000-0000-0000-000000000001";
