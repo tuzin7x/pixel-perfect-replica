@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
   readTrackedWallets,
-  readAnomalyRanking,
   readRecentWalletTrades,
   readIndividualTerminalAnomalies,
 } from "@/lib/pro-terminal-readers";
@@ -24,7 +23,6 @@ import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { WalletLink, terminalDate } from "./terminal-shared";
-import { LargeMovementList } from "./large-movement-list";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
 
@@ -79,11 +77,6 @@ export function DashboardView() {
     queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
     ...options,
   });
-  const scoreQuery = useQuery({
-    queryKey: terminalKeys.anomalies(10),
-    queryFn: ({ signal }) => readAnomalyRanking(supabase, 10, signal),
-    ...options,
-  });
   const alertsQuery = useQuery({
     queryKey: [...terminalKeys.all, "individual-alerts"],
     queryFn: ({ signal }) => readIndividualTerminalAnomalies(supabase, signal),
@@ -127,13 +120,12 @@ export function DashboardView() {
     const time = Date.parse(alert.detected_at);
     return Number.isFinite(time) && time <= now && time >= now - 24 * 60 * 60_000;
   });
-  const failed = walletsQuery.isError || scoreQuery.isError || alertsQuery.isError ||
+  const failed = walletsQuery.isError || alertsQuery.isError ||
     tradesQuery.isError || (isAdmin && syncQuery.isError);
-  const refreshing = walletsQuery.isFetching || scoreQuery.isFetching ||
+  const refreshing = walletsQuery.isFetching ||
     alertsQuery.isFetching || tradesQuery.isFetching || syncQuery.isFetching;
   const refresh = () => {
     void walletsQuery.refetch();
-    void scoreQuery.refetch();
     void alertsQuery.refetch();
     void tradesQuery.refetch();
     if (isAdmin) void syncQuery.refetch();
@@ -358,7 +350,7 @@ export function DashboardView() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+      <div>
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -404,59 +396,8 @@ export function DashboardView() {
           </Link>
         </Card>
 
-        <Card className={`${sectionStyle} space-y-4`}>
-          <h3 className="text-lg font-bold">Onde investigar agora</h3>
-          <p className="text-xs text-muted-foreground">
-            Todos os caminhos abrem telas reais do Terminal Pro.
-          </p>
-          {([
-            ["/pro-terminal/wallets", "Grandes carteiras", "Perfis, compras e vendas"],
-            ["/pro-terminal/market-flow", "Fluxo de mercado", "Negociações e direção do fluxo"],
-            ["/pro-terminal/anomaly", "Radar de anomalias", "Movimentos, alertas e evidências"],
-            ["/pro-terminal/matches", "Partidas monitoradas", "Contexto esportivo e vínculos"],
-          ] as const).map(([to, title, detail]) => (
-            <Link
-              key={to}
-              to={to}
-              className="group flex items-center justify-between rounded-lg border border-border/70 bg-background/50 px-3 py-3 transition-colors hover:border-violet-400/60 hover:bg-violet-500/[0.08]"
-            >
-              <span>
-                <span className="block text-sm font-semibold">{title}</span>
-                <span className="block text-xs text-muted-foreground">{detail}</span>
-              </span>
-              <ArrowUpRight className="size-4 text-violet-300 opacity-60 group-hover:opacity-100" aria-hidden="true" />
-            </Link>
-          ))}
-          <div className="border-t border-border/70 pt-3 text-xs text-muted-foreground">
-            {scoreQuery.isSuccess
-              ? `${scoreQuery.data.length} scores por partida armazenados no recorte de até 10.`
-              : "Scores por partida indisponíveis."}
-            {" "}Alertas individuais são exibidos independentemente desses scores.
-          </div>
-        </Card>
       </div>
 
-      <section className={`${sectionStyle} space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="flex items-center gap-2 text-lg font-bold">
-              <Activity className="size-5 text-violet-400" aria-hidden="true" />
-              Movimentações relevantes · 24h
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Cada evidência pode ser investigada pelo perfil da carteira ou pelo radar.
-            </p>
-          </div>
-          <Link to="/pro-terminal/anomaly" className="inline-flex items-center gap-1 text-sm font-semibold text-violet-300 hover:underline">
-            Ver histórico <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
-        </div>
-        {tradesQuery.isPending && <p className="text-sm text-muted-foreground">Carregando movimentações...</p>}
-        {tradesQuery.isSuccess && !large.error && (
-          <LargeMovementList movements={large.movements.slice(0, 6)} timezone={timezone} wallets={wallets} />
-        )}
-        {large.error && <p role="alert" className="text-sm text-destructive">{large.error}</p>}
-      </section>
     </div>
   );
 }
