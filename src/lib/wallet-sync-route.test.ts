@@ -6,13 +6,17 @@ const stubs = vi.hoisted(() => ({
   rpc: vi.fn(),
   database: vi.fn(),
   full: vi.fn(),
+  marketCatalog: vi.fn(),
   incremental: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({ createFileRoute: () => (route: unknown) => route }));
 vi.mock("@/integrations/supabase/cron-auth", () => ({ authenticateCronRequest: stubs.managed }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: stubs.rpc } }));
 vi.mock("@/lib/cron-oidc.server", () => ({ authorizedWalletWorkflow: stubs.workflow }));
-vi.mock("@/lib/wallet-sync.server", () => ({ runWalletSync: stubs.full }));
+vi.mock("@/lib/wallet-sync.server", () => ({
+  runWalletSync: stubs.full,
+  loadActiveCs2Markets: stubs.marketCatalog,
+}));
 vi.mock("@/lib/wallet-incremental-cloud.server", () => ({
   runWalletIncrementalCloud: stubs.incremental,
 }));
@@ -38,6 +42,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("WALLET_INCREMENTAL_ENABLED", "true");
   vi.stubEnv("WALLET_INCREMENTAL_CONDITIONS", condition);
+  vi.stubEnv("WALLET_INCREMENTAL_AUTO_DISCOVERY", "false");
   stubs.managed.mockResolvedValue(new Response(null, { status: 401 }));
   stubs.workflow.mockResolvedValue(false);
   stubs.rpc.mockReturnValue({ abortSignal: stubs.database });
@@ -102,6 +107,65 @@ it("fails closed on missing 0183 or unsafe 0181 across manual, managed and diagn
   });
   expect(diagnostic.status).toBe(503);
   expect(stubs.full).not.toHaveBeenCalled();
+  expect(stubs.incremental).not.toHaveBeenCalled();
+  expect(worker).not.toHaveBeenCalled();
+});
+
+it("automatically selects at most five verified CS2 conditions when explicitly opted in", async () => {
+  vi.stubEnv("WALLET_INCREMENTAL_CONDITIONS", "");
+  vi.stubEnv("WALLET_INCREMENTAL_AUTO_DISCOVERY", "true");
+  stubs.managed.mockResolvedValue(null);
+  const ids = ["a", "b", "c", "d", "e", "f"].map((letter) => `0x${letter.repeat(64)}`);
+  stubs.marketCatalog.mockResolvedValue({
+    games: [
+      ...ids.map((marketId) => ({ marketId })),
+      { marketId: ids[0]!.toUpperCase() },
+      { marketId: "not-a-condition" },
+    ],
+    errors: [],
+  });
+  stubs.incremental.mockResolvedValue({ status: "success" });
+
+  const preflight = await handlers(Cron).GET({
+    request: request("GET", "/api/cron/wallet-sync"),
+  });
+  expect(await preflight.json()).toMatchObject({
+    status: "ready",
+    conditionsConfigured: true,
+  });
+  expect(stubs.marketCatalog).not.toHaveBeenCalled();
+
+  const worker = vi.fn<(work: Promise<unknown>) => void>();
+  expect((await managedPost(worker)).status).toBe(202);
+  await worker.mock.calls[0]?.[0];
+  expect(stubs.incremental).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    ids.slice(0, 5),
+  );
+  expect(stubs.marketCatalog).toHaveBeenCalledOnce();
+});
+
+it("never falls back to discovery when the operator provided an invalid static allowlist", async () => {
+  vi.stubEnv("WALLET_INCREMENTAL_CONDITIONS", "invalid");
+  vi.stubEnv("WALLET_INCREMENTAL_AUTO_DISCOVERY", "true");
+  stubs.managed.mockResolvedValue(null);
+  const worker = vi.fn<(work: Promise<unknown>) => void>();
+  const response = await managedPost(worker);
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({ reason: "incremental_conditions_missing" });
+  expect(stubs.marketCatalog).not.toHaveBeenCalled();
+  expect(stubs.incremental).not.toHaveBeenCalled();
+});
+
+it("blocks incremental writes when auto-discovery cannot verify markets", async () => {
+  vi.stubEnv("WALLET_INCREMENTAL_CONDITIONS", "");
+  vi.stubEnv("WALLET_INCREMENTAL_AUTO_DISCOVERY", "true");
+  stubs.managed.mockResolvedValue(null);
+  stubs.marketCatalog.mockResolvedValue({ games: [], errors: ["Gamma unavailable"] });
+  const worker = vi.fn<(work: Promise<unknown>) => void>();
+  const response = await managedPost(worker);
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({ reason: "incremental_market_discovery_failed" });
   expect(stubs.incremental).not.toHaveBeenCalled();
   expect(worker).not.toHaveBeenCalled();
 });
