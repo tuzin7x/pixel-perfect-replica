@@ -282,13 +282,13 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       },
     ];
     show(<AnomalyRadarView />);
-    expect(await screen.findByText("Grande compra", { selector: "span" })).toBeInTheDocument();
+    expect(await screen.findByText("Grande compra", { selector: "a" })).toBeInTheDocument();
     expect(fixtures.readers.fullTrades).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole("combobox", { name: "Tipo de movimentação" }), {
       target: { value: "large-sell" },
     });
-    expect(screen.getByText("Grande venda", { selector: "span" })).toBeInTheDocument();
-    expect(screen.queryByText("Grande compra", { selector: "span" })).not.toBeInTheDocument();
+    expect(screen.getByText("Grande venda", { selector: "a" })).toBeInTheDocument();
+    expect(screen.queryByText("Grande compra", { selector: "a" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Período das operações" }), {
       target: { value: "all" },
     });
