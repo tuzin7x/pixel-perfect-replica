@@ -133,7 +133,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                   <p className="mt-1 text-sm text-muted-foreground">
                     {market?.eventTitle || market?.question || `Mercado ${terminalShortId(trade.condition_id)}`}
                   </p>
-                  {market?.question && <p className="mt-1 text-xs text-sky-300">{recordedMarketKind(market.question)}</p>
+                  {market?.question && <p className="mt-1 text-xs text-sky-300">{recordedMarketKind(market.question)}</p>}
                   {market?.question && market.question !== market.eventTitle && (
                     <p className="mt-1 text-xs text-muted-foreground">Mercado: {market.question}</p>
                   )}
