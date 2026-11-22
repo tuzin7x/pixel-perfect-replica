@@ -20,6 +20,18 @@ export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
     return addTerminalWallet(supabaseAdmin, data);
   });
 
+/** Read the same watched-wallet rows as the browser used to read, through the
+ * authenticated caller's RLS-scoped Supabase client (never service role).
+ */
+export const readWatchedTerminalWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readWatchedWallets } = await import("./pro-terminal-readers");
+    return readWatchedWallets(context.supabase);
+  });
+
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
 export const getTerminalSyncStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
