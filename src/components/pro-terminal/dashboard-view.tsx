@@ -26,6 +26,7 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { LargeMovementList } from "./large-movement-list";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
+import { LivePolymarketSource } from "./live-polymarket-source";
 
 const tileStyle =
   "group block h-full rounded-xl border border-violet-500/20 bg-gradient-to-br from-violet-500/[0.10] via-background to-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-400/60 hover:bg-violet-500/[0.13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400";
@@ -230,6 +231,8 @@ export function DashboardView() {
             : "Alertas individuais documentados. Ver evidências."}
         />
       </div>
+
+      <LivePolymarketSource timezone={timezone} />
 
       {tradesQuery.isPending && (
         <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
