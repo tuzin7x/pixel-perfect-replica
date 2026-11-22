@@ -9,7 +9,7 @@ import { AnomalyRadarView } from "./anomaly-radar-view";
 import { WalletProfileView } from "./wallet-profile-view";
 import { SettingsView } from "./settings-view";
 import { MatchAnalysisView } from "./match-analysis-view";
-import { terminalCompositeScore } from "@/lib/terminal-composite-score";
+import { terminalCompositeScore } from "@/features/terminal/lib/terminal-composite-score";
 import {
   addWatchedTerminalWallet,
   getTerminalSyncStatus,
