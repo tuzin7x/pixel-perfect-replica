@@ -81,6 +81,8 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
   })),
   readTerminalMarketIdentities: vi.fn(async () => []),
   readTerminalUnresolvedWalletAnomalies: vi.fn(async () => []),
+  readTerminalListWallets: vi.fn(async () => JSON.stringify(await fixtures.readers.wallets())),
+  readTerminalListTrades: vi.fn(async () => JSON.stringify(await fixtures.readers.trades())),
   readTerminalPublicWalletPositions: vi.fn(async ({ data }: {
     data: { wallet: string; conditionId: string };
   }) => ({
@@ -251,6 +253,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     await screen.findByText("Alfa");
     const terminalFunctions = await import("@/lib/pro-terminal.functions");
     await waitFor(() => expect(terminalFunctions.readTerminalUnresolvedWalletAnomalies).toHaveBeenCalled());
+    expect(terminalFunctions.readTerminalListWallets).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalListTrades).toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("Buscar carteira por endereço ou apelido"), {
       target: { value: "Beta" },
     });
