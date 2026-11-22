@@ -45,6 +45,7 @@ vi.mock("./use-verified-terminal-links", () => ({
   useTerminalInspectedLinks: () => undefined,
 }));
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "",
   Link: ({ to, params, children, ...props }: TestLinkProps) => (
     <a
       href={Object.entries(params ?? {}).reduce(
