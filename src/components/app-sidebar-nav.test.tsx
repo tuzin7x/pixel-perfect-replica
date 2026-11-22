@@ -36,8 +36,8 @@ describe("sidebar navigation regressions", () => {
   it("exposes all seven terminal destinations on mobile, including signals", () => {
     render(<TerminalMobileNav isAdmin />);
     expect(screen.getAllByRole("link")).toHaveLength(7);
-    expect(screen.getByRole("link", { name: "Signal Center" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Fluxo de Mercado" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Central de sinais" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Fluxo de mercado" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
   });
   it("shows Administration to admins exactly once, and never to non-admins", () => {
