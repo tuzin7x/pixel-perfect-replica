@@ -15,7 +15,7 @@ describe("model lab reads (quant review round 2)", () => {
     await expect(pageStrict(builder(5000), 3000, "previsões gravadas")).rejects.toThrow(/acima do teto de 3000/);
   });
   it("filters champion + challengers and breaks page ties by id", () => {
-    const src = readFileSync("src/lib/model-lab.functions.ts", "utf8");
+    const src = readFileSync("src/lib/research/model-lab.functions.ts", "utf8");
     expect(src).toContain('.in("model_version", versions)');
     expect(src).toMatch(/order\("settled_at", \{ ascending: true \}\)\.order\("id", \{ ascending: true \}\)/);
     expect(src).toMatch(/order\("created_at", \{ ascending: true \}\)\.order\("id", \{ ascending: true \}\)/);
