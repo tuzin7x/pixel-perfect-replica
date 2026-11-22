@@ -10,6 +10,8 @@ import {
   terminalMoney, terminalShortId, terminalTradeValue, terminalWalletName,
 } from "@/lib/pro-terminal-view";
 import { terminalDate } from "./terminal-shared";
+import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { friendlyAction } from "./terminal-friendly";
 import { MarketPriceTimeline } from "./market-price-timeline";
 
 type Trade = {
@@ -73,11 +75,11 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
     <section className="space-y-3" aria-label="Negociações explicadas por mercado">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-violet-300">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-sky-300">
             <Radar className="size-4" aria-hidden="true" /> Inteligência de carteiras
           </div>
           <h3 className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
-            Quem movimentou qual mercado
+            Quem comprou, vendeu e em qual resultado
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Operações registradas de pelo menos {terminalMoney(minimumUsd)}. Valor e preço são da execução, não da cotação atual.
@@ -114,7 +116,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
           return (
             <article
               key={trade.id}
-              className="group rounded-xl border border-violet-500/25 bg-gradient-to-br from-violet-500/[0.09] via-card to-card p-4 transition-colors hover:border-violet-400/60 sm:p-5"
+              className="group rounded-2xl border border-border/75 bg-card p-4 shadow-sm transition-colors hover:border-foreground/20 sm:p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -125,9 +127,13 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                     </span>
                     <span className="text-xs text-muted-foreground">{terminalDate(trade.timestamp, timezone)}</span>
                   </div>
-                  <p className="mt-2 text-base font-bold leading-snug">
+                  <p className="mt-2 text-lg font-bold leading-snug">
+                    {recordedAction(trade.side, choice)}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
                     {market?.eventTitle || market?.question || `Mercado ${terminalShortId(trade.condition_id)}`}
                   </p>
+                  {market?.question && <p className="mt-1 text-xs text-sky-300">{recordedMarketKind(market.question)}</p>
                   {market?.question && market.question !== market.eventTitle && (
                     <p className="mt-1 text-xs text-muted-foreground">Mercado: {market.question}</p>
                   )}
@@ -137,10 +143,10 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                   <p className="text-[11px] text-muted-foreground">Valor observado</p>
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-border/60 bg-background/60 p-3">
+              <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-border/60 bg-muted/20 p-3">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Resultado negociado</p>
-                  <p className="mt-1 text-base font-bold text-violet-200">{choice || "Não identificado"}</p>
+                  <p className="mt-1 text-base font-bold text-foreground">{choice || "Não identificado"}</p>
                   <p className="text-[11px] text-muted-foreground">{isBuy ? "Comprou cotas desse resultado" : "Vendeu cotas desse resultado"}</p>
                 </div>
                 <div>
@@ -154,19 +160,21 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <Link to="/pro-terminal/market-flow" hash={`market-${trade.condition_id}`}
+                  className={friendlyAction}>Explorar este mercado <ArrowUpRight className="size-3.5"/></Link>
                 <div className="flex items-center gap-2">
-                  <Wallet className="size-3.5 text-violet-300" aria-hidden="true" />
+                  <Wallet className="size-3.5 text-sky-300" aria-hidden="true" />
                   {wallet ? (
                     <Link
                       to="/pro-terminal/wallets/$address"
                       params={{ address: wallet.address }}
                       hash={`trade-${trade.id}`}
-                      className="font-mono font-semibold text-violet-300 hover:underline"
+                      className="font-mono font-semibold text-sky-300 hover:underline"
                     >{terminalWalletName(wallet)} <ArrowUpRight className="inline size-3" /></Link>
                   ) : <span className="font-mono text-muted-foreground">Carteira sem perfil vinculado</span>}
                 </div>
                 {link && (
-                  <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-violet-300 hover:underline">
+                  <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-300 hover:underline">
                     Abrir mercado <ExternalLink className="size-3.5" aria-hidden="true" />
                   </a>
                 )}
@@ -176,7 +184,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                 <span title={trade.condition_id}>Condição: {terminalShortId(trade.condition_id)}</span>
                 <span>Recebimento: {delay != null && delay >= 0 ? `${Math.round(delay / 1000)}s após operação` : "não medido"}</span>
                 {validHash(trade.transaction_hash) && (
-                  <a href={`https://polygonscan.com/tx/${trade.transaction_hash}`} target="_blank" rel="noopener noreferrer" className="text-violet-300 hover:underline">
+                  <a href={`https://polygonscan.com/tx/${trade.transaction_hash}`} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline">
                     Transação <ExternalLink className="inline size-3" aria-hidden="true" />
                   </a>
                 )}
