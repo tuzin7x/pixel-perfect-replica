@@ -68,6 +68,8 @@ const NOT_ENTITY: Record<string, string> = {
   user_wallet_vaults: "cofre do usuário: só texto cifrado no navegador (0190)",
   user_copy_settings: "regras de cópia de cada usuário (0190)",
   user_real_orders: "ordens reais enviadas do navegador de cada usuário (0190)",
+  suspicious_wallets: "carteiras marcadas como suspeitas por um admin (0191)",
+  wallet_match_events: "entradas e saídas de carteiras suspeitas em partidas (0191); append-only",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

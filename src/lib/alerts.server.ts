@@ -164,6 +164,24 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       link: { to: "/pro-terminal/settings" },
     });
   }
+  // Suspicious wallets entering, adding to, leaving or switching side in a match (wallet_match_events, 0191).
+  const { data: wev } = await db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
+    .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200);
+  const KIND_TXT: Record<string, string> = { entrou: "entrou", aumentou: "aumentou a aposta", saiu: "saiu", trocou_de_lado: "trocou de lado" };
+  const evMatchIds = [...new Set((wev ?? []).map((e: any) => e.match_id as string).filter((x: string) => !names.has(x)))];
+  if (evMatchIds.length) {
+    const { data: ms2 } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", evMatchIds.slice(0, 200));
+    for (const m of ms2 ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
+  }
+  for (const e of wev ?? []) {
+    const marked = (e.reasons ?? []).includes("marcada");
+    items.push({
+      key: `wme:${e.id}`, kind: "carteira", at: Date.parse(e.event_at), priority: marked ? 1 : 2,
+      title: `${names.get(e.match_id) ?? "Partida"} · carteira suspeita ${KIND_TXT[e.kind] ?? e.kind}: ${usd(Number(e.usd))} em ${e.team ?? e.side}`,
+      detail: `Carteira ${String(e.wallet).slice(0, 6)}…${String(e.wallet).slice(-4)} (${(e.reasons ?? []).join(", ").replace(/_/g, " ")}) · ${e.market ?? ""}. Operação observada; não prova intenção.`,
+      link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: e.match_id } },
+    });
+  }
   // Real copies waiting for the owner's approval (automatic server geoblocked) and real orders that failed.
   const { data: ro } = await db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
     .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50);

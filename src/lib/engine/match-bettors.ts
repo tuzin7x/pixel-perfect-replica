@@ -1,0 +1,86 @@
+/**
+ * "Quem está apostando" (dona 2026-11-23): every wallet observed in one match, what it holds and what it did.
+ * Pure. Uses the same direction rule as the integrity index (`directionalFills`): buying a team's outcome or
+ * selling the other team's is money toward that team. Facts only: tags describe behaviour, never intent.
+ */
+import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
+
+export const BIG_USD = 1_000;
+/** A wallet is "fresh" when the 7x first saw it at most this long before its first fill in this match. */
+export const FRESH_MS = 7 * 86_400_000;
+
+export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada";
+export interface BettorEvent { wallet: string; kind: "entrou" | "aumentou" | "saiu" | "trocou_de_lado"; side: Side; usd: number; ts: number; market: string }
+export interface Bettor {
+  wallet: string;
+  toA: number;
+  toB: number;
+  usd: number;
+  /** Net money still pointing to a side (buys toward it minus sells toward the other), 0 when exited. */
+  holding: Side | null;
+  netUsd: number;
+  status: "comprando" | "saiu" | "dois_lados";
+  fills: number;
+  firstTs: number;
+  lastTs: number;
+  markets: string[];
+  tags: BettorTag[];
+}
+
+export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<string> = new Set()): { bettors: Bettor[]; events: BettorEvent[]; leader: Side | null } {
+  const fills = directionalFills(input, asOf);
+  // Direction of each raw fill: + toward its team when BUY, toward the other when SELL. For "holding" we track
+  // net exposure per side: a BUY of team X adds to X; a SELL of team X's outcome removes from X.
+  const marketById = new Map(input.markets.map((m) => [m.conditionId, m]));
+  const known = input.trades.filter((t) => (t.receivedAt ?? t.ts) <= asOf && t.ts <= asOf).sort((a, b) => a.ts - b.ts);
+  const per = new Map<string, { A: number; B: number; netA: number; netB: number; peak: number; fills: number; first: number; last: number; markets: Set<string>; lastHolding: Side | null; switched: boolean }>();
+  const events: BettorEvent[] = [];
+  for (const t of known) {
+    const m = marketById.get(t.conditionId);
+    const team = m?.outcomeSide[t.outcomeIndex === 1 ? 1 : 0];
+    if (!m || !team || !(t.price >= 0.03 && t.price <= 0.97)) continue;
+    const usd = t.size * t.price;
+    const w = per.get(t.wallet) ?? { A: 0, B: 0, netA: 0, netB: 0, peak: 0, fills: 0, first: t.ts, last: t.ts, markets: new Set<string>(), lastHolding: null, switched: false };
+    const wasIn = w.netA + w.netB > 1;
+    if (t.side === "BUY") { if (team === "A") w.netA += usd; else w.netB += usd; }
+    else { if (team === "A") w.netA = Math.max(0, w.netA - usd); else w.netB = Math.max(0, w.netB - usd); }
+    const toward: Side = t.side === "BUY" ? team : team === "A" ? "B" : "A";
+    if (toward === "A") w.A += usd; else w.B += usd;
+    w.fills++; w.last = t.ts; w.markets.add(m.label);
+    const net = w.netA + w.netB;
+    w.peak = Math.max(w.peak, net);
+    const holding: Side | null = net <= Math.max(1, w.peak * 0.1) ? null : w.netA >= w.netB ? "A" : "B";
+    if (!wasIn && t.side === "BUY") events.push({ wallet: t.wallet, kind: w.fills === 1 ? "entrou" : "aumentou", side: team, usd, ts: t.ts, market: m.label });
+    else if (wasIn && t.side === "BUY") events.push({ wallet: t.wallet, kind: "aumentou", side: team, usd, ts: t.ts, market: m.label });
+    if (wasIn && holding === null && w.peak >= 50) events.push({ wallet: t.wallet, kind: "saiu", side: w.lastHolding ?? team, usd, ts: t.ts, market: m.label });
+    if (w.lastHolding && holding && holding !== w.lastHolding) { w.switched = true; events.push({ wallet: t.wallet, kind: "trocou_de_lado", side: holding, usd, ts: t.ts, market: m.label }); }
+    if (holding) w.lastHolding = holding;
+    per.set(t.wallet, w);
+  }
+  let A = 0, B = 0;
+  for (const f of fills) { if (f.toward === "A") A += f.usd; else B += f.usd; }
+  const leader: Side | null = A + B > 0 && Math.max(A, B) / (A + B) >= 0.6 ? (A >= B ? "A" : "B") : null;
+  const bettors: Bettor[] = [...per.entries()].map(([wallet, w]) => {
+    const net = w.netA + w.netB;
+    const holding: Side | null = net <= Math.max(1, w.peak * 0.1) ? null : w.netA >= w.netB ? "A" : "B";
+    const status: Bettor["status"] = holding === null ? "saiu" : w.netA > 1 && w.netB > 1 && Math.min(w.netA, w.netB) / Math.max(w.netA, w.netB) > 0.3 ? "dois_lados" : "comprando";
+    const usd = w.A + w.B;
+    const tags: BettorTag[] = [];
+    const h = input.walletHistory?.[wallet];
+    if (h && w.first - h.firstSeenMs <= FRESH_MS) tags.push("nova");
+    if (usd >= BIG_USD) tags.push("grande");
+    if (leader && holding && holding !== leader) tags.push("contra_o_fluxo");
+    if (holding === null && w.last < input.kickoffMs && w.peak >= 50) tags.push("saiu_antes_do_jogo");
+    if (w.switched) tags.push("trocou_de_lado");
+    if (marked.has(wallet.toLowerCase())) tags.push("marcada");
+    return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags };
+  }).sort((a, b) => b.usd - a.usd);
+  return { bettors, events: events.sort((a, b) => b.ts - a.ts), leader };
+}
+
+/** Suspicious = marked by an admin, followed, or new-and-big, or switched side / left before kickoff with big money. */
+export function isSuspicious(b: Bettor, followed: Set<string> = new Set()): boolean {
+  if (b.tags.includes("marcada") || followed.has(b.wallet.toLowerCase())) return true;
+  if (b.tags.includes("nova") && b.tags.includes("grande")) return true;
+  return b.tags.includes("grande") && (b.tags.includes("trocou_de_lado") || b.tags.includes("saiu_antes_do_jogo"));
+}

@@ -47,3 +47,45 @@ export const getMonitorValidation = createServerFn({ method: "GET" })
     const { readMonitorValidation } = await import("./integrity-monitor.server");
     return readMonitorValidation(supabaseAdmin);
   });
+
+/** Quem está apostando numa partida. */
+export const getMatchBettors = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readMatchBettors } = await import("./integrity-monitor.server");
+    return readMatchBettors(supabaseAdmin, data);
+  });
+
+/** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */
+export const markSuspiciousWallet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { address: string; on: boolean; note?: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(i?.address ?? "") || typeof i.on !== "boolean") throw new Error("Pedido inválido.");
+    return { address: i.address.toLowerCase(), on: i.on, note: String(i.note ?? "").slice(0, 300) };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { setSuspiciousWallet } = await import("./integrity-monitor.server");
+    return setSuspiciousWallet(supabaseAdmin, context.userId, data.address, data.on, data.note);
+  });
+
+/** Is this wallet marked as suspicious? */
+export const getSuspiciousWallet = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { address: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(i?.address ?? "")) throw new Error("Endereço inválido.");
+    return i.address.toLowerCase();
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: row } = await (supabaseAdmin as any).from("suspicious_wallets").select("address,note,created_at").eq("address", data).maybeSingle();
+    return { marked: !!row, note: row?.note ?? null };
+  });
