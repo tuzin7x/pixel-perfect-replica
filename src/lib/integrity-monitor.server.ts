@@ -241,6 +241,7 @@ export async function loadIntegrityInput(
       mapNumber,
       label: shortLabel(l.market_name ?? "", kind, mapNumber),
       outcomeSide,
+      outcomeNames: [os.find((o) => o.index === 0)?.name ?? null, os.find((o) => o.index === 1)?.name ?? null] as [string | null, string | null],
     };
   });
   // Wallet history outside this match: first observation and earlier activity in other markets.
@@ -600,5 +601,23 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
     walletCount: mb.bettors.length, suspiciousCount: susp.length,
     lastEvents: mb.events.slice(0, 6).map((ev) => ({ ...ev, suspicious: susp.some((b) => b.wallet === ev.wallet), alias: alias.get(ev.wallet) ?? null })),
     gaps: loaded.gaps,
+  };
+}
+
+/** Per-market money, % of wallets and top holders of each side, for every market of the match (owner 2026-11-23). */
+export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()) {
+  const { marketHolders } = await import("./engine/market-holders");
+  const loaded = await loadIntegrityInput(db, matchId, now);
+  if (!loaded) return null;
+  const markets = marketHolders(loaded.input, now, 10);
+  const addrs = [...new Set(markets.flatMap((m) => m.sides.flatMap((s) => s.top.map((h) => h.wallet))))].slice(0, 400);
+  const [{ data: ws }, sets] = await Promise.all([
+    addrs.length ? db.from("wallet_addresses").select("address,alias").in("address", addrs) : Promise.resolve({ data: [] }),
+    readSuspiciousSets(db),
+  ]);
+  const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
+  return {
+    match: { teamA: loaded.match.teamA, teamB: loaded.match.teamB },
+    markets: markets.map((m) => ({ ...m, sides: m.sides.map((s) => ({ ...s, top: s.top.map((h) => ({ ...h, alias: alias.get(h.wallet) ?? null, marked: sets.marked.has(h.wallet.toLowerCase()) })) })) })),
   };
 }
