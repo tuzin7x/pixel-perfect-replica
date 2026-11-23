@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, Check, ExternalLink, FileText, Minus, Radio, Search, Siren, Users } from "lucide-react";
+import { Bell, Check, ExternalLink, FileText, Maximize2, Minimize2, Minus, Radio, Search, Siren, Users } from "lucide-react";
 import { getIntegrityBoard, getMatchDecision } from "@/lib/integrity-monitor.functions";
 import { getAlerts } from "@/lib/alerts.functions";
 import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
@@ -67,6 +67,19 @@ function MiniBar({ A, B }: { A: number; B: number }) {
 /** Fixers › Ao vivo (owner 2026-11-23): list · decision card · notices, in one screen. */
 export function FixersGamesView() {
   const { timezone } = useTerminalPreferences();
+  // Full screen without the notices column (owner 2026-11-23); Esc or the button leaves it.
+  const deskRef = useRef<HTMLDivElement>(null);
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setFocus(false); };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  const toggleFocus = () => {
+    if (focus) { setFocus(false); if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); return; }
+    setFocus(true);
+    void deskRef.current?.requestFullscreen?.().catch(() => {});
+  };
   const read = useServerFn(getIntegrityBoard);
   const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 15_000, refetchInterval: 30_000 });
   const [text, setText] = useState("");
@@ -89,9 +102,14 @@ export function FixersGamesView() {
   const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
   const susp = all.filter((r) => r.status !== "finished").reduce((s, r) => s + (r.suspicious ?? 0), 0);
   return (
-    <div className="space-y-3">
+    <div ref={deskRef} className={"space-y-3 " + (focus ? "overflow-y-auto bg-background p-4" : "")}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="flex items-center gap-2 text-xl font-black"><Radio className="size-5 text-red-400" aria-hidden="true" /> Ao vivo</h1>
+        <button type="button" onClick={toggleFocus} aria-pressed={focus}
+          className="order-last ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted sm:order-none">
+          {focus ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
+          {focus ? "Sair da tela cheia" : "Tela cheia"}
+        </button>
         <div className="flex flex-wrap gap-2 font-mono text-xs">
           <span className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-red-200"><b>{live}</b> ao vivo</span>
           <span className="rounded-md border border-border px-2 py-1"><b>{upcoming}</b> próximos</span>
@@ -100,7 +118,7 @@ export function FixersGamesView() {
       </div>
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="os jogos" />
       {q.data && (
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[22rem_minmax(0,1fr)_20rem]">
+        <div className={"grid grid-cols-1 gap-3 " + (focus ? "xl:grid-cols-[22rem_minmax(0,1fr)]" : "xl:grid-cols-[22rem_minmax(0,1fr)_20rem]")}>
           <aside className="order-2 min-w-0 space-y-2 xl:order-1" aria-label="Jogos">
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -148,7 +166,7 @@ export function FixersGamesView() {
           <main className="order-1 min-w-0 xl:order-2">
             {selected ? <DecisionCard key={selected.matchId} row={selected} timezone={timezone} /> : <p className="rounded-xl border border-border/60 p-6 text-sm text-muted-foreground">Nenhum jogo com mercado ligado agora.</p>}
           </main>
-          <aside className="order-3 min-w-0" aria-label="Avisos"><NoticesFeed timezone={timezone} /></aside>
+          {!focus && <aside className="order-3 min-w-0" aria-label="Avisos"><NoticesFeed timezone={timezone} /></aside>}
         </div>
       )}
       <p className="text-xs text-muted-foreground">Dinheiro = operações observadas pelo 7x (amostra, não o volume total). O índice de 0 a 100 é indício, não prova. A leitura do dinheiro está em teste e não é recomendação de aposta.</p>
@@ -259,9 +277,17 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                     {d.topWallets.slice(0, 5).map((w) => (
                       <li key={w.wallet} className={"grid grid-cols-[4px_minmax(0,1fr)_auto] items-center gap-2 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
                         <span aria-hidden="true" className={"h-7 rounded " + (w.holding === "A" ? "bg-team-a" : w.holding === "B" ? "bg-team-b" : "bg-zinc-600")} />
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <WalletChip address={w.wallet} label={w.alias} />
-                          {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-black text-red-300">SUSPEITA</span>}
+                        <span className="min-w-0">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <WalletChip address={w.wallet} label={w.alias} />
+                            {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-black text-red-300">SUSPEITA</span>}
+                          </span>
+                          {/* Where it bet (owner 2026-11-23): which markets and how much on each side. */}
+                          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                            {(w.markets ?? []).slice(0, 4).map((m) => <span key={m} className="rounded border border-border px-1">{m}</span>)}
+                            {w.toA > 1 && <span><b className="text-team-a">{row.teamA}</b> {usd(w.toA)}</span>}
+                            {w.toB > 1 && <span><b className="text-team-b">{row.teamB}</b> {usd(w.toB)}</span>}
+                          </span>
                         </span>
                         <span className="text-right">
                           <span className="block font-mono text-sm font-black">{usd(w.usd)}</span>
@@ -272,6 +298,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                   </ul>
                 ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
               </section>
+              <LiveTradesFeed matchId={row.matchId} title="Operações ao vivo" max={25} compact />
             </div>
 
             <div className="min-w-0 space-y-3">
@@ -299,7 +326,6 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
                 <FileText className="size-4" aria-hidden="true" /> Relatório completo
               </Link>
-              <LiveTradesFeed matchId={row.matchId} title="Operações ao vivo" max={15} compact />
             </div>
           </div>
         </div>
