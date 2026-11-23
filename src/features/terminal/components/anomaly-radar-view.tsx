@@ -569,7 +569,7 @@ export function AnomalyRadarView() {
             </p>
           )}
           {selectedId && (
-            <div id={`alert-${selectedId}`} className="scroll-mt-24 rounded-lg ring-offset-background target:ring-2 target:ring-violet-400">
+            <div id={`alert-${selectedId}`} className="scroll-mt-24 rounded-lg ring-offset-background target:ring-2 target:ring-zinc-400">
               <AnomalyInvestigation
               recordId={selectedId}
               alert={selected}

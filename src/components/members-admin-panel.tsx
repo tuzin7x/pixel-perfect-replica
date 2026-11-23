@@ -27,7 +27,7 @@ export function MembersAdminPanel() {
   const rows = (q.data ?? []).filter((m) => !term || `${m.nickname ?? ""} ${m.email ?? ""}`.toLowerCase().includes(term.toLowerCase()));
   return (
     <Card className="mb-8 overflow-hidden border-amber-400/30 p-0 shadow-[0_0_40px_-18px_#f59e0b]">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border/60 bg-gradient-to-r from-amber-500/15 via-fuchsia-500/10 to-transparent px-5 py-4">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border/60 bg-gradient-to-r from-amber-500/15 via-zinc-500/10 to-transparent px-5 py-4">
         <Users className="size-5 text-amber-300" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="font-display text-lg font-extrabold">Membros <StaffBadge owner /></h2>

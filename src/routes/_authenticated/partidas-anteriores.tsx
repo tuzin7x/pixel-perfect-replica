@@ -138,7 +138,7 @@ function PastMatches2026(){
   </AppShell>;
 }
 
-const TIER_STYLE:Record<string,string>={s:"bg-amber-400/15 text-amber-300 ring-amber-400/40",a:"bg-fuchsia-500/15 text-fuchsia-300 ring-fuchsia-400/40",
+const TIER_STYLE:Record<string,string>={s:"bg-amber-400/15 text-amber-300 ring-amber-400/40",a:"bg-orange-500/15 text-orange-300 ring-orange-400/40",
   b:"bg-primary/15 text-primary-glow ring-primary/40",c:"bg-sky-500/10 text-sky-300 ring-sky-400/30",d:"bg-muted text-muted-foreground ring-border"};
 
 function groupByDay(rows:any[]):[string,any[]][]{

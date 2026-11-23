@@ -103,8 +103,8 @@ function AuthPage() {
     <div className="relative min-h-screen overflow-hidden bg-[#08090c]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: "linear-gradient(rgba(255,91,98,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,91,98,.55) 1px,transparent 1px)", backgroundSize: "44px 44px" }} />
-        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-violet-700/15 blur-[110px]" />
-        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-fuchsia-700/10 blur-[110px]" style={{ animationDelay: "1.5s" }} />
+        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-zinc-700/15 blur-[110px]" />
+        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-zinc-700/10 blur-[110px]" style={{ animationDelay: "1.5s" }} />
       </div>
       <div className="relative mx-auto grid min-h-screen max-w-7xl items-center gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[1.1fr_minmax(0,26rem)]">
         {/* showcase */}
@@ -115,12 +115,12 @@ function AuthPage() {
             <Link to="/" className="lp-up flex items-center gap-4" aria-label="7x Intelligence — início">
               <HeroLogo size={104} />
               <div>
-                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#c4b5fd] to-[#8b5cf6] bg-clip-text text-transparent">7x</span> Intelligence</p>
+                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#f4f4f5] to-[#e4e4e7] bg-clip-text text-transparent">7x</span> Intelligence</p>
                 <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
-              Palpites gravados <span className="bg-gradient-to-r from-[#c4b5fd] via-[#8b5cf6] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
+              Palpites gravados <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
             </h1>
             <div className="lp-up mt-8 max-w-xl" style={{ animationDelay: "0.2s" }}><LiveScoreCard s={stats} compact /></div>
           </div>
@@ -155,7 +155,7 @@ function AuthPage() {
                     <form method="post" action="/auth" onSubmit={signIn} className="space-y-3">
                       <Field id="si-email" name="email" label="E-mail" type="email" />
                       <Field id="si-pass" name="password" label="Senha" type="password" />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#71717a] to-[#e4e4e7] font-bold text-white shadow-[0_0_24px_-6px_#e4e4e7] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Entrando…" : "Entrar"}
                       </Button>
                     </form>
@@ -167,7 +167,7 @@ function AuthPage() {
                       <Field id="su-name" name="name" label="Nome" required={false} />
                       <Field id="su-email" name="email" label="E-mail" type="email" />
                       <Field id="su-pass" name="password" label="Senha (mín. 8 caracteres)" type="password" minLength={8} />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#71717a] to-[#e4e4e7] font-bold text-white shadow-[0_0_24px_-6px_#e4e4e7] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Criando…" : "Criar conta"}
                       </Button>
                     </form>

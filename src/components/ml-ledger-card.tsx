@@ -13,9 +13,9 @@ export function MlLedgerCard() {
   const q = useQuery({ queryKey: ["ml_ledger_v1"], queryFn: () => fetch(), staleTime: 60_000 });
   const d = q.data;
   return (
-    <section className="mb-5 rounded-xl border border-fuchsia-400/30 bg-card/85 p-4 md:p-5" aria-label="Palpites ML">
+    <section className="mb-5 rounded-xl border border-zinc-400/30 bg-card/85 p-4 md:p-5" aria-label="Palpites ML">
       <div className="flex items-center gap-2">
-        <BrainCircuit className="size-5 text-fuchsia-300" aria-hidden="true" />
+        <BrainCircuit className="size-5 text-zinc-300" aria-hidden="true" />
         <h2 className="text-[15px] font-bold">Palpites ML <span className="font-normal text-muted-foreground">(em teste, resultados reais)</span></h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
