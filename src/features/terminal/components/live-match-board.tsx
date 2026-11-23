@@ -11,6 +11,7 @@ import {
 } from "@/features/terminal/lib/live-market-board";
 import { terminalDate, WalletLink } from "./terminal-shared";
 import { FixersPhaseReport } from "./fixers-phase-report";
+import type { TerminalMarketInspection } from "./market-evidence-panel";
 
 type ReadState = "loading" | "error" | "ready" | "unlinked";
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
   state: ReadState;
   scheduledAt: string;
   matchStatus: string;
+  inspection?: TerminalMarketInspection | null;
   anomalyScore?: number | null | undefined;
 };
 
@@ -53,7 +55,7 @@ function FlowWindowCard({ flow }: { flow: WindowFlow }) {
 
 export function LiveMatchBoard({
   conditions, marketNames, trades, movements, asOf, timezone, minUsd, state, anomalyScore,
-  scheduledAt, matchStatus,
+  scheduledAt, matchStatus, inspection,
 }: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const selected = chosen && conditions.includes(chosen) ? chosen : conditions[0] ?? null;
@@ -212,6 +214,7 @@ export function LiveMatchBoard({
             asOf={asOf}
             timezone={timezone}
             minUsd={minUsd}
+            inspection={inspection}
           />
 
           <Card className="space-y-3 rounded-2xl p-4 sm:p-5">
