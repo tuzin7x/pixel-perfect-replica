@@ -124,6 +124,45 @@ describe("Fixers evidence timeline per market", () => {
     expect(pending.current?.phase).toBe("minutes");
     expect(pending.phases[1]?.trades).toBe(1);
   });
+  it("does not count multiple volume alerts as independent signs", () => {
+    const r = buildFixersPhaseReport({
+      ...input, trades: [fill("a", -12, "BUY", "A", 1800)],
+      movements: [
+        movement("large-a", -12, "large-buy"),
+        movement("large-b", -12, "large-sell"),
+        movement("accumulated", -12, "accumulated-entry"),
+        movement("burst", -12, "burst"),
+      ],
+    });
+    expect(r.phases[1]?.score).toBeLessThan(20);
+    expect(r.phases[1]?.verdict).toBe("baixa");
+  });
+  it("uses only server-verified tradeable price points known within the phase", () => {
+    const r = buildFixersPhaseReport({
+      ...input, trades: [fill("x", -10, "BUY", "A", 1900)],
+      priceOutcomes: ["Equipe A", "Equipe B"],
+      priceHistory: [
+        { at: iso(kickoff - 20 * 60_000), knownAt: iso(kickoff - 19 * 60_000),
+          midpoint1: 0.42, midpoint2: 0.58, tradeable: true },
+        { at: iso(kickoff - 7 * 60_000), knownAt: iso(kickoff - 6 * 60_000),
+          midpoint1: 0.51, midpoint2: 0.49, tradeable: true },
+      ],
+    });
+    expect(r.phases[1]?.price?.outcome).toBe("Equipe A");
+    expect(r.phases[1]?.price?.changePp).toBeCloseTo(9);
+    expect(r.phases[1]?.explanation.join(" ")).toContain("Preço histórico verificado");
+    const late = buildFixersPhaseReport({
+      ...input, trades: [fill("x", -10, "BUY", "A", 1900)],
+      priceHistory: [
+        { at: iso(kickoff - 20 * 60_000), knownAt: iso(kickoff + 5 * 60_000),
+          midpoint1: 0.42, midpoint2: 0.58, tradeable: true },
+        { at: iso(kickoff - 7 * 60_000), knownAt: iso(kickoff + 5 * 60_000),
+          midpoint1: 0.51, midpoint2: 0.49, tradeable: true },
+      ],
+    });
+    expect(late.phases[1]?.price).toBeNull();
+  });
+
   it("never invents a score or market volume for an unlinked market", () => {
     const r = buildFixersPhaseReport({ ...input, conditionId: "invalid", trades: [] });
     expect(r.phases).toEqual([]);
