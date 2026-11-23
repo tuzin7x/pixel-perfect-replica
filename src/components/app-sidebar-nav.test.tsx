@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SidebarNav, TerminalMobileNav } from "./app-sidebar-nav";
+import { SidebarNav, WorkspaceTabs } from "./app-sidebar-nav";
+import { destinationFor, workspaceFor } from "@/lib/nav-config";
 const route = vi.hoisted(() => ({ pathname: "/pro-terminal/wallets" }));
 vi.mock("@tanstack/react-router", () => ({
   useRouterState: ({ select }: any) => select({ location: route }),
@@ -11,46 +12,38 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 afterEach(cleanup);
-describe("sidebar navigation regressions", () => {
-  it("keeps single-item destinations visible away from their own route", () => {
-    render(<SidebarNav unread={0} isAdmin />);
-    for (const label of ["Painel", "Administração", "Configurações"]) {
-      const link = screen.getByRole("link", { name: label });
-      expect(link.parentElement).not.toHaveClass("hidden");
-    }
+
+describe("navigation by task (redesign 2026-11-23)", () => {
+  it("five destinations plus Ajustes, one active at a time", () => {
+    route.pathname = "/pro-terminal/wallets";
+    render(<SidebarNav isAdmin />);
+    for (const label of ["Início", "Partidas", "Fixers", "Operações", "7x Predict", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(6);
+    const active = screen.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page");
+    expect(active.map((a) => a.textContent)).toEqual(["Fixers"]);
   });
-  it("marks only the active destination and uses valid collapsible group ids", () => {
-    render(<SidebarNav unread={0} isAdmin />);
-    expect(
-      screen.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page"),
-    ).toHaveLength(1);
-    const toggle = screen.getByRole("button", { name: "Polymarket Fixers" });
-    expect(toggle.getAttribute("aria-controls")).not.toMatch(/\s/);
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
+  it("the Fixers workspace keeps every old terminal page reachable as a sub-tab", () => {
+    route.pathname = "/pro-terminal/wallets";
+    render(<WorkspaceTabs isAdmin />);
+    for (const label of ["Radar", "Suspeita por partida", "Fluxo do dinheiro", "Carteiras", "Sinais", "Resumo técnico"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Carteiras" })).toHaveAttribute("aria-current", "page");
   });
-  it("exposes all eight terminal destinations on mobile, including signals and the integrity monitor", () => {
-    render(<TerminalMobileNav isAdmin />);
-    expect(screen.getAllByRole("link")).toHaveLength(8);
-    expect(screen.getByRole("link", { name: /Suspeita de match-fixing/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Signal Center" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Fluxo de Mercado" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
+  it("members without the admin role never see Fixers, Operações or admin tabs", () => {
+    route.pathname = "/configuracoes";
+    render(<><SidebarNav isAdmin={false} /><WorkspaceTabs isAdmin={false} /></>);
+    expect(screen.queryByRole("link", { name: "Fixers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Operações" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "7x Predict" })).toBeInTheDocument();
   });
-  it("hides restricted Terminal destinations for other members", () => {
-    render(
-      <>
-        <SidebarNav unread={0} isAdmin={false} />
-        <TerminalMobileNav isAdmin={false} />
-      </>,
-    );
-    expect(screen.queryByText("Polymarket Fixers")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("navigation", { name: "Seções do terminal" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Painel" })).toBeInTheDocument();
+  it("old routes map to their new home (deep links keep working)", () => {
+    expect(destinationFor("/pro-terminal")).toBe("/pro-terminal/anomaly");
+    expect(destinationFor("/pro-terminal/matches")).toBe("/partidas-anteriores");
+    expect(destinationFor("/pro-terminal/settings")).toBe("/configuracoes");
+    expect(destinationFor("/admin")).toBe("/configuracoes");
+    expect(destinationFor("/bot-winrate")).toBe("/painel");
+    expect(destinationFor("/partidas/abc")).toBe("/partidas-anteriores");
+    expect(destinationFor("/operacoes/copytrade")).toBe("/operacoes");
+    expect(workspaceFor("/pro-terminal/integridade/x")?.label).toBe("Polymarket Fixers");
   });
 });

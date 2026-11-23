@@ -21,15 +21,19 @@ import { Route as AuthenticatedBotWinrateRouteImport } from './routes/_authentic
 import { Route as AuthenticatedComunidadeRouteImport } from './routes/_authenticated/comunidade'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
+import { Route as AuthenticatedInicioRouteImport } from './routes/_authenticated/inicio'
 import { Route as AuthenticatedMeusPalpitesRouteImport } from './routes/_authenticated/meus-palpites'
 import { Route as AuthenticatedModelosRouteImport } from './routes/_authenticated/modelos'
 import { Route as AuthenticatedNotificacoesRouteImport } from './routes/_authenticated/notificacoes'
 import { Route as AuthenticatedOddsCs2RouteImport } from './routes/_authenticated/odds-cs2'
+import { Route as AuthenticatedOperacoesRouteRouteImport } from './routes/_authenticated/operacoes/route'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPartidasAnterioresRouteImport } from './routes/_authenticated/partidas-anteriores'
 import { Route as AuthenticatedProTerminalRouteRouteImport } from './routes/_authenticated/pro-terminal/route'
 import { Route as AuthenticatedRankingRouteImport } from './routes/_authenticated/ranking'
 import { Route as AuthenticatedUpdatesRouteImport } from './routes/_authenticated/updates'
+import { Route as AuthenticatedOperacoesIndexRouteImport } from './routes/_authenticated/operacoes/index'
+import { Route as AuthenticatedOperacoesCopytradeRouteImport } from './routes/_authenticated/operacoes/copytrade'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
 import { Route as AuthenticatedProTerminalIndexRouteImport } from './routes/_authenticated/pro-terminal/index'
 import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
@@ -125,6 +129,11 @@ const AuthenticatedHistoricoRoute = AuthenticatedHistoricoRouteImport.update({
   path: '/historico',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedInicioRoute = AuthenticatedInicioRouteImport.update({
+  id: '/inicio',
+  path: '/inicio',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMeusPalpitesRoute =
   AuthenticatedMeusPalpitesRouteImport.update({
     id: '/meus-palpites',
@@ -147,6 +156,12 @@ const AuthenticatedOddsCs2Route = AuthenticatedOddsCs2RouteImport.update({
   path: '/odds-cs2',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOperacoesRouteRoute =
+  AuthenticatedOperacoesRouteRouteImport.update({
+    id: '/operacoes',
+    path: '/operacoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedPainelRoute = AuthenticatedPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
@@ -174,6 +189,18 @@ const AuthenticatedUpdatesRoute = AuthenticatedUpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedOperacoesIndexRoute =
+  AuthenticatedOperacoesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedOperacoesRouteRoute,
+  } as any)
+const AuthenticatedOperacoesCopytradeRoute =
+  AuthenticatedOperacoesCopytradeRouteImport.update({
+    id: '/copytrade',
+    path: '/copytrade',
+    getParentRoute: () => AuthenticatedOperacoesRouteRoute,
+  } as any)
 const AuthenticatedPartidasMatchIdRoute =
   AuthenticatedPartidasMatchIdRouteImport.update({
     id: '/partidas/$matchId',
@@ -360,6 +387,7 @@ export interface FileRoutesByFullPath {
   '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
+  '/operacoes': typeof AuthenticatedOperacoesRouteRouteWithChildren
   '/pro-terminal': typeof AuthenticatedProTerminalRouteRouteWithChildren
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin': typeof AuthenticatedAdminRoute
@@ -368,6 +396,7 @@ export interface FileRoutesByFullPath {
   '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/inicio': typeof AuthenticatedInicioRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/modelos': typeof AuthenticatedModelosRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
@@ -376,6 +405,7 @@ export interface FileRoutesByFullPath {
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
+  '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -388,6 +418,7 @@ export interface FileRoutesByFullPath {
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/operacoes/': typeof AuthenticatedOperacoesIndexRoute
   '/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
   '/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
@@ -422,6 +453,7 @@ export interface FileRoutesByTo {
   '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
+  '/inicio': typeof AuthenticatedInicioRoute
   '/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/modelos': typeof AuthenticatedModelosRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
@@ -430,6 +462,7 @@ export interface FileRoutesByTo {
   '/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
   '/ranking': typeof AuthenticatedRankingRoute
   '/updates': typeof AuthenticatedUpdatesRoute
+  '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -442,6 +475,7 @@ export interface FileRoutesByTo {
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/operacoes': typeof AuthenticatedOperacoesIndexRoute
   '/pro-terminal': typeof AuthenticatedProTerminalIndexRoute
   '/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
@@ -471,6 +505,7 @@ export interface FileRoutesById {
   '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
+  '/_authenticated/operacoes': typeof AuthenticatedOperacoesRouteRouteWithChildren
   '/_authenticated/pro-terminal': typeof AuthenticatedProTerminalRouteRouteWithChildren
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
@@ -479,6 +514,7 @@ export interface FileRoutesById {
   '/_authenticated/comunidade': typeof AuthenticatedComunidadeRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
+  '/_authenticated/inicio': typeof AuthenticatedInicioRoute
   '/_authenticated/meus-palpites': typeof AuthenticatedMeusPalpitesRoute
   '/_authenticated/modelos': typeof AuthenticatedModelosRoute
   '/_authenticated/notificacoes': typeof AuthenticatedNotificacoesRoute
@@ -487,6 +523,7 @@ export interface FileRoutesById {
   '/_authenticated/partidas-anteriores': typeof AuthenticatedPartidasAnterioresRoute
   '/_authenticated/ranking': typeof AuthenticatedRankingRoute
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
+  '/_authenticated/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -499,6 +536,7 @@ export interface FileRoutesById {
   '/api/cron/wallet-sync': typeof ApiCronWalletSyncRoute
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
+  '/_authenticated/operacoes/': typeof AuthenticatedOperacoesIndexRoute
   '/_authenticated/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
   '/_authenticated/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
@@ -528,6 +566,7 @@ export interface FileRouteTypes {
     | '/auditoria'
     | '/auth'
     | '/mcp'
+    | '/operacoes'
     | '/pro-terminal'
     | '/.well-known/oauth-protected-resource'
     | '/admin'
@@ -536,6 +575,7 @@ export interface FileRouteTypes {
     | '/comunidade'
     | '/configuracoes'
     | '/historico'
+    | '/inicio'
     | '/meus-palpites'
     | '/modelos'
     | '/notificacoes'
@@ -544,6 +584,7 @@ export interface FileRouteTypes {
     | '/partidas-anteriores'
     | '/ranking'
     | '/updates'
+    | '/operacoes/copytrade'
     | '/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -556,6 +597,7 @@ export interface FileRouteTypes {
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/operacoes/'
     | '/pro-terminal/'
     | '/pro-terminal/integridade/$matchId'
     | '/pro-terminal/matches/$matchId'
@@ -590,6 +632,7 @@ export interface FileRouteTypes {
     | '/comunidade'
     | '/configuracoes'
     | '/historico'
+    | '/inicio'
     | '/meus-palpites'
     | '/modelos'
     | '/notificacoes'
@@ -598,6 +641,7 @@ export interface FileRouteTypes {
     | '/partidas-anteriores'
     | '/ranking'
     | '/updates'
+    | '/operacoes/copytrade'
     | '/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -610,6 +654,7 @@ export interface FileRouteTypes {
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/operacoes'
     | '/pro-terminal'
     | '/pro-terminal/integridade/$matchId'
     | '/pro-terminal/matches/$matchId'
@@ -638,6 +683,7 @@ export interface FileRouteTypes {
     | '/auditoria'
     | '/auth'
     | '/mcp'
+    | '/_authenticated/operacoes'
     | '/_authenticated/pro-terminal'
     | '/.well-known/oauth-protected-resource'
     | '/_authenticated/admin'
@@ -646,6 +692,7 @@ export interface FileRouteTypes {
     | '/_authenticated/comunidade'
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
+    | '/_authenticated/inicio'
     | '/_authenticated/meus-palpites'
     | '/_authenticated/modelos'
     | '/_authenticated/notificacoes'
@@ -654,6 +701,7 @@ export interface FileRouteTypes {
     | '/_authenticated/partidas-anteriores'
     | '/_authenticated/ranking'
     | '/_authenticated/updates'
+    | '/_authenticated/operacoes/copytrade'
     | '/_authenticated/partidas/$matchId'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -666,6 +714,7 @@ export interface FileRouteTypes {
     | '/api/cron/wallet-sync'
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
+    | '/_authenticated/operacoes/'
     | '/_authenticated/pro-terminal/'
     | '/_authenticated/pro-terminal/integridade/$matchId'
     | '/_authenticated/pro-terminal/matches/$matchId'
@@ -804,6 +853,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoricoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/inicio': {
+      id: '/_authenticated/inicio'
+      path: '/inicio'
+      fullPath: '/inicio'
+      preLoaderRoute: typeof AuthenticatedInicioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/meus-palpites': {
       id: '/_authenticated/meus-palpites'
       path: '/meus-palpites'
@@ -830,6 +886,13 @@ declare module '@tanstack/react-router' {
       path: '/odds-cs2'
       fullPath: '/odds-cs2'
       preLoaderRoute: typeof AuthenticatedOddsCs2RouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/operacoes': {
+      id: '/_authenticated/operacoes'
+      path: '/operacoes'
+      fullPath: '/operacoes'
+      preLoaderRoute: typeof AuthenticatedOperacoesRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/painel': {
@@ -866,6 +929,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/updates'
       preLoaderRoute: typeof AuthenticatedUpdatesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/operacoes/': {
+      id: '/_authenticated/operacoes/'
+      path: '/'
+      fullPath: '/operacoes/'
+      preLoaderRoute: typeof AuthenticatedOperacoesIndexRouteImport
+      parentRoute: typeof AuthenticatedOperacoesRouteRoute
+    }
+    '/_authenticated/operacoes/copytrade': {
+      id: '/_authenticated/operacoes/copytrade'
+      path: '/copytrade'
+      fullPath: '/operacoes/copytrade'
+      preLoaderRoute: typeof AuthenticatedOperacoesCopytradeRouteImport
+      parentRoute: typeof AuthenticatedOperacoesRouteRoute
     }
     '/_authenticated/partidas/$matchId': {
       id: '/_authenticated/partidas/$matchId'
@@ -1101,6 +1178,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedOperacoesRouteRouteChildren {
+  AuthenticatedOperacoesCopytradeRoute: typeof AuthenticatedOperacoesCopytradeRoute
+  AuthenticatedOperacoesIndexRoute: typeof AuthenticatedOperacoesIndexRoute
+}
+
+const AuthenticatedOperacoesRouteRouteChildren: AuthenticatedOperacoesRouteRouteChildren =
+  {
+    AuthenticatedOperacoesCopytradeRoute: AuthenticatedOperacoesCopytradeRoute,
+    AuthenticatedOperacoesIndexRoute: AuthenticatedOperacoesIndexRoute,
+  }
+
+const AuthenticatedOperacoesRouteRouteWithChildren =
+  AuthenticatedOperacoesRouteRoute._addFileChildren(
+    AuthenticatedOperacoesRouteRouteChildren,
+  )
+
 interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
   AuthenticatedProTerminalIntegridadeMatchIdRoute: typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
@@ -1149,6 +1242,7 @@ const AuthenticatedProTerminalRouteRouteWithChildren =
   )
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedOperacoesRouteRoute: typeof AuthenticatedOperacoesRouteRouteWithChildren
   AuthenticatedProTerminalRouteRoute: typeof AuthenticatedProTerminalRouteRouteWithChildren
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArenaRoute: typeof AuthenticatedArenaRoute
@@ -1156,6 +1250,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedComunidadeRoute: typeof AuthenticatedComunidadeRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
+  AuthenticatedInicioRoute: typeof AuthenticatedInicioRoute
   AuthenticatedMeusPalpitesRoute: typeof AuthenticatedMeusPalpitesRoute
   AuthenticatedModelosRoute: typeof AuthenticatedModelosRoute
   AuthenticatedNotificacoesRoute: typeof AuthenticatedNotificacoesRoute
@@ -1168,6 +1263,8 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedOperacoesRouteRoute:
+    AuthenticatedOperacoesRouteRouteWithChildren,
   AuthenticatedProTerminalRouteRoute:
     AuthenticatedProTerminalRouteRouteWithChildren,
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
@@ -1176,6 +1273,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedComunidadeRoute: AuthenticatedComunidadeRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,
+  AuthenticatedInicioRoute: AuthenticatedInicioRoute,
   AuthenticatedMeusPalpitesRoute: AuthenticatedMeusPalpitesRoute,
   AuthenticatedModelosRoute: AuthenticatedModelosRoute,
   AuthenticatedNotificacoesRoute: AuthenticatedNotificacoesRoute,

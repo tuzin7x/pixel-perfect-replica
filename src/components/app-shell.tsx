@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, type ReactNode } from "react";
 import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -27,8 +27,8 @@ import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
-import { SidebarNav, TerminalMobileNav, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
-import { getNavCategory } from "@/lib/nav-config";
+import { SidebarNav, WorkspaceTabs, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
+import { destinationFor, getNavCategory } from "@/lib/nav-config";
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; tag?: string; search?: Record<string, string> };
 
@@ -90,6 +90,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   const { data: me } = useQuery(currentUserQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (state) => state.location.pathname }).replace(/\/$/, "") || "/";
   const dbLive = useContext(DbStreamContext);
   const unread = useNotifications().unread;
   usePresenceHeartbeat(!!me);
@@ -138,8 +139,11 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               key={to}
               to={to}
               preload="intent"
-              className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg border border-border/70 px-3 text-xs font-medium text-muted-foreground"
-              activeProps={{ className: "border-primary bg-primary text-primary-foreground shadow-[0_0_12px_var(--primary)]" }}
+              aria-current={destinationFor(pathname) === to ? "page" : undefined}
+              className={cn(
+                "inline-flex min-h-11 items-center whitespace-nowrap rounded-full border px-3.5 text-xs font-medium",
+                destinationFor(pathname) === to ? "border-primary/60 bg-primary/15 text-foreground" : "border-border/70 text-muted-foreground",
+              )}
             >
               <Icon className="size-4" aria-hidden="true" />
               <span className="ml-1.5">{label}</span>
@@ -151,7 +155,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
       <div className="flex">
         {/* Side nav */}
         <aside className="intel-sidebar sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r p-2.5 lg:flex">
-          <SidebarNav unread={unread} isAdmin={!!me?.isAdmin} />
+          <SidebarNav isAdmin={!!me?.isAdmin} />
           <div className="mt-auto space-y-3">
             {/* Banner da Arena de Palpites removido conforme solicitação (2026-11-21) */}
             <div
@@ -172,7 +176,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
-          <TerminalMobileNav isAdmin={!!me?.isAdmin} />
+          <WorkspaceTabs isAdmin={!!me?.isAdmin} />
           {children}
         </main>
       </div>

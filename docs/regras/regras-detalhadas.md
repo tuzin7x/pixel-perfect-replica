@@ -254,3 +254,9 @@ Cada seção `### Rnn` vale como se estivesse no `AGENTS.md`. Antes de mexer em 
 - A Polymarket classifica o Brasil como "close-only" no site e na API: não se abre posição nova. Aposta automática real não é construída nem contornada (VPN, conta de terceiros, outra jurisdição). As entradas do monitor são simuladas, com preço real da hora e regra pré-registrada no diário.
 - Por quê: o bot perdia para o fechamento (CLV −5 %, significativo) e a dona mudou o objetivo para integridade de mercado.
 
+### R59 Navegação por tarefa, Operações e copytrade (dona, 2026-11-23)
+- Cinco destinos (Início, Partidas, Fixers, Operações, 7x Predict) e Ajustes no rodapé; as páginas internas são subabas (`WORKSPACES`). Nenhuma rota antiga foi removida.
+- Minha Polymarket lê a conta só pelo endereço público (Data API v2). O 7x nunca pede, guarda ou envia chave privada, segredo de API ou assinatura.
+- Copytrade: modos Observar e Simular. A cópia usa valor fixo das regras (nunca o tamanho da carteira original), o primeiro preço observado depois de o 7x receber o sinal, mais 1 c e a taxa; sem preço a tempo é "oportunidade perdida". O executor de ordens reais não existe (`REAL_TRADING_ENABLED = false`); ligá-lo exige decisão da dona, região elegível e uma revisão de segurança própria.
+- Progresso e inventário: `docs/operations/7x-next-progresso.md`.
+

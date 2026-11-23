@@ -47,10 +47,10 @@ function Landing() {
         <span className="font-display text-lg font-black sm:hidden">7x</span>
         <nav className="flex items-center gap-2 whitespace-nowrap">
           {signedIn ? (
-            <Link to="/painel" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Abrir Painel</Link>
+            <Link to="/inicio" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] transition hover:brightness-110">Abrir o 7x</Link>
           ) : (<>
             <Link to="/auth" className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">Entrar</Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Criar conta</Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] transition hover:brightness-110">Criar conta</Link>
           </>)}
         </nav>
       </header>
@@ -61,7 +61,7 @@ function Landing() {
           <div className="lp-up flex items-center gap-4">
             <HeroLogo size={92} />
             <div>
-              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
+              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#c4b5fd] to-[#8b5cf6] bg-clip-text text-transparent">7x</span> Intelligence</p>
               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
             </div>
           </div>
@@ -71,18 +71,18 @@ function Landing() {
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
             Previsões de CS2 com{" "}
-            <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">dados verificáveis</span>.
+            <span className="bg-gradient-to-r from-[#c4b5fd] via-[#8b5cf6] to-[#f6f6f7] bg-clip-text text-transparent">dados verificáveis</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
             O 7x reúne <b className="text-foreground">previsões registradas antes da partida</b> e monitoramento de carteiras e mercados vinculados. O desempenho é conferido pelo <b className="text-foreground">resultado oficial</b>; dados ausentes não são estimados.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
-              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
+              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#8b5cf6] to-[#6d28d9] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition-[background-position] duration-500 hover:bg-right">
                 Abrir Painel <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
               </Link>
             ) : (<>
-            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
+            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#8b5cf6] to-[#6d28d9] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition-[background-position] duration-500 hover:bg-right">
               Começar agora <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
             </Link>
             <Link to="/auth" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
@@ -119,9 +119,9 @@ function Landing() {
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#ff5058]">
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
               <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-red-400/10">0{i + 1}</span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#c9333e]/40 to-[#ff575f]/20 ring-1 ring-red-400/25">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9]/40 to-[#8b5cf6]/20 ring-1 ring-red-400/25">
                 <Icon className="size-5 text-[#ffb4b6]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
@@ -171,7 +171,7 @@ function Landing() {
             <div className="flex justify-center"><HeroLogo size={110} /></div>
             <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Explore previsões e movimentações do mercado</h2>
             <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Histórico auditável, partidas e carteiras monitoradas, além da Arena com coins virtuais.</p>
-            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition hover:brightness-110">
+            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition hover:brightness-110">
               Criar conta grátis <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </div>
