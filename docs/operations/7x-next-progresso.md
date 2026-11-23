@@ -61,6 +61,8 @@ agente da Lovable).
 - Gravação do monitor como passo `integridade` do job de pesquisa (agendador gerenciado, sem cron novo).
 - Coleta ampliada; central de alertas; preferências de Operações salvas por usuário; 25 PRs de refactor integrados.
 - Testes: `tsc` ok, `vitest` 2.926 ok, `vite build` ok.
+- **Publicado** em 23/11 ~10h23 UTC (deploy `7e69dc8e`, PRs #290/#291). Primeira execução em produção do passo `integridade`: 4 partidas lidas, 4 relatórios gravados.
+- **Incidente da coleta (resolvido):** o checkpoint do coletor estava no limite (92 mercados, 1,99 MB) e todas as rodadas gravavam zero operações (p50 de atraso ≈ 4,5 h, p95 ≈ 40 h nas 6 h anteriores). O checkpoint foi enxugado no banco às ~10h20 UTC, e a correção no código (#292/#293) poda os mercados antigos.
 
 ## Próximos passos (priorizados)
 1. Medir p50/p95 do atraso da coleta ampliada e a cobertura contra o volume da Polymarket.
