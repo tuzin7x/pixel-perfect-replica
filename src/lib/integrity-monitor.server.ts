@@ -338,21 +338,44 @@ export function storedEntry(r: any, kickoffMs: number): PaperEntry {
 }
 
 /** Board: the current reading of each linked match, with the recorded simulated entry when there is one. */
+/** Runs `fn` over items with at most `n` in flight (the board used to read 40 fixtures one after another: ~11 s). */
+export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => { for (;;) { const i = next++; if (i >= items.length) return; out[i] = await fn(items[i]!); } };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+  return out;
+}
+
+/**
+ * Same board for every admin (viewer-independent): shared cache, 20 s fresh, served stale up to 10 min while it
+ * recomputes in the background, so a page never waits for the full computation (owner 2026-11-23: "rápido").
+ */
+export async function readIntegrityBoardCached(db: Db) {
+  const { sharedCached } = await import("./shared-cache.server");
+  return sharedCached("integrity-board-v3", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+}
+
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
   // Live first, then upcoming soonest first, then the most recent finished: the 40-row cap never hides a live game.
   const rank = (r: IntegrityMatchRow) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
   const rows = (await listIntegrityMatches(db, now)).sort((a, b) =>
     rank(a) - rank(b) || (rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
-  const ids = rows.slice(0, 40).map((r) => r.matchId);
+  // Live and upcoming in full; only the 12 most recent finished fixtures.
+  const open = rows.filter((r) => r.status !== "finished");
+  const picked = [...open, ...rows.filter((r) => r.status === "finished").slice(0, 12)].slice(0, 40);
+  const ids = picked.map((r) => r.matchId);
   const { data: entries } = ids.length
     ? await db.from("integrity_paper_entries").select("*").in("match_id", ids).eq("version", PAPER_RULE.version)
     : { data: [] };
   const byMatch = new Map<string, any>((entries ?? []).map((e: any) => [e.match_id, e]));
-  const out = [];
   const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
   const sets = await readSuspiciousSets(db);
-  for (const r of rows.slice(0, 40)) {
-    const loaded = await loadIntegrityInput(db, r.matchId, now);
+  const loadedAll = await mapLimit(picked, 8, (r) => loadIntegrityInput(db, r.matchId, now).catch(() => null));
+  const out = [];
+  for (let k = 0; k < picked.length; k++) {
+    const r = picked[k]!;
+    const loaded = loadedAll[k];
     if (!loaded) continue;
     const a = analyzeIntegrity(loaded.input, now);
     const suspicious = matchBettors(loaded.input, now, sets.marked).bettors.filter((b) => isSuspicious(b, sets.followed)).length;

@@ -108,9 +108,8 @@ export function IntegrityBoardView() {
   const q = useQuery({
     queryKey: ["integrity", "board"],
     queryFn: () => read(),
-    staleTime: 60_000,
-    refetchInterval: 120_000,
-    meta: { persist: false },
+    staleTime: 15_000,
+    refetchInterval: 30_000,
   });
   const rows = q.data?.rows ?? [];
   const [only, setOnly] = useState<"alert" | "all">("all");
