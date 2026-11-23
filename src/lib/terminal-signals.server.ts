@@ -31,7 +31,9 @@ const store = (db: Db) =>
   (db as unknown as SupabaseClient<SignalDatabase>).from("terminal_initial_signals");
 const migrationPending = (error: { code: string }) =>
   error.code === "42P01" || error.code === "PGRST205";
-const captureEnabled = () => process.env.TERMINAL_SIGNALS_RECORDING_ENABLED === "true";
+// 7x NEXT seção 13 (dona, 2026-11-23): the Signal Center records by default (it never had a row because the
+// env switch was never set). Set TERMINAL_SIGNALS_RECORDING_ENABLED=false to stop it. Rows stay append-only.
+const captureEnabled = () => process.env.TERMINAL_SIGNALS_RECORDING_ENABLED !== "false";
 const TICK =
   "id,match_id,market_id,source,source_id,scheduled_at,team1_id,team2_id,observed_at,fetched_at,tradeable,team1_bid,team1_ask,team2_bid,team2_ask";
 const HISTORY_LIMIT = 50;
@@ -252,4 +254,25 @@ export async function readTerminalMoneyMove(db: Db, admin: Db, condition: string
     quotes: (quotes.data ?? []).slice(0, QUOTES_LIMIT),
     limited: (trades.data?.length ?? 0) > TRADES_LIMIT || (quotes.data?.length ?? 0) > QUOTES_LIMIT,
   };
+}
+
+
+/** Scheduled capture: the first prospective signal of every linked fixture starting in the next 48 h. */
+export async function captureUpcomingInitialSignals(admin: Db, deadline: number) {
+  const now = Date.now();
+  const { data: links } = await admin.from("match_market_links").select("match_id").limit(3000);
+  const ids = [...new Set(((links ?? []) as { match_id: string }[]).map((l) => l.match_id))];
+  if (!ids.length) return { checked: 0, recorded: 0 };
+  const { data: ms } = await admin.from("matches").select("id").in("id", ids.slice(0, 500)).eq("status", "upcoming")
+    .gte("scheduled_at", new Date(now).toISOString()).lte("scheduled_at", new Date(now + 48 * 3_600_000).toISOString());
+  let checked = 0, recorded = 0;
+  for (const m of (ms ?? []) as { id: string }[]) {
+    if (Date.now() > deadline - 2_000) break;
+    checked++;
+    try {
+      const r = await captureTerminalInitialSignal(admin, admin, m.id);
+      if (r.status === "recorded") recorded++;
+    } catch { /* one fixture never blocks the others */ }
+  }
+  return { checked, recorded };
 }

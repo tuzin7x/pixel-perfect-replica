@@ -303,3 +303,21 @@ export const readTerminalMatchAnalysisAnomalies = createServerFn({ method: "GET"
       await readMatchAnomalies(context.supabase, data.matchId, undefined, data.conditionIds),
     );
   });
+
+/** Pausar uma carteira no copytrade: deixa de ser seguida (simulado e real). Histórico e operações ficam. */
+export const unfollowTerminalWallet = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { address: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(input?.address ?? "")) throw new Error("Endereço inválido.");
+    return input.address.toLowerCase();
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { error } = await db.from("wallet_addresses").update({ is_watched: false }).ilike("address", data);
+    if (error) throw new Error("Não foi possível pausar a carteira.");
+    await db.from("operations_audit_log").insert({ user_id: context.userId, action: "wallet_followed", details: { address: data, following: false } });
+    return { ok: true };
+  });

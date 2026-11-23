@@ -15,6 +15,7 @@ const KIND: Record<AlertKind, { label: string; icon: typeof Bell }> = {
   carteira: { label: "Carteira", icon: Wallet },
   entrada: { label: "Entrada simulada", icon: Workflow },
   coleta: { label: "Coleta", icon: CircleAlert },
+  copytrade: { label: "Conta real", icon: Wallet },
 };
 const PRIORITY = { 1: "Urgente", 2: "Importante", 3: "Informativo" } as const;
 const PRIORITY_TONE = { 1: "border-red-500/50 text-red-200", 2: "border-amber-500/50 text-amber-200", 3: "border-border text-muted-foreground" } as const;

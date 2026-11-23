@@ -157,6 +157,11 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     for (const e of r.errors.slice(0, 3)) if (e !== "sem_tempo" && e !== "desligado") issues.push("integridade: " + e);
     return `${r.matches}p/${r.snapshots}s/${r.entries}e/${r.settled}l`;
   });
+  // Signal Center (seção 13): first prospective signal per linked fixture, append-only (migration 0182).
+  await step("sinais", async () => {
+    const r = await (await import("./terminal-signals.server")).captureUpcomingInitialSignals(db, deadline);
+    return `${r.checked}p/${r.recorded}g`;
+  });
   // The fictitious US$ 50 bankrolls were retired by the owner on 2026-11-11 (no display, no new
   // rows): their step is gone from this job. `bank_bets` stays as a sealed, append-only archive
   // and `bankrolls.server.ts` / `engine/bankrolls.ts` only document the rules of those rows.

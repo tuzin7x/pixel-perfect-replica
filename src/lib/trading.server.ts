@@ -210,13 +210,11 @@ export async function placeRealOrder(
     spentTodayCents: spent,
   });
   if (userId)
-    await db
-      .from("operations_audit_log")
-      .insert({
-        user_id: userId,
-        action: "real_order",
-        details: { id: ins.id, status: ins.status, source: a.source },
-      });
+    await db.from("operations_audit_log").insert({
+      user_id: userId,
+      action: "real_order",
+      details: { id: ins.id, status: ins.status, source: a.source },
+    });
   if (!g.ok) return { order: ins, duplicate: false };
 
   // Send: FAK market order (fills what it can up to the limit price, cancels the rest).
@@ -403,7 +401,11 @@ export async function runRealCopytrade(db: Db, now = Date.now()) {
     .order("timestamp", { ascending: true })
     .limit(50);
   let placed = 0,
-    checked = 0;
+    checked = 0,
+    queued = 0;
+  // Where the automatic run executes, Polymarket may see a close-only country (e.g. a US data center).
+  // Never worked around: the copy waits for the owner's approval from her own connection.
+  const geo = await serverGeoblock();
   for (const f of fills ?? []) {
     const usd = Number(f.size) * Number(f.price);
     if (!f.token_id || !(usd >= settings.copyMinSourceUsd)) continue;
@@ -412,6 +414,25 @@ export async function runRealCopytrade(db: Db, now = Date.now()) {
       settings.maxPrice,
       Math.round((Number(f.price) + settings.maxPriceDrift) * 100) / 100,
     );
+    if (geo.blocked !== false) {
+      const { error } = await db.from("real_orders").insert({
+        idempotency_key: `copy:${f.id}`,
+        source: "copytrade",
+        source_ref: f.id,
+        condition_id: f.condition_id,
+        token_id: String(f.token_id),
+        outcome: f.outcome,
+        side: "BUY",
+        limit_price: limit,
+        amount_cents: settings.maxOrderCents,
+        status: "detected",
+        geoblock: geo,
+        reason: `Aguardando sua aprovação: a Polymarket vê o servidor automático como ${geo.country ?? "país não confirmado"}.`,
+        response: { sourceTs: f.timestamp, sourcePrice: Number(f.price), sourceUsd: usd },
+      });
+      if (!error) queued++;
+      continue;
+    }
     const r = await placeRealOrder(
       db,
       null,
@@ -434,5 +455,41 @@ export async function runRealCopytrade(db: Db, now = Date.now()) {
     if (r && !r.duplicate && ["filled", "partially_filled", "submitted"].includes(r.order.status))
       placed++;
   }
-  return { checked, placed };
+  return { checked, placed, queued };
+}
+
+/** Approve a copy that waited because the automatic server was geoblocked; sent from the owner's own request. */
+export async function approveCopy(db: Db, userId: string, id: string, now = Date.now()) {
+  const { data: o } = await db.from("real_orders").select("*").eq("id", id).maybeSingle();
+  if (!o || o.status !== "detected") throw new Error("Cópia não está aguardando aprovação.");
+  const src = o.response ?? {};
+  const r = await placeRealOrder(
+    db,
+    userId,
+    {
+      tokenId: o.token_id,
+      conditionId: o.condition_id,
+      outcome: o.outcome,
+      side: "BUY",
+      amountUsd: o.amount_cents / 100,
+      limitPrice: Number(o.limit_price),
+      source: "copytrade",
+      sourceRef: o.source_ref,
+      idempotencyKey: `approve:${o.id}`,
+      signalAgeS: src.sourceTs ? Math.round((now - Date.parse(src.sourceTs)) / 1000) : null,
+      sourcePrice: src.sourcePrice ?? null,
+      sourceUsd: src.sourceUsd ?? null,
+    },
+    now,
+  );
+  await db
+    .from("real_orders")
+    .update({
+      status: "discarded",
+      reason: `Aprovada: ${r.order.status}.`,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", o.id);
+  await event(db, o.id, "discarded", { approvedAs: r.order.id });
+  return r;
 }

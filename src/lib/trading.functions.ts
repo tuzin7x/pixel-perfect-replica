@@ -93,3 +93,17 @@ export const saveLimits = createServerFn({ method: "POST" })
     const { saveTradingSettings } = await import("./trading.server");
     return saveTradingSettings(supabaseAdmin, context.userId, data);
   });
+
+export const approveCopyOrder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { id: string }) => {
+    if (!/^[0-9a-f-]{36}$/.test(i?.id ?? "")) throw new Error("Ordem inválida.");
+    return i.id;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { approveCopy } = await import("./trading.server");
+    return approveCopy(supabaseAdmin, context.userId, data);
+  });
