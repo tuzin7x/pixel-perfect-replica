@@ -29,6 +29,7 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
+import { TerminalLiveQuoteFeed } from "./terminal-live-quote-feed";
 import { WalletPulseChart } from "./wallet-pulse-chart";
 import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 
@@ -73,6 +74,7 @@ function MetricLink({
 export function DashboardView() {
   const [showPulse, setShowPulse] = useState(false);
   const [showPublic, setShowPublic] = useState(false);
+  const [showQuotes, setShowQuotes] = useState(false);
   const [showCollector, setShowCollector] = useState(false);
   const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
   const getStatus = useServerFn(getTerminalSyncStatus);
@@ -199,6 +201,20 @@ export function DashboardView() {
           Parte dos dados não pôde ser carregada. Métricas indisponíveis não representam zero.
         </div>
       )}
+
+      <details
+        className="rounded-xl border border-border/70 bg-card/50 p-4"
+        onToggle={event => setShowQuotes(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer text-sm font-semibold">
+          Abrir preços CS2 em tempo real · WebSocket público
+        </summary>
+        {showQuotes && <div className="mt-3"><TerminalLiveQuoteFeed /></div>}
+        <p className="mt-2 text-xs text-muted-foreground">
+          As cotações usam streaming enquanto a seção estiver aberta.
+          O rastreamento de carteiras continua dependente da coleta e não é instantâneo.
+        </p>
+      </details>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricLink
