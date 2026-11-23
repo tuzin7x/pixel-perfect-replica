@@ -36,7 +36,7 @@ export const getMoneyFlow = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMoneyFlow } = await import("./integrity-monitor.server");
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`integrity-flow-v1:${data}`, { ttlMs: 15000, staleMs: 120000 }, () => readMoneyFlow(supabaseAdmin, data));
+    return sharedCached(`integrity-flow-v1:${data}`, { ttlMs: 4000, staleMs: 30000 }, () => readMoneyFlow(supabaseAdmin, data));
   });
 
 /** Validação do monitor: resultados oficiais por faixa de suspeita e placar das entradas simuladas. */

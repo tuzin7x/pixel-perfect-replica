@@ -2,6 +2,8 @@ import { useState } from "react";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
+import { LiveTradesFeed } from "./live-trades-feed";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, ArrowRight, Wallet } from "lucide-react";
 import { getIntegrityBoard, getMoneyFlow } from "@/lib/integrity-monitor.functions";
@@ -48,8 +50,8 @@ export function MoneyFlowStory({ matchId, flowData }: { matchId: string; flowDat
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getMoneyFlow);
   const q = useQuery({
-    queryKey: ["money-flow", matchId], enabled: !flowData,
-    queryFn: () => read({ data: { matchId } }), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false },
+    queryKey: ["integrity", "money-flow", matchId], enabled: !flowData,
+    queryFn: () => read({ data: { matchId } }), staleTime: 4000, refetchInterval: 15_000, meta: { persist: false },
   });
   const f = flowData ?? q.data?.flow;
   if (!f) return <TerminalState loading={q.isLoading} error={q.isError} empty={!q.isLoading && !q.isError} noun="o fluxo desta partida" />;
@@ -117,16 +119,18 @@ export function MoneyFlowStory({ matchId, flowData }: { matchId: string; flowDat
 export function MoneyFlowBoard() {
   const read = useServerFn(getIntegrityBoard);
   const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 15_000, refetchInterval: 30_000 });
-  const rows = [...(q.data?.rows ?? [])].sort((a, b) => b.totalUsd - a.totalUsd);
+  // Live matches only (owner 2026-11-23), minus the ones Polymarket already ended.
+  const ended = usePolymarketEnded(true);
+  const rows = [...(q.data?.rows ?? [])].filter((r) => r.status === "live" && !ended[r.matchId]).sort((a, b) => b.totalUsd - a.totalUsd);
   const [picked, setPicked] = useState<string | null>(null);
   const selected = rows.find((r) => r.matchId === picked) ?? rows[0];
   return (
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Fixers" title="Fluxo do dinheiro" icon={Activity}
-        description="Para qual time e mapa o dinheiro foi, o que mudou nos últimos minutos e se as grandes carteiras seguiram ou contrariaram o fluxo." />
+        description="Só partidas ao vivo: para qual time e mapa o dinheiro está indo agora, o que mudou nos últimos minutos e cada operação em tempo real." />
       <LatencyStrip screenUpdatedAt={q.dataUpdatedAt || undefined} />
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="as partidas" />
-      {q.data && !rows.length && <TerminalEmpty title="Nenhuma partida com mercado vinculado">Quando uma partida de CS2 tiver mercado na Polymarket, o fluxo aparece aqui.</TerminalEmpty>}
+      {q.data && !rows.length && <TerminalEmpty title="Nenhuma partida ao vivo agora">Quando uma partida de CS2 com mercado na Polymarket começar, o fluxo dela aparece aqui em tempo real.</TerminalEmpty>}
       {rows.length > 0 && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <ul className="space-y-2 lg:max-h-[75vh] lg:overflow-y-auto lg:pr-1" aria-label="Partidas por dinheiro observado">
@@ -158,6 +162,7 @@ export function MoneyFlowBoard() {
                 </Link>
               </div>
               <MoneyFlowStory matchId={selected.matchId} />
+              <div className="mt-4"><LiveTradesFeed matchId={selected.matchId} title="Operações ao vivo desta partida" max={30} compact /></div>
             </section>
           )}
         </div>

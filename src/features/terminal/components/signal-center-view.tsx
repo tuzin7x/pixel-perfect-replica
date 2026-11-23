@@ -146,7 +146,7 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-black"><Lightbulb className="size-6 text-amber-300" aria-hidden="true" /> Sinais</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Quando o preço de um time se move forte antes do jogo, o 7x grava o sinal na hora. Aqui você vê o time, o preço e quanto ele subiu.</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Um <b className="text-foreground">sinal</b> aparece quando o preço de um time muda muito de repente, porque muita gente comprou o mesmo lado ao mesmo tempo. Cada cartão diz em qual time foi, quanto a chance mudou e a odd. Não é previsão de quem vai ganhar.</p>
         </div>
         <Link to="/pro-terminal/signals/validation" className={friendlyAction}>
           Acertos e erros dos sinais <ArrowUpRight className="size-3.5"/>
@@ -160,13 +160,13 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
       {data && (
         <div className="flex flex-wrap items-center gap-3">
           <TerminalSelect label="Período" value={period} onChange={setPeriod}>
-            <option value="all">Recorte disponível</option>
+            <option value="all">Tudo</option>
             <option value="7">7 dias</option>
             <option value="30">30 dias</option>
           </TerminalSelect>
-          <TerminalSelect label="Intensidade mínima" value={score} onChange={setScore}>
-            <option value="70">70</option>
-            <option value="85">85</option>
+          <TerminalSelect label="Mostrar" value={score} onChange={setScore}>
+            <option value="70">Todos os sinais</option>
+            <option value="85">Só os mais fortes</option>
           </TerminalSelect>
           {matchId && (
             <Link className="text-sm text-primary hover:underline" to="/pro-terminal/signals">
@@ -240,48 +240,45 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
         const now = terminalNumber(isTeam1 ? signal.quote_team1_mid : signal.quote_team2_mid);
         const move = open != null && now != null ? Math.round((now - open) * 100) : null;
         const status = signal.fixture?.status;
+        const up = move == null || move >= 0;
+        const strength = signal.score >= 90 ? "muito forte" : signal.score >= 80 ? "forte" : "moderado";
+        const team = signal.outcome || "time não identificado";
         return (
-          <li key={signal.condition_id} className="overflow-hidden rounded-xl border border-amber-500/30 bg-card/70">
-            <div className="grid grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)_auto] md:items-center">
-              <div className="min-w-0">
+          <li key={signal.condition_id} className={"overflow-hidden rounded-xl border bg-card/70 " + (up ? "border-emerald-500/30" : "border-rose-500/30")}>
+            <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <div className="min-w-0 space-y-1">
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{terminalDate(signal.recorded_at, timezone)}</span>
+                  <span className="font-semibold text-foreground">
+                    <MatchLink id={signal.match_id}>
+                      {signal.fixture?.team1 && signal.fixture.team2 ? `${signal.fixture.team1} x ${signal.fixture.team2}` : "Abrir partida"}
+                    </MatchLink>
+                  </span>
                   {status && <Badge variant="outline" className={status === "live" ? "border-red-500/50 text-red-300" : ""}>{terminalStatus(status)}</Badge>}
-                  <span className="rounded bg-amber-500/15 px-1.5 font-mono font-bold text-amber-200">força {signal.score}</span>
+                  <span>{terminalDate(signal.recorded_at, timezone)}</span>
                 </p>
-                <p className="mt-0.5 truncate text-base font-bold">
-                  <MatchLink id={signal.match_id}>
-                    {signal.fixture?.team1 && signal.fixture.team2 ? `${signal.fixture.team1} x ${signal.fixture.team2}` : "Abrir partida"}
-                  </MatchLink>
+                {/* Plain language (owner 2026-11-23: "não consigo entender nada"). */}
+                <p className="text-lg font-black leading-snug">
+                  {up ? "📈" : "📉"} O mercado passou a apostar {up ? "em" : "contra"} <span className={up ? "text-emerald-300" : "text-rose-300"}>{team}</span>
                 </p>
-              </div>
-              <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] px-3 py-2">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Sinal em</p>
-                <p className="truncate text-lg font-black">{signal.outcome || "time não identificado"}</p>
-                <p className="text-xs text-muted-foreground">
-                  {priceOk ? <>odd <b className="text-foreground">{(1 / rawPrice!).toFixed(2).replace(".", ",")}</b> · {(rawPrice! * 100).toFixed(1).replace(".", ",")}¢</> : "preço não verificado"}
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-3 md:flex-col md:items-end">
-                {move != null && (
-                  <p className={"text-xl font-black tabular-nums " + (move >= 0 ? "text-emerald-300" : "text-rose-300")} title="Variação do preço deste time entre a abertura e o sinal">
-                    {move >= 0 ? "▲" : "▼"} {Math.abs(move)} pp
+                {open != null && now != null ? (
+                  <p className="text-sm">
+                    A chance que o mercado dá para {team} foi de <b>{Math.round(open * 100)}%</b> para <b>{Math.round(now * 100)}%</b>
+                    {move != null && <> ({up ? "subiu" : "caiu"} <b>{Math.abs(move)}</b> pontos)</>}.
+                    {priceOk && <> Odd agora: <b>{(1 / rawPrice!).toFixed(2).replace(".", ",")}</b>.</>}
                   </p>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  <a className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" href={signal.source_url} target="_blank" rel="noopener noreferrer">Polymarket ↗</a>
-                  <button type="button" className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" aria-expanded={opened === signal.condition_id}
-                    onClick={() => setOpened(id => id === signal.condition_id ? null : signal.condition_id)}>
-                    {opened === signal.condition_id ? "Fechar" : "Quem apostou depois"}
-                  </button>
-                </div>
+                ) : priceOk ? <p className="text-sm">Odd no sinal: <b>{(1 / rawPrice!).toFixed(2).replace(".", ",")}</b>.</p> : null}
+                <p className="text-xs text-muted-foreground">
+                  Sinal <b className="text-foreground">{strength}</b>: muita gente comprou {team} em pouco tempo e o preço {up ? "subiu" : "caiu"}. Mostra para onde o dinheiro foi, não quem vai ganhar.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 md:flex-col md:items-stretch">
+                <button type="button" className="min-h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted" aria-expanded={opened === signal.condition_id}
+                  onClick={() => setOpened(id => id === signal.condition_id ? null : signal.condition_id)}>
+                  {opened === signal.condition_id ? "Fechar" : "Quem apostou depois"}
+                </button>
+                <a className="min-h-9 rounded-lg border border-border px-3 py-2 text-center text-sm font-semibold hover:bg-muted" href={signal.source_url} target="_blank" rel="noopener noreferrer">Ver na Polymarket ↗</a>
               </div>
             </div>
-            {open != null && now != null && (
-              <p className="border-t border-border/50 px-3 py-1.5 text-[11px] text-muted-foreground">
-                Preço de {signal.outcome}: {Math.round(open * 100)}% na abertura → {Math.round(now * 100)}% no sinal. Movimento de preço, não chance de ganhar.
-              </p>
-            )}
             {opened === signal.condition_id && (
               <div className="border-t border-border/50 p-3"><MoneyMove key={signal.condition_id} condition={signal.condition_id} timezone={timezone}/></div>
             )}
