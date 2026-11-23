@@ -28,32 +28,22 @@ vi.mock("@/lib/queries", () => ({ currentUserQuery: { queryKey: ["me"], queryFn:
 afterEach(() => cleanup());
 
 describe("Navegação do Terminal", () => {
+  // Redesign 2026-11-23: the Fixers workspace tabs (in AppShell) navigate between pages; the old
+  // "Voltar ao dashboard" link was redundant and was removed.
   it.each([
     ["/pro-terminal/anomaly", AnomalyRoute],
     ["/pro-terminal/settings", SettingsRoute],
     ["/pro-terminal/wallets", WalletsRoute],
-  ] as const)("volta de %s à visão geral", async (path, sourceRoute) => {
+  ] as const)("renders %s without a redundant back link", async (path, sourceRoute) => {
     const root = createRootRoute();
     const tree = root.addChildren([
-      createRoute({
-        getParentRoute: () => root,
-        path: "/pro-terminal",
-        component: () => <h1>Visão geral do Terminal</h1>,
-      }),
-      createRoute({
-        getParentRoute: () => root,
-        path,
-        component: sourceRoute.options.component!,
-      }),
+      createRoute({ getParentRoute: () => root, path, component: sourceRoute.options.component! }),
     ]);
     const history = createMemoryHistory({ initialEntries: [path] });
     const router = createRouter({ routeTree: tree, history });
     render(<RouterProvider router={router} />);
-    fireEvent.click(await screen.findByRole("link", { name: /Voltar ao/ }));
-    await waitFor(() => expect(history.location.pathname).toBe("/pro-terminal"));
-    expect(
-      await screen.findByRole("heading", { name: "Visão geral do Terminal" }),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(history.location.pathname).toBe(path));
+    expect(screen.queryByRole("link", { name: /Voltar ao/ })).toBeNull();
   });
 });
 
