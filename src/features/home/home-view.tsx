@@ -152,9 +152,9 @@ export function HomeView() {
       {isAdmin && money.length > 0 && (
         <section className={card} aria-label="Onde o dinheiro entrou">
           <SectionTitle icon={Clock} title="Onde mais entrou dinheiro (registrado pelo 7x)" to="/pro-terminal/market-flow" cta="Fluxo do dinheiro" />
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {money.map((r) => (
-              <li key={r.matchId}>
+              <li key={r.matchId} className="min-w-0">
                 <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-border/60 px-3 py-2 hover:border-primary/50">
                   <span className="min-w-0 truncate font-semibold">{r.teamA} x {r.teamB}</span>
                   <span className="shrink-0 text-sm">{usd(r.totalUsd)}</span>

@@ -357,5 +357,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
       entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
   }
+  // Most intense first (spec: "mais intensas primeiro"); ties keep the most money on top.
+  out.sort((a, b) => b.score - a.score || b.totalUsd - a.totalUsd);
   return { version: INTEGRITY_MODEL_VERSION, rows: out };
 }
