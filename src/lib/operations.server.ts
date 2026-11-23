@@ -186,3 +186,34 @@ export async function readWalletEdge(db: Db, address: string) {
   const edgeFills: EdgeFill[] = (own ?? []).map((r: any) => ({ conditionId: r.condition_id, outcomeIndex: Number(r.outcome_index ?? 0), side: "BUY", size: Number(r.size), price: Number(r.price) }));
   return { edge: walletEdge(edgeFills, resolve, Math.max(1, count ?? 1)), comparisons: count ?? null, gaps };
 }
+
+/** Seção 13 Wallet Network: wallets that traded the same markets, same side, close in time (never identity). */
+export async function readWalletNetwork(db: Db, address: string, now = Date.now()) {
+  const { walletLinks } = await import("./engine/wallet-network");
+  const { data: w } = await db.from("wallet_addresses").select("id,address").ilike("address", address.toLowerCase()).maybeSingle();
+  if (!w) return null;
+  const since = new Date(now - 30 * 86_400_000).toISOString();
+  const { data: own } = await db.from("wallet_trades").select("condition_id,size,price").eq("wallet_id", w.id).gte("timestamp", since).limit(3000);
+  const usdBy = new Map<string, number>();
+  for (const r of own ?? []) usdBy.set(r.condition_id, (usdBy.get(r.condition_id) ?? 0) + Number(r.size) * Number(r.price));
+  const conds = [...usdBy].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([c]) => c);
+  const gaps: string[] = usdBy.size > 60 ? [`Comparação feita nos 60 mercados de maior valor (de ${usdBy.size}).`] : [];
+  if (!conds.length) return { links: [], gaps, markets: 0 };
+  const rows: any[] = [];
+  for (let i = 0; i < conds.length; i += 20) {
+    const { data, error } = await db.from("wallet_trades").select("wallet_id,condition_id,side,outcome_index,size,price,timestamp")
+      .in("condition_id", conds.slice(i, i + 20)).gte("timestamp", since).limit(8000);
+    if (error) gaps.push("Parte das operações não pôde ser lida.");
+    rows.push(...(data ?? []));
+  }
+  const fills = rows.map((r) => ({ wallet: r.wallet_id, conditionId: r.condition_id, outcomeIndex: Number(r.outcome_index ?? 0), side: r.side === "SELL" ? "SELL" as const : "BUY" as const, usd: Number(r.size) * Number(r.price), ts: Date.parse(r.timestamp) }))
+    .filter((f) => Number.isFinite(f.usd) && Number.isFinite(f.ts));
+  const links = walletLinks(w.id, fills);
+  const ids = links.map((l) => l.wallet);
+  const { data: addrs } = ids.length ? await db.from("wallet_addresses").select("id,address,alias").in("id", ids) : { data: [] };
+  const byId = new Map<string, any>((addrs ?? []).map((a: any) => [a.id, a]));
+  return {
+    markets: conds.length, gaps,
+    links: links.map((l) => ({ ...l, address: byId.get(l.wallet)?.address ?? null, alias: byId.get(l.wallet)?.alias ?? null })).filter((l) => l.address),
+  };
+}

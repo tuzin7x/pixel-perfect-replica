@@ -369,3 +369,30 @@ export async function readMoneyFlow(db: Db, matchId: string, now = Date.now()) {
   if (!loaded) return null;
   return { match: loaded.match, gaps: loaded.gaps, flow: summarizeMoneyFlow(loaded.input, now) };
 }
+
+/** Performance & Validation (seção 13): monitor vs official results, and the simulated entries' scoreboard. */
+export async function readMonitorValidation(db: Db) {
+  const { validateMonitor } = await import("./engine/monitor-validation");
+  const { data: snaps, error } = await db.from("integrity_snapshots").select("match_id,as_of,score,verdict,focus")
+    .eq("model_version", INTEGRITY_MODEL_VERSION).limit(20000);
+  if (error) throw new Error("Verificações indisponíveis.");
+  const ids = [...new Set((snaps ?? []).map((s: any) => s.match_id as string))];
+  const results: { id: string; winnerSide: "A" | "B" | null }[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db.from("matches").select("id,status,winner_team_id,team1_id,team2_id").in("id", ids.slice(i, i + 200)).eq("status", "finished");
+    for (const m of data ?? []) results.push({ id: m.id, winnerSide: m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null });
+  }
+  const { data: entries } = await db.from("integrity_paper_entries").select("result,profit_usd").eq("version", PAPER_RULE.version);
+  const e = entries ?? [];
+  const settled = e.filter((x: any) => x.result === "won" || x.result === "lost");
+  return {
+    version: INTEGRITY_MODEL_VERSION,
+    checkedMatches: ids.length,
+    finished: results.length,
+    bands: validateMonitor(snaps ?? [], results),
+    paper: {
+      version: PAPER_RULE.version, total: e.length, won: settled.filter((x: any) => x.result === "won").length, lost: settled.filter((x: any) => x.result === "lost").length,
+      pending: e.length - settled.length, profitUsd: settled.reduce((s: number, x: any) => s + (Number(x.profit_usd) || 0), 0), target: 150,
+    },
+  };
+}

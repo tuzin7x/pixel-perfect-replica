@@ -202,6 +202,8 @@ export interface IntegrityAnalysis {
   coverage: number | null;
   tradesUsed: number;
   tradesUnmapped: number;
+  /** Anomaly Lab: the exact arithmetic behind the score (prior + contributions + synergy -> logistic). */
+  lab: { prior: number; synergy: number; strongCore: number; z: number; rawScore: number; cappedThin: boolean };
 }
 
 const clamp01 = (x: number) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
@@ -438,7 +440,7 @@ function walletEvents(flows: Flow[]): WalletEvent[] {
   return out;
 }
 
-const W: Record<SignalKey, number> = {
+export const SIGNAL_WEIGHT: Record<SignalKey, number> = {
   volume_surge: 0.5,
   one_sided: 1.0,
   concentration: 1.1,
@@ -464,7 +466,8 @@ const CORE: SignalKey[] = [
   "map_divergence",
   "live_contrarian",
 ];
-const PRIOR_LOGIT = -3.2;
+const W = SIGNAL_WEIGHT;
+export const PRIOR_LOGIT = -3.2;
 
 export const SIGNAL_LABEL: Record<SignalKey, string> = {
   volume_surge: "Volume acima do padrão da etapa anterior",
@@ -828,6 +831,7 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
   const score = Math.round(thin ? Math.min(raw, 19) : raw);
   return {
     version: INTEGRITY_MODEL_VERSION,
+    lab: { prior: PRIOR_LOGIT, synergy, strongCore: strong, z, rawScore: raw, cappedThin: thin && raw > 19 },
     matchId: input.matchId,
     asOf,
     stage,

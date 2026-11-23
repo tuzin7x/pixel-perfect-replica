@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getWalletEdge } from "@/lib/operations.functions";
+import { Link } from "@tanstack/react-router";
+import { getWalletEdge, getWalletNetwork } from "@/lib/operations.functions";
 import type { WalletReconciliation } from "@/features/terminal/lib/wallet-reconciliation";
 import { friendlyCard, friendlySubcard } from "./terminal-friendly";
 import { terminalDate, terminalMatchName } from "./terminal-shared";
@@ -70,6 +71,34 @@ export function WalletSummary({ address, trades, reconciled, timezone }: {
         </Q>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">Vitória esportiva não é lucro financeiro, e acerto acima do preço não identifica pessoas nem prova informação privilegiada.</p>
+    </section>
+  );
+}
+
+/** Seção 13: wallets that traded alongside this one. Behaviour only; never identity or collusion. */
+export function WalletNetworkSection({ address }: { address: string }) {
+  const read = useServerFn(getWalletNetwork);
+  const q = useQuery({ queryKey: ["wallet-network", address.toLowerCase()], queryFn: () => read({ data: { address } }), staleTime: 5 * 60_000, meta: { persist: false } });
+  const d = q.data;
+  return (
+    <section className={friendlyCard} aria-label="Carteiras que operam junto">
+      <h2 className="text-lg font-bold">Carteiras que operam junto</h2>
+      <p className="text-sm text-muted-foreground">Ligações vistas só no comportamento dos últimos 30 dias: mercados em comum, mesmo lado e operações a até 2 min uma da outra. Não indica que são a mesma pessoa nem combinação.</p>
+      {q.isLoading && <p className="mt-2 text-sm text-muted-foreground">Calculando…</p>}
+      {q.isError && <p className="mt-2 text-sm text-muted-foreground">Indisponível agora.</p>}
+      {d && !d.links.length && <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira com 2 ou mais mercados em comum.</p>}
+      {d && d.links.length > 0 && (
+        <ul className="mt-3 divide-y divide-border/60 rounded-xl border border-border/60">
+          {d.links.map((l) => (
+            <li key={l.wallet} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <Link to="/pro-terminal/wallets/$address" params={{ address: l.address! }} className="font-mono hover:underline">{l.alias ?? l.address!.slice(0, 6) + "…" + l.address!.slice(-4)}</Link>
+              <span className="text-xs text-muted-foreground">{l.sharedMarkets} mercado(s) em comum · {l.sameSideShare == null ? "—" : Math.round(l.sameSideShare * 100) + "% no mesmo lado"} · {l.coTimed} operação(ões) a até 2 min · {usd(l.usd)}</span>
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs">ligação {Math.round(l.strength * 100)}/100</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {d?.gaps.map((g) => <p key={g} className="mt-1 text-xs text-muted-foreground">{g}</p>)}
     </section>
   );
 }
