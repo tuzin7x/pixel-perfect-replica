@@ -434,6 +434,23 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(fixtures.readers.flow).not.toHaveBeenCalled();
   });
 
+  it("phase shortcuts filter monitored markets by period and match status", async () => {
+    show(<MarketFlowView />);
+    await screen.findByText("Equipe 0 vs Visitante");
+
+    fireEvent.click(screen.getByRole("button", { name: /Pré-jogo · 15 minutos/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("15m");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("upcoming");
+
+    fireEvent.click(screen.getByRole("button", { name: /Ao vivo · 15 minutos/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("15m");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("live");
+
+    fireEvent.click(screen.getByRole("button", { name: /Pré-jogo · horas antes/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("24h");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("upcoming");
+  });
+
   it("Market Flow reuses its recent read and requests the stored history only when selected", async () => {
     const sample = fixtures.trades[0];
     fixtures.trades = [
