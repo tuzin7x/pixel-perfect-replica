@@ -179,8 +179,9 @@ afterEach(() => {
 });
 
 describe("Signal Center storage and capture", () => {
-  it("defaults to disabled and executes no reads or writes for capture", async () => {
-    vi.stubEnv("TERMINAL_SIGNALS_RECORDING_ENABLED", undefined);
+  // 2026-11-23 (dona, seção 13): recording is on by default; only an explicit "false" stops it.
+  it("is disabled by TERMINAL_SIGNALS_RECORDING_ENABLED=false and then executes no reads or writes", async () => {
+    vi.stubEnv("TERMINAL_SIGNALS_RECORDING_ENABLED", "false");
     const sql = mockDb(() => ({}));
     expect(await captureTerminalInitialSignal(sql.db, sql.db, fixture.id)).toEqual({
       status: "disabled",
