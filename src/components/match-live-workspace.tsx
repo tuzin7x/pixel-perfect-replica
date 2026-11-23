@@ -37,6 +37,7 @@ import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
 import { LiveOddsCard } from "@/components/live-odds-card";
+import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
@@ -327,6 +328,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
   const seriesScore = matchSeriesScore(match);
   const awaitingLive = match.status === "upcoming" && !!match.scheduled_at && new Date(match.scheduled_at).getTime() <= Date.now();
   const effectiveStatus = displayMatchStatus(match);
+  // Polymarket already ended the series while the official source still says live (display only, R52).
+  const pmEndedAll = usePolymarketEnded(match.status === "live");
+  const pmEnded = match.status === "live" ? pmEndedAll[match.id] ?? null : null;
   const postponed = effectiveStatus === "postponed";
   const revisedTime = postponed && match.scheduled_at ? formatDateTime(match.scheduled_at, tz) : null;
   const status = effectiveStatus==="unconfirmed" ? "STATUS A CONFIRMAR" : awaitingLive ? "INÍCIO A CONFIRMAR" : statusLabel[effectiveStatus] || effectiveStatus;
@@ -373,11 +377,17 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
               {match.format && <div className="mt-1"><Badge variant="muted">{match.format}</Badge></div>}
             </div>
           </div>
-          <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive || postponed ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
+          {pmEnded ? <Badge variant="success">ENCERRADA</Badge> : <Badge variant={effectiveStatus === "live" ? "danger" : effectiveStatus === "unconfirmed" || awaitingLive || postponed ? "warning" : effectiveStatus === "finished" ? "success" : "muted"}>
             {effectiveStatus === "live" && <Radio className="mr-1 size-3 animate-pulse" />}
             {status}
-          </Badge>
+          </Badge>}
         </div>
+        {pmEnded && (
+          <div role="status" className="border-b border-success/30 bg-success/5 px-4 py-2.5 text-xs font-semibold text-success">
+            Partida encerrada na Polymarket{pmEnded.leader ? ` · mercado fechou em ${pmEnded.leader} (${(pmEnded.leaderPrice! * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)` : ""}.
+            <span className="font-normal text-muted-foreground"> O placar oficial atualiza quando a PandaScore fechar o jogo.</span>
+          </div>
+        )}
         {postponed && (
           <div role="status" className="border-b border-warning/30 bg-warning/5 px-4 py-3 text-xs font-semibold text-warning">
             {revisedTime ? "Partida adiada · Novo horário: " + revisedTime

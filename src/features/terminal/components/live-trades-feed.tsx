@@ -53,7 +53,9 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
 
   // Rows seen before this render do not animate again; the first load does not animate at all.
   const seen = useRef<Set<string> | null>(null);
-  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min).slice(0, max), [q.data, min, max]);
+  // Trades at 99¢+ / 1¢- are redemption after the result is known (owner 2026-11-23: "parece que todos compraram por
+  // 100¢"): they leave the feed; the money flow and the bettors keep every fill.
+  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99).slice(0, max), [q.data, min, max]);
   const fresh = useMemo(() => {
     const s = seen.current;
     const out = new Set<string>();
@@ -92,7 +94,7 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
             {trades.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} />)}
           </ol>
         )}
-      <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Fato observado, não prova.</p>
+      <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Negócios a 99¢+ (resgate depois do resultado) não aparecem. Fato observado, não prova.</p>
     </section>
   );
 }
@@ -109,7 +111,7 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
           <WalletChip address={t.wallet} label={t.alias} internal={false} />
           <span className={buy ? "text-emerald-300" : "text-red-300"}>{buy ? "comprou" : "vendeu"}</span>
           <b className="text-foreground">{t.outcome ?? "—"}</b>
-          <span className="text-muted-foreground">a {Math.round(t.price * 100)}¢</span>
+          <span className="text-muted-foreground">a {(t.price * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>
           {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
