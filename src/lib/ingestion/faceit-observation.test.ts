@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import real from "./__fixtures__/faceit-match-ecl.json";
+import real from "@/lib/__fixtures__/faceit-match-ecl.json";
 import { buildFaceitObservation, linkFaceitObservation, observationCanonical, type LinkFixture } from "./faceit-observation";
 import { captureFaceitObservation } from "./faceit-observation.server";
 
