@@ -321,3 +321,33 @@ export const unfollowTerminalWallet = createServerFn({ method: "POST" })
     await db.from("operations_audit_log").insert({ user_id: context.userId, action: "wallet_followed", details: { address: data, following: false } });
     return { ok: true };
   });
+
+export type WalletMarketOp = { at: string; side: "BUY" | "SELL"; price: number; usd: number; outcome: string | null; outcomeIndex: number | null; tokenId: string | null };
+/** Every buy and sell of one wallet in one market inside a time window, for the price chart markers. */
+export const getWalletMarketOperations = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { wallet: string; conditionId: string; from: string; to: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(i?.wallet ?? "") || !/^0x[0-9a-fA-F]{64}$/.test(i?.conditionId ?? "")) throw new Error("Pedido inválido.");
+    const from = Date.parse(i.from), to = Date.parse(i.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 2 * 86_400_000) throw new Error("Janela inválida.");
+    return { wallet: i.wallet.toLowerCase(), conditionId: i.conditionId.toLowerCase(), from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+  })
+  .handler(async ({ context, data }): Promise<{ operations: WalletMarketOp[] }> => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db: any = supabaseAdmin;
+    const { data: w } = await db.from("wallet_addresses").select("id").ilike("address", data.wallet).limit(1);
+    const id = w?.[0]?.id;
+    if (!id) return { operations: [] };
+    const { data: rows, error } = await db.from("wallet_trades").select("timestamp,side,price,size,outcome,outcome_index,token_id")
+      .eq("wallet_id", id).ilike("condition_id", data.conditionId).gte("timestamp", data.from).lte("timestamp", data.to)
+      .order("timestamp", { ascending: true }).limit(300);
+    if (error) throw new Error("Não foi possível ler as operações da carteira.");
+    return {
+      operations: (rows ?? []).map((r: any): WalletMarketOp => ({
+        at: r.timestamp as string, side: r.side as "BUY" | "SELL", price: Number(r.price), usd: Number(r.size) * Number(r.price),
+        outcome: r.outcome ?? null, outcomeIndex: r.outcome_index ?? null, tokenId: r.token_id ?? null,
+      })),
+    };
+  });
