@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { OpsControlPanel } from "./ops-control-panel";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
@@ -69,6 +70,7 @@ export function SettingsView() {
   }
   return (
     <div className="space-y-6">
+      <OpsControlPanel />
       {message && <p role="status">{message}</p>}
       {error && (
         <p role="alert" className="text-destructive">

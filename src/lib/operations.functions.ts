@@ -27,6 +27,8 @@ export const getCopytradeSimulation = createServerFn({ method: "POST" })
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readFlags } = await import("./ops-control.server");
+    if (!(await readFlags(supabaseAdmin)).copytrade_sim) throw new Error("A simulação de copytrade está desligada em Ajustes › Terminal e coleta.");
     const { readCopytrade } = await import("./operations.server");
     return readCopytrade(supabaseAdmin, data.rules, data.days);
   });

@@ -8,6 +8,8 @@ export const getAlerts = createServerFn({ method: "GET" })
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readFlags } = await import("./ops-control.server");
+    if (!(await readFlags(supabaseAdmin)).alerts) return { items: [], unread: 0, gaps: ["A central de alertas está desligada em Ajustes › Terminal e coleta."], hours: 72 };
     const { readAlerts } = await import("./alerts.server");
     return readAlerts(supabaseAdmin, context.userId);
   });
