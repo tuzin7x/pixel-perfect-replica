@@ -255,9 +255,9 @@ export function ActiveModelCard({ className }: { className?: string }) {
       <div className="mt-3 space-y-2.5 text-sm">
         <div><p className="font-semibold">Elo K=24 <span className="ml-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success">Palpite principal</span></p>
           <p className="text-xs text-muted-foreground">+ Elo V6 por tier para Alta confiança e Elite (2 modelos concordando)</p></div>
-        <div><p className="flex items-center gap-1.5 font-semibold"><BrainCircuit className="size-4 text-violet-300" aria-hidden="true" />
+        <div><p className="flex items-center gap-1.5 font-semibold"><BrainCircuit className="size-4 text-zinc-300" aria-hidden="true" />
           {d?.display ? (d.display.family.startsWith("lgbm") ? "LightGBM" : "Logística") + (d.display.family.endsWith("v2") ? " + mapas/elenco" : "") : "ML"}
-          <span className="ml-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
+          <span className="ml-1 rounded-full bg-zinc-500/15 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
           <p className="text-xs text-muted-foreground">
             {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1).replace(".", ",")}% · ` : ""}
             {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : ml.isError ? "Real: indisponível" : ml.isPending ? "Real: carregando…" : "Real: aguardando jogos"}
@@ -335,7 +335,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
-      <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-fuchsia-500/40 to-violet-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
+      <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-zinc-500/40 to-zinc-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
         <div className="relative h-full overflow-hidden rounded-2xl bg-card/95 p-5">
           <svg aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] opacity-60" viewBox="0 0 200 200">
             <defs><radialGradient id="hudg" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="rgba(168,85,247,0.35)" /><stop offset="100%" stopColor="transparent" /></radialGradient></defs>
@@ -344,12 +344,12 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
             <line x1="100" y1="0" x2="100" y2="200" stroke="rgba(192,132,252,0.18)" /><line x1="0" y1="100" x2="200" y2="100" stroke="rgba(192,132,252,0.18)" />
           </svg>
           <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] animate-[spin_7s_linear_infinite] rounded-full opacity-40"
-            style={{ background: "conic-gradient(from 0deg, transparent 0deg, rgba(232,121,249,0.45) 40deg, transparent 70deg)", maskImage: "radial-gradient(circle, black 60%, transparent 70%)" }} />
+            style={{ background: "conic-gradient(from 0deg, transparent 0deg, rgba(228,228,231,0.45) 40deg, transparent 70deg)", maskImage: "radial-gradient(circle, black 60%, transparent 70%)" }} />
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.6) 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
           <div className="relative flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-violet-300"><Monogram className="size-5 drop-shadow-[0_0_6px_#8b5cf6]" /> WinRate real do 7x Bot</p>
-              <p className="mt-1 bg-gradient-to-r from-white via-violet-200 to-violet-100 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(232,121,249,0.35)] md:text-7xl">{fmtPct(wr)}</p>
+              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-300"><Monogram className="size-5 drop-shadow-[0_0_6px_#e4e4e7]" /> WinRate real do 7x Bot</p>
+              <p className="mt-1 bg-gradient-to-r from-white via-zinc-200 to-zinc-100 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(228,228,231,0.35)] md:text-7xl">{fmtPct(wr)}</p>
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>
                 <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40">{st?.lost ?? 0} derrotas</span>
@@ -366,7 +366,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
             {pts.length >= 2 && (
               <div className="min-w-[220px] flex-1 md:max-w-[300px]">
                 <svg viewBox={`0 0 ${W} ${H}`} className="h-[84px] w-full overflow-visible" role="img" aria-label="Evolução do WinRate real">
-                  <defs><linearGradient id="hudArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgba(232,121,249,0.45)" /><stop offset="100%" stopColor="transparent" /></linearGradient></defs>
+                  <defs><linearGradient id="hudArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgba(228,228,231,0.45)" /><stop offset="100%" stopColor="transparent" /></linearGradient></defs>
                   {/* 50%: the market expectation covers only the picks with odds, not this whole curve (designer review). */}
                   <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />
                   <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#hudArea)" />
@@ -414,17 +414,17 @@ function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]
 function RingTile({ label, value, sub }: { label: string; value: number | null; sub: string }) {
   const r = 26, c = 2 * Math.PI * r, off = c * (1 - (value ?? 0));
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-violet-500/60 to-violet-800/20 p-px">
+    <div className="rounded-2xl bg-gradient-to-br from-zinc-500/60 to-zinc-800/20 p-px">
       <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-card/95 px-4 py-3.5">
         <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden="true">
           <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" />
           <circle cx="32" cy="32" r={r} fill="none" stroke="url(#ringg)" strokeWidth="6" strokeLinecap="round"
             strokeDasharray={c} strokeDashoffset={off} className="kpi-ring" style={{ ["--from" as string]: String(c), filter: "drop-shadow(0 0 5px #ff5b63)" }} />
-          <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#c4b5fd" /><stop offset="1" stopColor="#8b5cf6" /></linearGradient></defs>
+          <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f4f4f5" /><stop offset="1" stopColor="#e4e4e7" /></linearGradient></defs>
         </svg>
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
-          <p className="font-display text-3xl font-black tabular-nums text-violet-200">{value === null ? "—" : fmtPct(value)}</p>
+          <p className="font-display text-3xl font-black tabular-nums text-zinc-200">{value === null ? "—" : fmtPct(value)}</p>
           <p className="truncate text-[11px] text-muted-foreground">{sub}</p>
         </div>
       </div>
