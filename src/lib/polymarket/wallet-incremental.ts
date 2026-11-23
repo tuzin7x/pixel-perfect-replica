@@ -625,6 +625,7 @@ export class WalletIncrementalController {
         chosen.add(fresh);
       }
     }
+    if (tasks.length >= limit) return tasks;
     for (const conditionId of rotated) {
       if (chosen.has(conditionId)) continue;
       if (this.options.shouldFetch?.(conditionId) === false) continue;
