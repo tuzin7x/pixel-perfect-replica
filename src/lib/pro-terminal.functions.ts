@@ -9,6 +9,27 @@ import {
   validateTerminalWallet,
 } from "./pro-terminal-contracts";
 
+/** Limita as condições consultadas pela tela de partida, sem ampliar os privilégios de leitura. */
+function validateMatchConditions(input: { conditionIds: string[] }) {
+  const ids = input?.conditionIds;
+  if (
+    !Array.isArray(ids) ||
+    ids.length > 10 ||
+    ids.some((id) => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id))
+  ) {
+    throw new Error("Há mais mercados do que o limite desta tela ou uma condição inválida.");
+  }
+  return ids.map((id) => id.toLowerCase());
+}
+
+function validateMatchAnomalyRead(input: { matchId: string; conditionIds: string[] }) {
+  return {
+    matchId: validateTerminalMatch({ matchId: input?.matchId }),
+    conditionIds: validateMatchConditions({ conditionIds: input?.conditionIds }),
+  };
+}
+
+
 export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(validateTerminalWallet)
@@ -227,4 +248,40 @@ export const readTerminalDashboardAlerts = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { readIndividualTerminalAnomalies } = await import("./pro-terminal-readers");
     return JSON.stringify(await readIndividualTerminalAnomalies(context.supabase));
+  });
+
+/** Leitura autenticada e sujeita à RLS: nenhum dado interno é consultado no navegador. */
+export const readTerminalMatchAnalysisDetail = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchDetail } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readMatchDetail(context.supabase, data));
+  });
+
+/** Preserva o limite de 200 operações por condição e no máximo dez condições. */
+export const readTerminalMatchAnalysisTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateMatchConditions)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchTrades } = await import("./pro-terminal-readers");
+    const rows = await Promise.all(data.map((id) => readMatchTrades(context.supabase, id, 200)));
+    return JSON.stringify(rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  });
+
+/** A RLS da sessão e a verificação administrativa continuam aplicadas às anomalias. */
+export const readTerminalMatchAnalysisAnomalies = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateMatchAnomalyRead)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchAnomalies } = await import("./pro-terminal-readers");
+    return JSON.stringify(
+      await readMatchAnomalies(context.supabase, data.matchId, undefined, data.conditionIds),
+    );
   });

@@ -108,6 +108,24 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     JSON.stringify(await (fixtures.readers.anomalies as unknown as (_db: unknown, limit: number) => Promise<unknown[]>)(null, 100))),
   readTerminalClaimsForView: vi.fn(async () =>
     JSON.stringify(await (fixtures.readers.claims as unknown as () => Promise<unknown[]>)())),
+  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) => {
+    const read = fixtures.readers.matchDetail as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}));
+  }),
+  readTerminalMatchAnalysisTrades: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => {
+    const read = fixtures.readers.matchTrades as unknown as (
+      db: unknown, conditionId: string, limit: number, signal: unknown,
+    ) => Promise<Array<{ timestamp: string }>>;
+    const rows = await Promise.all(data.conditionIds.map((id) => read({}, id, 200, {})));
+    return JSON.stringify(rows.flat().sort((a, b) =>
+      Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  }),
+  readTerminalMatchAnalysisAnomalies: vi.fn(async ({ data }: {
+    data: { matchId: string; conditionIds: string[] };
+  }) => {
+    const read = fixtures.readers.matchAnomalies as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}, data.conditionIds));
+  }),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   readWatchedTerminalWallets: vi.fn(async () => fixtures.wallets),
   getTerminalSyncStatus: vi.fn(async () => {
@@ -593,6 +611,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(await screen.findByRole("heading", { name: "O que o dinheiro está fazendo?" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Como a análise mudou durante a partida?" })).toBeInTheDocument();
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalMatchAnalysisDetail).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisTrades).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisAnomalies).toHaveBeenCalled();
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>
