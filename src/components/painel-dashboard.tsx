@@ -635,7 +635,7 @@ export function Dashboard() {
           <NoticeBar tone="warning">
             Nenhuma fonte de dados está conectada. Partidas, estatísticas e previsões aparecem aqui
             assim que uma fonte autorizada for configurada.{" "}
-            {me?.isOwner && (
+            {me?.canAdministrate && (
               <Link
                 to="/admin"
                 className="font-medium text-primary underline underline-offset-4"

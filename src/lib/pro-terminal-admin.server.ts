@@ -15,6 +15,18 @@ export async function assertOwner(context: { supabase: any; userId: string }) {
   if (error || data !== true) throw new Error("Acesso restrito ao dono do site.");
 }
 
+/** Owner or admin (exact roles, not moderator): Administração and granting moderator. */
+export async function administratorRoles(userId: string): Promise<{ owner: boolean; admin: boolean }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await (supabaseAdmin as any).from("user_roles").select("role").eq("user_id", userId).in("role", ["owner", "admin"]);
+  const roles = new Set<string>((data ?? []).map((r: any) => r.role));
+  return { owner: roles.has("owner"), admin: roles.has("admin") || roles.has("owner") };
+}
+export async function assertAdministrator(context: { supabase: any; userId: string }) {
+  const r = await administratorRoles(context.userId);
+  if (!r.admin) throw new Error("Acesso restrito ao dono e aos administradores.");
+}
+
 export async function addTerminalWallet(db: any, input: ReturnType<typeof validateTerminalWallet>) {
   const { data: existing, error: readError } = await db
     .from("wallet_addresses")
