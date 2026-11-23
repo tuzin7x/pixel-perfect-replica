@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { relativeTime } from "@/lib/relative-time";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Siren } from "lucide-react";
@@ -42,7 +43,7 @@ export function FixersAlertsBell() {
                 className="flex gap-3 px-4 py-3 hover:bg-muted/40">
                 <span className={`mt-1.5 size-2 shrink-0 rounded-full ${TONE[i.priority]}`} aria-hidden="true" />
                 <span className="min-w-0">
-                  <span className="block text-[11px] text-muted-foreground">{hhmm(i.wallet?.at ?? i.at)}</span>
+                  <span className="block text-[11px] text-muted-foreground" title={hhmm(i.wallet?.at ?? i.at)}>{relativeTime(i.wallet?.at ?? i.at)}</span>
                   {i.wallet ? (
                     <span className="block text-sm font-semibold leading-snug">
                       {i.wallet.match}: carteira suspeita {i.wallet.kind.replace(/_/g, " ")} · <b>{i.wallet.team ?? "?"}</b> · {i.wallet.market ?? "mercado"} · US$ {i.wallet.usd.toLocaleString("pt-BR")}

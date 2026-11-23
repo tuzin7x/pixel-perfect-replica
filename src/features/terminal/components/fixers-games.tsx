@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -238,12 +239,17 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                 </div>
                 {d.topWallets.length ? (
                   <ul className="mt-2 divide-y divide-border/50 text-sm">
-                    {d.topWallets.map((w) => (
-                      <li key={w.wallet} className={"flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
-                        <WalletChip address={w.wallet} label={w.alias} />
-                        {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-bold text-red-300">SUSPEITA</span>}
-                        {w.tags.filter((t) => t !== "marcada").map((t) => <span key={t} className="rounded border border-border px-1 text-[10px] text-muted-foreground">{TAG[t] ?? t}</span>)}
-                        <span className="ml-auto font-mono text-xs">{usd(w.usd)} · {w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
+                    {d.topWallets.slice(0, 5).map((w) => (
+                      <li key={w.wallet} className={"grid grid-cols-[4px_minmax(0,1fr)_auto] items-center gap-2 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
+                        <span aria-hidden="true" className={"h-7 rounded " + (w.holding === "A" ? "bg-team-a" : w.holding === "B" ? "bg-team-b" : "bg-zinc-600")} />
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <WalletChip address={w.wallet} label={w.alias} />
+                          {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-black text-red-300">SUSPEITA</span>}
+                        </span>
+                        <span className="text-right">
+                          <span className="block font-mono text-sm font-black">{usd(w.usd)}</span>
+                          <span className="block truncate text-[11px] text-muted-foreground">{w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -276,14 +282,16 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
                 <FileText className="size-4" aria-hidden="true" /> Relatório completo
               </Link>
-              {d.lastEvents.length > 0 && (
+              {d.lastEvents.some((e) => e.usd >= 20) && (
                 <section className="rounded-xl border border-border/60 p-3" aria-label="Últimas entradas e saídas">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Últimas entradas e saídas</h4>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Últimos movimentos</h4>
                   <ul className="mt-2 space-y-1 text-xs">
-                    {d.lastEvents.map((e, i) => (
-                      <li key={i} className={e.suspicious ? "text-red-200" : ""}>
-                        <span className="text-muted-foreground">{new Date(e.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>{" "}
-                        <WalletChip address={e.wallet} label={e.alias} internal={false} /> {e.kind.replace(/_/g, " ")} {e.side === "A" ? row.teamA : row.teamB} · {usd(e.usd)}
+                    {d.lastEvents.filter((e) => e.usd >= 20).slice(0, 6).map((e, i) => (
+                      <li key={i} className={"flex flex-wrap items-center gap-x-1.5 " + (e.suspicious ? "text-red-200" : "")}>
+                        <span className="w-14 shrink-0 text-muted-foreground">{relativeTime(e.ts)}</span>
+                        <WalletChip address={e.wallet} label={e.alias} internal={false} />
+                        <span>{e.kind.replace(/_/g, " ")} <b>{e.side === "A" ? row.teamA : row.teamB}</b></span>
+                        <span className="ml-auto font-mono font-bold">{usd(e.usd)}</span>
                       </li>
                     ))}
                   </ul>
