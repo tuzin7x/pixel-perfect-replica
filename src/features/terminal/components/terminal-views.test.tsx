@@ -93,6 +93,7 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     ],
   })),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
+  readWatchedTerminalWallets: vi.fn(async () => fixtures.wallets),
   getTerminalSyncStatus: vi.fn(async () => {
     if (fixtures.failSync) throw new Error("denied");
     return null;
@@ -542,6 +543,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<SettingsView />);
     await waitFor(() => expect(screen.getByRole("switch")).toBeChecked());
     await screen.findByText("Alfa");
+    expect(await import("@/lib/pro-terminal.functions").then(mod => mod.readWatchedTerminalWallets)).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.change(screen.getByRole("combobox", { name: "Pontuação mínima no radar" }), {
       target: { value: "80" },
