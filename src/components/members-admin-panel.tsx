@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { currentUserQuery } from "@/lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Coins, Eye, Search, Users } from "lucide-react";
@@ -51,6 +52,8 @@ export function MembersAdminPanel() {
 
 function MemberLine({ m, onOpen }: { m: MemberRow; onOpen: () => void }) {
   const qc = useQueryClient();
+  const viewer = useQuery(currentUserQuery).data;
+  const viewerIsOwner = !!viewer?.isOwner;
   const setTitle = useServerFn(setMemberTitle);
   const grant = useServerFn(grantMemberCoins);
   const setAccess = useServerFn(setMemberAccess);
@@ -90,14 +93,14 @@ function MemberLine({ m, onOpen }: { m: MemberRow; onOpen: () => void }) {
           {MEMBER_TITLES.map((x) => <option key={x} value={x}>{TITLE_NAME[x]}</option>)}
         </select>
       )}
-      {!m.isOwner && (
+      {!m.isOwner && (viewerIsOwner || m.access !== "admin") && m.userId !== viewer?.id && (
         <select aria-label={`Acesso de ${nick}`} value={m.access ?? ""} disabled={acc.isPending}
           onChange={(e) => acc.mutate((e.target.value || null) as "admin" | "moderator" | null)}
-          title="Admin e Moderador veem tudo do site (Fixers, Operações, carteiras), menos Administração e ordens com dinheiro real"
+          title="Moderador vê tudo do site menos Administração. Admin também vê Administração e pode dar cargo de moderador. Só o dono dá admin."
           className={"h-8 rounded-md border bg-background px-2 text-xs font-semibold " + (m.access ? "border-red-500/60 text-red-200" : "border-border")}>
           <option value="">Acesso: usuário</option>
           <option value="moderator">Acesso: Moderador</option>
-          <option value="admin">Acesso: Admin</option>
+          {viewerIsOwner && <option value="admin">Acesso: Admin</option>}
         </select>
       )}
       <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (!g.isPending) g.mutate(); }}>

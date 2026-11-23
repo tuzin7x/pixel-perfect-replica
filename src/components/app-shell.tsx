@@ -107,7 +107,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
     navigate({ to: "/auth", replace: true });
   };
 
-  const side = me?.isOwner
+  const side = me?.canAdministrate
     ? [...SIDE_NAV, { to: "/admin", label: "Administração", icon: ShieldCheck }]
     : SIDE_NAV;
   const liveLabel =
@@ -133,7 +133,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             </span>
             {me?.isAdmin && <FixersAlertsBell />}
             <NotificationBell privateHeader />
-            <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} isOwner={!!me?.isOwner} onSignOut={() => void signOut()} />
+            <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} isOwner={!!me?.isOwner} canAdministrate={!!me?.canAdministrate} onSignOut={() => void signOut()} />
           </div>
         </div>
         {/* mobile / tablet nav */}
@@ -180,7 +180,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
-          <WorkspaceTabs isAdmin={!!me?.isAdmin} isOwner={!!me?.isOwner} />
+          <WorkspaceTabs isAdmin={!!me?.isAdmin} isOwner={!!me?.canAdministrate} />
           {children}
         </main>
       </div>

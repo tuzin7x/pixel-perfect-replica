@@ -141,6 +141,8 @@ export async function loadFirstPaintSnapshot(request: Request, deps: SnapshotDep
         email: user.email,
         isAdmin: (mine.roles ?? []).some((r) => r.role === "admin" || r.role === "moderator" || r.role === "owner"),
       isOwner: (mine.roles ?? []).some((r) => r.role === "owner"),
+      /** Owner or admin (not moderator): sees Administração and grants moderator. */
+      canAdministrate: (mine.roles ?? []).some((r) => r.role === "owner" || r.role === "admin"),
         profile: mine.profile,
       };
       return { target, seeds: [{ key: ["me"], data: me }, ...seeds] };
