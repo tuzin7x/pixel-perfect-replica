@@ -103,8 +103,8 @@ export function WalletPulseChart({
                 <AreaChart data={points} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="wallet-pulse-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0.01} />
+                      <stop offset="0%" stopColor="#e4e4e7" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="#e4e4e7" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="#30343b" strokeDasharray="2 5" />
@@ -117,7 +117,7 @@ export function WalletPulseChart({
                   <Tooltip labelFormatter={v => label(Number(v))}
                     formatter={v => [terminalMoney(Number(v)), "Volume registrado"]}
                     contentStyle={{ background: "#15171d", color: "#f6f6f7", border: "1px solid #34363e", borderRadius: 12 }} />
-                  <Area dataKey="volume" type="monotone" stroke="#8b5cf6" strokeWidth={2}
+                  <Area dataKey="volume" type="monotone" stroke="#e4e4e7" strokeWidth={2}
                     fill="url(#wallet-pulse-fill)" isAnimationActive={false} dot={false}
                     activeDot={{ r: 4, stroke: "#fff", strokeWidth: 1 }} />
                 </AreaChart>
