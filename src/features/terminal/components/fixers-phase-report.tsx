@@ -63,7 +63,7 @@ export function FixersPhaseReport({
         <h3 className="text-xl font-extrabold tracking-tight">Como a análise mudou durante a partida?</h3>
         <p className="text-sm text-muted-foreground">
           Histórico observado de <strong className="text-foreground">{marketName}</strong>, separado das previsões oficiais.
-          Cada atualização recalcula o índice sobre os registros disponíveis até aquele momento.
+          Cada atualização reconstrói o índice usando operações hoje disponíveis e seus horários registrados; não representa tudo o que era conhecido naquela etapa.
         </p>
       </div>
       {!report.phases.length ? (
