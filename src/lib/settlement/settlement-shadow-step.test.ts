@@ -6,8 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const recordShadowForecasts = vi.fn(async () => ({ recorded: 2, refused: 1, refusedByReason: { shadow_match_not_upcoming: 1 } }));
-vi.mock("./shadow-forecasts.server", () => ({ recordShadowForecasts }));
-vi.mock("./pregame-opinions.server", () => ({
+vi.mock("@/lib/shadow-forecasts.server", () => ({ recordShadowForecasts }));
+vi.mock("@/lib/pregame-opinions.server", () => ({
   recordPregameOpinions: vi.fn(async () => ({ recorded: 0, waitedForPriceRead: 0 })),
   snapshotPregameAnalyses: vi.fn(async () => 0),
 }));
