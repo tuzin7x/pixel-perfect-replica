@@ -55,7 +55,7 @@ export function MonitoredMatchesList() {
         {rows.map((r) => {
           const d = r.directional ?? { A: 0, B: 0 };
           return (
-            <li key={r.matchId} className="grid grid-cols-1 gap-2 px-4 py-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto] md:items-center">
+            <li key={r.matchId} className="grid grid-cols-1 gap-2 px-4 py-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_17rem] md:items-center">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {r.status === "live"

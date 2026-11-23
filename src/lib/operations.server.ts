@@ -8,6 +8,8 @@
  */
 import { DEFAULT_COPY_RULES, simulateCopytrade, summarizeCopies, type CopyRules, type SourceFill } from "./engine/copytrade";
 import { marketKindOf, resolveOutcomeSides } from "./integrity-monitor.server";
+import { resolvedFromFills } from "./engine/copytrade";
+import { walletEdge, type EdgeFill } from "./engine/wallet-edge";
 
 type Db = any;
 const DATA = "https://data-api.polymarket.com/v2";
@@ -111,24 +113,7 @@ export async function readCopytrade(db: Db, rulesRaw: Partial<CopyRules> | undef
     ? await db.from("match_market_links").select("match_id,condition_id,market_name").in("condition_id", conds.slice(0, 300))
     : { data: [] };
   const linkBy = new Map<string, { match_id: string; market_name: string }>((links ?? []).map((l: any) => [l.condition_id, l]));
-  // Official series results: the fixture winner mapped to the outcome by name (never by position).
-  const matchIds = [...new Set((links ?? []).map((l: any) => l.match_id as string))];
-  const official: Record<string, "won" | "lost"> = {};
-  if (matchIds.length) {
-    const { data: ms } = await db.from("matches").select("id,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 300));
-    const byId = new Map<string, any>((ms ?? []).map((m: any) => [m.id, m]));
-    for (const [cond, l] of linkBy) {
-      const m = byId.get(l.match_id);
-      if (!m?.winner_team_id || marketKindOf(l.market_name ?? "").kind !== "series") continue;
-      const outs = new Map<number, string>();
-      for (const r of market) if (r.condition_id === cond && r.outcome != null) outs.set(r.outcome_index, r.outcome);
-      const sides = resolveOutcomeSides([...outs].map(([index, name]) => ({ index, name })), m.team1?.name ?? "", m.team2?.name ?? "");
-      const winSide = m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null;
-      if (!winSide || !sides[0]) continue;
-      official[cond + "|0"] = sides[0] === winSide ? "won" : "lost";
-      official[cond + "|1"] = sides[1] === winSide ? "won" : "lost";
-    }
-  }
+  const official = await officialSeriesResults(db, linkBy, market);
   const addr = new Map(followed.map((w) => [w.id, w.address]));
   const toFill = (r: any): SourceFill => ({
     id: r.id, wallet: addr.get(r.wallet_id) ?? r.wallet_id, conditionId: r.condition_id, outcomeIndex: Number(r.outcome_index ?? 0),
@@ -147,4 +132,57 @@ export async function readCopytrade(db: Db, rulesRaw: Partial<CopyRules> | undef
     summary: summarizeCopies(decisions),
     gaps,
   };
+}
+
+/** Official series results: the fixture winner mapped to the outcome by name (never by position). */
+export async function officialSeriesResults(db: Db, linkBy: Map<string, { match_id: string; market_name: string }>, market: any[]) {
+  const matchIds = [...new Set([...linkBy.values()].map((l) => l.match_id))];
+  const official: Record<string, "won" | "lost"> = {};
+  if (!matchIds.length) return official;
+  const { data: ms } = await db.from("matches").select("id,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 300));
+  const byId = new Map<string, any>((ms ?? []).map((m: any) => [m.id, m]));
+  for (const [cond, l] of linkBy) {
+    const m = byId.get(l.match_id);
+    if (!m?.winner_team_id || marketKindOf(l.market_name ?? "").kind !== "series") continue;
+    const outs = new Map<number, string>();
+    for (const r of market) if (r.condition_id === cond && r.outcome != null) outs.set(r.outcome_index, r.outcome);
+    const sides = resolveOutcomeSides([...outs].map(([index, name]) => ({ index, name })), m.team1?.name ?? "", m.team2?.name ?? "");
+    const winSide = m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null;
+    if (!winSide || !sides[0]) continue;
+    official[cond + "|0"] = sides[0] === winSide ? "won" : "lost";
+    official[cond + "|1"] = sides[1] === winSide ? "won" : "lost";
+  }
+  return official;
+}
+
+/** Seção 7: does this wallet win more often than the prices it paid implied? (wallet-edge.ts) */
+export async function readWalletEdge(db: Db, address: string) {
+  const addr = address.toLowerCase();
+  const { data: w } = await db.from("wallet_addresses").select("id,address").ilike("address", addr).maybeSingle();
+  if (!w) return null;
+  const gaps: string[] = [];
+  const { data: own, error } = await db.from("wallet_trades").select("condition_id,side,outcome,outcome_index,size,price")
+    .eq("wallet_id", w.id).eq("side", "BUY").order("timestamp", { ascending: false }).limit(5000);
+  if (error) throw new Error("Operações da carteira indisponíveis.");
+  if ((own ?? []).length === 5000) gaps.push("Leitura limitada às 5.000 compras mais recentes.");
+  const costBy = new Map<string, number>();
+  for (const r of own ?? []) costBy.set(r.condition_id, (costBy.get(r.condition_id) ?? 0) + Number(r.size) * Number(r.price));
+  const conds = [...costBy].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  if (conds.length > 150) gaps.push(`Resultado procurado nos 150 mercados de maior valor (de ${conds.length}).`);
+  const top = conds.slice(0, 150);
+  const market: any[] = [];
+  for (let i = 0; i < top.length; i += 50) {
+    const { data } = await db.from("wallet_trades").select("condition_id,side,outcome,outcome_index,size,price,timestamp")
+      .in("condition_id", top.slice(i, i + 50)).order("timestamp", { ascending: false }).limit(3000);
+    market.push(...(data ?? []));
+  }
+  const { data: links } = top.length ? await db.from("match_market_links").select("match_id,condition_id,market_name").in("condition_id", top) : { data: [] };
+  const linkBy = new Map<string, { match_id: string; market_name: string }>((links ?? []).map((l: any) => [l.condition_id, l]));
+  const official = await officialSeriesResults(db, linkBy, market);
+  const fills = market.map((r: any) => ({ id: "", wallet: "", conditionId: r.condition_id, outcomeIndex: Number(r.outcome_index ?? 0), outcome: String(r.outcome ?? ""), side: r.side === "SELL" ? "SELL" as const : "BUY" as const, size: Number(r.size), price: Number(r.price), ts: Date.parse(r.timestamp), receivedAt: Date.parse(r.timestamp), marketLabel: "", matchId: null, txHash: null }));
+  const topSet = new Set(top);
+  const resolve = (c: string, o: number) => (topSet.has(c) ? official[c + "|" + o] ?? resolvedFromFills(c, o, fills) : null);
+  const { count } = await db.from("wallet_addresses").select("id", { count: "exact", head: true });
+  const edgeFills: EdgeFill[] = (own ?? []).map((r: any) => ({ conditionId: r.condition_id, outcomeIndex: Number(r.outcome_index ?? 0), side: "BUY", size: Number(r.size), price: Number(r.price) }));
+  return { edge: walletEdge(edgeFills, resolve, Math.max(1, count ?? 1)), comparisons: count ?? null, gaps };
 }

@@ -42,6 +42,7 @@ import {
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { WalletCurrentHoldings } from "./wallet-current-holdings";
+import { WalletSummary } from "./wallet-summary";
 
 interface WalletProfileViewProps {
   address: string;
@@ -228,6 +229,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         </div>
       </Card>
 
+      <WalletSummary address={address} trades={trades} reconciled={reconciled} timezone={timezone} />
       <TerminalExplain title="O que estes números não mostram">
         Resultados e posições são calculados sobre operações capturadas, não sobre toda a blockchain.
         Depósitos, transferências, posições anteriores e mercados não observados podem estar ausentes.
