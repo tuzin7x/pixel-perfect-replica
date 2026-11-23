@@ -60,7 +60,7 @@ export function qualifyTerminalNotice(
   if (!details || typeof details !== "object" || Array.isArray(details)) return null;
   const d = details as Record<string, unknown>;
   const kind = d.movementKind;
-  if (typeof kind !== "string" || !(kind in minScore)) return null;
+  if (typeof kind !== "string" || !Object.prototype.hasOwnProperty.call(minScore, kind)) return null;
   const movementKind = kind as QualifiedNotice["kind"];
   const volume = d.movementUsd;
   const txCount = d.transactionCount;
