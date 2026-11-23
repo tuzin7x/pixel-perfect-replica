@@ -16,6 +16,7 @@ const KIND: Record<string, { label: string; tone: string }> = {
   aumentou: { label: "AUMENTOU A APOSTA", tone: "bg-orange-500 text-black" },
   saiu: { label: "SAIU DO JOGO", tone: "bg-sky-400 text-black" },
   trocou_de_lado: { label: "TROCOU DE LADO", tone: "bg-fuchsia-500 text-white" },
+  elite: { label: "CARTEIRA ELITE ENTROU", tone: "bg-amber-400 text-black" },
 };
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -45,6 +46,7 @@ export function useFixersRealtime(enabled: boolean) {
       ch = supabase.channel("fixers-live")
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "wallet_match_events" }, () => mark("alerts", "integrity"))
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_fills" }, () => mark("integrity"))
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "elite_entries" }, () => mark("alerts", "integrity"))
         .subscribe();
     };
     const stop = () => { if (ch) { void supabase.removeChannel(ch); ch = null; } };
@@ -75,10 +77,10 @@ function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => vo
   const k = KIND[w.kind] ?? { label: w.kind.toUpperCase(), tone: "bg-red-500 text-white" };
   const profile = polymarketProfileUrl(w.address);
   return (
-    <div className="w-[min(92vw,380px)] overflow-hidden rounded-xl border border-red-500/60 bg-[#120708] text-zinc-100 shadow-[0_0_50px_-10px_rgba(255,31,61,0.8)]">
+    <div className={"w-[min(92vw,380px)] overflow-hidden rounded-xl border text-zinc-100 " + (w.kind === "elite" ? "border-amber-400/70 bg-[#141006] shadow-[0_0_50px_-10px_rgba(251,191,36,0.7)]" : "border-red-500/60 bg-[#120708] shadow-[0_0_50px_-10px_rgba(255,31,61,0.8)]")}>
       <div className="flex items-center gap-2 bg-gradient-to-r from-red-600/40 to-transparent px-3 py-2">
-        <Siren className="size-4 text-red-300" aria-hidden="true" />
-        <span className="text-xs font-black uppercase tracking-wider text-red-200">Carteira suspeita</span>
+        <Siren className={"size-4 " + (w.kind === "elite" ? "text-amber-300" : "text-red-300")} aria-hidden="true" />
+        <span className={"text-xs font-black uppercase tracking-wider " + (w.kind === "elite" ? "text-amber-200" : "text-red-200")}>{w.kind === "elite" ? "Dinheiro esperto" : "Carteira suspeita"}</span>
         <span className="ml-auto font-mono text-xs text-zinc-300" title={hhmm(w.at)}>{relativeTime(w.at)}</span>
         <span className="flex size-7 items-center justify-center rounded-full border border-red-400/60 font-mono text-xs font-black text-red-100 tabular-nums" aria-label={`Fecha em ${Math.max(0, left)} segundos`}>{Math.max(0, left)}</span>
         <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex size-7 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10">
@@ -135,7 +137,7 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
       <SuspectToast item={i} onClose={close} onOpen={() => { close(); if (i.link) void navigate(i.link as never); }} />
     ), { id: i.key, duration: Infinity, onDismiss: close });
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      try { new Notification(`Carteira suspeita · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
+      try { new Notification(`${i.wallet!.kind === "elite" ? "Carteira elite" : "Carteira suspeita"} · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
     }
   }, [navigate]);
   useEffect(() => {

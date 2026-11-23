@@ -111,6 +111,20 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
     });
     if (error) throw new Error(`fix_snapshots ${it.id}: ${error.message}`); // never a silent refusal
     n++;
+    // Simulated entry (migration 0196): first time the match reaches "Suspeita alta", US$ 10 on the money side.
+    if (f.level === "alta" && f.side) {
+      const { FIX_PAPER, fixPaperEntryNow } = await import("./engine/fix-paper");
+      const { data: has } = await db.from("fix_paper_entries").select("id").eq("match_id", it.id).eq("version", FIX_PAPER.version).limit(1);
+      const e = has?.length ? null : fixPaperEntryNow(it.loaded.input, f.side, now);
+      if (e) {
+        const { error: pe } = await db.from("fix_paper_entries").upsert({
+          match_id: it.id, version: FIX_PAPER.version, side: e.side, team: e.team, condition_id: e.conditionId, market_label: e.marketLabel,
+          price: e.price, stake_usd: e.stakeUsd, fee_usd: e.feeUsd, score: f.score, stage: it.stage, entered_at: new Date(now).toISOString(),
+          fetched_at: new Date(now).toISOString(),
+        }, { onConflict: "match_id,version", ignoreDuplicates: true });
+        if (pe) throw new Error(`fix_paper_entries ${it.id}: ${pe.message}`);
+      }
+    }
   }
   return n;
 }
