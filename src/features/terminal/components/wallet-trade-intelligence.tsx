@@ -101,7 +101,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
       {!ranked.length && (
         <div className="rounded-xl border border-dashed border-border/80 bg-card/60 p-6">
           <p className="font-semibold">Nenhuma operação acima do limite neste recorte</p>
-          <p className="mt-1 text-sm text-muted-foreground">Isso não significa ausência de apostas no Polymarket. Verifique a atualização do coletor e o limite selecionado.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Isso não comprova ausência de operações no mercado. Confira a cobertura da coleta e o limite selecionado.</p>
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
