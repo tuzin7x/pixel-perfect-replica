@@ -4,9 +4,11 @@
  * receipt is stored; best effort, never fails the webhook. Evaluation only.
  */
 import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { buildFaceitObservation, linkFaceitObservation, observationCanonical, FACEIT_LINK_WINDOW_MS, type LinkFixture } from "./faceit-observation";
 
-type Db = any;
+type Db = SupabaseClient<Database>;
 const API = "https://open.faceit.com/data/v4";
 
 export async function captureFaceitObservation(db: Db, faceitMatchId: string, fetchMatch: (id: string) => Promise<unknown>,
@@ -22,13 +24,13 @@ export async function captureFaceitObservation(db: Db, faceitMatchId: string, fe
       .select("id,scheduled_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
       .gte("scheduled_at", new Date(at - FACEIT_LINK_WINDOW_MS).toISOString()).lte("scheduled_at", new Date(at + FACEIT_LINK_WINDOW_MS).toISOString())
       .not("team1_id", "is", null).not("team2_id", "is", null).neq("status", "cancelled").limit(400);
-    const fixtures: LinkFixture[] = (rows ?? []).map((m: any) => ({ id: m.id, scheduledAt: m.scheduled_at, team1Id: m.team1_id, team2Id: m.team2_id,
+    const fixtures: LinkFixture[] = (rows ?? []).map((m) => ({ id: m.id, scheduledAt: m.scheduled_at, team1Id: m.team1_id, team2Id: m.team2_id,
       team1Name: m.team1?.name ?? "", team2Name: m.team2?.name ?? "" }));
     const teamOfPlayer = new Map<string, string>();
     const faceitIds = [...o.roster1, ...o.roster2].map((p) => p.id);
     if (faceitIds.length) {
       const { data: ids } = await db.from("external_ids").select("external_id,entity_id").eq("source_id", "faceit").eq("entity_type", "player").in("external_id", faceitIds);
-      const playerOf = new Map<string, string>((ids ?? []).map((r: any) => [r.entity_id, r.external_id]));
+      const playerOf = new Map<string, string>((ids ?? []).map((r) => [r.entity_id, r.external_id]));
       if (playerOf.size) {
         const { data: ros } = await db.from("rosters").select("player_id,team_id").in("player_id", [...playerOf.keys()]).is("left_at", null);
         for (const r of ros ?? []) { const f = playerOf.get(r.player_id); if (f && r.team_id && !teamOfPlayer.has(f)) teamOfPlayer.set(f, r.team_id); }
