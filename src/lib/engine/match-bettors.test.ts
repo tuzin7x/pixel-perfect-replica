@@ -12,6 +12,15 @@ const input = (trades: IntegrityTrade[], walletHistory = {}): IntegrityInput => 
 });
 
 describe("matchBettors", () => {
+  it("flags repeated high buys (US$ 150+ in 2+ transactions) as suspicious; one order split in fills counts once", () => {
+    const two = matchBettors(input([t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xa" }), t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xb", ts: K - 3_000_000 })]), K);
+    const w9 = two.bettors.find((b) => b.wallet === "w9")!;
+    expect(w9.tags).toContain("compras_altas_repetidas");
+    expect(isSuspicious(w9)).toBe(true);
+    const split = matchBettors(input([t({ wallet: "w8", size: 400, price: 0.5, txHash: "0xc" }), t({ wallet: "w8", size: 400, price: 0.5, txHash: "0xc" })]), K);
+    expect(split.bettors.find((b) => b.wallet === "w8")!.tags).not.toContain("compras_altas_repetidas");
+  });
+
   it("tracks entry, exit before kickoff and tags a new big wallet", () => {
     const r = matchBettors(input([t({ size: 4000 }), t({ side: "SELL", size: 4000, ts: K - 600_000 })], { w1: { firstSeenMs: K - 86_400_000, priorMatches: 0 } }), K);
     const b = r.bettors[0]!;

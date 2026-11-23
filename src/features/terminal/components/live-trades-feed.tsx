@@ -1,0 +1,125 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
+import { Activity, Siren } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { getLiveTrades } from "@/lib/integrity-monitor.functions";
+import { WalletChip } from "@/components/wallet-chip";
+
+type Trade = NonNullable<Awaited<ReturnType<typeof getLiveTrades>>>["trades"][number];
+const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+const ago = (ms: number, now: number) => {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  return s < 5 ? "agora" : s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s / 60)} min` : `há ${Math.floor(s / 3600)} h`;
+};
+/** Stable two-colour gradient per address (an avatar without any external image). */
+const hue = (a: string) => parseInt(a.slice(2, 8), 16) % 360;
+const MINS = [20, 100, 500] as const;
+
+/**
+ * Live trades of one match (or of every live/upcoming match): each buy or sell of US$ 20+ appears by itself,
+ * newest on top, sliding in. Realtime: the collector's insert into `live_fills` triggers a refetch (~1-3 s from
+ * the block); a 15 s poll is the fallback. Repeated high buys (US$ 150+ twice) are flagged as suspicious.
+ */
+export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", max = 30, compact = false }: { matchId?: string | null; title?: string; max?: number; compact?: boolean }) {
+  const read = useServerFn(getLiveTrades);
+  const key = ["integrity", "trades", matchId ?? "all"] as const;
+  const q = useQuery({ queryKey: key, queryFn: () => read({ data: { matchId } }), staleTime: 1000, refetchInterval: 15_000, refetchIntervalInBackground: false, meta: { persist: false } });
+  const client = useQueryClient();
+  const [min, setMin] = useState<number>(20);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+
+  // Realtime: one channel per feed, only while the tab is visible; bursts collapse into one refetch.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let ch: ReturnType<typeof supabase.channel> | null = null;
+    const bump = () => { if (!timer) timer = setTimeout(() => { timer = null; void client.invalidateQueries({ queryKey: key }); }, 700); };
+    const start = () => {
+      if (ch || document.visibilityState !== "visible") return;
+      ch = supabase.channel(`trades-${matchId ?? "all"}-${Math.random().toString(36).slice(2, 8)}`)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_fills", ...(matchId ? { filter: `match_id=eq.${matchId}` } : {}) }, bump)
+        .subscribe();
+    };
+    const stop = () => { if (ch) { void supabase.removeChannel(ch); ch = null; } };
+    const onVis = () => (document.visibilityState === "visible" ? (start(), bump()) : stop());
+    start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => { document.removeEventListener("visibilitychange", onVis); stop(); if (timer) clearTimeout(timer); };
+  }, [matchId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Rows seen before this render do not animate again; the first load does not animate at all.
+  const seen = useRef<Set<string> | null>(null);
+  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min).slice(0, max), [q.data, min, max]);
+  const fresh = useMemo(() => {
+    const s = seen.current;
+    const out = new Set<string>();
+    if (s) for (const t of trades) if (!s.has(t.id)) out.add(t.id);
+    return out;
+  }, [trades]);
+  useEffect(() => {
+    if (!q.data) return;
+    const s = seen.current ?? new Set<string>();
+    for (const t of q.data.trades) s.add(t.id);
+    seen.current = s;
+  }, [q.data]);
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border/70 bg-card" aria-label={title} data-live-trades="">
+      <header className="flex flex-wrap items-center gap-2 px-3 pt-3">
+        <h2 className="flex items-center gap-2 text-sm font-black"><Activity className="size-4 text-primary" aria-hidden="true" />{title}</h2>
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-300">
+          <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-red-500" /></span>
+          Ao vivo
+        </span>
+        <div className="ml-auto flex gap-1" role="group" aria-label="Valor mínimo">
+          {MINS.map((m) => (
+            <button key={m} type="button" aria-pressed={min === m} onClick={() => setMin(m)}
+              className={"min-h-7 rounded-full border px-2 text-[11px] font-semibold " + (min === m ? "border-primary/60 bg-primary/15 text-foreground" : "border-border text-muted-foreground")}>
+              {m === 20 ? "US$ 20+" : `US$ ${m}+`}
+            </button>
+          ))}
+        </div>
+      </header>
+      {q.isLoading ? <p className="px-3 py-4 text-sm text-muted-foreground">Carregando operações…</p>
+        : q.isError ? <p className="px-3 py-4 text-sm text-red-300">Não foi possível ler as operações agora; nova tentativa em instantes.</p>
+        : !trades.length ? <p className="px-3 py-4 text-sm text-muted-foreground">Nenhuma operação de {usd(min)} ou mais nas últimas 3 horas.</p>
+        : (
+          <ol className={"mt-2 divide-y divide-border/40 overflow-y-auto " + (compact ? "max-h-[420px]" : "max-h-[640px]")}>
+            {trades.map((t) => <TradeRow key={t.id} t={t} now={now} isNew={fresh.has(t.id)} showMatch={!matchId} />)}
+          </ol>
+        )}
+      <p className="px-3 py-2 text-[10px] text-muted-foreground">Fonte: blockchain (Polygon) via coletor em tempo real, com a API da Polymarket como reserva. Compras de {usd(150)}+ repetidas marcam a carteira como suspeita. Fato observado, não prova.</p>
+    </section>
+  );
+}
+
+function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: boolean; showMatch: boolean }) {
+  const buy = t.side === "BUY";
+  const susp = t.repeatBig || t.marked;
+  const h = hue(t.wallet);
+  return (
+    <li className={"flex items-center gap-2.5 px-3 py-2 text-sm " + (isNew ? (buy ? "trade-in" : "trade-in-sell") : "") + (susp ? " bg-red-500/[0.06]" : "")}>
+      <span aria-hidden="true" className="size-7 shrink-0 rounded-full" style={{ background: `linear-gradient(135deg, hsl(${h} 80% 55%), hsl(${(h + 90) % 360} 80% 45%))` }} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">
+          <WalletChip address={t.wallet} label={t.alias} internal={false} />
+          <span className={buy ? "text-emerald-300" : "text-red-300"}>{buy ? "comprou" : "vendeu"}</span>
+          <b className="text-foreground">{t.outcome ?? "—"}</b>
+          <span className="text-muted-foreground">a {Math.round(t.price * 100)}¢</span>
+          {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
+        </p>
+        <p className="truncate text-[11px] text-muted-foreground">
+          {t.market ?? "Mercado"}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
+          {" · "}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
+        </p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className={"font-mono text-sm font-black tabular-nums " + (t.usd >= 150 ? (buy ? "text-emerald-300" : "text-red-300") : "")}>{usd(t.usd)}</p>
+        <p className="text-[11px] tabular-nums text-muted-foreground">{ago(t.ts, now)}</p>
+      </div>
+    </li>
+  );
+}

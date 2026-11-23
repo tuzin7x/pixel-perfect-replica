@@ -1,0 +1,63 @@
+/**
+ * Live trade feed reader (owner 2026-11-23): on-chain fills from the collector (`live_fills`, ~1-3 s) merged with
+ * the Data API trades (`wallet_trades`, fallback when the collector is down), aggregated per wallet per transaction,
+ * US$ 20+ only. Staff only (both tables are admin-read). Display and alerting only, never a pick.
+ */
+import { aggregateFills, type RawFill } from "./engine/live-trades";
+
+type Db = any;
+const WINDOW_MS = 3 * 3_600_000;
+
+export async function readLiveTrades(db: Db, matchId: string | null, now = Date.now()) {
+  const { listIntegrityMatches, readSuspiciousSets } = await import("./integrity-monitor.server");
+  const rows = await listIntegrityMatches(db, now);
+  const scope = matchId ? rows.filter((r) => r.matchId === matchId)
+    : rows.filter((r) => r.status === "live" || (r.kickoffMs <= now + 3_600_000 && r.kickoffMs >= now - 4 * 3_600_000)).slice(0, 25);
+  const ids = matchId ? [matchId] : scope.map((r) => r.matchId);
+  if (!ids.length) return { trades: [], asOf: now };
+  const since = new Date(now - WINDOW_MS).toISOString();
+  const [{ data: lf }, { data: links }] = await Promise.all([
+    db.from("live_fills").select("tx_hash,wallet,side,token_id,condition_id,outcome,size,usd,block_time,received_at,match_id")
+      .in("match_id", ids).gte("received_at", since).order("received_at", { ascending: false }).limit(4000),
+    db.from("match_market_links").select("match_id,condition_id,market_name").in("match_id", ids).limit(500),
+  ]);
+  const condMatch = new Map<string, string>((links ?? []).map((l: any) => [String(l.condition_id).toLowerCase(), l.match_id]));
+  const marketName = new Map<string, string>((links ?? []).map((l: any) => [String(l.condition_id).toLowerCase(), l.market_name ?? ""]));
+  const fills: RawFill[] = (lf ?? []).map((r: any) => ({
+    tx: r.tx_hash, wallet: r.wallet, side: r.side, token: r.token_id, condition: String(r.condition_id).toLowerCase(), outcome: r.outcome,
+    size: Number(r.size), usd: Number(r.usd), ts: Date.parse(r.block_time ?? r.received_at), matchId: r.match_id,
+  }));
+  // Fallback source: the Data API trades of the same markets, skipping any (tx, wallet) the collector already has.
+  const seen = new Set(fills.map((x) => `${x.tx}|${x.wallet}`));
+  const conds = [...new Set((links ?? []).map((l: any) => String(l.condition_id)))];
+  if (conds.length) {
+    const { data: wt } = await db.from("wallet_trades")
+      .select("transaction_hash,side,outcome,size,price,value_usd,timestamp,token_id,condition_id,wallet:wallet_addresses(address)")
+      .in("condition_id", conds.slice(0, 200)).gte("timestamp", since).order("timestamp", { ascending: false }).limit(2000);
+    for (const r of wt ?? []) {
+      const wallet = String(r.wallet?.address ?? "").toLowerCase();
+      const tx = String(r.transaction_hash ?? "").toLowerCase();
+      if (!wallet || !tx || seen.has(`${tx}|${wallet}`)) continue;
+      const cond = String(r.condition_id).toLowerCase();
+      const size = Number(r.size), price = Number(r.price);
+      fills.push({ tx, wallet, side: String(r.side).toUpperCase() === "SELL" ? "SELL" : "BUY", token: String(r.token_id ?? r.outcome), condition: cond, outcome: r.outcome ?? null,
+        size, usd: Number(r.value_usd ?? size * price), ts: Date.parse(r.timestamp), matchId: condMatch.get(cond) ?? null });
+    }
+  }
+  const trades = aggregateFills(fills.filter((x) => Number.isFinite(x.ts) && x.usd > 0));
+  const addrs = [...new Set(trades.map((t) => t.wallet))];
+  const [{ data: ws }, sets] = await Promise.all([
+    addrs.length ? db.from("wallet_addresses").select("address,alias").in("address", addrs) : Promise.resolve({ data: [] }),
+    readSuspiciousSets(db),
+  ]);
+  const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
+  const label = new Map(rows.map((r) => [r.matchId, `${r.teamA} x ${r.teamB}`]));
+  return {
+    asOf: now,
+    trades: trades.map((t) => ({
+      ...t, alias: alias.get(t.wallet) ?? null, market: marketName.get(t.condition) || null,
+      match: t.matchId ? label.get(t.matchId) ?? null : null,
+      marked: sets.marked.has(t.wallet) || sets.followed.has(t.wallet),
+    })),
+  };
+}

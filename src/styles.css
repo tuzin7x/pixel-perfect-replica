@@ -659,3 +659,15 @@
  * consistent with the main visual identity without extra animated blurs. */
 .welcome-card { background: linear-gradient(140deg, #52525b, #e4e4e7, #292c34); box-shadow: 0 10px 44px -24px rgb(255 255 255 / 12%); }
 .welcome-ring { background: conic-gradient(from var(--welcome-angle), #d4d4d8, transparent 40%, #343841, transparent 80%, #d4d4d8); }
+
+/* Live trade feed (owner 2026-11-23): a new trade slides in and glows once. */
+@keyframes trade-in {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.98); max-height: 0; }
+  60% { opacity: 1; transform: translateY(0) scale(1); max-height: 120px; }
+  100% { opacity: 1; transform: none; max-height: 120px; }
+}
+@keyframes trade-glow { 0% { background-color: rgb(16 185 129 / 0.22); } 100% { background-color: transparent; } }
+@keyframes trade-glow-sell { 0% { background-color: rgb(239 68 68 / 0.22); } 100% { background-color: transparent; } }
+.trade-in { animation: trade-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both, trade-glow 2200ms ease-out; }
+.trade-in-sell { animation: trade-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both, trade-glow-sell 2200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .trade-in, .trade-in-sell { animation: none; } }

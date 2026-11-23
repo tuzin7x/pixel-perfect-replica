@@ -6,6 +6,7 @@ import { ArrowRight, Bot, CircleDot, Clock, Siren, Swords, WalletCards } from "l
 import { currentUserQuery, matchesQuery, type MatchRow } from "@/lib/queries";
 import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
 import { getMyOperationsSettings, getMyPolymarket } from "@/lib/operations.functions";
+import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
 import { VERDICT_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { BOT_PICKS_PAUSED } from "@/lib/bot-pause";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -151,6 +152,7 @@ export function HomeView() {
         </div>
       )}
 
+      {isAdmin && <LiveTradesFeed title="Operações ao vivo em todos os jogos" max={25} compact />}
       {isAdmin && money.length > 0 && (
         <section className={card} aria-label="Onde o dinheiro entrou">
           <SectionTitle icon={Clock} title="Onde mais entrou dinheiro (registrado pelo 7x)" to="/pro-terminal/market-flow" cta="Fluxo do dinheiro" />

@@ -11,6 +11,7 @@ import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MatchLiveStatus } from "@/components/match-live-status";
+import { LiveTradesFeed } from "./live-trades-feed";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalState, terminalDate } from "./terminal-shared";
 
@@ -298,21 +299,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
                 <FileText className="size-4" aria-hidden="true" /> Relatório completo
               </Link>
-              {d.lastEvents.some((e) => e.usd >= 20) && (
-                <section className="rounded-xl border border-border/60 p-3" aria-label="Últimas entradas e saídas">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Últimos movimentos</h4>
-                  <ul className="mt-2 space-y-1 text-xs">
-                    {d.lastEvents.filter((e) => e.usd >= 20).slice(0, 6).map((e, i) => (
-                      <li key={i} className={"flex flex-wrap items-center gap-x-1.5 " + (e.suspicious ? "text-red-200" : "")}>
-                        <span className="w-14 shrink-0 text-muted-foreground">{relativeTime(e.ts)}</span>
-                        <WalletChip address={e.wallet} label={e.alias} internal={false} />
-                        <span>{e.kind.replace(/_/g, " ")} <b>{e.side === "A" ? row.teamA : row.teamB}</b></span>
-                        <span className="ml-auto font-mono font-bold">{usd(e.usd)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              <LiveTradesFeed matchId={row.matchId} title="Operações ao vivo" max={15} compact />
             </div>
           </div>
         </div>
