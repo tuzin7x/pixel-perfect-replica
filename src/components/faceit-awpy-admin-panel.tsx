@@ -15,7 +15,7 @@ import {findCanonicalFaceitTargets,importOfficialPandaPlayer,linkFaceitToCanonic
 import {confirmAwpyTeamAttribution} from "@/lib/awpy-attestation.functions";
 import {getAiEnrichmentStatus} from "@/lib/enrichment-status.functions";
 import {getAiReliabilityDiagnostics} from "@/lib/ai-reliability.functions";
-import {approveReviewedFaceitBatch} from "@/lib/faceit-bulk-review";
+import {approveReviewedFaceitBatch} from "@/lib/ingestion/faceit-bulk-review";
 
 type FaceitLinkCandidate={
   id:string;playerId:string;faceitId:string;
