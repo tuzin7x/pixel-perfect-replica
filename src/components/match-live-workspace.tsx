@@ -417,7 +417,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           Same component and inputs as the summary box, which is shown from md up. */}
       {/* No picks on the match page (owner 2026-11-23: "tira tudo sobre palpites"). */}
 
-      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
+      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable||quote?oddsView:
         // Space for the Polymarket card while its query loads (CLS review
         // 2026-11-09: it arrived ~1-5 s late and pushed the tabs down 252 px;
         // ~93% of open fixtures have a book). Collapses if no usable quote.
@@ -587,7 +587,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           </Tabs>
           </div>)}
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
-          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&oddsView}
+          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&!quote&&oddsView}
         </div>
 
         <aside className="min-w-0 space-y-2.5">
