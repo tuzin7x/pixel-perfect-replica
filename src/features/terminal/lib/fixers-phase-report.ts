@@ -343,7 +343,8 @@ export function buildFixersPhaseReport(input: {
       )));
     }
     const coverage = [
-      "Amostra de operações registradas; não é o volume total do mercado nem histórico integral de posições.",
+      "Amostra retrospectiva de operações registradas; não é o volume total do mercado nem histórico integral de posições.",
+      "Operações podem ter sido recebidas após a fase indicada; a reconstrução não representa um alerta histórico emitido naquele momento.",
       "Etapas definidas pelo horário agendado, que pode diferir do início real.",
       "Preços executados não substituem cotações históricas verificadas.",
       "Venda isolada não prova cashout, resgate, redução líquida ou posição encerrada.",
