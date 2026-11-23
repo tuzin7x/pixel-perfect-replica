@@ -51,7 +51,7 @@ export function HeroLogo({ size = 160 }: { size?: number }) {
       <span className="absolute inset-[16%] rounded-full bg-card shadow-[inset_0_0_30px_rgba(240,68,75,0.20)]" />
       <span className="lp-sweep absolute inset-[16%] overflow-hidden rounded-full" />
       <Monogram className="lp-mono relative h-[52%] w-[52%] drop-shadow-[0_0_18px_#8b5cf6]" />
-      {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="lp-spark absolute size-1.5 rounded-full bg-rose-300 shadow-[0_0_8px_#f6f6f7]"
+      {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="lp-spark absolute size-1.5 rounded-full bg-violet-300 shadow-[0_0_8px_#f6f6f7]"
         style={{ ["--a" as string]: `${i * 60}deg`, animationDelay: `${i * 0.35}s` }} />)}
     </span>
   );
@@ -110,7 +110,7 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
   return (
     <div className="lp-card relative rounded-3xl p-[1.5px]">
       <div className="relative overflow-hidden rounded-3xl bg-card/90 p-5 backdrop-blur-xl sm:p-6">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-rose-700/10 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-fuchsia-700/10 blur-3xl" />
         <div className="relative flex items-center justify-between gap-3">
           <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-primary-glow">
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
@@ -119,13 +119,13 @@ export function LiveScoreCard({ s, compact = false }: { s: PublicBotStats | unde
           <span className="text-[10px] text-muted-foreground">atualizado há {ago}s</span>
         </div>
         <div className="relative mt-2 flex items-end gap-3">
-          <CountUp value={s?.winrate ?? null} format={(n) => pct(n)} className={cn("bg-gradient-to-r from-white via-rose-100 to-zinc-100 bg-clip-text font-display font-black tabular-nums text-transparent", compact ? "text-5xl" : "text-6xl sm:text-7xl")} />
+          <CountUp value={s?.winrate ?? null} format={(n) => pct(n)} className={cn("bg-gradient-to-r from-white via-violet-100 to-zinc-100 bg-clip-text font-display font-black tabular-nums text-transparent", compact ? "text-5xl" : "text-6xl sm:text-7xl")} />
           <span className="mb-2 text-xs text-muted-foreground">{s ? `${s.won + s.lost} palpites resolvidos${ci ? ` · IC95 ${pct(ci.lo)}–${pct(ci.hi)}` : ""}` : "carregando…"}</span>
         </div>
         <div className="relative mt-2 flex flex-wrap gap-2 text-xs">
           <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40"><CountUp value={s?.won ?? null} format={(n) => String(Math.round(n))} /> vitórias</span>
           <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40"><CountUp value={s?.lost ?? null} format={(n) => String(Math.round(n))} /> derrotas</span>
-          {bo3n > 0 && <span className="rounded-full bg-red-500/10 px-2.5 py-1 font-bold text-[#c4b5fd] ring-1 ring-red-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
+          {bo3n > 0 && <span className="rounded-full bg-violet-500/10 px-2.5 py-1 font-bold text-[#c4b5fd] ring-1 ring-violet-400/40">BO3 {pct(s!.bo3.won / bo3n)}</span>}
           {bo1n > 0 && <span className="rounded-full bg-white/5 px-2.5 py-1 font-semibold text-muted-foreground ring-1 ring-white/10">BO1 {pct(s!.bo1.won / bo1n)}</span>}
         </div>
         <div className="relative mt-4">{s && <LiveChart key={s.updatedAt} series={s.series} height={compact ? 90 : 130} />}</div>
