@@ -1748,3 +1748,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 ## 2026-11-23 (~20h40 UTC): dono — coletor em tempo real no servidor de Estocolmo
 - Medido: aposta → banco do 7x ~4 min (mediana; p90 11 min) pela API pública; o atraso é da fonte, não da coleta (1 min).
 - Feito: coletor sem dependências lendo `OrderFilled` V2 na Polygon (teste: < 1 s de atraso), rotas autenticadas por `LIVE_INGEST_TOKEN`, tabela `live_fills` (0193), união sem dupla contagem, detecção e aviso imediatos (Realtime). Coleta de 1 min mantida como reserva. R61.
+
+### 2026-11-23 — Ao vivo só da Polymarket, carteira por conta, segundo owner (dono)
+- Página da partida: card "Estatísticas ao vivo" da CitoAPI removido; ao vivo = canal Sports da Polymarket (chip "Tempo real" com o canal aberto), odds CLOB e, para a equipe, "Quem está apostando" do coletor. Estatísticas de jogos passados seguem PandaScore/Cito.
+- Endereço da Polymarket conectado: só a linha do servidor de cada conta (a cópia no navegador era compartilhada entre contas no mesmo navegador). Conta real da dona (`getTradingStatus`) passa a ser só owner; as demais contas usam o cofre do navegador.
+- Migração 0194: cargo owner para uma segunda conta, pedido explícito do dono.
