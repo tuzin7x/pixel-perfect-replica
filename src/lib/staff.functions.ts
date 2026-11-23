@@ -5,7 +5,7 @@ import { isMemberTitle, type MemberTitle } from "@/lib/staff";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function assertAdmin(context: { supabase: any; userId: string }) {
-  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "owner" });
   if (error || !data) throw new Error("Acesso restrito ao dono do site.");
 }
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
@@ -16,7 +16,7 @@ export const getStaffDirectory = createServerFn({ method: "GET" })
   .handler(async (): Promise<{ ownerIds: string[]; titles: Record<string, MemberTitle> }> => {
     const db = await admin();
     const [{ data: roles }, { data: titles }] = await Promise.all([
-      db.from("user_roles").select("user_id").eq("role", "admin"),
+      db.from("user_roles").select("user_id").eq("role", "owner"),
       db.from("member_titles").select("user_id,title"),
     ]);
     return {
@@ -28,6 +28,8 @@ export const getStaffDirectory = createServerFn({ method: "GET" })
 export type MemberRow = {
   userId: string; email: string | null; nickname: string | null; avatarId: string; avatarPath: string | null;
   createdAt: string | null; lastSignInAt: string | null; isOwner: boolean; title: MemberTitle | null;
+  /** Staff access (2026-11-23): sees every staff area except Administração. */
+  access: "admin" | "moderator" | null;
   coins: number; picks: number; wins: number; losses: number; pending: number;
 };
 
@@ -41,13 +43,15 @@ export const listMembers = createServerFn({ method: "GET" })
       db.auth.admin.listUsers({ page: 1, perPage: 500 }),
       db.from("profiles").select("id,created_at").limit(1000),
       db.from("arena_profiles").select("user_id,nickname,avatar_id,avatar_path").limit(1000),
-      db.from("user_roles").select("user_id,role").eq("role", "admin"),
+      db.from("user_roles").select("user_id,role").in("role", ["owner", "admin", "moderator"]),
       db.from("member_titles").select("user_id,title"),
       db.from("arena_picks").select("user_id,outcome").limit(50_000),
     ]);
     const authById = new Map<string, any>((users?.users ?? []).map((u: any) => [u.id, u]));
     const ar = new Map<string, any>((arena ?? []).map((a: any) => [a.user_id, a]));
-    const owners = new Set<string>((roles ?? []).map((r: any) => r.user_id));
+    const owners = new Set<string>((roles ?? []).filter((r: any) => r.role === "owner").map((r: any) => r.user_id));
+    const access = new Map<string, "admin" | "moderator">();
+    for (const r of roles ?? []) if (r.role === "admin" || r.role === "moderator") access.set(r.user_id, access.get(r.user_id) === "admin" ? "admin" : r.role);
     const tt = new Map<string, string>((titles ?? []).map((t: any) => [t.user_id, t.title]));
     const ids = [...new Set<string>([...(profiles ?? []).map((p: any) => p.id), ...authById.keys()])];
     const balances = await Promise.all(ids.map(async (id) => Number((await db.rpc("arena_coin_balance", { _uid: id })).data ?? 0)));
@@ -57,7 +61,7 @@ export const listMembers = createServerFn({ method: "GET" })
       return {
         userId: id, email: u?.email ?? null, nickname: a?.nickname ?? null, avatarId: a?.avatar_id ?? "mira", avatarPath: a?.avatar_path ?? null,
         createdAt: u?.created_at ?? (profiles ?? []).find((p: any) => p.id === id)?.created_at ?? null, lastSignInAt: u?.last_sign_in_at ?? null,
-        isOwner: owners.has(id), title: isMemberTitle(t) ? t : null, coins: balances[i]!,
+        isOwner: owners.has(id), access: access.get(id) ?? null, title: isMemberTitle(t) ? t : null, coins: balances[i]!,
         picks: mine.length, wins: mine.filter((p: any) => p.outcome === "won").length, losses: mine.filter((p: any) => p.outcome === "lost").length,
         pending: mine.filter((p: any) => p.outcome === "pending").length,
       };
@@ -127,4 +131,28 @@ export const grantMemberCoins = createServerFn({ method: "POST" })
     const { data: r, error } = await (context.supabase as any).rpc("admin_grant_coins", { _to: data.userId, _amount: data.amount, _note: data.note });
     if (error) throw new Error(/profile_missing/.test(error.message) ? "Esse usuário ainda não tem perfil." : "Não foi possível enviar as Coins.");
     return { balance: Number((r as any)?.balance ?? 0) };
+  });
+
+
+/**
+ * Owner only (2026-11-23): staff access. "admin" and "moderator" see every staff area (Fixers, Operações, wallets)
+ * except Administração; real-money actions stay with the owner. The owner role itself is never assignable here.
+ */
+export const setMemberAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { userId: string; access: "admin" | "moderator" | null }) => {
+    if (!i || !UUID.test(i.userId) || !(i.access === null || i.access === "admin" || i.access === "moderator")) throw new Error("Acesso inválido.");
+    return i;
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context);
+    if (data.userId === context.userId) throw new Error("O dono não muda o próprio acesso.");
+    const db = await admin();
+    const { error: delErr } = await db.from("user_roles").delete().eq("user_id", data.userId).in("role", ["admin", "moderator"]);
+    if (delErr) throw new Error("Não foi possível salvar o acesso.");
+    if (data.access) {
+      const { error } = await db.from("user_roles").insert({ user_id: data.userId, role: data.access });
+      if (error) throw new Error("Não foi possível salvar o acesso.");
+    }
+    return { ok: true };
   });

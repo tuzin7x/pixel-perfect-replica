@@ -39,11 +39,11 @@ export function SidebarNav({ isAdmin }: { unread?: number; isAdmin: boolean }) {
 }
 
 /** Contextual sub-tabs of the current workspace, at the top of the content (desktop and phone). */
-export function WorkspaceTabs({ isAdmin }: { isAdmin: boolean }) {
+export function WorkspaceTabs({ isAdmin, isOwner = false }: { isAdmin: boolean; isOwner?: boolean }) {
   const path = usePath();
   const w = workspaceFor(path);
   if (!w || (w.adminOnly && !isAdmin)) return null;
-  const tabs = w.tabs.filter((t) => !t.adminOnly || isAdmin);
+  const tabs = w.tabs.filter((t) => (!t.adminOnly || isAdmin) && (!t.ownerOnly || isOwner));
   if (tabs.length < 2) return null;
   const activeTab = [...tabs].sort((a, b) => b.to.length - a.to.length).find((t) => path === t.to || path.startsWith(t.to + "/"));
   return (

@@ -54,10 +54,12 @@ export function UserAvatar({
 export function ProfileMenu({
   email,
   isAdmin,
+  isOwner = false,
   onSignOut,
 }: {
   email: string | null;
   isAdmin: boolean;
+  isOwner?: boolean;
   onSignOut: () => void;
 }) {
   const card = useProfileCard().data;
@@ -77,7 +79,7 @@ export function ProfileMenu({
         />
         <span className="hidden max-w-[11rem] truncate text-sm font-bold md:inline">{nick}</span>
         {isAdmin && (
-          <span className="ml-2 rounded border px-1.5 py-0.5 text-[10px] font-semibold">Admin</span>
+          <span className="ml-2 rounded border px-1.5 py-0.5 text-[10px] font-semibold">{isOwner ? "Owner" : "Staff"}</span>
         )}
       </PopoverTrigger>
       <PopoverContent
@@ -145,7 +147,7 @@ export function ProfileMenu({
           >
             <Settings className="size-4 text-primary" /> Configurações
           </Link>
-          {isAdmin && (
+          {isOwner && (
             <Link
               to="/admin"
               className="flex h-10 items-center gap-3 rounded-md px-3 hover:bg-surface"

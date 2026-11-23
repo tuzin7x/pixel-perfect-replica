@@ -139,7 +139,8 @@ export async function loadFirstPaintSnapshot(request: Request, deps: SnapshotDep
       const me = {
         id: user.sub,
         email: user.email,
-        isAdmin: (mine.roles ?? []).some((r) => r.role === "admin"),
+        isAdmin: (mine.roles ?? []).some((r) => r.role === "admin" || r.role === "moderator" || r.role === "owner"),
+      isOwner: (mine.roles ?? []).some((r) => r.role === "owner"),
         profile: mine.profile,
       };
       return { target, seeds: [{ key: ["me"], data: me }, ...seeds] };

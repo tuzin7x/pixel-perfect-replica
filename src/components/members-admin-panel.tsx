@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { UserAvatar } from "@/components/user-avatar";
 import { OwnerFrame, StaffBadge } from "@/components/staff-badge";
-import { getMemberProfile, grantMemberCoins, listMembers, setMemberTitle, type MemberRow } from "@/lib/staff.functions";
+import { getMemberProfile, grantMemberCoins, listMembers, setMemberAccess, setMemberTitle, type MemberRow } from "@/lib/staff.functions";
 import { MEMBER_TITLES, TITLE_NAME, type MemberTitle } from "@/lib/staff";
 import { DEFAULT_TZ, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -53,6 +53,12 @@ function MemberLine({ m, onOpen }: { m: MemberRow; onOpen: () => void }) {
   const qc = useQueryClient();
   const setTitle = useServerFn(setMemberTitle);
   const grant = useServerFn(grantMemberCoins);
+  const setAccess = useServerFn(setMemberAccess);
+  const acc = useMutation({
+    mutationFn: (access: "admin" | "moderator" | null) => setAccess({ data: { userId: m.userId, access } }),
+    onSuccess: () => { toast.success("Acesso atualizado. A pessoa vê a mudança ao recarregar."); void qc.invalidateQueries({ queryKey: KEY }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const [amount, setAmount] = useState("100");
   const t = useMutation({
     mutationFn: (title: MemberTitle | null) => setTitle({ data: { userId: m.userId, title } }),
@@ -82,6 +88,16 @@ function MemberLine({ m, onOpen }: { m: MemberRow; onOpen: () => void }) {
           className="h-8 rounded-md border border-border bg-background px-2 text-xs">
           <option value="">Sem cargo</option>
           {MEMBER_TITLES.map((x) => <option key={x} value={x}>{TITLE_NAME[x]}</option>)}
+        </select>
+      )}
+      {!m.isOwner && (
+        <select aria-label={`Acesso de ${nick}`} value={m.access ?? ""} disabled={acc.isPending}
+          onChange={(e) => acc.mutate((e.target.value || null) as "admin" | "moderator" | null)}
+          title="Admin e Moderador veem tudo do site (Fixers, Operações, carteiras), menos Administração e ordens com dinheiro real"
+          className={"h-8 rounded-md border bg-background px-2 text-xs font-semibold " + (m.access ? "border-red-500/60 text-red-200" : "border-border")}>
+          <option value="">Acesso: usuário</option>
+          <option value="moderator">Acesso: Moderador</option>
+          <option value="admin">Acesso: Admin</option>
         </select>
       )}
       <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (!g.isPending) g.mutate(); }}>

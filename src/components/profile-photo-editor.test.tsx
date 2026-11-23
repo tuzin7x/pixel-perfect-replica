@@ -71,7 +71,7 @@ describe("private header profile", () => {
       data: { nickname: "AdminTeste", avatarPath: "photo.png", photoReady: true },
     } as ReturnType<typeof useProfileCard>);
     const signOut = vi.fn();
-    render(<ProfileMenu email="owner@example.test" isAdmin onSignOut={signOut} />);
+    render(<ProfileMenu email="owner@example.test" isAdmin isOwner onSignOut={signOut} />);
     expect(screen.getByRole("presentation")).toHaveAttribute(
       "src",
       "https://example.test/photo.png",

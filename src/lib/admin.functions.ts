@@ -3,8 +3,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { PROVIDERS, PROVIDER_ENV } from "@/lib/providers/registry";
 
 async function assertAdmin(context: { supabase: any; userId: string }) {
-  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
-  if (error || !data) throw new Error("Acesso restrito a administradores.");
+  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "owner" });
+  if (error || !data) throw new Error("Acesso restrito ao dono do site.");
 }
 
 /** Diz apenas se cada credencial existe no servidor — nunca o valor. */

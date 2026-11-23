@@ -35,8 +35,8 @@ export const placeOrder = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ context, data }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    const { assertOwner } = await import("./pro-terminal-admin.server");
+    await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { placeRealOrder } = await import("./trading.server");
     return placeRealOrder(supabaseAdmin, context.userId, {
@@ -53,8 +53,8 @@ export const cancelOrder = createServerFn({ method: "POST" })
     return i.id;
   })
   .handler(async ({ context, data }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    const { assertOwner } = await import("./pro-terminal-admin.server");
+    await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { cancelRealOrder } = await import("./trading.server");
     return cancelRealOrder(supabaseAdmin, data);
@@ -87,8 +87,8 @@ export const saveLimits = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ context, data }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    const { assertOwner } = await import("./pro-terminal-admin.server");
+    await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { saveTradingSettings } = await import("./trading.server");
     return saveTradingSettings(supabaseAdmin, context.userId, data);
@@ -101,8 +101,8 @@ export const approveCopyOrder = createServerFn({ method: "POST" })
     return i.id;
   })
   .handler(async ({ context, data }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    const { assertOwner } = await import("./pro-terminal-admin.server");
+    await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { approveCopy } = await import("./trading.server");
     return approveCopy(supabaseAdmin, context.userId, data);
