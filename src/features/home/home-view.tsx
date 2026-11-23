@@ -7,6 +7,7 @@ import { currentUserQuery, matchesQuery, type MatchRow } from "@/lib/queries";
 import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
 import { getMyOperationsSettings, getMyPolymarket } from "@/lib/operations.functions";
 import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
+import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 import { VERDICT_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { BOT_PICKS_PAUSED } from "@/lib/bot-pause";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -72,7 +73,9 @@ export function HomeView() {
   const account = useQuery({ queryKey: ["operations", "account", address], queryFn: () => accountFn({ data: { address: address! } }), enabled: isAdmin && !!address && /^0x[0-9a-fA-F]{40}$/.test(address), staleTime: 60_000, meta: { persist: false } });
 
   const all = matches.data ?? [];
-  const live = all.filter((m) => m.status === "live");
+  // A series Polymarket already ended leaves the live list at once (owner 2026-11-23), before PandaScore closes it.
+  const pmEnded = usePolymarketEnded(true);
+  const live = all.filter((m) => m.status === "live" && !pmEnded[m.id]);
   const next = all.filter((m) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 15 * 60_000).slice(0, 6);
   const rows = board.data?.rows ?? [];
   const attention = [...rows].filter((r) => r.score >= 20).sort((a, b) => b.score - a.score).slice(0, 4);
