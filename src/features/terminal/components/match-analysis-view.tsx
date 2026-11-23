@@ -196,6 +196,8 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             minUsd={minimumUsd}
             state={!conditions.length ? "unlinked" : trades.isError ? "error" : trades.isPending ? "loading" : "ready"}
             anomalyScore={detail.data?.anomalyScore?.score}
+            scheduledAt={match.scheduled_at}
+            matchStatus={match.status}
           />
           <Card className="space-y-2 p-4">
             <h3 className="font-semibold">Mapas confirmados</h3>
