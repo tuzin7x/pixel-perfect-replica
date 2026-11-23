@@ -1,7 +1,7 @@
 import type { Database } from "@/integrations/supabase/types";
 import { wilson } from "./engine/calibration";
 import { isCompleteSeriesScore } from "./engine/series";
-import { INITIAL_SIGNAL_VERSION, type InitialSignal } from "./terminal-initial-signal";
+import { INITIAL_SIGNAL_VERSION, type InitialSignal } from "@/features/terminal/lib/terminal-initial-signal";
 
 export type TerminalEvaluationFixture = Pick<
   Database["public"]["Tables"]["matches"]["Row"],

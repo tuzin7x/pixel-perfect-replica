@@ -1,6 +1,6 @@
 import type { Database } from "@/integrations/supabase/types";
-import { QUOTE_STALE_MS } from "./polymarket/market-data";
-import type { VerifiedConditionLink } from "./terminal-market-links";
+import { QUOTE_STALE_MS } from "@/lib/polymarket/market-data";
+import type { VerifiedConditionLink } from "@/lib/terminal-market-links";
 
 export const INITIAL_SIGNAL_VERSION = "initial-price-v1";
 export const INITIAL_SIGNAL_MIN_MOVE = 0.07;

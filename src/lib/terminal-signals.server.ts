@@ -8,7 +8,7 @@ import {
   INITIAL_SIGNAL_VERSION,
   type InitialSignal,
   type InitialSignalDraft,
-} from "./terminal-initial-signal";
+} from "@/features/terminal/lib/terminal-initial-signal";
 import {
   evaluateTerminalSignals,
   type TerminalEvaluationFixture,
