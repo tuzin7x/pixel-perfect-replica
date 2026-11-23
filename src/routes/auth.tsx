@@ -178,7 +178,7 @@ function AuthPage() {
                   <Button variant="outline" className="h-11 w-full" onClick={google}>Continuar com Google</Button>
                 </Tabs>
               )}
-              <p className="mt-5 text-center text-[11px] text-muted-foreground">Beta fechado · não é recomendação de aposta.</p>
+              <p className="mt-5 text-center text-[11px] text-muted-foreground">Beta fechado · previsões e monitoramento em avaliação.</p>
             </div>
           </div>
         </div>
