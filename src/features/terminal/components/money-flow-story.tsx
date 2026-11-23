@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -96,9 +97,7 @@ export function MoneyFlowStory({ matchId, flowData }: { matchId: string; flowDat
           <ul className="divide-y divide-border/60 rounded-xl border border-border/60">
             {f.wallets.map((w) => (
               <li key={w.wallet} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <Link to="/pro-terminal/wallets/$address" params={{ address: w.wallet }} className="inline-flex min-w-0 items-center gap-1.5 font-mono hover:underline">
-                  <Wallet className="size-3.5 shrink-0" aria-hidden="true" />{shortWallet(w.wallet)}
-                </Link>
+                <WalletChip address={w.wallet} />
                 <span className="min-w-0 text-xs text-muted-foreground">{usd(w.usd)}{w.net ? ` em ${w.net === "A" ? f.teamA : f.teamB}` : " nos dois lados"} · {terminalDate(iso(w.lastTs), timezone)}</span>
                 <span className={"rounded-full border px-2 py-0.5 text-xs font-semibold " + STANCE[w.stance]}>{w.stance}</span>
               </li>

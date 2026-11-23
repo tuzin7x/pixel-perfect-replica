@@ -143,20 +143,15 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
   );
   return (
     <section className="space-y-5">
-      <TerminalPageIntro icon={Lightbulb} eyebrow="Sinais em avaliação"
-        title="Signal Center"
-        description="Aqui você acompanha sinais que foram realmente registrados antes de uma partida, com o lado observado, o preço da fonte e evidências. A ausência de sinal não significa oportunidade perdida."
-        actions={
-          <Link to="/pro-terminal/signals/validation" className={friendlyAction}>
-            Ver histórico e desempenho <ArrowUpRight className="size-3.5"/>
-          </Link>
-        }
-      />
-      <TerminalExplain title="Como interpretar os sinais experimentais" variant="attention">
-        Um sinal experimental registra comportamento observado, não a chance de vitória.
-        Preço de mercado e pontuação de anomalia não substituem previsão calibrada.
-        Sem avaliação temporal validada, o sistema não declara acerto provável.
-      </TerminalExplain>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-black"><Lightbulb className="size-6 text-amber-300" aria-hidden="true" /> Sinais</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Quando o preço de um time se move forte antes do jogo, o 7x grava o sinal na hora. Aqui você vê o time, o preço e quanto ele subiu.</p>
+        </div>
+        <Link to="/pro-terminal/signals/validation" className={friendlyAction}>
+          Acertos e erros dos sinais <ArrowUpRight className="size-3.5"/>
+        </Link>
+      </div>
       {query.data?.status === "unavailable" && (
         <p role="status" className="text-sm text-muted-foreground">
           Armazenamento dos sinais ainda indisponível neste ambiente.
@@ -236,83 +231,64 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
           Filtros aplicados aos 50 sinais mais recentes.
         </p>
       )}
+      <ul className="space-y-2">
       {rows.map(signal => {
         const rawPrice = terminalNumber(signal.book_price);
-        const priceCents = rawPrice != null && rawPrice >= 0 && rawPrice <= 1
-          ? `${(rawPrice * 100).toFixed(1)}¢` : "Não verificado";
+        const priceOk = rawPrice != null && rawPrice > 0 && rawPrice < 1;
+        const isTeam1 = signal.selected_team_id === signal.team1_id;
+        const open = terminalNumber(isTeam1 ? signal.opening_team1_mid : signal.opening_team2_mid);
+        const now = terminalNumber(isTeam1 ? signal.quote_team1_mid : signal.quote_team2_mid);
+        const move = open != null && now != null ? Math.round((now - open) * 100) : null;
+        const status = signal.fixture?.status;
         return (
-          <article className={friendlyCard} key={signal.condition_id}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 space-y-2">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-primary">Primeira observação registrada</p>
-                <h2 className="text-lg font-bold">
-                  Sinal experimental: {signal.outcome || "resultado não identificado"}
-                </h2>
-                <p className="text-sm text-muted-foreground">
+          <li key={signal.condition_id} className="overflow-hidden rounded-xl border border-amber-500/30 bg-card/70">
+            <div className="grid grid-cols-1 gap-3 p-3 md:grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)_auto] md:items-center">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{terminalDate(signal.recorded_at, timezone)}</span>
+                  {status && <Badge variant="outline" className={status === "live" ? "border-red-500/50 text-red-300" : ""}>{terminalStatus(status)}</Badge>}
+                  <span className="rounded bg-amber-500/15 px-1.5 font-mono font-bold text-amber-200">força {signal.score}</span>
+                </p>
+                <p className="mt-0.5 truncate text-base font-bold">
                   <MatchLink id={signal.match_id}>
-                    {signal.fixture?.team1 && signal.fixture.team2
-                      ? `${signal.fixture.team1} vs ${signal.fixture.team2}`
-                      : "Abrir partida vinculada"}
+                    {signal.fixture?.team1 && signal.fixture.team2 ? `${signal.fixture.team1} x ${signal.fixture.team2}` : "Abrir partida"}
                   </MatchLink>
-                  {" · "}Observado em {terminalDate(signal.recorded_at, timezone)}
                 </p>
               </div>
-              {signal.fixture && <Badge variant="outline">{terminalStatus(signal.fixture.status)}</Badge>}
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.07] px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">Sinal em</p>
+                <p className="truncate text-lg font-black">{signal.outcome || "time não identificado"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {priceOk ? <>odd <b className="text-foreground">{(1 / rawPrice!).toFixed(2).replace(".", ",")}</b> · {(rawPrice! * 100).toFixed(1).replace(".", ",")}¢</> : "preço não verificado"}
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-3 md:flex-col md:items-end">
+                {move != null && (
+                  <p className={"text-xl font-black tabular-nums " + (move >= 0 ? "text-emerald-300" : "text-rose-300")} title="Variação do preço deste time entre a abertura e o sinal">
+                    {move >= 0 ? "▲" : "▼"} {Math.abs(move)} pp
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-1.5">
+                  <a className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" href={signal.source_url} target="_blank" rel="noopener noreferrer">Polymarket ↗</a>
+                  <button type="button" className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" aria-expanded={opened === signal.condition_id}
+                    onClick={() => setOpened(id => id === signal.condition_id ? null : signal.condition_id)}>
+                    {opened === signal.condition_id ? "Fechar" : "Quem apostou depois"}
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className={friendlySubcard}>
-                <p className="text-xs text-muted-foreground">Resultado acompanhado</p>
-                <p className="mt-1 text-lg font-bold">{signal.outcome || "Não identificado"}</p>
-              </div>
-              <div className={friendlySubcard}>
-                <p className="text-xs text-muted-foreground">Preço de venda disponível na fonte</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{priceCents}</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Preço de oferta na captura, não cotação atual nem preço justo
-                </p>
-              </div>
-              <div className={friendlySubcard}>
-                <p className="text-xs text-muted-foreground">Pontuação da regra</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{signal.score}/100</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Intensidade observada, não chance de ganhar
-                </p>
-              </div>
-            </div>
-            <div className="mt-3 rounded-xl border border-border/65 bg-background/50 p-3 text-sm">
-              <p className="font-semibold">Por que esta observação apareceu?</p>
-              <p className="mt-1 text-muted-foreground">
-                A regra registrou um movimento entre a cotação inicial e uma nova leitura antes
-                da partida. Confira os preços abaixo; isso não comprova vantagem contra o mercado.
+            {open != null && now != null && (
+              <p className="border-t border-border/50 px-3 py-1.5 text-[11px] text-muted-foreground">
+                Preço de {signal.outcome}: {Math.round(open * 100)}% na abertura → {Math.round(now * 100)}% no sinal. Movimento de preço, não chance de ganhar.
               </p>
-              <details className="mt-3 text-xs text-muted-foreground">
-                <summary className="cursor-pointer font-semibold text-foreground">Ver preços usados e evidência técnica</summary>
-                <p className="mt-2">
-                  Abertura: {terminalPercent(signal.opening_team1_mid)} / {terminalPercent(signal.opening_team2_mid)}.
-                  Leitura: {terminalPercent(signal.quote_team1_mid)} / {terminalPercent(signal.quote_team2_mid)}.
-                </p>
-                <p className="mt-1">
-                  Ticks {signal.opening_tick_id} e {signal.quote_tick_id} · Condição {terminalShortId(signal.condition_id)}
-                  {" · "}Regra {signal.rule_version}
-                </p>
-              </details>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <MatchLink id={signal.match_id}>Abrir análise da partida</MatchLink>
-              <a className={friendlyAction} href={signal.source_url} target="_blank" rel="noopener noreferrer">
-                Ver mercado na Polymarket <ArrowUpRight className="size-3.5"/>
-              </a>
-              <Button size="sm" variant="outline" aria-expanded={opened === signal.condition_id}
-                onClick={() => setOpened(id => id === signal.condition_id ? null : signal.condition_id)}>
-                {opened === signal.condition_id ? "Fechar operações" : "Ver operações após o sinal"}
-              </Button>
-            </div>
-            {opened === signal.condition_id && (
-              <MoneyMove key={signal.condition_id} condition={signal.condition_id} timezone={timezone}/>
             )}
-          </article>
+            {opened === signal.condition_id && (
+              <div className="border-t border-border/50 p-3"><MoneyMove key={signal.condition_id} condition={signal.condition_id} timezone={timezone}/></div>
+            )}
+          </li>
         );
       })}
+      </ul>
     </section>
   );
 }
