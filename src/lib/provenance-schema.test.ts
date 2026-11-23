@@ -60,6 +60,7 @@ const NOT_ENTITY: Record<string, string> = {
   copytrade_settings: "preferência do usuário (regras e endereço público), não é dado de fonte externa",
   alert_reads: "estado de leitura de alertas por usuário",
   operations_audit_log: "log de auditoria das ações do dono em Operações (0186); append-only",
+  feature_flags: "chaves dos módulos e trava de ordens reais (0187); configuração, não entidade",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

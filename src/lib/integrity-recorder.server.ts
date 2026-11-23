@@ -26,6 +26,14 @@ export function snapshotDue(prev: { as_of: string; stage: string; score: number;
 
 export async function recordIntegrity(db: Db, now = Date.now(), deadline = now + 15_000) {
   const out = { matches: 0, snapshots: 0, entries: 0, settled: 0, errors: [] as string[] };
+  // Module switches (Ajustes › Terminal e coleta, migration 0187). Settlement always runs.
+  const { readFlags } = await import("./ops-control.server");
+  const flags = await readFlags(db);
+  if (!flags.integrity_recorder) {
+    out.errors.push("desligado");
+    out.settled = await settleIntegrityEntries(db, now, deadline).catch(() => 0);
+    return out;
+  }
   const { data: links, error } = await db.from("match_market_links").select("match_id").limit(3000);
   if (error) throw new Error("match_market_links: " + error.message);
   const ids = [...new Set((links ?? []).map((l: any) => l.match_id as string))];
@@ -55,7 +63,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
         if (ie) out.errors.push(`snapshot ${m.id}: ${ie.message}`); else out.snapshots++;
       }
       // Simulated entry: first time the index reaches the threshold (decision-time price only).
-      if (a.score >= PAPER_RULE.minScore && a.focus) {
+      if (flags.integrity_paper && a.score >= PAPER_RULE.minScore && a.focus) {
         const { data: has } = await db.from("integrity_paper_entries").select("id").eq("match_id", m.id).eq("version", PAPER_RULE.version).limit(1);
         if (!has?.length) {
           const e = paperEntryNow(loaded.input, a, now);

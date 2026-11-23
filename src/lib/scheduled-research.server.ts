@@ -154,7 +154,7 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
   // pre-registered simulated entry and its settlement. Display/evaluation only, never a pick or an order.
   await step("integridade", async () => {
     const r = await (await import("./integrity-recorder.server")).recordIntegrity(db, Date.now(), deadline);
-    for (const e of r.errors.slice(0, 3)) if (e !== "sem_tempo") issues.push("integridade: " + e);
+    for (const e of r.errors.slice(0, 3)) if (e !== "sem_tempo" && e !== "desligado") issues.push("integridade: " + e);
     return `${r.matches}p/${r.snapshots}s/${r.entries}e/${r.settled}l`;
   });
   // The fictitious US$ 50 bankrolls were retired by the owner on 2026-11-11 (no display, no new
