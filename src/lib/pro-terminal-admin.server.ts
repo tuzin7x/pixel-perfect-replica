@@ -84,12 +84,16 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       pendingPages: count(metadata.pendingPages),
       historyJobs: count(metadata.historyJobs),
       requestCount: count(metadata.requestCount),
+      headRequests: count(metadata.headRequests),
+      historyRequests: count(metadata.historyRequests),
       coverage: recorded === "partial" ? "partial" : "not_attested",
     },
     ...(measured
       ? {
           latency: {
             source: stage("sourceMs"),
+            head: stage("headSourceMs"),
+            history: stage("historySourceMs"),
             ingestion: stage("ingestionMs"),
             processing: stage("processingMs"),
           },
