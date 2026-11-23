@@ -75,6 +75,8 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/operations.functions", () => ({ getWalletEdge: vi.fn(async () => null), getWalletNetwork: vi.fn(async () => null) }));
 vi.mock("@/features/terminal/components/ops-control-panel", () => ({ OpsControlPanel: () => null }));
 vi.mock("@/features/terminal/components/match-bettors-panel", () => ({ MarkSuspiciousButton: () => null, MatchBettorsPanel: () => null }));
+vi.mock("@/features/terminal/components/live-trades-feed", () => ({ LiveTradesFeed: () => null }));
+vi.mock("./live-trades-feed", () => ({ LiveTradesFeed: () => null }));
 vi.mock("@/features/terminal/components/latency-target-setting", () => ({ LatencyTargetSetting: () => null }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalLivePublicFills: vi.fn(async () => ({
