@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bell, Check, ExternalLink, FileText, Minus, Radio, Search, Siren, Users } from "lucide-react";
 import { getIntegrityBoard, getMatchDecision } from "@/lib/integrity-monitor.functions";
@@ -66,10 +66,14 @@ function MiniBar({ A, B }: { A: number; B: number }) {
 export function FixersGamesView() {
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getIntegrityBoard);
-  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 15_000, refetchInterval: 30_000 });
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<string | null>(null);
+  const client = useQueryClient();
+  const decide = useServerFn(getMatchDecision);
+  // Hovering a game loads its card ahead of the click.
+  const prefetch = (id: string) => void client.prefetchQuery({ queryKey: ["integrity", "decision", id], queryFn: () => decide({ data: { matchId: id } }), staleTime: 10_000 });
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const now = Date.now();
   const all: Row[] = q.data?.rows ?? [];
@@ -114,7 +118,7 @@ export function FixersGamesView() {
                 const d = r.directional ?? { A: 0, B: 0 };
                 return (
                   <li key={r.matchId}>
-                    <button type="button" onClick={() => setPicked(r.matchId)} aria-current={on ? "true" : undefined}
+                    <button type="button" onClick={() => setPicked(r.matchId)} onMouseEnter={() => prefetch(r.matchId)} onFocus={() => prefetch(r.matchId)} aria-current={on ? "true" : undefined}
                       className={"grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg border p-2.5 text-left transition-colors " +
                         (on ? "border-primary/70 bg-primary/10" : (r.suspicious ?? 0) > 0 ? "border-red-500/40 hover:bg-muted/40" : "border-border/60 hover:bg-muted/40")}>
                       <ScoreRing score={r.score} verdict={r.verdict as Verdict} size={38} />
@@ -152,7 +156,7 @@ export function FixersGamesView() {
 
 function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   const read = useServerFn(getMatchDecision);
-  const q = useQuery({ queryKey: ["integrity", "decision", row.matchId], queryFn: () => read({ data: { matchId: row.matchId } }), staleTime: 20_000, refetchInterval: 45_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "decision", row.matchId], queryFn: () => read({ data: { matchId: row.matchId } }), staleTime: 10_000, refetchInterval: 20_000 });
   const { query: odds } = usePolymarketLiveQuotes();
   const quote = odds.data?.quotes[row.matchId];
   const d = q.data;

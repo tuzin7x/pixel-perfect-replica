@@ -24,7 +24,7 @@ const STATUS: Record<string, string> = { live: "Ao vivo", upcoming: "Próxima", 
 export function MonitoredMatchesList() {
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getIntegrityBoard);
-  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 120_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 15_000, refetchInterval: 30_000 });
   const [filter, setFilter] = useState<Filter>("all");
   const [text, setText] = useState("");
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");

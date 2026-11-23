@@ -116,7 +116,7 @@ export function MoneyFlowStory({ matchId, flowData }: { matchId: string; flowDat
 /** Fluxo do dinheiro: matches ranked by observed money, with the narrative of the chosen one. */
 export function MoneyFlowBoard() {
   const read = useServerFn(getIntegrityBoard);
-  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 60_000, refetchInterval: 120_000, meta: { persist: false } });
+  const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 15_000, refetchInterval: 30_000 });
   const rows = [...(q.data?.rows ?? [])].sort((a, b) => b.totalUsd - a.totalUsd);
   const [picked, setPicked] = useState<string | null>(null);
   const selected = rows.find((r) => r.matchId === picked) ?? rows[0];
