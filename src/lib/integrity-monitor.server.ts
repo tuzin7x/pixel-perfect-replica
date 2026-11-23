@@ -611,8 +611,8 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
   const { marketHolders } = await import("./engine/market-holders");
   const loaded = await loadIntegrityInput(db, matchId, now);
   if (!loaded) return null;
-  const markets = marketHolders(loaded.input, now, 10);
-  const addrs = [...new Set(markets.flatMap((m) => m.sides.flatMap((s) => s.top.map((h) => h.wallet))))].slice(0, 400);
+  const markets = marketHolders(loaded.input, now, 5);
+  const addrs = [...new Set(markets.flatMap((m) => m.sides.flatMap((s) => [...s.top.map((h) => h.wallet), ...s.entries.map((e) => e.wallet)])))].slice(0, 400);
   const [{ data: ws }, sets] = await Promise.all([
     addrs.length ? db.from("wallet_addresses").select("address,alias").in("address", addrs) : Promise.resolve({ data: [] }),
     readSuspiciousSets(db),
@@ -620,6 +620,8 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
   return {
     match: { teamA: loaded.match.teamA, teamB: loaded.match.teamB },
-    markets: markets.map((m) => ({ ...m, sides: m.sides.map((s) => ({ ...s, top: s.top.map((h) => ({ ...h, alias: alias.get(h.wallet) ?? null, marked: sets.marked.has(h.wallet.toLowerCase()) })) })) })),
+    markets: markets.map((m) => ({ ...m, sides: m.sides.map((s) => ({ ...s,
+      top: s.top.map((h) => ({ ...h, alias: alias.get(h.wallet) ?? null, marked: sets.marked.has(h.wallet.toLowerCase()) })),
+      entries: s.entries.map((e) => ({ ...e, alias: alias.get(e.wallet) ?? null, marked: sets.marked.has(e.wallet.toLowerCase()) })) })) })),
   };
 }

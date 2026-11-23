@@ -28,5 +28,6 @@ describe("market holders", () => {
     expect(s.sides[0].pctHolders).toBe(0.5);
     expect(s.sides[0].pctUsd).toBeCloseTo(160 / 180);
     expect(v[1]!.sides[1]).toMatchObject({ name: "Under", holders: 1 });
+    expect(s.sides[0].entries.map((e) => [e.wallet, Math.round(e.usd)])).toEqual([["w1", 100], ["w2", 60]]);
   });
 });

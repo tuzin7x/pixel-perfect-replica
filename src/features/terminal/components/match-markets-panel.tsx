@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Layers } from "lucide-react";
 import { getMatchMarkets } from "@/lib/integrity-monitor.functions";
 import { WalletChip } from "@/components/wallet-chip";
+import { relativeTime } from "@/lib/relative-time";
 
 type Data = NonNullable<Awaited<ReturnType<typeof getMatchMarkets>>>;
 type Market = Data["markets"][number];
@@ -39,12 +40,13 @@ export function MatchMarketsPanel({ matchId }: { matchId: string }) {
         : q.isError ? <p className="px-3 py-4 text-sm text-red-300">Não foi possível ler os mercados agora.</p>
         : !m ? <p className="px-3 py-4 text-sm text-muted-foreground">Ainda não vimos operações nos mercados deste jogo.</p>
         : <MarketBody m={m} />}
-      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Dinheiro = compras observadas em cada lado. Carteiras = quem ainda tem cotas daquele lado (compras − vendas). Fonte: blockchain + API da Polymarket; amostra observada pelo 7x.</p>
+      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Total = compras observadas em cada lado. Entrada = uma carteira numa transação. Holders = quem ainda tem cotas daquele lado (compras − vendas), em US$ pagos. Fonte: blockchain + API da Polymarket; amostra observada pelo 7x.</p>
     </section>
   );
 }
 
 function MarketBody({ m }: { m: Market }) {
+  const [view, setView] = useState<"entradas" | "holders">("entradas");
   const a = m.sides[0]!, b = m.sides[1]!;
   return (
     <div className="space-y-3 p-3">
@@ -59,22 +61,45 @@ function MarketBody({ m }: { m: Market }) {
       </div>
       <Split label="Dinheiro" a={a.pctUsd} b={b.pctUsd} sa={a.side} sb={b.side} />
       <Split label="Carteiras" a={a.pctHolders} b={b.pctHolders} sa={a.side} sb={b.side} />
+      <div className="flex gap-1" role="group" aria-label="Ver">
+        {([["entradas", "Maiores entradas"], ["holders", "Maiores holders"]] as const).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+            className={"min-h-8 rounded-full border px-3 text-xs font-semibold " + (view === k ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>{l}</button>
+        ))}
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {m.sides.map((s, i) => (
           <div key={s.index} className="min-w-0">
             <p className="flex items-center justify-between border-b border-border/60 pb-1 text-xs font-bold">
-              <span className={"truncate " + tone(s.side, i)}>Maiores holders · {s.name}</span>
-              <span className="text-[10px] uppercase text-muted-foreground">cotas</span>
+              <span className={"truncate " + tone(s.side, i)}>{view === "entradas" ? "Top 5 entradas" : "Top 5 holders"} · {s.name}</span>
+              <span className="shrink-0 text-[11px] text-muted-foreground">total {usd(s.buyUsd)}</span>
             </p>
-            {s.top.length ? (
+            {view === "entradas" ? (
+              s.entries.length ? (
+                <ol className="mt-1 space-y-0.5">
+                  {s.entries.map((e, r) => (
+                    <li key={e.wallet + e.ts} className={"rounded px-1 py-1 text-sm " + (e.marked ? "bg-red-500/10" : "")}>
+                      <p className="flex items-center gap-2">
+                        <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
+                        <span className="min-w-0 flex-1 truncate"><WalletChip address={e.wallet} label={e.alias} internal={false} /></span>
+                        <span className={"shrink-0 font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{usd(e.usd)}</span>
+                      </p>
+                      <p className="pl-6 text-[11px] text-muted-foreground">
+                        entrou em <b className="text-foreground">{s.name}</b> · {m.label} · a {(e.price * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢ · {relativeTime(e.ts)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="mt-1 text-xs text-muted-foreground">Nenhuma entrada observada neste lado.</p>
+            ) : s.top.length ? (
               <ol className="mt-1 space-y-0.5">
                 {s.top.map((h, r) => (
                   <li key={h.wallet} className={"flex items-center gap-2 rounded px-1 py-1 text-sm " + (h.marked ? "bg-red-500/10" : "")}>
-                    <span className="w-5 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
+                    <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
                     <span className="min-w-0 flex-1 truncate"><WalletChip address={h.wallet} label={h.alias} internal={false} /></span>
                     <span className="shrink-0 text-right">
-                      <span className={"block font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{num(h.shares)}</span>
-                      {h.avg !== null && <span className="block text-[10px] text-muted-foreground">média {(h.avg * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>}
+                      <span className={"block font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{usd(h.cost)}</span>
+                      <span className="block text-[10px] text-muted-foreground">{num(h.shares)} cotas{h.avg !== null ? ` · média ${(h.avg * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢` : ""}</span>
                     </span>
                   </li>
                 ))}
