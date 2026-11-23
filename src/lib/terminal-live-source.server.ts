@@ -37,7 +37,7 @@ const PAGE_MARKETS = 5;
 const MAX_VISIBLE = 20;
 const MIN_USD = DEFAULT_LARGE_TRADE_USD;
 const SOURCE_TIMEOUT_MS = 12_000;
-const CACHE_MS = 25_000;
+const CACHE_MS = 12_000;
 let cache: { at: number; data: TerminalLiveSourceSnapshot } | null = null;
 let inflight: Promise<TerminalLiveSourceSnapshot> | null = null;
 

@@ -1,0 +1,337 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped PostgREST rows of embedded selects */
+/**
+ * Server reader of the match-integrity monitor (policy p14). Read-only: it loads the public Polymarket fills the
+ * wallet collector already stored (`wallet_trades`, linked to 7x fixtures by `match_market_links`) and runs the
+ * pure engine (`engine/match-integrity.ts`). Nothing is written and no job is created here.
+ */
+import {
+  analyzeIntegrity,
+  buildIntegrityTimeline,
+  paperEntry,
+  INTEGRITY_MODEL_VERSION,
+  type IntegrityInput,
+  type IntegrityMarket,
+  type IntegrityTrade,
+  type MarketKind,
+  type Side,
+  type WalletHistory,
+} from "./engine/match-integrity";
+
+type Db = any;
+
+export interface IntegrityMatchRow {
+  matchId: string;
+  teamA: string;
+  teamB: string;
+  kickoffMs: number;
+  status: string;
+  tier: string | null;
+  tournament: string | null;
+  markets: number;
+}
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\b(esports?|gaming|team|club)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+
+/** How close an outcome name is to a team name (1 = same after normalization). */
+export function nameScore(outcome: string, team: string): number {
+  const a = norm(outcome),
+    b = norm(team);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a))
+    return (Math.min(a.length, b.length) / Math.max(a.length, b.length)) * 0.9 + 0.05;
+  return 0;
+}
+
+/** Outcome index -> team side, by the outcome names seen in the fills. Ambiguity never links (R35 spirit). */
+export function resolveOutcomeSides(
+  outcomes: { index: number; name: string }[],
+  teamA: string,
+  teamB: string,
+): [Side | null, Side | null] {
+  const res: [Side | null, Side | null] = [null, null];
+  for (const o of outcomes) {
+    if (o.index !== 0 && o.index !== 1) continue;
+    const sa = nameScore(o.name, teamA),
+      sb = nameScore(o.name, teamB);
+    if (Math.max(sa, sb) >= 0.5 && sa !== sb) res[o.index] = sa > sb ? "A" : "B";
+  }
+  if (res[0] && res[1] && res[0] === res[1]) return [null, null];
+  if (res[0] && !res[1]) res[1] = res[0] === "A" ? "B" : "A";
+  if (res[1] && !res[0]) res[0] = res[1] === "A" ? "B" : "A";
+  return res;
+}
+
+export function marketKindOf(name: string): { kind: MarketKind; mapNumber: number | null } {
+  const map = /Map\s*([1-5])\s*Winner/i.exec(name);
+  if (map) return { kind: "map", mapNumber: Number(map[1]) };
+  if (/handicap/i.test(name)) return { kind: "handicap", mapNumber: null };
+  if (/total|o\/u|odd\/even/i.test(name)) return { kind: "totals", mapNumber: null };
+  if (/\(BO\d\)|vs/i.test(name)) return { kind: "series", mapNumber: null };
+  return { kind: "other", mapNumber: null };
+}
+
+function shortLabel(name: string, kind: MarketKind, mapNumber: number | null): string {
+  if (kind === "series") return "Série (ML)";
+  if (kind === "map") return `Mapa ${mapNumber}`;
+  const h = /Handicap:\s*(.+)$/i.exec(name);
+  if (kind === "handicap") return "Handicap " + (h ? h[1] : "");
+  return name.replace(/^Counter-Strike:\s*/i, "").slice(0, 60);
+}
+
+export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<IntegrityMatchRow[]> {
+  const { data: links, error } = await db
+    .from("match_market_links")
+    .select("match_id,condition_id")
+    .limit(2000);
+  if (error) throw new Error("match_market_links: " + error.message);
+  const byMatch = new Map<string, number>();
+  for (const l of links ?? []) byMatch.set(l.match_id, (byMatch.get(l.match_id) ?? 0) + 1);
+  const ids = [...byMatch.keys()];
+  if (!ids.length) return [];
+  const { data: ms, error: me } = await db
+    .from("matches")
+    .select(
+      "id,scheduled_at,status,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
+    )
+    .in("id", ids.slice(0, 300))
+    .gte("scheduled_at", new Date(now - 14 * 86_400_000).toISOString())
+    .lte("scheduled_at", new Date(now + 3 * 86_400_000).toISOString())
+    .order("scheduled_at", { ascending: false })
+    .limit(200);
+  if (me) throw new Error("matches: " + me.message);
+  return (ms ?? []).map((m: any) => ({
+    matchId: m.id,
+    teamA: m.team1?.name ?? "Time 1",
+    teamB: m.team2?.name ?? "Time 2",
+    kickoffMs: Date.parse(m.scheduled_at),
+    status: m.status,
+    tier: m.tournament?.tier ?? null,
+    tournament: m.tournament?.name ?? null,
+    markets: byMatch.get(m.id) ?? 0,
+  }));
+}
+
+export interface LoadedIntegrity {
+  input: IntegrityInput;
+  match: IntegrityMatchRow & { winner: Side | null };
+  gaps: string[];
+}
+
+export async function loadIntegrityInput(
+  db: Db,
+  matchId: string,
+  now = Date.now(),
+): Promise<LoadedIntegrity | null> {
+  const { data: m, error } = await db
+    .from("matches")
+    .select(
+      "id,scheduled_at,status,team1_id,team2_id,winner_team_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
+    )
+    .eq("id", matchId)
+    .maybeSingle();
+  if (error) throw new Error("matches: " + error.message);
+  if (!m) return null;
+  const teamA = m.team1?.name ?? "Time 1",
+    teamB = m.team2?.name ?? "Time 2";
+  const { data: links, error: le } = await db
+    .from("match_market_links")
+    .select("condition_id,market_name")
+    .eq("match_id", matchId)
+    .limit(50);
+  if (le) throw new Error("match_market_links: " + le.message);
+  const conds = [...new Set((links ?? []).map((l: any) => l.condition_id as string))];
+  const gaps: string[] = [];
+  const trades: IntegrityTrade[] = [];
+  const outcomes = new Map<string, Map<number, string>>();
+  const walletIds = new Map<string, string>();
+  const PAGE = 1000,
+    MAX = 20_000;
+  if (conds.length) {
+    for (let from = 0; from < MAX; from += PAGE) {
+      const { data, error: te } = await db
+        .from("wallet_trades")
+        .select(
+          "id,wallet_id,condition_id,side,outcome,outcome_index,size,price,timestamp,received_at,transaction_hash,wallet:wallet_addresses(address,first_observed_at)",
+        )
+        .in("condition_id", conds)
+        .lte("received_at", new Date(now).toISOString())
+        .order("timestamp", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (te) throw new Error("wallet_trades: " + te.message);
+      for (const r of data ?? []) {
+        const address = r.wallet?.address ?? r.wallet_id;
+        walletIds.set(address, r.wallet_id);
+        const o = outcomes.get(r.condition_id) ?? new Map<number, string>();
+        if (r.outcome != null && r.outcome_index != null) o.set(r.outcome_index, r.outcome);
+        outcomes.set(r.condition_id, o);
+        trades.push({
+          id: r.id,
+          wallet: address,
+          conditionId: r.condition_id,
+          side: r.side === "SELL" ? "SELL" : "BUY",
+          outcomeIndex: Number(r.outcome_index ?? 0),
+          size: Number(r.size),
+          price: Number(r.price),
+          ts: Date.parse(r.timestamp),
+          receivedAt: Date.parse(r.received_at ?? r.timestamp),
+          txHash: r.transaction_hash ?? null,
+        });
+      }
+      if ((data ?? []).length < PAGE) break;
+      if (from + PAGE >= MAX) gaps.push(`Leitura limitada às primeiras ${MAX} operações.`);
+    }
+  }
+  const markets: IntegrityMarket[] = (links ?? []).map((l: any) => {
+    const { kind, mapNumber } = marketKindOf(l.market_name ?? "");
+    const os = [...(outcomes.get(l.condition_id) ?? new Map()).entries()].map(([index, name]) => ({
+      index,
+      name,
+    }));
+    const outcomeSide =
+      kind === "totals" || kind === "other"
+        ? ([null, null] as [null, null])
+        : resolveOutcomeSides(os, teamA, teamB);
+    if (kind !== "totals" && kind !== "other" && os.length && !outcomeSide[0])
+      gaps.push(
+        `Sem vínculo seguro de lado para "${l.market_name}" (nomes: ${os.map((o) => o.name).join(" / ")}).`,
+      );
+    return {
+      conditionId: l.condition_id,
+      kind,
+      mapNumber,
+      label: shortLabel(l.market_name ?? "", kind, mapNumber),
+      outcomeSide,
+    };
+  });
+  // Wallet history outside this match: first observation and earlier activity in other markets.
+  const walletHistory: Record<string, WalletHistory> = {};
+  const kickoffMs = Date.parse(m.scheduled_at);
+  const ids = [...walletIds.values()].slice(0, 300);
+  if (ids.length && conds.length) {
+    const { data: prior, error: pe } = await db
+      .from("wallet_trades")
+      .select("wallet_id,condition_id")
+      .in("wallet_id", ids)
+      .not("condition_id", "in", "(" + conds.map((c) => `"${c}"`).join(",") + ")")
+      .lt("timestamp", new Date(kickoffMs - 6 * 3_600_000).toISOString())
+      .limit(5000);
+    if (pe) gaps.push("Histórico das wallets indisponível: " + pe.message);
+    else {
+      const seen = new Map<string, Set<string>>();
+      for (const r of prior ?? []) {
+        const s = seen.get(r.wallet_id) ?? new Set<string>();
+        s.add(r.condition_id);
+        seen.set(r.wallet_id, s);
+      }
+      const firstObs = new Map<string, number>();
+      for (const t of trades)
+        firstObs.set(t.wallet, Math.min(firstObs.get(t.wallet) ?? Infinity, t.ts));
+      for (const [address, id] of walletIds)
+        walletHistory[address] = {
+          firstSeenMs: firstObs.get(address) ?? kickoffMs,
+          priorMatches: seen.get(id)?.size ?? 0,
+        };
+    }
+  }
+  if (!conds.length) gaps.push("Nenhum mercado da Polymarket vinculado a este jogo ainda.");
+  const winner: Side | null = m.winner_team_id
+    ? m.winner_team_id === m.team1_id
+      ? "A"
+      : m.winner_team_id === m.team2_id
+        ? "B"
+        : null
+    : null;
+  return {
+    input: { matchId, teamA, teamB, kickoffMs, markets, trades, walletHistory },
+    match: {
+      matchId,
+      teamA,
+      teamB,
+      kickoffMs,
+      status: m.status,
+      tier: m.tournament?.tier ?? null,
+      tournament: m.tournament?.name ?? null,
+      markets: markets.length,
+      winner,
+    },
+    gaps,
+  };
+}
+
+/** Polymarket's own volume for the linked conditions (one public Gamma read), to state coverage. Failure = unknown. */
+export async function fetchSourceVolume(conditionIds: string[]): Promise<number | null> {
+  if (!conditionIds.length) return null;
+  try {
+    const url =
+      "https://gamma-api.polymarket.com/markets?limit=50&" +
+      conditionIds
+        .slice(0, 20)
+        .map((c) => "condition_ids=" + encodeURIComponent(c))
+        .join("&");
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const res = await fetch(url, {
+      signal: ctl.signal,
+      headers: { accept: "application/json", "accept-encoding": "gzip" },
+    }).finally(() => clearTimeout(t));
+    if (!res.ok) return null;
+    const rows = (await res.json()) as { volume?: string | number; volumeNum?: number }[];
+    if (!Array.isArray(rows) || !rows.length) return null;
+    return rows.reduce((s, r) => s + Number(r.volumeNum ?? r.volume ?? 0), 0) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readIntegrityReport(db: Db, matchId: string, now = Date.now()) {
+  const loaded = await loadIntegrityInput(db, matchId, now);
+  if (!loaded) return null;
+  loaded.input.sourceVolumeUsd = await fetchSourceVolume(
+    loaded.input.markets.map((m) => m.conditionId),
+  );
+  const timeline = buildIntegrityTimeline(loaded.input, now);
+  const entry = paperEntry(loaded.input, timeline, loaded.match.winner, now);
+  return {
+    version: INTEGRITY_MODEL_VERSION,
+    match: loaded.match,
+    gaps: loaded.gaps,
+    timeline,
+    entry,
+  };
+}
+
+/** Board: the current reading of each linked match (no timeline). */
+export async function readIntegrityBoard(db: Db, now = Date.now()) {
+  const rows = await listIntegrityMatches(db, now);
+  const out = [];
+  for (const r of rows.slice(0, 40)) {
+    const loaded = await loadIntegrityInput(db, r.matchId, now);
+    if (!loaded) continue;
+    const a = analyzeIntegrity(loaded.input, now);
+    const timeline = buildIntegrityTimeline(loaded.input, now, 24);
+    const entry = paperEntry(loaded.input, timeline, loaded.match.winner, now);
+    out.push({
+      ...r,
+      winner: loaded.match.winner,
+      score: a.score,
+      verdict: a.verdict,
+      stage: a.stage,
+      focus: a.focus,
+      totalUsd: a.totalUsd,
+      topSignals: a.signals
+        .filter((s) => s.contribution > 0)
+        .slice(0, 3)
+        .map((s) => s.label),
+      entry,
+    });
+  }
+  return { version: INTEGRITY_MODEL_VERSION, rows: out };
+}

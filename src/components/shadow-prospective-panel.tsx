@@ -76,7 +76,7 @@ function MarketTable({market}:{market:Market}){
       <table className="w-full min-w-[560px] text-left text-xs">
         <thead className="text-[10px] uppercase tracking-wider text-muted-foreground">
           <tr><th className="py-1.5 pr-2">Modelo</th><th className="pr-2">n</th><th className="pr-2">Acerto modelo / mercado</th>
-            <th className="pr-2">Log loss modelo / mercado</th><th className="pr-2">Apostas simuladas</th><th className="pr-2">ROI [IC95]</th><th>Veredito</th></tr>
+            <th className="pr-2">Log loss modelo / mercado</th><th className="pr-2">Entradas simuladas</th><th className="pr-2">ROI [IC95]</th><th>Veredito</th></tr>
         </thead>
         <tbody className="font-mono tabular-nums">
           {market.models.map(m=><tr key={m.version} className="border-t border-border/60">
@@ -92,9 +92,9 @@ function MarketTable({market}:{market:Market}){
       </table>
     </div>
     <p className="text-[11px] leading-5 text-muted-foreground">
-      Só avaliação: as odds nunca entram em nenhum modelo. A aposta simulada usa 1 unidade no lado do modelo apenas quando a probabilidade
-      dele supera o preço de compra em pelo menos {Math.round(market.minEdge*100)} pontos, pagando o preço de compra (sem taxas). Mínimo de {market.minN} jogos
-      antes de qualquer conclusão. Simulação, não recomendação de aposta.
+      Avaliação histórica: as cotações não entram nas previsões destes modelos. Uma entrada simulada de 1 unidade é contabilizada somente quando a probabilidade
+      do modelo supera o preço de referência em pelo menos {Math.round(market.minEdge*100)} pontos, sem taxas. São necessários {market.minN} jogos
+      para esta avaliação. Nenhuma operação financeira é executada.
     </p>
   </div>;
 }

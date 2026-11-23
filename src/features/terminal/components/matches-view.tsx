@@ -17,7 +17,8 @@ import {
   readIndividualTerminalAnomalies,
   projectTerminalMatchEvidence,
 } from "@/lib/pro-terminal-readers";
-import { terminalKeys, terminalMatchesSearch, terminalShortId } from "@/lib/pro-terminal-view";
+import { terminalKeys, terminalMatchesSearch, terminalMoney, terminalShortId } from "@/lib/pro-terminal-view";
+import { projectLiveMarket } from "@/features/terminal/lib/live-market-board";
 import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -238,7 +239,47 @@ export function MatchesView() {
           claims.isFetching
         }
         onRefresh={refresh}
-      >
+      />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <TerminalStat label="Partidas na seleção" value={query.isSuccess ? matches.length : "—"}
+          footnote="Após os filtros de status, equipe e torneio." icon={CalendarDays}/>
+        <TerminalStat label="Com mercado identificado" value={claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.market.state === "present").length : "—"}
+          footnote="Vínculo exato do mercado com a partida." icon={Trophy}/>
+        <TerminalStat label="Com atividade observada" value={trades.isSuccess && claimsReady
+          ? matches.filter(m => proofs.get(m.id)?.activity.state === "present").length : "—"}
+          footnote="Pelo menos uma operação na amostra das últimas 24h." icon={Activity}/>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", "Todos"],
+            ["live", "Ao Vivo"],
+            ["upcoming", "Próximas"],
+            ["finished", "Encerradas"],
+          ] as const
+        ).map(([value, label]) => (
+          <Button
+            key={value}
+            size="sm"
+            variant={status === value ? "default" : "outline"}
+            aria-pressed={status === value}
+            onClick={() => {
+              setStatus(value);
+              setTournament("all");
+              setTeam("all");
+              setLimit(10);
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+      <details className="rounded-2xl border border-border/70 bg-card/40 p-4">
+        <summary className="cursor-pointer text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+          Filtros avançados e verificação
+        </summary>
+        <div className="mt-4 flex flex-wrap gap-3">
         <TerminalSelect
           label="Formato"
           value={format}
@@ -286,47 +327,15 @@ export function MatchesView() {
               </option>
             ))}
         </TerminalSelect>
-      </TerminalToolbar>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <TerminalStat label="Partidas na seleção" value={query.isSuccess ? matches.length : "—"}
-          footnote="Após os filtros de status, equipe e torneio." icon={CalendarDays}/>
-        <TerminalStat label="Com mercado identificado" value={claimsReady
-          ? matches.filter(m => proofs.get(m.id)?.market.state === "present").length : "—"}
-          footnote="Vínculo exato do mercado com a partida." icon={Trophy}/>
-        <TerminalStat label="Com atividade observada" value={trades.isSuccess && claimsReady
-          ? matches.filter(m => proofs.get(m.id)?.activity.state === "present").length : "—"}
-          footnote="Pelo menos uma operação na amostra das últimas 24h." icon={Activity}/>
-      </div>
+        </div>
+        <div className="mt-4">
       <div className="flex flex-wrap gap-4">
         {checkbox("Com mercado vinculado", marketOnly, setMarketOnly)}
         {checkbox("Com movimentação (24h)", activityOnly, setActivityOnly)}
         {checkbox("Com alertas no recorte", alertsOnly, setAlertsOnly)}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ["all", "Todos"],
-            ["live", "Ao Vivo"],
-            ["upcoming", "Próximas"],
-            ["finished", "Encerradas"],
-          ] as const
-        ).map(([value, label]) => (
-          <Button
-            key={value}
-            size="sm"
-            variant={status === value ? "default" : "outline"}
-            aria-pressed={status === value}
-            onClick={() => {
-              setStatus(value);
-              setTournament("all");
-              setTeam("all");
-              setLimit(10);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+        </div>
+        <div className="mt-4">
       <div className="space-y-2">
         <Button
           variant="outline"
@@ -351,6 +360,8 @@ export function MatchesView() {
           </p>
         )}
       </div>
+        </div>
+      </details>
       <p className="text-xs text-muted-foreground">
         Movimentação: operações armazenadas nas últimas 24h, apenas nos vínculos inequívocos.
         Alertas: até 200 registros individuais recentes não resolvidos
@@ -382,6 +393,11 @@ export function MatchesView() {
       <div id="matches-list" className="grid gap-4">
         {matches.slice(0, limit).map((match) => {
           const proof = proofs.get(match.id)!;
+          const firstMarket = proof.market.state === "present" ? proof.market.conditions[0] : undefined;
+          const sample = firstMarket && trades.isSuccess && !trades.isError
+            ? projectLiveMarket(trades.data ?? [], firstMarket.conditionId, Date.parse(asOf), [])
+            : null;
+          const leading = sample?.windows[2]?.leaders[0];
           return (
             <article key={match.id} className={friendlyCard}>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -412,6 +428,57 @@ export function MatchesView() {
                     ? "Conflito nos vínculos de mercado, sem atribuição confirmada."
                     : "Ainda sem mercado comprovado neste recorte."}
               </p>
+              {firstMarket && (
+                <div className="mt-4 space-y-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 sm:p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-emerald-400">
+                        Compras observadas · últimos 15 min
+                      </p>
+                      <p className="mt-1 break-words text-lg font-bold">
+                        {leading ? leading.name : "Sem liderança de compras verificável"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {leading
+                          ? `${leading.percent.toFixed(0)}% das compras do recorte · ${terminalMoney(leading.usd)}`
+                          : trades.isPending ? "Consultando operações…" : trades.isError
+                            ? "Consulta indisponível" : "Sem volume verificável por resultado"}
+                      </p>
+                    </div>
+                    <p className="max-w-60 truncate text-xs text-muted-foreground">
+                      {marketNames.get(conditionKey(firstMarket.conditionId)) || "Mercado confirmado"}
+                    </p>
+                  </div>
+                  {sample && (
+                    <div className="grid gap-2 sm:grid-cols-3" aria-label="Movimentação de compras por intervalo">
+                      {sample.windows.map((window) => {
+                        const lead = window.leaders[0];
+                        return (
+                          <div key={window.minutes} className="rounded-lg border border-border/60 bg-background/40 p-2.5">
+                            <p className="text-xs text-muted-foreground">Últimos {window.minutes} min</p>
+                            <p className="mt-1 truncate text-xs font-semibold">
+                              {lead ? `${lead.name}: ${lead.percent.toFixed(0)}%` : "Sem proporção"}
+                            </p>
+                            <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
+                              role="img" aria-label={lead
+                                ? `${lead.name} tem ${lead.percent.toFixed(0)}% das compras observadas`
+                                : "Porcentagem indisponível"}>
+                              {lead && <div className="h-full bg-emerald-400" style={{ width: `${lead.percent}%` }} />}
+                            </div>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              {window.buyUsd === null ? "Volume incompleto" : terminalMoney(window.buyUsd)}
+                              {" · "}{window.buyCount} compras
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Recorte parcial de operações registradas: os valores não são cotações atuais nem confirmação de manipulação.
+                  </p>
+                </div>
+              )}
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
                 <div className={friendlySubcard}>
                   <p className="text-xs text-muted-foreground">Operações observadas · 24h</p>

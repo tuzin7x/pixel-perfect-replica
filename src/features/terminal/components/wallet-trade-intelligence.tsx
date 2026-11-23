@@ -13,7 +13,7 @@ import {
 import { terminalDate } from "./terminal-shared";
 import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
-import { MarketPriceTimeline } from "./market-price-timeline";
+import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 
 type Trade = {
   id: string;
@@ -101,7 +101,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
       {!ranked.length && (
         <div className="rounded-xl border border-dashed border-border/80 bg-card/60 p-6">
           <p className="font-semibold">Nenhuma operação acima do limite neste recorte</p>
-          <p className="mt-1 text-sm text-muted-foreground">Isso não significa ausência de apostas no Polymarket. Verifique a atualização do coletor e o limite selecionado.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Isso não comprova ausência de operações no mercado. Confira a cobertura da coleta e o limite selecionado.</p>
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-2">

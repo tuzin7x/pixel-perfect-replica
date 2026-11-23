@@ -50,7 +50,7 @@ export function HeroLogo({ size = 160 }: { size?: number }) {
       <span className="lp-orbit-rev absolute inset-[9%] rounded-full" />
       <span className="absolute inset-[16%] rounded-full bg-[#111318] shadow-[inset_0_0_30px_rgba(240,68,75,0.20)]" />
       <span className="lp-sweep absolute inset-[16%] overflow-hidden rounded-full" />
-      <Monogram className="lp-mono relative h-[52%] w-[52%] drop-shadow-[0_0_18px_#ff5058]" />
+      <Monogram className="lp-mono relative h-[52%] w-[52%] drop-shadow-[0_0_18px_#8b5cf6]" />
       {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="lp-spark absolute size-1.5 rounded-full bg-rose-300 shadow-[0_0_8px_#f6f6f7]"
         style={{ ["--a" as string]: `${i * 60}deg`, animationDelay: `${i * 0.35}s` }} />)}
     </span>
@@ -69,7 +69,7 @@ export function LiveChart({ series, height = 120 }: { series: PublicBotStats["se
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ height }} role="img" aria-label="Evolução real do WinRate do 7x">
       <defs>
         <linearGradient id="lpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgba(255,80,88,0.25)" /><stop offset="1" stopColor="transparent" /></linearGradient>
-        <linearGradient id="lpLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#ff8b91" /><stop offset="0.6" stopColor="#f0444b" /><stop offset="1" stopColor="#f6f6f7" /></linearGradient>
+        <linearGradient id="lpLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#ff8b91" /><stop offset="0.6" stopColor="#8b5cf6" /><stop offset="1" stopColor="#f6f6f7" /></linearGradient>
       </defs>
       {0.5 > lo && 0.5 < hi && <line x1="0" x2={W} y1={y(0.5)} y2={y(0.5)} stroke="rgba(255,255,255,0.18)" strokeDasharray="4 5" />}
       <path d={`${d} L${W},${H} L0,${H} Z`} fill="url(#lpArea)" className="lp-area" />

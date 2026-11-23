@@ -37,7 +37,7 @@ export interface WalletIncrementalSink {
    */
   append(
     rows: readonly WalletIncrementalRow[],
-    context: { signal: AbortSignal; providerPageTruncated?: boolean },
+    context: { signal: AbortSignal; providerPageTruncated?: boolean; lane?: "head" | "history" },
   ): Promise<{ acknowledgedKeys: readonly string[] }>;
 }
 export type WalletIncrementalConfig = {
@@ -107,6 +107,8 @@ export type WalletIncrementalCheckpoint = {
 export type WalletIncrementalRound = {
   status: "idle" | "progress" | "partial" | "deferred" | "conflict" | "error";
   requests: number;
+  headRequests: number;
+  historyRequests: number;
   /** Per-round acknowledgements, including safe replay; not newly inserted trades. */
   acknowledgedTrades: number;
   issues: string[];
@@ -366,6 +368,8 @@ export class WalletIncrementalController {
     const result: WalletIncrementalRound = {
       status: "idle",
       requests: 0,
+      headRequests: 0,
+      historyRequests: 0,
       acknowledgedTrades: 0,
       issues: [],
       nextPollAt: null,
@@ -427,6 +431,7 @@ export class WalletIncrementalController {
             this.options.sink.append(clone(pending.rows), {
               signal,
               providerPageTruncated: pending.hasMore || pending.invalidRows > 0,
+              lane: pending.lane,
             }),
             signal,
           )
@@ -499,7 +504,7 @@ export class WalletIncrementalController {
           result.issues.push("request_budget_exhausted");
           break;
         }
-        const tasks = this.selectTasks(checkpoint, remaining, now);
+        const tasks = this.selectTasks(checkpoint, remaining, now, result.requests === 0 && this.conditionIds.length > 1);
         if (!tasks.length) break;
         // Reserve requests durably before fetch: a crash cannot reset the rate budget.
         await update((next) => {
@@ -508,6 +513,8 @@ export class WalletIncrementalController {
           next.nextMarketIndex = (last + 1) % this.conditionIds.length;
         });
         result.requests += tasks.length;
+        result.headRequests += tasks.filter(task => task.lane === "head").length;
+        result.historyRequests += tasks.filter(task => task.lane === "history").length;
         const pages = await Promise.allSettled(
           tasks.map((task) =>
             bounded(
@@ -597,9 +604,30 @@ export class WalletIncrementalController {
     const start = checkpoint.nextMarketIndex % this.conditionIds.length;
     return [...this.conditionIds.slice(start), ...this.conditionIds.slice(0, start)];
   }
-  private selectTasks(checkpoint: WalletIncrementalCheckpoint, limit: number, now: number): Task[] {
+  private selectTasks(
+    checkpoint: WalletIncrementalCheckpoint, limit: number, now: number, freshFirst = false,
+  ): Task[] {
     const tasks: Task[] = [];
-    for (const conditionId of this.rotatedIds(checkpoint)) {
+    const chosen = new Set<string>();
+    const rotated = this.rotatedIds(checkpoint);
+    // The first request of a round must not be consumed by 48+ historical
+    // pages while a DIFFERENT tracked condition has a head due for checking.
+    // Keep the established per-condition head/history alternation and reserve
+    // later requests for catch-up work so history is not abandoned.
+    if (freshFirst) {
+      const fresh = rotated.find(id => {
+        const market = checkpoint.markets[id]!;
+        return this.options.shouldFetch?.(id) !== false &&
+          !market.pending && market.retryAt <= now && market.headDueAt <= now;
+      });
+      if (fresh) {
+        tasks.push({ conditionId: fresh, lane: "head", requestCursor: null, jobId: null });
+        chosen.add(fresh);
+      }
+    }
+    if (tasks.length >= limit) return tasks;
+    for (const conditionId of rotated) {
+      if (chosen.has(conditionId)) continue;
       if (this.options.shouldFetch?.(conditionId) === false) continue;
       const market = checkpoint.markets[conditionId]!;
       if (market.pending || market.retryAt > now) continue;

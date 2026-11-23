@@ -310,7 +310,7 @@ function CatalogMatchCardImpl({
                   <strong>Leitura experimental: {researchName}</strong>
                   <span className="mt-1 block text-muted-foreground">
                     Somente forma histórica; confronto ainda sem vínculo oficial.
-                    Sem probabilidade calibrada e sem recomendação de aposta.
+                    Sem probabilidade calibrada nem previsão oficial registrada.
                   </span>
                 </p>
               )}
@@ -337,7 +337,7 @@ function CatalogMatchCardImpl({
                       {bot.basis === "hypothesis" && (
                         <p className="text-[10px] font-semibold text-warning">
                           {researchName
-                            ? "Tendência de forma não validada, sem aposta oficial ou stake."
+                            ? "Tendência de forma não validada, fora do histórico oficial de previsões."
                             : "Sem seleção verificável; 0 unidades de stake."}
                         </p>
                       )}
@@ -376,9 +376,7 @@ function CatalogMatchCardImpl({
             </p>
           )}
           <p className="text-[11px] leading-5 text-muted-foreground">
-            Fonte: histórico real PandaScore e catálogo da Polymarket. A leitura exploratória não é
-            aposta registrada no Bot WinRate e não inclui odds executáveis até a verificação do
-            mercado.
+            Fonte: histórico real PandaScore e catálogo da Polymarket. A leitura exploratória não é uma previsão registrada no Bot WinRate e não inclui cotações executáveis até a verificação do mercado.
           </p>
           <a
             href={game.marketUrl}

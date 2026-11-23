@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { AnomalyRadarView } from '@/components/pro-terminal/anomaly-radar-view';
+import { AnomalyRadarView } from '@/features/terminal/components/anomaly-radar-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/anomaly/')({

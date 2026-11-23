@@ -1,11 +1,17 @@
 /**
- * Configuração centralizada da navegação
- * Use esta configuração para controlar o que aparece na sidebar
+ * Navegação do 7x (redesign 2026-11-23): organizada por tarefa, não por módulo.
  *
- * Regras:
- * - Mantém componentes, rotas e funcionalidades antigas (não deleta)
- * - Permite reativação futura fácil
- * - Oculta funcionalidades secundárias mantendo-as funcionais
+ * Cinco destinos no dia a dia + "Ajustes" no rodapé. Cada destino pode ter um workspace com subabas
+ * contextuais (`WORKSPACES`), mostradas no topo do conteúdo em desktop e celular. As rotas antigas
+ * continuam existindo: nada foi apagado, só reagrupado.
+ *
+ * Antes → depois:
+ * - Painel → 7x Predict › Previsões        - Partidas → Partidas › Todas
+ * - Partidas Monitoradas → Partidas › Com mercado
+ * - Visão Geral (terminal) → Fixers › Resumo; o "o que importa agora" vai para o Início
+ * - Radar, Suspeita, Fluxo, Grandes Carteiras, Signal Center → subabas do Fixers
+ * - Validação (WinRate, Histórico, Laboratório) → subabas do 7x Predict
+ * - Configurações + Configurações do terminal + Administração → Ajustes (um lugar só)
  */
 
 import {
@@ -15,6 +21,7 @@ import {
   Bot,
   BrainCircuit,
   FlaskConical,
+  Home,
   LayoutDashboard,
   Medal,
   MessagesSquare,
@@ -23,87 +30,140 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Siren,
   Swords,
   Ticket,
   Trophy,
+  WalletCards,
 } from "lucide-react";
 
-type NavCategory = {
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  tag?: string;
+  search?: Record<string, string>;
+  visible?: boolean;
+  adminOnly?: boolean;
+  /** Short help shown as the tab's title. */
+  hint?: string;
+};
+
+export type NavCategory = {
   label: string;
   icon: typeof LayoutDashboard;
   items: NavItem[];
   alwaysOpen?: boolean;
   expanded?: boolean;
   adminOnly?: boolean;
+  /** Rendered in the sidebar footer, after a divider. */
+  footer?: boolean;
 };
 
-type NavItem = {
-  to: string;
+export type Workspace = {
   label: string;
-  icon: typeof LayoutDashboard;
-  tag?: string;
-  search?: Record<string, string>;
-  visible?: boolean; // false para ocultar sem deletar
+  /** Path prefixes that belong to this workspace (first match wins, most specific first). */
+  match: string[];
+  tabs: NavItem[];
+  adminOnly?: boolean;
 };
 
-/**
- * Itens de navegação visíveis na sidebar principal
- * Categorias organizadas conforme solicitação
- */
 export const NAV_CATEGORIES: NavCategory[] = [
+  { label: "Início", icon: Home, items: [{ to: "/inicio", label: "Início", icon: Home }] },
+  { label: "Partidas", icon: Swords, items: [{ to: "/partidas-anteriores", label: "Partidas", icon: Swords }] },
   {
-    label: "Painel",
-    icon: LayoutDashboard,
-    items: [{ to: "/painel", label: "Painel", icon: LayoutDashboard }],
+    label: "Fixers",
+    icon: Siren,
+    adminOnly: true,
+    items: [{ to: "/pro-terminal/anomaly", label: "Fixers", icon: Siren }],
   },
   {
+    label: "Operações",
+    icon: WalletCards,
+    adminOnly: true,
+    items: [{ to: "/operacoes", label: "Operações", icon: WalletCards }],
+  },
+  { label: "7x Predict", icon: Bot, items: [{ to: "/painel", label: "7x Predict", icon: Bot }] },
+  { label: "Ajustes", icon: Settings, footer: true, items: [{ to: "/configuracoes", label: "Ajustes", icon: Settings }] },
+];
+
+export const WORKSPACES: Workspace[] = [
+  {
     label: "Partidas",
-    icon: Swords,
-    items: [{ to: "/partidas-anteriores", label: "Partidas", icon: Swords }],
+    match: ["/partidas-anteriores", "/pro-terminal/matches"],
+    tabs: [
+      { to: "/partidas-anteriores", label: "Todas as partidas", icon: Swords },
+      { to: "/pro-terminal/matches", label: "Com mercado monitorado", icon: Activity, adminOnly: true },
+    ],
   },
   {
     label: "Polymarket Fixers",
-    icon: Activity,
     adminOnly: true,
-    items: [
-      { to: "/pro-terminal", label: "Visão Geral", icon: LayoutDashboard },
-      { to: "/pro-terminal/wallets", label: "Grandes Carteiras", icon: Rocket },
-      { to: "/pro-terminal/anomaly", label: "Radar de Anomalias", icon: AlertCircle },
-      { to: "/pro-terminal/signals", label: "Signal Center", icon: Bell },
-      { to: "/pro-terminal/market-flow", label: "Fluxo de Mercado", icon: Activity },
-      { to: "/pro-terminal/matches", label: "Partidas Monitoradas", icon: Swords },
-      { to: "/pro-terminal/settings", label: "Configurações do terminal", icon: Settings },
+    match: ["/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal"],
+    tabs: [
+      { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com movimentos fora do comum, mais intensas primeiro" },
+      { to: "/pro-terminal/integridade", label: "Suspeita por partida", icon: Siren, hint: "Relatório passo a passo em três fases" },
+      { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi" },
+      { to: "/pro-terminal/wallets", label: "Carteiras", icon: Rocket, hint: "Quem movimentou valores relevantes" },
+      { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores" },
+      { to: "/pro-terminal", label: "Resumo técnico", icon: LayoutDashboard, hint: "Visão geral do coletor e das carteiras" },
     ],
-    expanded: true, // Mantém aberto quando houver itens ativos
   },
   {
-    label: "Validação",
-    icon: Bot,
-    items: [
-      { to: "/bot-winrate", label: "Bot WinRate", icon: Bot },
+    label: "Operações",
+    adminOnly: true,
+    match: ["/operacoes"],
+    tabs: [
+      { to: "/operacoes", label: "Minha Polymarket", icon: WalletCards },
+      { to: "/operacoes/copytrade", label: "Copytrade", icon: Rocket },
+    ],
+  },
+  {
+    label: "7x Predict",
+    match: ["/painel", "/bot-winrate", "/historico", "/modelos"],
+    tabs: [
+      { to: "/painel", label: "Previsões", icon: Bot },
+      { to: "/bot-winrate", label: "WinRate", icon: Medal },
       { to: "/historico", label: "Histórico e testes", icon: FlaskConical },
-      { to: "/modelos", label: "Laboratório", icon: BrainCircuit, tag: "NOVO" },
+      { to: "/modelos", label: "Laboratório", icon: BrainCircuit },
     ],
   },
   {
-    label: "Administração",
-    icon: ShieldCheck,
-    adminOnly: true,
-    items: [{ to: "/admin", label: "Administração", icon: ShieldCheck }],
-  },
-  {
-    label: "Configurações",
-    icon: Settings,
-    items: [{ to: "/configuracoes", label: "Configurações", icon: Settings }],
+    label: "Ajustes",
+    match: ["/configuracoes", "/pro-terminal/settings", "/admin"],
+    tabs: [
+      { to: "/configuracoes", label: "Preferências", icon: Settings },
+      { to: "/pro-terminal/settings", label: "Terminal e coleta", icon: Activity, adminOnly: true },
+      { to: "/admin", label: "Administração", icon: ShieldCheck, adminOnly: true },
+    ],
   },
 ];
 
-/**
- * Itens ocultos (não excluídos, apenas não mostrados na sidebar)
- * Mantidos para reativação futura
- */
+/** Workspace of a path: the one with the longest matching prefix. */
+export function workspaceFor(path: string): Workspace | undefined {
+  const p = path.replace(/\/$/, "") || "/";
+  let best: { w: Workspace; len: number } | undefined;
+  for (const w of WORKSPACES)
+    for (const m of w.match)
+      if ((p === m || p.startsWith(m + "/")) && (!best || m.length > best.len)) best = { w, len: m.length };
+  return best?.w;
+}
+
+/** Main destination that owns a path (for the active state of the sidebar). */
+export function destinationFor(path: string): string | undefined {
+  const w = workspaceFor(path);
+  if (w?.label === "Polymarket Fixers") return "/pro-terminal/anomaly";
+  if (w?.label === "Operações") return "/operacoes";
+  if (w?.label === "7x Predict") return "/painel";
+  if (w?.label === "Ajustes") return "/configuracoes";
+  if (w?.label === "Partidas" || path.startsWith("/partidas/")) return "/partidas-anteriores";
+  if (path.startsWith("/inicio")) return "/inicio";
+  return undefined;
+}
+
+/** Itens ocultos (não excluídos), mantidos para reativação futura. */
 export const HIDDEN_NAV_ITEMS: NavItem[] = [
-  { to: "/arena", label: "Arena de Palpites", icon: Trophy, tag: "NOVO" },
+  { to: "/arena", label: "Arena de Palpites", icon: Trophy },
   { to: "/meus-palpites", label: "Meus Palpites", icon: Ticket },
   { to: "/odds-cs2", label: "Odds CS2", icon: Activity },
   { to: "/ranking", label: "Rankings", icon: Medal },
@@ -112,36 +172,24 @@ export const HIDDEN_NAV_ITEMS: NavItem[] = [
   { to: "/updates", label: "Novidades", icon: ScrollText },
 ];
 
-/**
- * Todos os itens (visíveis + ocultos) - para referência completa
- */
 export const ALL_NAV_ITEMS: NavItem[] = [
   ...NAV_CATEGORIES.flatMap((cat) => cat.items),
+  ...WORKSPACES.flatMap((w) => w.tabs),
   ...HIDDEN_NAV_ITEMS,
 ];
 
-/**
- * Função auxiliar para verificar se um item está visível
- */
 export function isItemVisible(to: string): boolean {
-  return NAV_CATEGORIES.some((cat) => cat.items.some((item) => item.to === to));
+  return NAV_CATEGORIES.some((cat) => cat.items.some((item) => item.to === to)) || WORKSPACES.some((w) => w.tabs.some((t) => t.to === to));
 }
 
-/**
- * Função auxiliar para verificar se um item está oculto
- */
 export function isItemHidden(to: string): boolean {
   return HIDDEN_NAV_ITEMS.some((item) => item.to === to);
 }
 
-/**
- * Função para obter categoria de um item
- */
 export function getNavCategory(to: string): NavCategory | undefined {
   return NAV_CATEGORIES.find((cat) => cat.items.some((item) => item.to === to));
 }
 
-// Re-export icons for backward compatibility
 export {
   Activity,
   AlertCircle,
@@ -160,12 +208,6 @@ export {
   Ticket,
   Trophy,
 };
-/** Compact destinations share the same route definitions as the desktop navigation. */
-export const MOBILE_NAV_ITEMS: NavItem[] = [
-  { to: "/painel", label: "Painel", icon: LayoutDashboard },
-  { to: "/partidas-anteriores", label: "Partidas", icon: Swords },
-  { to: "/pro-terminal", label: "Polymarket Fixers", icon: Activity },
-  { to: "/bot-winrate", label: "Validação", icon: Bot },
-  { to: "/admin", label: "Administração", icon: ShieldCheck },
-  { to: "/configuracoes", label: "Configurações", icon: Settings },
-];
+
+/** Compact destinations: the same five + Ajustes. */
+export const MOBILE_NAV_ITEMS: NavItem[] = NAV_CATEGORIES.map((c) => c.items[0]!);

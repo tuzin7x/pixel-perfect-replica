@@ -68,7 +68,7 @@ export function WalletCurrentHoldings({
         <h3 className="font-semibold">Posições públicas atuais por mercado</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Escolha um mercado negociado por esta carteira e consulte a Polymarket Data API v2.
-          Sem chave privada, sem ordens e sem inferir o inventário no instante de uma aposta.
+          Sem chave privada, sem envio de ordens e sem inferir o inventário no instante de cada operação.
         </p>
       </div>
       {markets.length === 0 ? (

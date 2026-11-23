@@ -1643,3 +1643,47 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Pedido da dona:** "Escalação mudou" passa a dizer quem saiu e quem entrou, pelo apelido em `players`. Sem nome conhecido, volta a mostrar a contagem.
   - Estado, palpite, lado e portão não mudam.
 - **Testes:** red-flags (17); suíte inteira (2176 testes), `tsc` e `build` passaram.
+
+## 2026-11-23 (~02h20 UTC): Claude — política p14: bot de palpites pausado; o projeto passa a vigiar match-fixing na Polymarket
+- **Decisão da dona (chat, 23/11):** o rumo mudou para monitorar fluxo de dinheiro e wallets na Polymarket em busca de sinais de match-fixing em CS2. O bot antigo (Elo, p13) fica **pausado**.
+- **O que muda:** `recordPregameOpinions` não grava palpite nem abstenção nova (`BOT_PICKS_PAUSED`, `src/lib/bot-pause.ts`); o Painel mostra "Bot pausado" (`publication-state.ts`) nos jogos sem registro.
+- **O que não muda:** liquidação dos palpites já gravados, sombra do Elo, ledgers, selos e placares. Nada é apagado.
+- **Aposta automática real:** fora de alcance. A Polymarket deixa o Brasil só fechar posições, também pela API ("Close-Only on Frontend and API", docs.polymarket.com/api-reference/geoblock, lido em 23/11). Nenhum contorno do bloqueio. A dona escolheu **entradas simuladas** com preço real, com regra pré-registrada.
+- **Escopo do monitor (dona):** todos os jogos de CS2 com evento na Polymarket, qualquer tier; mercados de série, mapas e handicap; par/ímpar fica de fora.
+- **Retomar o bot** é decisão da dona: `BOT_PICKS_PAUSED=false` e nova entrada aqui.
+
+## 2026-11-23 (~02h50 UTC): Claude — PRÉ-REGISTRO do monitor de integridade `integrity-v1` e da entrada simulada `integrity-paper-v1`
+- **O que é:** `src/lib/engine/match-integrity.ts` (puro, testado; R03) lê as operações públicas da Polymarket já coletadas (`wallet_trades` + `match_market_links`) de cada partida de CS2 e calcula um **índice de suspeita 0-100** em três etapas: horas antes (até T-60 min), minutos antes (T-60 min até o início) e ao vivo. A página é `/pro-terminal/integridade`, só para admin, e não grava nada.
+- **Não é probabilidade calibrada:** não existe base rotulada de jogos manipulados com dados da Polymarket. A tela diz isso.
+- **Sinais (peso no log-odds; prior −3,2 ≈ 4 %):**
+  - volume acima da etapa anterior: 0,5;
+  - dinheiro de um lado só: 1,0 (metade ao vivo);
+  - 3 wallets carregando o lado: 1,1 (metade se só houver dinheiro ao vivo);
+  - dinheiro no azarão pela abertura da série: 1,0;
+  - preço andando antes do jogo (mediana móvel de 5 operações): 1,2;
+  - entrada na última hora: 0,8;
+  - wallets sem jogo anterior no registro: 0,8;
+  - mesmas wallets em série e mapas: 0,6;
+  - mapa contra a série antes do jogo: 0,9;
+  - wallets grandes a favor: +0,4; contra: −0,7;
+  - reversões de wallets grandes: 0,5;
+  - compra ao vivo grande e concentrada de quem perde (preço de 5 a 30 %, ≥ US$ 5 mil, 3 wallets ≥ 60 %): 0,9;
+  - multidão espalhada (≥ 40 wallets, top 3 < 35 %): −0,9.
+- **Bônus por combinação:** +0,8 com 3 sinais centrais fortes e +1,5 com 4 ou mais. Um sinal por tipo (sem dupla contagem).
+- **Exclusões:** operações a preço resolvido (fora de [0,03; 0,97]) ficam fora. Com menos de US$ 1.000 registrados, o índice fica abaixo de 20.
+- **Faixas:** < 20 baixa, 20-44 moderada, 45-69 alta, ≥ 70 extremamente alta.
+- **Sem olhar o futuro:** cada verificação usa só operações recebidas até aquele instante (`received_at`). O índice considera o histórico inteiro, não só o último movimento.
+- **Validação com dados reais antes do pré-registro (só calibração do desenho, sem resultado de aposta):**
+  - Envy x Sinners (22/11, US$ 300 mil, 1.471 operações): a primeira versão chegava a 99 porque lia como suspeita a oscilação normal de preço ao vivo. Corrigido (preço e mapa só antes do jogo, operações resolvidas fora, um sinal por tipo); agora fica entre 7 e 15, baixa.
+  - Rebels x Famalicão: a coleta começou depois do início. O relatório agora avisa que não há leitura pré-jogo.
+- **Entrada simulada `integrity-paper-v1`:**
+  - na primeira verificação com índice ≥ 45, US$ 10 no lado do dinheiro suspeito, no mercado (série ou mapa) com mais fluxo para ele;
+  - preço = última operação + 1 c, no máximo 0,90, com a taxa 0,05·a·(1−a);
+  - resultado: vencedor oficial na série; nos mapas, preço resolvido (≥ 0,97 ou ≤ 0,03), senão pendente;
+  - CLV contra o último preço antes do início, só para entradas pré-jogo.
+- **Teste pré-registrado:** leitura única com 150 entradas liquidadas; lucro líquido e CLV com IC95 por bootstrap; passa se o limite inferior do IC do lucro for > 0. Antes disso a leitura é só descritiva. Qualquer mudança de peso ou regra vira `integrity-v2` / `integrity-paper-v2`, e as entradas antigas continuam na versão delas.
+- **Limites conhecidos:**
+  - o coletor lê 5 condições por rodada (2 fixas e 3 em rodízio), então partidas pequenas podem ter cobertura parcial; a página mostra a cobertura contra o volume da Polymarket;
+  - "início" é o horário planejado (`scheduled_at`); um atraso real faz o começo do jogo cair em "minutos antes";
+  - sem placar ao vivo por rodada na leitura;
+  - as entradas são recalculadas na leitura, ainda não congeladas num ledger. Uma tabela append-only para congelá-las depende de migração aprovada pela dona.

@@ -69,8 +69,8 @@ export function WelcomeNotice() {
             {[
               <>O <B c="text-red-300">7x</B> analisa as partidas de CS2 e grava o palpite <B c="text-emerald-300">antes do jogo começar</B>. Nada é editado depois.</>,
               <>O bot só dá palpite nos <B c="text-amber-300">tiers S, 1, 2 e 3</B>. Jogos do Tier D aparecem como <B c="text-foreground">fora do escopo</B> e não contam no placar.</>,
-              <><B c="text-amber-300">Acertar não é lucrar:</B> compare o acerto do bot com o que o mercado já esperava no aviso <B c="text-foreground">bot × mercado</B> no topo do Painel.</>,
-              <><B c="text-rose-300">Não é recomendação de aposta.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
+              <><B c="text-amber-300">Acerto não significa superioridade preditiva:</B> confira o desempenho do bot frente ao mercado no aviso <B c="text-foreground">bot × mercado</B> do Painel.</>,
+              <><B c="text-rose-300">Alertas de mercado não preveem vencedores.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
             ].map((t, i) => (
               <li key={i} className="welcome-item flex gap-3" style={{ animationDelay: `${0.35 + i * 0.1}s` }}>
                 <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-gradient-to-br from-red-400 to-red-200 shadow-[0_0_8px_#ff8188]" />

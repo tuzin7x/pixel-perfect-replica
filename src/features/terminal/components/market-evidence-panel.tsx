@@ -8,7 +8,7 @@ import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
 import { terminalPriceMarkers, type TerminalMarkerTrade } from "@/lib/terminal-price-markers";
 import { terminalDate } from "./terminal-shared";
 
-const MarketPriceHistoryChart = lazy(() => import("./market-price-history-chart"));
+const MarketPriceHistoryChart = lazy(() => import("@/features/terminal/components/market-price-history-chart"));
 
 export type TerminalMarketInspection = {
   conditionId: string;

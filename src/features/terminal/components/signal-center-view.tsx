@@ -152,10 +152,10 @@ export function SignalCenterView({ matchId }: { matchId?: string | undefined }) 
           </Link>
         }
       />
-      <TerminalExplain title="Sinal não é recomendação de aposta" variant="attention">
-        Um sinal experimental não garante lucro nem vitória. Preço de mercado não é preço justo
-        calculado, e a pontuação do registro não representa uma probabilidade de acerto.
-        Sem preço justo validado, não mostramos vantagem fictícia.
+      <TerminalExplain title="Como interpretar os sinais experimentais" variant="attention">
+        Um sinal experimental registra comportamento observado, não a chance de vitória.
+        Preço de mercado e pontuação de anomalia não substituem previsão calibrada.
+        Sem avaliação temporal validada, o sistema não declara acerto provável.
       </TerminalExplain>
       {query.data?.status === "unavailable" && (
         <p role="status" className="text-sm text-muted-foreground">

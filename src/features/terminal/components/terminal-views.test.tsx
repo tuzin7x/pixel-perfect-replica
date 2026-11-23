@@ -338,6 +338,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    expect((await screen.findAllByText("Compras observadas · últimos 15 min")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.change(screen.getByRole("combobox", { name: "Torneio" }), {
       target: { value: "first" },
     });
@@ -377,6 +379,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Com alertas no recorte" }));
     await waitFor(() =>
       expect(screen.queryByText("Equipe 1", { selector: "span" })).not.toBeInTheDocument(),
@@ -412,6 +415,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(
       screen.queryByText("Movimentação (24h): Nenhuma negociação armazenada no recorte."),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Filtros avançados e verificação"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Com movimentação (24h)" }));
     expect(screen.getByText(/Quantidade filtrada indisponível/)).toBeInTheDocument();
   });
@@ -428,6 +432,23 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() => expect(fixtures.readers.matches!.mock.calls.length).toBeGreaterThan(calls));
     expect(fixtures.readers.flow).not.toHaveBeenCalled();
+  });
+
+  it("phase shortcuts filter monitored markets by period and match status", async () => {
+    show(<MarketFlowView />);
+    await screen.findByText("Equipe 0 vs Visitante");
+
+    fireEvent.click(screen.getByRole("button", { name: /Pré-jogo · 15 minutos/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("15m");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("upcoming");
+
+    fireEvent.click(screen.getByRole("button", { name: /Ao vivo · 15 minutos/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("15m");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("live");
+
+    fireEvent.click(screen.getByRole("button", { name: /Pré-jogo · horas antes/ }));
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("24h");
+    expect(screen.getByRole("combobox", { name: "Agenda" })).toHaveValue("upcoming");
   });
 
   it("Market Flow reuses its recent read and requests the stored history only when selected", async () => {
@@ -541,6 +562,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
 
   it("match analysis reads actual linked trades and refreshes them", async () => {
     show(<MatchAnalysisView matchId="m0" />);
+    expect(await screen.findByRole("heading", { name: "O que o dinheiro está fazendo?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Como a análise mudou durante a partida?" })).toBeInTheDocument();
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
@@ -594,6 +617,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       timestamp: new Date(Date.now() - (10 + 3 * index) * 1000).toISOString(),
     }));
     show(<MatchAnalysisView matchId="m0" />);
+    fireEvent.click(await screen.findByText("Ver dados técnicos completos: operações, rede de carteiras e alertas"));
     const toggle = await screen.findByRole("button", { name: "Ver rede de carteiras" });
     const reads = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(toggle);
