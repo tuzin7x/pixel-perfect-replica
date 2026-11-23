@@ -34,3 +34,17 @@ describe("friendly terminal copy is grounded and cautious", () => {
     expect(scoreIntensity(200).label).toBe("Intensidade não verificada");
   });
 });
+
+import { marketChip, splitEventTitle } from "./terminal-friendly-copy";
+describe("card market labels", () => {
+  it("names the market a fill belongs to", () => {
+    expect(marketChip("Counter-Strike: Virtus.pro vs Betclic Apogee Esports - Map 1 Winner")).toBe("MAPA 1");
+    expect(marketChip("Counter-Strike: Virtus.pro vs Iberian Soul (BO3) - NODWIN Clutch Series Playoffs")).toBe("SÉRIE");
+    expect(marketChip("Map Handicap: Virtus.pro (-1.5) vs Iberian Soul")).toMatch(/^HANDICAP/);
+    expect(marketChip(null)).toBe("MERCADO");
+  });
+  it("splits the event title into match and tournament", () => {
+    expect(splitEventTitle("Counter-Strike: Virtus.pro vs Iberian Soul (BO3) - NODWIN Clutch Series Playoffs"))
+      .toEqual({ match: "Virtus.pro x Iberian Soul (BO3)", tournament: "NODWIN Clutch Series Playoffs" });
+  });
+});

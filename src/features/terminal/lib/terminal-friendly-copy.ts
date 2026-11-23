@@ -65,3 +65,25 @@ export function scoreIntensity(score: number | null | undefined) {
   if (score >= 35) return { label: "Intensidade moderada", description: "Anomalia intermediária segundo os critérios registrados.", tone: "neutral" as const };
   return { label: "Intensidade baixa", description: "Desvio reduzido segundo os critérios registrados.", tone: "neutral" as const };
 }
+
+/** Short market chip for cards: "SÉRIE", "MAPA 1", "HANDICAP -1.5", "TOTAL DE MAPAS". */
+export function marketChip(question: string | null | undefined): string {
+  const q = question ?? "";
+  const map = /map\s*([1-5])/i.exec(q);
+  if (map && /winner|vencedor/i.test(q)) return `MAPA ${map[1]}`;
+  const h = /(?:handicap|spread)[:\s]*([^\s)]+)?/i.exec(q);
+  if (h) return `HANDICAP${h[1] && /[-+]?\d/.test(h[1]) ? " " + h[1] : ""}`;
+  if (/(?:o\/u|over\/under|total)/i.test(q)) return "TOTAL DE MAPAS";
+  if (map) return `MAPA ${map[1]}`;
+  if (q.trim()) return "SÉRIE";
+  return "MERCADO";
+}
+
+/** "Counter-Strike: A vs B (BO3) - Torneio" -> { match: "A x B (BO3)", tournament: "Torneio" }. */
+export function splitEventTitle(title: string | null | undefined): { match: string | null; tournament: string | null } {
+  if (!title?.trim()) return { match: null, tournament: null };
+  const t = title.replace(/^\s*(?:counter-strike|cs2?)\s*:\s*/i, "").trim();
+  const i = t.indexOf(" - ");
+  const head = (i > 0 ? t.slice(0, i) : t).replace(/\s+vs\.?\s+/i, " x ").replace(/\s*-\s*map\s*[1-5].*$/i, "").trim();
+  return { match: head || null, tournament: i > 0 ? t.slice(i + 3).trim() || null : null };
+}

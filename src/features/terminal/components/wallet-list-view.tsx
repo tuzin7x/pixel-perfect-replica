@@ -13,7 +13,7 @@ import {
   terminalKeys, terminalMatchesSearch, terminalMoney, terminalNumber,
   terminalWalletName, terminalWalletVolumes, terminalTradeValue, terminalShortId,
 } from "@/lib/pro-terminal-view";
-import { recordedAction, recordedActionExplanation, recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
+import { marketChip, splitEventTitle } from "@/features/terminal/lib/terminal-friendly-copy";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { TerminalToolbar, TerminalSelect, TerminalState, WalletLink, terminalDate } from "./terminal-shared";
@@ -147,90 +147,79 @@ export function WalletListView() {
           Troque o filtro ou atualize as operações. Isso não significa que não existam carteiras ativas fora da amostra.
         </TerminalEmpty>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <ul className="space-y-2">
         {displayed.map(w => {
           const evidence = large.wallets.get(w.id);
           const trade = topByWallet.get(w.id);
           const market = trade ? byMarket.get(trade.condition_id.toLowerCase()) : null;
           const choice = trade?.outcome_index != null && market?.outcomes?.[trade.outcome_index]
             ? market.outcomes[trade.outcome_index] : trade?.outcome;
-          const title = trade ? recordedAction(trade.side, choice) : "Aguardando operação identificada";
           const usd = trade ? terminalTradeValue(trade) : null;
           const total = recent.isSuccess ? volumes.get(w.id) ?? 0 : null;
-          const namedMarket = market?.question || market?.eventTitle || null;
+          const question = market?.question || null;
+          const ev = splitEventTitle(market?.eventTitle || question);
+          const chip = marketChip(question || market?.eventTitle);
+          const price = trade ? Number(trade.price) : NaN;
+          const odd = Number.isFinite(price) && price > 0 && price < 1 ? 1 / price : null;
+          const buy = trade?.side === "BUY", sell = trade?.side === "SELL";
+          const tone = buy ? "emerald" : sell ? "rose" : "zinc";
           return (
-            <article key={w.id} className={friendlyCard}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <Wallet className="size-3.5" aria-hidden="true"/>
-                    <span>{terminalWalletName(w)}</span>
-                    {w.is_watched && <Badge variant="outline">Acompanhada</Badge>}
-                    {flagged.has(w.id) && <Badge variant="outline">Alerta para investigar</Badge>}
+            <li key={w.id} className={`relative overflow-hidden rounded-xl border bg-card/70 ${buy ? "border-emerald-500/30" : sell ? "border-rose-500/30" : "border-border/60"}`}>
+              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${buy ? "bg-emerald-500" : sell ? "bg-rose-500" : "bg-zinc-600"}`} />
+              <div className="grid grid-cols-1 gap-3 p-3 pl-4 md:grid-cols-[minmax(0,1fr)_minmax(12rem,15rem)_auto] md:items-center">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <Clock3 className="size-3" aria-hidden="true"/>{terminalDate(trade?.timestamp ?? w.last_activity_at, timezone)}
+                    {ev.tournament && <span className="truncate">· {ev.tournament}</span>}
+                  </p>
+                  <p className="mt-0.5 truncate text-base font-bold">{ev.match ?? (trade ? "Partida ainda não identificada" : "Sem operação nesta amostra")}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                    <Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex items-center gap-1 font-mono font-semibold hover:underline">
+                      <Wallet className="size-3" aria-hidden="true"/>{terminalWalletName(w)}
+                    </Link>
+                    {w.is_watched && <Badge variant="outline">seguida</Badge>}
+                    {flagged.has(w.id) && <Badge variant="outline" className="border-amber-500/50 text-amber-300">alerta</Badge>}
+                    <span className="text-muted-foreground">· volume {terminalMoney(total)}{evidence ? ` · maior ${terminalMoney(evidence.largestTradeUsd)}` : ""}</span>
+                  </p>
+                </div>
+                {trade ? (
+                  <div className={`rounded-lg border px-3 py-2 ${buy ? "border-emerald-500/40 bg-emerald-500/[0.07]" : sell ? "border-rose-500/40 bg-rose-500/[0.07]" : "border-border"}`}>
+                    <p className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                      <span className={buy ? "text-emerald-300" : sell ? "text-rose-300" : "text-muted-foreground"}>{buy ? "Apostou em" : sell ? "Vendeu (saiu de)" : "Operou"}</span>
+                      <span className="rounded bg-foreground/10 px-1.5 py-0.5 text-foreground">{chip}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-lg font-black">{choice || "resultado não identificado"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {odd ? <>odd <b className="text-foreground">{odd.toFixed(2).replace(".", ",")}</b> · </> : null}
+                      {Number.isFinite(price) ? `${(price * 100).toFixed(1).replace(".", ",")}¢` : "preço não informado"}
+                    </p>
                   </div>
-                  <h2 className="text-lg font-bold leading-snug">{title}</h2>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {trade ? recordedActionExplanation(trade.side)
-                      : "Nenhuma operação identificável nesta amostra. Consulte o perfil para o histórico."}
-                  </p>
-                </div>
-                {trade && (
-                  <span className={`rounded-lg border px-2.5 py-1 text-xs font-bold ${trade.side === "BUY"
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                    : trade.side === "SELL" ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
-                      : "border-border text-muted-foreground"}`}>
-                    {trade.side === "BUY" ? "COMPRA" : trade.side === "SELL" ? "VENDA" : "OPERAÇÃO"}
-                  </span>
-                )}
-              </div>
-              <div className="my-4 grid gap-3 rounded-xl bg-muted/25 p-3 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-muted-foreground">Onde aconteceu</p>
-                  <p className="mt-1 text-sm font-semibold">
-                    {market?.eventTitle || namedMarket || (trade ? "Partida ainda não identificada" : "Mercado não disponível")}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {namedMarket ? recordedMarketKind(namedMarket) : "Mercado sem nome verificado"}
-                    {trade && !namedMarket && ` · ID ${terminalShortId(trade.condition_id)}`}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{filter === "large" ? "Última operação acima do limite" : "Última operação observada"}</p>
-                  <p className="mt-1 text-xl font-black tabular-nums">{terminalMoney(usd)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    <Clock3 className="mr-1 inline size-3" aria-hidden="true"/>
-                    {terminalDate(trade?.timestamp ?? w.last_activity_at, timezone)}
-                  </p>
+                ) : <div className="text-xs text-muted-foreground">Sem operação identificável nesta amostra.</div>}
+                <div className="flex items-center justify-between gap-3 md:flex-col md:items-end">
+                  <p className={`text-2xl font-black tabular-nums ${tone === "emerald" ? "text-emerald-300" : tone === "rose" ? "text-rose-300" : ""}`}>{terminalMoney(usd)}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Link className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" to="/pro-terminal/wallets/$address" params={{ address: w.address }}>
+                      Perfil <ArrowRight className="inline size-3"/>
+                    </Link>
+                    {trade && (
+                      <Link className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:bg-muted" to="/pro-terminal/market-flow" hash={`market-${trade.condition_id.toLowerCase()}`}>
+                        Mercado
+                      </Link>
+                    )}
+                    {flagged.has(w.id) && (
+                      <Link className="rounded-md border border-amber-500/40 px-2 py-1 text-xs font-semibold text-amber-200 hover:bg-muted" to="/pro-terminal/anomaly">Alertas</Link>
+                    )}
+                  </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                <span>Volume na amostra: <strong className="text-foreground">{terminalMoney(total)}</strong></span>
-                {evidence && <span>Maior operação: <strong className="text-foreground">{terminalMoney(evidence.largestTradeUsd)}</strong></span>}
-                <span>Negociações no perfil: {terminalNumber(w.analytics?.total_trades) ?? "não verificadas"}</span>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-4">
-                <Link className={friendlyAction} to="/pro-terminal/wallets/$address" params={{ address: w.address }}>
-                  Ver perfil e operações <ArrowRight className="size-3.5"/>
-                </Link>
-                {trade && (
-                  <Link className={friendlyAction} to="/pro-terminal/market-flow" hash={`market-${trade.condition_id.toLowerCase()}`}>
-                    Ver mercado
-                  </Link>
-                )}
-                {flagged.has(w.id) && (
-                  <Link className={friendlyAction} to="/pro-terminal/anomaly">
-                    Investigar alertas
-                  </Link>
-                )}
-              </div>
-              <p className="mt-3 text-[11px] text-muted-foreground">
-                Carteira: <WalletLink address={w.address}>{w.address.slice(0, 8)}…{w.address.slice(-6)}</WalletLink>.
-                Exposição, taxa de acerto e lucro não são inferidos destes valores.
-              </p>
-            </article>
+            </li>
           );
         })}
-      </div>
+      </ul>
+      <p className="text-[11px] text-muted-foreground">
+        "Apostou em" = comprou cotas desse time. "Vendeu (saiu de)" = vendeu cotas desse time, isto é, tirou dinheiro dele.
+        Odd = 1 ÷ preço pago. Cada linha mostra a última operação acima do limite; o perfil tem o histórico completo.
+      </p>
     </div>
   );
 }
