@@ -22,7 +22,7 @@ type Props = {
   asOf: number;
   timezone: string;
   minUsd: number;
-  inspection?: TerminalMarketInspection | null;
+  inspection?: TerminalMarketInspection | null | undefined;
 };
 
 function ReportSection({ number, title, children }: {
