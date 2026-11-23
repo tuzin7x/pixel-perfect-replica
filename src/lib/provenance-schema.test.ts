@@ -59,6 +59,7 @@ const NOT_ENTITY: Record<string, string> = {
   integrity_paper_entries: "entrada simulada calculada por nós (0185); append-only com resultado preenchido uma vez",
   copytrade_settings: "preferência do usuário (regras e endereço público), não é dado de fonte externa",
   alert_reads: "estado de leitura de alertas por usuário",
+  operations_audit_log: "log de auditoria das ações do dono em Operações (0186); append-only",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

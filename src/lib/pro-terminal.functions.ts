@@ -38,7 +38,10 @@ export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { addTerminalWallet } = await import("./pro-terminal-admin.server");
-    return addTerminalWallet(supabaseAdmin, data);
+    const out = await addTerminalWallet(supabaseAdmin, data);
+    // Audit trail (migration 0186); a failed audit write never blocks the follow.
+    await (supabaseAdmin as any).from("operations_audit_log").insert({ user_id: context.userId, action: "wallet_followed", details: { address: data.address } });
+    return out;
   });
 
 /** Read the same watched-wallet rows as the browser used to read, through the
