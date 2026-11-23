@@ -1,5 +1,5 @@
 import { conditionKey } from "@/lib/terminal-market-links";
-import type { LargeMovementContext, LargeWalletTrade } from "@/lib/terminal-large-movements";
+import type { LargeMovementContext, LargeWalletTrade } from "@/features/terminal/lib/terminal-large-movements";
 
 type MarketEvidence = {
   conditionId: string;

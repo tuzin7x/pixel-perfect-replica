@@ -3,7 +3,7 @@ import { Activity, ArrowUpRight, BarChart3, Radar, Wallet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { terminalMoney, terminalNumber, terminalShortId, terminalTradeValue, terminalWalletName } from "@/lib/pro-terminal-view";
 import { conditionKey } from "@/lib/terminal-market-links";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement } from "@/features/terminal/lib/terminal-large-movements";
 import {
   projectLiveMarket,
   type ObservedMarketTrade,

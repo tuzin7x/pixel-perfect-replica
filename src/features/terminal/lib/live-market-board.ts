@@ -1,6 +1,6 @@
 import { conditionKey } from "@/lib/terminal-market-links";
 import { terminalTradeValue } from "@/lib/pro-terminal-view";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement } from "@/features/terminal/lib/terminal-large-movements";
 
 /**
  * Read-only, bounded presentation of observed fills. It is NOT order-book

@@ -50,7 +50,7 @@ import {
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
 import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-investigation";
-import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
+import { largeWalletMarketKey } from "@/features/terminal/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { parseTerminalDeepLink, terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";

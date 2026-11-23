@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { currentUserQuery } from "./queries";
 import { DEFAULT_TZ } from "./format";
-import { DEFAULT_LARGE_TRADE_USD, normalizeLargeTradeThreshold } from "./terminal-large-movements";
+import { DEFAULT_LARGE_TRADE_USD, normalizeLargeTradeThreshold } from "@/features/terminal/lib/terminal-large-movements";
 
 export type TerminalPreferences = {
   autoRefresh: boolean;

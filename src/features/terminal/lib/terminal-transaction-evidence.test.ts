@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { relevantTerminalTrades, individualTransactionAnalysis, terminalMovementEvidence } from "./terminal-transaction-evidence";
-import { analyzeLargeMovements, type LargeWalletTrade } from "@/lib/terminal-large-movements";
+import { analyzeLargeMovements, type LargeWalletTrade } from "@/features/terminal/lib/terminal-large-movements";
 const condition = `0x${"a".repeat(64)}`;
 const asOf = Date.parse("2026-11-22T12:10:00Z");
 const fill = (id: string, usd: number, seconds = 0, patch: Partial<LargeWalletTrade> = {}): LargeWalletTrade => ({
