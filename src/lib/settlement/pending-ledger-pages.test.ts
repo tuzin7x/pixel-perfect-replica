@@ -1,9 +1,9 @@
 import {describe,expect,it,vi} from "vitest";
 import {pendingLedgerPages} from "./pending-ledger-pages";
-import {findMaturedPicks} from "./bot-winrate.server";
-import {settlePregameOpinions} from "./pregame-opinions.server";
-import {resolveFinishedPredictions} from "./settlement.server";
-import {settleCatalogSignals} from "./bot-catalog-ledger.server";
+import {findMaturedPicks} from "@/lib/bot-winrate.server";
+import {settlePregameOpinions} from "@/lib/pregame-opinions.server";
+import {resolveFinishedPredictions} from "@/lib/settlement.server";
+import {settleCatalogSignals} from "@/lib/bot-catalog-ledger.server";
 
 const created="2026-11-02T18:00:00.123456+00:00";
 const kickoff="2026-11-02T19:30:00.000000+00:00";

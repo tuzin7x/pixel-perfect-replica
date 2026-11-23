@@ -6,7 +6,7 @@
  */
 import {brierScore,logLoss} from "./engine/metrics";
 import {predictionResolution,staleJobsByType} from "./engine/settlement";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 import {errorText} from "./error-text";
 import {shadowStepOutput} from "./shadow-step-output";
 
