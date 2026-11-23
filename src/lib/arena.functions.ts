@@ -52,3 +52,25 @@ export const saveMyArenaProfile = createServerFn({ method: "POST" })
     if (res.error) throw new Error(arenaErrorMessage(res.error));
     return toProfile(res.data);
   });
+
+/** Settings "Nome" (owner 2026-11-23): the name shown across the site is the profile nickname, so saving the
+ * settings name also renames it (same validation and 7-day cooldown trigger); without a profile yet, one is
+ * created private with the first avatar. Only the caller's own row. */
+export const setMyNickname = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { nickname: string }) => {
+    const nick = validateNickname(typeof i?.nickname === "string" ? i.nickname : "");
+    if (!nick.ok) throw new Error(nick.reason);
+    return { nickname: nick.value };
+  })
+  .handler(async ({ context, data }): Promise<{ nickname: string; changed: boolean }> => {
+    const db = context.supabase;
+    const { data: row, error } = await db.from("arena_profiles").select("nickname").eq("user_id", context.userId).maybeSingle();
+    if (error) throw new Error(arenaErrorMessage(error));
+    if (row?.nickname === data.nickname) return { nickname: data.nickname, changed: false };
+    const res = row
+      ? await db.from("arena_profiles").update({ nickname: data.nickname }).eq("user_id", context.userId)
+      : await db.from("arena_profiles").insert({ user_id: context.userId, nickname: data.nickname, avatar_id: AVATARS[0], visibility: "private" });
+    if (res.error) throw new Error(arenaErrorMessage(res.error));
+    return { nickname: data.nickname, changed: true };
+  });
