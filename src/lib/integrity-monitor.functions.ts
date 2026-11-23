@@ -77,6 +77,18 @@ export const getMatchMarkets = createServerFn({ method: "GET" })
     return sharedCached(`integrity-markets-v1:${data}`, { ttlMs: 4000, memoryOnly: true }, () => readMatchMarkets(supabaseAdmin, data));
   });
 
+/** Validação do índice de fix: nível máximo de cada partida encerrada x resultado oficial (dona 2026-11-23). */
+export const getFixValidation = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readFixValidation } = await import("./integrity-monitor.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached("fix-validation-v1", { ttlMs: 10 * 60_000, staleMs: 60 * 60_000 }, () => readFixValidation(supabaseAdmin));
+  });
+
 /** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

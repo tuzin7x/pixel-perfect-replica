@@ -31,6 +31,8 @@ export interface IntegrityMatchRow {
   tier: string | null;
   tournament: string | null;
   markets: number;
+  team1Id?: string | null;
+  team2Id?: string | null;
 }
 
 const norm = (s: string) =>
@@ -101,7 +103,7 @@ export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<In
   const { data: ms, error: me } = await db
     .from("matches")
     .select(
-      "id,scheduled_at,status,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
+      "id,scheduled_at,status,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
     )
     .in("id", ids.slice(0, 300))
     .gte("scheduled_at", new Date(now - 14 * 86_400_000).toISOString())
@@ -118,6 +120,8 @@ export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<In
     tier: m.tournament?.tier ?? null,
     tournament: m.tournament?.name ?? null,
     markets: byMatch.get(m.id) ?? 0,
+    team1Id: m.team1_id ?? null,
+    team2Id: m.team2_id ?? null,
   }));
 }
 
@@ -383,7 +387,7 @@ export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) 
  */
 export async function readIntegrityBoardCached(db: Db) {
   const { sharedCached } = await import("./shared-cache.server");
-  return sharedCached("integrity-board-v5", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+  return sharedCached("integrity-board-v6", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
 }
 
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
@@ -404,6 +408,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
   const { fixScore } = await import("./engine/fix-score");
   const sets = await readSuspiciousSets(db);
   const loadedAll = await mapLimit(picked, 8, (r) => loadIntegrityInput(db, r.matchId, now).catch(() => null));
+  const ctx = await buildFixContexts(db, picked, loadedAll, now);
   const out = [];
   for (let k = 0; k < picked.length; k++) {
     const r = picked[k]!;
@@ -417,7 +422,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
       wallets: new Set(loaded.input.trades.map((t) => t.wallet)).size, suspicious,
       topSignals: a.signals.filter(s => s.contribution > 0).slice(0, 3).map(s => s.label),
       radar: radarStats(loaded.input, now),
-      fix: fixScore(loaded.input, now, r.tier),
+      fix: fixScore(loaded.input, now, ctx.get(r.matchId) ?? { tier: r.tier }),
       entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
   }
@@ -626,4 +631,51 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
       top: s.top.map((h) => ({ ...h, alias: alias.get(h.wallet) ?? null, marked: sets.marked.has(h.wallet.toLowerCase()) })),
       entries: s.entries.map((e) => ({ ...e, alias: alias.get(e.wallet) ?? null, marked: sets.marked.has(e.wallet.toLowerCase()) })) })) })),
   };
+}
+
+/**
+ * Fix index v3 context of several matches (board and recorder): tier baselines from the same batch, team history
+ * of suspicious matches and the public reputation of the biggest wallets (only for live / near-kickoff matches,
+ * so the free Data API is asked little; 6 h shared cache per wallet).
+ */
+export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loadedAll: (LoadedIntegrity | null)[], now = Date.now()) {
+  const { tierBaseline, suspiciousByTeam, teamHistoryOf, intelCandidates, walletIntelMany } = await import("./fix-context.server");
+  const { matchBettors } = await import("./engine/match-bettors");
+  const totals = rows.map((r, k) => ({ matchId: r.matchId, tier: r.tier, totalUsd: loadedAll[k] ? loadedAll[k]!.input.trades.filter((t) => t.price > 0.03 && t.price < 0.97).reduce((s, t) => s + t.size * t.price, 0) : 0 }));
+  const byTeam = await suspiciousByTeam(db, now).catch(() => new Map<string, Set<string>>());
+  const wanted = new Map<string, string[]>();
+  rows.forEach((r, k) => {
+    const near = r.status === "live" || (r.kickoffMs >= now - 3 * 3_600_000 && r.kickoffMs <= now + 6 * 3_600_000);
+    if (near && loadedAll[k]) wanted.set(r.matchId, intelCandidates(matchBettors(loadedAll[k]!.input, now).bettors));
+  });
+  const intel = await walletIntelMany([...wanted.values()].flat()).catch(() => new Map());
+  const out = new Map<string, import("./engine/fix-score").FixContext>();
+  for (const r of rows) {
+    const c: import("./engine/fix-score").FixContext = {
+      tier: r.tier,
+      baselineUsd: tierBaseline(totals, r.matchId, r.tier),
+      teamHistory: teamHistoryOf(byTeam, r.matchId, r.team1Id ?? null, r.team2Id ?? null),
+    };
+    if (wanted.has(r.matchId)) c.intel = new Map(wanted.get(r.matchId)!.map((w) => [w.toLowerCase(), intel.get(w.toLowerCase())]).filter((e): e is [string, any] => !!e[1]));
+    out.set(r.matchId, c);
+  }
+  return out;
+}
+
+/** Fix index validation: peak level per finished match (fix_snapshots) against the official winner. */
+export async function readFixValidation(db: Db) {
+  const { validateFix } = await import("./engine/fix-validation");
+  const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
+  const { data: snaps, error } = await db.from("fix_snapshots").select("match_id,score,level,side,open_price_a").eq("model_version", FIX_MODEL_VERSION).limit(20000);
+  if (error) throw new Error("Histórico do índice indisponível.");
+  const peak = new Map<string, any>();
+  for (const s of snaps ?? []) { const p = peak.get(s.match_id); if (!p || s.score > p.score) peak.set(s.match_id, s); }
+  const ids = [...peak.keys()];
+  const outcomes: { matchId: string; winner: "A" | "B" | null }[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db.from("matches").select("id,status,winner_team_id,team1_id,team2_id").in("id", ids.slice(i, i + 200)).eq("status", "finished");
+    for (const m of data ?? []) outcomes.push({ matchId: m.id, winner: m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null });
+  }
+  const peaks = [...peak.values()].map((s) => ({ matchId: s.match_id, score: s.score, level: s.level, side: s.side ?? null, openA: s.open_price_a === null ? null : Number(s.open_price_a) }));
+  return { version: FIX_MODEL_VERSION, recorded: peaks.length, ...validateFix(peaks, outcomes) };
 }

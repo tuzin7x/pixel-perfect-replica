@@ -39,5 +39,24 @@ describe("fix score v2", () => {
     const r = fixScore(input(trades), K + 1);
     expect(r.reasons.find((x) => x.key === "trocaram_de_lado")?.text).toMatch(/3 carteiras trocaram de lado.*Alpha/);
   });
+  it("v3 signals: elite wallet, accounts created together, bet against the live score, tier baseline, team history", () => {
+    const day = 86_400_000;
+    const trades = [
+      t({ wallet: "elite", size: 12_000, price: 0.5, txHash: "0xe", ts: K - 3_600_000 }),
+      ...["j1", "j2", "j3"].map((w, i) => t({ wallet: w, size: 400, price: 0.5, txHash: "0xj" + i, ts: K - 3_000_000 - i * 600_000 })),
+      t({ wallet: "long", outcomeIndex: 1, size: 5_000, price: 0.1, txHash: "0xl", ts: K + 600_000 }),
+    ];
+    const intel = new Map([
+      ["elite", { username: "sharp", pnl: 50_000, volume: 1e6, rankPnl: 100, trades: 900, joinedAt: K - 400 * day }],
+      ["j1", { username: null, pnl: 0, volume: 0, rankPnl: null, trades: 2, joinedAt: K - 5 * day }],
+      ["j2", { username: null, pnl: 0, volume: 0, rankPnl: null, trades: 2, joinedAt: K - 5 * day + 3_600_000 }],
+      ["j3", { username: null, pnl: 0, volume: 0, rankPnl: null, trades: 2, joinedAt: K - 4 * day }],
+    ]);
+    const r = fixScore(input(trades), K + 3_600_000, { tier: "b", intel, baselineUsd: 500, teamHistory: 2 });
+    const keys = r.reasons.map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
+    expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
+    expect(r.version).toBe("fix-v3");
+  });
   it("levels", () => { expect([0, 20, 40, 60].map(fixLevel)).toEqual(["normal", "atencao", "suspeita", "alta"]); });
 });
