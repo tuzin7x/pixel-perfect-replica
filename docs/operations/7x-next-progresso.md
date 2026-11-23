@@ -151,3 +151,9 @@ agente da Lovable).
 - **Fixers › Ao vivo** (`/pro-terminal/jogos`): uma tela com lista, card de decisão e avisos.
 - **Leitura do dinheiro** (`engine/money-read.ts`, testado): lado do dinheiro, odd agora, odd justa pelo Elo e vantagem, checklist do porquê. "Forte" só quando os fatos concordam; nunca "aposte"; marcada "em teste".
 - Próxima fase: histórico de resultados com simulação, carteiras elite, gráfico da rede de carteiras, cards para compartilhar.
+
+## Lote 8 (23/11/2026): avisos, carteiras clicáveis e telas simples
+- **Aviso de carteira suspeita** em qualquer página para admin (`suspicious-notifier.tsx`): mostra hora, ação, jogo, time, mercado, valor e a carteira; cada aviso aparece uma vez só (fechou, não volta); continua no **sino do Fixers** no topo (`fixers-alerts-bell.tsx`).
+- **Carteiras clicáveis** (`components/wallet-chip.tsx`): o nome abre o perfil público na Polymarket; a lupa abre a análise no 7x.
+- **Telas mais simples:** Suspeita por partida (anel, "dinheiro foi para", até 3 motivos), Sinais (linha: jogo, time, odd, ▲/▼ pp), Carteiras ("apostou em / vendeu / resgatou", mercado, odd), Central de alertas (30 por vez, avisos de carteira em blocos), Radar (texto mais curto).
+- Gráfico de preço com compras ▲ e vendas ▼ da carteira no mercado.
