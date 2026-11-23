@@ -627,7 +627,13 @@ export function AnomalyRadarView() {
                 </p>
                 <p className="text-muted-foreground">
                   {matchId && match ? (
-                    <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>
+                    <>
+                      <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>{" "}
+                      ·{" "}
+                      <Link to="/pro-terminal/integridade/$matchId" params={{ matchId }} className="font-semibold text-primary hover:underline">
+                        relatório da partida
+                      </Link>
+                    </>
                   ) : (
                     "Partida sem vínculo confirmado"
                   )}{" "}

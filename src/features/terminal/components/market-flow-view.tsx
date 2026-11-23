@@ -329,9 +329,14 @@ export function MarketFlowView() {
             <article key={m.id} className={friendlyCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold"><MatchLink id={m.id}>{terminalMatchName(m)}</MatchLink></h2>
-                <Link to="/pro-terminal/matches/$matchId" params={{matchId:m.id}} className={friendlyAction}>
-                  Ver partida <ArrowRight className="size-3.5"/>
-                </Link>
+                <span className="flex flex-wrap gap-2">
+                  <Link to="/pro-terminal/integridade/$matchId" params={{matchId:m.id}} className={friendlyAction}>
+                    Relatório de suspeita <ArrowRight className="size-3.5"/>
+                  </Link>
+                  <Link to="/pro-terminal/matches/$matchId" params={{matchId:m.id}} className={friendlyAction}>
+                    Ver partida <ArrowRight className="size-3.5"/>
+                  </Link>
+                </span>
               </div>
               <p className="text-xs text-muted-foreground">
                 {m.tournaments?.name} · {m.format || "Formato não informado"} ·{" "}

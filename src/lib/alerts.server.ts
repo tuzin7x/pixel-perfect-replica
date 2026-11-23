@@ -55,7 +55,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
     db.from("integrity_snapshots").select("match_id,as_of,verdict,score").gte("as_of", since).in("verdict", ["alta", "extremamente_alta"]).limit(1000),
     db.from("integrity_paper_entries").select("id,match_id,team,market_label,price,score,entered_at,result,profit_usd").gte("entered_at", since).limit(200),
-    db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count").order("run_started_at", { ascending: false }).limit(1),
+    db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count,trades_inserted").order("run_started_at", { ascending: false }).limit(5),
     db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
   ]);
   for (const [name, r] of [["carteiras", anom], ["suspeita", snaps], ["entradas", entries], ["coleta", runs]] as const) if (r.error) gaps.push(`${name}: ${r.error.message}`);
@@ -93,6 +93,12 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     if (now - startedAt > 20 * 60_000) items.push({
       key: `coleta:atraso:${Math.floor(startedAt / 600_000)}`, kind: "coleta", at: now, priority: 1,
       title: "Coleta de carteiras atrasada", detail: `A última rodada começou há ${Math.round((now - startedAt) / 60_000)} min (o esperado é a cada 5 min).`,
+      link: { to: "/pro-terminal/settings" },
+    });
+    else if ((runs.data ?? []).slice(0, 3).every((r: any) => Number(r.error_count) > 0 && !Number(r.trades_inserted))) items.push({
+      key: `coleta:parada:${Math.floor(startedAt / 3_600_000)}`, kind: "coleta", at: startedAt, priority: 1,
+      title: "Coleta parada: 3 rodadas seguidas com erro e nada gravado",
+      detail: "As telas do Fixers podem estar mostrando dados antigos. Veja Ajustes › Terminal e coleta.",
       link: { to: "/pro-terminal/settings" },
     });
     else if (Number(run.error_count) > 0) items.push({

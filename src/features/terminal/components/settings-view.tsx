@@ -275,6 +275,14 @@ export function SettingsView() {
                     A execução atingiu o limite de tempo e deixou dados pendentes.
                   </p>
                 )}
+                {(status.data.diagnostics?.stalledRuns ?? 0) >= 2 && (
+                  <p role="alert" className="text-xs font-semibold text-red-300">
+                    {status.data.diagnostics.stalledRuns} das últimas 5 rodadas tiveram erro e não gravaram operações.
+                  </p>
+                )}
+                {status.data.diagnostics?.checkpointBytes != null && (
+                  <p className="text-xs text-muted-foreground">Estado interno da coleta: {Math.round(status.data.diagnostics.checkpointBytes / 1000)} KB (limite 4 MB, poda automática).</p>
+                )}
                 {status.data.latency && (
                   <p className="text-xs text-muted-foreground">
                     Mediana em ms · Fonte {status.data.latency.source.p50 ?? "—"} · Ingestão{" "}

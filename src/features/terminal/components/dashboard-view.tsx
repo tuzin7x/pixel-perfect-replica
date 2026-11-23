@@ -499,6 +499,8 @@ export function DashboardView() {
               <p className="mt-1 text-sm font-semibold">{syncQuery.data?.diagnostics?.pendingPages ?? "—"} / {syncQuery.data?.diagnostics?.historyJobs ?? "—"}</p>
             </div>
           </div>
+          {(syncQuery.data?.diagnostics?.stalledRuns ?? 0) >= 2 && <p role="alert" className="text-sm font-semibold text-red-300">A coleta rodou {syncQuery.data!.diagnostics.stalledRuns} vezes seguidas com erro e sem gravar operações. Os números desta tela podem estar parados.</p>}
+          {syncQuery.data?.diagnostics?.checkpointBytes != null && syncQuery.data.diagnostics.checkpointBytes > 1_500_000 && <p role="alert" className="text-sm text-amber-300">O estado interno da coleta está grande ({Math.round(syncQuery.data.diagnostics.checkpointBytes / 1000)} KB); ele é podado automaticamente, mas convém acompanhar.</p>}
           {!!syncQuery.data?.diagnostics?.recentThrottledRuns && <p role="status" className="text-sm text-muted-foreground">A Polymarket limitou consultas (HTTP 429) em {syncQuery.data.diagnostics.recentThrottledRuns} das últimas 5 execuções. As tentativas foram adiadas; a captura não é integral.</p>}
           {(syncQuery.data?.metrics.crossPageChecked != null ||
             syncQuery.data?.metrics.crossPageCapped != null ||

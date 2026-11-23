@@ -68,3 +68,24 @@ agente da Lovable).
 1. Medir p50/p95 do atraso da coleta ampliada e a cobertura contra o volume da Polymarket.
 2. Rebasear os PRs #257, #263, #266, #267, #269, #270, #280 e #281 sobre o `main` atual (leituras via servidor).
 3. Redesign interno restante (radar, fluxo, perfil de carteira) com conferência visual por uma conta admin.
+
+## Lote 3 (23/11)
+- **PRs pendentes reaplicados sobre o main atual:**
+  - integrados: #257, #263, #266, #267, #269 (leituras do terminal pelo servidor, com RLS), #280 e #281 (coleta e grandes movimentações em `src/features/terminal`);
+  - **superado:** #270, porque repetia o #267 e o #269 com outros nomes.
+  - Assim, os 35 PRs de refactor estão resolvidos: 32 integrados e 3 superados (#244, #249, #270).
+- **Jornadas ligadas:**
+  - perfil da carteira → "Seguir carteira" → "Simular copytrade";
+  - Radar e Fluxo → "relatório da partida".
+- **Ticket de operação simulado** na página de cada partida (`engine/order-ticket.ts`, valores em micro-unidades inteiras):
+  - mostra mercado e lado, livro público do CLOB, preço médio, taxa, retorno potencial, deslizamento e avisos de liquidez, spread e mínimo de ordem;
+  - o botão de ordem real fica bloqueado e mostra o motivo.
+- **Saúde da coleta:**
+  - o terminal avisa quando há rodadas seguidas com erro e sem gravação, e mostra o tamanho do estado interno;
+  - a central de alertas tem o alerta urgente "Coleta parada".
+- **Medição depois da correção** (4 rodadas, 10h35–10h55 UTC): 741 operações, 18 mercados, 0 erros. Atraso de chegada p50 ≈ 42 min e p95 ≈ 91 min, contra p50 ≈ 4,5 h e p95 ≈ 40 h antes. Ainda inclui a recuperação do atraso acumulado; remedir em regime normal.
+- **Monitor de integridade:** 18 relatórios gravados até 10h55 UTC; nenhuma entrada simulada ainda (nenhuma partida chegou a índice ≥ 45).
+
+## Bloqueios que dependem da dona
+- **Conferência visual das telas de admin** (Fixers, Operações, monitor, alertas): a conta de teste não é admin. Mudar papel de conta em produção é mudança de segurança: precisa de decisão da dona (ex.: tornar admin uma conta só de teste).
+- **Ordens reais e copytrade real:** fora de alcance enquanto a Polymarket for close-only para o Brasil. O executor não existe no código.
