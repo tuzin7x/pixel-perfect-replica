@@ -83,7 +83,7 @@ agente da Lovable).
 - **Saúde da coleta:**
   - o terminal avisa quando há rodadas seguidas com erro e sem gravação, e mostra o tamanho do estado interno;
   - a central de alertas tem o alerta urgente "Coleta parada".
-- **Medição depois da correção** (4 rodadas, 10h35–10h55 UTC): 741 operações, 18 mercados, 0 erros. Atraso de chegada p50 ≈ 42 min e p95 ≈ 91 min, contra p50 ≈ 4,5 h e p95 ≈ 40 h antes. Ainda inclui a recuperação do atraso acumulado; remedir em regime normal.
+- **Medição depois da correção** (4 rodadas, 10h35–10h55 UTC): 741 operações, 18 mercados, 0 erros. Atraso de chegada p50 ≈ 42 min e p95 ≈ 91 min, contra p50 ≈ 4,5 h e p95 ≈ 40 h antes. Ainda incluía a recuperação do atraso acumulado. **Regime normal (10h45–11h00 UTC): 245 operações, 0 erros, atraso p50 ≈ 9 min e p95 ≈ 15 min**, compatível com rodadas a cada 5 min mais a demora da própria fonte.
 - **Monitor de integridade:** 18 relatórios gravados até 10h55 UTC; nenhuma entrada simulada ainda (nenhuma partida chegou a índice ≥ 45).
 
 - **Auditoria:** migração 0186 (aditiva, aplicada e conferida) cria `operations_audit_log`, append-only e com leitura só para admin. Registra "conta/regras salvas" e "carteira seguida" com usuário e horário, sem nenhum segredo.
