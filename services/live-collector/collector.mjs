@@ -80,7 +80,9 @@ async function main() {
   for (;;) {
     try {
       if (Date.now() - tokensAt > 60_000) await refreshTokens();
-      const head = Number(BigInt(await rpc("eth_blockNumber", [])));
+      // One block behind the reported head: the public RPC is load-balanced and a lagging node answers
+      // "invalid block range" for the newest block (~2 s of margin, no retry pause).
+      const head = Number(BigInt(await rpc("eth_blockNumber", []))) - 1;
       if (!last || head - last > 600) last = head - 2; // first run or long outage: start near the head (the 1-min collector covers the gap)
       if (head > last) {
         const from = last + 1, to = Math.min(head, last + MAX_RANGE);
@@ -93,8 +95,9 @@ async function main() {
         if (to < head) continue; // catching up: no pause
       }
     } catch (e) {
-      log("erro:", e.message, "· tentando de novo");
-      await sleep(3000);
+      const transient = /invalid block range|header not found/i.test(e.message);
+      if (!transient) log("erro:", e.message, "· tentando de novo");
+      await sleep(transient ? 400 : 3000);
     }
     await sleep(POLL_MS);
   }
