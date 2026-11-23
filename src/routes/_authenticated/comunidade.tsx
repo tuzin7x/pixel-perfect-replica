@@ -20,7 +20,13 @@ import { POST_MAX } from "@/lib/social/community";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/comunidade")({
-  head: () => ({ meta: [{ title: "Comunidade | 7x Intelligence" }] }),
+  head: () => ({ meta: [{ title: "Comunidade | 7x Intelligence" },
+      { "name": "description", "content": "Conversas e participação dos membros do 7x Intelligence." },
+      { "property": "og:title", "content": "Comunidade | 7x Intelligence" },
+      { "property": "og:description", "content": "Conversas e participação dos membros do 7x Intelligence." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ] }),
   component: CommunityPage,
 });
 

@@ -543,23 +543,57 @@ export function Dashboard() {
   return (
     <LineOpenContext.Provider value={lineOpenings}>
     <AppShell wide>
-      {/* On phones the summary (WinRate, highlights) goes below the match list so the
-          first game shows within one scroll (designer review 2026-11-09); md+ unchanged. */}
-      <div className="flex flex-col md:block">
-      <RealityBanner collapsible className="mb-3 md:mb-4" />
-      {/* Phones: the decision list (pick, %, odd, EV) right at the top; the full overview
-          stays below the games (designer review 2026-11-09). */}
-      <div className="mb-3 md:hidden">
+      <div className="space-y-5">
+        <section aria-label="O que o 7x está fazendo" className="relative overflow-hidden rounded-2xl border border-border bg-[#101115] p-5 sm:p-7">
+          <div className="pointer-events-none absolute right-0 top-0 h-24 w-48 bg-gradient-to-bl from-red-500/[0.09] to-transparent" />
+          <div className="relative flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-primary">7x Intelligence / Central do bot</p>
+              <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Entenda o que o bot está fazendo</h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                O bot analisa partidas antes do início. Quando encontra dados suficientes, mostra uma
+                previsão; quando não encontra, pode ficar sem palpite. O preço da Polymarket é apenas
+                uma comparação, não é o que determina o time escolhido.
+              </p>
+            </div>
+            <span role="status" className={`rounded-full border px-3 py-2 text-xs font-semibold ${noSource || dossierQuery.isError
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+              : dossierQuery.isFetching ? "border-border bg-muted text-muted-foreground"
+              : "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"}`}>
+              {noSource ? "Fonte sem conexão" : dossierQuery.isError ? "Previsões indisponíveis"
+                : dossierQuery.isFetching ? "Atualizando análises" : "Dados de análises carregados"}
+            </span>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {([
+              ["Ao vivo", live.length, "Partidas confirmadas em andamento"],
+              ["Próximas", scheduleItems.length, "Jogos na agenda consultada"],
+              ["Palpites em destaque", highlights.length, "Leituras mais fortes exibidas"],
+              ["Fontes conectadas", connected.length, "Conexões informadas pela plataforma"],
+            ] as const).map(([label, value, help]) => (
+              <div key={label} className="min-w-0 rounded-xl border border-border/70 bg-background/60 p-3.5" title={help}>
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums">{value.toLocaleString("pt-BR")}</p>
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{help}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+            <span><span className="font-semibold text-foreground">1.</span> Escolha uma partida</span>
+            <span><span className="font-semibold text-foreground">2.</span> Confira a previsão ou abstenção</span>
+            <span><span className="font-semibold text-foreground">3.</span> Compare as odds e leia os motivos</span>
+          </div>
+        </section>
         <HighlightsCard items={highlights} state={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
-      </div>
-      <div className="order-last mb-1 mt-6 grid grid-cols-1 gap-5 md:order-none md:mt-0 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={highlights}
-          highlightsState={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
-        {/* The WinRate already leads the hero; the rail keeps only the ranking (designer review 2026-11-09). */}
-        <div className="hidden space-y-4 xl:block">
-          <ValveTop />
-        </div>
-      </div>
+        <details className="rounded-xl border border-border/70 bg-card/70 p-4">
+          <summary className="cursor-pointer text-sm font-semibold">Ver WinRate, histórico e rankings detalhados</summary>
+          <p className="mt-2 text-xs text-muted-foreground">Estatísticas de palpites já registrados e resolvidos; não indicam garantia de acerto futuro.</p>
+          <div className="mt-4">
+            <PainelOverview liveCount={live.length} upcomingCount={scheduleItems.length} highlights={[]}
+              highlightsState={dossierQuery.isLoading ? "loading" : dossierQuery.isError ? "error" : "ready"} />
+            <ValveTop />
+          </div>
+        </details>
 
       {me?.isAdmin && (
         <p className="mb-2 text-[11px] text-muted-foreground">
@@ -806,7 +840,7 @@ export function Dashboard() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0">
         <div className="min-w-0 space-y-5">
           {closedView ? (
             <ClosedList rows={closedRows} tz={tz} />
@@ -883,13 +917,10 @@ export function Dashboard() {
           </details>
         </div>
 
-        <aside
-          aria-label="Resumo lateral"
-          className="min-w-0 space-y-4 xl:sticky xl:top-16 xl:self-start"
-        >
-          <Rewards />
-          <ArenaSide />
-        </aside>
+        <details className="mt-5 rounded-xl border border-border/70 bg-card/60 p-4">
+          <summary className="cursor-pointer text-sm font-semibold">Arena e recompensas (opcional)</summary>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2"><Rewards /><ArenaSide /></div>
+        </details>
       </div>
       </div>
     </AppShell>

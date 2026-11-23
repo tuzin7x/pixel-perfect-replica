@@ -6,7 +6,7 @@ import {
 import { OPINION_ABSTAIN_DEFER_MS, OPINION_RECORD_WINDOW_MS } from "./pregame-opinions.server";
 
 const kickoff = Date.parse("2026-11-14T08:00:00Z");
-const base = { hasPick: false, applicable: true, kickoffMs: kickoff, ledger: null, read: true, loading: false };
+const base = { paused: false, hasPick: false, applicable: true, kickoffMs: kickoff, ledger: null, read: true, loading: false };
 const at = (h: number) => kickoff - h * 3600_000;
 
 describe("publication state (audit Z3)", () => {
@@ -68,5 +68,17 @@ describe("publication state (audit Z3)", () => {
     // A missing Elo can come from a short history: never claim it is not a lack of team data (review 2026-11-14).
     expect(publicationTitle("abstained_unavailable", { kind: "abstained", cause: "unavailable", unavailable: ["elo"] })).not.toMatch(/falta de (evidência|dados)/);
     expect(publicationTitle("waiting_window")).toContain("Ainda não é uma abstenção");
+  });
+});
+
+describe("publication state under the p14 pause", () => {
+  it("a fixture without a recorded row says the bot is paused; recorded rows keep their state", () => {
+    const k = Date.UTC(2026, 10, 23, 18);
+    const x = { hasPick: false, applicable: true, kickoffMs: k, now: k - 3600_000, ledger: null, read: true, loading: false };
+    expect(publicationState(x)).toBe("paused");
+    expect(publicationState({ ...x, hasPick: true })).toBe("pick");
+    expect(publicationState({ ...x, ledger: { kind: "abstained", cause: "decided", unavailable: [] } })).toBe("abstained_decided");
+    expect(publicationState({ ...x, applicable: false })).toBe("not_applicable");
+    expect(PUBLICATION_LABEL.paused).toBe("Bot pausado");
   });
 });

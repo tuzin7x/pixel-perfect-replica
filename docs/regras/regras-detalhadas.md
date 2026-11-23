@@ -247,3 +247,16 @@ Cada seção `### Rnn` vale como se estivesse no `AGENTS.md`. Antes de mexer em 
 - O limite pode ser ajustado nas configurações do Terminal por conta neste navegador. O painel dá destaque às carteiras e movimentações qualificadas, e mantém a leitura de volume total registrada. O cadastro completo e os alertas históricos ficam acessíveis nos seus recortes. O histórico de operações relevantes pode ser consultado sob demanda, com os limites do leitor existente.
 - Compras e vendas grandes, entrada, exposição, proximidade de carteiras e sequência de venda e compra oposta exibem valor, janela, condição e IDs das operações. O percentil descritivo de tamanho de uma operação individual usa de 20 a 40 operações anteriores, já conhecidas no instante da execução, na mesma condição, outcome e direção. As observações de preço e placar exigem o vínculo identificado e corte temporal verificável. A pontuação de anomalia de partida continua separada. Nenhum padrão comprova manipulação, causalidade, liquidação ou desempenho financeiro.
 - O filtro de exibição preserva compras e vendas menores. A descoberta seleciona condições distintas antes de chamar a Data API e prioriza mercados de vencedor de série dentro do recorte existente dos 20 mercados mais negociados. A filtragem posterior reduz processamento ou itens renderizados. As chamadas da API só diminuem quando o coletor evita consultas redundantes ou muda o plano de coleta. A regra não cria agendamento nem altera os palpites oficiais.
+
+### R58 Pausa do bot (p14) e monitor de match-fixing (dona, 2026-11-23)
+- O bot de palpites está pausado (`BOT_PICKS_PAUSED`): nenhum palpite ou abstenção nova; as linhas já gravadas continuam liquidadas normalmente, e a sombra do Elo, os ledgers e os selos continuam.
+- O foco do projeto é o monitor de sinais de match-fixing na Polymarket (fluxo, wallets, mercados de série e de mapa, três etapas: horas antes, minutos antes e ao vivo).
+- A Polymarket classifica o Brasil como "close-only" no site e na API: não se abre posição nova. Aposta automática real não é construída nem contornada (VPN, conta de terceiros, outra jurisdição). As entradas do monitor são simuladas, com preço real da hora e regra pré-registrada no diário.
+- Por quê: o bot perdia para o fechamento (CLV −5 %, significativo) e a dona mudou o objetivo para integridade de mercado.
+
+### R59 Navegação por tarefa, Operações e copytrade (dona, 2026-11-23)
+- Cinco destinos (Início, Partidas, Fixers, Operações, 7x Predict) e Ajustes no rodapé; as páginas internas são subabas (`WORKSPACES`). Nenhuma rota antiga foi removida.
+- Minha Polymarket lê a conta só pelo endereço público (Data API v2). O 7x nunca pede, guarda ou envia chave privada, segredo de API ou assinatura.
+- Copytrade: modos Observar e Simular. A cópia usa valor fixo das regras (nunca o tamanho da carteira original), o primeiro preço observado depois de o 7x receber o sinal, mais 1 c e a taxa; sem preço a tempo é "oportunidade perdida". O executor de ordens reais não existe (`REAL_TRADING_ENABLED = false`); ligá-lo exige decisão da dona, região elegível e uma revisão de segurança própria.
+- Progresso e inventário: `docs/operations/7x-next-progresso.md`.
+

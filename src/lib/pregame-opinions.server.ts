@@ -1,3 +1,4 @@
+import {BOT_PICKS_PAUSED} from "./bot-pause";
 import {ML_PICK_MIN} from "@/lib/engine/ml-pick";
 /**
  * Records EVERY 7x Intelligence pre-game pick shown on the Painel, once per
@@ -155,7 +156,13 @@ async function recordOutOfScope(db:Db,fixtures:any[]):Promise<number>{
   return recorded;
 }
 
-export async function recordPregameOpinions(db:Db,now=Date.now()):Promise<{recorded:number;checked:number;waitedForPriceRead?:number}>{
+/** p14 (owner, 2026-11-23): the old pick bot is PAUSED while the project moves to the match-fixing market monitor.
+ * No new pick or abstention is recorded; settlement of the rows already recorded, the Elo shadow and every ledger
+ * stay as they are. Turning it back on is an owner decision (set to false, new policy entry in the diário). */
+export const P14_PICKS_PAUSED=BOT_PICKS_PAUSED;
+export async function recordPregameOpinions(db:Db,now=Date.now(),opts:{paused?:boolean}={}):Promise<{recorded:number;checked:number;waitedForPriceRead?:number;paused?:true}>{
+  // Tests of the (paused) recording rules pass `paused:false`; production always uses the policy constant.
+  if(opts.paused??P14_PICKS_PAUSED)return{recorded:0,checked:0,paused:true};
   // Page the entire eligible window rather than silently starving fixtures
   // beyond an arbitrary first-page limit. All pages are ordered by
   // (scheduled_at, id) for deterministic traversal. Never record post-kickoff.

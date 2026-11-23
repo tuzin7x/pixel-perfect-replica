@@ -37,8 +37,8 @@ export function MarketRealityBanner({ className, collapsible = false }: {
   const d = r.deltaLogLoss;
   const signed = (x: number) => (x > 0 ? "+" : "") + num(x);
   const verdict = beats ? "Bot à frente do mercado nestes jogos (IC95 inteiro abaixo de zero; ainda precisa de amostra maior)."
-    : r.verdict === "mercado_melhor" ? "Hoje o bot NÃO bate o mercado: o mercado erra menos (IC95 acima de zero). Acertar favorito não é lucro."
-    : "Hoje não há prova de que o bot bata o mercado: acertar favorito não é lucro.";
+    : r.verdict === "mercado_melhor" ? "Neste recorte, o bot apresenta maior erro que o mercado (IC95 acima de zero). A taxa de acerto sozinha não valida superioridade preditiva."
+    : "Ainda não há evidência estatística de que as previsões do bot superem o mercado.";
   const oneLine = (
     <>Bot {pct(r.hitRate)} × mercado esperava {pct(r.marketExpectedRate)} em {r.n} jogos
       {d ? <> · erro bot − mercado {signed(d.mean)} (IC95 {signed(d.lower)} a {signed(d.upper)}).</> : "."}</>
@@ -60,19 +60,19 @@ export function MarketRealityBanner({ className, collapsible = false }: {
   );
   const paperText = (
     <>
-            Livro de papel (preço ao vivo antes do jogo, nada apostado): {r.paper.n} {r.paper.n === 1 ? "entrada válida" : "entradas válidas"}, {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "marcada" : "marcadas"} como aposta
-            {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das apostas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}
+            Avaliação simulada (preços antes do jogo, sem operação real): {r.paper.n} {r.paper.n === 1 ? "entrada válida" : "entradas válidas"}, {r.paper.wouldBet} {r.paper.wouldBet === 1 ? "selecionada" : "selecionadas"} pela regra experimental
+            {r.paper.betsWithClv > 0 && <>; CLV de fechamento (ask → meio do livro) das entradas simuladas {pct(r.paper.betsMeanClv)} em {r.paper.betsWithClv}
               {r.paper.betsNetMeanClv !== null && <> ({pct(r.paper.betsNetMeanClv)} líquido da taxa da Polymarket)</>}</>}
-            {r.paper.settledUnits !== null && <>; resultado das apostas liquidadas {units(r.paper.settledUnits)} u bruto
+            {r.paper.settledUnits !== null && <>; resultado das entradas simuladas resolvidas {units(r.paper.settledUnits)} u bruto
               {r.paper.settledUnitsNet !== null && <> · {units(r.paper.settledUnitsNet)} u líquido da taxa da Polymarket</>}</>}
             {r.paper.withClv > 0 && <>; de todas as entradas {pct(r.paper.meanClv)} em {r.paper.withClv}</>}.
             {r.paper.betsClvLo !== null && r.paper.betsClvHi !== null && <> (IC95 {pct(r.paper.betsClvLo)} a {pct(r.paper.betsClvHi)})</>}.
-            {" "}Regra de evidência (série líquida da taxa da Polymarket; é a que decide): 150+ apostas válidas com CLV líquido e IC95 inteiro acima de zero ({r.paper.net.n}/150; {r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
+            {" "}Regra de evidência (série líquida da taxa da Polymarket; é a que decide): 150+ entradas simuladas válidas com CLV líquido e IC95 inteiro acima de zero ({r.paper.net.n}/150; {r.paper.net.entries} {r.paper.net.entries === 1 ? "marcada" : "marcadas"})
               {r.paper.net.n > 0 && <>, CLV líquido médio {pct(r.paper.net.meanClv)}{r.paper.net.lo !== null && r.paper.net.hi !== null && <> (IC95 {pct(r.paper.net.lo)} a {pct(r.paper.net.hi)})</>}</>}
               {" "}<b className="text-foreground">{GATE_TEXT[r.paper.gate]}</b>.
-            {" "}Mesma regra na série bruta: {r.paper.betsWithClv}/150 ({r.paper.wouldBet} {r.paper.wouldBet === 1 ? "aposta registrada" : "apostas registradas"}){" "}
+            {" "}Mesma regra na série bruta: {r.paper.betsWithClv}/150 ({r.paper.wouldBet} {r.paper.wouldBet === 1 ? "entrada registrada" : "entradas registradas"}){" "}
             <b className="text-foreground">{GATE_TEXT[r.paper.grossGate]}</b> (não decide).
-            {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} marcadas como aposta
+            {r.paper.late.n > 0 && <>{" "}Comparação, fora da contagem: entrada tardia (T−90 a T−30 min) com {r.paper.late.n} entradas, {r.paper.late.wouldBet} selecionadas pela regra
               {r.paper.late.betsWithClv > 0 && <>, CLV médio {pct(r.paper.late.betsMeanClv)} em {r.paper.late.betsWithClv}
                 {r.paper.late.betsNetMeanClv !== null && <> ({pct(r.paper.late.betsNetMeanClv)} líquido da taxa)</>}</>}.</>}
     </>
@@ -92,7 +92,7 @@ export function MarketRealityBanner({ className, collapsible = false }: {
           <span className="min-w-0 flex-1 space-y-0.5">
             <span className="block font-semibold">{verdict}</span>
             <span className="block text-xs text-muted-foreground">{oneLine}</span>
-            <span className="block text-[11px] font-semibold text-warning">Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.</span>
+            <span className="block text-[11px] font-semibold text-warning">Operações na Polymarket são bloqueadas no Brasil (Anatel, 04/2026); as cotações aqui são somente referência.</span>
           </span>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-foreground">
             <span className="hidden sm:inline group-open:hidden">Ver detalhes</span>
@@ -115,7 +115,7 @@ export function MarketRealityBanner({ className, collapsible = false }: {
           <p className="hidden text-muted-foreground md:block">{longText}</p>
           <p className="hidden text-xs text-muted-foreground md:block">{paperText}</p>
           <p className="text-[11px] font-semibold text-warning">
-            Polymarket é bloqueada para apostar no Brasil (Anatel, 04/2026); aqui é só preço de referência.
+            Operações na Polymarket são bloqueadas no Brasil (Anatel, 04/2026); as cotações aqui são somente referência.
           </p>
         </div>
       </div>

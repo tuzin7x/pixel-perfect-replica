@@ -12,6 +12,8 @@ export const Route = createFileRoute("/_authenticated/painel")({
       { name: "description", content: "Partidas, previsões e qualidade dos dados de CS2." },
       { property: "og:title", content: "Painel — 7x Intelligence" },
       { property: "og:description", content: "Partidas, previsões e qualidade dos dados de CS2." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   loader: ({ context }) =>

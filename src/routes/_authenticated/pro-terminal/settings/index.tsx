@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { SettingsView } from '@/components/pro-terminal/settings-view';
+import { SettingsView } from '@/features/terminal/components/settings-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/settings/')({
@@ -8,6 +8,10 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/settings/')({
     meta: [
       { title: 'Configurações — Terminal Pro' },
       { name: 'description', content: "Configurações de monitoramento e wallet tracking." },
+      { "property": "og:title", "content": "Configurações — Terminal Pro" },
+      { "property": "og:description", "content": "Configurações de monitoramento e wallet tracking." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: SettingsPage,

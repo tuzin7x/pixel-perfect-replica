@@ -9,7 +9,13 @@ import { QueryErrorNotice } from "@/components/query-error";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/modelos")({
-  head: () => ({ meta: [{ title: "Laboratório de modelos | 7x Intelligence" }] }),
+  head: () => ({ meta: [{ title: "Laboratório de modelos | 7x Intelligence" },
+      { "name": "description", "content": "Comparação de modelos e evidências de avaliação do 7x Intelligence." },
+      { "property": "og:title", "content": "Laboratório de modelos | 7x Intelligence" },
+      { "property": "og:description", "content": "Comparação de modelos e evidências de avaliação do 7x Intelligence." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ] }),
   component: ModelLabPage,
 });
 

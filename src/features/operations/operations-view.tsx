@@ -1,0 +1,288 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Ban, CircleCheck, Eye, FlaskConical, Lock, RefreshCw, ShieldAlert, WalletCards } from "lucide-react";
+import { getCopytradeSimulation, getMyPolymarket } from "@/lib/operations.functions";
+import { addWatchedTerminalWallet } from "@/lib/pro-terminal.functions";
+import { DEFAULT_COPY_RULES, realTradingBlockers, type CopyDecision, type CopyRules } from "@/lib/engine/copytrade";
+import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { TerminalPageIntro, TerminalEmpty, friendlyCard, friendlySubcard } from "@/features/terminal/components/terminal-friendly";
+import { TerminalState, terminalDate } from "@/features/terminal/components/terminal-shared";
+
+const ADDRESS_KEY = "7x-my-polymarket-address";
+const RULES_KEY = "7x-copytrade-rules-v1";
+const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const usd = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "indisponível" : "US$ " + x.toLocaleString("pt-BR", { maximumFractionDigits: 2, minimumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }));
+const cents = (p: number | null | undefined) => (p == null ? "—" : Math.round(p * 100) + "¢");
+const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function readLocal<T>(key: string, fallback: T): T {
+  try {
+    const v = window.localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeLocal(key: string, v: unknown) {
+  try { window.localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: keep in memory */ }
+}
+
+/** Region check from the viewer's own browser (the server's IP would not be the user's region). */
+function useGeoblock() {
+  return useQuery({
+    queryKey: ["polymarket", "geoblock"],
+    queryFn: async () => {
+      const res = await fetch("https://polymarket.com/api/geoblock", { headers: { accept: "application/json" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return (await res.json()) as { blocked?: boolean; country?: string; region?: string };
+    },
+    staleTime: 10 * 60_000,
+    retry: 1,
+    meta: { persist: false },
+  });
+}
+
+function Pill({ tone, children }: { tone: "fact" | "sim" | "blocked" | "ok"; children: React.ReactNode }) {
+  const cls = {
+    fact: "border-sky-500/40 bg-sky-500/10 text-sky-200",
+    sim: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+    blocked: "border-red-500/40 bg-red-500/10 text-red-200",
+    ok: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
+  }[tone];
+  return <span className={"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide " + cls}>{children}</span>;
+}
+
+function EligibilityCard({ connected }: { connected: boolean }) {
+  const geo = useGeoblock();
+  const blockers = realTradingBlockers({
+    geoblocked: geo.isError ? null : geo.data ? !!geo.data.blocked : null,
+    country: geo.data?.country ?? null,
+    accountConnected: connected,
+  });
+  return (
+    <section className={friendlyCard} aria-label="Operações reais">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-bold"><Lock className="size-4" aria-hidden="true" /> Ordens reais pelo 7x</h2>
+        <Pill tone="blocked"><Ban className="size-3" aria-hidden="true" /> bloqueadas</Pill>
+      </div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {geo.isLoading ? "Verificando a sua região na Polymarket…" : geo.data ? `A Polymarket identifica o seu acesso como ${geo.data.country ?? "?"}${geo.data.region ? " / " + geo.data.region : ""}${geo.data.blocked ? ", com bloqueio para abrir posições" : ""}.` : "Não foi possível consultar a região agora."}
+      </p>
+      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+      <p className="mt-2 text-xs text-muted-foreground">Consulta e simulação continuam disponíveis. O 7x nunca pede a sua chave privada e não tenta contornar o bloqueio regional.</p>
+    </section>
+  );
+}
+
+export function MyPolymarketView() {
+  const { timezone } = useTerminalPreferences();
+  const [address, setAddress] = useState("");
+  const [draft, setDraft] = useState("");
+  useEffect(() => { const a = readLocal<string>(ADDRESS_KEY, ""); setAddress(a); setDraft(a); }, []);
+  const read = useServerFn(getMyPolymarket);
+  const q = useQuery({
+    queryKey: ["operations", "account", address],
+    queryFn: () => read({ data: { address } }),
+    enabled: ADDRESS_RE.test(address),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    meta: { persist: false },
+  });
+  const d = q.data;
+  const valid = ADDRESS_RE.test(draft.trim());
+  return (
+    <div className="space-y-5">
+      <TerminalPageIntro eyebrow="Operações" title="Minha Polymarket" icon={WalletCards}
+        description="Saldo em posições, posições abertas e encerradas e as últimas operações da sua conta, lidos da API pública da Polymarket.">
+        <p className="text-xs text-muted-foreground">Conexão só de leitura pelo endereço público. Para operar, a Polymarket exige assinatura da própria carteira, o que não é possível a partir do Brasil.</p>
+      </TerminalPageIntro>
+      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); writeLocal(ADDRESS_KEY, a); }}>
+        <label className="min-w-[16rem] flex-1 text-sm font-semibold">
+          Endereço público da sua conta (0x…)
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off"
+            className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm" aria-invalid={!!draft && !valid} />
+          <span className="mt-1 block text-xs font-normal text-muted-foreground">Na Polymarket: Perfil → copiar endereço. Fica guardado só neste navegador.</span>
+        </label>
+        <button type="submit" disabled={!valid} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Conectar (leitura)</button>
+        {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); writeLocal(ADDRESS_KEY, ""); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
+      </form>
+      <EligibilityCard connected={!!address} />
+      {!address && <TerminalEmpty title="Nenhuma conta conectada">Informe o endereço público para ver posições e operações.</TerminalEmpty>}
+      {address && <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="a sua conta" />}
+      {d && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Valor atual das posições</p><p className="text-2xl font-black">{usd(d.valueUsd)}</p><Pill tone="fact">fonte: Polymarket</Pill></div>
+            <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Posições abertas</p><p className="text-2xl font-black">{d.open?.length ?? "—"}</p></div>
+            <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Conta</p><p className="font-mono text-sm">{short(d.address)}</p><p className="text-xs text-muted-foreground">lido em {terminalDate(iso(d.readAt), timezone)}</p></div>
+          </div>
+          {d.errors.length > 0 && <p role="alert" className="text-sm text-amber-300">Parte da leitura falhou: {d.errors.join("; ")}. Os números ausentes aparecem como indisponíveis.</p>}
+          <section className={friendlyCard} aria-label="Posições abertas">
+            <h2 className="font-bold">Posições abertas</h2>
+            {!d.open?.length ? <p className="mt-1 text-sm text-muted-foreground">Nenhuma posição aberta.</p> : (
+              <ul className="mt-2 divide-y divide-border/60">
+                {d.open.map((p) => (
+                  <li key={p.conditionId + p.outcome} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                    <div className="min-w-0"><p className="font-semibold">{p.title}</p><p className="text-muted-foreground">{p.outcome} · {p.size.toFixed(2)} cotas a {cents(p.avgPrice)} · agora {cents(p.currentPrice)}{p.redeemable ? " · pronto para resgatar" : ""}</p></div>
+                    <div className="text-right"><p className="font-bold">{usd(p.valueUsd)}</p><p className={p.pnlUsd >= 0 ? "text-emerald-300" : "text-red-300"}>{p.pnlUsd >= 0 ? "+" : ""}{usd(p.pnlUsd)}</p></div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className={friendlyCard} aria-label="Últimas operações">
+            <h2 className="font-bold">Últimas operações</h2>
+            {!d.activity?.length ? <p className="mt-1 text-sm text-muted-foreground">Sem operações registradas.</p> : (
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {d.activity.slice(0, 30).map((a, i) => (
+                  <li key={(a.tx ?? "") + i}>
+                    {terminalDate(iso(a.at), timezone)} · <strong>{a.type === "TRADE" ? (a.side === "BUY" ? "Compra" : "Venda") : a.type === "REDEEM" ? "Resgate" : a.type}</strong> · {a.title}{a.outcome ? " · " + a.outcome : ""} · {usd(a.usd)}{a.price != null ? " a " + cents(a.price) : ""}
+                    {a.tx && <> · <a className="text-primary hover:underline" href={`https://polygonscan.com/tx/${a.tx}`} target="_blank" rel="noreferrer">transação</a></>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+const STATE_UI: Record<CopyDecision["state"], { label: string; tone: "sim" | "blocked" | "ok" }> = {
+  simulado: { label: "cópia simulada", tone: "sim" },
+  saida_simulada: { label: "saída simulada", tone: "sim" },
+  descartado: { label: "não copiada", tone: "blocked" },
+};
+
+function RulesForm({ rules, onChange }: { rules: CopyRules; onChange: (r: CopyRules) => void }) {
+  const field = (k: keyof CopyRules, label: string, help: string, scale = 1, step = 1) => (
+    <label className="text-sm font-semibold">
+      {label}
+      <input type="number" step={step} value={Number(rules[k]) * scale} onChange={(e) => onChange({ ...rules, [k]: Number(e.target.value) / scale })}
+        className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+      <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{help}</span>
+    </label>
+  );
+  return (
+    <details className={friendlyCard}>
+      <summary className="cursor-pointer font-bold">Minhas regras de cópia</summary>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {field("minSourceUsd", "Compra original mínima (US$)", "Só operações da carteira a partir deste valor.")}
+        {field("stakeUsd", "Meu valor por cópia (US$)", "Nunca o tamanho da carteira original.")}
+        {field("maxPrice", "Preço máximo (¢)", "Não compra acima disso.", 100)}
+        {field("minPrice", "Preço mínimo (¢)", "Evita mercados quase decididos.", 100)}
+        {field("maxPriceDiff", "Diferença máxima do preço original (¢)", "Bloqueia quando o preço já andou.", 100)}
+        {field("maxSignalAgeSec", "Idade máxima do sinal (s)", "Depois disso, a oportunidade é dada como perdida.")}
+        {field("maxPerMatchUsd", "Limite por partida (US$)", "Soma das cópias numa mesma partida.")}
+        {field("maxPerDayUsd", "Limite por dia (US$)", "Soma das cópias no dia.")}
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={rules.copySells} onChange={(e) => onChange({ ...rules, copySells: e.target.checked })} /> Acompanhar vendas como saída
+        </label>
+      </div>
+      <button type="button" className="mt-3 text-sm text-primary hover:underline" onClick={() => onChange(DEFAULT_COPY_RULES)}>Voltar ao padrão</button>
+    </details>
+  );
+}
+
+export function CopytradeView() {
+  const { timezone } = useTerminalPreferences();
+  const client = useQueryClient();
+  const [rules, setRules] = useState<CopyRules>(DEFAULT_COPY_RULES);
+  const [days, setDays] = useState(7);
+  const [mode, setMode] = useState<"observar" | "simular">("simular");
+  useEffect(() => { setRules({ ...DEFAULT_COPY_RULES, ...readLocal<Partial<CopyRules>>(RULES_KEY, {}) }); }, []);
+  const update = (r: CopyRules) => { setRules(r); writeLocal(RULES_KEY, r); };
+  const sim = useServerFn(getCopytradeSimulation);
+  const key = useMemo(() => JSON.stringify({ rules, days }), [rules, days]);
+  const q = useQuery({ queryKey: ["operations", "copytrade", key], queryFn: () => sim({ data: { rules, days } }), staleTime: 60_000, meta: { persist: false } });
+  const follow = useServerFn(addWatchedTerminalWallet);
+  const [addr, setAddr] = useState("");
+  const add = useMutation({
+    mutationFn: () => follow({ data: { address: addr.trim().toLowerCase() } }),
+    onSuccess: () => { setAddr(""); void client.invalidateQueries({ queryKey: ["operations", "copytrade"] }); },
+  });
+  const d = q.data;
+  const list = (d?.decisions ?? []).filter((x) => mode === "simular" || x.source.side === "BUY" || x.source.side === "SELL");
+  return (
+    <div className="space-y-5">
+      <TerminalPageIntro eyebrow="Operações" title="Copytrade" icon={Eye}
+        description="Siga carteiras e veja o que teria acontecido se você copiasse as operações delas, com o seu valor, o preço disponível depois do atraso real, a taxa e os seus limites.">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Modo">
+          {([["observar", "Observar", Eye], ["simular", "Simular", FlaskConical]] as const).map(([k, label, Icon]) => (
+            <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}
+              className={"inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold " + (mode === k ? "border-primary/60 bg-primary/15" : "border-border")}>
+              <Icon className="size-4" aria-hidden="true" /> {label}
+            </button>
+          ))}
+          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-red-500/40 px-3.5 text-sm font-semibold text-red-200" title="A Polymarket não permite abrir posições a partir do Brasil">
+            <Lock className="size-4" aria-hidden="true" /> Real: bloqueado
+          </span>
+        </div>
+      </TerminalPageIntro>
+      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (ADDRESS_RE.test(addr.trim())) add.mutate(); }}>
+        <label className="min-w-[16rem] flex-1 text-sm font-semibold">
+          Seguir uma carteira
+          <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="0x… (endereço público)" spellCheck={false}
+            className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm" />
+          <span className="mt-1 block text-xs font-normal text-muted-foreground">Ou abra uma carteira em <Link to="/pro-terminal/wallets" className="text-primary hover:underline">Fixers › Carteiras</Link> e use “Acompanhar”.</span>
+        </label>
+        <button type="submit" disabled={!ADDRESS_RE.test(addr.trim()) || add.isPending} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Seguir</button>
+        {add.isError && <p role="alert" className="w-full text-sm text-red-300">{String((add.error as Error).message)}</p>}
+      </form>
+      {mode === "simular" && <RulesForm rules={rules} onChange={update} />}
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        Período:
+        {[1, 7, 30].map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)} className={"min-h-9 rounded-lg border px-3 " + (days === n ? "border-primary/60 bg-primary/15" : "border-border")}>{n === 1 ? "24 h" : n + " dias"}</button>)}
+        <button type="button" onClick={() => void q.refetch()} className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-3"><RefreshCw className="size-4" aria-hidden="true" /> Atualizar</button>
+      </div>
+      <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="o copytrade" />
+      {d && (
+        <>
+          <section className={friendlyCard} aria-label="Carteiras seguidas">
+            <h2 className="font-bold">Carteiras seguidas ({d.followed.length})</h2>
+            {d.gaps.map((g) => <p key={g} className="mt-1 text-sm text-muted-foreground">{g}</p>)}
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {d.followed.map((w) => (
+                <li key={w.address}><Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-sm hover:border-primary/60">{w.alias ?? short(w.address)}</Link></li>
+              ))}
+            </ul>
+          </section>
+          {mode === "simular" && (
+            <section className="grid gap-3 sm:grid-cols-4" aria-label="Resultado da simulação">
+              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Cópias simuladas</p><p className="text-2xl font-black">{d.summary.copies}</p></div>
+              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Não copiadas</p><p className="text-2xl font-black">{d.summary.skipped}</p><p className="text-xs text-muted-foreground">{d.summary.missed} sem preço a tempo</p></div>
+              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Resultado (liquidadas: {d.summary.settled})</p><p className={"text-2xl font-black " + (d.summary.profitUsd >= 0 ? "text-emerald-300" : "text-red-300")}>{usd(d.summary.profitUsd)}</p><p className="text-xs text-muted-foreground">{d.summary.roi == null ? "sem liquidação" : `ROI ${(d.summary.roi * 100).toFixed(1)}%`}</p></div>
+              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Atraso médio até o preço</p><p className="text-2xl font-black">{d.summary.meanDelaySec == null ? "—" : Math.round(d.summary.meanDelaySec) + " s"}</p></div>
+            </section>
+          )}
+          <section className={friendlyCard} aria-label="Operações das carteiras seguidas">
+            <h2 className="font-bold">{mode === "simular" ? "Oportunidades e decisões" : "Novas operações das carteiras seguidas"}</h2>
+            {!list.length && <p className="mt-1 text-sm text-muted-foreground">Nenhuma operação acima de {usd(rules.minSourceUsd)} no período.</p>}
+            <ul className="mt-2 space-y-2">
+              {list.map((x) => (
+                <li key={x.source.id} className={friendlySubcard}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold">{x.source.side === "BUY" ? "Comprou" : "Vendeu"} {usd(x.source.size * x.source.price)} em <strong>{x.source.outcome}</strong> a {cents(x.source.price)}</p>
+                    {mode === "simular" ? <Pill tone={STATE_UI[x.state].tone}>{STATE_UI[x.state].label}</Pill> : <Pill tone="fact">operação observada</Pill>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{x.source.marketLabel} · {terminalDate(iso(x.source.ts), timezone)} · carteira <Link to="/pro-terminal/wallets/$address" params={{ address: x.source.wallet }} className="font-mono text-primary hover:underline">{short(x.source.wallet)}</Link>{x.source.txHash && <> · <a className="hover:underline" href={`https://polygonscan.com/tx/${x.source.txHash}`} target="_blank" rel="noreferrer">transação</a></>}</p>
+                  {mode === "simular" && (
+                    <p className="mt-1 text-sm">
+                      {x.price != null ? <>Seu preço: {cents(x.price)} ({x.delaySec} s depois; diferença {Math.round((x.price - x.source.price) * 100)}¢) · {usd(x.costUsd)}{x.result && x.result !== "pending" ? ` · ${x.profitUsd != null && x.profitUsd >= 0 ? "ganharia" : "perderia"} ${usd(Math.abs(x.profitUsd ?? 0))}` : x.result === "pending" ? " · aguardando resultado" : ""}</> : null}
+                      <span className="block text-muted-foreground">{x.state === "descartado" ? <><Ban className="mr-1 inline size-3.5" aria-hidden="true" />{x.reasons.join("; ")}</> : <><CircleCheck className="mr-1 inline size-3.5" aria-hidden="true" />{x.reasons.join("; ")}</>}</span>
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Simulação: nenhuma ordem foi enviada. O preço usado é a primeira operação observada no mesmo resultado depois de o 7x receber o sinal, mais 1¢ e a taxa da Polymarket; a coleta de operações é parcial, então oportunidades podem faltar.</p>
+        </>
+      )}
+    </div>
+  );
+}

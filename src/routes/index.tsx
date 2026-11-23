@@ -9,10 +9,10 @@ import { CountUp, HeroLogo, LiveScoreCard, ResultsTicker, pct, usePublicBotStats
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "7x Intelligence — O bot de CS2 com resultado real" },
-      { name: "description", content: "Palpites de Counter-Strike 2 gravados antes de cada jogo e conferidos pelo placar oficial. WinRate real, ao vivo." },
-      { property: "og:title", content: "7x Intelligence — O bot de CS2 com resultado real" },
-      { property: "og:description", content: "Cada palpite gravado antes do jogo, conferido pelo placar oficial. Veja o WinRate atualizado automaticamente." },
+      { title: "7x Intelligence — Previsões e monitoramento de CS2" },
+      { name: "description", content: "Previsões de CS2 registradas antes das partidas e radar de movimentações de mercado, com dados rastreáveis." },
+      { property: "og:title", content: "7x Intelligence — Previsões e monitoramento de CS2" },
+      { property: "og:description", content: "Previsões auditáveis, carteiras monitoradas e fluxo observado antes e durante as partidas." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -21,10 +21,10 @@ export const Route = createFileRoute("/")({
 });
 
 const STEPS = [
-  { icon: Radar, title: "Monitora o cenário", text: "Acompanha as partidas de CS2 de todos os níveis, com histórico de séries, mapas e elencos." },
-  { icon: Brain, title: "Analisa e escolhe", text: "Modelos estatísticos calculam a chance de cada time. Com evidência fraca, o bot se abstém. Acertar não é o mesmo que lucrar: compare sempre com a odd." },
-  { icon: Lock, title: "Grava antes do jogo", text: "O palpite é registrado antes do início e não pode ser editado. Nada de palpite depois do resultado." },
-  { icon: ShieldCheck, title: "Confere pelo placar oficial", text: "Vitória ou derrota só com o resultado oficial. O WinRate que você vê é o real." },
+  { icon: Radar, title: "Horas antes", text: "Explore volume observado, mercados vinculados e carteiras relevantes nas partidas com dados disponíveis." },
+  { icon: Brain, title: "Minutos antes", text: "Compare operações recentes e mudanças de fluxo em janelas de 1, 5 e 15 minutos, quando houver registros." },
+  { icon: Lock, title: "Durante o jogo", text: "Acompanhe compras, vendas e alertas de carteiras. Reversões só aparecem quando a sequência está documentada." },
+  { icon: ShieldCheck, title: "Previsões auditáveis", text: "O bot registra previsões antes da partida e confere os resultados pelo placar oficial, sem alterar registros passados." },
 ];
 
 function Landing() {
@@ -47,10 +47,10 @@ function Landing() {
         <span className="font-display text-lg font-black sm:hidden">7x</span>
         <nav className="flex items-center gap-2 whitespace-nowrap">
           {signedIn ? (
-            <Link to="/painel" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Abrir Painel</Link>
+            <Link to="/inicio" className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] transition hover:brightness-110">Abrir o 7x</Link>
           ) : (<>
             <Link to="/auth" className="inline-flex min-h-11 items-center rounded-xl px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">Entrar</Link>
-            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ff5058] transition hover:brightness-110">Criar conta</Link>
+            <Link to="/auth" search={{ mode: "signup" }} className="inline-flex min-h-11 items-center rounded-xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-4 py-2 text-sm font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] transition hover:brightness-110">Criar conta</Link>
           </>)}
         </nav>
       </header>
@@ -61,7 +61,7 @@ function Landing() {
           <div className="lp-up flex items-center gap-4">
             <HeroLogo size={92} />
             <div>
-              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
+              <p className="font-display text-2xl font-black tracking-tight sm:text-3xl"><span className="bg-gradient-to-r from-[#c4b5fd] to-[#8b5cf6] bg-clip-text text-transparent">7x</span> Intelligence</p>
               <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
             </div>
           </div>
@@ -70,19 +70,19 @@ function Landing() {
             Partidas monitoradas · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
-            O bot de CS2 que grava cada palpite{" "}
-            <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>.
+            Previsões de CS2 com{" "}
+            <span className="bg-gradient-to-r from-[#c4b5fd] via-[#8b5cf6] to-[#f6f6f7] bg-clip-text text-transparent">dados verificáveis</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
-            Sem palpite depois do resultado, sem número inventado. Cada acerto e cada erro é conferido pelo <b className="text-foreground">placar oficial</b>, e o WinRate ao lado é o <b className="text-foreground">real</b>, atualizado periodicamente.
+            O 7x reúne <b className="text-foreground">previsões registradas antes da partida</b> e monitoramento de carteiras e mercados vinculados. O desempenho é conferido pelo <b className="text-foreground">resultado oficial</b>; dados ausentes não são estimados.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
-              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
+              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#8b5cf6] to-[#6d28d9] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition-[background-position] duration-500 hover:bg-right">
                 Abrir Painel <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
               </Link>
             ) : (<>
-            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] via-[#ff575f] to-[#c9333e] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition-[background-position] duration-500 hover:bg-right">
+            <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] via-[#8b5cf6] to-[#6d28d9] bg-[length:200%_100%] px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition-[background-position] duration-500 hover:bg-right">
               Começar agora <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
             </Link>
             <Link to="/auth" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-semibold backdrop-blur transition hover:bg-white/10">Já tenho conta</Link>
@@ -119,9 +119,9 @@ function Landing() {
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#ff5058]">
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
               <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-red-400/10">0{i + 1}</span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#c9333e]/40 to-[#ff575f]/20 ring-1 ring-red-400/25">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9]/40 to-[#8b5cf6]/20 ring-1 ring-red-400/25">
                 <Icon className="size-5 text-[#ffb4b6]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
@@ -134,10 +134,10 @@ function Landing() {
       {/* tiers + format */}
       <section className="relative z-10 mx-auto grid max-w-7xl gap-4 px-4 pb-20 sm:px-6 lg:grid-cols-2">
         <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-cyan-500/10 to-transparent p-7">
-          <h3 className="font-display text-2xl font-black">Onde o bot rende mais</h3>
+          <h3 className="font-display text-2xl font-black">Onde há mais dados para analisar</h3>
           <p className="mt-2 text-sm text-muted-foreground">
             A maioria dos jogos do dia é de campeonatos <b className="text-amber-300">Tier D</b>, com menos dados sobre os times.
-            O acerto por tier ainda tem amostra pequena; dá para filtrar por tier dentro da plataforma e comparar com a odd antes de decidir.
+            O desempenho por tier ainda tem amostra pequena. Use os filtros para conferir cobertura, resultados oficiais e limitações de cada análise.
           </p>
           <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold">
             {[["Tier S", "bg-cyan-400/20 text-cyan-200 ring-cyan-300/40"], ["Tier 1", "bg-cyan-400/10 text-zinc-200 ring-cyan-300/30"], ["Tier 2", "bg-white/5 text-foreground ring-white/15"], ["Tier 3", "bg-white/5 text-muted-foreground ring-white/10"], ["Tier D", "bg-amber-400/10 text-amber-300 ring-amber-300/30"]].map(([t, c]) => (
@@ -169,9 +169,9 @@ function Landing() {
         <div className="lp-card rounded-3xl p-[1.5px]">
           <div className="rounded-3xl bg-[#111318]/95 px-6 py-12">
             <div className="flex justify-center"><HeroLogo size={110} /></div>
-            <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Entre no 7x e acompanhe os palpites ao vivo</h2>
-            <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Ranking com os amigos, Arena com coins virtuais e o histórico completo do bot.</p>
-            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#c9333e] to-[#ff575f] px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#ff5058] transition hover:brightness-110">
+            <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Explore previsões e movimentações do mercado</h2>
+            <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Histórico auditável, partidas e carteiras monitoradas, além da Arena com coins virtuais.</p>
+            <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] px-7 py-3.5 font-bold text-white shadow-[0_0_40px_-8px_#8b5cf6] transition hover:brightness-110">
               Criar conta grátis <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </div>
@@ -179,7 +179,7 @@ function Landing() {
       </section>
 
       <footer className="relative z-10 border-t border-white/10 px-4 py-8 text-center text-xs text-muted-foreground">
-        <p>Beta fechado. <b className="text-rose-300">Não é recomendação de aposta</b>; palpites não garantem resultado. A Arena usa apenas coins virtuais.</p>
+        <p>Beta fechado. Previsões e alertas são estimativas e observações sujeitas a dados incompletos; resultados futuros são incertos. A Arena utiliza apenas coins virtuais.</p>
         <p className="mt-1">Dados de partidas: PandaScore, Liquipedia (CC BY-SA 3.0) e Valve VRS.</p>
         <p className="mt-2"><a href="/auditoria" className="inline-flex min-h-11 items-center font-semibold text-primary underline underline-offset-2">Auditoria pública: selo diário à prova de edição de todos os palpites</a></p>
       </footer>

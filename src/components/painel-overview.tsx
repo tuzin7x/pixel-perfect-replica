@@ -37,7 +37,7 @@ function Kpi({ icon: Icon, tone, label, value, sub, subTone }: {
 }) {
   const c = tone === "green" ? "text-success bg-success/12 ring-success/35 shadow-[0_0_16px_-4px_var(--success)]"
     : tone === "cyan" ? "text-cyan-300 bg-cyan-500/12 ring-cyan-400/40 shadow-[0_0_16px_-4px_#22d3ee]"
-    : tone === "pink" ? "text-fuchsia-300 bg-fuchsia-500/12 ring-fuchsia-400/35 shadow-[0_0_16px_-4px_#e879f9]"
+    : tone === "pink" ? "text-rose-300 bg-rose-500/12 ring-rose-400/35 shadow-[0_0_16px_-4px_#ff5b63]"
     : "text-primary-glow bg-primary/15 ring-primary/40 shadow-[0_0_16px_-4px_var(--primary)]";
   return (
     <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-card/85 p-3.5 backdrop-blur" title={`${label}: ${value} · ${sub}`}>
@@ -255,9 +255,9 @@ export function ActiveModelCard({ className }: { className?: string }) {
       <div className="mt-3 space-y-2.5 text-sm">
         <div><p className="font-semibold">Elo K=24 <span className="ml-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-semibold text-success">Palpite principal</span></p>
           <p className="text-xs text-muted-foreground">+ Elo V6 por tier para Alta confiança e Elite (2 modelos concordando)</p></div>
-        <div><p className="flex items-center gap-1.5 font-semibold"><BrainCircuit className="size-4 text-fuchsia-300" aria-hidden="true" />
+        <div><p className="flex items-center gap-1.5 font-semibold"><BrainCircuit className="size-4 text-rose-300" aria-hidden="true" />
           {d?.display ? (d.display.family.startsWith("lgbm") ? "LightGBM" : "Logística") + (d.display.family.endsWith("v2") ? " + mapas/elenco" : "") : "ML"}
-          <span className="ml-1 rounded-full bg-fuchsia-500/15 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
+          <span className="ml-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-300">{d?.display?.status === "champion" ? "Campeão" : "Desafiante"}</span></p>
           <p className="text-xs text-muted-foreground">
             {d?.display?.testAccuracy != null ? `Teste: ${(d.display.testAccuracy * 100).toFixed(1).replace(".", ",")}% · ` : ""}
             {fam && fam.picks > 0 ? `Real: ${fam.won}V ${fam.lost}D (${((fam.winrate ?? 0) * 100).toFixed(0)}%)` : ml.isError ? "Real: indisponível" : ml.isPending ? "Real: carregando…" : "Real: aguardando jogos"}
@@ -335,8 +335,8 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
-      <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-fuchsia-500/40 to-cyan-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
-        <div className="relative h-full overflow-hidden rounded-2xl bg-[#0b0814]/95 p-5">
+      <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-rose-500/40 to-rose-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
+        <div className="relative h-full overflow-hidden rounded-2xl bg-[#101115]/95 p-5">
           <svg aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] opacity-60" viewBox="0 0 200 200">
             <defs><radialGradient id="hudg" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="rgba(168,85,247,0.35)" /><stop offset="100%" stopColor="transparent" /></radialGradient></defs>
             <circle cx="100" cy="100" r="98" fill="url(#hudg)" />
@@ -348,8 +348,8 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.6) 1px,transparent 1px)", backgroundSize: "28px 28px" }} />
           <div className="relative flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-fuchsia-300"><Monogram className="size-5 drop-shadow-[0_0_6px_#8b5cf6]" /> WinRate real do 7x Bot</p>
-              <p className="mt-1 bg-gradient-to-r from-white via-fuchsia-200 to-cyan-200 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(232,121,249,0.35)] md:text-7xl">{fmtPct(wr)}</p>
+              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-rose-300"><Monogram className="size-5 drop-shadow-[0_0_6px_#ef4444]" /> WinRate real do 7x Bot</p>
+              <p className="mt-1 bg-gradient-to-r from-white via-rose-200 to-red-100 bg-clip-text font-display text-6xl font-black tabular-nums text-transparent drop-shadow-[0_0_24px_rgba(232,121,249,0.35)] md:text-7xl">{fmtPct(wr)}</p>
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-success/15 px-2.5 py-1 font-bold text-success ring-1 ring-success/40">{st?.won ?? 0} vitórias</span>
                 <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-bold text-destructive ring-1 ring-destructive/40">{st?.lost ?? 0} derrotas</span>
@@ -370,8 +370,8 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
                   {/* 50%: the market expectation covers only the picks with odds, not this whole curve (designer review). */}
                   <line x1="0" x2={W} y1={ys(0.5)} y2={ys(0.5)} stroke="rgba(255,255,255,0.15)" strokeDasharray="3 4" />
                   <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#hudArea)" />
-                  <path d={line} fill="none" stroke="#e879f9" strokeWidth="2.2" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
-                  <circle cx={xs(pts.length - 1)} cy={ys(pts[pts.length - 1]!.winrate)} r="3.5" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #e879f9)" }} />
+                  <path d={line} fill="none" stroke="#ff5b63" strokeWidth="2.2" style={{ filter: "drop-shadow(0 0 6px #ff5b63)" }} />
+                  <circle cx={xs(pts.length - 1)} cy={ys(pts[pts.length - 1]!.winrate)} r="3.5" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #ff5b63)" }} />
                 </svg>
                 <p className="mt-1 text-right text-[10px] text-muted-foreground">evolução real · linha tracejada = 50%</p>
               </div>
@@ -394,7 +394,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
 function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]; hits: number }) {
   return (
     <div className="rounded-2xl bg-gradient-to-br from-emerald-400/60 to-green-700/20 p-px">
-      <div className="relative h-full overflow-hidden rounded-2xl bg-[#0b0814]/95 px-4 py-3.5">
+      <div className="relative h-full overflow-hidden rounded-2xl bg-[#101115]/95 px-4 py-3.5">
         <div aria-hidden="true" className="kpi-scan pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/10 to-transparent" />
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Últimos {items.length || 10} palpites</p>
         <div className="mt-2 flex items-center gap-1.5" aria-label={`${hits} acertos nos últimos ${items.length} palpites`}>
@@ -414,17 +414,17 @@ function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]
 function RingTile({ label, value, sub }: { label: string; value: number | null; sub: string }) {
   const r = 26, c = 2 * Math.PI * r, off = c * (1 - (value ?? 0));
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-fuchsia-500/60 to-purple-700/20 p-px">
-      <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-[#0b0814]/95 px-4 py-3.5">
+    <div className="rounded-2xl bg-gradient-to-br from-rose-500/60 to-red-700/20 p-px">
+      <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-[#101115]/95 px-4 py-3.5">
         <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden="true">
           <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" />
           <circle cx="32" cy="32" r={r} fill="none" stroke="url(#ringg)" strokeWidth="6" strokeLinecap="round"
-            strokeDasharray={c} strokeDashoffset={off} className="kpi-ring" style={{ ["--from" as string]: String(c), filter: "drop-shadow(0 0 5px #e879f9)" }} />
-          <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f0abfc" /><stop offset="1" stopColor="#a855f7" /></linearGradient></defs>
+            strokeDasharray={c} strokeDashoffset={off} className="kpi-ring" style={{ ["--from" as string]: String(c), filter: "drop-shadow(0 0 5px #ff5b63)" }} />
+          <defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff9ca2" /><stop offset="1" stopColor="#ef4444" /></linearGradient></defs>
         </svg>
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</p>
-          <p className="font-display text-3xl font-black tabular-nums text-fuchsia-200">{value === null ? "—" : fmtPct(value)}</p>
+          <p className="font-display text-3xl font-black tabular-nums text-rose-200">{value === null ? "—" : fmtPct(value)}</p>
           <p className="truncate text-[11px] text-muted-foreground">{sub}</p>
         </div>
       </div>
@@ -435,7 +435,7 @@ function RingTile({ label, value, sub }: { label: string; value: number | null; 
 function GlowTile({ icon: Icon, grad, tone, label, value, sub, live }: { icon: typeof Zap; grad: string; tone: string; label: string; value: string; sub: string; live?: number }) {
   return (
     <div className={cn("rounded-xl bg-gradient-to-r p-px", grad)}>
-      <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-xl bg-[#0b0814]/95 px-4 py-3">
+      <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-xl bg-[#101115]/95 px-4 py-3">
         <div aria-hidden="true" className={cn("pointer-events-none absolute -left-6 top-1/2 size-20 -translate-y-1/2 rounded-full bg-gradient-to-r opacity-30 blur-2xl", grad)} />
         <span className={cn("relative flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/10", tone)}><Icon className="size-5 drop-shadow-[0_0_6px_currentColor]" aria-hidden="true" /></span>
         <span className="relative min-w-0 flex-1">

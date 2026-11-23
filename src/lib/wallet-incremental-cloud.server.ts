@@ -71,6 +71,7 @@ type Trace = {
   alertIds: string[];
   inserted: boolean;
   crossPageHistory: "checked" | "capped" | "unavailable" | "not_applicable";
+  lane: "head" | "history" | "unknown";
 };
 
 async function acquire(db: CloudDb, leaseId: string, signal: AbortSignal) {
@@ -124,7 +125,7 @@ function createSink(
   crossPageIssues: Set<string>,
 ): WalletIncrementalSink {
   return {
-    async append(rows, { signal, providerPageTruncated }) {
+    async append(rows, { signal, providerPageTruncated, lane }) {
       const receipt = await db
         .rpc("wallet_append_incremental_page", {
           p_scope: scope,
@@ -172,6 +173,7 @@ function createSink(
           alertIds: [],
           inserted: persisted.inserted || trace.get(key)?.inserted === true,
           crossPageHistory: "not_applicable",
+          lane: trace.get(key)?.lane === "head" || lane === "head" ? "head" : lane ?? "unknown",
         });
       }
 
@@ -370,7 +372,7 @@ function createSink(
   };
 }
 
-function latency(traces: Trace[]) {
+export function collectorLatencyByLane(traces: Trace[]) {
   const distribution = (values: number[]) => {
     const sorted = values.filter((n) => Number.isFinite(n) && n >= 0).sort((a, b) => a - b);
     const at = (q: number) => sorted[Math.ceil(sorted.length * q) - 1] ?? null;
@@ -380,6 +382,8 @@ function latency(traces: Trace[]) {
     end == null ? NaN : Date.parse(end) - Date.parse(start);
   return {
     sourceMs: distribution(traces.map((row) => delta(row.observedAt, row.eventAt))),
+    headSourceMs: distribution(traces.filter(row => row.lane === "head").map(row => delta(row.observedAt, row.eventAt))),
+    historySourceMs: distribution(traces.filter(row => row.lane === "history").map(row => delta(row.observedAt, row.eventAt))),
     ingestionMs: distribution(traces.map((row) => delta(row.ingestedAt, row.observedAt))),
     processingMs: distribution(traces.map((row) => delta(row.processedAt, row.ingestedAt))),
   };
@@ -398,6 +402,8 @@ export async function runWalletIncrementalCloud(
   let runId: string | undefined;
   let release = false;
   let requestCount = 0,
+    headRequests = 0,
+    historyRequests = 0,
     acknowledged = 0,
     checkpointRevision: number | null = null,
     pendingPages = 0,
@@ -451,6 +457,8 @@ export async function runWalletIncrementalCloud(
     });
     const round = await controller.runRound({ signal });
     requestCount = round.requests;
+    headRequests = round.headRequests;
+    historyRequests = round.historyRequests;
     acknowledged = round.acknowledgedTrades;
     checkpointRevision = round.checkpoint?.revision ?? null;
     for (const market of Object.values(round.checkpoint?.markets ?? {})) {
@@ -498,6 +506,8 @@ export async function runWalletIncrementalCloud(
     ...(!runId && reportedIssues.length ? { reason: reportedIssues[0] } : {}),
     runId: runId ?? null,
     requestCount,
+    headRequests,
+    historyRequests,
     acknowledged,
     checkpointRevision,
     pendingPages,
@@ -507,7 +517,7 @@ export async function runWalletIncrementalCloud(
     crossPageChecked,
     crossPageCapped,
     crossPageUnavailable,
-    latency: latency(inserted),
+    latency: collectorLatencyByLane(inserted),
     terminalAvailability: "not_observed" as const,
   };
   if (runId) {
@@ -541,6 +551,22 @@ export async function runWalletIncrementalCloud(
       .abortSignal(AbortSignal.timeout(2_000));
     if (finished.error)
       return { ...summary, status: "error" as const, reason: "incremental_run_log_unavailable" };
+  }
+  // Optional notification bridge. The wallet ledger and checkpoint are already
+  // committed: a notification outage must not replay or reverse those writes.
+  // Existing managed wallet-sync cadence drives this; never add an Actions cron.
+  if ((status === "success" || status === "partial") &&
+      process.env.TERMINAL_WALLET_NOTIFICATIONS_ENABLED === "true") {
+    try {
+      const { deliverTerminalWalletNotifications } = await import("./terminal-alert-delivery.server");
+      await deliverTerminalWalletNotifications(
+        db as unknown as SupabaseClient<Database>,
+        Date.now(),
+        AbortSignal.timeout(3_000),
+      );
+    } catch (error) {
+      console.warn("terminal_notice_delivery_deferred", error instanceof Error ? error.message : "unknown");
+    }
   }
   return summary;
 }

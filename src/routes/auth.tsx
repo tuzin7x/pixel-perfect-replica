@@ -13,14 +13,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 function safeRedirect(r: unknown): string {
-  if (typeof r !== "string") return "/painel";
+  if (typeof r !== "string") return "/inicio";
   try {
     const u = new URL(r, "http://x");
-    if (u.origin !== "http://x" && typeof window !== "undefined" && u.origin !== window.location.origin) return "/painel";
+    if (u.origin !== "http://x" && typeof window !== "undefined" && u.origin !== window.location.origin) return "/inicio";
     const path = u.pathname + u.search;
-    return path.startsWith("/") && !path.startsWith("//") && path !== "/auth" ? path : "/painel";
+    return path.startsWith("/") && !path.startsWith("//") && path !== "/auth" ? path : "/inicio";
   } catch {
-    return "/painel";
+    return "/inicio";
   }
 }
 
@@ -115,12 +115,12 @@ function AuthPage() {
             <Link to="/" className="lp-up flex items-center gap-4" aria-label="7x Intelligence — início">
               <HeroLogo size={104} />
               <div>
-                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#ff8388] to-[#ff5058] bg-clip-text text-transparent">7x</span> Intelligence</p>
+                <p className="font-display text-3xl font-black tracking-tight"><span className="bg-gradient-to-r from-[#c4b5fd] to-[#8b5cf6] bg-clip-text text-transparent">7x</span> Intelligence</p>
                 <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-muted-foreground">Terminal Pro · CS2</p>
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
-              Palpites gravados <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
+              Palpites gravados <span className="bg-gradient-to-r from-[#c4b5fd] via-[#8b5cf6] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
             </h1>
             <div className="lp-up mt-8 max-w-xl" style={{ animationDelay: "0.2s" }}><LiveScoreCard s={stats} compact /></div>
           </div>
@@ -155,7 +155,7 @@ function AuthPage() {
                     <form method="post" action="/auth" onSubmit={signIn} className="space-y-3">
                       <Field id="si-email" name="email" label="E-mail" type="email" />
                       <Field id="si-pass" name="password" label="Senha" type="password" />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#c9333e] to-[#ff575f] font-bold text-white shadow-[0_0_24px_-6px_#ff5058] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Entrando…" : "Entrar"}
                       </Button>
                     </form>
@@ -167,7 +167,7 @@ function AuthPage() {
                       <Field id="su-name" name="name" label="Nome" required={false} />
                       <Field id="su-email" name="email" label="E-mail" type="email" />
                       <Field id="su-pass" name="password" label="Senha (mín. 8 caracteres)" type="password" minLength={8} />
-                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#c9333e] to-[#ff575f] font-bold text-white shadow-[0_0_24px_-6px_#ff5058] hover:brightness-110" disabled={busy || !hydrated}>
+                      <Button type="submit" className="h-11 w-full bg-gradient-to-r from-[#6d28d9] to-[#8b5cf6] font-bold text-white shadow-[0_0_24px_-6px_#8b5cf6] hover:brightness-110" disabled={busy || !hydrated}>
                         {busy ? "Criando…" : "Criar conta"}
                       </Button>
                     </form>
@@ -178,7 +178,7 @@ function AuthPage() {
                   <Button variant="outline" className="h-11 w-full" onClick={google}>Continuar com Google</Button>
                 </Tabs>
               )}
-              <p className="mt-5 text-center text-[11px] text-muted-foreground">Beta fechado · não é recomendação de aposta.</p>
+              <p className="mt-5 text-center text-[11px] text-muted-foreground">Beta fechado · previsões e monitoramento em avaliação.</p>
             </div>
           </div>
         </div>

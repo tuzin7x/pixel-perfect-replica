@@ -15,7 +15,13 @@ const FROM="2026-01-01T00:00:00.000Z";
 const TO="2027-01-01T00:00:00.000Z";
 
 export const Route=createFileRoute("/_authenticated/partidas-anteriores")({
-  head:()=>({meta:[{title:"Todas as partidas anteriores de CS2 em 2026 | 7x Intelligence"}]}),
+  head:()=>({meta:[{title:"Todas as partidas anteriores de CS2 em 2026 | 7x Intelligence"},
+      { "name": "description", "content": "Arquivo de partidas CS2 com resultados registrados e pesquisa por equipe." },
+      { "property": "og:title", "content": "Todas as partidas anteriores de CS2 em 2026 | 7x Intelligence" },
+      { "property": "og:description", "content": "Arquivo de partidas CS2 com resultados registrados e pesquisa por equipe." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ]}),
   // Optional team search from the global search bar (?q=...).
   validateSearch:(s:Record<string,unknown>):{q?:string}=>
     typeof s.q==="string"&&s.q.trim()?{q:s.q.trim().slice(0,60)}:{},

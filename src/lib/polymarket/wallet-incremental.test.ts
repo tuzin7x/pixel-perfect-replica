@@ -132,6 +132,28 @@ describe("isolated wallet incremental collection", () => {
     ]);
     expect(h.ledger.size).toBe(4);
   });
+  it("prioritizes a fresh head across markets without dropping historical work", async () => {
+    const h = harness({ maxRequestsPerRound: 2, maxConcurrent: 1 },
+      [condition, conditionB]);
+    h.fetchPage.mockResolvedValueOnce(page([trade(1, condition)], "older-A"));
+    h.fetchPage.mockResolvedValueOnce(page([trade(2, conditionB)], "older-B"));
+    await h.create().runRound();
+    h.advance();
+    const checkpoint = h.state;
+    checkpoint.nextMarketIndex = 0;
+    checkpoint.markets[condition]!.preferHistory = true;
+    checkpoint.markets[conditionB]!.preferHistory = true;
+    h.state = checkpoint;
+    h.fetchPage.mockClear();
+    h.fetchPage.mockResolvedValueOnce(page([trade(3, condition)]));
+    h.fetchPage.mockResolvedValueOnce(page([trade(4, conditionB)]));
+    const next = await h.create().runRound();
+    expect(h.fetchPage.mock.calls.map(([req]) => [req.conditionId, req.cursor]))
+      .toEqual([[condition, null], [conditionB, "older-B"]]);
+    expect(next.headRequests).toBe(1);
+    expect(next.historyRequests).toBe(1);
+    expect(h.ledger.size).toBe(4);
+  });
   it("stores a pending page before append and preserves work after append failure", async () => {
     const h = harness();
     h.fetchPage.mockResolvedValueOnce(page([trade(1)], "older"));

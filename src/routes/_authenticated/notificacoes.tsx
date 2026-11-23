@@ -6,7 +6,13 @@ import { Card } from "@/components/ui/card";
 import { useMarkNotificationsRead, useNotifications } from "@/lib/use-social";
 
 export const Route = createFileRoute("/_authenticated/notificacoes")({
-  head: () => ({ meta: [{ title: "Notificações | 7x Intelligence" }] }),
+  head: () => ({ meta: [{ title: "Notificações | 7x Intelligence" },
+      { "name": "description", "content": "Avisos privados e resultados dos seus palpites no 7x Intelligence." },
+      { "property": "og:title", "content": "Notificações | 7x Intelligence" },
+      { "property": "og:description", "content": "Avisos privados e resultados dos seus palpites no 7x Intelligence." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ] }),
   component: NotificationsPage,
 });
 

@@ -27,6 +27,9 @@ import { BoardMatchCard } from "./match-card";
 import { recordedInsights } from "@/lib/recorded-insights";
 import type { FrozenBotOpinion } from "@/lib/frozen-bot-pick";
 
+// These tests cover the board states of a running bot; the p14 pause has its own tests (publication-state).
+vi.mock("@/lib/bot-pause", () => ({ BOT_PICKS_PAUSED: false }));
+
 const kickoff = new Date(Date.now() + 6 * 3600_000).toISOString();
 const match = {
   id: "m1", status: "upcoming", scheduled_at: kickoff, format: "BO3", stage: null,
