@@ -16,8 +16,8 @@ import { hydrate, type DehydratedState, type QueryClient } from "@tanstack/react
 import { terminalKeys } from "./pro-terminal-view";
 
 // v3 (2026-11-14, re-audit F08): stores without the owner id are dropped (they may hold another account's data).
-const KEY = "7x-query-cache-v3";
-const OLD_KEYS = ["7x-query-cache-v2"];
+const KEY = "7x-query-cache-v4"; // v4 (2026-11-23): "me" gained isOwner/canAdministrate (cargos owner > admin > moderador)
+const OLD_KEYS = ["7x-query-cache-v2", "7x-query-cache-v3"];
 const SESSION_KEY_RE = /^sb-.+-auth-token$/;
 /** Two different users in two session keys: nothing is restored or saved until one remains. */
 export const AMBIGUOUS_OWNER = "\u0000ambiguous";
