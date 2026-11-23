@@ -70,6 +70,8 @@ describe("terminal wallet alert notification gate", () => {
     expect(qualifyTerminalNotice(entry({ condition_id: "unverified" }), now)).toBeNull();
     expect(qualifyTerminalNotice(entry({ id: "arbitrary" }), now)).toBeNull();
     expect(qualifyTerminalNotice(entry({}, { movementKind: "insider" }), now)).toBeNull();
+    expect(qualifyTerminalNotice(entry({}, { movementKind: "__proto__" }), now)).toBeNull();
+    expect(qualifyTerminalNotice(entry({}, { movementKind: "constructor" }), now)).toBeNull();
   });
 
   it("keeps one stable dedupe key even if the notification is built on a retry", () => {
