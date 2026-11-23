@@ -120,7 +120,7 @@ function snapshotFrom(source: LiveSnapshot["source"], ev: Record<string, unknown
 
 /** Pure: one Gamma event (`GET /events/{id}`) -> the verified teams and an oriented snapshot. */
 export function snapshotFromGammaEvent(json: unknown, id: LiveIdentity, receivedAt: number):
-  SnapshotResult<{ teams: EventTeams; snapshot: LiveSnapshot | null; waiting: boolean }> {
+  SnapshotResult<{ teams: EventTeams; snapshot: LiveSnapshot | null; waiting: boolean; gameId?: string | null }> {
   if (!json || typeof json !== "object" || Array.isArray(json)) return { ok: false, reason: "malformed" };
   const ev = json as Record<string, unknown>;
   if (String(ev.id ?? "") !== id.eventId || (typeof ev.slug === "string" && ev.slug !== id.slug)) return { ok: false, reason: "other_event" };
@@ -130,8 +130,10 @@ export function snapshotFromGammaEvent(json: unknown, id: LiveIdentity, received
   if (!teams) return { ok: false, reason: "teams_mismatch" };
   const snap = snapshotFrom("gamma", ev, id, teams.orientation, receivedAt, ev.updatedAt);
   // Before the first published score the event is real and linked: waiting, not an error.
-  if (!snap.ok) return snap.reason === "no_score" ? { ok: true, value: { teams, snapshot: null, waiting: true } } : snap;
-  return { ok: true, value: { teams, snapshot: snap.value, waiting: false } };
+  // The event's own official game id (when the market link carried none) lets the Sports channel match this game.
+  const gameId = gid ?? null;
+  if (!snap.ok) return snap.reason === "no_score" ? { ok: true, value: { teams, snapshot: null, waiting: true, gameId } } : snap;
+  return { ok: true, value: { teams, snapshot: snap.value, waiting: false, gameId } };
 }
 
 /** Pure: does a raw Sports WS frame mention this game at all (cheap pre-filter before JSON.parse). */

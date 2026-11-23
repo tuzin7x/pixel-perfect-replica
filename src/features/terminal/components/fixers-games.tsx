@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
@@ -155,6 +155,21 @@ export function FixersGamesView() {
   );
 }
 
+const odd = (p: number) => (p > 0.001 && p < 0.999 ? (1 / p).toFixed(2).replace(".", ",") : "—");
+/** Live price from the last observed trade (owner 2026-11-23: odds in real time from the collector). */
+function LastTrade({ t, teamA, teamB }: { t: { at: number; pA: number; market: string }; teamA: string; teamB: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = window.setInterval(() => tick((n) => n + 1), 5000); return () => window.clearInterval(i); }, []);
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-black/20 px-2.5 py-1.5 text-xs">
+      <span className="font-bold uppercase tracking-wider text-muted-foreground">Último negócio</span>
+      <span><b className="text-team-a">{teamA}</b> <span className="font-mono font-bold">{odd(t.pA)}</span></span>
+      <span><b className="text-team-b">{teamB}</b> <span className="font-mono font-bold">{odd(1 - t.pA)}</span></span>
+      <span className="ml-auto text-muted-foreground">{relativeTime(t.at)}</span>
+    </p>
+  );
+}
+
 function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   const read = useServerFn(getMatchDecision);
   const q = useQuery({ queryKey: ["integrity", "decision", row.matchId], queryFn: () => read({ data: { matchId: row.matchId } }), staleTime: 10_000, refetchInterval: 20_000 });
@@ -206,6 +221,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               {!quote && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">sem livro de preços agora</span>}
             </div>
             <p className="mt-2 text-sm font-semibold">{mr.headline}.</p>
+            {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">

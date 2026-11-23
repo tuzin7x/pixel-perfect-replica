@@ -45,6 +45,8 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
   namesRef.current = names;
   const [state, dispatch] = useReducer((s: LiveState, a: LiveSnapshot | "reset") => (a === "reset" ? EMPTY_LIVE : reduceLive(s, a, namesRef.current)), EMPTY_LIVE);
   const [teams, setTeams] = useState<EventTeams | null>(null);
+  /** Official game id read from the event itself, used by the Sports channel when the link carried none. */
+  const [eventGameId, setEventGameId] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState<LiveReject | null>(null);
   const [rest, setRest] = useState<{ readAt: number | null; failing: boolean }>({ readAt: null, failing: false });
@@ -57,7 +59,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
   const realtime = () => wsAtRef.current !== null && deps.now() - wsAtRef.current <= SPORTS_REALTIME_WINDOW_MS;
 
   // A different fixture or link starts from nothing (the panel is also keyed by fixture).
-  useEffect(() => { dispatch("reset"); wsAtRef.current = null; setTeams(null); setWaiting(false); setProblem(null); setRest({ readAt: null, failing: false }); }, [key]);
+  useEffect(() => { dispatch("reset"); wsAtRef.current = null; setTeams(null); setEventGameId(null); setWaiting(false); setProblem(null); setRest({ readAt: null, failing: false }); }, [key]);
 
   useEffect(() => {
     const id = idRef.current;
@@ -87,6 +89,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
           setProblem(null);
           setTeams((t) => (t && t.orientation === r.value.teams.orientation && t.a.name === r.value.teams.a.name && t.b.name === r.value.teams.b.name ? t : r.value.teams));
           setWaiting(r.value.waiting);
+          if (r.value.gameId && !id!.gameId) setEventGameId(r.value.gameId);
           if (r.value.snapshot && !realtime()) dispatch(r.value.snapshot);
           if (r.value.snapshot?.ended === true) return; // final state: stop reading
         }
@@ -116,7 +119,8 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
   }, [enabled, key, ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const id = idRef.current;
+    const base = idRef.current;
+    const id = base && !base.gameId && eventGameId ? { ...base, gameId: eventGameId } : base;
     if (!enabled || !id || !teams || ended || typeof window === "undefined" || typeof WebSocket === "undefined") { setWs((w) => (w.status === "idle" ? w : { ...w, status: "idle" })); return; }
     const unsubscribe = deps.channel().subscribe({
       filter: (raw) => mentionsGame(raw, id),
@@ -126,7 +130,7 @@ export function useSportsLive(identity: LiveIdentity | null, names: { t1: string
       },
     }, (status) => setWs((w) => (w.status === status ? w : { ...w, status })));
     return unsubscribe;
-  }, [enabled, key, teams, ended]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, key, teams, ended, eventGameId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { state, teams, waiting, problem, rest, ws };
 }

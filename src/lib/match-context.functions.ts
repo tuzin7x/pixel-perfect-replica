@@ -71,6 +71,10 @@ export const getPandascoreMatchContext = createServerFn({ method: "POST" })
     if (process.env.PANDASCORE_BETTING_LICENSE_APPROVED !== "true") {
       throw new Error("Confirme a licença antes de consultar os dados.");
     }
+    // Viewer-independent (R33): one PandaScore read per fixture every 5 min serves every staff page view
+    // (the match page waited ~3 s for two external calls on each visit, owner 2026-11-23).
+    const { sharedCached } = await import("@/lib/shared-cache.server");
+    return sharedCached(`ps-match-context-v1:${data.matchId}`, { ttlMs: 5 * 60_000, staleMs: 60 * 60_000 }, async () => {
 
     const { data: match, error } = await context.supabase.from("matches")
       .select("id,source_id,team1_id,team2_id,scheduled_at")
@@ -152,4 +156,5 @@ export const getPandascoreMatchContext = createServerFn({ method: "POST" })
       },
       fetchedAt,
     };
+    });
   });
