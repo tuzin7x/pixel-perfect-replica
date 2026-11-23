@@ -118,11 +118,11 @@ export function FixersGamesView() {
                         (on ? "border-primary/70 bg-primary/10" : (r.suspicious ?? 0) > 0 ? "border-red-500/40 hover:bg-muted/40" : "border-border/60 hover:bg-muted/40")}>
                       <ScoreRing score={r.score} verdict={r.verdict as Verdict} size={38} />
                       <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                           {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
                             : r.status === "finished" ? <span>encerrado</span>
                             : <span className="font-semibold text-foreground">{relative(r.kickoffMs, now)}</span>}
-                          <span className="truncate">{r.tournament ?? ""}</span>
+                          <span className="min-w-0 truncate">{r.tournament ?? ""}</span>
                         </span>
                         <span className="block truncate text-sm font-semibold">{r.teamA} <span className="text-muted-foreground">x</span> {r.teamB}</span>
                         <span className="mt-1 block"><MiniBar A={d.A} B={d.B} /></span>
@@ -157,10 +157,11 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   const d = q.data;
   const mr = useMemo(() => d ? moneyRead({
     teamA: d.match.teamA, teamB: d.match.teamB, overall: d.overall, last15: d.last15, priceOpenA: d.priceOpenA, priceNowA: d.priceNowA,
-    askA: quote?.team1?.ask ?? null, askB: quote?.team2?.ask ?? null, eloA: d.eloA, suspiciousOn: d.suspiciousOn, score: d.score,
-  }) : null, [d, quote?.team1?.ask, quote?.team2?.ask]);
+    askA: quote?.team1?.ask ?? null, askB: quote?.team2?.ask ?? null, eloA: d.eloA, suspiciousOn: d.suspiciousOn, score: d.score, live: row.status === "live",
+  }) : null, [d, quote?.team1?.ask, quote?.team2?.ask, row.status]);
   const now = Date.now();
   const sideName = mr?.side ? (mr.side === "A" ? row.teamA : row.teamB) : null;
+  const leanName = mr?.lean ? (mr.lean === "A" ? row.teamA : row.teamB) : null;
   return (
     <article className="overflow-hidden rounded-xl border border-border/70 bg-card/70">
       <header className="flex flex-wrap items-center gap-3 border-b border-border/60 p-4">
@@ -188,7 +189,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
               <span className="rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-300">em teste · não é recomendação</span>
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h3 className="text-2xl font-black">{sideName ?? "Sem lado claro"}</h3>
+              <h3 className="text-2xl font-black">{sideName ?? (leanName ? <>{leanName} <span className="text-base font-semibold text-muted-foreground">(inclinação leve)</span></> : "Sem lado claro")}</h3>
               {mr.oddsNow && <span className="font-mono text-xl font-bold">{mr.oddsNow.toFixed(2).replace(".", ",")}</span>}
               {mr.share != null && <span className="text-sm text-muted-foreground">{Math.round(mr.share * 100)}% do dinheiro</span>}
             </div>
