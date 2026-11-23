@@ -65,6 +65,9 @@ const NOT_ENTITY: Record<string, string> = {
   real_orders: "ordens reais com chave de idempotência e estados (0188); registro operacional",
   real_order_events: "histórico append-only dos estados das ordens reais (0188)",
   alert_deliveries: "alertas já enviados por canal externo (0189); evita repetição",
+  user_wallet_vaults: "cofre do usuário: só texto cifrado no navegador (0190)",
+  user_copy_settings: "regras de cópia de cada usuário (0190)",
+  user_real_orders: "ordens reais enviadas do navegador de cada usuário (0190)",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

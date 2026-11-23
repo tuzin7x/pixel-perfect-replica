@@ -81,8 +81,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
   {
     label: "Operações",
     icon: WalletCards,
-    adminOnly: true,
-    items: [{ to: "/operacoes", label: "Operações", icon: WalletCards }],
+    items: [{ to: "/carteira", label: "Operações", icon: WalletCards }],
   },
   { label: "7x Predict", icon: Bot, items: [{ to: "/painel", label: "7x Predict", icon: Bot }] },
   { label: "Ajustes", icon: Settings, footer: true, items: [{ to: "/configuracoes", label: "Ajustes", icon: Settings }] },
@@ -113,11 +112,11 @@ export const WORKSPACES: Workspace[] = [
   },
   {
     label: "Operações",
-    adminOnly: true,
-    match: ["/operacoes"],
+    match: ["/carteira", "/operacoes"],
     tabs: [
-      { to: "/operacoes", label: "Minha Polymarket", icon: WalletCards },
-      { to: "/operacoes/copytrade", label: "Copytrade", icon: Rocket },
+      { to: "/carteira", label: "Minha carteira", icon: WalletCards, hint: "Sua conta, cifrada com a sua senha, e a cópia automática" },
+      { to: "/operacoes", label: "Conta do 7x", icon: WalletCards, adminOnly: true },
+      { to: "/operacoes/copytrade", label: "Copytrade (análise)", icon: Rocket, adminOnly: true },
     ],
   },
   {
@@ -155,7 +154,7 @@ export function workspaceFor(path: string): Workspace | undefined {
 export function destinationFor(path: string): string | undefined {
   const w = workspaceFor(path);
   if (w?.label === "Polymarket Fixers") return "/pro-terminal/anomaly";
-  if (w?.label === "Operações") return "/operacoes";
+  if (w?.label === "Operações") return "/carteira";
   if (w?.label === "7x Predict") return "/painel";
   if (w?.label === "Ajustes") return "/configuracoes";
   if (w?.label === "Partidas" || path.startsWith("/partidas/")) return "/partidas-anteriores";

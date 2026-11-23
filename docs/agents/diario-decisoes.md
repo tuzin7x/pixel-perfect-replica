@@ -1729,3 +1729,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - as duas chaves começam desligadas.
 - **Alternativa descartada:** assinar no navegador. A dona usa conta de e-mail e quer o modo automático, que precisa de assinatura no servidor.
 - **Risco conhecido:** o servidor roda em Cloudflare Workers, e o país de saída pode variar. Se a Polymarket o vir num país close-only, as ordens automáticas são recusadas e registradas como "descartada".
+
+## 2026-11-23 (~16h UTC): dona — carteira própria para todos os usuários (opção B, cofre no navegador)
+- **Pedido:** cada usuário coloca a chave e opera, com segurança primeiro.
+- **Decisão:** cofre cifrado no navegador com a senha do usuário (PBKDF2 600 mil + AES-GCM). O servidor só guarda o texto cifrado. Ordens e cópias saem do navegador enquanto a aba está aberta; ao voltar, basta a senha.
+- **Alternativas descartadas:** chave cifrada no servidor, porque o servidor teria de decifrar para assinar (ponto único de roubo) e as ordens sairiam do país do servidor, contornando a regra de país da Polymarket; e formulário em texto simples.
+- **Implementação:** migração 0190 (aplicada e conferida: RLS por usuário, sem escrita direta do navegador); `vault-crypto.ts` com 4 testes; `my-wallet.server.ts` com 3 testes; `browser-trading.ts`; página `/carteira`; Operações aberta a todos, mantendo as abas de admin.
