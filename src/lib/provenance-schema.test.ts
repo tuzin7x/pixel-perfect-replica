@@ -61,6 +61,9 @@ const NOT_ENTITY: Record<string, string> = {
   alert_reads: "estado de leitura de alertas por usuário",
   operations_audit_log: "log de auditoria das ações do dono em Operações (0186); append-only",
   feature_flags: "chaves dos módulos e trava de ordens reais (0187); configuração, não entidade",
+  trading_settings: "limites das ordens reais da dona (0188); configuração",
+  real_orders: "ordens reais com chave de idempotência e estados (0188); registro operacional",
+  real_order_events: "histórico append-only dos estados das ordens reais (0188)",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

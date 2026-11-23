@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Ban, CircleCheck, Eye, FlaskConical, Lock, RefreshCw, ShieldAlert, WalletCards } from "lucide-react";
 import { getCopytradeSimulation, getMyOperationsSettings, getMyPolymarket, saveMyOperationsSettings } from "@/lib/operations.functions";
 import { addWatchedTerminalWallet } from "@/lib/pro-terminal.functions";
-import { DEFAULT_COPY_RULES, realTradingBlockers, type CopyDecision, type CopyRules } from "@/lib/engine/copytrade";
+import { DEFAULT_COPY_RULES, type CopyDecision, type CopyRules } from "@/lib/engine/copytrade";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalPageIntro, TerminalEmpty, friendlyCard, friendlySubcard } from "@/features/terminal/components/terminal-friendly";
 import { TerminalState, terminalDate } from "@/features/terminal/components/terminal-shared";
@@ -43,21 +44,6 @@ function useOperationsSettings() {
   return { settings: q.data, loaded: q.isSuccess || q.isError, save: m.mutate, saving: m.isPending, saveError: m.error as Error | null };
 }
 
-/** Region check from the viewer's own browser (the server's IP would not be the user's region). */
-function useGeoblock() {
-  return useQuery({
-    queryKey: ["polymarket", "geoblock"],
-    queryFn: async () => {
-      const res = await fetch("https://polymarket.com/api/geoblock", { headers: { accept: "application/json" } });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      return (await res.json()) as { blocked?: boolean; country?: string; region?: string };
-    },
-    staleTime: 10 * 60_000,
-    retry: 1,
-    meta: { persist: false },
-  });
-}
-
 function Pill({ tone, children }: { tone: "fact" | "sim" | "blocked" | "ok"; children: React.ReactNode }) {
   const cls = {
     fact: "border-sky-500/40 bg-sky-500/10 text-sky-200",
@@ -66,28 +52,6 @@ function Pill({ tone, children }: { tone: "fact" | "sim" | "blocked" | "ok"; chi
     ok: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
   }[tone];
   return <span className={"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide " + cls}>{children}</span>;
-}
-
-function EligibilityCard({ connected }: { connected: boolean }) {
-  const geo = useGeoblock();
-  const blockers = realTradingBlockers({
-    geoblocked: geo.isError ? null : geo.data ? !!geo.data.blocked : null,
-    country: geo.data?.country ?? null,
-    accountConnected: connected,
-  });
-  return (
-    <section className={friendlyCard} aria-label="Operações reais">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-bold"><Lock className="size-4" aria-hidden="true" /> Ordens reais pelo 7x</h2>
-        <Pill tone="blocked"><Ban className="size-3" aria-hidden="true" /> bloqueadas</Pill>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {geo.isLoading ? "Verificando a sua região na Polymarket…" : geo.data ? `A Polymarket identifica o seu acesso como ${geo.data.country ?? "?"}${geo.data.region ? " / " + geo.data.region : ""}${geo.data.blocked ? ", com bloqueio para abrir posições" : ""}.` : "Não foi possível consultar a região agora."}
-      </p>
-      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
-      <p className="mt-2 text-xs text-muted-foreground">Consulta e simulação continuam disponíveis. O 7x nunca pede a sua chave privada e não tenta contornar o bloqueio regional.</p>
-    </section>
-  );
 }
 
 export function MyPolymarketView() {
@@ -115,7 +79,7 @@ export function MyPolymarketView() {
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Operações" title="Minha Polymarket" icon={WalletCards}
         description="Saldo em posições, posições abertas e encerradas e as últimas operações da sua conta, lidos da API pública da Polymarket.">
-        <p className="text-xs text-muted-foreground">Conexão só de leitura pelo endereço público. Para operar, a Polymarket exige assinatura da própria carteira, o que não é possível a partir do Brasil.</p>
+        <p className="text-xs text-muted-foreground">Leitura pelo endereço público. As ordens reais usam a carteira configurada no servidor (painel "Conta real" abaixo), dentro dos seus limites.</p>
       </TerminalPageIntro>
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); writeLocal(ADDRESS_KEY, a); ops.save({ address: a }); }}>
         <label className="min-w-[16rem] flex-1 text-sm font-semibold">
@@ -127,7 +91,7 @@ export function MyPolymarketView() {
         <button type="submit" disabled={!valid} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Conectar (leitura)</button>
         {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); writeLocal(ADDRESS_KEY, ""); ops.save({ address: null }); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
       </form>
-      <EligibilityCard connected={!!address} />
+      <RealTradingPanel />
       {!address && <TerminalEmpty title="Nenhuma conta conectada">Informe o endereço público para ver posições e operações.</TerminalEmpty>}
       {address && <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="a sua conta" />}
       {d && (
@@ -242,9 +206,7 @@ export function CopytradeView() {
               <Icon className="size-4" aria-hidden="true" /> {label}
             </button>
           ))}
-          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-red-500/40 px-3.5 text-sm font-semibold text-red-200" title="A Polymarket não permite abrir posições a partir do Brasil">
-            <Lock className="size-4" aria-hidden="true" /> Real: bloqueado
-          </span>
+          <RealCopyPill />
         </div>
       </TerminalPageIntro>
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (ADDRESS_RE.test(addr.trim())) add.mutate(); }}>
@@ -314,5 +276,17 @@ export function CopytradeView() {
         </>
       )}
     </div>
+  );
+}
+
+/** Real copytrade state (automatic, within the limits set in Operações › Conta real). */
+function RealCopyPill() {
+  const t = useTradingStatus();
+  const on = !!t.data?.flags.copy && !!t.data?.flags.real && !!t.data?.secretsOk && t.data?.geo.blocked === false;
+  return (
+    <Link to="/operacoes" className={"inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold " + (on ? "border-emerald-500/60 text-emerald-300" : "border-border text-muted-foreground")}
+      title="Configure em Operações › Conta real">
+      <Lock className="size-4" aria-hidden="true" /> Real: {on ? "ligado (automático)" : "desligado"}
+    </Link>
   );
 }
