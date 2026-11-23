@@ -20,6 +20,7 @@ import {
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
 import { LiveTradesFeed } from "./live-trades-feed";
+import { FixValidationPanel } from "./fix-validation-panel";
 import { MatchMarketsPanel } from "./match-markets-panel";
 import { MoneyFlowStory } from "./money-flow-story";
 import { MatchBettorsPanel } from "./match-bettors-panel";
@@ -187,6 +188,7 @@ export function IntegrityBoardView() {
           );
         })}
       </ul>
+      <FixValidationPanel />
       <details className="rounded-2xl border border-border/60 bg-card/40 p-4">
         <summary className="cursor-pointer text-sm font-bold">O monitor funciona? (entradas simuladas e validação)</summary>
         <p className="mt-2 text-xs text-muted-foreground">{DISCLAIMER} Regra simulada {PAPER_RULE.version}: {usd(PAPER_RULE.stakeUsd)} no lado do dinheiro quando o índice passa de {PAPER_RULE.minScore}; lida só com 150 entradas.</p>
