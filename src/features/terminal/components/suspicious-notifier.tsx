@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { relativeTime } from "@/lib/relative-time";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
@@ -27,7 +28,7 @@ function saveShown(s: Set<string>) {
 
 export function useAdminAlerts(enabled: boolean) {
   const read = useServerFn(getAlerts);
-  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
+  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
 }
 
 export const NOTICE_SECONDS = 15;
@@ -47,7 +48,7 @@ function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => vo
       <div className="flex items-center gap-2 bg-gradient-to-r from-red-600/40 to-transparent px-3 py-2">
         <Siren className="size-4 text-red-300" aria-hidden="true" />
         <span className="text-xs font-black uppercase tracking-wider text-red-200">Carteira suspeita</span>
-        <span className="ml-auto font-mono text-xs text-zinc-300">{hhmm(w.at)}</span>
+        <span className="ml-auto font-mono text-xs text-zinc-300" title={hhmm(w.at)}>{relativeTime(w.at)}</span>
         <span className="flex size-7 items-center justify-center rounded-full border border-red-400/60 font-mono text-xs font-black text-red-100 tabular-nums" aria-label={`Fecha em ${Math.max(0, left)} segundos`}>{Math.max(0, left)}</span>
         <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex size-7 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10">
           <X className="size-4" aria-hidden="true" />

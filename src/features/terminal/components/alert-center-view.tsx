@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -102,7 +103,7 @@ export function AlertCenterView() {
                       <p className="mt-1 text-base font-black">{i.wallet.match}</p>
                       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {([
-                          ["Hora", new Date(i.wallet.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })],
+                          ["Quando", relativeTime(i.wallet.at)],
                           ["O que fez", i.wallet.kind.replace(/_/g, " ")],
                           ["Time · mercado", `${i.wallet.team ?? "?"} · ${i.wallet.market ?? "?"}`],
                           ["Valor", "US$ " + i.wallet.usd.toLocaleString("pt-BR")],
