@@ -1,4 +1,4 @@
-import { analyzeLargeMovements, DEFAULT_LARGE_TRADE_USD, type LargeWalletTrade } from "./terminal-large-movements";
+import { analyzeLargeMovements, DEFAULT_LARGE_TRADE_USD, type LargeWalletTrade } from "@/lib/terminal-large-movements";
 import { observedWindowExposure } from "./wallet-observed-exposure";
 
 /** A confirmed buy or sale in the persisted ledger. The ledger can be incomplete:

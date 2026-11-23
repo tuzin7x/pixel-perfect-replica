@@ -19,7 +19,7 @@ import { fetchTradesByWallet, fetchTradesByCondition } from "@/lib/polymarket/wa
 import {
   buildWalletMovementAlerts,
   WALLET_MOVEMENT_SCORE_VERSION,
-} from "@/lib/wallet-alert-evidence";
+} from "@/features/terminal/lib/wallet-alert-evidence";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { isSeriesWinnerMarket } from "@/lib/polymarket/market-data";
 import type { Database } from "@/integrations/supabase/types";
