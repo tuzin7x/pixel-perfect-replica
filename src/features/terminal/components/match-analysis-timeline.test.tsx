@@ -21,6 +21,21 @@ const fixtures = vi.hoisted(() => ({
   markerTrades: [] as NonNullable<EvidenceProps["markerTrades"]>,
   report: null as Parameters<EvidenceProps["onVerifiedMarket"]>[0],
 }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/pro-terminal.functions", () => ({
+  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) =>
+    JSON.stringify(await fixtures.readDetail({}, data.matchId))),
+  readTerminalMatchAnalysisTrades: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => {
+    const rows = await Promise.all(data.conditionIds.map((id) => fixtures.readTrades({}, id, 200)));
+    return JSON.stringify(rows.flat().sort(
+      (a: { timestamp: string }, b: { timestamp: string }) =>
+        Date.parse(b.timestamp) - Date.parse(a.timestamp),
+    ));
+  }),
+  readTerminalMatchAnalysisAnomalies: vi.fn(async ({ data }: {
+    data: { matchId: string; conditionIds: string[] };
+  }) => JSON.stringify(await fixtures.readAlerts({}, data.matchId, undefined, data.conditionIds))),
+}));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/pro-terminal-readers", () => ({
   readMatchDetail: fixtures.readDetail,

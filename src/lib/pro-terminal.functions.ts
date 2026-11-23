@@ -9,6 +9,27 @@ import {
   validateTerminalWallet,
 } from "./pro-terminal-contracts";
 
+/** Limita as condições consultadas pela tela de partida, sem ampliar os privilégios de leitura. */
+function validateMatchConditions(input: { conditionIds: string[] }) {
+  const ids = input?.conditionIds;
+  if (
+    !Array.isArray(ids) ||
+    ids.length > 10 ||
+    ids.some((id) => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id))
+  ) {
+    throw new Error("Há mais mercados do que o limite desta tela ou uma condição inválida.");
+  }
+  return ids.map((id) => id.toLowerCase());
+}
+
+function validateMatchAnomalyRead(input: { matchId: string; conditionIds: string[] }) {
+  return {
+    matchId: validateTerminalMatch({ matchId: input?.matchId }),
+    conditionIds: validateMatchConditions({ conditionIds: input?.conditionIds }),
+  };
+}
+
+
 export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(validateTerminalWallet)
@@ -33,6 +54,64 @@ export const readWatchedTerminalWallets = createServerFn({ method: "GET" })
     // is intentionally not serialized (Record<string, unknown> is not safe).
     const wallets = await readWatchedWallets(context.supabase);
     return wallets.map(({ id, address, alias }) => ({ id, address, alias: alias ?? null }));
+  });
+
+/** All match statuses use the same page-bounded reader as the former browser view. */
+export const readTerminalMatchesForView = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { status: "all" | "live" | "upcoming" | "finished" }) => {
+    if (!["all", "live", "upcoming", "finished"].includes(input?.status))
+      throw new Error("Filtro de partidas inválido.");
+    return { status: input.status };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatches } = await import("./pro-terminal-readers");
+    const statuses = data.status === "all"
+      ? (["live", "upcoming", "finished"] as const) : [data.status];
+    const pages = await Promise.all(statuses.map((status) => readMatches(context.supabase, status)));
+    return JSON.stringify(pages.flat());
+  });
+
+export const readTerminalMatchRankingForView = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readAnomalyRanking } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readAnomalyRanking(context.supabase, 100));
+  });
+
+export const readTerminalClaimsForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { conditionIds: string[] }) => {
+    const ids = input?.conditionIds;
+    if (!Array.isArray(ids) || ids.length > 500 ||
+      ids.some((id) => typeof id !== "string" || !/^0x[0-9a-f]{64}$/i.test(id)))
+      throw new Error("Lista de mercados inválida.");
+    return { conditionIds: ids };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readConditionClaims } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readConditionClaims(context.supabase, data.conditionIds));
+  });
+
+/** Full stored-history read, with the same complete-or-error page cap as before. */
+export const readTerminalFullTradesForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { asOf: string }) => {
+    if (typeof input?.asOf !== "string" || !Number.isFinite(Date.parse(input.asOf)))
+      throw new Error("Data de referência inválida.");
+    return { asOf: input.asOf };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readFullTerminalTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readFullTerminalTrades(context.supabase, data.asOf));
   });
 
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
@@ -123,4 +202,101 @@ export const inspectTerminalMarket = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readTerminalMarketEvidence } = await import("./terminal-market-evidence.server");
     return readTerminalMarketEvidence(context.supabase, supabaseAdmin, data);
+  });
+
+/** Wallet-list read through authenticated, RLS-scoped Supabase client. */
+export const readTerminalListWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTrackedWallets } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readTrackedWallets(context.supabase));
+  });
+
+/** Wallet-list read through authenticated, RLS-scoped Supabase client. */
+export const readTerminalListTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readRecentWalletTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readRecentWalletTrades(context.supabase));
+  });
+
+/** Unresolved wallet anomaly badges, read with the caller's RLS permissions. */
+export const readTerminalUnresolvedWalletAnomalies = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readUnresolvedWalletAnomalies } = await import("./pro-terminal-readers");
+    const rows = await readUnresolvedWalletAnomalies(context.supabase);
+    return rows.map(({ id, wallet_id, score }) => ({ id, wallet_id, score }));
+  });
+
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readTrackedWallets } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readTrackedWallets(context.supabase));
+  });
+
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readRecentWalletTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readRecentWalletTrades(context.supabase));
+  });
+
+/** RLS-scoped dashboard read. JSON transfer retains the existing reader payload. */
+export const readTerminalDashboardAlerts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readIndividualTerminalAnomalies } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readIndividualTerminalAnomalies(context.supabase));
+  });
+
+/** Leitura autenticada e sujeita à RLS: nenhum dado interno é consultado no navegador. */
+export const readTerminalMatchAnalysisDetail = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchDetail } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readMatchDetail(context.supabase, data));
+  });
+
+/** Preserva o limite de 200 operações por condição e no máximo dez condições. */
+export const readTerminalMatchAnalysisTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateMatchConditions)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchTrades } = await import("./pro-terminal-readers");
+    const rows = await Promise.all(data.map((id) => readMatchTrades(context.supabase, id, 200)));
+    return JSON.stringify(rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  });
+
+/** A RLS da sessão e a verificação administrativa continuam aplicadas às anomalias. */
+export const readTerminalMatchAnalysisAnomalies = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateMatchAnomalyRead)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readMatchAnomalies } = await import("./pro-terminal-readers");
+    return JSON.stringify(
+      await readMatchAnomalies(context.supabase, data.matchId, undefined, data.conditionIds),
+    );
   });

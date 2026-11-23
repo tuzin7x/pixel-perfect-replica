@@ -28,6 +28,15 @@ export async function addTerminalWallet(db: any, input: ReturnType<typeof valida
   return { address: input.address };
 }
 
+async function checkpointSize(db: any): Promise<number | null> {
+  try {
+    const { data } = await db.from("wallet_incremental_checkpoints").select("checkpoint").limit(1).maybeSingle();
+    return data?.checkpoint ? JSON.stringify(data.checkpoint).length : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Read operational logs only after the server function has checked the admin role. */
 export async function readTerminalSyncStatus(db: import("./pro-terminal-readers").Db) {
   const { data, error } = await db
@@ -87,6 +96,9 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       headRequests: count(metadata.headRequests),
       historyRequests: count(metadata.historyRequests),
       coverage: recorded === "partial" ? "partial" : "not_attested",
+      // Incident 2026-11-23: rounds that ran with errors and stored nothing, and the checkpoint size (cap 4 MB).
+      stalledRuns: (data ?? []).filter((row) => row.error_count > 0 && !row.trades_inserted).length,
+      checkpointBytes: await checkpointSize(db),
     },
     ...(measured
       ? {

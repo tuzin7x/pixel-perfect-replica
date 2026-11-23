@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import { readMatchDetail, readMatchTrades, readMatchAnomalies } from "@/lib/pro-terminal-readers";
+import type { readMatchDetail, readMatchAnomalies, WalletTradeRow, WalletAddressRow } from "@/lib/pro-terminal-readers";
+import {
+  readTerminalMatchAnalysisDetail,
+  readTerminalMatchAnalysisTrades,
+  readTerminalMatchAnalysisAnomalies,
+} from "@/lib/pro-terminal.functions";
 import { terminalKeys, terminalMoney, terminalWalletName } from "@/lib/pro-terminal-view";
 import { conditionKey, uniqueConditionLinks, verifiedConditionMarketLabels } from "@/lib/terminal-market-links";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -19,7 +24,7 @@ import {
 
 import { MarketEvidencePanel, type TerminalMarketInspection } from "./market-evidence-panel";
 import { LargeMovementList } from "./large-movement-list";
-import { DEFAULT_LARGE_TRADE_USD } from "@/lib/terminal-large-movements";
+import { DEFAULT_LARGE_TRADE_USD } from "@/features/terminal/lib/terminal-large-movements";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { movementContext } from "@/features/terminal/lib/terminal-movement-context";
 import { WalletNetworkPanel } from "./wallet-network-panel";
@@ -30,6 +35,8 @@ import {
   useVerifiedTerminalLinks,
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
+
+type LinkedTrade = WalletTradeRow & { wallet?: Pick<WalletAddressRow, "id" | "address" | "alias"> | null };
 
 type TimelineInspection = {
   matchId: string;
@@ -43,6 +50,9 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const inspected = useTerminalInspectedLinks();
   const [inspection, setInspection] = useState<TimelineInspection | null>(null);
   const { polling, timezone, preferences } = useTerminalPreferences();
+  const getMatchDetail = useServerFn(readTerminalMatchAnalysisDetail);
+  const getMatchTrades = useServerFn(readTerminalMatchAnalysisTrades);
+  const getMatchAnomalies = useServerFn(readTerminalMatchAnalysisAnomalies);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -50,7 +60,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   };
   const detail = useQuery({
     queryKey: [...terminalKeys.all, "match", matchId],
-    queryFn: ({ signal }) => readMatchDetail(supabase, matchId, signal),
+    queryFn: async () => JSON.parse(await getMatchDetail({ data: { matchId } })) as Awaited<ReturnType<typeof readMatchDetail>>,
     ...options,
   });
   const maps = useQuery({
@@ -109,19 +119,16 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
   const trades = useQuery({
     queryKey: [...terminalKeys.all, "match-trades", matchId, conditions],
     enabled: !!detail.data?.match && conditions.length > 0,
-    queryFn: async ({ signal }) => {
+    queryFn: async () => {
       if (conditions.length > 10) throw new Error("Há mais mercados do que o limite desta tela.");
-      const rows = await Promise.all(
-        conditions.map((cid) => readMatchTrades(supabase, cid, 200, signal)),
-      );
-      return rows.flat().sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      return JSON.parse(await getMatchTrades({ data: { conditionIds: conditions } })) as LinkedTrade[];
     },
     ...options,
   });
   const anomalies = useQuery({
     queryKey: [...terminalKeys.all, "match-anomalies", matchId, conditions],
     enabled: !!detail.data?.match,
-    queryFn: ({ signal }) => readMatchAnomalies(supabase, matchId, signal, conditions),
+    queryFn: async () => JSON.parse(await getMatchAnomalies({ data: { matchId, conditionIds: conditions } })) as Awaited<ReturnType<typeof readMatchAnomalies>>,
     ...options,
   });
   const match = detail.data?.match;
@@ -287,7 +294,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
                           {
                             id: trade.wallet_id,
                             address: trade.wallet.address,
-                            alias: trade.wallet.alias,
+                            alias: trade.wallet.alias ?? null,
                           },
                         ]
                       : [],

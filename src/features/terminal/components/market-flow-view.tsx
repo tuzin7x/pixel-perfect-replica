@@ -5,14 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { supabase } from "@/integrations/supabase/client";
-import {
-  readConditionClaims,
-  readFullTerminalTrades,
-  readMatches,
-  readRecentWalletTrades,
-  readTrackedWallets,
-} from "@/lib/pro-terminal-readers";
+import type { readConditionClaims, readFullTerminalTrades, readMatches, readRecentWalletTrades, readTrackedWallets } from "@/lib/pro-terminal-readers";
 import {
   terminalKeys,
   terminalMatchesSearch,
@@ -26,7 +19,7 @@ import {
   type FlowTrade,
   type FlowWindow,
 } from "@/features/terminal/lib/terminal-market-flow";
-import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
+import { verifyTerminalLinks, readTerminalMatchesForView, readTerminalClaimsForView, readTerminalDashboardWallets, readTerminalDashboardTrades, readTerminalFullTradesForView } from "@/lib/pro-terminal.functions";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 import { terminalShortId } from "@/lib/pro-terminal-view";
@@ -57,6 +50,11 @@ export function MarketFlowView() {
     if (match) { setSearch(match[1]!.toLowerCase()); setStatus("all"); }
   }, [currentHash]);
   const { polling, timezone } = useTerminalPreferences();
+  const readMatchRows = useServerFn(readTerminalMatchesForView);
+  const readWalletRows = useServerFn(readTerminalDashboardWallets);
+  const readRecentRows = useServerFn(readTerminalDashboardTrades);
+  const readHistoricalRows = useServerFn(readTerminalFullTradesForView);
+  const readClaimRows = useServerFn(readTerminalClaimsForView);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -64,26 +62,23 @@ export function MarketFlowView() {
   };
   const query = useQuery({
     queryKey: terminalKeys.matches(status),
-    queryFn: async ({ signal }) => status === "all"
-      ? (await Promise.all((["live", "upcoming", "finished"] as const)
-          .map(value => readMatches(supabase, value, signal)))).flat()
-      : readMatches(supabase, status, signal),
+    queryFn: async () => JSON.parse(await readMatchRows({ data: { status } })) as Awaited<ReturnType<typeof readMatches>>,
     ...options,
   });
   const catalog = useQuery({
     queryKey: terminalKeys.wallets,
-    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    queryFn: async () => JSON.parse(await readWalletRows()) as Awaited<ReturnType<typeof readTrackedWallets>>,
     staleTime: 30_000, refetchInterval: polling, refetchIntervalInBackground: false,
   });
   const recent = useQuery({
     queryKey: terminalKeys.trades,
-    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    queryFn: async () => JSON.parse(await readRecentRows()) as Awaited<ReturnType<typeof readRecentWalletTrades>>,
     enabled: window !== "total",
     ...options,
   });
   const historical = useQuery({
     queryKey: [...terminalKeys.all, "trades-all-stored"],
-    queryFn: ({ signal }) => readFullTerminalTrades(supabase, new Date().toISOString(), signal),
+    queryFn: async () => JSON.parse(await readHistoricalRows({ data: { asOf: new Date().toISOString() } })) as Awaited<ReturnType<typeof readFullTerminalTrades>>,
     enabled: window === "total",
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -122,7 +117,7 @@ export function MarketFlowView() {
   const claims = useQuery({
     queryKey: [...terminalKeys.all, "condition-claims", savedConditions],
     enabled: savedConditions.length > 0,
-    queryFn: ({ signal }) => readConditionClaims(supabase, savedConditions, signal),
+    queryFn: async () => JSON.parse(await readClaimRows({ data: { conditionIds: savedConditions } })) as Awaited<ReturnType<typeof readConditionClaims>>,
     ...options,
   });
   const claimsReady =
@@ -334,9 +329,14 @@ export function MarketFlowView() {
             <article key={m.id} className={friendlyCard}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold"><MatchLink id={m.id}>{terminalMatchName(m)}</MatchLink></h2>
-                <Link to="/pro-terminal/matches/$matchId" params={{matchId:m.id}} className={friendlyAction}>
-                  Ver partida <ArrowRight className="size-3.5"/>
-                </Link>
+                <span className="flex flex-wrap gap-2">
+                  <Link to="/pro-terminal/integridade/$matchId" params={{matchId:m.id}} className={friendlyAction}>
+                    Relatório de suspeita <ArrowRight className="size-3.5"/>
+                  </Link>
+                  <Link to="/pro-terminal/matches/$matchId" params={{matchId:m.id}} className={friendlyAction}>
+                    Ver partida <ArrowRight className="size-3.5"/>
+                  </Link>
+                </span>
               </div>
               <p className="text-xs text-muted-foreground">
                 {m.tournaments?.name} · {m.format || "Formato não informado"} ·{" "}

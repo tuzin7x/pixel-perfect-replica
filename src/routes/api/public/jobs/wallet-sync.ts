@@ -16,7 +16,7 @@ export const Route = createFileRoute("/api/public/jobs/wallet-sync")({
             { status: 503 },
           );
         }
-        const { handleWalletCollection } = await import("@/lib/wallet-collection.server");
+        const { handleWalletCollection } = await import("@/features/terminal/server/wallet-collection.server");
         return handleWalletCollection("incremental", waitUntil);
       },
     },

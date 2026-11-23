@@ -6,7 +6,7 @@ import {
   analyzeLargeMovements,
   DEFAULT_LARGE_TRADE_USD,
   type LargeWalletTrade,
-} from "../../../src/lib/terminal-large-movements";
+} from "../../../src/features/terminal/lib/terminal-large-movements";
 import { marketOutcomeFlows, type FlowTrade } from "../../../src/lib/terminal-market-flow";
 
 type Row = LargeWalletTrade & FlowTrade & { received_at: string; created_at: string };

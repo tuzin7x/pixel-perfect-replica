@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";
 import { terminalMoney, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
-import type { LargeMovement, LargeWalletTrade } from "@/lib/terminal-large-movements";
+import type { LargeMovement, LargeWalletTrade } from "@/features/terminal/lib/terminal-large-movements";
 import { terminalMovementEvidence } from "@/features/terminal/lib/terminal-transaction-evidence";
 import { largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";

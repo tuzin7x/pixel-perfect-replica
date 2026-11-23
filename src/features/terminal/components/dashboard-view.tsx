@@ -8,8 +8,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
-import {
+import type {
   readTrackedWallets,
   readRecentWalletTrades,
   readIndividualTerminalAnomalies,
@@ -23,7 +22,7 @@ import { terminalAlertTitle } from "@/features/terminal/lib/terminal-anomalies";
 import { recordedAction } from "@/features/terminal/lib/terminal-friendly-copy";
 import { verifiedConditionMarketLabels, uniqueConditionLinks, conditionKey } from "@/lib/terminal-market-links";
 import { TerminalExplain, friendlyAction } from "./terminal-friendly";
-import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
+import { getTerminalSyncStatus, readTerminalDashboardWallets, readTerminalDashboardTrades, readTerminalDashboardAlerts } from "@/lib/pro-terminal.functions";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { WalletLink, terminalDate } from "./terminal-shared";
@@ -80,6 +79,9 @@ export function DashboardView() {
   const [showCollector, setShowCollector] = useState(false);
   const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
   const getStatus = useServerFn(getTerminalSyncStatus);
+  const getWallets = useServerFn(readTerminalDashboardWallets);
+  const getTrades = useServerFn(readTerminalDashboardTrades);
+  const getAlerts = useServerFn(readTerminalDashboardAlerts);
   const options = {
     staleTime: 30_000,
     refetchInterval: polling,
@@ -87,17 +89,17 @@ export function DashboardView() {
   };
   const walletsQuery = useQuery({
     queryKey: terminalKeys.wallets,
-    queryFn: ({ signal }) => readTrackedWallets(supabase, signal),
+    queryFn: async () => JSON.parse(await getWallets()) as Awaited<ReturnType<typeof readTrackedWallets>>,
     ...options,
   });
   const alertsQuery = useQuery({
     queryKey: [...terminalKeys.all, "individual-alerts"],
-    queryFn: ({ signal }) => readIndividualTerminalAnomalies(supabase, signal),
+    queryFn: async () => JSON.parse(await getAlerts()) as Awaited<ReturnType<typeof readIndividualTerminalAnomalies>>,
     ...options,
   });
   const tradesQuery = useQuery({
     queryKey: terminalKeys.trades,
-    queryFn: ({ signal }) => readRecentWalletTrades(supabase, signal),
+    queryFn: async () => JSON.parse(await getTrades()) as Awaited<ReturnType<typeof readRecentWalletTrades>>,
     ...options,
   });
   const syncQuery = useQuery({
@@ -497,6 +499,8 @@ export function DashboardView() {
               <p className="mt-1 text-sm font-semibold">{syncQuery.data?.diagnostics?.pendingPages ?? "—"} / {syncQuery.data?.diagnostics?.historyJobs ?? "—"}</p>
             </div>
           </div>
+          {(syncQuery.data?.diagnostics?.stalledRuns ?? 0) >= 2 && <p role="alert" className="text-sm font-semibold text-red-300">A coleta rodou {syncQuery.data!.diagnostics.stalledRuns} vezes seguidas com erro e sem gravar operações. Os números desta tela podem estar parados.</p>}
+          {syncQuery.data?.diagnostics?.checkpointBytes != null && syncQuery.data.diagnostics.checkpointBytes > 1_500_000 && <p role="alert" className="text-sm text-amber-300">O estado interno da coleta está grande ({Math.round(syncQuery.data.diagnostics.checkpointBytes / 1000)} KB); ele é podado automaticamente, mas convém acompanhar.</p>}
           {!!syncQuery.data?.diagnostics?.recentThrottledRuns && <p role="status" className="text-sm text-muted-foreground">A Polymarket limitou consultas (HTTP 429) em {syncQuery.data.diagnostics.recentThrottledRuns} das últimas 5 execuções. As tentativas foram adiadas; a captura não é integral.</p>}
           {(syncQuery.data?.metrics.crossPageChecked != null ||
             syncQuery.data?.metrics.crossPageCapped != null ||

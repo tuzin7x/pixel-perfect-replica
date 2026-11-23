@@ -17,6 +17,7 @@ import {
   type Verdict,
 } from "@/lib/engine/match-integrity";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
+import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
 import {
   TerminalPageIntro,
   TerminalEmpty,
@@ -360,6 +361,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
             </div>
           )}
           <ScoreChart timeline={tl} />
+          <OrderTicketPanel matchId={data.match.matchId} />
           <StageBars
             stages={last.analysis.stages}
             teamA={data.match.teamA}

@@ -62,3 +62,44 @@ export const saveMyOperationsSettings = createServerFn({ method: "POST" })
     if (error) throw new Error("Não foi possível salvar as suas preferências.");
     return { ok: true };
   });
+
+/** Public CLOB book of one outcome token, for the simulated order ticket. Read-only, never an order. */
+export const getOrderBook = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { tokenId: string }) => {
+    if (!/^\d{10,90}$/.test(input?.tokenId ?? "")) throw new Error("Token inválido.");
+    return input.tokenId;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const res = await fetch(`https://clob.polymarket.com/book?token_id=${data}`, { signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } });
+    if (!res.ok) throw new Error(`Livro indisponível (HTTP ${res.status}).`);
+    const raw = (await res.json()) as any;
+    const { normalizeBook } = await import("./engine/order-ticket");
+    const book = normalizeBook(raw);
+    return { ...book, minOrderSize: Number(raw.min_order_size ?? 0) || null, tickSize: Number(raw.tick_size ?? 0) || null, readAt: Date.now() };
+  });
+
+/** Outcome tokens of a fixture's linked markets, from the stored fills (no guess: unseen tokens are absent). */
+export const getMatchTokens = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { matchId: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(input?.matchId ?? "")) throw new Error("Partida inválida.");
+    return input.matchId.toLowerCase();
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { data: links } = await db.from("match_market_links").select("condition_id,market_name").eq("match_id", data).limit(20);
+    const out: { conditionId: string; market: string; outcomes: { index: number; name: string; tokenId: string }[] }[] = [];
+    for (const l of links ?? []) {
+      const { data: rows } = await db.from("wallet_trades").select("outcome,outcome_index,token_id").eq("condition_id", l.condition_id).not("token_id", "is", null).order("received_at", { ascending: false }).limit(50);
+      const byIdx = new Map<number, { index: number; name: string; tokenId: string }>();
+      for (const r of rows ?? []) if (!byIdx.has(r.outcome_index) && r.token_id) byIdx.set(r.outcome_index, { index: r.outcome_index, name: r.outcome, tokenId: String(r.token_id) });
+      if (byIdx.size) out.push({ conditionId: l.condition_id, market: String(l.market_name ?? "").replace(/^Counter-Strike:\s*/i, ""), outcomes: [...byIdx.values()].sort((a, b) => a.index - b.index) });
+    }
+    return out;
+  });

@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/cron/wallet-sync")({
         const authFailure = await authenticateCronRequest(request);
         if (authFailure && !(await authorizedWalletWorkflow(request, "preflight")))
           return authFailure;
-        const { walletCollectionPreflight } = await import("@/lib/wallet-collection.server");
+        const { walletCollectionPreflight } = await import("@/features/terminal/server/wallet-collection.server");
         return walletCollectionPreflight();
       },
       POST: async ({ request }) => {
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/cron/wallet-sync")({
             { status: 400 },
           );
 
-        const { handleWalletCollection } = await import("@/lib/wallet-collection.server");
+        const { handleWalletCollection } = await import("@/features/terminal/server/wallet-collection.server");
         const { currentWaitUntil } = await import("@/lib/worker-context");
         const waitUntil =
           workflow || searchParams.get("wait") === "1" ? null : currentWaitUntil(request);

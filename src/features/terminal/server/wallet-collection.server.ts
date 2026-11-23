@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { selectRotatingWalletMarkets } from "./polymarket/wallet-market-rotation";
+import { selectRotatingWalletMarkets } from "@/lib/polymarket/wallet-market-rotation";
 
 type WalletMode = "full" | "incremental";
 type Readiness = { privateReads: boolean; storage: boolean };
@@ -34,7 +34,7 @@ async function resolveIncrementalConditions(): Promise<string[]> {
   const staticConditions = incrementalConditions();
   // A configured but invalid allowlist must fail closed, not silently switch modes.
   if (configuredConditions() || !autoDiscoverEnabled()) return staticConditions;
-  const { loadActiveCs2Markets } = await import("./wallet-sync.server");
+  const { loadActiveCs2Markets } = await import("@/lib/wallet-sync.server");
   const { games, errors } = await loadActiveCs2Markets(7, Date.now() + 5_000);
   if (errors.length) throw new Error("incremental_market_discovery_failed");
   return selectRotatingWalletMarkets(games, Date.now());
@@ -105,7 +105,7 @@ export async function handleWalletCollection(
 
   const collect = async () => {
     if (mode === "incremental") {
-      const { runWalletIncrementalCloud } = await import("./wallet-incremental-cloud.server");
+      const { runWalletIncrementalCloud } = await import("@/lib/wallet-incremental-cloud.server");
       const result = await runWalletIncrementalCloud(supabaseAdmin, conditions);
       // Reconcile stored market identities only after a confirmed collector pass.
       // A missing Gamma response / unmatched match MUST NOT block the wallet
@@ -113,7 +113,7 @@ export async function handleWalletCollection(
       if (result.status !== "error" && result.status !== "deferred") {
         try {
           const { syncVerifiedObservedWalletMarketLinks } =
-            await import("./terminal-observed-market-link.server");
+            await import("@/lib/terminal-observed-market-link.server");
           await syncVerifiedObservedWalletMarketLinks(supabaseAdmin);
         } catch {
           console.warn("Wallet market link reconciliation unavailable; collection retained.");
@@ -121,7 +121,7 @@ export async function handleWalletCollection(
       }
       return result;
     }
-    const { runWalletSync } = await import("./wallet-sync.server");
+    const { runWalletSync } = await import("@/lib/wallet-sync.server");
     return runWalletSync("full");
   };
 

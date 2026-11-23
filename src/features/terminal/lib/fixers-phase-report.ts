@@ -1,6 +1,6 @@
 import { conditionKey } from "@/lib/terminal-market-links";
 import { terminalTradeValue } from "@/lib/pro-terminal-view";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement } from "@/features/terminal/lib/terminal-large-movements";
 import type { ObservedMarketTrade } from "./live-market-board";
 
 /** Evidence-only timeline, never a fixture prediction, manipulation verdict or complete ledger. */

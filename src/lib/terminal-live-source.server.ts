@@ -6,7 +6,7 @@ import { fetchTradesByCondition, walletEngineTradeKey } from "./polymarket/walle
 import { loadActiveCs2Markets } from "./wallet-sync.server";
 import { selectRotatingWalletMarkets } from "./polymarket/wallet-market-rotation";
 import { fetchTerminalMarketIdentities, type TerminalMarketIdentity } from "./terminal-market-identity.server";
-import { DEFAULT_LARGE_TRADE_USD } from "./terminal-large-movements";
+import { DEFAULT_LARGE_TRADE_USD } from "@/features/terminal/lib/terminal-large-movements";
 
 export type TerminalPublicFill = {
   key: string;
