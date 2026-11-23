@@ -60,6 +60,11 @@ export const saveMyOperationsSettings = createServerFn({ method: "POST" })
     if (data.rules) row.rules = sanitizeRules(data.rules);
     const { error } = await (supabaseAdmin as any).from("copytrade_settings").upsert(row, { onConflict: "user_id" });
     if (error) throw new Error("Não foi possível salvar as suas preferências.");
+    // Audit trail (migration 0186): who changed what, never a secret (the address is public).
+    await (supabaseAdmin as any).from("operations_audit_log").insert({
+      user_id: context.userId, action: "settings_saved",
+      details: { address: data.address === undefined ? "inalterado" : data.address, rules: row.rules ?? "inalteradas" },
+    });
     return { ok: true };
   });
 
