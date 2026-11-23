@@ -50,7 +50,9 @@ export function AlertCenterView() {
     seen.current = keys;
   }, [q.data, items, perm]);
 
-  const shown = items.filter((i) => (filter === "unread" ? !i.read : filter === "all" ? true : i.kind === filter));
+  const [limit, setLimit] = useState(30);
+  const matching = items.filter((i) => (filter === "unread" ? !i.read : filter === "all" ? true : i.kind === filter));
+  const shown = matching.slice(0, limit);
   const unreadKeys = items.filter((i) => !i.read).map((i) => i.key);
   return (
     <div className="space-y-5">
@@ -136,6 +138,11 @@ export function AlertCenterView() {
           );
         })}
       </ul>
+      {matching.length > shown.length && (
+        <button type="button" onClick={() => setLimit((n) => n + 30)} className="w-full rounded-xl border border-border py-3 text-sm font-bold hover:bg-muted">
+          Ver mais ({matching.length - shown.length} restantes)
+        </button>
+      )}
     </div>
   );
 }

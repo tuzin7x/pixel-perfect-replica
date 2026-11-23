@@ -317,11 +317,7 @@ export function AnomalyRadarView() {
           </div>
         }
       />
-      <TerminalExplain title="Um alerta não é uma acusação" variant="attention">
-        A intensidade é um desvio calculado pelo sistema, não a chance de fraude.
-        Compras e vendas podem ter explicações normais. A investigação mostra o que foi observado
-        e o que ainda não pode ser comprovado.
-      </TerminalExplain>
+      <p className="text-xs text-muted-foreground">Um alerta mostra um movimento fora do comum, não uma acusação: compras e vendas podem ter explicação normal.</p>
       <TerminalToolbar
         placeholder="Buscar partida, equipe ou mercado..."
         search={search}
