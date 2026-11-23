@@ -173,13 +173,24 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     const { data: ms2 } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", evMatchIds.slice(0, 200));
     for (const m of ms2 ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
   }
-  for (const e of wev ?? []) {
-    const marked = (e.reasons ?? []).includes("marcada");
+  // Group per match + wallet within 30 min, so a burst of fills is one notification.
+  const groups: any[][] = [];
+  for (const e of [...(wev ?? [])].sort((a: any, b: any) => Date.parse(a.event_at) - Date.parse(b.event_at))) {
+    const g = groups.find((x) => x[0].match_id === e.match_id && x[0].wallet === e.wallet && Date.parse(e.event_at) - Date.parse(x[0].event_at) <= 30 * 60_000);
+    if (g) g.push(e); else groups.push([e]);
+  }
+  const RANKK: Record<string, number> = { trocou_de_lado: 0, saiu: 1, entrou: 2, aumentou: 3 };
+  for (const g of groups) {
+    const first = g[0], last = g[g.length - 1];
+    const top = [...g].sort((a, b) => (RANKK[a.kind] ?? 9) - (RANKK[b.kind] ?? 9))[0];
+    const marked = (last.reasons ?? []).some((r: string) => r === "marcada" || r === "seguida");
+    const total = g.reduce((s: number, x: any) => s + Number(x.usd), 0);
+    const kinds = [...new Set(g.map((x: any) => KIND_TXT[x.kind] ?? x.kind))].join(", ");
     items.push({
-      key: `wme:${e.id}`, kind: "carteira", at: Date.parse(e.event_at), priority: marked ? 1 : 2,
-      title: `${names.get(e.match_id) ?? "Partida"} · carteira suspeita ${KIND_TXT[e.kind] ?? e.kind}: ${usd(Number(e.usd))} em ${e.team ?? e.side}`,
-      detail: `Carteira ${String(e.wallet).slice(0, 6)}…${String(e.wallet).slice(-4)} (${(e.reasons ?? []).join(", ").replace(/_/g, " ")}) · ${e.market ?? ""}. Operação observada; não prova intenção.`,
-      link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: e.match_id } },
+      key: `wme:${first.id}`, kind: "carteira", at: Date.parse(last.event_at), priority: marked ? 1 : 2,
+      title: `${names.get(first.match_id) ?? "Partida"} · carteira suspeita ${KIND_TXT[top.kind] ?? top.kind}${top.kind === "saiu" ? " de" : " em"} ${top.team ?? top.side} (${usd(total)})`,
+      detail: `Carteira ${String(first.wallet).slice(0, 6)}…${String(first.wallet).slice(-4)} (${(last.reasons ?? []).join(", ").replace(/_/g, " ")}): ${kinds} em ${g.length} operação(ões); agora em ${last.team ?? last.side}. Operação observada; não prova intenção.`,
+      link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: first.match_id } },
     });
   }
   // Real copies waiting for the owner's approval (automatic server geoblocked) and real orders that failed.
