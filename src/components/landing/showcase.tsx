@@ -68,12 +68,12 @@ export function LiveChart({ series, height = 120 }: { series: PublicBotStats["se
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" style={{ height }} role="img" aria-label="Evolução real do WinRate do 7x">
       <defs>
-        <linearGradient id="lpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgba(255,80,88,0.25)" /><stop offset="1" stopColor="transparent" /></linearGradient>
-        <linearGradient id="lpLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#ff8b91" /><stop offset="0.6" stopColor="#e4e4e7" /><stop offset="1" stopColor="#f6f6f7" /></linearGradient>
+        <linearGradient id="lpArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgba(255,255,255,0.12)" /><stop offset="1" stopColor="transparent" /></linearGradient>
+        <linearGradient id="lpLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#71717a" /><stop offset="0.6" stopColor="#e4e4e7" /><stop offset="1" stopColor="#f6f6f7" /></linearGradient>
       </defs>
       {0.5 > lo && 0.5 < hi && <line x1="0" x2={W} y1={y(0.5)} y2={y(0.5)} stroke="rgba(255,255,255,0.18)" strokeDasharray="4 5" />}
       <path d={`${d} L${W},${H} L0,${H} Z`} fill="url(#lpArea)" className="lp-area" />
-      <path d={d} fill="none" stroke="url(#lpLine)" strokeWidth="2.6" strokeLinejoin="round" pathLength={1} className="lp-draw" style={{ filter: "drop-shadow(0 0 6px #ff858a)" }} />
+      <path d={d} fill="none" stroke="url(#lpLine)" strokeWidth="2.6" strokeLinejoin="round" pathLength={1} className="lp-draw" style={{ filter: "drop-shadow(0 0 6px rgba(255,255,255,0.35))" }} />
       <circle cx={x(pts.length - 1)} cy={y(last.winrate)} r="9" fill="#f6f6f7" opacity="0.25" className="lp-ping" />
       <circle cx={x(pts.length - 1)} cy={y(last.winrate)} r="4" fill="#fff" style={{ filter: "drop-shadow(0 0 6px #f6f6f7)" }} />
     </svg>

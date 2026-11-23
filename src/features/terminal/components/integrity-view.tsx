@@ -19,6 +19,8 @@ import {
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
 import { MoneyFlowStory } from "./money-flow-story";
+import { AnomalyLab } from "./anomaly-lab";
+import { MonitorValidation } from "./monitor-validation";
 import {
   TerminalPageIntro,
   TerminalEmpty,
@@ -175,6 +177,7 @@ export function IntegrityBoardView() {
           </li>
         ))}
       </ul>
+      <MonitorValidation />
     </div>
   );
 }
@@ -486,6 +489,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
               </article>
             ))}
           </section>
+          <AnomalyLab a={last.analysis} />
           <OrderTicketPanel matchId={data.match.matchId} />
         </>
       )}

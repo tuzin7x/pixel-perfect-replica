@@ -72,7 +72,7 @@ vi.mock("@/lib/queries", () => ({
   },
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
-vi.mock("@/lib/operations.functions", () => ({ getWalletEdge: vi.fn(async () => null) }));
+vi.mock("@/lib/operations.functions", () => ({ getWalletEdge: vi.fn(async () => null), getWalletNetwork: vi.fn(async () => null) }));
 vi.mock("@/features/terminal/components/ops-control-panel", () => ({ OpsControlPanel: () => null }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalLivePublicFills: vi.fn(async () => ({

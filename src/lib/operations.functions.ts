@@ -125,3 +125,18 @@ export const getWalletEdge = createServerFn({ method: "GET" })
     const { readWalletEdge } = await import("./operations.server");
     return readWalletEdge(supabaseAdmin, data);
   });
+
+/** Rede de carteiras (seção 13): mercados em comum, mesmo lado e operações próximas no tempo. */
+export const getWalletNetwork = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { address: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(input?.address ?? "")) throw new Error("Endereço inválido.");
+    return input.address.toLowerCase();
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readWalletNetwork } = await import("./operations.server");
+    return readWalletNetwork(supabaseAdmin, data);
+  });
