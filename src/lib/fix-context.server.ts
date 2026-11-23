@@ -67,9 +67,9 @@ export function teamHistoryOf(byTeam: Map<string, Set<string>>, matchId: string,
   return s.size;
 }
 
-/** Typical money of a match per tier: median of the other matches with money (null below 3 samples). */
-export function tierBaseline(rows: { matchId: string; tier: string | null; totalUsd: number }[], matchId: string, tier: string | null): number | null {
-  const xs = rows.filter((r) => r.matchId !== matchId && (r.tier ?? "?") === (tier ?? "?") && r.totalUsd > 0).map((r) => r.totalUsd).sort((a, b) => a - b);
+/** Typical money of a match per tier: median of the other FINISHED matches (complete volume; null below 3 samples). */
+export function tierBaseline(rows: { matchId: string; tier: string | null; totalUsd: number; status?: string }[], matchId: string, tier: string | null): number | null {
+  const xs = rows.filter((r) => r.matchId !== matchId && (r.status === undefined || r.status === "finished") && (r.tier ?? "?") === (tier ?? "?") && r.totalUsd > 0).map((r) => r.totalUsd).sort((a, b) => a - b);
   if (xs.length < 3) return null;
   const m = xs.length >> 1;
   return xs.length % 2 ? xs[m]! : (xs[m - 1]! + xs[m]!) / 2;

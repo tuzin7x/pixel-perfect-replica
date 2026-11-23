@@ -387,7 +387,7 @@ export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) 
  */
 export async function readIntegrityBoardCached(db: Db) {
   const { sharedCached } = await import("./shared-cache.server");
-  return sharedCached("integrity-board-v6", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+  return sharedCached("integrity-board-v7", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
 }
 
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
@@ -641,7 +641,7 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
 export async function buildFixContexts(db: Db, rows: IntegrityMatchRow[], loadedAll: (LoadedIntegrity | null)[], now = Date.now()) {
   const { tierBaseline, suspiciousByTeam, teamHistoryOf, intelCandidates, walletIntelMany } = await import("./fix-context.server");
   const { matchBettors } = await import("./engine/match-bettors");
-  const totals = rows.map((r, k) => ({ matchId: r.matchId, tier: r.tier, totalUsd: loadedAll[k] ? loadedAll[k]!.input.trades.filter((t) => t.price > 0.03 && t.price < 0.97).reduce((s, t) => s + t.size * t.price, 0) : 0 }));
+  const totals = rows.map((r, k) => ({ matchId: r.matchId, tier: r.tier, status: r.status, totalUsd: loadedAll[k] ? loadedAll[k]!.input.trades.filter((t) => t.price > 0.03 && t.price < 0.97).reduce((s, t) => s + t.size * t.price, 0) : 0 }));
   const byTeam = await suspiciousByTeam(db, now).catch(() => new Map<string, Set<string>>());
   const wanted = new Map<string, string[]>();
   rows.forEach((r, k) => {
