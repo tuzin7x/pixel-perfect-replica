@@ -383,7 +383,7 @@ export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) 
  */
 export async function readIntegrityBoardCached(db: Db) {
   const { sharedCached } = await import("./shared-cache.server");
-  return sharedCached("integrity-board-v3", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+  return sharedCached("integrity-board-v4", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
 }
 
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
@@ -400,6 +400,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
     : { data: [] };
   const byMatch = new Map<string, any>((entries ?? []).map((e: any) => [e.match_id, e]));
   const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
+  const { radarStats } = await import("./engine/radar-stats");
   const sets = await readSuspiciousSets(db);
   const loadedAll = await mapLimit(picked, 8, (r) => loadIntegrityInput(db, r.matchId, now).catch(() => null));
   const out = [];
@@ -414,6 +415,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
       ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd, directional: a.directional,
       wallets: new Set(loaded.input.trades.map((t) => t.wallet)).size, suspicious,
       topSignals: a.signals.filter(s => s.contribution > 0).slice(0, 3).map(s => s.label),
+      radar: radarStats(loaded.input, now),
       entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
   }

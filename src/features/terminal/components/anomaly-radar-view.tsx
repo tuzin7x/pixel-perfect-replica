@@ -5,6 +5,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { ArrowUpRight, Radar } from "lucide-react";
 import { recordedMarketKind, scoreIntensity } from "@/features/terminal/lib/terminal-friendly-copy";
+import { RadarRanking } from "./radar-ranking";
 import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction } from "./terminal-friendly";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -307,7 +308,7 @@ export function AnomalyRadarView() {
     <div className="space-y-5">
       <TerminalPageIntro icon={Radar} eyebrow="Entenda o que foge do normal"
         title="Radar de Anomalias"
-        description="O que aconteceu, em qual partida e por que merece atenção. Abra cada caso para conferir a sequência de operações e as limitações da análise."
+        description="Ranking das partidas com apostas muito altas de uma vez só e com muita gente comprando o mesmo lado. Clique na partida para ver tudo."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant={scope === "large" ? "default" : "outline"} size="sm"
@@ -317,6 +318,10 @@ export function AnomalyRadarView() {
           </div>
         }
       />
+      <RadarRanking />
+      <details className="rounded-2xl border border-border/60 bg-card/40 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Análise técnica: movimentos de US$ 1.000+ e alertas registrados</summary>
+        <div className="mt-4 space-y-5">
       <p className="text-xs text-muted-foreground">Um alerta mostra um movimento fora do comum, não uma acusação: compras e vendas podem ter explicação normal.</p>
       <TerminalToolbar
         placeholder="Buscar partida, equipe ou mercado..."
@@ -690,6 +695,8 @@ export function AnomalyRadarView() {
           )}
         </section>
       )}
+        </div>
+      </details>
     </div>
   );
 }

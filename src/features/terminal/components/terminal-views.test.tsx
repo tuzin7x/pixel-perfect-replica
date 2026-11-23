@@ -78,6 +78,8 @@ vi.mock("@/features/terminal/components/match-bettors-panel", () => ({ MarkSuspi
 vi.mock("@/features/terminal/components/live-trades-feed", () => ({ LiveTradesFeed: () => null }));
 vi.mock("./live-trades-feed", () => ({ LiveTradesFeed: () => null }));
 vi.mock("@/features/terminal/components/match-markets-panel", () => ({ MatchMarketsPanel: () => null }));
+vi.mock("./radar-ranking", () => ({ RadarRanking: () => null }));
+vi.mock("@/features/terminal/components/radar-ranking", () => ({ RadarRanking: () => null }));
 vi.mock("@/features/terminal/components/latency-target-setting", () => ({ LatencyTargetSetting: () => null }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalLivePublicFills: vi.fn(async () => ({

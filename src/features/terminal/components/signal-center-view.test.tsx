@@ -100,7 +100,7 @@ describe("Signal Center", () => {
     show();
     await screen.findByText("Equipe B", { exact: true });
     expect(services.moves).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByRole("combobox", { name: "Intensidade mínima" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Mostrar" }), {
       target: { value: "85" },
     });
     expect(screen.queryByText("Equipe B", { exact: true })).not.toBeInTheDocument();
