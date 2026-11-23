@@ -56,7 +56,7 @@ export function HomeView() {
   const isAdmin = !!me?.isAdmin;
   const matches = useQuery(matchesQuery);
   const boardFn = useServerFn(getIntegrityBoard);
-  const board = useQuery({ queryKey: ["integrity", "board"], queryFn: () => boardFn(), enabled: isAdmin, staleTime: 120_000, refetchInterval: 180_000, meta: { persist: false } });
+  const board = useQuery({ queryKey: ["integrity", "board"], queryFn: () => boardFn(), enabled: isAdmin, staleTime: 15_000, refetchInterval: 30_000 });
   const [address, setAddress] = useState<string | null>(null);
   const [lastVisit, setLastVisit] = useState<number | null>(null);
   useEffect(() => {

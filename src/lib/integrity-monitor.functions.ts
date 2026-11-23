@@ -9,8 +9,8 @@ export const getIntegrityBoard = createServerFn({ method: "GET" })
     const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { readIntegrityBoard } = await import("./integrity-monitor.server");
-    return readIntegrityBoard(supabaseAdmin);
+    const { readIntegrityBoardCached } = await import("./integrity-monitor.server");
+    return readIntegrityBoardCached(supabaseAdmin);
   });
 
 /** Relatório passo a passo de uma partida, recalculado só com o que era conhecido em cada verificação. */
@@ -22,7 +22,8 @@ export const getIntegrityReport = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readIntegrityReport } = await import("./integrity-monitor.server");
-    return readIntegrityReport(supabaseAdmin, data);
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`integrity-report-v1:${data}`, { ttlMs: 20000, staleMs: 300000 }, () => readIntegrityReport(supabaseAdmin, data));
   });
 
 /** Fluxo do dinheiro de uma partida: para qual lado e mapa foi, o que mudou em 1/5/15 min e quem acompanhou. */
@@ -34,7 +35,8 @@ export const getMoneyFlow = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMoneyFlow } = await import("./integrity-monitor.server");
-    return readMoneyFlow(supabaseAdmin, data);
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`integrity-flow-v1:${data}`, { ttlMs: 15000, staleMs: 120000 }, () => readMoneyFlow(supabaseAdmin, data));
   });
 
 /** Validação do monitor: resultados oficiais por faixa de suspeita e placar das entradas simuladas. */
@@ -45,7 +47,8 @@ export const getMonitorValidation = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMonitorValidation } = await import("./integrity-monitor.server");
-    return readMonitorValidation(supabaseAdmin);
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached("integrity-validation-v1", { ttlMs: 5 * 60_000, staleMs: 60 * 60_000 }, () => readMonitorValidation(supabaseAdmin));
   });
 
 /** Quem está apostando numa partida. */
@@ -57,7 +60,8 @@ export const getMatchBettors = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMatchBettors } = await import("./integrity-monitor.server");
-    return readMatchBettors(supabaseAdmin, data);
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`integrity-bettors-v1:${data}`, { ttlMs: 5000, staleMs: 0 }, () => readMatchBettors(supabaseAdmin, data));
   });
 
 /** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */
@@ -99,5 +103,6 @@ export const getMatchDecision = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMatchDecision } = await import("./integrity-monitor.server");
-    return readMatchDecision(supabaseAdmin, data);
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`integrity-decision-v1:${data}`, { ttlMs: 15000, staleMs: 120000 }, () => readMatchDecision(supabaseAdmin, data));
   });
