@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { placeOrder } from "@/lib/trading.functions";
 import { useTradingStatus } from "./real-trading-panel";
+import { currentUserQuery } from "@/lib/queries";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Ban, Calculator, RefreshCw, Send } from "lucide-react";
@@ -89,8 +90,10 @@ function RealSend({ tokenId, conditionId, outcome, stake, maxPrice, bestAsk }: {
     onSuccess: () => { setConfirm(null); void client.invalidateQueries({ queryKey: ["trading-status"] }); },
   });
   const d = status.data;
+  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
   const blockers: string[] = [];
-  if (!d) blockers.push("Verificando a conta…");
+  if (!isOwner) blockers.push("Para operar, use a sua própria carteira em Carteira (cada conta tem a sua).");
+  else if (!d) blockers.push("Verificando a conta…");
   else {
     if (!d.secretsOk) blockers.push("Carteira não configurada no servidor (veja Operações).");
     if (!d.flags.real) blockers.push("Ordens reais desligadas (Operações).");

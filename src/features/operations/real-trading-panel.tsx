@@ -9,6 +9,7 @@ import {
   saveLimits,
 } from "@/lib/trading.functions";
 import { setOpsFlag } from "@/lib/ops-control.functions";
+import { currentUserQuery } from "@/lib/queries";
 
 const STATUS: Record<string, string> = {
   detected: "aguardando aprovação",
@@ -32,11 +33,14 @@ const TONE: Record<string, string> = {
 };
 const usd = (x: number) => "US$ " + x.toFixed(2).replace(".", ",");
 
+/** The owner's real account (R58/R60): read only for the owner; every other account trades with its own wallet. */
 export function useTradingStatus() {
   const read = useServerFn(getTradingStatus);
+  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
   return useQuery({
     queryKey: ["trading-status"],
     queryFn: () => read(),
+    enabled: isOwner,
     staleTime: 15_000,
     refetchInterval: 30_000,
     meta: { persist: false },

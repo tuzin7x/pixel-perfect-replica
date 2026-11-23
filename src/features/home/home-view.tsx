@@ -5,14 +5,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Bot, CircleDot, Clock, Siren, Swords, WalletCards } from "lucide-react";
 import { currentUserQuery, matchesQuery, type MatchRow } from "@/lib/queries";
 import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
-import { getMyPolymarket } from "@/lib/operations.functions";
+import { getMyOperationsSettings, getMyPolymarket } from "@/lib/operations.functions";
 import { VERDICT_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { BOT_PICKS_PAUSED } from "@/lib/bot-pause";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { terminalDate } from "@/features/terminal/components/terminal-shared";
 
 const LAST_VISIT_KEY = "7x-home-last-visit";
-const ADDRESS_KEY = "7x-my-polymarket-address";
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const iso = (ms: number) => new Date(ms).toISOString();
 const card = "min-w-0 rounded-2xl border border-border/70 bg-card/80 p-4 sm:p-5";
@@ -60,11 +59,14 @@ export function HomeView() {
   const [address, setAddress] = useState<string | null>(null);
   const [lastVisit, setLastVisit] = useState<number | null>(null);
   useEffect(() => {
-    setAddress(readLocal(ADDRESS_KEY)?.replace(/"/g, "") || null);
     const lv = Number(readLocal(LAST_VISIT_KEY));
     setLastVisit(Number.isFinite(lv) && lv > 0 ? lv : null);
     try { window.localStorage.setItem(LAST_VISIT_KEY, String(Date.now())); } catch { /* ignore */ }
   }, []);
+  // The connected address is per account, saved on the server (never a browser copy shared by accounts).
+  const settingsFn = useServerFn(getMyOperationsSettings);
+  const settings = useQuery({ queryKey: ["operations", "settings"], queryFn: () => settingsFn(), enabled: isAdmin, staleTime: 5 * 60_000, meta: { persist: false } });
+  useEffect(() => { setAddress(settings.data?.address ?? null); }, [settings.data?.address]);
   const accountFn = useServerFn(getMyPolymarket);
   const account = useQuery({ queryKey: ["operations", "account", address], queryFn: () => accountFn({ data: { address: address! } }), enabled: isAdmin && !!address && /^0x[0-9a-fA-F]{40}$/.test(address), staleTime: 60_000, meta: { persist: false } });
 
