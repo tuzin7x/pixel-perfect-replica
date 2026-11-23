@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { WalletChip } from "@/components/wallet-chip";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { getWalletEdge, getWalletNetwork } from "@/lib/operations.functions";
@@ -91,7 +92,7 @@ export function WalletNetworkSection({ address }: { address: string }) {
         <ul className="mt-3 divide-y divide-border/60 rounded-xl border border-border/60">
           {d.links.map((l) => (
             <li key={l.wallet} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-              <Link to="/pro-terminal/wallets/$address" params={{ address: l.address! }} className="font-mono hover:underline">{l.alias ?? l.address!.slice(0, 6) + "…" + l.address!.slice(-4)}</Link>
+              <WalletChip address={l.address!} label={l.alias} />
               <span className="text-xs text-muted-foreground">{l.sharedMarkets} mercado(s) em comum · {l.sameSideShare == null ? "—" : Math.round(l.sameSideShare * 100) + "% no mesmo lado"} · {l.coTimed} operação(ões) a até 2 min · {usd(l.usd)}</span>
               <span className="rounded-full border border-border px-2 py-0.5 text-xs">ligação {Math.round(l.strength * 100)}/100</span>
             </li>

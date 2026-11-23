@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { relevantTerminalTrades } from "@/features/terminal/lib/terminal-transaction-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -169,12 +170,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                 <div className="flex items-center gap-2">
                   <Wallet className="size-3.5 text-sky-300" aria-hidden="true" />
                   {wallet ? (
-                    <Link
-                      to="/pro-terminal/wallets/$address"
-                      params={{ address: wallet.address }}
-                      hash={`trade-${trade.id}`}
-                      className="font-mono font-semibold text-sky-300 hover:underline"
-                    >{terminalWalletName(wallet)} <ArrowUpRight className="inline size-3" /></Link>
+                    <WalletChip address={wallet.address} label={terminalWalletName(wallet)} />
                   ) : <span className="font-mono text-muted-foreground">Carteira sem perfil vinculado</span>}
                 </div>
                 {link && (

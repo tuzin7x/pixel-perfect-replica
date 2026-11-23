@@ -3,31 +3,95 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { ArrowRight, Siren, X } from "lucide-react";
 import { getAlerts } from "@/lib/alerts.functions";
+import { polymarketProfileUrl } from "@/lib/polymarket-links";
+
+type Item = NonNullable<Awaited<ReturnType<typeof getAlerts>>>["items"][number];
+const SHOWN_KEY = "7x-suspect-toasts-v1";
+const KIND: Record<string, { label: string; tone: string }> = {
+  entrou: { label: "ENTROU NO JOGO", tone: "bg-red-500 text-white" },
+  aumentou: { label: "AUMENTOU A APOSTA", tone: "bg-orange-500 text-black" },
+  saiu: { label: "SAIU DO JOGO", tone: "bg-sky-400 text-black" },
+  trocou_de_lado: { label: "TROCOU DE LADO", tone: "bg-fuchsia-500 text-white" },
+};
+const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+function readShown(): Set<string> | null {
+  try { const raw = localStorage.getItem(SHOWN_KEY); return raw ? new Set<string>(JSON.parse(raw)) : null; } catch { return new Set(); }
+}
+function saveShown(s: Set<string>) {
+  try { localStorage.setItem(SHOWN_KEY, JSON.stringify([...s].slice(-400))); } catch { /* private mode */ }
+}
+
+export function useAdminAlerts(enabled: boolean) {
+  const read = useServerFn(getAlerts);
+  return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
+}
+
+function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => void; onOpen: () => void }) {
+  const w = item.wallet!;
+  const k = KIND[w.kind] ?? { label: w.kind.toUpperCase(), tone: "bg-red-500 text-white" };
+  const profile = polymarketProfileUrl(w.address);
+  return (
+    <div className="w-[min(92vw,380px)] overflow-hidden rounded-xl border border-red-500/60 bg-[#120708] text-zinc-100 shadow-[0_0_50px_-10px_rgba(255,31,61,0.8)]">
+      <div className="flex items-center gap-2 bg-gradient-to-r from-red-600/40 to-transparent px-3 py-2">
+        <Siren className="size-4 text-red-300" aria-hidden="true" />
+        <span className="text-xs font-black uppercase tracking-wider text-red-200">Carteira suspeita</span>
+        <span className="ml-auto font-mono text-xs text-zinc-300">{hhmm(w.at)}</span>
+        <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex size-7 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10">
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="space-y-2 px-3 py-3">
+        <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-black ${k.tone}`}>{k.label}</span>
+        <p className="text-base font-black leading-tight">{w.match}</p>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Time</p><p className="truncate text-sm font-bold">{w.team ?? "—"}</p></div>
+          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Mercado</p><p className="truncate text-sm font-bold">{w.market ?? "—"}</p></div>
+          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Valor</p><p className="truncate text-sm font-bold text-red-200">{usd(w.usd)}</p></div>
+        </div>
+        <p className="text-xs text-zinc-400">
+          {profile ? <a href={profile} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-sky-300 hover:underline">{w.address.slice(0, 6)}…{w.address.slice(-4)} ↗</a> : null}
+          {w.reasons.length ? ` · ${w.reasons.join(", ").replace(/_/g, " ")}` : ""}{w.ops > 1 ? ` · ${w.ops} operações` : ""}
+        </p>
+        <button type="button" onClick={onOpen} className="flex min-h-9 w-full items-center justify-center gap-1 rounded-lg bg-red-500 text-sm font-black text-white hover:bg-red-400">
+          Ver o jogo <ArrowRight className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
- * While any Fixers page is open: a toast (and a browser notification, when allowed) each time a suspicious
- * wallet enters, adds, leaves or switches side in a match (alerts with key "wme:"). Shares the ["alerts"] cache.
+ * On-screen notice for every new suspicious-wallet event, on any page, for admins (owner 2026-11-23). Each notice is
+ * shown once: closing it (or letting it expire) never brings it back; it stays in the header bell and in Alertas.
  */
-export function SuspiciousWalletNotifier() {
-  const read = useServerFn(getAlerts);
+export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
   const navigate = useNavigate();
-  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false, meta: { persist: false } });
-  const seen = useRef<Set<string> | null>(null);
+  const q = useAdminAlerts(enabled);
+  const shown = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const items = (q.data?.items ?? []).filter((i) => i.key.startsWith("wme:"));
-    const keys = new Set(items.map((i) => i.key));
-    if (seen.current) {
-      const fresh = items.filter((i) => !i.read && !seen.current!.has(i.key)).slice(0, 5);
-      for (const i of fresh) {
-        const go = () => i.link && void navigate(i.link as never);
-        toast.warning(i.title, { description: i.detail, duration: 15_000, action: i.link ? { label: "Abrir", onClick: go } : undefined });
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-          try { new Notification(i.title, { body: i.detail, tag: i.key }); } catch { /* blocked by the browser */ }
-        }
+    if (!q.data) return;
+    if (!shown.current) {
+      const stored = readShown();
+      // First visit on this browser: older events are already history; only the newest becomes a notice.
+      shown.current = stored ?? new Set(q.data.items.filter((i) => i.wallet).sort((a, b) => b.at - a.at).slice(1).map((i) => i.key));
+    }
+    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && Date.now() - i.wallet.at < 6 * 3_600_000)
+      .sort((a, b) => a.at - b.at).slice(-3);
+    for (const i of fresh) {
+      shown.current.add(i.key);
+      toast.custom((id) => (
+        <SuspectToast item={i} onClose={() => toast.dismiss(id)}
+          onOpen={() => { toast.dismiss(id); if (i.link) void navigate(i.link as never); }} />
+      ), { id: i.key, duration: i.priority === 1 ? Infinity : 60_000 });
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+        try { new Notification(`Carteira suspeita · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
       }
     }
-    seen.current = keys;
+    saveShown(shown.current);
   }, [q.data, navigate]);
   return null;
 }

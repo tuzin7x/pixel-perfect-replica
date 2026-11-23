@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -235,7 +236,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                   <ul className="mt-2 divide-y divide-border/50 text-sm">
                     {d.topWallets.map((w) => (
                       <li key={w.wallet} className={"flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
-                        <Link to="/pro-terminal/wallets/$address" params={{ address: w.wallet }} className="font-mono font-semibold hover:underline">{w.alias ?? short(w.wallet)}</Link>
+                        <WalletChip address={w.wallet} label={w.alias} />
                         {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-bold text-red-300">SUSPEITA</span>}
                         {w.tags.filter((t) => t !== "marcada").map((t) => <span key={t} className="rounded border border-border px-1 text-[10px] text-muted-foreground">{TAG[t] ?? t}</span>)}
                         <span className="ml-auto font-mono text-xs">{usd(w.usd)} · {w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
@@ -278,7 +279,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                     {d.lastEvents.map((e, i) => (
                       <li key={i} className={e.suspicious ? "text-red-200" : ""}>
                         <span className="text-muted-foreground">{new Date(e.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>{" "}
-                        <span className="font-mono">{e.alias ?? short(e.wallet)}</span> {e.kind.replace(/_/g, " ")} {e.side === "A" ? row.teamA : row.teamB} · {usd(e.usd)}
+                        <WalletChip address={e.wallet} label={e.alias} internal={false} /> {e.kind.replace(/_/g, " ")} {e.side === "A" ? row.teamA : row.teamB} · {usd(e.usd)}
                       </li>
                     ))}
                   </ul>

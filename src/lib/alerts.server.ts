@@ -13,6 +13,8 @@ export type AlertKind = "carteira" | "suspeita" | "entrada" | "coleta" | "copytr
 export interface AlertItem {
   key: string; kind: AlertKind; at: number; priority: 1 | 2 | 3; title: string; detail: string;
   link: { to: string; params?: Record<string, string> } | null; read: boolean;
+  /** Suspicious-wallet events: the facts the on-screen notice shows (time, match, market, team, value, wallet). */
+  wallet?: { address: string; match: string; market: string | null; team: string | null; usd: number; kind: string; at: number; ops: number; reasons: string[] };
 }
 
 const RANK: Record<string, number> = { baixa: 0, moderada: 1, alta: 2, extremamente_alta: 3 };
@@ -191,6 +193,8 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       title: `${names.get(first.match_id) ?? "Partida"} · carteira suspeita ${KIND_TXT[top.kind] ?? top.kind}${top.kind === "saiu" ? " de" : " em"} ${top.team ?? top.side} (${usd(total)})`,
       detail: `Carteira ${String(first.wallet).slice(0, 6)}…${String(first.wallet).slice(-4)} (${(last.reasons ?? []).join(", ").replace(/_/g, " ")}): ${kinds} em ${g.length} operação(ões); agora em ${last.team ?? last.side}. Operação observada; não prova intenção.`,
       link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: first.match_id } },
+      wallet: { address: String(first.wallet), match: names.get(first.match_id) ?? "Partida", market: top.market ?? null, team: top.team ?? null,
+        usd: Math.round(total), kind: top.kind, at: Date.parse(last.event_at), ops: g.length, reasons: (last.reasons ?? []) as string[] },
     });
   }
   // Real copies waiting for the owner's approval (automatic server geoblocked) and real orders that failed.

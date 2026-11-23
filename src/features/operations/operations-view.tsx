@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
 import { Link } from "@tanstack/react-router";
@@ -246,7 +247,7 @@ export function CopytradeView() {
             <ul className="mt-2 flex flex-wrap gap-2">
               {d.followed.map((w) => (
                 <li key={w.address} className="inline-flex items-center gap-1 rounded-full border border-border pl-3 pr-1 text-sm">
-                  <Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex min-h-9 items-center hover:underline">{w.alias ?? short(w.address)}</Link>
+                  <WalletChip address={w.address} label={w.alias} className="min-h-9" />
                   <PauseWalletButton address={w.address} />
                 </li>
               ))}
@@ -270,7 +271,7 @@ export function CopytradeView() {
                     <p className="text-sm font-semibold">{x.source.side === "BUY" ? "Comprou" : "Vendeu"} {usd(x.source.size * x.source.price)} em <strong>{x.source.outcome}</strong> a {cents(x.source.price)}</p>
                     {mode === "simular" ? <Pill tone={STATE_UI[x.state].tone}>{STATE_UI[x.state].label}</Pill> : <Pill tone="fact">operação observada</Pill>}
                   </div>
-                  <p className="text-xs text-muted-foreground">{x.source.marketLabel} · {terminalDate(iso(x.source.ts), timezone)} · carteira <Link to="/pro-terminal/wallets/$address" params={{ address: x.source.wallet }} className="font-mono text-primary hover:underline">{short(x.source.wallet)}</Link>{x.source.txHash && <> · <a className="hover:underline" href={`https://polygonscan.com/tx/${x.source.txHash}`} target="_blank" rel="noreferrer">transação</a></>}</p>
+                  <p className="text-xs text-muted-foreground">{x.source.marketLabel} · {terminalDate(iso(x.source.ts), timezone)} · carteira <WalletChip address={x.source.wallet} />{x.source.txHash && <> · <a className="hover:underline" href={`https://polygonscan.com/tx/${x.source.txHash}`} target="_blank" rel="noreferrer">transação</a></>}</p>
                   {mode === "simular" && (
                     <p className="mt-1 text-sm">
                       {x.price != null ? <>Seu preço: {cents(x.price)} ({x.delaySec} s depois; diferença {Math.round((x.price - x.source.price) * 100)}¢) · {usd(x.costUsd)}{x.result && x.result !== "pending" ? ` · ${x.profitUsd != null && x.profitUsd >= 0 ? "ganharia" : "perderia"} ${usd(Math.abs(x.profitUsd ?? 0))}` : x.result === "pending" ? " · aguardando resultado" : ""}</> : null}

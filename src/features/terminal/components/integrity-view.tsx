@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -80,6 +81,27 @@ function EntryLine({ entry, timezone }: { entry: PaperEntry; timezone: string })
   );
 }
 
+const BOARD_RING: Record<Verdict, string> = { baixa: "#34d399", moderada: "#fbbf24", alta: "#fb923c", extremamente_alta: "#ff1f3d" };
+const BOARD_GLOW: Record<Verdict, string> = {
+  baixa: "border-border/60",
+  moderada: "border-amber-500/40",
+  alta: "border-orange-500/60 shadow-[0_0_40px_-18px_rgba(251,146,60,0.9)]",
+  extremamente_alta: "border-red-500/70 shadow-[0_0_50px_-16px_rgba(255,31,61,1)]",
+};
+
+function BigRing({ score, verdict }: { score: number; verdict: Verdict }) {
+  const size = 64, r = 27, c = 2 * Math.PI * r;
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title="Índice de suspeita 0-100 (indício, não prova)">
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx={32} cy={32} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={5} />
+        <circle cx={32} cy={32} r={r} fill="none" stroke={BOARD_RING[verdict]} strokeWidth={5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} />
+      </svg>
+      <span className="absolute text-lg font-black tabular-nums">{score}</span>
+    </span>
+  );
+}
+
 export function IntegrityBoardView() {
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getIntegrityBoard);
@@ -91,94 +113,84 @@ export function IntegrityBoardView() {
     meta: { persist: false },
   });
   const rows = q.data?.rows ?? [];
-  const [only, setOnly] = useState<"all" | "alert">("all");
-  const shown = only === "alert" ? rows.filter((r) => r.score >= 45) : rows;
-  const entries = rows.map((r) => r.entry).filter((e): e is PaperEntry => !!e);
-  const settled = entries.filter((e) => e.result !== "pending");
-  const profit = settled.reduce((s, e) => s + (e.profitUsd ?? 0), 0);
-  const clvs = entries.map((e) => e.clv).filter((x): x is number => x != null);
+  const [only, setOnly] = useState<"alert" | "all">("all");
+  const shown = (only === "alert" ? rows.filter((r) => r.score >= 45) : rows);
+  const high = rows.filter((r) => r.score >= 45).length;
   return (
     <div className="space-y-5">
-      <TerminalPageIntro
-        eyebrow="Monitor de integridade"
-        title="Suspeita de match-fixing"
-        description="Cada partida de CS2 vinculada à Polymarket é lida em três etapas (horas antes, minutos antes e ao vivo): volume, lado do dinheiro, mercado e mapa, wallets grandes, preço e concentração."
-        icon={Siren}
-      >
-        <p className="text-xs text-muted-foreground">{DISCLAIMER}</p>
-      </TerminalPageIntro>
-      <section className={friendlyCard} aria-label="Entradas simuladas">
-        <h2 className="font-bold">Entradas simuladas ({PAPER_RULE.version})</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Regra pré-registrada: na primeira verificação com índice ≥ {PAPER_RULE.minScore},{" "}
-          {usd(PAPER_RULE.stakeUsd)} no lado do dinheiro suspeito, no mercado com mais fluxo para
-          ele, ao último preço + 1 c, com a taxa da Polymarket. Nenhuma aposta real: a Polymarket
-          não permite abrir posição a partir do Brasil.
-        </p>
-        <p className="mt-2 text-sm">
-          {entries.length} entrada(s) nesta janela · {settled.length} liquidada(s) · resultado{" "}
-          {usd(profit)}
-          {clvs.length
-            ? ` · CLV médio ${((clvs.reduce((s, x) => s + x, 0) / clvs.length) * 100).toFixed(1)}%`
-            : ""}
-          . A leitura do teste é feita só com 150 entradas.
-        </p>
-      </section>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtro">
-        {(["all", "alert"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setOnly(k)}
-            aria-pressed={only === k}
-            className={
-              "min-h-10 rounded-lg border px-3 text-sm font-semibold " +
-              (only === k ? "border-primary bg-primary/15" : "border-border")
-            }
-          >
-            {k === "all" ? "Todas" : "Alta suspeita ou mais"}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-black"><Siren className="size-6 text-red-400" aria-hidden="true" /> Suspeita por partida</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Quanto mais alto o número, mais o dinheiro desse jogo foge do normal. É indício, não prova.</p>
+        </div>
+        <div className="flex gap-2" role="group" aria-label="Filtro">
+          {([["all", `Todas (${rows.length})`], ["alert", `Só alta suspeita (${high})`]] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setOnly(k)} aria-pressed={only === k}
+              className={"min-h-10 rounded-full border px-4 text-sm font-bold " + (only === k ? (k === "alert" ? "border-red-500/70 bg-red-500/15 text-red-100" : "border-primary bg-primary/15") : "border-border text-muted-foreground")}>
+              {l}
+            </button>
+          ))}
+        </div>
       </div>
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="o monitor" />
       {!q.isLoading && !q.isError && !shown.length && (
-        <TerminalEmpty title="Nenhuma partida nesta lista">
-          O monitor lê só partidas com mercado da Polymarket já vinculado e operações coletadas.
-        </TerminalEmpty>
+        <TerminalEmpty title="Nenhuma partida nesta lista">O monitor lê só partidas com mercado da Polymarket ligado e operações coletadas.</TerminalEmpty>
       )}
-      <ul className="grid gap-3 md:grid-cols-2">
-        {shown.map((r) => (
-          <li key={r.matchId} className={friendlyCard}>
-            <Link
-              to="/pro-terminal/integridade/$matchId"
-              params={{ matchId: r.matchId }}
-              className="block space-y-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-bold">
-                  {r.teamA} x {r.teamB}
+      <ul className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+        {shown.map((r) => {
+          const d = r.directional ?? { A: 0, B: 0 };
+          const t = d.A + d.B;
+          const share = t > 0 ? Math.round((Math.max(d.A, d.B) / t) * 100) : null;
+          const focusName = r.focus ? (r.focus === "A" ? r.teamA : r.teamB) : null;
+          return (
+            <li key={r.matchId}>
+              <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }}
+                className={"group block h-full rounded-2xl border bg-card/70 p-4 transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " + BOARD_GLOW[r.verdict as Verdict]}>
+                <div className="flex items-start gap-3">
+                  <BigRing score={r.score} verdict={r.verdict as Verdict} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {r.status === "live" ? <span className="inline-flex items-center gap-1 text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />ao vivo</span>
+                        : <span>{terminalDate(iso(r.kickoffMs), timezone)}</span>}
+                    </p>
+                    <p className="mt-0.5 text-lg font-black leading-tight">{r.teamA} <span className="text-muted-foreground">x</span> {r.teamB}</p>
+                    <p className="mt-0.5 text-xs font-bold" style={{ color: BOARD_RING[r.verdict as Verdict] }}>{VERDICT_LABEL[r.verdict as Verdict]}</p>
+                  </div>
+                </div>
+                {focusName && (
+                  <div className="mt-3 rounded-xl bg-white/[0.04] p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Dinheiro foi para</p>
+                    <p className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-xl font-black">{focusName}</span>
+                      {share != null && <span className="font-mono text-lg font-bold">{share}%</span>}
+                    </p>
+                    {t > 0 && (
+                      <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                        <div className="bg-team-a" style={{ width: `${(d.A / t) * 100}%` }} />
+                        <div className="bg-team-b" style={{ width: `${(d.B / t) * 100}%` }} />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {r.topSignals.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {r.topSignals.slice(0, 3).map((x) => <span key={x} className="rounded-full border border-border/80 px-2 py-0.5 text-[11px]">{x}</span>)}
+                  </div>
+                )}
+                <p className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{usd(r.totalUsd)} observados · {r.wallets ?? 0} carteiras{(r.suspicious ?? 0) > 0 ? <b className="text-red-300"> · {r.suspicious} suspeita(s)</b> : null}</span>
+                  <span className="font-semibold text-foreground group-hover:underline">Abrir →</span>
                 </p>
-                <VerdictBadge verdict={r.verdict} score={r.score} />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {terminalDate(iso(r.kickoffMs), timezone)} · {STAGE_LABEL[r.stage]} ·{" "}
-                {r.tournament ?? "torneio ?"}
-                {r.tier ? ` · tier ${r.tier.toUpperCase()}` : ""} · {usd(r.totalUsd)} registrados
-              </p>
-              {r.focus && (
-                <p className="text-sm">
-                  Dinheiro apontando para <strong>{r.focus === "A" ? r.teamA : r.teamB}</strong>
-                </p>
-              )}
-              {r.topSignals.length > 0 && (
-                <p className="text-sm text-muted-foreground">{r.topSignals.join(" · ")}</p>
-              )}
-              {r.entry && <EntryLine entry={r.entry} timezone={timezone} />}
-            </Link>
-          </li>
-        ))}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
-      <MonitorValidation />
+      <details className="rounded-2xl border border-border/60 bg-card/40 p-4">
+        <summary className="cursor-pointer text-sm font-bold">O monitor funciona? (entradas simuladas e validação)</summary>
+        <p className="mt-2 text-xs text-muted-foreground">{DISCLAIMER} Regra simulada {PAPER_RULE.version}: {usd(PAPER_RULE.stakeUsd)} no lado do dinheiro quando o índice passa de {PAPER_RULE.minScore}; lida só com 150 entradas.</p>
+        <div className="mt-3"><MonitorValidation /></div>
+      </details>
     </div>
   );
 }
@@ -427,13 +439,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
                   .map((e) => (
                     <li key={e.tradeId}>
                       {terminalDate(iso(e.ts), timezone)} ·{" "}
-                      <Link
-                        to="/pro-terminal/wallets/$address"
-                        params={{ address: e.wallet }}
-                        className="font-mono text-primary hover:underline"
-                      >
-                        {shortWallet(e.wallet)}
-                      </Link>{" "}
+                      <WalletChip address={e.wallet} />{" "}
                       · {e.kind.replace(/_/g, " ")} ·{" "}
                       {e.side ? (e.side === "A" ? data.match.teamA : data.match.teamB) : "?"} ·{" "}
                       {usd(e.usd)} · {e.marketLabel} ({STAGE_LABEL[e.stage]})
