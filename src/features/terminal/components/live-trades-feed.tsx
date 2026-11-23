@@ -17,6 +17,10 @@ const ago = (ms: number, now: number) => {
 /** Stable two-colour gradient per address (an avatar without any external image). */
 const hue = (a: string) => parseInt(a.slice(2, 8), 16) % 360;
 const MINS = [20, 100, 500] as const;
+/** "SÉRIE", "MAPA 1", "TOTAL DE MAPAS", "HANDICAP -1.5"… from the market title (`marketChip`). */
+const marketKey = (title: string | null | undefined) => (title ? marketChip(title) : "MERCADO");
+const marketLabel = (k: string) => (k === "SÉRIE" ? "Vencedor da série" : k === "MERCADO" ? "Outro mercado" : k.charAt(0) + k.slice(1).toLowerCase());
+const marketOrder = (k: string) => (k === "SÉRIE" ? 0 : k.startsWith("MAPA") ? 1 + Number(k.slice(5) || 0) : k.startsWith("TOTAL") ? 10 : k.startsWith("HANDICAP") ? 11 : 20);
 
 /**
  * Live trades of one match (or of every live/upcoming match): each buy or sell of US$ 20+ appears by itself,
@@ -55,7 +59,14 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
   const seen = useRef<Set<string> | null>(null);
   // Trades at 99¢+ / 1¢- are redemption after the result is known (owner 2026-11-23: "parece que todos compraram por
   // 100¢"): they leave the feed; the money flow and the bettors keep every fill.
-  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99).slice(0, max), [q.data, min, max]);
+  // Market filter (owner 2026-11-23, like the Polymarket "Activity" tab): every market of the match.
+  const [market, setMarket] = useState<string>("all");
+  const markets = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const t of q.data?.trades ?? []) { const k = marketKey(t.market); if (!seen.has(k)) seen.set(k, marketLabel(k)); }
+    return [...seen].sort((a, b) => marketOrder(a[0]) - marketOrder(b[0]));
+  }, [q.data]);
+  const trades = useMemo(() => (q.data?.trades ?? []).filter((t) => t.usd >= min && t.price > 0.01 && t.price < 0.99 && (market === "all" || marketKey(t.market) === market)).slice(0, max), [q.data, min, max, market]);
   const fresh = useMemo(() => {
     const s = seen.current;
     const out = new Set<string>();
@@ -77,7 +88,12 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
           <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-red-500" /></span>
           Ao vivo
         </span>
-        <div className="ml-auto flex gap-1" role="group" aria-label="Valor mínimo">
+        <select value={market} onChange={(e) => setMarket(e.target.value)} aria-label="Mercado"
+          className="ml-auto h-7 max-w-[11rem] rounded-full border border-border bg-background px-2 text-[11px] font-semibold text-foreground">
+          <option value="all">Todos os mercados</option>
+          {markets.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <div className="flex gap-1" role="group" aria-label="Valor mínimo">
           {MINS.map((m) => (
             <button key={m} type="button" aria-pressed={min === m} onClick={() => setMin(m)}
               className={"min-h-7 rounded-full border px-2 text-[11px] font-semibold " + (min === m ? "border-primary/60 bg-primary/15 text-foreground" : "border-border text-muted-foreground")}>
@@ -115,7 +131,7 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
           {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
-          {t.market ? marketChip(t.market).toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "Mercado"}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
+          {marketLabel(marketKey(t.market))}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
           {" · "}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
         </p>
       </div>
