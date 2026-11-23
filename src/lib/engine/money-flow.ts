@@ -94,7 +94,9 @@ export function summarizeMoneyFlow(input: IntegrityInput, asOf: number, bigWalle
   }
   const against = wallets.filter((w) => w.stance === "contrariou");
   const along = wallets.filter((w) => w.stance === "acompanhou");
-  if (wallets.length) lines.push(`${wallets.length} carteira(s) com ${usd(bigWalletUsd)} ou mais: ${along.length} acompanharam o fluxo, ${against.length} foram contra.`);
+  if (wallets.length) lines.push(overall.leader
+    ? `${wallets.length} carteira(s) com ${usd(bigWalletUsd)} ou mais: ${along.length} acompanharam o fluxo, ${against.length} foram contra.`
+    : `${wallets.length} carteira(s) com ${usd(bigWalletUsd)} ou mais; como o dinheiro está dividido, não há um fluxo para seguir ou contrariar.`);
   const top = markets.filter((m) => m.kind !== "series" && m.split.total >= MIN_FLOW_USD)[0];
   if (top?.split.leader) lines.push(`No ${top.label}, ${pct(top.split.leaderShare!)} foi para ${name(top.split.leader)}.`);
   return { asOf, teamA: input.teamA, teamB: input.teamB, overall, windows, markets, wallets, price15, fills: fills.length, headline, lines };

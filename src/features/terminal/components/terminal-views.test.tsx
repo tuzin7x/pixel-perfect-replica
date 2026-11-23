@@ -72,6 +72,7 @@ vi.mock("@/lib/queries", () => ({
   },
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/operations.functions", () => ({ getWalletEdge: vi.fn(async () => null) }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
   readTerminalLivePublicFills: vi.fn(async () => ({
     status: "no_active_markets", checkedAt: new Date().toISOString(),

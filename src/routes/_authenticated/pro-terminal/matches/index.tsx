@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
+import { LazyDetails } from '@/components/lazy-details';
 import { MatchesView } from '@/features/terminal/components/matches-view';
 import { MonitoredMatchesList } from '@/features/terminal/components/monitored-matches';
 
@@ -21,10 +22,9 @@ function MatchesPage() {
   return (
     <AppShell>
       <MonitoredMatchesList />
-      <details className='mt-8 rounded-2xl border border-border/60 bg-card/40 p-4'>
-        <summary className='cursor-pointer text-sm font-semibold text-muted-foreground'>Dados técnicos: agenda completa, vínculos e verificação de mercados</summary>
-        <div className='mt-4'><MatchesView /></div>
-      </details>
+      <LazyDetails className='mt-8 rounded-2xl border border-border/60 bg-card/40 p-4' summary='Dados técnicos: agenda completa, vínculos e verificação de mercados'>
+        <MatchesView />
+      </LazyDetails>
     </AppShell>
   );
 }

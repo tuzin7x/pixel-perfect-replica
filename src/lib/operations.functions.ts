@@ -108,3 +108,18 @@ export const getMatchTokens = createServerFn({ method: "GET" })
     }
     return out;
   });
+
+/** Perfil da carteira (seção 7): acerto contra o preço de entrada, com intervalo e correção de Bonferroni. */
+export const getWalletEdge = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { address: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(input?.address ?? "")) throw new Error("Endereço inválido.");
+    return input.address.toLowerCase();
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readWalletEdge } = await import("./operations.server");
+    return readWalletEdge(supabaseAdmin, data);
+  });
