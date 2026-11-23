@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { IntegrityReportView } from "@/components/pro-terminal/integrity-view";
+import { IntegrityReportView } from "@/features/terminal/components/integrity-view";
 import { isTerminalMatchId } from "@/lib/pro-terminal-contracts";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/integridade/$matchId")({

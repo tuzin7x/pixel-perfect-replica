@@ -253,14 +253,6 @@ export function DashboardView() {
         />
       </div>
 
-      <WalletPulseChart
-        trades={tradesQuery.data ?? []}
-        asOf={tradesQuery.dataUpdatedAt}
-        loading={tradesQuery.isPending}
-        errored={tradesQuery.isError}
-        timezone={timezone}
-      />
-
       <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-[#111318] p-4">
         <h3 className="text-sm font-bold">Como interpretar esta tela</h3>
         <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">

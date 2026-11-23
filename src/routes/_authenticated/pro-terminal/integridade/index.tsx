@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { IntegrityBoardView } from "@/components/pro-terminal/integrity-view";
+import { IntegrityBoardView } from "@/features/terminal/components/integrity-view";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/integridade/")({
   head: () => ({ meta: [{ title: "Monitor de integridade — Terminal Pro" }] }),
