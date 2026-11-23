@@ -12,6 +12,7 @@ import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { LiveTradesFeed } from "./live-trades-feed";
+import { MatchMarketsPanel } from "./match-markets-panel";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalState, terminalDate } from "./terminal-shared";
 
@@ -298,6 +299,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                   </ul>
                 ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
               </section>
+              <MatchMarketsPanel matchId={row.matchId} />
               <LiveTradesFeed matchId={row.matchId} title="Operações ao vivo" max={25} compact />
             </div>
 

@@ -39,6 +39,7 @@ import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-
 import { LiveOddsCard } from "@/components/live-odds-card";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
+import { MatchMarketsPanel } from "@/features/terminal/components/match-markets-panel";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -606,6 +607,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
           {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} max={40} />}
+          {staff && (match.status==="live"||match.status==="upcoming") && <MatchMarketsPanel matchId={match.id} />}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">

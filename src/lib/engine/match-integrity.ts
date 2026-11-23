@@ -44,6 +44,8 @@ export interface IntegrityMarket {
   label: string;
   /** Which team each outcome index stands for (null = not a team outcome, e.g. totals). */
   outcomeSide: [Side | null, Side | null];
+  /** Outcome names as the source publishes them (e.g. "Over"/"Under"), when known. */
+  outcomeNames?: [string | null, string | null];
 }
 
 export interface IntegrityTrade {
