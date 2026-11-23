@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pickPendingText } from "./match-card";
+
+// These tests cover the board states of a running bot; the p14 pause has its own tests (publication-state).
+vi.mock("@/lib/bot-pause", () => ({ BOT_PICKS_PAUSED: false }));
 
 const kickoffMs = Date.parse("2026-11-14T08:00:00Z");
 const base = { hasPick: false, eligible: true, teamsKnown: true, hasInsight: false, insightLoading: false, side: false, lean: null, kickoffMs };

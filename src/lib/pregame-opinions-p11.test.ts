@@ -93,7 +93,7 @@ const fixture = (n: number, kickoffMin: number, tier: string | null) => ({
 });
 async function run() {
   const { recordPregameOpinions } = await import("./pregame-opinions.server");
-  return recordPregameOpinions(db, now);
+  return recordPregameOpinions(db, now, { paused: false });
 }
 const only = () => { expect(opinions).toHaveLength(1); return opinions[0]; };
 

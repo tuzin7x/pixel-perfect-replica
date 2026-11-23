@@ -1,8 +1,11 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import type { TransparentAssessment } from "@/lib/engine/transparent-assessment";
 import { eloDiffersFromPick, PregameInsightPanel } from "./pregame-insight";
+
+// These tests cover the board states of a running bot; the p14 pause has its own tests (publication-state).
+vi.mock("@/lib/bot-pause", () => ({ BOT_PICKS_PAUSED: false }));
 
 const form = { wins: 6, losses: 4, played: 10, last30Days: { wins: 3, played: 5 }, last90Days: { wins: 6, played: 10 }, trend: "stable" };
 const assessment: TransparentAssessment = {

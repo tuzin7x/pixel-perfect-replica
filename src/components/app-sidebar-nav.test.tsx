@@ -32,9 +32,10 @@ describe("sidebar navigation regressions", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();
   });
-  it("exposes all seven terminal destinations on mobile, including signals", () => {
+  it("exposes all eight terminal destinations on mobile, including signals and the integrity monitor", () => {
     render(<TerminalMobileNav isAdmin />);
-    expect(screen.getAllByRole("link")).toHaveLength(7);
+    expect(screen.getAllByRole("link")).toHaveLength(8);
+    expect(screen.getByRole("link", { name: /Suspeita de match-fixing/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Signal Center" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Fluxo de Mercado" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Configurações do terminal" })).toBeInTheDocument();

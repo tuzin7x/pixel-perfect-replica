@@ -9,6 +9,7 @@
  */
 
 import {
+  Siren,
   Activity,
   AlertCircle,
   Bell,
@@ -67,6 +68,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
     adminOnly: true,
     items: [
       { to: "/pro-terminal", label: "Visão Geral", icon: LayoutDashboard },
+      { to: "/pro-terminal/integridade", label: "Suspeita de match-fixing", icon: Siren, tag: "NOVO" },
       { to: "/pro-terminal/wallets", label: "Grandes Carteiras", icon: Rocket },
       { to: "/pro-terminal/anomaly", label: "Radar de Anomalias", icon: AlertCircle },
       { to: "/pro-terminal/signals", label: "Signal Center", icon: Bell },

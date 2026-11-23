@@ -1,3 +1,4 @@
+import { BOT_PICKS_PAUSED } from "./bot-pause";
 /**
  * Publication state of ONE fixture (audit Z3, 2026-11-14): the single answer every surface gives to
  * "does the 7x have an official pick here and, if not, why?". Before, every gap read "Skippar" or
@@ -63,6 +64,7 @@ export type PublicationState =
   | "loading"
   | "unavailable"
   | "no_record"
+  | "paused"
   | "not_applicable";
 
 export function publicationState(x: {
@@ -80,6 +82,8 @@ export function publicationState(x: {
   loading: boolean;
   /** The odds read of this fixture failed (audit Z1); never an absence. */
   priceReadFailed?: boolean;
+  /** Policy p14 pause; defaults to `BOT_PICKS_PAUSED` (tests of the other states pass false). */
+  paused?: boolean;
 }): PublicationState {
   if (x.hasPick) return "pick";
   if (!x.applicable) return "not_applicable";
@@ -87,6 +91,7 @@ export function publicationState(x: {
     return x.ledger.cause === "no_polymarket_odd" ? "abstained_no_odd" : x.ledger.cause === "unavailable" ? "abstained_unavailable"
       : x.ledger.cause === "unrecorded" ? "abstained_unrecorded" : "abstained_decided";
   if (x.ledger?.kind === "superseded") return "superseded";
+  if (x.paused ?? BOT_PICKS_PAUSED) return "paused";
   if (!x.read) return x.loading ? "loading" : "unavailable";
   const left = x.kickoffMs - x.now;
   if (!Number.isFinite(left)) return "not_applicable";
@@ -109,6 +114,7 @@ export const PUBLICATION_LABEL: Record<Exclude<PublicationState, "pick">, string
   loading: "Analisando histórico…",
   unavailable: "Análise indisponível",
   no_record: "Sem palpite registrado",
+  paused: "Bot pausado",
   not_applicable: "—",
 };
 
@@ -132,6 +138,7 @@ export function publicationTitle(state: Exclude<PublicationState, "pick">, ledge
     case "loading": return "Carregando a análise; não é uma abstenção.";
     case "unavailable": return "Não foi possível carregar a análise agora; não é uma abstenção.";
     case "no_record": return "Nenhum palpite foi registrado antes do início.";
+    case "paused": return "O bot de palpites está pausado desde 23/11 (decisão do dono): nenhum palpite novo é registrado. Os palpites já registrados continuam valendo e são liquidados normalmente.";
     case "not_applicable": return "Sem leitura pré-jogo para este confronto.";
   }
 }

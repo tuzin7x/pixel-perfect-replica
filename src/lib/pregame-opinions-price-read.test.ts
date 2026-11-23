@@ -102,7 +102,7 @@ const fixture = (n: number, kickoffMin: number) => ({
 
 async function run() {
   const { recordPregameOpinions } = await import("./pregame-opinions.server");
-  return recordPregameOpinions(db, now);
+  return recordPregameOpinions(db, now, { paused: false });
 }
 
 describe("recordPregameOpinions and a failed price read (audit Z1)", () => {

@@ -44,6 +44,8 @@ import { Route as ApiCronWalletSyncRouteImport } from './routes/api/cron/wallet-
 import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
 import { Route as AuthenticatedProTerminalAnomalyIndexRouteImport } from './routes/_authenticated/pro-terminal/anomaly/index'
+import { Route as AuthenticatedProTerminalIntegridadeIndexRouteImport } from './routes/_authenticated/pro-terminal/integridade/index'
+import { Route as AuthenticatedProTerminalIntegridadeMatchIdRouteImport } from './routes/_authenticated/pro-terminal/integridade/$matchId'
 import { Route as AuthenticatedProTerminalMarketFlowIndexRouteImport } from './routes/_authenticated/pro-terminal/market-flow/index'
 import { Route as AuthenticatedProTerminalMatchesIndexRouteImport } from './routes/_authenticated/pro-terminal/matches/index'
 import { Route as AuthenticatedProTerminalMatchesMatchIdRouteImport } from './routes/_authenticated/pro-terminal/matches/$matchId'
@@ -246,6 +248,18 @@ const AuthenticatedProTerminalAnomalyIndexRoute =
     path: '/anomaly/',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
+const AuthenticatedProTerminalIntegridadeIndexRoute =
+  AuthenticatedProTerminalIntegridadeIndexRouteImport.update({
+    id: '/integridade/',
+    path: '/integridade/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
+const AuthenticatedProTerminalIntegridadeMatchIdRoute =
+  AuthenticatedProTerminalIntegridadeMatchIdRouteImport.update({
+    id: '/integridade/$matchId',
+    path: '/integridade/$matchId',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
 const AuthenticatedProTerminalMarketFlowIndexRoute =
   AuthenticatedProTerminalMarketFlowIndexRouteImport.update({
     id: '/market-flow/',
@@ -375,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
+  '/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
@@ -388,6 +403,7 @@ export interface FileRoutesByFullPath {
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
@@ -427,6 +443,7 @@ export interface FileRoutesByTo {
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/pro-terminal': typeof AuthenticatedProTerminalIndexRoute
+  '/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
@@ -440,6 +457,7 @@ export interface FileRoutesByTo {
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/anomaly': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/pro-terminal/integridade': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/pro-terminal/matches': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/pro-terminal/settings': typeof AuthenticatedProTerminalSettingsIndexRoute
@@ -482,6 +500,7 @@ export interface FileRoutesById {
   '/api/public/ledger-chain': typeof ApiPublicLedgerChainRoute
   '/api/webhooks/firecrawl-ranking': typeof ApiWebhooksFirecrawlRankingRoute
   '/_authenticated/pro-terminal/': typeof AuthenticatedProTerminalIndexRoute
+  '/_authenticated/pro-terminal/integridade/$matchId': typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   '/_authenticated/pro-terminal/matches/$matchId': typeof AuthenticatedProTerminalMatchesMatchIdRoute
   '/_authenticated/pro-terminal/signals/validation': typeof AuthenticatedProTerminalSignalsValidationRoute
   '/_authenticated/pro-terminal/wallets/$address': typeof AuthenticatedProTerminalWalletsAddressRoute
@@ -495,6 +514,7 @@ export interface FileRoutesById {
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/_authenticated/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
+  '/_authenticated/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/_authenticated/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
   '/_authenticated/pro-terminal/matches/': typeof AuthenticatedProTerminalMatchesIndexRoute
   '/_authenticated/pro-terminal/settings/': typeof AuthenticatedProTerminalSettingsIndexRoute
@@ -537,6 +557,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/pro-terminal/'
+    | '/pro-terminal/integridade/$matchId'
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
@@ -550,6 +571,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/anomaly/'
+    | '/pro-terminal/integridade/'
     | '/pro-terminal/market-flow/'
     | '/pro-terminal/matches/'
     | '/pro-terminal/settings/'
@@ -589,6 +611,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/pro-terminal'
+    | '/pro-terminal/integridade/$matchId'
     | '/pro-terminal/matches/$matchId'
     | '/pro-terminal/signals/validation'
     | '/pro-terminal/wallets/$address'
@@ -602,6 +625,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/anomaly'
+    | '/pro-terminal/integridade'
     | '/pro-terminal/market-flow'
     | '/pro-terminal/matches'
     | '/pro-terminal/settings'
@@ -643,6 +667,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger-chain'
     | '/api/webhooks/firecrawl-ranking'
     | '/_authenticated/pro-terminal/'
+    | '/_authenticated/pro-terminal/integridade/$matchId'
     | '/_authenticated/pro-terminal/matches/$matchId'
     | '/_authenticated/pro-terminal/signals/validation'
     | '/_authenticated/pro-terminal/wallets/$address'
@@ -656,6 +681,7 @@ export interface FileRouteTypes {
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/_authenticated/pro-terminal/anomaly/'
+    | '/_authenticated/pro-terminal/integridade/'
     | '/_authenticated/pro-terminal/market-flow/'
     | '/_authenticated/pro-terminal/matches/'
     | '/_authenticated/pro-terminal/settings/'
@@ -939,6 +965,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalAnomalyIndexRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/_authenticated/pro-terminal/integridade/': {
+      id: '/_authenticated/pro-terminal/integridade/'
+      path: '/integridade'
+      fullPath: '/pro-terminal/integridade/'
+      preLoaderRoute: typeof AuthenticatedProTerminalIntegridadeIndexRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
+    '/_authenticated/pro-terminal/integridade/$matchId': {
+      id: '/_authenticated/pro-terminal/integridade/$matchId'
+      path: '/integridade/$matchId'
+      fullPath: '/pro-terminal/integridade/$matchId'
+      preLoaderRoute: typeof AuthenticatedProTerminalIntegridadeMatchIdRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/_authenticated/pro-terminal/market-flow/': {
       id: '/_authenticated/pro-terminal/market-flow/'
       path: '/market-flow'
@@ -1063,10 +1103,12 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
+  AuthenticatedProTerminalIntegridadeMatchIdRoute: typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   AuthenticatedProTerminalMatchesMatchIdRoute: typeof AuthenticatedProTerminalMatchesMatchIdRoute
   AuthenticatedProTerminalSignalsValidationRoute: typeof AuthenticatedProTerminalSignalsValidationRoute
   AuthenticatedProTerminalWalletsAddressRoute: typeof AuthenticatedProTerminalWalletsAddressRoute
   AuthenticatedProTerminalAnomalyIndexRoute: typeof AuthenticatedProTerminalAnomalyIndexRoute
+  AuthenticatedProTerminalIntegridadeIndexRoute: typeof AuthenticatedProTerminalIntegridadeIndexRoute
   AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
   AuthenticatedProTerminalMatchesIndexRoute: typeof AuthenticatedProTerminalMatchesIndexRoute
   AuthenticatedProTerminalSettingsIndexRoute: typeof AuthenticatedProTerminalSettingsIndexRoute
@@ -1077,6 +1119,8 @@ interface AuthenticatedProTerminalRouteRouteChildren {
 const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteRouteChildren =
   {
     AuthenticatedProTerminalIndexRoute: AuthenticatedProTerminalIndexRoute,
+    AuthenticatedProTerminalIntegridadeMatchIdRoute:
+      AuthenticatedProTerminalIntegridadeMatchIdRoute,
     AuthenticatedProTerminalMatchesMatchIdRoute:
       AuthenticatedProTerminalMatchesMatchIdRoute,
     AuthenticatedProTerminalSignalsValidationRoute:
@@ -1085,6 +1129,8 @@ const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteR
       AuthenticatedProTerminalWalletsAddressRoute,
     AuthenticatedProTerminalAnomalyIndexRoute:
       AuthenticatedProTerminalAnomalyIndexRoute,
+    AuthenticatedProTerminalIntegridadeIndexRoute:
+      AuthenticatedProTerminalIntegridadeIndexRoute,
     AuthenticatedProTerminalMarketFlowIndexRoute:
       AuthenticatedProTerminalMarketFlowIndexRoute,
     AuthenticatedProTerminalMatchesIndexRoute:
