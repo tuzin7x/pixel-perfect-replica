@@ -63,6 +63,10 @@ describe("identity of the linked event", () => {
     const swapped = snap(event(), T, { ...id, team1Label: "Team Falcons", team2Label: "FURIA" });
     expect(swapped).toMatchObject({ rounds: { t1: 4, t2: 3 }, maps: { t1: 0, t2: 1 } });
   });
+  it("returns the event's own official game id, so the Sports channel can match a link that carried none", () => {
+    const r = snapshotFromGammaEvent(event(), { ...id, gameId: null }, T);
+    expect(r.ok && r.value.gameId).toBe("1762448");
+  });
   it("refuses another event, another official game id, other teams or another format; waits before the first score", () => {
     expect(snapshotFromGammaEvent(event({ id: "999" }), id, T)).toEqual({ ok: false, reason: "other_event" });
     expect(snapshotFromGammaEvent(event({ slug: "cs2-other-2026-11-14" }), id, T)).toEqual({ ok: false, reason: "other_event" });
