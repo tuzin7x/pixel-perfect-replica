@@ -198,6 +198,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
             anomalyScore={detail.data?.anomalyScore?.score}
             scheduledAt={match.scheduled_at}
             matchStatus={match.status}
+            inspection={inspectedMarket}
           />
           <Card className="space-y-2 p-4">
             <h3 className="font-semibold">Mapas confirmados</h3>
