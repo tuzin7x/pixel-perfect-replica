@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useServerFn } from "@tanstack/react-start";
+import { setMyNickname } from "@/lib/arena.functions";
+import { PROFILE_CARD_KEY } from "@/lib/use-social";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { BrowserAlertsCard } from "@/components/browser-alerts-card";
@@ -58,6 +61,7 @@ function Settings() {
     }
   };
 
+  const renameNick = useServerFn(setMyNickname);
   const save = useMutation({
     mutationFn: async () => {
       if (!me) throw new Error("Sessão expirada.");
@@ -66,10 +70,13 @@ function Settings() {
         .update({ display_name: name, timezone: tz, preferences: prefs })
         .eq("id", me.id);
       if (error) throw error;
+      // The name shown in the header and lists is the profile nickname: keep both the same (owner 2026-11-23).
+      if (name.trim()) await renameNick({ data: { nickname: name.trim() } });
     },
     onSuccess: () => {
       toast.success("Preferências salvas.");
       qc.invalidateQueries({ queryKey: ["me"] });
+      qc.invalidateQueries({ queryKey: PROFILE_CARD_KEY });
     },
     onError: (e: Error) => toast.error(e.message),
   });
