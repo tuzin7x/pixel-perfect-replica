@@ -9,7 +9,7 @@
  */
 type Db = any;
 
-export type AlertKind = "carteira" | "suspeita" | "entrada" | "coleta";
+export type AlertKind = "carteira" | "suspeita" | "entrada" | "coleta" | "copytrade";
 export interface AlertItem {
   key: string; kind: AlertKind; at: number; priority: 1 | 2 | 3; title: string; detail: string;
   link: { to: string; params?: Record<string, string> } | null; read: boolean;
@@ -162,6 +162,18 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       key: `coleta:erro:${run.run_started_at}`, kind: "coleta", at: startedAt, priority: 2,
       title: "A última rodada de coleta teve erros", detail: `${run.error_count} erro(s) na rodada; detalhes em Ajustes › Terminal e coleta.`,
       link: { to: "/pro-terminal/settings" },
+    });
+  }
+  // Real copies waiting for the owner's approval (automatic server geoblocked) and real orders that failed.
+  const { data: ro } = await db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
+    .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50);
+  for (const o of ro ?? []) {
+    const v = `US$ ${(Number(o.amount_cents) / 100).toFixed(2)} em ${o.outcome ?? "?"} até ${Math.round(Number(o.limit_price) * 100)}¢`;
+    items.push({
+      key: `real:${o.id}:${o.status}`, kind: "copytrade", at: Date.parse(o.created_at), priority: o.status === "filled" ? 3 : 1,
+      title: o.status === "detected" ? `Cópia aguardando sua aprovação · ${v}` : o.status === "filled" ? `Ordem real executada · ${v}` : `Ordem real ${o.status === "failed" ? "falhou" : "recusada"} · ${v}`,
+      detail: o.reason ?? (o.source === "copytrade" ? "Copytrade real." : "Ordem manual."),
+      link: { to: "/operacoes" },
     });
   }
   const read = new Set((reads.data ?? []).map((r: any) => r.alert_key as string));

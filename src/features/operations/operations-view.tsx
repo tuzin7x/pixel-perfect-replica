@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
+import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -150,7 +151,7 @@ function RulesForm({ rules, onChange }: { rules: CopyRules; onChange: (r: CopyRu
     </label>
   );
   return (
-    <details className={friendlyCard}>
+    <details id="regras" className={friendlyCard}>
       <summary className="cursor-pointer font-bold">Minhas regras de cópia</summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {field("minSourceUsd", "Compra original mínima (US$)", "Só operações da carteira a partir deste valor.")}
@@ -234,24 +235,32 @@ export function CopytradeView() {
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="o copytrade" />
       {d && (
         <>
-          <section className={friendlyCard} aria-label="Carteiras seguidas">
+          <nav className="flex flex-wrap gap-2 text-sm" aria-label="Seções do copytrade">
+            {[["#seguidas", "Carteiras seguidas"], ["#operacoes", "Novas operações"], ["#regras", "Minhas regras"], ["#simulacao", "Simulações"], ["#reais", "Ordens reais"]].map(([h, l]) => (
+              <a key={h} href={h} className="min-h-9 rounded-full border border-border px-3 py-1.5 hover:border-primary/50">{l}</a>
+            ))}
+          </nav>
+          <section id="seguidas" className={friendlyCard} aria-label="Carteiras seguidas">
             <h2 className="font-bold">Carteiras seguidas ({d.followed.length})</h2>
             {d.gaps.map((g) => <p key={g} className="mt-1 text-sm text-muted-foreground">{g}</p>)}
             <ul className="mt-2 flex flex-wrap gap-2">
               {d.followed.map((w) => (
-                <li key={w.address}><Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-sm hover:border-primary/60">{w.alias ?? short(w.address)}</Link></li>
+                <li key={w.address} className="inline-flex items-center gap-1 rounded-full border border-border pl-3 pr-1 text-sm">
+                  <Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex min-h-9 items-center hover:underline">{w.alias ?? short(w.address)}</Link>
+                  <PauseWalletButton address={w.address} />
+                </li>
               ))}
             </ul>
           </section>
           {mode === "simular" && (
-            <section className="grid gap-3 sm:grid-cols-4" aria-label="Resultado da simulação">
+            <section id="simulacao" className="grid gap-3 sm:grid-cols-4" aria-label="Resultado da simulação">
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Cópias simuladas</p><p className="text-2xl font-black">{d.summary.copies}</p></div>
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Não copiadas</p><p className="text-2xl font-black">{d.summary.skipped}</p><p className="text-xs text-muted-foreground">{d.summary.missed} sem preço a tempo</p></div>
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Resultado (liquidadas: {d.summary.settled})</p><p className={"text-2xl font-black " + (d.summary.settled === 0 || d.summary.profitUsd === 0 ? "" : d.summary.profitUsd > 0 ? "text-emerald-300" : "text-red-300")}>{usd(d.summary.profitUsd)}</p><p className="text-xs text-muted-foreground">{d.summary.roi == null ? "sem liquidação" : `ROI ${(d.summary.roi * 100).toFixed(1)}%`}</p></div>
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Atraso médio até o preço</p><p className="text-2xl font-black">{d.summary.meanDelaySec == null ? "—" : Math.round(d.summary.meanDelaySec) + " s"}</p></div>
             </section>
           )}
-          <section className={friendlyCard} aria-label="Operações das carteiras seguidas">
+          <section id="operacoes" className={friendlyCard} aria-label="Operações das carteiras seguidas">
             <h2 className="font-bold">{mode === "simular" ? "Oportunidades e decisões" : "Novas operações das carteiras seguidas"}</h2>
             {!list.length && <p className="mt-1 text-sm text-muted-foreground">Nenhuma operação acima de {usd(rules.minSourceUsd)} no período.</p>}
             <ul className="mt-2 space-y-2">
@@ -275,6 +284,7 @@ export function CopytradeView() {
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Simulação: nenhuma ordem foi enviada. O preço usado é a primeira operação observada no mesmo resultado depois de o 7x receber o sinal, mais 1¢ e a taxa da Polymarket; a coleta de operações é parcial, então oportunidades podem faltar.</p>
         </>
       )}
+      <RealCopyOrders />
     </div>
   );
 }
@@ -288,5 +298,34 @@ function RealCopyPill() {
       title="Configure em Operações › Conta real">
       <Lock className="size-4" aria-hidden="true" /> Real: {on ? "ligado (automático)" : "desligado"}
     </Link>
+  );
+}
+
+function PauseWalletButton({ address }: { address: string }) {
+  const pause = useServerFn(unfollowTerminalWallet);
+  const client = useQueryClient();
+  const m = useMutation({ mutationFn: () => pause({ data: { address } }), onSuccess: () => void client.invalidateQueries({ queryKey: ["operations"] }) });
+  return (
+    <button type="button" disabled={m.isPending} onClick={() => m.mutate()} title="Pausar: deixa de copiar esta carteira (simulado e real)"
+      className="min-h-8 rounded-full px-2 text-xs text-muted-foreground hover:bg-red-500/10 hover:text-red-200">{m.isPending ? "…" : "Pausar"}</button>
+  );
+}
+
+/** Real copytrade orders (automatic, within the limits). Never mixed with the simulation. */
+function RealCopyOrders() {
+  const t = useTradingStatus();
+  const rows = (t.data?.orders ?? []).filter((o: { source: string }) => o.source === "copytrade");
+  return (
+    <section id="reais" className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.04] p-4" aria-label="Ordens reais do copytrade">
+      <h2 className="font-bold">Ordens reais do copytrade</h2>
+      <p className="text-sm text-muted-foreground">Enviadas pela sua conta, com dinheiro real, dentro dos limites de Operações › Conta real. Descartadas mostram o motivo.</p>
+      {rows.length ? (
+        <ul className="mt-2 divide-y divide-border/60 text-sm">
+          {rows.map((o: { id: string; created_at: string; outcome: string | null; amount_cents: number; limit_price: number; status: string; reason: string | null }) => (
+            <li key={o.id} className="py-1.5">{new Date(o.created_at).toLocaleString("pt-BR")} · {o.outcome ?? "—"} · US$ {(o.amount_cents / 100).toFixed(2)} até {Math.round(Number(o.limit_price) * 100)}¢ · <b>{o.status}</b>{o.reason ? <span className="block text-xs text-muted-foreground">{o.reason}</span> : null}</li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma ordem real de copytrade ainda.</p>}
+    </section>
   );
 }

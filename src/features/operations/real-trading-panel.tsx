@@ -2,11 +2,16 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { KeyRound, ShieldCheck, Wallet } from "lucide-react";
-import { cancelOrder, getTradingStatus, saveLimits } from "@/lib/trading.functions";
+import {
+  approveCopyOrder,
+  cancelOrder,
+  getTradingStatus,
+  saveLimits,
+} from "@/lib/trading.functions";
 import { setOpsFlag } from "@/lib/ops-control.functions";
 
 const STATUS: Record<string, string> = {
-  detected: "detectada",
+  detected: "aguardando aprovação",
   eligible: "elegível",
   discarded: "descartada",
   submitted: "enviada",
@@ -56,6 +61,11 @@ export function RealTradingPanel() {
   const cancel = useServerFn(cancelOrder);
   const cancelM = useMutation({
     mutationFn: (id: string) => cancel({ data: { id } }),
+    onSuccess: refresh,
+  });
+  const approve = useServerFn(approveCopyOrder);
+  const approveM = useMutation({
+    mutationFn: (id: string) => approve({ data: { id } }),
     onSuccess: refresh,
   });
   const d = q.data;
@@ -239,6 +249,11 @@ export function RealTradingPanel() {
             )}
           </form>
 
+          {approveM.isError && (
+            <p role="alert" className="text-sm text-red-300">
+              {(approveM.error as Error).message}
+            </p>
+          )}
           <div>
             <h3 className="mb-2 text-sm font-semibold">Ordens reais (as 30 mais recentes)</h3>
             {d.orders.length ? (
@@ -273,6 +288,16 @@ export function RealTradingPanel() {
                       </span>
                       {o.reason && (
                         <span className="basis-full text-xs text-muted-foreground">{o.reason}</span>
+                      )}
+                      {o.status === "detected" && (
+                        <button
+                          type="button"
+                          disabled={approveM.isPending}
+                          onClick={() => approveM.mutate(o.id)}
+                          className="min-h-8 rounded-lg bg-emerald-600 px-2 text-xs font-bold text-white"
+                        >
+                          Aprovar e enviar
+                        </button>
                       )}
                       {o.status === "submitted" && o.clob_order_id && (
                         <button
