@@ -1735,3 +1735,8 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão:** cofre cifrado no navegador com a senha do usuário (PBKDF2 600 mil + AES-GCM). O servidor só guarda o texto cifrado. Ordens e cópias saem do navegador enquanto a aba está aberta; ao voltar, basta a senha.
 - **Alternativas descartadas:** chave cifrada no servidor, porque o servidor teria de decifrar para assinar (ponto único de roubo) e as ordens sairiam do país do servidor, contornando a regra de país da Polymarket; e formulário em texto simples.
 - **Implementação:** migração 0190 (aplicada e conferida: RLS por usuário, sem escrita direta do navegador); `vault-crypto.ts` com 4 testes; `my-wallet.server.ts` com 3 testes; `browser-trading.ts`; página `/carteira`; Operações aberta a todos, mantendo as abas de admin.
+
+## 2026-11-23 (~16h30 UTC): dona — Fixers com jogos, quem aposta e aviso de carteira suspeita
+- Pedido: abas do Fixers utilizáveis, jogos ao vivo e próximos como em Partidas, clicar no jogo e ver quem aposta, notificação quando carteira suspeita entra ou sai.
+- Feito: aba Jogos (destino padrão), seção "Quem está apostando" (`engine/match-bettors.ts`), marcação manual (`suspicious_wallets`), eventos append-only (`wallet_match_events`, migração 0191) detectados a cada coleta, alertas + Telegram + aviso na tela.
+- Regra de "suspeita" é descritiva (marcada/seguida, nova e ≥ US$ 1.000, ou ≥ US$ 1.000 com troca de lado/saída antes do jogo); não entra em palpite, índice ou ordem real.

@@ -38,7 +38,7 @@ describe("navigation by task (redesign 2026-11-23)", () => {
     expect(screen.getByRole("link", { name: "7x Predict" })).toBeInTheDocument();
   });
   it("old routes map to their new home (deep links keep working)", () => {
-    expect(destinationFor("/pro-terminal")).toBe("/pro-terminal/anomaly");
+    expect(destinationFor("/pro-terminal")).toBe("/pro-terminal/jogos");
     expect(destinationFor("/pro-terminal/matches")).toBe("/partidas-anteriores");
     expect(destinationFor("/pro-terminal/settings")).toBe("/configuracoes");
     expect(destinationFor("/admin")).toBe("/configuracoes");

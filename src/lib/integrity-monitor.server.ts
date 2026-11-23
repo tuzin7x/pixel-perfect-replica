@@ -339,20 +339,27 @@ export function storedEntry(r: any, kickoffMs: number): PaperEntry {
 
 /** Board: the current reading of each linked match, with the recorded simulated entry when there is one. */
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
-  const rows = await listIntegrityMatches(db, now);
+  // Live first, then upcoming soonest first, then the most recent finished: the 40-row cap never hides a live game.
+  const rank = (r: IntegrityMatchRow) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
+  const rows = (await listIntegrityMatches(db, now)).sort((a, b) =>
+    rank(a) - rank(b) || (rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   const ids = rows.slice(0, 40).map((r) => r.matchId);
   const { data: entries } = ids.length
     ? await db.from("integrity_paper_entries").select("*").in("match_id", ids).eq("version", PAPER_RULE.version)
     : { data: [] };
   const byMatch = new Map<string, any>((entries ?? []).map((e: any) => [e.match_id, e]));
   const out = [];
+  const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
+  const sets = await readSuspiciousSets(db);
   for (const r of rows.slice(0, 40)) {
     const loaded = await loadIntegrityInput(db, r.matchId, now);
     if (!loaded) continue;
     const a = analyzeIntegrity(loaded.input, now);
+    const suspicious = matchBettors(loaded.input, now, sets.marked).bettors.filter((b) => isSuspicious(b, sets.followed)).length;
     const stored = byMatch.get(r.matchId);
     out.push({
       ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd, directional: a.directional,
+      wallets: new Set(loaded.input.trades.map((t) => t.wallet)).size, suspicious,
       topSignals: a.signals.filter(s => s.contribution > 0).slice(0, 3).map(s => s.label),
       entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
@@ -395,4 +402,80 @@ export async function readMonitorValidation(db: Db) {
       pending: e.length - settled.length, profitUsd: settled.reduce((s: number, x: any) => s + (Number(x.profit_usd) || 0), 0), target: 150,
     },
   };
+}
+
+/** Admin-marked suspicious wallets and followed wallets, lowercased. */
+export async function readSuspiciousSets(db: Db) {
+  const [s, f] = await Promise.all([
+    db.from("suspicious_wallets").select("address,note"),
+    db.from("wallet_addresses").select("address").eq("is_watched", true).limit(500),
+  ]);
+  return {
+    marked: new Set<string>((s.data ?? []).map((r: any) => String(r.address).toLowerCase())),
+    notes: new Map<string, string>((s.data ?? []).map((r: any) => [String(r.address).toLowerCase(), r.note ?? ""])),
+    followed: new Set<string>((f.data ?? []).map((r: any) => String(r.address).toLowerCase())),
+  };
+}
+
+/** "Quem está apostando" in one match: every observed wallet, its side and money, tags and entry/exit timeline. */
+export async function readMatchBettors(db: Db, matchId: string, now = Date.now()) {
+  const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
+  const loaded = await loadIntegrityInput(db, matchId, now);
+  if (!loaded) return null;
+  const sets = await readSuspiciousSets(db);
+  const r = matchBettors(loaded.input, now, sets.marked);
+  const addrs = r.bettors.slice(0, 200).map((b) => b.wallet);
+  const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
+  const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
+  const bettors = r.bettors.slice(0, 200).map((b) => ({ ...b, alias: alias.get(b.wallet) ?? null, suspicious: isSuspicious(b, sets.followed), note: sets.notes.get(b.wallet.toLowerCase()) ?? null, followed: sets.followed.has(b.wallet.toLowerCase()) }));
+  const susp = new Set(bettors.filter((b) => b.suspicious).map((b) => b.wallet));
+  return {
+    match: loaded.match, leader: r.leader, total: r.bettors.length, bettors,
+    events: r.events.slice(0, 60).map((e) => ({ ...e, suspicious: susp.has(e.wallet), alias: alias.get(e.wallet) ?? null })),
+  };
+}
+
+export async function setSuspiciousWallet(db: Db, userId: string, address: string, on: boolean, note = "") {
+  const a = address.toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(a)) throw new Error("Endereço inválido.");
+  const { error } = on
+    ? await db.from("suspicious_wallets").upsert({ address: a, note: note.slice(0, 300), marked_by: userId }, { onConflict: "address" })
+    : await db.from("suspicious_wallets").delete().eq("address", a);
+  if (error) throw new Error("Não foi possível salvar a marcação.");
+  return { ok: true, address: a, marked: on };
+}
+
+/**
+ * Runs after each collection (every 5 min): for live matches and those starting in the next 6 h, records when a
+ * suspicious wallet enters, adds, leaves or switches side. Each event once (event_key). Feeds the alert center
+ * and Telegram.
+ */
+export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000) {
+  const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
+  const rows = (await listIntegrityMatches(db, now)).filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000));
+  const sets = await readSuspiciousSets(db);
+  let recorded = 0;
+  for (const row of rows.slice(0, 25)) {
+    if (Date.now() > deadline - 2_000) break;
+    const loaded = await loadIntegrityInput(db, row.matchId, now);
+    if (!loaded) continue;
+    const r = matchBettors(loaded.input, now, sets.marked);
+    const byWallet = new Map(r.bettors.map((b) => [b.wallet, b]));
+    const recent = r.events.filter((e) => e.ts >= now - 20 * 60_000 && e.usd >= 50);
+    const out = recent.flatMap((e) => {
+      const b = byWallet.get(e.wallet);
+      if (!b || !isSuspicious(b, sets.followed)) return [];
+      const reasons = [...b.tags, ...(sets.followed.has(e.wallet.toLowerCase()) ? ["seguida"] : [])];
+      return [{
+        event_key: `${row.matchId}:${e.wallet}:${e.kind}:${e.ts}`, match_id: row.matchId, wallet: e.wallet.toLowerCase(), kind: e.kind,
+        side: e.side, team: e.side === "A" ? loaded.match.teamA : loaded.match.teamB, market: e.market, usd: Math.round(e.usd * 100) / 100,
+        reasons, event_at: new Date(e.ts).toISOString(),
+      }];
+    });
+    if (out.length) {
+      const { error } = await db.from("wallet_match_events").upsert(out, { onConflict: "event_key", ignoreDuplicates: true });
+      if (!error) recorded += out.length;
+    }
+  }
+  return { matches: rows.length, recorded };
 }

@@ -19,6 +19,7 @@ import {
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
 import { MoneyFlowStory } from "./money-flow-story";
+import { MatchBettorsPanel } from "./match-bettors-panel";
 import { AnomalyLab } from "./anomaly-lab";
 import { MonitorValidation } from "./monitor-validation";
 import {
@@ -383,6 +384,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
               );
             })()}
           </section>
+          <MatchBettorsPanel matchId={data.match.matchId} />
           <section className={friendlyCard} aria-label="Fluxo do dinheiro">
             <h2 className="mb-3 text-lg font-bold">Para onde foi o dinheiro</h2>
             <MoneyFlowStory matchId={data.match.matchId} />
