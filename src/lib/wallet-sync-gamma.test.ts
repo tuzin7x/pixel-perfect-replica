@@ -55,3 +55,21 @@ test("live and next-24h markets come before bigger but distant ones (7x NEXT)", 
   ], now).map((g) => g.marketId[2]);
   expect(out).toEqual(["d", "c", "b", "a"]);
 });
+
+test("deduplication keeps the series-winner classification despite a higher-volume duplicate", () => {
+  const condition = `0x${"e".repeat(64)}`;
+  const other = `0x${"f".repeat(64)}`;
+  const game = (marketId: string): PolymarketCatalogGame => ({
+    marketId, team1: "A", team2: "B", gameStartTime: "2026-11-23T14:00:00Z",
+    format: "BO3", tournament: "CS2", eventId: "1", eventTitle: "A vs B",
+    marketUrl: "https://polymarket.com/event/x", startedBySchedule: false,
+  });
+  const candidates = [
+    { game: game(condition), series: false, volume: 100_000 },
+    { game: game(other), series: true, volume: 5_000 },
+    { game: game(condition.toUpperCase()), series: true, volume: 100 },
+  ];
+  const expected = [condition, other];
+  expect(prioritizeWalletMarkets(candidates, Date.parse("2026-11-23T12:00:00Z")).map((g) => g.marketId)).toEqual(expected);
+  expect(prioritizeWalletMarkets([...candidates].reverse(), Date.parse("2026-11-23T12:00:00Z")).map((g) => g.marketId)).toEqual(expected);
+});
