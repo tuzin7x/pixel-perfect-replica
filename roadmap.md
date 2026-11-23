@@ -41,6 +41,14 @@ não uma autorização de redistribuição comercial nem resultados estatístico
 
 ## Regras de qualidade
 
+## Wallet Tracking — validação de 2026-11-22
+
+- [x] Diagnosticar produção, cron, valores e deduplicação; conferir condição Gamma exata e contexto dos 26 vínculos por leitura.
+- [x] Aplicar filtro por operação individual e melhorar evidência cronológica sem redesenhar as abas.
+- [x] Executar testes, conferir compilação automática e documentar alterações sem publicar.
+- [ ] Conferir visualmente os dados reais no Terminal com conta administrativa (bloqueio: a conta disponível tem apenas papel user; acesso recusado corretamente).
+- [ ] Atestar vínculo de partida por ID compartilhado entre provedores (bloqueio: a Gamma consultada não forneceu esse ID; conferência contextual não o substitui).
+
 1. Nenhum dado fictício: ausência de informação retorna estado indisponível.
 2. Odds nunca entram nas entradas do modelo.
 3. Previsões futuras são salvas antes da partida e permanecem imutáveis.

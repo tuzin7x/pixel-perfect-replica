@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
-import { MatchAnalysisView } from '@/components/pro-terminal/match-analysis-view';
+import { MatchAnalysisView } from '@/features/terminal/components/match-analysis-view';
 import { ArrowLeft } from 'lucide-react';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/matches/$matchId')({
@@ -8,6 +8,10 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/matches/$matc
     meta: [
       { title: 'Análise da Partida — Terminal Pro' },
       { name: 'description', content: "Detalhes completos de análise de partida e anomalias." },
+      { "property": "og:title", "content": "Análise da Partida — Terminal Pro" },
+      { "property": "og:description", "content": "Detalhes completos de análise de partida e anomalias." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: MatchDetailPage,

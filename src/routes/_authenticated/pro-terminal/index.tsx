@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { DashboardView } from "@/components/pro-terminal/dashboard-view";
+import { DashboardView } from "@/features/terminal/components/dashboard-view";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/")({
   head: () => ({

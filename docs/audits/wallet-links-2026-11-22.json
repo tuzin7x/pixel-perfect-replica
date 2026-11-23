@@ -1,0 +1,241 @@
+{
+  "checkedAt": "2026-11-22T17:13:52.527Z",
+  "rows": [
+    {
+      "id": "ddcbda13-6b08-4749-aeaa-39fc5ed7bc0c",
+      "conditionId": "0x418d78c279e1d48e087d18ff5c6bdb334fc571c75c7fc75bdd3ecfa1dea814f8",
+      "marketName": "Counter-Strike: Haze vs Fever Squad (BO3) - CCT Europe Contenders #11 Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7226418",
+      "reason": null
+    },
+    {
+      "id": "770f26a0-7166-48af-9af9-6a45ae1a27b0",
+      "conditionId": "0xc5ee006b5fbebd0e0c5f3e2e38d07edf34c91eb3cf4c84596bb72d0ff44931f4",
+      "marketName": "Games Total: O/U 2.5",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7171610",
+      "reason": null
+    },
+    {
+      "id": "41ead2d2-f38b-4709-b484-a2b94a013209",
+      "conditionId": "0x10881f38a42e3f9dd37a8e5f7f59e5cddee5806bd20c5632e11bb7ba5cf376c8",
+      "marketName": "Counter-Strike: Virtus.pro vs Infinite - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7238724",
+      "reason": null
+    },
+    {
+      "id": "18fa9db4-2c41-4cbe-89dc-ed6cdf84f933",
+      "conditionId": "0xf226beb367c51c17f80b48419d9f3189132ee67a5cdbaf3568997b141f73f05a",
+      "marketName": "Counter-Strike: BakS eSports vs Butterfly (BO3) - CCT Europe Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7210984",
+      "reason": null
+    },
+    {
+      "id": "037f4138-981d-4c36-b559-0b7dcfcc5acd",
+      "conditionId": "0x2ac6b61573fc64f22a089a383d3179d94b26dc74019f36b6c6ad2b59e0bea7f5",
+      "marketName": "Counter-Strike: Banger Gang vs JUMBO TEAM (BO1) - ESEA Advanced Europe Regular Season",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7245655",
+      "reason": null
+    },
+    {
+      "id": "6665ce4b-01d8-419c-a812-e1bdc13f8cb4",
+      "conditionId": "0x6b04d0b18d3812a24eb9d72aaf9cff90a1e703cddda38207c5af10cedd566e80",
+      "marketName": "Counter-Strike: Virtus.pro vs Infinite - Map 1 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7238723",
+      "reason": null
+    },
+    {
+      "id": "340f635a-0584-4bbb-a04d-585c91e4f14b",
+      "conditionId": "0x0a08ceebcab1078fd656bc18f6de758c54cfa39da5af809b2e6adb378487017e",
+      "marketName": "Counter-Strike: UNiTY esports vs Monkeys (BO3) - MČR Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7171609",
+      "reason": null
+    },
+    {
+      "id": "a5998683-c619-4d50-9113-1ac1a868e401",
+      "conditionId": "0xb25745975b5576bcdbcc7a367d31dc3a6b34cfa29916c53865e0c1f447998a38",
+      "marketName": "Map Handicap: UNiTY (-1.5) vs Monkeys (+1.5)",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7171611",
+      "reason": null
+    },
+    {
+      "id": "ac1864a4-faf2-4a2b-a0c7-dead0a1604c4",
+      "conditionId": "0x237fba23fec8d80bbb8e76bcce6083ac54b093e668abf37b5d215f616249f919",
+      "marketName": "Counter-Strike: Y23 vs Hermine Esports Club (BO1) - ESEA Advanced Europe Regular Season",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7161246",
+      "reason": null
+    },
+    {
+      "id": "14f99d13-6cf7-4402-b5f7-01ddd7ad8e66",
+      "conditionId": "0x96d3097d036d6aec5703377aea64dc23b5667824ffb5ed58d3300e1329f3b639",
+      "marketName": "Counter-Strike: Virtus.pro vs Infinite (BO3) - NODWIN Clutch Series Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7238725",
+      "reason": null
+    },
+    {
+      "id": "da9b50af-6cb8-4a22-9797-afa8293588f1",
+      "conditionId": "0xd1156a74c3344fef710ea3a0af865bbbd6baf4a9ff1abb8c5683e14d32a04b26",
+      "marketName": "Counter-Strike: Revise vs ASTRON (BO3) - Exort Fiesta Group Stage",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7241960",
+      "reason": null
+    },
+    {
+      "id": "24612295-c32a-498e-bd0c-06cfc58bf7da",
+      "conditionId": "0x23e3df45143fe611c9c15d1b5b7383c55162c665a68fa5d4ba9cee4e4df6e469",
+      "marketName": "Counter-Strike: Revise vs ASTRON - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7241959",
+      "reason": null
+    },
+    {
+      "id": "02fed41d-c5a0-4def-a2d8-ea207c781802",
+      "conditionId": "0xed6aa9f011ec14dd8319d9a30ca7f4d99d539cde9c9877f55cd6dc3e9465fe4a",
+      "marketName": "Counter-Strike: UNiTY esports vs Monkeys - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7171608",
+      "reason": null
+    },
+    {
+      "id": "f4e8ced1-bb2a-44e2-8920-d0a13adc3538",
+      "conditionId": "0x57f44d6b9ff248f931f666600e8a9a710ace4f17602e17850cdf5e475c2c7f2f",
+      "marketName": "Counter-Strike: BakS eSports vs Butterfly - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7210983",
+      "reason": null
+    },
+    {
+      "id": "2f77d828-2eaf-4a31-b5e7-f83dae71c4b0",
+      "conditionId": "0x9d0f634899df08e000deb2590b8267dbcbcb5e503d883c1e42edb9a504dc90ff",
+      "marketName": "Counter-Strike: FORZE Reload vs WBT - Map 3 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7204405",
+      "reason": null
+    },
+    {
+      "id": "7d3ac184-80c8-4c7f-882e-7a5f2502508e",
+      "conditionId": "0xbbbd98f4da3169b201f7a00d8741ae8760a2530f0531b5470bc8dd027be89090",
+      "marketName": "Counter-Strike: Lunacy Team vs MOUZ NXT (BO3) - CCT Europe Closed Qualifier: Series #15 Group D",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7240773",
+      "reason": null
+    },
+    {
+      "id": "e4953d4d-6a02-475b-81f1-6c9004b6d280",
+      "conditionId": "0xfceb9208b4374dbaa6bb5fd816f9f95ff06df947218a538c388c66b8fe7d74c7",
+      "marketName": "Counter-Strike: Haze vs Fever Squad - Map 1 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7226416",
+      "reason": null
+    },
+    {
+      "id": "2cb0945f-6823-4c2a-8aff-bf557b9c0cc4",
+      "conditionId": "0xc03aab5dce1bafb3978f13dcd6b94f85a4aea2cfc811e0f7cdd5797c404b449e",
+      "marketName": "Counter-Strike: FORZE Reload vs WBT (BO5) - European Pro League Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7204407",
+      "reason": null
+    },
+    {
+      "id": "7910c929-0387-4881-a86b-c34c62077344",
+      "conditionId": "0x1f65486b3b9f67bceb429999a2dafcdab3100ee44725ea7ef2ffd88e74f4c69d",
+      "marketName": "Counter-Strike: ILLYRIANS vs Lilmix (BO3) - CCT Europe Closed Qualifier: Series #15 Group D",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7151158",
+      "reason": null
+    },
+    {
+      "id": "86051c5c-918f-4d55-85f0-188361796758",
+      "conditionId": "0xd756c90eca3ea0204eecc6c7c08f10fe55e93b7c1882b9f481f46e07d0e2dbde",
+      "marketName": "Counter-Strike: Butterfly vs ex-RUSTEC - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7241963",
+      "reason": null
+    },
+    {
+      "id": "91b5f400-6426-49af-9799-213c6a4ab8f1",
+      "conditionId": "0xef0f059b2b108ec3a84688363be8f4a3e09cd8ced2df0011ec0bd1ee62d0a512",
+      "marketName": "Counter-Strike: Rebels Gaming vs FC Famalicão Esports (BO5) - Master League Portugal Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7238732",
+      "reason": null
+    },
+    {
+      "id": "5be53350-7b79-4d08-98db-c4143f47b6d6",
+      "conditionId": "0x47520b3fdce5ee36b6cfacdc63f5088c92ed13c9325cb064dcbc8a8f3537062b",
+      "marketName": "Counter-Strike: SAW vs FC Famalicão Esports (BO3) - Master League Portugal Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7206296",
+      "reason": null
+    },
+    {
+      "id": "b5502a05-322e-4d8d-ad62-3ac9b178193a",
+      "conditionId": "0x9ab3605b6d88db6583b7895cf0955f8742fb6bdffc7b1c41835ec2287d1e0eb0",
+      "marketName": "Counter-Strike: DUSTY vs Þór (BO5) - LD Championship Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7224682",
+      "reason": null
+    },
+    {
+      "id": "dcc468cb-94c3-4653-97b2-0713a8a79bcc",
+      "conditionId": "0x431a0dda5fa8ffc5d504e0cb339642fa9a48812b9ef1c29ddd3073186515856f",
+      "marketName": "Counter-Strike: Envy vs Sinners - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7241157",
+      "reason": null
+    },
+    {
+      "id": "2994e5cd-b5a4-45e5-ae63-0de2ed43a595",
+      "conditionId": "0x4fd65af771722333fbea99d592793e65ad0f9e4065b1dd4d485440cd6c666326",
+      "marketName": "Counter-Strike: Envy vs Sinners (BO3) - RUSH Brno Playoffs",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7241158",
+      "reason": null
+    },
+    {
+      "id": "c51056c6-23a7-4841-b259-80d2112a659b",
+      "conditionId": "0xa6fb4b2ab91487c4e5300a08ad4a231013f982ca561b29d405c00c771e74e3ce",
+      "marketName": "Counter-Strike: Rebels Gaming vs FC Famalicão Esports - Map 2 Winner",
+      "status": "context_verified",
+      "tokensPresent": true,
+      "marketId": "7238729",
+      "reason": null
+    }
+  ],
+  "method": "Exact conditionId lookup, unique CS2 Gamma event and market, two tokens/outcomes, teams/format/kickoff against canonical fixture via verifyObservedMarketLinks. No shared provider fixture ID was established.",
+  "scope": "Contextually consistent links, NOT proof of a direct shared fixture identifier."
+}

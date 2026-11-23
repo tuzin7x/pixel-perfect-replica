@@ -12,6 +12,8 @@ export const Route = createFileRoute("/_authenticated/partidas/$matchId")({
       { name: "description", content: "Partida de CS2 com transmissão, placar, mapas, forma e confrontos." },
       { property: "og:title", content: "Central da partida — 7x Intelligence" },
       { property: "og:description", content: "Informações competitivas de CS2 com fontes verificáveis." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   loader: async ({ context, params }) => {

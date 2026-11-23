@@ -22,8 +22,8 @@ const PERIODS: ["all" | "30d" | "7d", string][] = [["all", "Geral"], ["30d", "30
 
 function Avatar({ e, size }: { e: LbEntry; size: number }) {
   if (e.isBot) return (
-    <span className="flex shrink-0 items-center justify-center rounded-full bg-[#120b22] ring-2 ring-violet-500/70 shadow-[0_0_18px_-2px_#8b5cf6]" style={{ width: size, height: size }}>
-      <Monogram className="h-[74%] w-[74%] drop-shadow-[0_0_6px_#8b5cf6]" />
+    <span className="flex shrink-0 items-center justify-center rounded-full bg-[#101115] ring-2 ring-red-500/70 shadow-[0_0_18px_-2px_#ef4444]" style={{ width: size, height: size }}>
+      <Monogram className="h-[74%] w-[74%] drop-shadow-[0_0_6px_#ef4444]" />
     </span>
   );
   const r = e.rank.id === "unranked" ? null : rankOf(e.rank.id);
@@ -105,7 +105,7 @@ export function ArenaLeaderboard() {
                   <tr key={e.id} onClick={() => setOpen(e)} tabIndex={0} aria-label={`Ver perfil de ${e.nickname}`}
                     onKeyDown={(k) => { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); setOpen(e); } }}
                     className={cn("cursor-pointer border-b border-border/40 outline-none transition-colors hover:bg-primary/[0.08] focus-visible:bg-primary/[0.08]",
-                    e.isMe && "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]", e.isBot && "bg-fuchsia-500/[0.06] shadow-[inset_3px_0_0_#e879f9]")}>
+                    e.isMe && "bg-primary/10 shadow-[inset_3px_0_0_var(--primary)]", e.isBot && "bg-rose-500/[0.06] shadow-[inset_3px_0_0_#ff5b63]")}>
                     <td className={cn("px-4 py-2.5 font-display text-lg font-black tabular-nums", i < 3 ? "text-amber-300" : "text-muted-foreground")}>{i + 1}</td>
                     <td><span className="flex items-center gap-2.5"><span className="relative"><Avatar e={e} size={34} /><Dot e={e} /></span>
                       <span className="min-w-0"><span className="block truncate font-bold">{e.nickname}

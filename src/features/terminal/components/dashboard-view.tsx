@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import {
@@ -28,7 +29,8 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
-import { WalletPulseChart } from "./wallet-pulse-chart";
+import { WalletPulseChart } from "@/features/terminal/components/wallet-pulse-chart";
+import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 
 const tileStyle =
   "group block h-full rounded-2xl border border-border/75 bg-card p-4 transition-[border-color,background-color] hover:border-primary/30 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -69,6 +71,9 @@ function MetricLink({
 }
 
 export function DashboardView() {
+  const [showPulse, setShowPulse] = useState(false);
+  const [showPublic, setShowPublic] = useState(false);
+  const [showCollector, setShowCollector] = useState(false);
   const { polling, timezone, isAdmin, preferences } = useTerminalPreferences();
   const getStatus = useServerFn(getTerminalSyncStatus);
   const options = {
@@ -104,6 +109,7 @@ export function DashboardView() {
     tradesQuery.dataUpdatedAt,
     preferences.minTradeUsd,
   );
+  const individualTrades = relevantTerminalTrades(tradesQuery.data ?? [], tradesQuery.dataUpdatedAt, preferences.minTradeUsd);
   const now = Date.now();
   const health = collectorHealth(syncQuery.isError ? null : syncQuery.data, now);
   const collector = isAdmin && !syncQuery.isError
@@ -144,7 +150,7 @@ export function DashboardView() {
   return (
     <div className="space-y-5">
       <div className="relative overflow-hidden rounded-2xl border border-border/75 bg-card p-5 sm:p-7">
-        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-sky-500/[0.06] blur-3xl" />
+        <div className="pointer-events-none absolute -right-14 -top-16 size-56 rounded-full bg-red-500/[0.05] blur-3xl" />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">
@@ -152,11 +158,10 @@ export function DashboardView() {
               Visão Geral · o que importa agora
             </div>
             <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
-              O que está acontecendo no CS2 agora?
+              Acompanhe o dinheiro. Entenda os sinais.
             </h2>
             <p className="max-w-2xl text-sm text-muted-foreground">
-              Entenda quem comprou ou vendeu, em quais mercados e o que merece ser investigado.
-              Cada número leva às evidências, sem promessas de acerto ou lucro.
+              Veja as operações de carteiras relevantes na Polymarket, os mercados envolvidos e os motivos de cada alerta. Comece pelo que aconteceu, depois confira as evidências.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -201,7 +206,7 @@ export function DashboardView() {
           icon={Wallet}
           label="Carteiras relevantes · 24h"
           value={tradesQuery.isSuccess && !large.error ? large.wallets.size : "—"}
-          detail={`A partir de ${terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada. Ver carteiras.`}
+          detail={`A partir de ${terminalMoney(preferences.minTradeUsd)} por operação individual. Ver carteiras.`}
         />
         <MetricLink
           to="/pro-terminal/market-flow"
@@ -238,11 +243,15 @@ export function DashboardView() {
         timezone={timezone}
       />
 
-      <TerminalExplain title="Como começar a usar o 7x">
-        Aqui estão os fatos registrados, não palpites. Abra uma carteira para ver o histórico,
-        abra um alerta para conferir as evidências e use o Fluxo para entender cada resultado.
-        A ausência de dados não comprova ausência de operações.
-      </TerminalExplain>
+      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-[#111318] p-4">
+        <h3 className="text-sm font-bold">Como interpretar esta tela</h3>
+        <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <p><strong className="text-primary">1. Carteiras</strong><span className="mt-1 block text-muted-foreground">Quem movimentou pelo menos {terminalMoney(preferences.minTradeUsd)} no recorte registrado.</span></p>
+          <p><strong className="text-primary">2. Movimentos</strong><span className="mt-1 block text-muted-foreground">Compras, vendas e padrões incomuns. Isso não comprova manipulação.</span></p>
+          <p><strong className="text-primary">3. Evidências</strong><span className="mt-1 block text-muted-foreground">Abra cada sinal para conferir horário, mercado e transações.</span></p>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">A coleta é parcial e pode atrasar. Não confunda ausência de alerta com ausência de operações.</p>
+      </section>
       <nav aria-label="Explorar o Terminal" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {([
           ["/pro-terminal/wallets", "Quem comprou?", "Grandes Carteiras"],
@@ -350,7 +359,7 @@ export function DashboardView() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">
                       {(() => {
-                        const latest = (tradesQuery.data ?? []).filter(t => t.wallet_id === wallet.id)
+                        const latest = individualTrades.filter(t => t.wallet_id === wallet.id)
                           .sort((a,b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))[0];
                         return latest ? recordedAction(latest.side, latest.outcome) : "Carteira com movimento relevante";
                       })()}
@@ -363,7 +372,7 @@ export function DashboardView() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="text-sm font-bold tabular-nums">
-                  {terminalMoney(Math.max(evidence.largestTradeUsd, evidence.peakEntryUsd))}
+                  {terminalMoney(evidence.largestTradeUsd)}
                 </span>
                 <ArrowUpRight className="size-4 text-primary opacity-60 group-hover:opacity-100" aria-hidden="true" />
               </div>
@@ -380,13 +389,25 @@ export function DashboardView() {
       </div>
 
 
-      <div className="space-y-1">
-        <h3 className="text-xl font-bold">Operações públicas recentes</h3>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowPulse(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-semibold">Ver gráfico do volume observado nas últimas 24 horas</summary>
+        {showPulse && <div className="mt-4"><WalletPulseChart trades={tradesQuery.data ?? []}
+          asOf={tradesQuery.dataUpdatedAt} loading={tradesQuery.isPending}
+          errored={tradesQuery.isError} timezone={timezone} /></div>}
+      </details>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowPublic(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-semibold">Ver consulta direta à Polymarket e diagnósticos técnicos</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Consulta pública limitada a mercados selecionados; os resultados não equivalem ao histórico completo.</p>
+        <div className="mt-4 space-y-4">
+          <div className="space-y-1">
+            <h3 className="text-xl font-bold">Operações públicas recentes</h3>
         <p className="text-sm text-muted-foreground">
           Consulta parcial de alguns mercados. Não representa todas as operações do CS2.
         </p>
       </div>
-      <LivePolymarketSource timezone={timezone} />
+      {showPublic && <LivePolymarketSource timezone={timezone} />}
+        </div>
+      </details>
 
       {tradesQuery.isPending && (
         <p role="status" className="rounded-xl border border-border/70 p-4 text-sm text-muted-foreground">
@@ -403,7 +424,9 @@ export function DashboardView() {
         />
       )}
 
-      <div>
+      <details className="rounded-xl border border-border/70 bg-card/50 p-4" onToggle={event => setShowCollector(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-semibold">Saúde do coletor e métricas técnicas</summary>
+        {showCollector && <div className="mt-4">
         <Card className={`${sectionStyle} space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -431,14 +454,23 @@ export function DashboardView() {
               </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
-              <p className="text-xs text-muted-foreground">Mercados processados (última rodada)</p>
-              <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.metrics.marketsProcessed ?? "—"}</p>
+              <p className="text-xs text-muted-foreground">Consultas à fonte (última rodada)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.diagnostics?.requestCount ?? "—"}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Erros registrados (última rodada)</p>
               <p className="mt-1 text-sm font-semibold tabular-nums">{errors ?? "—"}</p>
             </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Operações realmente gravadas / repetidas ignoradas</p>
+              <p className="mt-1 text-sm font-semibold">{syncQuery.data?.metrics.tradesInserted ?? "—"} / {syncQuery.data?.metrics.tradesSkipped ?? "—"}</p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Páginas pendentes / tarefas de histórico</p>
+              <p className="mt-1 text-sm font-semibold">{syncQuery.data?.diagnostics?.pendingPages ?? "—"} / {syncQuery.data?.diagnostics?.historyJobs ?? "—"}</p>
+            </div>
           </div>
+          {!!syncQuery.data?.diagnostics?.recentThrottledRuns && <p role="status" className="text-sm text-muted-foreground">A Polymarket limitou consultas (HTTP 429) em {syncQuery.data.diagnostics.recentThrottledRuns} das últimas 5 execuções. As tentativas foram adiadas; a captura não é integral.</p>}
           {(syncQuery.data?.metrics.crossPageChecked != null ||
             syncQuery.data?.metrics.crossPageCapped != null ||
             syncQuery.data?.metrics.crossPageUnavailable != null) && (
@@ -475,8 +507,8 @@ export function DashboardView() {
             Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </Card>
-
-      </div>
+        </div>}
+      </details>
 
     </div>
   );

@@ -36,7 +36,7 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       "run_started_at,run_completed_at,error_count,metadata,duration_ms,wallets_processed,trades_inserted,trades_skipped",
     )
     .order("run_started_at", { ascending: false })
-    .limit(1);
+    .limit(5);
   if (error) throw new Error("Não foi possível consultar o status da coleta.");
   const run = data?.[0];
   if (!run) return null;
@@ -66,6 +66,10 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
       ? (value as Record<string, unknown>)
       : null;
   const measured = object(metadata.latency);
+  const recentThrottledRuns = (data ?? []).filter(row => {
+    const meta = object(row.metadata);
+    return Array.isArray(meta?.issues) && meta.issues.some(issue => typeof issue === "string" && /HTTP 429\b/.test(issue));
+  }).length;
   const stage = (key: string) => {
     const entry = object(measured?.[key]);
     return { n: count(entry?.n), p50: count(entry?.p50), p95: count(entry?.p95) };
@@ -75,6 +79,13 @@ export async function readTerminalSyncStatus(db: import("./pro-terminal-readers"
     created_at: run.run_started_at,
     completed_at: run.run_completed_at,
     duration_ms: count(run.duration_ms),
+    diagnostics: {
+      recentThrottledRuns,
+      pendingPages: count(metadata.pendingPages),
+      historyJobs: count(metadata.historyJobs),
+      requestCount: count(metadata.requestCount),
+      coverage: recorded === "partial" ? "partial" : "not_attested",
+    },
     ...(measured
       ? {
           latency: {

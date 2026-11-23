@@ -75,10 +75,12 @@ export function findRecordedCrossPageSwitches(
     const sells = evidence.filter(row => row.side === "SELL");
     const buys = evidence.filter(row => row.side === "BUY");
     if (!sells.length || !buys.length) continue;
+    const walletId = movement.walletIds[0];
+    if (!walletId) continue;
     const soldIndex = sells[0]?.outcome_index;
     const boughtIndex = buys[0]?.outcome_index;
-    if (!Number.isSafeInteger(soldIndex) || !Number.isSafeInteger(boughtIndex) ||
-        soldIndex === boughtIndex || soldIndex! < 0 || boughtIndex! < 0 ||
+    if ((soldIndex !== 0 && soldIndex !== 1) || (boughtIndex !== 0 && boughtIndex !== 1) ||
+        soldIndex === boughtIndex ||
         sells.some(row => row.outcome_index !== soldIndex) ||
         buys.some(row => row.outcome_index !== boughtIndex)) continue;
     const soldTimes = sells.map(row => Date.parse(row.timestamp));
@@ -108,19 +110,19 @@ export function findRecordedCrossPageSwitches(
     // Compare only recorded fills, not official portfolio inventory.
     const firstSaleAt = Math.min(...soldTimes);
     const recorded = observedWindowExposure(
-      ledger, movement.walletIds[0]!, movement.conditionId,
-      soldIndex!, boughtIndex!, firstSaleAt, soldShares, boughtShares,
+      ledger, walletId, movement.conditionId,
+      soldIndex, boughtIndex, firstSaleAt, soldShares, boughtShares,
       new Set(movement.tradeIds),
     );
     result.push({
-      walletId: movement.walletIds[0]!,
+      walletId,
       conditionId: movement.conditionId,
-      soldOutcomeIndex: soldIndex!,
-      boughtOutcomeIndex: boughtIndex!,
+      soldOutcomeIndex: soldIndex,
+      boughtOutcomeIndex: boughtIndex,
       soldOutcome: sells.every(row => row.outcome === sells[0]?.outcome) && typeof sells[0]?.outcome === "string"
-        ? sells[0]!.outcome! : null,
+        ? sells[0]?.outcome ?? null : null,
       boughtOutcome: buys.every(row => row.outcome === buys[0]?.outcome) && typeof buys[0]?.outcome === "string"
-        ? buys[0]!.outcome! : null,
+        ? buys[0]?.outcome ?? null : null,
       soldUsd, boughtUsd,
       soldShares, boughtShares, soldWeightedPrice, boughtWeightedPrice,
       ...recorded,

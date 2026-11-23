@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -63,14 +64,17 @@ export function WalletListView() {
   const displayed = wallets.slice(0, 100);
   const topByWallet = useMemo(() => {
     const result = new Map<string, NonNullable<typeof recent.data>[number]>();
-    for (const trade of recent.data ?? []) {
+    const candidates = filter === "large"
+      ? relevantTerminalTrades(recent.data ?? [], recent.dataUpdatedAt, preferences.minTradeUsd)
+      : recent.data ?? [];
+    for (const trade of candidates) {
       if (!trade.wallet_id || !Number.isFinite(Date.parse(trade.timestamp))) continue;
       const previous = result.get(trade.wallet_id);
       if (!previous || Date.parse(trade.timestamp) > Date.parse(previous.timestamp))
         result.set(trade.wallet_id, trade);
     }
     return result;
-  }, [recent.data]);
+  }, [recent.data, recent.dataUpdatedAt, filter, preferences.minTradeUsd]);
   const readMarkets = useServerFn(readTerminalMarketIdentities);
   const marketIds = [...new Set(displayed
     .map(w => topByWallet.get(w.id)?.condition_id?.toLowerCase())
@@ -125,7 +129,7 @@ export function WalletListView() {
         </TerminalToolbar>
         <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
           Exibindo {wallets.length} de {query.data?.length ?? "—"} carteiras consultadas.
-          {filter === "large" && ` Limite: ${terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada no mesmo mercado.`}
+          {filter === "large" && ` Limite: ${terminalMoney(preferences.minTradeUsd)} por operação individual. Operações menores continuam no histórico.`}
           {" "}Os dados cobrem apenas o histórico retornado pela fonte.
         </p>
       </div>
@@ -156,12 +160,12 @@ export function WalletListView() {
             <article key={w.id} className={friendlyCard}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
                     <Wallet className="size-3.5" aria-hidden="true"/>
                     <span>{terminalWalletName(w)}</span>
                     {w.is_watched && <Badge variant="outline">Acompanhada</Badge>}
                     {flagged.has(w.id) && <Badge variant="outline">Alerta para investigar</Badge>}
-                  </p>
+                  </div>
                   <h2 className="text-lg font-bold leading-snug">{title}</h2>
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {trade ? recordedActionExplanation(trade.side)
@@ -189,7 +193,7 @@ export function WalletListView() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Última operação observada</p>
+                  <p className="text-xs text-muted-foreground">{filter === "large" ? "Última operação acima do limite" : "Última operação observada"}</p>
                   <p className="mt-1 text-xl font-black tabular-nums">{terminalMoney(usd)}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     <Clock3 className="mr-1 inline size-3" aria-hidden="true"/>

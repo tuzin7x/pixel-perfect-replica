@@ -44,8 +44,8 @@ export function WelcomeNotice() {
     <div className="welcome-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
       role="dialog" aria-modal="true" aria-labelledby="welcome-title" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="welcome-card relative w-full max-w-lg rounded-3xl p-[1.5px]">
-        <div className="relative overflow-hidden rounded-3xl bg-[#0b0814] px-6 pb-6 pt-7 sm:px-8">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-violet-600/30 blur-3xl" />
+        <div className="relative overflow-hidden rounded-3xl bg-[#101115] px-6 pb-6 pt-7 sm:px-8">
+          <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-red-600/30 blur-3xl" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.06]"
             style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px)", backgroundSize: "26px 26px" }} />
           <button type="button" onClick={close} aria-label="Fechar aviso"
@@ -56,24 +56,24 @@ export function WelcomeNotice() {
           <div className="relative flex flex-col items-center text-center">
             <span className="welcome-logo relative flex size-24 items-center justify-center">
               <span aria-hidden="true" className="welcome-ring absolute inset-0 rounded-full" />
-              <span aria-hidden="true" className="absolute inset-2 rounded-full bg-[#120b22]" />
-              <Monogram className="relative size-16 drop-shadow-[0_0_14px_#8b5cf6]" />
+              <span aria-hidden="true" className="absolute inset-2 rounded-full bg-[#101115]" />
+              <Monogram className="relative size-16 drop-shadow-[0_0_14px_#ef4444]" />
             </span>
-            <p className="welcome-item mt-4 text-[11px] font-bold uppercase tracking-[0.3em] text-violet-300" style={{ animationDelay: "0.15s" }}>Beta fechado</p>
+            <p className="welcome-item mt-4 text-[11px] font-bold uppercase tracking-[0.3em] text-red-300" style={{ animationDelay: "0.15s" }}>Beta fechado</p>
             <h2 id="welcome-title" className="welcome-item mt-1 font-display text-2xl font-black tracking-tight sm:text-3xl" style={{ animationDelay: "0.25s" }}>
-              Bem-vindo ao <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">7x Intelligence</span>
+              Bem-vindo ao <span className="bg-gradient-to-r from-red-300 via-rose-300 to-red-200 bg-clip-text text-transparent">7x Intelligence</span>
             </h2>
           </div>
 
           <ul className="relative mt-5 space-y-3 text-sm leading-6 text-foreground/85">
             {[
-              <>O <B c="text-violet-300">7x</B> analisa as partidas de CS2 e grava o palpite <B c="text-emerald-300">antes do jogo começar</B>. Nada é editado depois.</>,
+              <>O <B c="text-red-300">7x</B> analisa as partidas de CS2 e grava o palpite <B c="text-emerald-300">antes do jogo começar</B>. Nada é editado depois.</>,
               <>O bot só dá palpite nos <B c="text-amber-300">tiers S, 1, 2 e 3</B>. Jogos do Tier D aparecem como <B c="text-foreground">fora do escopo</B> e não contam no placar.</>,
-              <><B c="text-amber-300">Acertar não é lucrar:</B> compare o acerto do bot com o que o mercado já esperava no aviso <B c="text-foreground">bot × mercado</B> no topo do Painel.</>,
-              <><B c="text-rose-300">Não é recomendação de aposta.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
+              <><B c="text-amber-300">Acerto não significa superioridade preditiva:</B> confira o desempenho do bot frente ao mercado no aviso <B c="text-foreground">bot × mercado</B> do Painel.</>,
+              <><B c="text-rose-300">Alertas de mercado não preveem vencedores.</B> A Arena usa apenas <B c="text-yellow-300">coins virtuais</B>.</>,
             ].map((t, i) => (
               <li key={i} className="welcome-item flex gap-3" style={{ animationDelay: `${0.35 + i * 0.1}s` }}>
-                <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-gradient-to-br from-violet-400 to-cyan-300 shadow-[0_0_8px_#a78bfa]" />
+                <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-gradient-to-br from-red-400 to-red-200 shadow-[0_0_8px_#ff8188]" />
                 <span>{t}</span>
               </li>
             ))}
@@ -82,11 +82,11 @@ export function WelcomeNotice() {
           <div className="welcome-item relative mt-6 flex flex-wrap items-center justify-between gap-3" style={{ animationDelay: "0.8s" }}>
             <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
               <input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)}
-                className="size-4 cursor-pointer rounded border-border accent-violet-500" />
+                className="size-4 cursor-pointer rounded border-border accent-red-500" />
               Não me lembrar mais
             </label>
             <button type="button" onClick={close}
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-6 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_-6px_#a855f7] transition hover:brightness-110 active:scale-95">
+              className="rounded-xl bg-gradient-to-r from-red-600 to-rose-600 px-6 py-2.5 text-sm font-bold text-white shadow-[0_0_24px_-6px_#ef4444] transition hover:brightness-110 active:scale-95">
               Entendi
             </button>
           </div>

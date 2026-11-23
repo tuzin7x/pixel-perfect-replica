@@ -18,6 +18,10 @@ export const Route = createFileRoute("/auditoria")({
     meta: [
       { title: "Auditoria pública — 7x Intelligence" },
       { name: "description", content: "Selo diário à prova de edição de todos os palpites registrados pelo 7x." },
+      { "property": "og:title", "content": "Auditoria pública — 7x Intelligence" },
+      { "property": "og:description", "content": "Selo diário à prova de edição de todos os palpites registrados pelo 7x." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   component: AuditPage,

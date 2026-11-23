@@ -39,6 +39,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
       { name: "description", content: "Integrações, sincronizações e estado de implementação." },
       { property: "og:title", content: "Administração — 7x Intelligence" },
       { property: "og:description", content: "Painel administrativo da plataforma." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   beforeLoad: async ({ context }) => {

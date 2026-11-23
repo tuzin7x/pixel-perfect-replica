@@ -428,8 +428,8 @@ export function AnomalyRadarView() {
             </TerminalSelect>
           </div>
           <p className="text-xs text-muted-foreground">
-            Mínimo de {terminalMoney(preferences.minTradeUsd)} por operação ou entrada acumulada no
-            mesmo mercado. Preço e placar verificáveis entram na análise da partida.
+            Mínimo de {terminalMoney(preferences.minTradeUsd)} por operação individual.
+            Operações menores são preservadas para reconstrução, não apresentadas como oportunidades.
           </p>
           <TerminalState
             loading={trades.isPending}
@@ -449,6 +449,8 @@ export function AnomalyRadarView() {
               wallets={wallets}
               matches={matchLinks}
               markets={marketLabels}
+              trades={trades.data ?? []}
+              asOf={trades.dataUpdatedAt}
             />
           )}
           {movements.length > movementLimit && (

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { WalletListView } from "@/components/pro-terminal/wallet-list-view";
+import { WalletListView } from "@/features/terminal/components/wallet-list-view";
 import { ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/wallets/")({

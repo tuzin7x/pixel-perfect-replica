@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { summarizePublicFill } from "./terminal-live-source.server";
+import { summarizePublicFill, publicFillMatchesMarket } from "./terminal-live-source.server";
+import { parseTerminalGammaMarket } from "./terminal-market-identity.server";
 
 const trade = {
   id: "public-fill-test",
@@ -33,5 +34,14 @@ describe("public live source fill filtering", () => {
     expect(summarizePublicFill({ ...trade, transaction_hash: "not-a-tx" })).toBeNull();
     expect(summarizePublicFill({ ...trade, proxy_wallet: "nobody" })).toBeNull();
     expect(summarizePublicFill({ ...trade, timestamp: "invalid" })).toBeNull();
+  });
+  it("requires the same condition, token and binary outcome before attaching market evidence", () => {
+    const fill = summarizePublicFill(trade);
+    const market = parseTerminalGammaMarket({ conditionId: trade.condition_id, outcomes: ["Other", "Phantom"], clobTokenIds: ["111", trade.token_id] }, new Set([trade.condition_id]), trade.timestamp);
+    if (!fill || !market) throw new Error("fixture invalid");
+    expect(publicFillMatchesMarket(fill, market)).toBe(true);
+    expect(publicFillMatchesMarket({ ...fill, tokenId: "111" }, market)).toBe(false);
+    expect(publicFillMatchesMarket({ ...fill, conditionId: `0x${"d".repeat(64)}` }, market)).toBe(false);
+    expect(publicFillMatchesMarket({ ...fill, outcomeIndex: 0 }, market)).toBe(false);
   });
 });

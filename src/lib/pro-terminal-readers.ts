@@ -255,9 +255,16 @@ export async function readTrackedWallets(
   db: Db,
   signal?: AbortSignal,
 ): Promise<WalletAddressRow[]> {
-  const { data, error } = await abortable(walletQuery(db), signal);
-  if (error) throw error;
-  return (data ?? []).map((row: any) => ({
+  // A top-100 registration cap hid qualifying wallets before USD filtering.
+  // Page the catalog completely under the existing complete-or-error budget.
+  const data = await aggregateRows(() => (db.from("wallet_addresses") as any)
+    .select("*,analytics:wallet_analytics(*),latestTrades:wallet_trades(timestamp)")
+    .is("analytics.calculated_for_market", null)
+    .order("last_calculated_at", { referencedTable: "analytics", ascending: false })
+    .limit(1, { referencedTable: "analytics" })
+    .order("timestamp", { referencedTable: "latestTrades", ascending: false })
+    .limit(1, { referencedTable: "latestTrades" }), signal);
+  return data.map((row: any) => ({
     ...walletWithAnalytics(row),
     last_activity_at: row.latestTrades?.[0]?.timestamp ?? null,
   }));

@@ -4093,6 +4093,130 @@ export type Database = {
           },
         ]
       }
+      terminal_initial_signals: {
+        Row: {
+          book_price: number
+          condition_id: string
+          fetched_at: string
+          format: string
+          market_id: string
+          market_start_at: string
+          match_id: string
+          observed_at: string
+          opening_team1_mid: number
+          opening_team2_mid: number
+          opening_tick_id: number
+          outcome: string
+          quote_team1_mid: number
+          quote_team2_mid: number
+          quote_tick_id: number
+          recorded_at: string
+          rule_version: string
+          scheduled_at: string
+          score: number
+          selected_team_id: string
+          source_id: string
+          source_url: string
+          team1_id: string
+          team2_id: string
+        }
+        Insert: {
+          book_price: number
+          condition_id: string
+          fetched_at: string
+          format: string
+          market_id: string
+          market_start_at: string
+          match_id: string
+          observed_at: string
+          opening_team1_mid: number
+          opening_team2_mid: number
+          opening_tick_id: number
+          outcome: string
+          quote_team1_mid: number
+          quote_team2_mid: number
+          quote_tick_id: number
+          recorded_at?: string
+          rule_version?: string
+          scheduled_at: string
+          score: number
+          selected_team_id: string
+          source_id?: string
+          source_url: string
+          team1_id: string
+          team2_id: string
+        }
+        Update: {
+          book_price?: number
+          condition_id?: string
+          fetched_at?: string
+          format?: string
+          market_id?: string
+          market_start_at?: string
+          match_id?: string
+          observed_at?: string
+          opening_team1_mid?: number
+          opening_team2_mid?: number
+          opening_tick_id?: number
+          outcome?: string
+          quote_team1_mid?: number
+          quote_team2_mid?: number
+          quote_tick_id?: number
+          recorded_at?: string
+          rule_version?: string
+          scheduled_at?: string
+          score?: number
+          selected_team_id?: string
+          source_id?: string
+          source_url?: string
+          team1_id?: string
+          team2_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terminal_initial_signals_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_initial_signals_opening_tick_id_fkey"
+            columns: ["opening_tick_id"]
+            isOneToOne: false
+            referencedRelation: "polymarket_odds_ticks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_initial_signals_quote_tick_id_fkey"
+            columns: ["quote_tick_id"]
+            isOneToOne: false
+            referencedRelation: "polymarket_odds_ticks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_initial_signals_selected_team_id_fkey"
+            columns: ["selected_team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_initial_signals_team1_id_fkey"
+            columns: ["team1_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "terminal_initial_signals_team2_id_fkey"
+            columns: ["team2_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tournaments: {
         Row: {
           created_at: string

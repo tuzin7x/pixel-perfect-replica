@@ -575,3 +575,64 @@
   .lp-up, .lp-draw, .lp-card, .lp-area, .lp-marquee,
   .lp-spark, .lp-mono { animation: none !important; transition: none !important; }
 }
+
+/* IMPORTANT: root theme tokens must remain UNLAYERED. Original legacy :root is
+ * unlayered; base-layer declarations lose to it regardless of source order.
+ * These final unlayered tokens ensure all Tailwind utilities read the red theme. */
+:root {
+  --radius: 0.75rem;
+  --background: #08090c;
+  --foreground: #f6f6f7;
+  --surface: #101216;
+  --surface-raised: #17191e;
+  --card: #111318;
+  --card-foreground: #f6f6f7;
+  --popover: #17191e;
+  --popover-foreground: #f6f6f7;
+  --primary: #f0444b;
+  --primary-foreground: #fff;
+  --primary-glow: #ff6066;
+  --secondary: #1b1d23;
+  --secondary-foreground: #efeff2;
+  --muted: #1c1e24;
+  --muted-foreground: #a1a5af;
+  --accent: #24252c;
+  --accent-foreground: #fff;
+  --info: #60a5fa;
+  --info-foreground: #0b1420;
+  --success: #36d398;
+  --success-foreground: #092218;
+  --pick: #ff7479;
+  --warning: #f8ba63;
+  --warning-foreground: #231708;
+  --destructive: #ef4f58;
+  --destructive-foreground: #fff;
+  --team-a: #ff885c;
+  --team-b: #74a9ed;
+  --border: #292c34;
+  --input: #353841;
+  --ring: #ff656b;
+  --chart-1: #fa5158;
+  --chart-2: #82b2fc;
+  --chart-3: #43d4a3;
+  --chart-4: #f3bf70;
+  --chart-5: #bba6f8;
+  --sidebar: #0c0d11;
+  --sidebar-foreground: #c5c8d0;
+  --sidebar-primary: #fa5158;
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #1e2026;
+  --sidebar-accent-foreground: #fff;
+  --sidebar-border: #22252c;
+  --sidebar-ring: #fa5158;
+  --gradient-signal: linear-gradient(135deg, #fc6066, #c92a36);
+  --gradient-hero: radial-gradient(ellipse 70% 50% at 80% -10%,
+  rgb(240 68 75 / 12%), transparent 75%);
+  --shadow-glow: 0 0 0 1px rgb(255 87 94 / 25%), 0 20px 54px -35px rgb(240 68 75 / 40%);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 3%) inset, 0 8px 32px -22px rgb(0 0 0 / 90%);
+}
+
+/* Legacy onboarding once used purple/fuchsia rings. Keep the logo and surfaces
+ * consistent with the main visual identity without extra animated blurs. */
+.welcome-card { background: linear-gradient(140deg, #a92b32, #ff5058, #292c34); box-shadow: 0 10px 44px -24px rgb(255 69 75 / 25%); }
+.welcome-ring { background: conic-gradient(from var(--welcome-angle), #ff555d, transparent 40%, #343841, transparent 80%, #ff555d); }

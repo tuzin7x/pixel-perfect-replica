@@ -106,7 +106,7 @@ export function PublicWalletPositionContext({
           <p className="text-xs leading-relaxed text-muted-foreground">
             Posições atuais não provam se houve hedge, inversão completa ou liquidação no
             instante do alerta. Transfers, histórico anterior, recompensas e mudanças posteriores
-            não são reconstruídos por esta consulta. Isto não é recomendação de aposta.
+            não são reconstruídos por esta consulta. A leitura representa somente as posições verificadas.
           </p>
           <a
             className="inline-flex items-center gap-1 text-xs font-semibold text-sky-300 hover:underline"

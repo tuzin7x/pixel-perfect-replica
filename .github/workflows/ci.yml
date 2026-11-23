@@ -3,6 +3,11 @@ name: CS2 Intelligence checks
 # Public repository: hosted Linux CI, one run on each main update.
 # Run full TypeScript, frontend, ML and SQL guard tests before releasing.
 on:
+  pull_request:
+    branches: [design/7x-predict-copy-three-phases-20261122]
+    paths:
+      - "src/**"
+      - ".github/workflows/ci.yml"
   push:
     branches: [main]
     paths:

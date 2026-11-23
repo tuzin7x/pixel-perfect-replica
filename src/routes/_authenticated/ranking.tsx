@@ -16,7 +16,13 @@ import type {CitoRankingKind} from "@/lib/cito-rankings";
 import { friendlyErrorMessage } from "@/lib/friendly-error";
 
 export const Route=createFileRoute("/_authenticated/ranking")({
-  head:()=>({meta:[{title:"Ranking mundial CS2 e Valve VRS — 7x Intelligence"}]}),
+  head:()=>({meta:[{title:"Ranking mundial CS2 e Valve VRS — 7x Intelligence"},
+      { "name": "description", "content": "Classificações mundiais e Valve VRS de equipes CS2." },
+      { "property": "og:title", "content": "Ranking mundial CS2 e Valve VRS — 7x Intelligence" },
+      { "property": "og:description", "content": "Classificações mundiais e Valve VRS de equipes CS2." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
+    ]}),
   loader:({context})=>context.queryClient.ensureQueryData(teamsQuery),
   component:RankingsPage,
 });

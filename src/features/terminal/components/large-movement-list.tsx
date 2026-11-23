@@ -5,7 +5,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { terminalMovementHash } from "@/lib/terminal-deep-links";
 import { terminalMoney, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement, LargeWalletTrade } from "@/lib/terminal-large-movements";
+import { terminalMovementEvidence } from "@/lib/terminal-transaction-evidence";
 import { largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
 
@@ -23,12 +24,16 @@ export function LargeMovementList({
   wallets = [],
   matches,
   markets,
+  trades = [],
+  asOf = Date.now(),
 }: {
   movements: readonly LargeMovement[];
   timezone: string;
   wallets?: readonly MovementWallet[];
   matches?: ReadonlyMap<string, { id: string; name: string }>;
   markets?: ReadonlyMap<string, { name: string }>;
+  trades?: readonly LargeWalletTrade[];
+  asOf?: number;
 }) {
   const walletById = new Map(wallets.map((wallet) => [wallet.id, wallet]));
   if (!movements.length)
@@ -40,12 +45,15 @@ export function LargeMovementList({
       {movements.map((movement) => {
         const match = matches?.get(movement.conditionId);
         const market = markets?.get(movement.conditionId);
+        const evidence = terminalMovementEvidence(movement, trades, asOf);
+        const soloWalletId = movement.walletIds.length === 1 ? movement.walletIds[0] : null;
+        const soloWallet = soloWalletId ? walletById.get(soloWalletId) : null;
         return (
           <li key={movement.id}>
             <Card id={terminalMovementHash(movement.id)} className="space-y-3 scroll-mt-24 rounded-2xl border-border/70 bg-card p-4 text-sm shadow-sm transition-colors hover:border-foreground/20 target:border-sky-400 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">Movimento observado</p>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-sky-300">O que aconteceu?</p>
                   <h4 className="mt-1 text-lg font-bold leading-snug">{movementHumanTitle(movement.kind)}</h4>
                   <Link to="/pro-terminal/anomaly" hash={terminalMovementHash(movement.id)}
                     className="text-xs font-medium text-sky-300 hover:underline">
@@ -57,6 +65,12 @@ export function LargeMovementList({
                   <p className="text-xs text-muted-foreground">Valor registrado</p>
                   <p className="text-xl font-black tabular-nums">{terminalMoney(movement.valueUsd)}</p>
                 </div>
+              </div>
+              <div className="space-y-1 text-xs text-muted-foreground">
+                <p><strong className="text-foreground">Por que chamou atenção?</strong> {movementHumanExplanation(movement.kind)}</p>
+                <p><strong className="text-foreground">Qual partida e lado?</strong> {match?.name ?? "Vínculo da partida não verificado"} · {[...new Set(evidence.rows.map(r => r.outcome).filter(Boolean))].join(" → ") || "Resultado não identificado"}</p>
+                <p><strong className="text-foreground">Evidência:</strong> {evidence.verified ? "Sequência conferida nas operações registradas" : "Não verificada: faltam operações ou há dados incompatíveis"}</p>
+                <p><strong className="text-foreground">O que ainda não sabemos?</strong> {evidence.unknown}</p>
               </div>
               <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {terminalDate(movement.at, timezone)} · {movement.tradeIds.length}{" "}
@@ -101,9 +115,9 @@ export function LargeMovementList({
               )}
               <div className="flex flex-wrap gap-2 border-t border-border/60 pt-3">
                 <Link to="/pro-terminal/market-flow" hash={`market-${movement.conditionId}`} className={friendlyAction}>Ver mercado <ArrowUpRight className="size-3.5"/></Link>
-                {movement.walletIds.length === 1 && walletById.get(movement.walletIds[0]!) && (
+                {soloWallet && (
                   <Link to="/pro-terminal/wallets/$address"
-                    params={{address: walletById.get(movement.walletIds[0]!)!.address}}
+                    params={{address: soloWallet.address}}
                     className={friendlyAction}>Ver carteira</Link>
                 )}
               </div>
@@ -132,17 +146,24 @@ export function LargeMovementList({
                 </p>
               )}
               <details className="text-xs text-muted-foreground">
-                <summary className="cursor-pointer">Ver IDs das operações</summary>
+                <summary className="cursor-pointer">Ver operações, horários e IDs</summary>
+                <ul className="space-y-2 py-2">
+                  {evidence.rows.map(row => (
+                    <li key={row.id} className="break-words">
+                      {row.side === "BUY" ? "Compra" : "Venda"} · {row.outcome ?? "Resultado não verificado"} · {terminalMoney(row.usd)} · {terminalDate(row.timestamp, timezone)}
+                      <p>{Number(row.size).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cotas a {terminalMoney(row.price)} por cota</p>
+                    </li>
+                  ))}
+                </ul>
                 <ul className="max-h-28 overflow-y-auto pl-3 font-mono">
                   {movement.tradeIds.slice(0, 25).map((id) => (
                     <li key={id} className="break-all">
-                      {movement.walletIds.length === 1 &&
-                      walletById.has(movement.walletIds[0]!) ? (
+                      {soloWallet ? (
                         <Link
                           to="/pro-terminal/wallets/$address"
-                          params={{ address: walletById.get(movement.walletIds[0]!)!.address }}
+                          params={{ address: soloWallet.address }}
                           hash={`trade-${id}`}
-                          className="text-violet-300 hover:underline"
+                          className="text-red-300 hover:underline"
                         >
                           {id} <ArrowUpRight className="inline size-3" aria-hidden="true" />
                         </Link>

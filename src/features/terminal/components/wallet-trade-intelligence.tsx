@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -12,7 +13,7 @@ import {
 import { terminalDate } from "./terminal-shared";
 import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
-import { MarketPriceTimeline } from "./market-price-timeline";
+import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 
 type Trade = {
   id: string;
@@ -44,19 +45,21 @@ const validPrice = (value: unknown) => {
 };
 function recordedOutcome(trade: Trade, market?: TerminalMarketIdentity) {
   const fromGamma = market?.outcomes[trade.outcome_index ?? -1];
-  if (typeof fromGamma === "string" && fromGamma.trim()) return fromGamma;
+  const token = market?.clobTokenIds[trade.outcome_index ?? -1];
+  if (typeof fromGamma === "string" && fromGamma.trim() && token === trade.token_id &&
+      (!trade.outcome || fromGamma.trim().toLowerCase() === trade.outcome.trim().toLowerCase())) return fromGamma;
   return trade.outcome?.trim() || null;
 }
 
 /** Recent recorded fills, not a fabricated betting recommendation or a websocket feed. */
 export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone, asOf }: Props) {
   const readMarkets = useServerFn(readTerminalMarketIdentities);
-  const ranked = useMemo(() => trades
+  const ranked = useMemo(() => relevantTerminalTrades(trades, asOf, minimumUsd)
     .map((trade) => ({ trade, usd: terminalTradeValue(trade) }))
     .filter(({ trade, usd }) =>
       typeof usd === "number" && usd >= minimumUsd && Number.isFinite(Date.parse(trade.timestamp)))
     .sort((a, b) => Date.parse(b.trade.timestamp) - Date.parse(a.trade.timestamp))
-    .slice(0, 12), [trades, minimumUsd]);
+    .slice(0, 12), [trades, minimumUsd, asOf]);
   const ids = useMemo(() =>
     [...new Set(ranked.map(({ trade }) => trade.condition_id.toLowerCase()))]
       .filter((id) => /^0x[0-9a-f]{64}$/.test(id)).slice(0, 20),
@@ -98,7 +101,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
       {!ranked.length && (
         <div className="rounded-xl border border-dashed border-border/80 bg-card/60 p-6">
           <p className="font-semibold">Nenhuma operação acima do limite neste recorte</p>
-          <p className="mt-1 text-sm text-muted-foreground">Isso não significa ausência de apostas no Polymarket. Verifique a atualização do coletor e o limite selecionado.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Isso não comprova ausência de operações no mercado. Confira a cobertura da coleta e o limite selecionado.</p>
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
@@ -141,6 +144,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                 <div className="shrink-0 text-right">
                   <p className="text-2xl font-black tabular-nums tracking-tight">{terminalMoney(usd)}</p>
                   <p className="text-[11px] text-muted-foreground">Valor observado</p>
+                  <p className="text-[11px] text-muted-foreground">{Number(trade.size).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} cotas · quantidade, não dólares</p>
                 </div>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-border/60 bg-muted/20 p-3">

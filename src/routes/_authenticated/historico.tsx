@@ -15,6 +15,8 @@ export const Route = createFileRoute("/_authenticated/historico")({
       { name: "description", content: "Avaliação real das previsões: Brier Score, Log Loss, taxa de acerto e calibração." },
       { property: "og:title", content: "Histórico e teste retroativo — 7x Intelligence" },
       { property: "og:description", content: "Avaliação real das previsões do modelo." },
+      { "property": "og:type", "content": "website" },
+      { "name": "twitter:card", "content": "summary" },
     ],
   }),
   loader: ({ context }) =>

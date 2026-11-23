@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { individualTransactionAnalysis } from "./terminal-transaction-evidence";
 import {
   analyzeLargeMovements,
   type LargeMovementAnalysis,
@@ -34,7 +35,7 @@ export function useTerminalLargeMovements(
 ) {
   return useMemo(() => {
     try {
-      return { ...analyzeLargeMovements(trades ?? [], minimumUsd, asOf, context), error: null };
+      return { ...individualTransactionAnalysis(analyzeLargeMovements(trades ?? [], minimumUsd, asOf, context), minimumUsd), error: null };
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
       return { ...empty, error: error.message };
