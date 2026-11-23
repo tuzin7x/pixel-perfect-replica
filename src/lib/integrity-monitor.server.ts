@@ -461,7 +461,15 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
     if (!loaded) continue;
     const r = matchBettors(loaded.input, now, sets.marked);
     const byWallet = new Map(r.bettors.map((b) => [b.wallet, b]));
-    const recent = r.events.filter((e) => e.ts >= now - 20 * 60_000 && e.usd >= 50);
+    // One event per fill: a side switch, exit or entry outranks the "aumentou" of the same fill.
+    const PRI: Record<string, number> = { trocou_de_lado: 0, saiu: 1, entrou: 2, aumentou: 3 };
+    const best = new Map<string, (typeof r.events)[number]>();
+    for (const e of r.events.filter((x) => x.ts >= now - 20 * 60_000 && x.usd >= 50)) {
+      const k = `${e.wallet}:${e.ts}`;
+      const cur = best.get(k);
+      if (!cur || (PRI[e.kind] ?? 9) < (PRI[cur.kind] ?? 9)) best.set(k, e);
+    }
+    const recent = [...best.values()];
     const out = recent.flatMap((e) => {
       const b = byWallet.get(e.wallet);
       if (!b || !isSuspicious(b, sets.followed)) return [];

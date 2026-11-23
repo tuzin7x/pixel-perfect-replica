@@ -21,6 +21,7 @@ type Row = NonNullable<Awaited<ReturnType<typeof getIntegrityBoard>>>["rows"][nu
 
 function relative(ms: number, now: number) {
   const m = Math.round((ms - now) / 60_000);
+  if (m < -30) return "horário passou, ainda sem início";
   if (m <= 0) return "começando";
   if (m < 60) return `em ${m} min`;
   const h = Math.floor(m / 60);
