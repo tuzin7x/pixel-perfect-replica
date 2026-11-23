@@ -5,8 +5,8 @@ import { isMemberTitle, type MemberTitle } from "@/lib/staff";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function assertAdmin(context: { supabase: any; userId: string }) {
-  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "owner" });
-  if (error || !data) throw new Error("Acesso restrito ao dono do site.");
+  const { assertAdministrator } = await import("./pro-terminal-admin.server");
+  await assertAdministrator(context);
 }
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as any;
 
@@ -135,7 +135,7 @@ export const grantMemberCoins = createServerFn({ method: "POST" })
 
 
 /**
- * Owner only (2026-11-23): staff access. "admin" and "moderator" see every staff area (Fixers, Operações, wallets)
+ * Owner and admins (2026-11-23): staff access; admins grant only moderator. "admin" and "moderator" see every staff area (Fixers, Operações, wallets)
  * except Administração; real-money actions stay with the owner. The owner role itself is never assignable here.
  */
 export const setMemberAccess = createServerFn({ method: "POST" })
@@ -146,7 +146,12 @@ export const setMemberAccess = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context);
-    if (data.userId === context.userId) throw new Error("O dono não muda o próprio acesso.");
+    if (data.userId === context.userId) throw new Error("Você não pode mudar o próprio acesso.");
+    const { administratorRoles } = await import("./pro-terminal-admin.server");
+    const me = await administratorRoles(context.userId);
+    const target = await administratorRoles(data.userId);
+    // Owner: grants admin or moderator. Admin: only moderator, and never touches the owner or another admin.
+    if (!me.owner && (data.access === "admin" || target.admin)) throw new Error("Só o dono dá ou tira o cargo de admin.");
     const db = await admin();
     const { error: delErr } = await db.from("user_roles").delete().eq("user_id", data.userId).in("role", ["admin", "moderator"]);
     if (delErr) throw new Error("Não foi possível salvar o acesso.");
