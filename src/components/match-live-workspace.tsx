@@ -37,6 +37,7 @@ import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
 import { LiveOddsCard } from "@/components/live-odds-card";
+import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -417,7 +418,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           Same component and inputs as the summary box, which is shown from md up. */}
       {/* No picks on the match page (owner 2026-11-23: "tira tudo sobre palpites"). */}
 
-      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
+      {(match.status==="live"||match.status==="upcoming")&&(oddsUsable||quote?oddsView:
         // Space for the Polymarket card while its query loads (CLS review
         // 2026-11-09: it arrived ~1-5 s late and pushed the tabs down 252 px;
         // ~93% of open fixtures have a book). Collapses if no usable quote.
@@ -587,13 +588,14 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           </Tabs>
           </div>)}
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
-          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&oddsView}
+          {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&!quote&&oddsView}
         </div>
 
         <aside className="min-w-0 space-y-2.5">
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
+          {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} max={40} />}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
