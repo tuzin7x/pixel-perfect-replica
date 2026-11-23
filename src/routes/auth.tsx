@@ -6,7 +6,8 @@ import { lovable } from "@/integrations/lovable";
 import { Brand } from "@/components/brand";
 import { Link } from "@tanstack/react-router";
 import operatorImg from "@/assets/hero-operator.jpg";
-import { HeroLogo, LiveScoreCard, pct, usePublicBotStats } from "@/components/landing/showcase";
+import { HeroLogo } from "@/components/landing/showcase";
+import { usePublicMonitorStats } from "@/components/landing/intel-landing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const { redirect, mode } = Route.useSearch();
-  const stats = usePublicBotStats().data;
+  const stats = usePublicMonitorStats().data;
   const navigate = useNavigate();
   const target = safeRedirect(redirect);
   const [busy, setBusy] = useState(false);
@@ -122,7 +123,14 @@ function AuthPage() {
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
               O dinheiro dos jogos de CS2, <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">explicado passo a passo</span>.
             </h1>
-            <div className="lp-up mt-8 max-w-xl" style={{ animationDelay: "0.2s" }}><LiveScoreCard s={stats} compact /></div>
+            <div className="lp-up mt-8 grid max-w-xl grid-cols-2 gap-2 font-mono sm:grid-cols-4" style={{ animationDelay: "0.2s" }}>
+              {([["Ao vivo", stats?.live], ["Próximas 24 h", stats?.upcoming24h], ["Operações 24 h", stats?.trades24h], ["Carteiras", stats?.wallets]] as const).map(([l, v]) => (
+                <div key={l} className="rounded-md border border-white/10 bg-black/60 p-3">
+                  <p className="text-2xl font-black tabular-nums">{v == null ? "—" : v.toLocaleString("pt-BR")}</p>
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{l}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -130,7 +138,7 @@ function AuthPage() {
         <div className="lp-up relative w-full" style={{ animationDelay: "0.15s" }}>
           <div className="mb-6 flex items-center justify-between lg:hidden">
             <Link to="/" className="flex items-center gap-3" aria-label="7x Intelligence — início"><HeroLogo size={56} /><span className="font-display text-xl font-black">7x Intelligence</span></Link>
-            {stats?.winrate != null && <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">WinRate {pct(stats.winrate)}</span>}
+            {stats && stats.live > 0 && <span className="rounded-full bg-red-500/10 px-3 py-1 font-mono text-xs font-bold text-red-300 ring-1 ring-red-500/40">{stats.live} ao vivo</span>}
           </div>
           <div className="lp-card rounded-3xl p-[1.5px]">
             <div className="rounded-3xl bg-card/95 p-6 backdrop-blur-xl sm:p-7">
