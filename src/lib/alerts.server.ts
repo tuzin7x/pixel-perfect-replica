@@ -213,3 +213,37 @@ export async function readLatency(db: Db, now = Date.now()) {
     errors: [tr.error, an.error, run.error].filter(Boolean).map((e: any) => e.message as string),
   };
 }
+
+/**
+ * External channel (seção 9): Telegram, only when the owner saved TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID as server
+ * secrets. Sends urgent/important alerts of the last 2 hours, each at most once (alert_deliveries, migration 0189).
+ */
+export async function sendTelegramAlerts(db: Db, now = Date.now()) {
+  const token = process.env["TELEGRAM_BOT_TOKEN"]?.trim();
+  const chat = process.env["TELEGRAM_CHAT_ID"]?.trim();
+  if (!token || !chat) return { sent: 0, skipped: "sem_credenciais" };
+  const { readFlags } = await import("./ops-control.server");
+  if (!(await readFlags(db)).alerts) return { sent: 0, skipped: "desligado" };
+  const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2);
+  const due = items.filter((i) => i.priority <= 2);
+  if (!due.length) return { sent: 0 };
+  const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => i.key));
+  const already = new Set((done ?? []).map((d: any) => d.alert_key as string));
+  let sent = 0;
+  for (const i of due.filter((x) => !already.has(x.key)).slice(0, 10)) {
+    const text = `${i.priority === 1 ? "🚨" : "⚠️"} ${i.title}\n${i.detail}`;
+    let ok = false, detail = "";
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }),
+      });
+      ok = res.ok; detail = ok ? "" : `HTTP ${res.status}`;
+    } catch (e) {
+      detail = e instanceof Error ? e.message.slice(0, 120) : "erro";
+    }
+    await db.from("alert_deliveries").insert({ alert_key: i.key, channel: "telegram", ok, detail });
+    if (ok) sent++;
+  }
+  return { sent };
+}

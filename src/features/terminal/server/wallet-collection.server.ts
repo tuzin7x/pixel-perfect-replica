@@ -126,6 +126,12 @@ export async function handleWalletCollection(
         } catch {
           console.warn("Real copytrade pass unavailable; collection retained.");
         }
+        try {
+          const { sendTelegramAlerts } = await import("@/lib/alerts.server");
+          await sendTelegramAlerts(supabaseAdmin);
+        } catch {
+          console.warn("External alert channel unavailable; collection retained.");
+        }
       }
       return result;
     }
