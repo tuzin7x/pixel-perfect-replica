@@ -582,6 +582,9 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
   const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
   const series = a.prices.find((p) => p.kind === "series") ?? a.prices[0] ?? null;
+  // Last observed trade of that market (on-chain collector or Data API): the live price, with its age.
+  const { directionalFills } = await import("./engine/match-integrity");
+  const lastFill = series ? directionalFills(loaded.input, now).filter((f) => f.conditionId === series.conditionId).reduce<{ ts: number; pA: number } | null>((x, f) => (!x || f.ts > x.ts ? { ts: f.ts, pA: f.pA } : x), null) : null;
   const w15 = flow.windows.find((w) => w.minutes === 15)?.split ?? { A: 0, B: 0 };
   return {
     match: { ...loaded.match, format: m?.format ?? null },
@@ -589,6 +592,7 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
     overall: { A: flow.overall.A, B: flow.overall.B }, last15: { A: w15.A, B: w15.B },
     windows: flow.windows.map((w) => ({ minutes: w.minutes, A: w.split.A, B: w.split.B, fills: w.fills })),
     priceOpenA: series?.openA ?? null, priceNowA: series?.lastA ?? null, eloA,
+    lastTrade: lastFill ? { at: lastFill.ts, pA: lastFill.pA, market: series!.label } : null,
     suspiciousOn: { A: susp.filter((b) => b.holding === "A").length, B: susp.filter((b) => b.holding === "B").length },
     signals: a.signals.filter((s) => Math.abs(s.contribution) > 0.05).sort((x, y) => y.contribution - x.contribution).slice(0, 6)
       .map((s) => ({ key: s.key, label: s.label, up: s.contribution > 0, interpretation: s.interpretation })),

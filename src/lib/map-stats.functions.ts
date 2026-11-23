@@ -22,6 +22,10 @@ export const getMatchMapStats = createServerFn({ method: "GET" })
     // Shared per-isolate window (dossier-memo.server.ts; display only, <= ~12 min
     // behind): the old loop re-read every team's 90-day maps with OFFSET pages on
     // each match page view (DB incident 2026-11-09). Same rows and order.
+    // Viewer-independent display payload (R33): shared across isolates for 10 min (owner 2026-11-23: the match
+    // page waited ~2.7 s for this card on every visit). Same rows, same window, never a model input.
+    const { sharedCached } = await import("@/lib/shared-cache.server");
+    return sharedCached(`map-stats-v1:${data.matchId}`, { ttlMs: 10 * 60_000, staleMs: 2 * 3600_000 }, async () => {
     const { matchPageMapRows, matchPageVetoRows, dossierKeyOf } = await import("@/lib/dossier-memo.server");
     const fromMs = asOf - MAP_STATS_DAYS * 86400_000;
     let rows: MapResultRow[];
@@ -40,6 +44,7 @@ export const getMatchMapStats = createServerFn({ method: "GET" })
     return { available: true as const, asOf: new Date(asOf).toISOString(), totalRows: rows.length, team1: a, team2: b, compare: compareMapPools(a, b),
       veto1: vetoTendencies(vetoes, teamKey(n1), keyOf, asOf), veto2: vetoTendencies(vetoes, teamKey(n2), keyOf, asOf),
       probable1: probableVeto(a, pool, asOf), probable2: probableVeto(b, pool, asOf) };
+    });
   });
 
 /** Admin: run one bounded collection now (same gate and limits as the schedule). */

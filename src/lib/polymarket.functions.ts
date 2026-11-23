@@ -20,6 +20,11 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
     return {matchIds:[...new Set(ids)]};
   })
   .handler(async({context,data})=>{
+    // Display only (recording reads getPolymarketQuotesForFixtures directly, never this cache, R33): one Gamma/CLOB
+    // read per id-set every 15 s serves every viewer (owner 2026-11-23: the match page waited ~2.5 s per visit).
+    const {sharedCached}=await import("@/lib/shared-cache.server");
+    const ids=[...data.matchIds].sort().join(",");
+    return sharedCached(`pm-cs2-odds-v1:${ids||"board"}`,{ttlMs:15_000,staleMs:30_000,memoryOnly:data.matchIds.length>1},async()=>{
     const now=Date.now();
     let query=context.supabase.from("matches")
       .select("id,status,scheduled_at,fetched_at,live_updated_at,format,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)")
@@ -43,6 +48,7 @@ export const getPolymarketCs2Odds=createServerFn({method:"POST"})
       return [];
     });
     return getPolymarketQuotesForFixtures(fixtures,{withUnlinked:!data.matchIds.length});
+    });
   });
 
 /**
