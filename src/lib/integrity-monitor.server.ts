@@ -475,7 +475,13 @@ export async function setSuspiciousWallet(db: Db, userId: string, address: strin
  */
 export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000) {
   const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
-  const rows = (await listIntegrityMatches(db, now)).filter((r) => r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000));
+  // Every minute (owner 2026-11-23: "tempo real"): only fixtures whose markets received new fills in the last 3 min.
+  const { data: fresh } = await db.from("wallet_trades").select("condition_id").gte("received_at", new Date(now - 3 * 60_000).toISOString()).limit(5000);
+  const freshConds = new Set((fresh ?? []).map((t: any) => String(t.condition_id).toLowerCase()));
+  if (!freshConds.size) return { matches: 0, recorded: 0 };
+  const { data: links } = await db.from("match_market_links").select("match_id,condition_id").limit(3000);
+  const freshMatches = new Set((links ?? []).filter((l: any) => freshConds.has(String(l.condition_id).toLowerCase())).map((l: any) => l.match_id as string));
+  const rows = (await listIntegrityMatches(db, now)).filter((r) => freshMatches.has(r.matchId) && (r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000)));
   const sets = await readSuspiciousSets(db);
   let recorded = 0;
   for (const row of rows.slice(0, 25)) {
