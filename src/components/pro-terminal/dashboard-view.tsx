@@ -438,16 +438,33 @@ export function DashboardView() {
               <p className="mt-1 text-sm font-semibold">{terminalDate(syncQuery.data?.completed_at, timezone)}</p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
-              <p className="text-xs text-muted-foreground">Latência fonte → observação (p50)</p>
+              <p className="text-xs text-muted-foreground">Atraso de operações em páginas recentes (p50)</p>
               <p className="mt-1 text-sm font-semibold tabular-nums">
-                {syncQuery.data?.latency?.source?.p50 == null
-                  ? "Não medida"
-                  : `${(syncQuery.data.latency.source.p50 / 1000).toFixed(1)}s`}
+                {syncQuery.data?.latency?.head?.p50 == null
+                  ? "Não medido"
+                  : `${(syncQuery.data.latency.head.p50 / 1000).toFixed(1)}s`}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {syncQuery.data?.latency?.head?.n ?? "—"} operação(ões) inserida(s) em consultas iniciais. Inclui possíveis atrasos da fonte.
+              </p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-background/60 p-3">
+              <p className="text-xs text-muted-foreground">Atraso da recuperação histórica (p50)</p>
+              <p className="mt-1 text-sm font-semibold tabular-nums">
+                {syncQuery.data?.latency?.history?.p50 == null
+                  ? "Não medido"
+                  : `${(syncQuery.data.latency.history.p50 / 1000).toFixed(1)}s`}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Dados antigos recuperados agora não medem a velocidade da detecção atual.
               </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Consultas à fonte (última rodada)</p>
               <p className="mt-1 text-sm font-semibold tabular-nums">{syncQuery.data?.diagnostics?.requestCount ?? "—"}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Recentes: {syncQuery.data?.diagnostics?.headRequests ?? "—"} · Histórico: {syncQuery.data?.diagnostics?.historyRequests ?? "—"}
+              </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-background/60 p-3">
               <p className="text-xs text-muted-foreground">Erros registrados (última rodada)</p>
@@ -492,8 +509,8 @@ export function DashboardView() {
           )}
           <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            LIVE indica execução bem-sucedida recente no banco, não streaming de cada operação.
-            Um status antigo nunca é apresentado como ao vivo.
+            Rodada recente significa somente coleta concluída. Atraso em operações recuperadas, periodicidade do scheduler e WebSocket de preços são métricas distintas.
+            O rastreamento de wallets ainda depende das consultas à API; não é streaming contínuo.
           </p>
           <Link to="/pro-terminal/settings" className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
             Configurações do terminal <ArrowRight className="size-4" aria-hidden="true" />
