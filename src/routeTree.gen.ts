@@ -68,6 +68,9 @@ import { Route as ApiPublicJobsSettleRouteImport } from './routes/api/public/job
 import { Route as ApiPublicJobsWalletSyncRouteImport } from './routes/api/public/jobs/wallet-sync'
 import { Route as ApiPublicLedgerOutcomesDayRouteImport } from './routes/api/public/ledger-outcomes/$day'
 import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledger/$day'
+import { Route as ApiPublicLiveCollectorRouteImport } from './routes/api/public/live/collector'
+import { Route as ApiPublicLiveFillsRouteImport } from './routes/api/public/live/fills'
+import { Route as ApiPublicLiveTokensRouteImport } from './routes/api/public/live/tokens'
 import { Route as ApiPublicWebhooksCitoRouteImport } from './routes/api/public/webhooks/cito'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
@@ -391,6 +394,21 @@ const ApiPublicLedgerDayRoute = ApiPublicLedgerDayRouteImport.update({
   path: '/api/public/ledger/$day',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicLiveCollectorRoute = ApiPublicLiveCollectorRouteImport.update({
+  id: '/api/public/live/collector',
+  path: '/api/public/live/collector',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicLiveFillsRoute = ApiPublicLiveFillsRouteImport.update({
+  id: '/api/public/live/fills',
+  path: '/api/public/live/fills',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicLiveTokensRoute = ApiPublicLiveTokensRouteImport.update({
+  id: '/api/public/live/tokens',
+  path: '/api/public/live/tokens',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWebhooksCitoRoute = ApiPublicWebhooksCitoRouteImport.update({
   id: '/api/public/webhooks/cito',
   path: '/api/public/webhooks/cito',
@@ -453,6 +471,9 @@ export interface FileRoutesByFullPath {
   '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
+  '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
+  '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -513,6 +534,9 @@ export interface FileRoutesByTo {
   '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
+  '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
+  '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/alertas': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -577,6 +601,9 @@ export interface FileRoutesById {
   '/api/public/jobs/wallet-sync': typeof ApiPublicJobsWalletSyncRoute
   '/api/public/ledger-outcomes/$day': typeof ApiPublicLedgerOutcomesDayRoute
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
+  '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
+  '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
+  '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/_authenticated/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -641,6 +668,9 @@ export interface FileRouteTypes {
     | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/live/collector'
+    | '/api/public/live/fills'
+    | '/api/public/live/tokens'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/alertas/'
@@ -701,6 +731,9 @@ export interface FileRouteTypes {
     | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/live/collector'
+    | '/api/public/live/fills'
+    | '/api/public/live/tokens'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/alertas'
@@ -764,6 +797,9 @@ export interface FileRouteTypes {
     | '/api/public/jobs/wallet-sync'
     | '/api/public/ledger-outcomes/$day'
     | '/api/public/ledger/$day'
+    | '/api/public/live/collector'
+    | '/api/public/live/fills'
+    | '/api/public/live/tokens'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/_authenticated/pro-terminal/alertas/'
@@ -801,6 +837,9 @@ export interface RootRouteChildren {
   ApiPublicJobsWalletSyncRoute: typeof ApiPublicJobsWalletSyncRoute
   ApiPublicLedgerOutcomesDayRoute: typeof ApiPublicLedgerOutcomesDayRoute
   ApiPublicLedgerDayRoute: typeof ApiPublicLedgerDayRoute
+  ApiPublicLiveCollectorRoute: typeof ApiPublicLiveCollectorRoute
+  ApiPublicLiveFillsRoute: typeof ApiPublicLiveFillsRoute
+  ApiPublicLiveTokensRoute: typeof ApiPublicLiveTokensRoute
   ApiPublicWebhooksCitoRoute: typeof ApiPublicWebhooksCitoRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
@@ -1220,6 +1259,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLedgerDayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/live/collector': {
+      id: '/api/public/live/collector'
+      path: '/api/public/live/collector'
+      fullPath: '/api/public/live/collector'
+      preLoaderRoute: typeof ApiPublicLiveCollectorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/live/fills': {
+      id: '/api/public/live/fills'
+      path: '/api/public/live/fills'
+      fullPath: '/api/public/live/fills'
+      preLoaderRoute: typeof ApiPublicLiveFillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/live/tokens': {
+      id: '/api/public/live/tokens'
+      path: '/api/public/live/tokens'
+      fullPath: '/api/public/live/tokens'
+      preLoaderRoute: typeof ApiPublicLiveTokensRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/cito': {
       id: '/api/public/webhooks/cito'
       path: '/api/public/webhooks/cito'
@@ -1380,6 +1440,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicJobsWalletSyncRoute: ApiPublicJobsWalletSyncRoute,
   ApiPublicLedgerOutcomesDayRoute: ApiPublicLedgerOutcomesDayRoute,
   ApiPublicLedgerDayRoute: ApiPublicLedgerDayRoute,
+  ApiPublicLiveCollectorRoute: ApiPublicLiveCollectorRoute,
+  ApiPublicLiveFillsRoute: ApiPublicLiveFillsRoute,
+  ApiPublicLiveTokensRoute: ApiPublicLiveTokensRoute,
   ApiPublicWebhooksCitoRoute: ApiPublicWebhooksCitoRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }

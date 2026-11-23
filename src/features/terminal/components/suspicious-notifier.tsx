@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -24,6 +25,34 @@ function readShown(): Set<string> | null {
 }
 function saveShown(s: Set<string>) {
   try { localStorage.setItem(SHOWN_KEY, JSON.stringify([...s].slice(-400))); } catch { /* private mode */ }
+}
+
+/**
+ * Real time for staff (owner 2026-11-23): a new suspicious-wallet event or a new on-chain fill refreshes the alerts
+ * and the Fixers screens at once (throttled to one refresh per 3 s), instead of waiting for the 30 s poll.
+ */
+export function useFixersRealtime(enabled: boolean) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const dirty = new Set<string>();
+    const flush = () => { timer = null; for (const k of dirty) void client.invalidateQueries({ queryKey: [k] }); dirty.clear(); };
+    const mark = (...keys: string[]) => { keys.forEach((k) => dirty.add(k)); if (!timer) timer = setTimeout(flush, 3000); };
+    let ch: ReturnType<typeof supabase.channel> | null = null;
+    const start = () => {
+      if (ch || document.visibilityState !== "visible") return;
+      ch = supabase.channel("fixers-live")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "wallet_match_events" }, () => mark("alerts", "integrity"))
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_fills" }, () => mark("integrity"))
+        .subscribe();
+    };
+    const stop = () => { if (ch) { void supabase.removeChannel(ch); ch = null; } };
+    const onVis = () => (document.visibilityState === "visible" ? start() : stop());
+    start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => { document.removeEventListener("visibilitychange", onVis); stop(); if (timer) clearTimeout(timer); };
+  }, [enabled, client]);
 }
 
 export function useAdminAlerts(enabled: boolean) {
@@ -84,6 +113,7 @@ function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => vo
 export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
   const navigate = useNavigate();
   const q = useAdminAlerts(enabled);
+  useFixersRealtime(enabled);
   const shown = useRef<Set<string> | null>(null);
   // One notice on screen at a time (owner 2026-11-23): 15 s with a countdown, then the next in line.
   const queue = useRef<Item[]>([]);

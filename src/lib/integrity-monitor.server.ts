@@ -192,6 +192,35 @@ export async function loadIntegrityInput(
       if (from + PAGE >= MAX) gaps.push(`Leitura limitada às primeiras ${MAX} operações.`);
     }
   }
+  // Real-time on-chain fills (live_fills, migration 0193) not yet in wallet_trades: same wallet, tx and side = same fill.
+  if (conds.length) {
+    const seen = new Set(trades.map((t) => `${t.txHash ?? ""}|${t.wallet.toLowerCase()}|${t.conditionId.toLowerCase()}|${t.side}`));
+    const { data: live, error: lfe } = await db
+      .from("live_fills")
+      .select("tx_hash,log_index,wallet,condition_id,side,outcome_index,outcome,size,price,block_time,received_at")
+      .in("condition_id", (conds as string[]).map((c) => c.toLowerCase()))
+      .lte("received_at", new Date(now).toISOString())
+      .order("block_time", { ascending: true })
+      .limit(10_000);
+    if (!lfe) {
+      for (const r of live ?? []) {
+        const key = `${r.tx_hash}|${r.wallet}|${r.condition_id}|${r.side}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const cond = (conds as string[]).find((c) => c.toLowerCase() === r.condition_id) ?? r.condition_id;
+        const o = outcomes.get(cond) ?? new Map<number, string>();
+        if (r.outcome != null) o.set(r.outcome_index, r.outcome);
+        outcomes.set(cond, o);
+        const ts = Date.parse(r.block_time ?? r.received_at);
+        trades.push({
+          id: `live:${r.tx_hash}:${r.log_index}`, wallet: r.wallet, conditionId: cond, side: r.side === "SELL" ? "SELL" : "BUY",
+          outcomeIndex: Number(r.outcome_index ?? 0), size: Number(r.size), price: Number(r.price), ts,
+          receivedAt: Date.parse(r.received_at), txHash: r.tx_hash,
+        });
+      }
+      trades.sort((a, b) => a.ts - b.ts);
+    }
+  }
   const markets: IntegrityMarket[] = (links ?? []).map((l: any) => {
     const { kind, mapNumber } = marketKindOf(l.market_name ?? "");
     const os = [...(outcomes.get(l.condition_id) ?? new Map()).entries()].map(([index, name]) => ({
@@ -473,14 +502,25 @@ export async function setSuspiciousWallet(db: Db, userId: string, address: strin
  * suspicious wallet enters, adds, leaves or switches side. Each event once (event_key). Feeds the alert center
  * and Telegram.
  */
-export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000) {
+export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline = now + 20_000, onlyMatches?: string[]) {
   const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
   // Every minute (owner 2026-11-23: "tempo real"): only fixtures whose markets received new fills in the last 3 min.
-  const { data: fresh } = await db.from("wallet_trades").select("condition_id").gte("received_at", new Date(now - 3 * 60_000).toISOString()).limit(5000);
-  const freshConds = new Set((fresh ?? []).map((t: any) => String(t.condition_id).toLowerCase()));
-  if (!freshConds.size) return { matches: 0, recorded: 0 };
-  const { data: links } = await db.from("match_market_links").select("match_id,condition_id").limit(3000);
-  const freshMatches = new Set((links ?? []).filter((l: any) => freshConds.has(String(l.condition_id).toLowerCase())).map((l: any) => l.match_id as string));
+  let freshMatches: Set<string>;
+  if (onlyMatches?.length) freshMatches = new Set(onlyMatches);
+  else {
+    const since = new Date(now - 3 * 60_000).toISOString();
+    const [{ data: fresh }, { data: freshLive }] = await Promise.all([
+      db.from("wallet_trades").select("condition_id").gte("received_at", since).limit(5000),
+      db.from("live_fills").select("match_id").gte("received_at", since).limit(5000),
+    ]);
+    const freshConds = new Set((fresh ?? []).map((t: any) => String(t.condition_id).toLowerCase()));
+    freshMatches = new Set((freshLive ?? []).map((r: any) => r.match_id as string).filter(Boolean));
+    if (freshConds.size) {
+      const { data: links } = await db.from("match_market_links").select("match_id,condition_id").limit(3000);
+      for (const l of links ?? []) if (freshConds.has(String(l.condition_id).toLowerCase())) freshMatches.add(l.match_id as string);
+    }
+    if (!freshMatches.size) return { matches: 0, recorded: 0 };
+  }
   const rows = (await listIntegrityMatches(db, now)).filter((r) => freshMatches.has(r.matchId) && (r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000)));
   const sets = await readSuspiciousSets(db);
   let recorded = 0;

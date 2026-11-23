@@ -1744,3 +1744,7 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 ## 2026-11-23 (~18h30 UTC): dono — cargos admin, moderador e owner
 - Pedido: admin ou mod veem tudo do site (inclusive adicionar carteira), menos Administração; só a conta owner vê Administração.
 - Feito: migração 0192 (enum `moderator` e `owner`, `has_role('admin')` aceita os dois, conta que era admin vira owner); Administração, membros e dinheiro real só para owner; seletor "Acesso" em Administração › Membros. R60 no AGENTS.md.
+
+## 2026-11-23 (~20h40 UTC): dono — coletor em tempo real no servidor de Estocolmo
+- Medido: aposta → banco do 7x ~4 min (mediana; p90 11 min) pela API pública; o atraso é da fonte, não da coleta (1 min).
+- Feito: coletor sem dependências lendo `OrderFilled` V2 na Polygon (teste: < 1 s de atraso), rotas autenticadas por `LIVE_INGEST_TOKEN`, tabela `live_fills` (0193), união sem dupla contagem, detecção e aviso imediatos (Realtime). Coleta de 1 min mantida como reserva. R61.
