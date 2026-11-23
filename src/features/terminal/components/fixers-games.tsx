@@ -9,6 +9,7 @@ import { getIntegrityBoard, getMatchDecision } from "@/lib/integrity-monitor.fun
 import { getAlerts } from "@/lib/alerts.functions";
 import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
+import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { LiveTradesFeed } from "./live-trades-feed";
@@ -39,6 +40,24 @@ function relative(ms: number, now: number) {
   if (m < 60) return `em ${m} min`;
   const h = Math.floor(m / 60);
   return h < 24 ? `em ${h}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `em ${Math.floor(h / 24)} d`;
+}
+
+type Fix = { score: number; level: FixLevel; reasons: { key: string; points: number; text: string }[] };
+const FIX_COLOR: Record<FixLevel, string> = { normal: "#22c55e", atencao: "#eab308", suspeita: "#f97316", alta: "#ef4444" };
+const FIX_TEXT: Record<FixLevel, string> = { normal: "text-emerald-300", atencao: "text-yellow-300", suspeita: "text-orange-300", alta: "text-red-300" };
+/** Fix index v2 ring (0-100) coloured by level (owner 2026-11-23). */
+function FixRing({ fix, size = 40 }: { fix: Fix | undefined; size?: number }) {
+  const score = fix?.score ?? 0, level: FixLevel = fix?.level ?? "normal";
+  const r = size / 2 - 3, c = 2 * Math.PI * r;
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title={`Índice de fix ${score}/100 · ${FIX_LEVEL_LABEL[level]} (indício, não prova)`}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={3} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={FIX_COLOR[level]} strokeWidth={3} strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} strokeLinecap="round" />
+      </svg>
+      <span className={"absolute font-mono text-xs font-black tabular-nums " + FIX_TEXT[level]}>{score}</span>
+    </span>
+  );
 }
 
 function ScoreRing({ score, verdict, size = 40 }: { score: number; verdict: Verdict; size?: number }) {
@@ -96,8 +115,8 @@ export function FixersGamesView() {
   const rank = (r: Row) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
   const rows = all
     .filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())))
-    .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
-    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? b.score - a.score : rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
+    .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
+    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) : rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   const selected = (picked && all.find((r) => r.matchId === picked)) || rows[0] || null;
   const live = all.filter((r) => r.status === "live").length;
   const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
@@ -142,7 +161,7 @@ export function FixersGamesView() {
                     <button type="button" onClick={() => setPicked(r.matchId)} onMouseEnter={() => prefetch(r.matchId)} onFocus={() => prefetch(r.matchId)} aria-current={on ? "true" : undefined}
                       className={"grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg border p-2.5 text-left transition-colors " +
                         (on ? "border-primary/70 bg-primary/10" : (r.suspicious ?? 0) > 0 ? "border-red-500/40 hover:bg-muted/40" : "border-border/60 hover:bg-muted/40")}>
-                      <ScoreRing score={r.score} verdict={r.verdict as Verdict} size={38} />
+                      <FixRing fix={r.fix} size={38} />
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                           {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
@@ -157,6 +176,12 @@ export function FixersGamesView() {
                           <span>{r.wallets ?? 0} carteiras</span>
                           {(r.suspicious ?? 0) > 0 && <span className="font-bold text-red-300">{r.suspicious} suspeita(s)</span>}
                         </span>
+                        {r.fix && r.fix.level !== "normal" && (
+                          <span className="mt-1 block truncate text-[11px]" title={r.fix.reasons.map((x) => x.text).join("\n")}>
+                            <b className={FIX_TEXT[r.fix.level as FixLevel]}>{FIX_LEVEL_LABEL[r.fix.level as FixLevel]}</b>
+                            {r.fix.reasons[0] ? <span className="text-muted-foreground"> · {r.fix.reasons[0].text}</span> : null}
+                          </span>
+                        )}
                       </span>
                     </button>
                   </li>
@@ -206,7 +231,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   return (
     <article className="overflow-hidden rounded-xl border border-border/70 bg-card/70">
       <header className="flex flex-wrap items-center gap-3 border-b border-border/60 p-4">
-        <ScoreRing score={row.score} verdict={row.verdict as Verdict} size={52} />
+        <FixRing fix={row.fix} size={52} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="rounded bg-muted px-1.5 font-mono font-bold text-foreground">CS2</span>
@@ -246,6 +271,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0 space-y-3">
+              <FixPanel fix={row.fix} />
               <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Por que esta leitura</h4>
                 <ul className="mt-2 space-y-1.5 text-sm">
@@ -363,6 +389,43 @@ function NoticesFeed({ timezone }: { timezone: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Índice de fix v2: score, level and the plain-language reasons (owner 2026-11-23). */
+function FixPanel({ fix }: { fix: Fix | undefined }) {
+  if (!fix) return null;
+  const level = fix.level;
+  return (
+    <section className={"rounded-xl border-2 p-3 " + (level === "alta" ? "border-red-500/60 bg-red-500/[0.06]" : level === "suspeita" ? "border-orange-500/50 bg-orange-500/[0.05]" : level === "atencao" ? "border-yellow-500/40" : "border-border/60")} aria-label="Índice de fix">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Índice de fix</h4>
+        <span className={"font-mono text-lg font-black " + FIX_TEXT[level]}>{fix.score}/100</span>
+        <span className={"rounded px-1.5 py-0.5 text-[11px] font-black uppercase " + FIX_TEXT[level]}>{FIX_LEVEL_LABEL[level]}</span>
+        <span className="ml-auto rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-300">em teste · indício, não prova</span>
+      </div>
+      {fix.reasons.length ? (
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {fix.reasons.map((x) => (
+            <li key={x.key} className="flex gap-2"><span className={"shrink-0 font-mono text-xs font-black " + FIX_TEXT[level]}>+{x.points}</span><span>{x.text}</span></li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 text-sm text-muted-foreground">Nenhum dos 8 sinais de fix apareceu nesta partida até agora.</p>}
+      <details className="mt-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-semibold">Como o 7x avalia (8 sinais)</summary>
+        <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+          <li><b className="text-foreground">Dinheiro no azarão</b>: 60%+ do dinheiro no time que o mercado dava como mais fraco (+20 a +30).</li>
+          <li><b className="text-foreground">Aposta grande isolada</b>: uma carteira apostando US$ 2.000+ de uma vez (+15; US$ 5.000+ = +25).</li>
+          <li><b className="text-foreground">Carteiras novas apostando alto</b>: contas vistas há menos de 7 dias com US$ 500+ (+10; 3 ou mais = +20).</li>
+          <li><b className="text-foreground">Coordenação</b>: 3+ carteiras comprando o mesmo lado em menos de 5 min (+15; 5+ = +25).</li>
+          <li><b className="text-foreground">Preço mexendo antes do jogo</b>: 8+ pontos nas 2 horas antes do início, junto com o dinheiro (+10; 15+ = +20).</li>
+          <li><b className="text-foreground">Mapa ou handicap combinado</b>: um mapa com 75%+ do dinheiro num lado só (+10).</li>
+          <li><b className="text-foreground">Volume fora do normal</b>: US$ 20.000+ num torneio de nível baixo (+10).</li>
+          <li><b className="text-foreground">Várias carteiras trocaram de lado</b>: 3+ carteiras com US$ 100+ que viraram de time (+10; 6+ = +20).</li>
+        </ol>
+        <p className="mt-1">0–19 Normal · 20–39 Atenção · 40–59 Suspeita · 60+ Suspeita alta. Negócios de resgate (97¢+) não contam.</p>
+      </details>
     </section>
   );
 }
