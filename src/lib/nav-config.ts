@@ -102,7 +102,7 @@ export const WORKSPACES: Workspace[] = [
     adminOnly: true,
     match: ["/pro-terminal/jogos", "/pro-terminal/alertas", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal"],
     tabs: [
-      { to: "/pro-terminal/jogos", label: "Jogos", icon: Gamepad2, hint: "Ao vivo e próximos: quem está apostando em cada jogo" },
+      { to: "/pro-terminal/jogos", label: "Ao vivo", icon: Gamepad2, hint: "Jogos, leitura do dinheiro e avisos numa tela só" },
       { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com movimentos fora do comum, mais intensas primeiro" },
       { to: "/pro-terminal/integridade", label: "Suspeita por partida", icon: Siren, hint: "Relatório passo a passo em três fases" },
