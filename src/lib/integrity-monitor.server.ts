@@ -529,11 +529,11 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
       const { data: links } = await db.from("match_market_links").select("match_id,condition_id").limit(3000);
       for (const l of links ?? []) if (freshConds.has(String(l.condition_id).toLowerCase())) freshMatches.add(l.match_id as string);
     }
-    if (!freshMatches.size) return { matches: 0, recorded: 0 };
+    if (!freshMatches.size) return { matches: 0, recorded: 0, elite: 0 };
   }
   const rows = (await listIntegrityMatches(db, now)).filter((r) => freshMatches.has(r.matchId) && (r.status === "live" || (r.status !== "finished" && r.kickoffMs > now && r.kickoffMs - now < 6 * 3_600_000)));
   const sets = await readSuspiciousSets(db);
-  let recorded = 0;
+  let recorded = 0, elite = 0;
   for (const row of rows.slice(0, 25)) {
     if (Date.now() > deadline - 2_000) break;
     const loaded = await loadIntegrityInput(db, row.matchId, now);
@@ -563,8 +563,34 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
       const { error } = await db.from("wallet_match_events").upsert(out, { onConflict: "event_key", ignoreDuplicates: true });
       if (!error) recorded += out.length;
     }
+    // Smart money (owner 2026-11-23): buys of US$ 300+ by elite wallets (public Polymarket profit), recorded once.
+    elite += await recordEliteEntries(db, row.matchId, loaded, now).catch(() => 0);
   }
-  return { matches: rows.length, recorded };
+  return { matches: rows.length, recorded, elite };
+}
+
+/** Elite entries of one match (migration 0196): big recent buys whose wallet has proven profit on Polymarket. */
+export async function recordEliteEntries(db: Db, matchId: string, loaded: LoadedIntegrity, now = Date.now()): Promise<number> {
+  const { recentBigBuys } = await import("./engine/elite-entries");
+  const { isElite } = await import("./engine/fix-score");
+  const { walletIntelMany } = await import("./fix-context.server");
+  const buys = recentBigBuys(loaded.input, now).slice(0, 15);
+  if (!buys.length) return 0;
+  const intel = await walletIntelMany(buys.map((b) => b.wallet), 5);
+  const rows = buys.filter((b) => isElite(intel.get(b.wallet))).map((b) => {
+    const i = intel.get(b.wallet)!;
+    const team = b.side === "A" ? loaded.match.teamA : b.side === "B" ? loaded.match.teamB : null;
+    return {
+      entry_key: b.key, match_id: matchId, wallet: b.wallet, username: i.username, pnl: i.pnl, rank_pnl: i.rankPnl === null ? null : Math.round(i.rankPnl),
+      condition_id: b.conditionId, market: b.market, outcome: team, side: b.side, team, usd: Math.round(b.usd * 100) / 100,
+      price: Math.min(0.999, Math.max(0.001, Math.round(b.price * 1000) / 1000)), entered_at: new Date(b.ts).toISOString(),
+      source_url: `https://polymarket.com/profile/${b.wallet}`, fetched_at: new Date(now).toISOString(),
+    };
+  });
+  if (!rows.length) return 0;
+  const { error } = await db.from("elite_entries").upsert(rows, { onConflict: "entry_key", ignoreDuplicates: true });
+  if (error) throw new Error("elite_entries: " + error.message);
+  return rows.length;
 }
 
 /**
@@ -678,4 +704,50 @@ export async function readFixValidation(db: Db) {
   }
   const peaks = [...peak.values()].map((s) => ({ matchId: s.match_id, score: s.score, level: s.level, side: s.side ?? null, openA: s.open_price_a === null ? null : Number(s.open_price_a) }));
   return { version: FIX_MODEL_VERSION, recorded: peaks.length, ...validateFix(peaks, outcomes) };
+}
+
+/** "Carteiras para seguir": elite wallets seen in CS2 (30 days), their entries and how the series bets ended. */
+export async function readEliteWallets(db: Db, now = Date.now()) {
+  const { data: rows, error } = await db.from("elite_entries").select("id,match_id,wallet,username,pnl,rank_pnl,market,side,team,usd,price,entered_at")
+    .gte("entered_at", new Date(now - 30 * 86_400_000).toISOString()).order("entered_at", { ascending: false }).limit(3000);
+  if (error) throw new Error("Entradas de elite indisponíveis.");
+  const ids = [...new Set((rows ?? []).map((r: any) => r.match_id as string))];
+  const res = new Map<string, { status: string; winner: "A" | "B" | null; name: string }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db.from("matches").select("id,status,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", ids.slice(i, i + 200));
+    for (const m of data ?? []) res.set(m.id, { status: m.status, winner: m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null, name: `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}` });
+  }
+  const by = new Map<string, any>();
+  for (const r of rows ?? []) {
+    const w = by.get(r.wallet) ?? { wallet: r.wallet, username: r.username, pnl: r.pnl === null ? null : Number(r.pnl), rankPnl: r.rank_pnl, entries: 0, usd: 0, won: 0, lost: 0, matches: new Set<string>(), last: null as any };
+    w.entries++; w.usd += Number(r.usd); w.matches.add(r.match_id);
+    const m = res.get(r.match_id);
+    // Settled only for the series market (map markets resolve per map; not counted).
+    if (m && m.status === "finished" && m.winner && r.side && /série/i.test(r.market ?? "")) { if (m.winner === r.side) w.won++; else w.lost++; }
+    if (!w.last) w.last = { matchId: r.match_id, match: m?.name ?? null, team: r.team, market: r.market, usd: Number(r.usd), price: Number(r.price), at: Date.parse(r.entered_at) };
+    by.set(r.wallet, w);
+  }
+  const wallets = [...by.values()].map((w) => ({ ...w, matches: w.matches.size })).sort((a, b) => (b.pnl ?? 0) - (a.pnl ?? 0));
+  const recent = (rows ?? []).slice(0, 30).map((r: any) => ({ id: r.id, matchId: r.match_id, match: res.get(r.match_id)?.name ?? null, wallet: r.wallet, username: r.username,
+    pnl: r.pnl === null ? null : Number(r.pnl), team: r.team, market: r.market, usd: Number(r.usd), price: Number(r.price), at: Date.parse(r.entered_at) }));
+  return { wallets, recent };
+}
+
+/** "Se você tivesse seguido o índice": simulated entries of fix-paper-v1 with results from the official winner. */
+export async function readFixPaper(db: Db) {
+  const { fixPaperResults, FIX_PAPER } = await import("./engine/fix-paper");
+  const { data: rows, error } = await db.from("fix_paper_entries").select("match_id,side,team,price,stake_usd,fee_usd,score,entered_at,market_label").eq("version", FIX_PAPER.version).order("entered_at", { ascending: false }).limit(2000);
+  if (error) throw new Error("Simulação indisponível.");
+  const ids = [...new Set((rows ?? []).map((r: any) => r.match_id as string))];
+  const outcomes: { matchId: string; status: string; winner: "A" | "B" | null }[] = [];
+  const names = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await db.from("matches").select("id,status,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", ids.slice(i, i + 200));
+    for (const m of data ?? []) {
+      outcomes.push({ matchId: m.id, status: m.status, winner: m.winner_team_id === m.team1_id ? "A" : m.winner_team_id === m.team2_id ? "B" : null });
+      names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
+    }
+  }
+  const r = fixPaperResults((rows ?? []).map((x: any) => ({ matchId: x.match_id, side: x.side, price: Number(x.price), stakeUsd: Number(x.stake_usd), feeUsd: Number(x.fee_usd) })), outcomes);
+  return { version: FIX_PAPER.version, ...r, list: r.list.slice(0, 30).map((x, k) => ({ ...x, match: names.get(x.matchId) ?? null, team: rows![k]?.team ?? null, at: Date.parse(rows![k]?.entered_at) })) };
 }

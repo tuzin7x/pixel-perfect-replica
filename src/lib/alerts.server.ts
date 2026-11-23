@@ -26,6 +26,35 @@ const MOVEMENT: Record<string, string> = {
 };
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 
+/** Smart money: an elite wallet entered a match (grouped per match + wallet within 30 min), bell + popup + Telegram. */
+export function eliteAlerts(rows: { id: string; match_id: string; wallet: string; username: string | null; pnl: number | string | null; market: string | null; team: string | null; usd: number | string; entered_at: string }[], names: Map<string, string>): Omit<AlertItem, "read">[] {
+  const groups = new Map<string, (typeof rows)[]>();
+  for (const r of rows) {
+    const k = `${r.match_id}|${r.wallet}`;
+    const gs = groups.get(k) ?? [];
+    const g = gs[gs.length - 1];
+    if (g && Date.parse(r.entered_at) - Date.parse(g[0]!.entered_at) <= 30 * 60_000) g.push(r); else gs.push([r]);
+    groups.set(k, gs);
+  }
+  const out: Omit<AlertItem, "read">[] = [];
+  for (const gs of groups.values()) for (const g of gs) {
+    const first = g[0]!, last = g[g.length - 1]!;
+    const total = g.reduce((t, r) => t + Number(r.usd), 0);
+    const who = first.username ?? `${first.wallet.slice(0, 6)}…${first.wallet.slice(-4)}`;
+    const pnl = first.pnl === null ? null : Number(first.pnl);
+    const match = names.get(first.match_id) ?? "Partida";
+    out.push({
+      key: `elite:${first.id}`, kind: "carteira", at: Date.parse(last.entered_at), priority: 2,
+      title: `${match} · Carteira elite entrou${last.team ? ` em ${last.team}` : ""} (${usd(total)})`,
+      detail: `${who}${pnl !== null ? `, com ${usd(pnl)} de lucro na Polymarket,` : ""} apostou ${usd(total)}${last.market ? ` · ${last.market}` : ""}. Dinheiro esperto observado; não é recomendação.`,
+      link: { to: "/partidas/$matchId", params: { matchId: first.match_id } },
+      wallet: { address: first.wallet, match, market: last.market, team: last.team, usd: Math.round(total), kind: "elite", at: Date.parse(last.entered_at), ops: g.length,
+        reasons: [who, ...(pnl !== null ? [`lucro ${usd(pnl)}`] : [])] },
+    });
+  }
+  return out;
+}
+
 /** Fix index alerts: the first time each match reaches "Suspeita alta", with its main reasons (bell + Telegram). */
 export function fixAlerts(rows: { match_id: string; as_of: string; score: number; reasons: unknown }[], names: Map<string, string>): Omit<AlertItem, "read">[] {
   const seen = new Set<string>();
@@ -110,7 +139,7 @@ export function groupWalletMoves(moves: WalletMove[], windowMs = 30 * 60_000): W
 export async function readAlerts(db: Db, userId: string, now = Date.now(), hours = 72) {
   const since = new Date(now - hours * 3_600_000).toISOString();
   const gaps: string[] = [];
-  const [anom, snaps, entries, runs, reads, fixes] = await Promise.all([
+  const [anom, snaps, entries, runs, reads, fixes, elites] = await Promise.all([
     db.from("trade_anomalies").select("id,anomaly_type,score,detected_at,details,condition_id,match_id,wallet:wallet_addresses(address,alias,first_observed_at)")
       .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
     db.from("integrity_snapshots").select("match_id,as_of,verdict,score").gte("as_of", since).order("as_of", { ascending: true }).limit(5000),
@@ -119,9 +148,11 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
     // Fix index v3 (migration 0195): first time a match reaches "Suspeita alta".
     db.from("fix_snapshots").select("match_id,as_of,score,reasons").eq("level", "alta").gte("as_of", since).order("as_of", { ascending: true }).limit(2000),
+    // Smart money (migration 0196): entries of elite wallets.
+    db.from("elite_entries").select("id,match_id,wallet,username,pnl,market,team,usd,entered_at").gte("entered_at", since).order("entered_at", { ascending: true }).limit(2000),
   ]);
   for (const [name, r] of [["carteiras", anom], ["suspeita", snaps], ["entradas", entries], ["coleta", runs]] as const) if (r.error) gaps.push(`${name}: ${r.error.message}`);
-  const matchIds = [...new Set([...(fixes.data ?? []).map((r: any) => r.match_id), ...(snaps.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean)])];
+  const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(snaps.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean)])];
   const names = new Map<string, string>();
   if (matchIds.length) {
     const { data: ms } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 300));
@@ -152,6 +183,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     });
   }
   items.push(...fixAlerts(fixes.data ?? [], names));
+  items.push(...eliteAlerts(elites.data ?? [], names));
   items.push(...suspicionAlerts((snaps.data ?? []).filter((r: any) => RANK[r.verdict]! >= 2), names));
   items.push(...scoreRiseAlerts(snaps.data ?? [], names));
   for (const e of entries.data ?? []) {
