@@ -25,7 +25,7 @@ import {
   marketOutcomeFlows,
   type FlowTrade,
   type FlowWindow,
-} from "@/lib/terminal-market-flow";
+} from "@/features/terminal/lib/terminal-market-flow";
 import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";

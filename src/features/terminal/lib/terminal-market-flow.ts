@@ -1,5 +1,5 @@
-import { conditionKey } from "./terminal-market-links";
-import { terminalTradeValue } from "./pro-terminal-view";
+import { conditionKey } from "@/lib/terminal-market-links";
+import { terminalTradeValue } from "@/lib/pro-terminal-view";
 
 export const flowWindows = {
   "15m": 15 * 60_000,

@@ -1,4 +1,4 @@
-import { conditionKey } from "./terminal-market-links";
+import { conditionKey } from "@/lib/terminal-market-links";
 
 type PublicWallet = { id: string; address: string; alias?: string | null };
 export type NetworkTrade = {
