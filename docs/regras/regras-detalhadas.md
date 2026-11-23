@@ -260,6 +260,13 @@ Cada seção `### Rnn` vale como se estivesse no `AGENTS.md`. Antes de mexer em 
   - **Tipo de ordem:** FAK com preço limite, pelo SDK oficial `@polymarket/clob-client-v2` (HTTP por fetch).
   - **Emergência:** o botão desliga as duas chaves.
 
+- **Outros usuários (dona, 2026-11-23, opção B):**
+  - Cada usuário pode ter a própria carteira em Operações › Minha carteira (`/carteira`).
+  - **Cofre:** a chave é cifrada no navegador com uma senha que só o usuário sabe (`src/lib/vault-crypto.ts`, PBKDF2-SHA256 com 600 mil iterações e AES-256-GCM). O servidor guarda só o texto cifrado (`user_wallet_vaults`, migração 0190), recusa qualquer coisa que pareça chave sem cifra e nunca assina.
+  - **Ordens e cópias:** são assinadas e enviadas do navegador do usuário (`src/lib/browser-trading.ts`) enquanto a aba está aberta e desbloqueada, então a regra de país da Polymarket vale para cada um.
+  - **Controles:** reserva com chave única por usuário (`user_real_orders`) e limites conferidos de novo no servidor. O que chegou enquanto a aba estava fechada aguarda aprovação.
+  - **Recusado:** formulário de chave em texto simples e custódia de chaves de usuários no servidor. Seriam um ponto único de roubo, e a ordem sairia do país do servidor em vez do país do usuário.
+
 ### R59 Navegação por tarefa, Operações e copytrade (dona, 2026-11-23)
 - Cinco destinos (Início, Partidas, Fixers, Operações, 7x Predict) e Ajustes no rodapé; as páginas internas são subabas (`WORKSPACES`). Nenhuma rota antiga foi removida.
 - Minha Polymarket lê a conta só pelo endereço público (Data API v2). O 7x nunca pede, guarda ou envia chave privada, segredo de API ou assinatura.

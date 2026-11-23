@@ -28,11 +28,12 @@ describe("navigation by task (redesign 2026-11-23)", () => {
     for (const label of ["Radar", "Suspeita por partida", "Fluxo do dinheiro", "Carteiras", "Sinais", "Resumo técnico"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Carteiras" })).toHaveAttribute("aria-current", "page");
   });
-  it("members without the admin role never see Fixers, Operações or admin tabs", () => {
+  it("members without the admin role never see Fixers or admin tabs, and see Operações (Minha carteira)", () => {
     route.pathname = "/configuracoes";
     render(<><SidebarNav isAdmin={false} /><WorkspaceTabs isAdmin={false} /></>);
     expect(screen.queryByRole("link", { name: "Fixers" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Operações" })).not.toBeInTheDocument();
+    // Since 2026-11-23 every user has Operações › Minha carteira (own browser-encrypted wallet).
+    expect(screen.getByRole("link", { name: "Operações" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "7x Predict" })).toBeInTheDocument();
   });
@@ -43,7 +44,8 @@ describe("navigation by task (redesign 2026-11-23)", () => {
     expect(destinationFor("/admin")).toBe("/configuracoes");
     expect(destinationFor("/bot-winrate")).toBe("/painel");
     expect(destinationFor("/partidas/abc")).toBe("/partidas-anteriores");
-    expect(destinationFor("/operacoes/copytrade")).toBe("/operacoes");
+    expect(destinationFor("/operacoes/copytrade")).toBe("/carteira");
+    expect(destinationFor("/carteira")).toBe("/carteira");
     expect(workspaceFor("/pro-terminal/integridade/x")?.label).toBe("Polymarket Fixers");
   });
 });

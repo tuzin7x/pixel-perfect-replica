@@ -18,6 +18,7 @@ import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } fr
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedArenaRouteImport } from './routes/_authenticated/arena'
 import { Route as AuthenticatedBotWinrateRouteImport } from './routes/_authenticated/bot-winrate'
+import { Route as AuthenticatedCarteiraRouteImport } from './routes/_authenticated/carteira'
 import { Route as AuthenticatedComunidadeRouteImport } from './routes/_authenticated/comunidade'
 import { Route as AuthenticatedConfiguracoesRouteImport } from './routes/_authenticated/configuracoes'
 import { Route as AuthenticatedHistoricoRouteImport } from './routes/_authenticated/historico'
@@ -112,6 +113,11 @@ const AuthenticatedArenaRoute = AuthenticatedArenaRouteImport.update({
 const AuthenticatedBotWinrateRoute = AuthenticatedBotWinrateRouteImport.update({
   id: '/bot-winrate',
   path: '/bot-winrate',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCarteiraRoute = AuthenticatedCarteiraRouteImport.update({
+  id: '/carteira',
+  path: '/carteira',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedComunidadeRoute = AuthenticatedComunidadeRouteImport.update({
@@ -400,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/arena': typeof AuthenticatedArenaRoute
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/carteira': typeof AuthenticatedCarteiraRoute
   '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
@@ -458,6 +465,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/arena': typeof AuthenticatedArenaRoute
   '/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/carteira': typeof AuthenticatedCarteiraRoute
   '/comunidade': typeof AuthenticatedComunidadeRoute
   '/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/historico': typeof AuthenticatedHistoricoRoute
@@ -520,6 +528,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/arena': typeof AuthenticatedArenaRoute
   '/_authenticated/bot-winrate': typeof AuthenticatedBotWinrateRoute
+  '/_authenticated/carteira': typeof AuthenticatedCarteiraRoute
   '/_authenticated/comunidade': typeof AuthenticatedComunidadeRoute
   '/_authenticated/configuracoes': typeof AuthenticatedConfiguracoesRoute
   '/_authenticated/historico': typeof AuthenticatedHistoricoRoute
@@ -582,6 +591,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/arena'
     | '/bot-winrate'
+    | '/carteira'
     | '/comunidade'
     | '/configuracoes'
     | '/historico'
@@ -640,6 +650,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/arena'
     | '/bot-winrate'
+    | '/carteira'
     | '/comunidade'
     | '/configuracoes'
     | '/historico'
@@ -701,6 +712,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/arena'
     | '/_authenticated/bot-winrate'
+    | '/_authenticated/carteira'
     | '/_authenticated/comunidade'
     | '/_authenticated/configuracoes'
     | '/_authenticated/historico'
@@ -843,6 +855,13 @@ declare module '@tanstack/react-router' {
       path: '/bot-winrate'
       fullPath: '/bot-winrate'
       preLoaderRoute: typeof AuthenticatedBotWinrateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/carteira': {
+      id: '/_authenticated/carteira'
+      path: '/carteira'
+      fullPath: '/carteira'
+      preLoaderRoute: typeof AuthenticatedCarteiraRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/comunidade': {
@@ -1270,6 +1289,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedArenaRoute: typeof AuthenticatedArenaRoute
   AuthenticatedBotWinrateRoute: typeof AuthenticatedBotWinrateRoute
+  AuthenticatedCarteiraRoute: typeof AuthenticatedCarteiraRoute
   AuthenticatedComunidadeRoute: typeof AuthenticatedComunidadeRoute
   AuthenticatedConfiguracoesRoute: typeof AuthenticatedConfiguracoesRoute
   AuthenticatedHistoricoRoute: typeof AuthenticatedHistoricoRoute
@@ -1293,6 +1313,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedArenaRoute: AuthenticatedArenaRoute,
   AuthenticatedBotWinrateRoute: AuthenticatedBotWinrateRoute,
+  AuthenticatedCarteiraRoute: AuthenticatedCarteiraRoute,
   AuthenticatedComunidadeRoute: AuthenticatedComunidadeRoute,
   AuthenticatedConfiguracoesRoute: AuthenticatedConfiguracoesRoute,
   AuthenticatedHistoricoRoute: AuthenticatedHistoricoRoute,

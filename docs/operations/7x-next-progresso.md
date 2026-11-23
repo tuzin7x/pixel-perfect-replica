@@ -122,5 +122,19 @@ agente da Lovable).
   - visões técnicas recolhidas só buscam dados quando abertas.
 - **Ainda não feito:** integração autenticada da conta para encerrar posições (exige assinatura da carteira e autorização específica da dona) e canal externo de alertas (Telegram/e-mail exigem credenciais).
 
+## Lote 5 (23/11, tarde): ordens reais e o que faltava
+- **Ordens reais (dona: conta na Colômbia, liberada pela Polymarket):**
+  - migração 0188, `trading.server.ts` (SDK oficial v2), guardas testadas, ticket real com confirmação, painel "Conta real";
+  - copytrade automático com limites de US$ 10 por ordem e US$ 50 por dia;
+  - quando a Polymarket vê o servidor automático num país close-only (no teste apareceu US), a cópia aguarda aprovação da dona com um clique.
+  - **Tudo desligado até a dona cadastrar os segredos** `POLYMARKET_PRIVATE_KEY` e `POLYMARKET_FUNDER_ADDRESS` e ligar as chaves.
+- **Signal Center:** tinha 0 sinais, porque a captura dependia de uma variável nunca definida. Agora grava por padrão, no passo "sinais" do job.
+- **Copytrade:** pausa por carteira, índice de seções, ordens reais separadas; alertas da conta real.
+- **Alertas por Telegram:** migração 0189; prontos e aguardando os segredos `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`.
+- **Metas de atraso:** configuráveis em Ajustes; sai o "Voltar ao dashboard" redundante.
+- **Coleta:** os erros de 24 h eram do incidente da manhã; desde 12h UTC são 0 erros.
+- **Documentos:** inventário de rotas e jornadas (`7x-next-inventario-rotas.md`) e arquitetura (`7x-next-arquitetura.md`).
+- **Jornadas reais no site publicado (deploy 95cea1a1): 9 de 9 passaram, 0 erros de página.** Nenhuma tela com rolagem lateral no celular (12 telas verificadas).
+
 ## Bloqueios que dependem da dona
-- **Ordens reais e copytrade real:** fora de alcance enquanto a Polymarket for close-only para o Brasil. O executor não existe no código.
+- **Ordens reais e Telegram:** prontos; dependem só dos segredos no Lovable Cloud (ver Lote 5).
