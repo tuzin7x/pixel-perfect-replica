@@ -258,6 +258,32 @@ function flowOf(t: IntegrityTrade, m: IntegrityMarket, kickoffMs: number): Flow 
   };
 }
 
+/** Public view of the direction rule, for the money-flow narrative (same rule as the index, nothing new). */
+export interface DirectionalFill {
+  conditionId: string;
+  marketLabel: string;
+  kind: MarketKind;
+  mapNumber: number | null;
+  wallet: string;
+  toward: Side;
+  usd: number;
+  /** Price of team A implied by this fill (0-1). */
+  pA: number;
+  ts: number;
+}
+export function directionalFills(input: IntegrityInput, asOf: number): DirectionalFill[] {
+  const marketById = new Map(input.markets.map((m) => [m.conditionId, m]));
+  const out: DirectionalFill[] = [];
+  for (const t of input.trades) {
+    if ((t.receivedAt ?? t.ts) > asOf || t.ts > asOf) continue;
+    const m = marketById.get(t.conditionId);
+    const f = m ? flowOf(t, m, input.kickoffMs) : null;
+    if (!f) continue;
+    out.push({ conditionId: m!.conditionId, marketLabel: m!.label, kind: m!.kind, mapNumber: m!.mapNumber ?? null, wallet: t.wallet, toward: f.toward, usd: f.usd, pA: f.pA, ts: t.ts });
+  }
+  return out.sort((a, b) => a.ts - b.ts);
+}
+
 function stageSummary(
   stage: Stage,
   flows: Flow[],
