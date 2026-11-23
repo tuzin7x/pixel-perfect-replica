@@ -47,8 +47,8 @@ function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => vo
       <div className="space-y-2 px-3 py-3">
         <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-black ${k.tone}`}>{k.label}</span>
         <p className="text-base font-black leading-tight">{w.match}</p>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Time</p><p className="truncate text-sm font-bold">{w.team ?? "—"}</p></div>
+        <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-2 text-center">
+          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Time</p><p className="text-sm font-bold leading-tight [overflow-wrap:anywhere]">{w.team ?? "—"}</p></div>
           <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Mercado</p><p className="truncate text-sm font-bold">{w.market ?? "—"}</p></div>
           <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Valor</p><p className="truncate text-sm font-bold text-red-200">{usd(w.usd)}</p></div>
         </div>
