@@ -352,7 +352,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
     const a = analyzeIntegrity(loaded.input, now);
     const stored = byMatch.get(r.matchId);
     out.push({
-      ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd,
+      ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd, directional: a.directional,
       topSignals: a.signals.filter(s => s.contribution > 0).slice(0, 3).map(s => s.label),
       entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
@@ -360,4 +360,12 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
   // Most intense first (spec: "mais intensas primeiro"); ties keep the most money on top.
   out.sort((a, b) => b.score - a.score || b.totalUsd - a.totalUsd);
   return { version: INTEGRITY_MODEL_VERSION, rows: out };
+}
+
+/** Money-flow narrative of one match ("onde entrou o dinheiro"), from the same stored fills as the index. */
+export async function readMoneyFlow(db: Db, matchId: string, now = Date.now()) {
+  const { summarizeMoneyFlow } = await import("./engine/money-flow");
+  const loaded = await loadIntegrityInput(db, matchId, now);
+  if (!loaded) return null;
+  return { match: loaded.match, gaps: loaded.gaps, flow: summarizeMoneyFlow(loaded.input, now) };
 }

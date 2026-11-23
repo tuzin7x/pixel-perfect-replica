@@ -24,3 +24,15 @@ export const getIntegrityReport = createServerFn({ method: "GET" })
     const { readIntegrityReport } = await import("./integrity-monitor.server");
     return readIntegrityReport(supabaseAdmin, data);
   });
+
+/** Fluxo do dinheiro de uma partida: para qual lado e mapa foi, o que mudou em 1/5/15 min e quem acompanhou. */
+export const getMoneyFlow = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readMoneyFlow } = await import("./integrity-monitor.server");
+    return readMoneyFlow(supabaseAdmin, data);
+  });

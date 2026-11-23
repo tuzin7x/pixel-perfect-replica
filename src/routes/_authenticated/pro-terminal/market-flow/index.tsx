@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
 import { MarketFlowView } from '@/features/terminal/components/market-flow-view';
-import { ArrowLeft } from 'lucide-react';
+import { MoneyFlowBoard } from '@/features/terminal/components/money-flow-story';
 
 export const Route = createFileRoute('/_authenticated/pro-terminal/market-flow/')({
   head: () => ({
@@ -20,14 +20,11 @@ export const Route = createFileRoute('/_authenticated/pro-terminal/market-flow/'
 function MarketFlowPage() {
   return (
     <AppShell>
-      <Link
-        to='/pro-terminal'
-        className='mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
-      >
-        <ArrowLeft className='size-4' />
-        Voltar ao dashboard
-      </Link>
-      <MarketFlowView />
+      <MoneyFlowBoard />
+      <details className='mt-8 rounded-2xl border border-border/60 bg-card/40 p-4'>
+        <summary className='cursor-pointer text-sm font-semibold text-muted-foreground'>Dados técnicos: todas as condições, filtros por fase e operações brutas</summary>
+        <div className='mt-4'><MarketFlowView /></div>
+      </details>
     </AppShell>
   );
 }

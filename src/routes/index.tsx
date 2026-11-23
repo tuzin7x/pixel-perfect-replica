@@ -24,7 +24,7 @@ const STEPS = [
   { icon: Radar, title: "Horas antes", text: "Explore volume observado, mercados vinculados e carteiras relevantes nas partidas com dados disponíveis." },
   { icon: Brain, title: "Minutos antes", text: "Compare operações recentes e mudanças de fluxo em janelas de 1, 5 e 15 minutos, quando houver registros." },
   { icon: Lock, title: "Durante o jogo", text: "Acompanhe compras, vendas e alertas de carteiras. Reversões só aparecem quando a sequência está documentada." },
-  { icon: ShieldCheck, title: "Previsões auditáveis", text: "O bot registra previsões antes da partida e confere os resultados pelo placar oficial, sem alterar registros passados." },
+  { icon: ShieldCheck, title: "Relatório explicado", text: "Cada mudança vira um passo do relatório: o que aconteceu, o que isso pode significar e quanto pesa no índice de suspeita, de 0 a 100." },
 ];
 
 function Landing() {
@@ -70,16 +70,16 @@ function Landing() {
             Partidas monitoradas · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
-            Previsões de CS2 com{" "}
-            <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">dados verificáveis</span>.
+            Veja para onde vai o dinheiro{" "}
+            <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">nos jogos de CS2</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
-            O 7x reúne <b className="text-foreground">previsões registradas antes da partida</b> e monitoramento de carteiras e mercados vinculados. O desempenho é conferido pelo <b className="text-foreground">resultado oficial</b>; dados ausentes não são estimados.
+            O 7x vigia os mercados de CS2 da Polymarket <b className="text-foreground">antes e durante cada partida</b>, mostra quais carteiras moveram dinheiro e explica em linguagem simples quando algo foge do normal. Um índice alto <b className="text-foreground">não é prova de manipulação</b>; dados ausentes não são estimados.
           </p>
           <div className="lp-up mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap" style={{ animationDelay: "0.4s" }}>
             {signedIn ? (
-              <Link to="/painel" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-base font-bold text-black shadow-[0_0_40px_-8px_rgba(255,255,255,0.35)] transition hover:bg-zinc-200">
-                Abrir Painel <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
+              <Link to="/inicio" className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-base font-bold text-black shadow-[0_0_40px_-8px_rgba(255,255,255,0.35)] transition hover:bg-zinc-200">
+                Abrir o 7x <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden="true" />
               </Link>
             ) : (<>
             <Link to="/auth" search={{ mode: "signup" }} className="group inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-base font-bold text-black shadow-[0_0_40px_-8px_rgba(255,255,255,0.35)] transition hover:bg-zinc-200">
@@ -169,8 +169,8 @@ function Landing() {
         <div className="lp-card rounded-3xl p-[1.5px]">
           <div className="rounded-3xl bg-card/95 px-6 py-12">
             <div className="flex justify-center"><HeroLogo size={110} /></div>
-            <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Explore previsões e movimentações do mercado</h2>
-            <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Histórico auditável, partidas e carteiras monitoradas, além da Arena com coins virtuais.</p>
+            <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Acompanhe o dinheiro antes que o jogo comece</h2>
+            <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Partidas com mercado, grandes carteiras, alertas e relatório passo a passo. Tudo simulado: o 7x não envia ordens reais.</p>
             <Link to="/auth" search={{ mode: "signup" }} className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-white px-7 py-3.5 font-bold text-black shadow-[0_0_40px_-8px_rgba(255,255,255,0.35)] transition hover:bg-zinc-200">
               Criar conta grátis <ArrowRight className="size-5" aria-hidden="true" />
             </Link>

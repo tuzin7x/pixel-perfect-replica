@@ -18,6 +18,7 @@ import {
 } from "@/lib/engine/match-integrity";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { OrderTicketPanel } from "@/features/operations/order-ticket-panel";
+import { MoneyFlowStory } from "./money-flow-story";
 import {
   TerminalPageIntro,
   TerminalEmpty,
@@ -360,8 +361,30 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
               <p className="mt-1 text-xs text-muted-foreground">{data.entryRecorded ? "Entrada gravada no momento (registro imutável)." : "Entrada recalculada sobre os dados guardados: não foi gravada no momento, então não entra na leitura do teste."}</p>
             </div>
           )}
+          <section className={friendlyCard} aria-label="Por que este jogo merece atenção">
+            <h2 className="text-lg font-bold">Por que este jogo merece atenção?</h2>
+            {(() => {
+              const up = last.analysis.signals.filter((s) => s.contribution > 0).sort((a, b) => b.contribution - a.contribution).slice(0, 3);
+              const down = last.analysis.signals.filter((s) => s.contribution < 0).slice(0, 2);
+              if (!up.length) return <p className="mt-1 text-sm text-muted-foreground">Nada fora do comum até agora: o dinheiro observado se comporta como em partidas normais. {down.map((s) => s.interpretation).join(" ")}</p>;
+              return (
+                <ol className="mt-2 space-y-2">
+                  {up.map((s, i) => (
+                    <li key={s.key} className="flex gap-3 text-sm">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold">{i + 1}</span>
+                      <span><b>{s.label}.</b> <span className="text-muted-foreground">{s.interpretation}</span></span>
+                    </li>
+                  ))}
+                  {down.length > 0 && <li className="text-sm text-muted-foreground">O que pesa contra a suspeita: {down.map((s) => s.label.toLowerCase()).join("; ")}.</li>}
+                </ol>
+              );
+            })()}
+          </section>
+          <section className={friendlyCard} aria-label="Fluxo do dinheiro">
+            <h2 className="mb-3 text-lg font-bold">Para onde foi o dinheiro</h2>
+            <MoneyFlowStory matchId={data.match.matchId} />
+          </section>
           <ScoreChart timeline={tl} />
-          <OrderTicketPanel matchId={data.match.matchId} />
           <StageBars
             stages={last.analysis.stages}
             teamA={data.match.teamA}
@@ -463,6 +486,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
               </article>
             ))}
           </section>
+          <OrderTicketPanel matchId={data.match.matchId} />
         </>
       )}
       {data && !last && (
