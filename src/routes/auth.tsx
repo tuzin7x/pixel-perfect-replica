@@ -120,7 +120,7 @@ function AuthPage() {
               </div>
             </Link>
             <h1 className="lp-up mt-8 max-w-xl font-display text-4xl font-black leading-tight tracking-tight" style={{ animationDelay: "0.1s" }}>
-              Palpites gravados <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">antes do jogo</span>, conferidos pelo placar oficial.
+              O dinheiro dos jogos de CS2, <span className="bg-gradient-to-r from-[#f4f4f5] via-[#e4e4e7] to-[#f6f6f7] bg-clip-text text-transparent">explicado passo a passo</span>.
             </h1>
             <div className="lp-up mt-8 max-w-xl" style={{ animationDelay: "0.2s" }}><LiveScoreCard s={stats} compact /></div>
           </div>
@@ -151,7 +151,7 @@ function AuthPage() {
                   </TabsList>
                   <TabsContent value="entrar">
                     <h2 className="mb-1 font-display text-2xl font-black">Bem-vindo de volta</h2>
-                    <p className="mb-4 text-sm text-muted-foreground">Entre para ver os palpites de hoje.</p>
+                    <p className="mb-4 text-sm text-muted-foreground">Entre para ver as partidas, o fluxo do dinheiro e os alertas de hoje.</p>
                     <form method="post" action="/auth" onSubmit={signIn} className="space-y-3">
                       <Field id="si-email" name="email" label="E-mail" type="email" />
                       <Field id="si-pass" name="password" label="Senha" type="password" />

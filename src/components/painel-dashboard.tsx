@@ -1,4 +1,5 @@
 import { botPickVisual, unifiedPickVisual } from "@/lib/bot-pick-presentation";
+import { BOT_PICKS_PAUSED } from "@/lib/bot-pause";
 import { fallbackPickSampleOk } from "@/lib/engine/sample-gate";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
 import { LineOpenContext, useLineOpenings } from "@/lib/use-line-openings";
@@ -554,11 +555,19 @@ export function Dashboard() {
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-primary">7x Intelligence / Central do bot</p>
               <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Entenda o que o bot está fazendo</h1>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                O bot analisa partidas antes do início. Quando encontra dados suficientes, mostra uma
-                previsão; quando não encontra, pode ficar sem palpite. O preço da Polymarket é apenas
-                uma comparação, não é o que determina o time escolhido.
-              </p>
+              {BOT_PICKS_PAUSED ? (
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  <b className="text-amber-300">O bot de palpites está pausado desde 23/11.</b> Ele não registra
+                  palpites novos; os já registrados continuam valendo, são conferidos pelo resultado oficial e
+                  aparecem no WinRate e no histórico. A agenda abaixo segue atualizada.
+                </p>
+              ) : (
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  O bot analisa partidas antes do início. Quando encontra dados suficientes, mostra uma
+                  previsão; quando não encontra, pode ficar sem palpite. O preço da Polymarket é apenas
+                  uma comparação, não é o que determina o time escolhido.
+                </p>
+              )}
             </div>
             <span role="status" className={`rounded-full border px-3 py-2 text-xs font-semibold ${noSource || dossierQuery.isError
               ? "border-amber-500/30 bg-amber-500/10 text-amber-200"

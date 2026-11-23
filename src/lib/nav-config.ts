@@ -93,8 +93,8 @@ export const WORKSPACES: Workspace[] = [
     label: "Partidas",
     match: ["/partidas-anteriores", "/pro-terminal/matches"],
     tabs: [
-      { to: "/partidas-anteriores", label: "Todas as partidas", icon: Swords },
-      { to: "/pro-terminal/matches", label: "Com mercado monitorado", icon: Activity, adminOnly: true },
+      { to: "/partidas-anteriores", label: "Resultados", icon: Swords },
+      { to: "/pro-terminal/matches", label: "Com mercado na Polymarket", icon: Activity, adminOnly: true },
     ],
   },
   {

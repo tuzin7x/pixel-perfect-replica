@@ -80,7 +80,7 @@ function PastMatches2026(){
   const total=data?.count??0;
   const hasNext=(page+1)*PAGE_SIZE<total;
   return <AppShell>
-    <PageHeader eyebrow="Resultados históricos" title="Partidas anteriores de 2026"
+    <PageHeader eyebrow="Partidas encerradas" title="Resultados de 2026"
       description="Resultados oficiais de Counter-Strike disponíveis na PandaScore. Todas as equipes e campeonatos da fonte, sem corte por ranking ou tier."/>
     <Card className="mb-5 space-y-3 p-4">
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e=>{
@@ -157,9 +157,10 @@ function BotPageSummary({rows}:{rows:any[]}){
   const picks=rows.filter(r=>r.bot&&(r.bot.outcome==="won"||r.bot.outcome==="lost"));
   const won=picks.filter(r=>r.bot.outcome==="won").length;
   if(!rows.length)return null;
-  return <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-    {[["Jogos nesta página",String(rows.length)],["Palpites do bot",String(picks.length)],
-      ["Acertos",picks.length?`${won} (${Math.round(won/picks.length*100)}%)`:"—"],
+  // Bot pausado (p14): o acerto histórico do bot fica no 7x Predict › WinRate, não nos resultados.
+  void won;
+  return <div className="mb-4 grid grid-cols-2 gap-2">
+    {[["Jogos nesta página",String(rows.length)],
       ["Tier S/A",String(rows.filter(r=>["s","a"].includes((r.tournament?.tier??"").toLowerCase())).length)]].map(([l,v])=>
       <div key={l} className="rounded-xl border border-border/70 bg-card/85 p-3"><p className="text-[11px] text-muted-foreground">{l}</p>
         <p className="font-display text-xl font-extrabold tabular-nums">{v}</p></div>)}

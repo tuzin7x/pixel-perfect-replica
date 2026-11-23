@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Route as AnomalyRoute } from "@/routes/_authenticated/pro-terminal/anomaly/index";
-import { Route as MarketFlowRoute } from "@/routes/_authenticated/pro-terminal/market-flow/index";
 import { Route as SettingsRoute } from "@/routes/_authenticated/pro-terminal/settings/index";
 import { Route as WalletsRoute } from "@/routes/_authenticated/pro-terminal/wallets/index";
 import { Route as TerminalRoute } from "@/routes/_authenticated/pro-terminal/route";
@@ -20,7 +19,7 @@ vi.mock("@/components/app-shell", () => ({
   AppShell: ({ children }: PropsWithChildren) => children,
 }));
 vi.mock("@/features/terminal/components/anomaly-radar-view", () => ({ AnomalyRadarView: () => null }));
-vi.mock("@/features/terminal/components/market-flow-view", () => ({ MarketFlowView: () => null }));
+// Fluxo do dinheiro (redesign 23/11) navigates by the Fixers workspace tabs, not a "back" link.
 vi.mock("@/features/terminal/components/settings-view", () => ({ SettingsView: () => null }));
 vi.mock("@/features/terminal/components/wallet-list-view", () => ({ WalletListView: () => null }));
 const readProfile = vi.hoisted(() => vi.fn());
@@ -31,7 +30,6 @@ afterEach(() => cleanup());
 describe("Navegação do Terminal", () => {
   it.each([
     ["/pro-terminal/anomaly", AnomalyRoute],
-    ["/pro-terminal/market-flow", MarketFlowRoute],
     ["/pro-terminal/settings", SettingsRoute],
     ["/pro-terminal/wallets", WalletsRoute],
   ] as const)("volta de %s à visão geral", async (path, sourceRoute) => {
