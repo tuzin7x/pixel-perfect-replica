@@ -15,6 +15,10 @@ agente da Lovable).
 - **Cor:** o main estava preto/vermelho (#1b90363); a dona pediu preto/roxo. O roxo voltou (`--primary #8b5cf6`);
   vermelho ficou só para erro (`--destructive`). Teste: `src/lib/theme-contract.test.ts`.
 
+## Publicação
+- A Lovable está ligada à branch **`feature/7x-wallet-tracker-v2`**, não ao `main`. O fluxo é: PR → `main` → PR `main` → `feature/7x-wallet-tracker-v2` (avanço sem conflito) → sincronização da Lovable → `deploy_project`.
+- Lote 1: #288 (em `main`) e #289 (`main` → branch da Lovable), em 23/11.
+
 ## Inventário (23/11)
 | Área | Estado | Evidência / observação |
 |---|---|---|
