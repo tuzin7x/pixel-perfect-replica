@@ -61,6 +61,8 @@ export function useAdminAlerts(enabled: boolean) {
 }
 
 export const NOTICE_SECONDS = 15;
+/** Only recent moves pop on screen (owner 2026-11-23); anything older stays in the bell. */
+export const NOTICE_MAX_AGE_MS = 10 * 60_000;
 
 function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => void; onOpen: () => void }) {
   const w = item.wallet!;
@@ -143,7 +145,7 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
       // First visit on this browser: older events are already history; only the newest becomes a notice.
       shown.current = stored ?? new Set(q.data.items.filter((i) => i.wallet).sort((a, b) => b.at - a.at).slice(1).map((i) => i.key));
     }
-    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && Date.now() - i.wallet.at < 6 * 3_600_000)
+    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && Date.now() - i.wallet.at < NOTICE_MAX_AGE_MS)
       .sort((a, b) => a.at - b.at).slice(-10);
     for (const i of fresh) { shown.current.add(i.key); queue.current.push(i); }
     saveShown(shown.current);
