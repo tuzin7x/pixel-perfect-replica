@@ -17,7 +17,7 @@ agente da Lovable).
 
 ## Publicação
 - A Lovable está ligada à branch **`feature/7x-wallet-tracker-v2`**, não ao `main`. O fluxo é: PR → `main` → PR `main` → `feature/7x-wallet-tracker-v2` (avanço sem conflito) → sincronização da Lovable → `deploy_project`.
-- Lote 1: #288 (em `main`) e #289 (`main` → branch da Lovable), em 23/11.
+- Lote 1: #288 (em `main`) e #289 (`main` → branch da Lovable), em 23/11. **Publicado** em 23/11 ~03h40 UTC, deploy `227cc610`. Conferido no site: login cai em `/inicio`; `/inicio` e `/painel` abrem no desktop e no celular sem erro; `/operacoes` redireciona a conta não-admin para `/painel`, como esperado.
 
 ## Inventário (23/11)
 | Área | Estado | Evidência / observação |
