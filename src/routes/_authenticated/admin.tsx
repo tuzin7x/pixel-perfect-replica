@@ -46,7 +46,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
   beforeLoad: async ({ context }) => {
     // Lazy import: beforeLoad is not code-split (keeps Supabase off public pages).
     const { currentUserQuery } = await import("@/lib/queries");
-    const me = await context.queryClient.ensureQueryData(currentUserQuery);
+    // Always re-read the role: a granted or removed cargo applies at once, never from an old cache.
+    const me = await context.queryClient.fetchQuery({ ...currentUserQuery, staleTime: 0 }).catch(() => null);
     if (!me?.canAdministrate) throw redirect({ to: "/painel" });
   },
   loader: ({ context }) =>

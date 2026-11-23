@@ -151,7 +151,7 @@ describe("the saved cache is bound to the signed-in account (re-audit F08)", () 
     expect(b.getQueryData(["me"])).toBeUndefined();
     expect(b.getQueryData(["notifications"])).toBeUndefined();
     expect(b.getQueryData(["matches"])).toBeUndefined();
-    expect(window.localStorage.getItem("7x-query-cache-v3")).toBeNull();
+    expect(window.localStorage.getItem("7x-query-cache-v4")).toBeNull();
   });
   it("the same account keeps its cache; a signed-out visit does not get it", () => {
     saveAs("user-a", { me: { id: "user-a" }, matches: [1] });
@@ -165,7 +165,7 @@ describe("the saved cache is bound to the signed-in account (re-audit F08)", () 
     const saved = new QueryClient();
     saved.setQueryData(terminalKeys.wallets, [{ id: "private-wallet" }]);
     saved.setQueryData(["matches"], [1]);
-    const cacheKey = "7x-query-cache-v3";
+    const cacheKey = "7x-query-cache-v4";
     window.localStorage.setItem(
       cacheKey,
       JSON.stringify({ at: Date.now(), uid: "user-a", state: dehydrate(saved) }),
@@ -184,7 +184,7 @@ describe("the saved cache is bound to the signed-in account (re-audit F08)", () 
   });
   it("an expired store is dropped even for its own account", () => {
     signIn("user-a");
-    window.localStorage.setItem("7x-query-cache-v3", JSON.stringify({ at: Date.now() - 25 * 3600_000, uid: "user-a",
+    window.localStorage.setItem("7x-query-cache-v4", JSON.stringify({ at: Date.now() - 25 * 3600_000, uid: "user-a",
       state: { mutations: [], queries: [{ queryKey: ["me"], queryHash: '["me"]', state: { data: { id: "user-a" }, status: "success", dataUpdatedAt: 1 } }] } }));
     expect(boot().getQueryData(["me"])).toBeUndefined();
   });
@@ -206,7 +206,7 @@ describe("the saved cache is bound to the signed-in account (re-audit F08)", () 
     // what is saved next belongs to B
     c.setQueryData(["notifications"], ["b1"]);
     window.dispatchEvent(new Event("pagehide"));
-    expect(JSON.parse(window.localStorage.getItem("7x-query-cache-v3")!).uid).toBe("user-b");
+    expect(JSON.parse(window.localStorage.getItem("7x-query-cache-v4")!).uid).toBe("user-b");
   });
   it("two tabs: a login as someone else in the other tab empties this tab's cache", () => {
     signIn("user-a");
