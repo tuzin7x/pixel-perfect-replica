@@ -563,6 +563,7 @@ describe("Terminal Pro — regressões independentes de interação", () => {
   it("match analysis reads actual linked trades and refreshes them", async () => {
     show(<MatchAnalysisView matchId="m0" />);
     expect(await screen.findByRole("heading", { name: "O que o dinheiro está fazendo?" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Como a análise mudou durante a partida?" })).toBeInTheDocument();
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
