@@ -21,6 +21,7 @@ import {
   BellRing,
   Bot,
   BrainCircuit,
+  Crown,
   FlaskConical,
   Gamepad2,
   Home,
@@ -102,10 +103,11 @@ export const WORKSPACES: Workspace[] = [
   {
     label: "Polymarket Fixers",
     adminOnly: true,
-    match: ["/pro-terminal/jogos", "/pro-terminal/alertas", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal"],
+    match: ["/pro-terminal/jogos", "/pro-terminal/alertas", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal/elite", "/pro-terminal"],
     tabs: [
       { to: "/pro-terminal/jogos", label: "Ao vivo", icon: Gamepad2, hint: "Jogos, leitura do dinheiro e avisos numa tela só" },
       { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
+      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Carteiras com lucro comprovado entrando em CS2" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com movimentos fora do comum, mais intensas primeiro" },
       { to: "/pro-terminal/integridade", label: "Suspeita por partida", icon: Siren, hint: "Relatório passo a passo em três fases" },
       { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi" },
@@ -201,6 +203,7 @@ export {
   Bell,
   Bot,
   BrainCircuit,
+  Crown,
   LayoutDashboard,
   Medal,
   MessagesSquare,

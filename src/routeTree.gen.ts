@@ -37,6 +37,7 @@ import { Route as AuthenticatedOperacoesIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedOperacoesCopytradeRouteImport } from './routes/_authenticated/operacoes/copytrade'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
 import { Route as AuthenticatedProTerminalIndexRouteImport } from './routes/_authenticated/pro-terminal/index'
+import { Route as AuthenticatedProTerminalEliteRouteImport } from './routes/_authenticated/pro-terminal/elite'
 import { Route as AuthenticatedProTerminalJogosRouteImport } from './routes/_authenticated/pro-terminal/jogos'
 import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
 import { Route as ApiAdminOddspapiProbeRouteImport } from './routes/api/admin/oddspapi-probe'
@@ -222,6 +223,12 @@ const AuthenticatedProTerminalIndexRoute =
   AuthenticatedProTerminalIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
+const AuthenticatedProTerminalEliteRoute =
+  AuthenticatedProTerminalEliteRouteImport.update({
+    id: '/elite',
+    path: '/elite',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
 const AuthenticatedProTerminalJogosRoute =
@@ -446,6 +453,7 @@ export interface FileRoutesByFullPath {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/pro-terminal/elite': typeof AuthenticatedProTerminalEliteRoute
   '/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -509,6 +517,7 @@ export interface FileRoutesByTo {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/pro-terminal/elite': typeof AuthenticatedProTerminalEliteRoute
   '/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -576,6 +585,7 @@ export interface FileRoutesById {
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/_authenticated/pro-terminal/elite': typeof AuthenticatedProTerminalEliteRoute
   '/_authenticated/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
@@ -643,6 +653,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/operacoes/copytrade'
     | '/partidas/$matchId'
+    | '/pro-terminal/elite'
     | '/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -706,6 +717,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/operacoes/copytrade'
     | '/partidas/$matchId'
+    | '/pro-terminal/elite'
     | '/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -772,6 +784,7 @@ export interface FileRouteTypes {
     | '/_authenticated/updates'
     | '/_authenticated/operacoes/copytrade'
     | '/_authenticated/partidas/$matchId'
+    | '/_authenticated/pro-terminal/elite'
     | '/_authenticated/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
@@ -1040,6 +1053,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/pro-terminal/'
       preLoaderRoute: typeof AuthenticatedProTerminalIndexRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
+    '/_authenticated/pro-terminal/elite': {
+      id: '/_authenticated/pro-terminal/elite'
+      path: '/elite'
+      fullPath: '/pro-terminal/elite'
+      preLoaderRoute: typeof AuthenticatedProTerminalEliteRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
     '/_authenticated/pro-terminal/jogos': {
@@ -1314,6 +1334,7 @@ const AuthenticatedOperacoesRouteRouteWithChildren =
   )
 
 interface AuthenticatedProTerminalRouteRouteChildren {
+  AuthenticatedProTerminalEliteRoute: typeof AuthenticatedProTerminalEliteRoute
   AuthenticatedProTerminalJogosRoute: typeof AuthenticatedProTerminalJogosRoute
   AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
   AuthenticatedProTerminalIntegridadeMatchIdRoute: typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
@@ -1332,6 +1353,7 @@ interface AuthenticatedProTerminalRouteRouteChildren {
 
 const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteRouteChildren =
   {
+    AuthenticatedProTerminalEliteRoute: AuthenticatedProTerminalEliteRoute,
     AuthenticatedProTerminalJogosRoute: AuthenticatedProTerminalJogosRoute,
     AuthenticatedProTerminalIndexRoute: AuthenticatedProTerminalIndexRoute,
     AuthenticatedProTerminalIntegridadeMatchIdRoute:

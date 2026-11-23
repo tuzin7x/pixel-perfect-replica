@@ -89,6 +89,30 @@ export const getFixValidation = createServerFn({ method: "GET" })
     return sharedCached("fix-validation-v1", { ttlMs: 10 * 60_000, staleMs: 60 * 60_000 }, () => readFixValidation(supabaseAdmin));
   });
 
+/** Carteiras para seguir: carteiras elite vistas em CS2 e suas entradas (dona 2026-11-23). */
+export const getEliteWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readEliteWallets } = await import("./integrity-monitor.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached("elite-wallets-v1", { ttlMs: 15_000, staleMs: 120_000 }, () => readEliteWallets(supabaseAdmin));
+  });
+
+/** Simulação "seguir o índice de fix" (dona 2026-11-23). */
+export const getFixPaper = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readFixPaper } = await import("./integrity-monitor.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached("fix-paper-v1", { ttlMs: 60_000, staleMs: 600_000 }, () => readFixPaper(supabaseAdmin));
+  });
+
 /** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
