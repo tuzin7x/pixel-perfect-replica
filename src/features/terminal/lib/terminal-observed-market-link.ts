@@ -1,4 +1,4 @@
-import { normalizedTeam } from "./polymarket/market-data";
+import { normalizedTeam } from "@/lib/polymarket/market-data";
 
 /** Proof is built from the exact on-chain condition, a single Gamma CS2
  * event, verified fixture teams, format, and a <=15-minute kickoff offset.
