@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
 import { validateTerminalMarketTimelineRequest } from "./terminal-market-timeline.server";
-import { validatePublicPositionInput } from "./terminal-public-positions";
+import { validatePublicPositionInput } from "@/features/terminal/lib/terminal-public-positions";
 import {
   validateTerminalArchiveConditions,
   validateTerminalMatch,
@@ -18,6 +18,21 @@ export const addWatchedTerminalWallet = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { addTerminalWallet } = await import("./pro-terminal-admin.server");
     return addTerminalWallet(supabaseAdmin, data);
+  });
+
+/** Read the same watched-wallet rows as the browser used to read, through the
+ * authenticated caller's RLS-scoped Supabase client (never service role).
+ */
+export const readWatchedTerminalWallets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readWatchedWallets } = await import("./pro-terminal-readers");
+    // Only fields consumed by SettingsView cross the server boundary. Metadata
+    // is intentionally not serialized (Record<string, unknown> is not safe).
+    const wallets = await readWatchedWallets(context.supabase);
+    return wallets.map(({ id, address, alias }) => ({ id, address, alias: alias ?? null }));
   });
 
 /** Return only operational status to an authorized admin, never a service-role client or secret. */

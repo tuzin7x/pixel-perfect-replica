@@ -1,7 +1,7 @@
 import {createFileRoute} from "@tanstack/react-router";
 import {
   FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES,createRateLimiter,parseFaceitEvent,tokenMatches,
-} from "@/lib/faceit-webhook";
+} from "@/lib/ingestion/faceit-webhook";
 import {readWebhookBody,WebhookBodyError} from "@/lib/webhook-body";
 
 const allow=createRateLimiter(120,60_000);

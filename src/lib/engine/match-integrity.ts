@@ -1110,6 +1110,9 @@ export const PAPER_RULE = {
   feeRate: 0.05,
 } as const;
 
+/** Polymarket taker fee per share at price p (rate 0.05, as in integrity-paper-v1). */
+export const takerFeeOf = (p: number) => PAPER_RULE.feeRate * p * (1 - p);
+
 export interface PaperEntry {
   version: string;
   matchId: string;

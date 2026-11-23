@@ -3,7 +3,7 @@ import {
   evaluateTerminalSignals,
   type TerminalEvaluationFixture,
 } from "./terminal-signal-evaluation";
-import type { InitialSignal } from "./terminal-initial-signal";
+import type { InitialSignal } from "@/features/terminal/lib/terminal-initial-signal";
 
 const at = (hour: number, minute = 0) =>
   new Date(Date.UTC(2026, 10, 22, hour, minute)).toISOString();

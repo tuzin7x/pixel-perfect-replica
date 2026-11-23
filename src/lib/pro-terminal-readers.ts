@@ -1,5 +1,5 @@
 import { conditionKey, uniqueConditionLinks, type ConditionLink } from "./terminal-market-links";
-import { anomalyMatchId } from "./terminal-anomalies";
+import { anomalyMatchId } from "@/features/terminal/lib/terminal-anomalies";
 /**
  * Reads for the Pro Terminal V2
  * Wallet tracking, anomaly radar, and market flow data

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Wallet, Search, ArrowUpDown } from "lucide-react";
-import { recordedAction, recordedActionExplanation } from "@/lib/terminal-friendly-copy";
+import { recordedAction, recordedActionExplanation } from "@/features/terminal/lib/terminal-friendly-copy";
 import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction, friendlySubcard } from "./terminal-friendly";
-import { parseTerminalDeepLink } from "@/lib/terminal-deep-links";
+import { parseTerminalDeepLink } from "@/features/terminal/lib/terminal-deep-links";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { readTerminalMarketIdentities } from "@/lib/pro-terminal.functions";
@@ -37,7 +37,7 @@ import {
   reconcileWalletTrades,
   type WalletObservedStep,
   type WalletReconciliation,
-} from "@/lib/wallet-reconciliation";
+} from "@/features/terminal/lib/wallet-reconciliation";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { WalletCurrentHoldings } from "./wallet-current-holdings";

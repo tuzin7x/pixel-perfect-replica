@@ -6,7 +6,7 @@
  * or re-paired fixtures are void; W/L only from a consistent official score.
  */
 import { arenaSettlement } from "./arena/ledger-rules";
-import { pendingLedgerPages } from "./pending-ledger-pages";
+import { pendingLedgerPages } from "@/lib/settlement/pending-ledger-pages";
 
 type Db = any;
 const MATCH_COLS = "id,status,format,scheduled_at,team1_id,team2_id,team1_score,team2_score";

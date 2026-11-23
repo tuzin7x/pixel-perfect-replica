@@ -16,7 +16,7 @@ export const runLedgerSettlement=createServerFn({method:"POST"})
       {_user_id:context.userId,_role:"admin"});
     if(roleError||!isAdmin)throw new Error("Acesso restrito a administradores.");
     const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
-    const {settlePendingLedgers}=await import("@/lib/settlement.server");
+    const {settlePendingLedgers}=await import("@/lib/settlement/settlement.server");
     const startedAt=new Date().toISOString();
     const run=await settlePendingLedgers(supabaseAdmin);
     const finishedAt=new Date().toISOString();

@@ -18,7 +18,7 @@
  * - Idempotent: only pending rows are touched and outcomes are fill-once, so
  *   a retry after an interrupted run never settles twice.
  */
-import type {SettlementRun} from "./settlement.server";
+import type {SettlementRun} from "@/lib/settlement/settlement.server";
 
 export const SETTLEMENT_JOB_TYPE="scheduled_settlement";
 export const SETTLEMENT_LEASE_MS=2*60_000;
@@ -46,7 +46,7 @@ export async function runScheduledSettlement(now=()=>Date.now(),opts:Opts={}):Pr
   const budgetMs=opts.budgetMs??SETTLEMENT_BUDGET_MS;
   const hardStopMs=opts.hardStopMs??SETTLEMENT_HARD_STOP_MS;
   const supabaseAdmin=opts.deps?.db??(await import("@/integrations/supabase/client.server")).supabaseAdmin;
-  const settlePendingLedgers=opts.deps?.settle??(await import("./settlement.server")).settlePendingLedgers;
+  const settlePendingLedgers=opts.deps?.settle??(await import("@/lib/settlement/settlement.server")).settlePendingLedgers;
   const started=now();
   const since=new Date(started-SETTLEMENT_LEASE_MS).toISOString();
   const activeRuns=()=>supabaseAdmin.from("data_sync_logs")

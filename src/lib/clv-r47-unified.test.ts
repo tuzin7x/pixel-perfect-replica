@@ -25,7 +25,7 @@ describe("one closing price and net CLV for the owner's tile", () => {
   });
 
   it("the endpoint reads the R47 close and the net CLV (no private close left)", () => {
-    const src = readFileSync("src/lib/pregame-opinions.functions.ts", "utf8");
+    const src = readFileSync("src/lib/opinions/pregame-opinions.functions.ts", "utf8");
     expect(src).toContain("loadMarketCloses(");
     expect(src).toContain("clvNet(");
     expect(src).not.toContain("fairPrice(");

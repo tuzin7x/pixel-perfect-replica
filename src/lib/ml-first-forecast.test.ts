@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstFamilyForecast, orientToFixture } from "./pregame-insights.server";
+import { firstFamilyForecast, orientToFixture } from "@/lib/opinions/pregame-insights.server";
 
 describe("ML pick reads the family's first forecast", () => {
   it("keeps the earliest pre-kickoff forecast, not a later version crossing 60%", () => {

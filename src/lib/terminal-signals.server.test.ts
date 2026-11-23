@@ -6,7 +6,7 @@ import {
   readTerminalSignalEvaluation,
   readTerminalSignals,
 } from "./terminal-signals.server";
-import { buildInitialSignal } from "./terminal-initial-signal";
+import { buildInitialSignal } from "@/features/terminal/lib/terminal-initial-signal";
 
 const catalog = vi.hoisted(() => ({ readLinks: vi.fn() }));
 vi.mock("./terminal-market-links.server", () => ({ readVerifiedTerminalLinks: catalog.readLinks }));

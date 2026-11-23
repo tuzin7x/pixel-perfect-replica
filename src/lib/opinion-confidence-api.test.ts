@@ -5,7 +5,7 @@ vi.mock("@/integrations/supabase/auth-middleware",()=>({requireSupabaseAuth:{}})
 vi.mock("@/integrations/supabase/client.server",()=>({supabaseAdmin:{from:()=>({
   select:()=>({or:()=>({order:()=>({limit:async()=>({data:[],error:null})})})}),
 })}}));
-import {getPregameOpinionHistory,type OpinionDashboard} from "./pregame-opinions.functions";
+import {getPregameOpinionHistory,type OpinionDashboard} from "@/lib/opinions/pregame-opinions.functions";
 
 type Row=Record<string,any>;
 const raw:Row[]=Array.from({length:33},(_,i)=>({

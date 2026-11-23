@@ -359,7 +359,7 @@ export async function updatePredictionHistory():Promise<PredictionJobResult> {
   // Resolve only predictions recorded BEFORE the fixture started and with
   // an unequivocal final result (shared reconciler, also used by live runs).
   {
-    const {resolveFinishedPredictions}=await import("@/lib/settlement.server");
+    const {resolveFinishedPredictions}=await import("@/lib/settlement/settlement.server");
     out.predictionsResolved=(await resolveFinishedPredictions(db)).resolved;
   }
 

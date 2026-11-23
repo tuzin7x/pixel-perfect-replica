@@ -1,0 +1,137 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- untyped PostgREST rows */
+/**
+ * Records the integrity monitor AS IT WAS KNOWN at each run (migration 0185, append-only):
+ * - one `integrity_snapshots` row per linked fixture when something changed (new money, stage change or a
+ *   different index), each with the five report sections;
+ * - one `integrity_paper_entries` row per fixture (integrity-paper-v1) the first time the index reaches the
+ *   pre-registered threshold, settled once later.
+ * Runs as a step of the managed research job; never a pick, never an order.
+ */
+import {
+  INTEGRITY_MODEL_VERSION, PAPER_RULE, analyzeIntegrity, buildUpdate, takerFeeOf, type IntegrityAnalysis, type Side,
+} from "./engine/match-integrity";
+import { loadIntegrityInput } from "./integrity-monitor.server";
+
+type Db = any;
+const WINDOW_BEFORE_MS = 24 * 3_600_000;
+const WINDOW_AFTER_MS = 8 * 3_600_000;
+
+/** A snapshot is worth recording when the reading moved, or as a heartbeat per stage cadence. */
+export function snapshotDue(prev: { as_of: string; stage: string; score: number; total_usd: number } | null, a: IntegrityAnalysis): boolean {
+  if (!prev) return a.tradesUsed > 0;
+  const age = a.asOf - Date.parse(prev.as_of);
+  const cadence = a.stage === "live" ? 5 * 60_000 : a.stage === "pre_minutes" ? 10 * 60_000 : 60 * 60_000;
+  return prev.stage !== a.stage || prev.score !== a.score || (Math.abs(Number(prev.total_usd) - a.totalUsd) >= 1 && age >= cadence);
+}
+
+export async function recordIntegrity(db: Db, now = Date.now(), deadline = now + 15_000) {
+  const out = { matches: 0, snapshots: 0, entries: 0, settled: 0, errors: [] as string[] };
+  const { data: links, error } = await db.from("match_market_links").select("match_id").limit(3000);
+  if (error) throw new Error("match_market_links: " + error.message);
+  const ids = [...new Set((links ?? []).map((l: any) => l.match_id as string))];
+  if (!ids.length) return out;
+  const { data: ms, error: me } = await db.from("matches").select("id,scheduled_at,status").in("id", ids.slice(0, 500))
+    .gte("scheduled_at", new Date(now - WINDOW_AFTER_MS).toISOString()).lte("scheduled_at", new Date(now + WINDOW_BEFORE_MS).toISOString());
+  if (me) throw new Error("matches: " + me.message);
+  for (const m of ms ?? []) {
+    if (Date.now() > deadline - 2_000) { out.errors.push("sem_tempo"); break; }
+    try {
+      const loaded = await loadIntegrityInput(db, m.id, now);
+      if (!loaded) continue;
+      out.matches++;
+      const a = analyzeIntegrity(loaded.input, now);
+      const { data: last } = await db.from("integrity_snapshots").select("as_of,stage,score,total_usd")
+        .eq("match_id", m.id).eq("model_version", INTEGRITY_MODEL_VERSION).order("as_of", { ascending: false }).limit(1);
+      const prevRow = last?.[0] ?? null;
+      if (snapshotDue(prevRow, a)) {
+        const prev = prevRow ? analyzeIntegrity(loaded.input, Date.parse(prevRow.as_of)) : null;
+        const u = buildUpdate(0, a, prev);
+        const { error: ie } = await db.from("integrity_snapshots").upsert({
+          match_id: m.id, model_version: INTEGRITY_MODEL_VERSION, as_of: new Date(now).toISOString(), stage: a.stage, score: a.score,
+          verdict: a.verdict, focus: a.focus, total_usd: a.totalUsd, trades_used: a.tradesUsed, coverage: a.coverage,
+          signals: a.signals.map((s) => ({ key: s.key, label: s.label, strength: s.strength, contribution: s.contribution, facts: s.facts })),
+          sections: u.sections, fetched_at: new Date(now).toISOString(),
+        }, { onConflict: "match_id,model_version,as_of", ignoreDuplicates: true });
+        if (ie) out.errors.push(`snapshot ${m.id}: ${ie.message}`); else out.snapshots++;
+      }
+      // Simulated entry: first time the index reaches the threshold (decision-time price only).
+      if (a.score >= PAPER_RULE.minScore && a.focus) {
+        const { data: has } = await db.from("integrity_paper_entries").select("id").eq("match_id", m.id).eq("version", PAPER_RULE.version).limit(1);
+        if (!has?.length) {
+          const e = paperEntryNow(loaded.input, a, now);
+          if (e) {
+            const { error: pe } = await db.from("integrity_paper_entries").upsert({ ...e, match_id: m.id, fetched_at: new Date(now).toISOString() },
+              { onConflict: "match_id,version", ignoreDuplicates: true });
+            if (pe) out.errors.push(`entrada ${m.id}: ${pe.message}`); else out.entries++;
+          }
+        }
+      }
+    } catch (e) {
+      out.errors.push(`${m.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  out.settled = await settleIntegrityEntries(db, now, deadline).catch((e) => { out.errors.push("liquidação: " + String(e)); return 0; });
+  return out;
+}
+
+/** The entry rule of integrity-paper-v1 at the recording instant (same rule as `paperEntry`). */
+export function paperEntryNow(input: Parameters<typeof analyzeIntegrity>[0], a: IntegrityAnalysis, now: number) {
+  const side = a.focus as Side;
+  const byMarket = new Map<string, number>();
+  for (const s of a.stages) for (const bm of s.byMarket) if (bm.kind === "series" || bm.kind === "map") byMarket.set(bm.conditionId, (byMarket.get(bm.conditionId) ?? 0) + bm.directional[side]);
+  const best = [...byMarket.entries()].sort((x, y) => y[1] - x[1])[0];
+  if (!best) return null;
+  const market = input.markets.find((x) => x.conditionId === best[0]);
+  if (!market) return null;
+  const fills = input.trades.filter((t) => t.conditionId === market.conditionId && (t.receivedAt ?? t.ts) <= now && t.price > 0 && t.price < 1).sort((x, y) => x.ts - y.ts);
+  const lastFill = fills[fills.length - 1];
+  if (!lastFill) return null;
+  const team = market.outcomeSide[lastFill.outcomeIndex === 1 ? 1 : 0];
+  if (!team) return null;
+  const last = team === side ? lastFill.price : 1 - lastFill.price;
+  const price = Math.min(0.99, last + PAPER_RULE.slippage);
+  if (price > PAPER_RULE.maxPrice || price <= 0) return null;
+  return {
+    version: PAPER_RULE.version, condition_id: market.conditionId, market_label: market.label, side, team: side === "A" ? input.teamA : input.teamB,
+    entered_at: new Date(now).toISOString(), stage: a.stage, score: a.score, price, stake_usd: PAPER_RULE.stakeUsd,
+  };
+}
+
+/** Settle pending entries once: series by the official winner, maps by the resolved price; void if cancelled. */
+export async function settleIntegrityEntries(db: Db, now = Date.now(), deadline = now + 10_000): Promise<number> {
+  const { data: rows, error } = await db.from("integrity_paper_entries").select("*").eq("result", "pending").limit(100);
+  if (error) throw new Error(error.message);
+  let n = 0;
+  for (const r of rows ?? []) {
+    if (Date.now() > deadline - 1_000) break;
+    const loaded = await loadIntegrityInput(db, r.match_id, now);
+    if (!loaded) continue;
+    const market = loaded.input.markets.find((x) => x.conditionId === r.condition_id);
+    const sideP = (at: number) => {
+      const fills = loaded.input.trades.filter((t) => t.conditionId === r.condition_id && t.ts <= at && t.price > 0 && t.price < 1).sort((x, y) => x.ts - y.ts);
+      const f = fills[fills.length - 1];
+      if (!f || !market) return null;
+      const team = market.outcomeSide[f.outcomeIndex === 1 ? 1 : 0];
+      return team ? (team === r.side ? f.price : 1 - f.price) : null;
+    };
+    let result: "won" | "lost" | "void" | null = null;
+    if (loaded.match.status === "cancelled") result = "void";
+    else if (market?.kind === "series" && loaded.match.winner) result = loaded.match.winner === r.side ? "won" : "lost";
+    else {
+      const p = sideP(now);
+      if (p != null && p >= 0.97) result = "won"; else if (p != null && p <= 0.03) result = "lost";
+    }
+    if (!result) continue;
+    const price = Number(r.price);
+    const cost = price + takerFeeOf(price);
+    const shares = Number(r.stake_usd) / cost;
+    const close = Date.parse(r.entered_at) < loaded.input.kickoffMs ? sideP(loaded.input.kickoffMs - 1) : null;
+    const { error: ue } = await db.from("integrity_paper_entries").update({
+      result, settled_at: new Date(now).toISOString(),
+      profit_usd: result === "void" ? 0 : result === "won" ? shares - Number(r.stake_usd) : -Number(r.stake_usd),
+      close_price: close != null && close > 0 && close < 1 ? close : null,
+    }).eq("id", r.id).eq("result", "pending");
+    if (!ue) n++;
+  }
+  return n;
+}

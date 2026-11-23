@@ -5,7 +5,7 @@
 import {
   validatePublicPositionInput, parsePublicPositionPage,
   type PublicPositionSnapshot, type PublicPosition,
-} from "./terminal-public-positions";
+} from "@/features/terminal/lib/terminal-public-positions";
 
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 3;

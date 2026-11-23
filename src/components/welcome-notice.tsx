@@ -44,7 +44,7 @@ export function WelcomeNotice() {
     <div className="welcome-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
       role="dialog" aria-modal="true" aria-labelledby="welcome-title" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="welcome-card relative w-full max-w-lg rounded-3xl p-[1.5px]">
-        <div className="relative overflow-hidden rounded-3xl bg-[#101115] px-6 pb-6 pt-7 sm:px-8">
+        <div className="relative overflow-hidden rounded-3xl bg-card px-6 pb-6 pt-7 sm:px-8">
           <div aria-hidden="true" className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-red-600/30 blur-3xl" />
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.06]"
             style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px)", backgroundSize: "26px 26px" }} />
@@ -56,7 +56,7 @@ export function WelcomeNotice() {
           <div className="relative flex flex-col items-center text-center">
             <span className="welcome-logo relative flex size-24 items-center justify-center">
               <span aria-hidden="true" className="welcome-ring absolute inset-0 rounded-full" />
-              <span aria-hidden="true" className="absolute inset-2 rounded-full bg-[#101115]" />
+              <span aria-hidden="true" className="absolute inset-2 rounded-full bg-card" />
               <Monogram className="relative size-16 drop-shadow-[0_0_14px_#ef4444]" />
             </span>
             <p className="welcome-item mt-4 text-[11px] font-bold uppercase tracking-[0.3em] text-red-300" style={{ animationDelay: "0.15s" }}>Beta fechado</p>

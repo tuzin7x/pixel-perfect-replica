@@ -55,6 +55,10 @@ const NOT_ENTITY: Record<string, string> = {
   trade_anomalies: "sinal calculado por nós (display/auditoria, nunca entrada de modelo)",
   match_anomaly_scores: "métrica calculada por nós (display/auditoria, nunca entrada de modelo)",
   terminal_initial_signals: "observação prospectiva calculada por nós, com snapshots e proveniência Polymarket; append-only",
+  integrity_snapshots: "relatório do monitor de integridade calculado por nós (0185), com proveniência da Data API; append-only",
+  integrity_paper_entries: "entrada simulada calculada por nós (0185); append-only com resultado preenchido uma vez",
+  copytrade_settings: "preferência do usuário (regras e endereço público), não é dado de fonte externa",
+  alert_reads: "estado de leitura de alertas por usuário",
 };
 
 describe("provenance of entity tables (critério 6)", () => {

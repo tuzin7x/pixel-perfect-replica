@@ -177,7 +177,9 @@ export function IntegrityBoardView() {
   );
 }
 
-function ScoreChart({ timeline }: { timeline: IntegrityUpdate[] }) {
+type Step = { seq: number; asOf: number; stage: IntegrityUpdate["stage"]; score: number; verdict: Verdict; newUsd: number | null; sections: IntegrityUpdate["sections"]; recorded: boolean };
+
+function ScoreChart({ timeline }: { timeline: Step[] }) {
   if (timeline.length < 2) return null;
   const W = 600,
     Hh = 120;
@@ -188,7 +190,7 @@ function ScoreChart({ timeline }: { timeline: IntegrityUpdate[] }) {
   const x = (t: number) => ((t - t0) / Math.max(1, t1 - t0)) * W;
   const y = (s: number) => Hh - (s / 100) * Hh;
   const d = timeline
-    .map((u, i) => (i ? "L" : "M") + x(u.asOf).toFixed(1) + "," + y(u.analysis.score).toFixed(1))
+    .map((u, i) => (i ? "L" : "M") + x(u.asOf).toFixed(1) + "," + y(u.score).toFixed(1))
     .join(" ");
   return (
     <figure className={friendlySubcard}>
@@ -199,7 +201,7 @@ function ScoreChart({ timeline }: { timeline: IntegrityUpdate[] }) {
         viewBox={`0 0 ${W} ${Hh}`}
         className="h-28 w-full"
         role="img"
-        aria-label={`Índice foi de ${first.analysis.score} a ${final.analysis.score}`}
+        aria-label={`Índice foi de ${first.score} a ${final.score}`}
       >
         {[20, 45, 70].map((b) => (
           <line
@@ -319,8 +321,8 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
   });
   const [all, setAll] = useState(false);
   const data = q.data;
-  const tl = data?.timeline ?? [];
-  const last = tl[tl.length - 1];
+  const tl: Step[] = data?.steps ?? [];
+  const last = data ? { stage: data.current.stage, analysis: data.current } : undefined;
   const shown = all ? [...tl].reverse() : [...tl].reverse().slice(0, 6);
   return (
     <div className="space-y-5">
@@ -354,6 +356,7 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
           {data.entry && (
             <div className={friendlySubcard}>
               <EntryLine entry={data.entry} timezone={timezone} />
+              <p className="mt-1 text-xs text-muted-foreground">{data.entryRecorded ? "Entrada gravada no momento (registro imutável)." : "Entrada recalculada sobre os dados guardados: não foi gravada no momento, então não entra na leitura do teste."}</p>
             </div>
           )}
           <ScoreChart timeline={tl} />
@@ -441,9 +444,12 @@ export function IntegrityReportView({ matchId }: { matchId: string }) {
                 <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold">
                     #{u.seq} · {terminalDate(iso(u.asOf), timezone)} · {STAGE_LABEL[u.stage]}
-                    {u.newUsd > 0 ? ` · +${usd(u.newUsd)}` : ""}
+                    {u.newUsd != null && u.newUsd > 0 ? ` · +${usd(u.newUsd)}` : ""}
+                    <span className={"ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase " + (u.recorded ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300")}>
+                      {u.recorded ? "gravado no momento" : "reconstrução retrospectiva"}
+                    </span>
                   </p>
-                  <VerdictBadge verdict={u.analysis.verdict} score={u.analysis.score} />
+                  <VerdictBadge verdict={u.verdict} score={u.score} />
                 </header>
                 <div className="space-y-3">
                   <Section {...u.sections.situacao} />

@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { ArrowUpRight, Radar } from "lucide-react";
-import { recordedMarketKind, scoreIntensity } from "@/lib/terminal-friendly-copy";
+import { recordedMarketKind, scoreIntensity } from "@/features/terminal/lib/terminal-friendly-copy";
 import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction } from "./terminal-friendly";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,7 +42,7 @@ import {
   anomalyLabels,
   anomalyMatchId,
   terminalAlertTitle,
-} from "@/lib/terminal-anomalies";
+} from "@/features/terminal/lib/terminal-anomalies";
 import { conditionKey, uniqueConditionLinks, verifiedConditionMarketLabels } from "@/lib/terminal-market-links";
 import {
   useTerminalInspectedLinks,
@@ -53,7 +53,7 @@ import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-in
 import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
-import { parseTerminalDeepLink, terminalMovementHash } from "@/lib/terminal-deep-links";
+import { parseTerminalDeepLink, terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";
 
 const recordedScore = (value: unknown) => {
   const score = terminalNumber(value);

@@ -25,13 +25,13 @@ import {
   marketOutcomeFlows,
   type FlowTrade,
   type FlowWindow,
-} from "@/lib/terminal-market-flow";
+} from "@/features/terminal/lib/terminal-market-flow";
 import { verifyTerminalLinks } from "@/lib/pro-terminal.functions";
 import { conditionKey, uniqueConditionLinks } from "@/lib/terminal-market-links";
 import { useTerminalInspectedLinks, useVerifiedTerminalLinks } from "./use-verified-terminal-links";
 import { terminalShortId } from "@/lib/pro-terminal-view";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
-import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { recordedAction, recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
 import { MarketPriceTimeline } from "@/features/terminal/components/market-price-timeline";
 import {
   TerminalPageIntro, TerminalExplain, TerminalEmpty, friendlyCard, friendlySubcard, friendlyAction,

@@ -5,7 +5,7 @@ import {KIND_LABEL,moneyCell} from "@/lib/opinion-ledger-view";
 import {toast} from "sonner";
 import {FormatBreakdown} from "@/components/format-breakdown";
 import {runLedgerSettlement} from "@/lib/ledger-admin.functions";
-import type {OpinionDashboard} from "@/lib/pregame-opinions.functions";
+import type {OpinionDashboard} from "@/lib/opinions/pregame-opinions.functions";
 import {Link} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
 import {useServerFn} from "@tanstack/react-start";
@@ -18,7 +18,7 @@ import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PickConfidenceBreakdown} from "@/components/pick-confidence-breakdown";
 import {cn} from "@/lib/utils";
 import {QueryErrorNotice} from "@/components/query-error";
-import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/pregame-opinions.functions";
+import {getPregameOpinionHistory,type OpinionRow,type OpinionStatus} from "@/lib/opinions/pregame-opinions.functions";
 import type {BotPeriod} from "@/lib/bot-winrate.functions";
 
 const FILTERS:[OpinionStatus,string][]=[["all","Todos"],["pending","Pendentes"],["won","Vitórias"],["lost","Derrotas"],["void","Anulados"],["abstained","Abstenções"]];

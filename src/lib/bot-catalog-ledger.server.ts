@@ -4,7 +4,7 @@ import {ACTIVE_BOT_MODES} from "./engine/bot-winrate";
 import type {TransparentAssessment} from "./engine/transparent-assessment";
 import {pickDisplay} from "./pick-display";
 import {isCompleteSeriesScore} from "./engine/series";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 
 type Db=any;
 export type CatalogLedgerSync={added:number;settled:number;abstained:number;eligible:number};
