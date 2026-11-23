@@ -6,7 +6,8 @@ import { TerminalPageIntro, TerminalExplain, friendlyCard, friendlyAction, frien
 import { parseTerminalDeepLink } from "@/features/terminal/lib/terminal-deep-links";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { readTerminalMarketIdentities } from "@/lib/pro-terminal.functions";
+import { addWatchedTerminalWallet, readTerminalMarketIdentities } from "@/lib/pro-terminal.functions";
+import { useMutation } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,22 @@ interface WalletProfileViewProps {
  * Wallet Profile View - Detailed analytics for a wallet
  * Uses real data from the database
  */
+/** Wallet → follow → copytrade simulation, in one place (7x NEXT journey). Never sends an order. */
+function FollowWalletActions({ address }: { address: string }) {
+  const follow = useServerFn(addWatchedTerminalWallet);
+  const m = useMutation({ mutationFn: () => follow({ data: { address } }) });
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Acompanhar esta carteira">
+      <Button type="button" onClick={() => m.mutate()} disabled={m.isPending || m.isSuccess}>
+        {m.isSuccess ? "Seguindo" : m.isPending ? "Salvando…" : "Seguir carteira"}
+      </Button>
+      <Link to="/operacoes/copytrade" className={friendlyAction}>Simular copytrade <ArrowRight className="size-3.5" aria-hidden="true" /></Link>
+      {m.isError && <span role="alert" className="text-sm text-red-300">{(m.error as Error).message}</span>}
+      <span className="text-xs text-muted-foreground">Seguir só observa e simula; nenhuma ordem é enviada.</span>
+    </div>
+  );
+}
+
 export function WalletProfileView({ address }: WalletProfileViewProps) {
   const currentHash = useLocation({ select: (location) => location.hash });
   const [tab, setTab] = useState("positions");
@@ -164,6 +181,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         icon={Wallet}
         description="Explore cada compra e venda, os mercados negociados e as posições que conseguimos reconstruir. Operações observadas não são o saldo completo da conta."
       />
+      <FollowWalletActions address={address} />
       <Button
         variant="outline"
         disabled={query.isFetching || recent.isFetching || ledger.isFetching}

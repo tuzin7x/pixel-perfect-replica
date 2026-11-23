@@ -6,7 +6,7 @@ import {
   type LargeMovementContext,
   type LargeMovement,
   type LargeWalletTrade,
-} from "./terminal-large-movements";
+} from "@/features/terminal/lib/terminal-large-movements";
 
 export const largeMovementLabels: Record<LargeMovement["kind"], string> = {
   "large-buy": "Grande compra",

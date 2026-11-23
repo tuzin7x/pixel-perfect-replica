@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ObservedMarketTrade } from "./live-market-board";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement } from "@/features/terminal/lib/terminal-large-movements";
 import { buildFixersPhaseReport } from "./fixers-phase-report";
 
 const condition = "0x" + "a".repeat(64);

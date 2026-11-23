@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { observedFillIntensities } from "./terminal-fill-intensity";
-import { analyzeLargeMovements } from "@/lib/terminal-large-movements";
+import { analyzeLargeMovements } from "@/features/terminal/lib/terminal-large-movements";
 
 const first = {
   id: "target",

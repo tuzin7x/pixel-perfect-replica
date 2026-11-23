@@ -80,6 +80,9 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     sampling: "five_markets_first_page_only",
   })),
   readTerminalMarketIdentities: vi.fn(async () => []),
+  readTerminalUnresolvedWalletAnomalies: vi.fn(async () => []),
+  readTerminalListWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
+  readTerminalListTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
   readTerminalPublicWalletPositions: vi.fn(async ({ data }: {
     data: { wallet: string; conditionId: string };
   }) => ({
@@ -92,6 +95,39 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
         status: "OPEN", redeemable: false },
     ],
   })),
+  readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
+  readTerminalMatchesForView: vi.fn(async ({ data }: { data: { status: "all" | "live" | "upcoming" | "finished" } }) => {
+    const read = fixtures.readers.matches as unknown as (_db: unknown, status: string) => Promise<unknown[]>;
+    return JSON.stringify(data.status === "all"
+      ? (await Promise.all((["live", "upcoming", "finished"] as const).map(status => read(null, status)))).flat()
+      : await read(null, data.status));
+  }),
+  readTerminalMatchRankingForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.anomalies as unknown as (_db: unknown, limit: number) => Promise<unknown[]>)(null, 100))),
+  readTerminalClaimsForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.claims as unknown as () => Promise<unknown[]>)())),
+  readTerminalMatchAnalysisDetail: vi.fn(async ({ data }: { data: { matchId: string } }) => {
+    const read = fixtures.readers.matchDetail as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}));
+  }),
+  readTerminalMatchAnalysisTrades: vi.fn(async ({ data }: { data: { conditionIds: string[] } }) => {
+    const read = fixtures.readers.matchTrades as unknown as (
+      db: unknown, conditionId: string, limit: number, signal: unknown,
+    ) => Promise<Array<{ timestamp: string }>>;
+    const rows = await Promise.all(data.conditionIds.map((id) => read({}, id, 200, {})));
+    return JSON.stringify(rows.flat().sort((a, b) =>
+      Date.parse(b.timestamp) - Date.parse(a.timestamp)));
+  }),
+  readTerminalMatchAnalysisAnomalies: vi.fn(async ({ data }: {
+    data: { matchId: string; conditionIds: string[] };
+  }) => {
+    const read = fixtures.readers.matchAnomalies as unknown as (...args: unknown[]) => Promise<unknown>;
+    return JSON.stringify(await read({}, data.matchId, {}, data.conditionIds));
+  }),
+  readTerminalFullTradesForView: vi.fn(async () =>
+    JSON.stringify(await (fixtures.readers.fullTrades as unknown as () => Promise<unknown[]>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   readWatchedTerminalWallets: vi.fn(async () => fixtures.wallets),
   getTerminalSyncStatus: vi.fn(async () => {
@@ -241,6 +277,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<DashboardView />);
     await waitFor(() => expect(screen.getAllByText(/12,50/).length).toBeGreaterThan(0));
     expect(fixtures.readers.trades).toHaveBeenCalled();
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalDashboardTrades).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalDashboardWallets).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalDashboardAlerts).toHaveBeenCalled();
   });
 
   it("wallet search actually filters aliases and addresses", async () => {
@@ -249,6 +289,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
       target: { value: "all" },
     });
     await screen.findByText("Alfa");
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    await waitFor(() => expect(terminalFunctions.readTerminalUnresolvedWalletAnomalies).toHaveBeenCalled());
+    expect(terminalFunctions.readTerminalListWallets).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalListTrades).toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText("Buscar carteira por endereço ou apelido"), {
       target: { value: "Beta" },
     });
@@ -319,6 +363,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<MatchesView />);
     fireEvent.click(screen.getByRole("button", { name: "Próximas" }));
     await screen.findByText("Equipe 0", { selector: "span" });
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalMatchesForView).toHaveBeenCalled();
     expect(screen.queryByText("Equipe 11", { selector: "span" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Ver mais partidas/ }));
     expect(await screen.findByText("Equipe 11", { selector: "span" })).toBeInTheDocument();
@@ -493,6 +539,8 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     });
     expect(await screen.findByText("Lado histórico")).toBeInTheDocument();
     expect(fixtures.readers.fullTrades).toHaveBeenCalledTimes(1);
+    const funcs = await import("@/lib/pro-terminal.functions");
+    expect(funcs.readTerminalFullTradesForView).toHaveBeenCalled();
   });
 
   it("radar does not reuse the dashboard's ten-row query for its fifty-row list", async () => {
@@ -567,6 +615,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     expect(await screen.findByRole("heading", { name: "O que o dinheiro está fazendo?" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Como a análise mudou durante a partida?" })).toBeInTheDocument();
     expect(await screen.findByText(/Compra ·/)).toHaveTextContent("12,50");
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalMatchAnalysisDetail).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisTrades).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalMatchAnalysisAnomalies).toHaveBeenCalled();
     const count = fixtures.readers.matchTrades!.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() =>

@@ -50,7 +50,7 @@ import {
   type TerminalInspectedLink,
 } from "./use-verified-terminal-links";
 import { AnomalyInvestigation, type InvestigationMatchState } from "./anomaly-investigation";
-import { largeWalletMarketKey } from "@/lib/terminal-large-movements";
+import { largeWalletMarketKey } from "@/features/terminal/lib/terminal-large-movements";
 import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { parseTerminalDeepLink, terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";
@@ -627,7 +627,13 @@ export function AnomalyRadarView() {
                 </p>
                 <p className="text-muted-foreground">
                   {matchId && match ? (
-                    <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>
+                    <>
+                      <MatchLink id={matchId}>{terminalMatchName(match)}</MatchLink>{" "}
+                      ·{" "}
+                      <Link to="/pro-terminal/integridade/$matchId" params={{ matchId }} className="font-semibold text-primary hover:underline">
+                        relatório da partida
+                      </Link>
+                    </>
                   ) : (
                     "Partida sem vínculo confirmado"
                   )}{" "}

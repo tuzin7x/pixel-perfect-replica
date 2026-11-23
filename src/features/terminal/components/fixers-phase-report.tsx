@@ -4,7 +4,7 @@ import { terminalMoney } from "@/lib/pro-terminal-view";
 import { terminalDate, WalletLink } from "./terminal-shared";
 import { conditionKey } from "@/lib/terminal-market-links";
 import type { TerminalMarketInspection } from "./market-evidence-panel";
-import type { LargeMovement } from "@/lib/terminal-large-movements";
+import type { LargeMovement } from "@/features/terminal/lib/terminal-large-movements";
 import type { ObservedMarketTrade } from "../lib/live-market-board";
 import {
   buildFixersPhaseReport,
