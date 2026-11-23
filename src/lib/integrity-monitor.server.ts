@@ -596,7 +596,7 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
     suspiciousOn: { A: susp.filter((b) => b.holding === "A").length, B: susp.filter((b) => b.holding === "B").length },
     signals: a.signals.filter((s) => Math.abs(s.contribution) > 0.05).sort((x, y) => y.contribution - x.contribution).slice(0, 6)
       .map((s) => ({ key: s.key, label: s.label, up: s.contribution > 0, interpretation: s.interpretation })),
-    topWallets: mb.bettors.slice(0, 8).map((b) => ({ wallet: b.wallet, alias: alias.get(b.wallet) ?? null, holding: b.holding, usd: b.usd, status: b.status, tags: b.tags, suspicious: isSuspicious(b, sets.followed) })),
+    topWallets: mb.bettors.slice(0, 8).map((b) => ({ wallet: b.wallet, alias: alias.get(b.wallet) ?? null, holding: b.holding, usd: b.usd, status: b.status, tags: b.tags, markets: b.markets, toA: b.toA, toB: b.toB, suspicious: isSuspicious(b, sets.followed) })),
     walletCount: mb.bettors.length, suspiciousCount: susp.length,
     lastEvents: mb.events.slice(0, 6).map((ev) => ({ ...ev, suspicious: susp.some((b) => b.wallet === ev.wallet), alias: alias.get(ev.wallet) ?? null })),
     gaps: loaded.gaps,

@@ -1,3 +1,4 @@
+import { LiveTradesFeed } from "./live-trades-feed";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Activity, BarChart3, ArrowRight, Info, TrendingUp, Users } from "lucide-react";
@@ -178,6 +179,7 @@ export function MarketFlowView() {
         title="Fluxo de Mercado"
         description="Analise volume e carteiras por partida, lado e mercado/mapa antes ou durante o jogo. Os valores representam as operações observadas, não o mercado inteiro."
       />
+      <LiveTradesFeed title="Operações ao vivo em todos os jogos" max={30} compact />
       <TerminalExplain title="O que significa fluxo líquido?">
         É o valor comprado menos o valor vendido nas operações registradas. O fluxo ajuda a observar
         mudanças de mercado, mas não altera a previsão oficial do bot. Cotações só aparecem quando verificadas.

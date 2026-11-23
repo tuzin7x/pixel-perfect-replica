@@ -85,6 +85,7 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {b.status === "saiu" ? "saiu do jogo" : <>em <b className="text-foreground">{team(b.holding)}</b>{b.status === "dois_lados" ? " (nos dois lados)" : ""}</>} · {relativeTime(b.lastTs)}
+                        {b.markets?.length ? <> · {b.markets.slice(0, 3).join(", ")}</> : null}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
