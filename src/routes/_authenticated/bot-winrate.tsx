@@ -20,7 +20,7 @@ import {FormatBreakdown} from "@/components/format-breakdown";
 import {BotResearchHistory} from "@/components/bot-research-history";
 import {BotPickSignal} from "@/components/bot-pick-signal";
 import {PregameOpinionHistory} from "@/components/pregame-opinion-history";
-import {getPregameOpinionHistory} from "@/lib/pregame-opinions.functions";
+import {getPregameOpinionHistory} from "@/lib/opinions/pregame-opinions.functions";
 import {PostgameReportPanel} from "@/components/postgame-report-panel";
 import {BotWinrateSummary} from "@/components/bot-winrate-summary";
 import {IntegrationHealthPanel} from "@/components/integration-health-panel";

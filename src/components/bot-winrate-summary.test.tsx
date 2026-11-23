@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
  */
 const fail = vi.fn(() => Promise.reject(new Error("Invariant failed")));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (f: unknown) => f }));
-vi.mock("@/lib/pregame-opinions.functions", () => ({ getPregameOpinionHistory: () => fail() }));
+vi.mock("@/lib/opinions/pregame-opinions.functions", () => ({ getPregameOpinionHistory: () => fail() }));
 
 import { BotWinrateSummary } from "./bot-winrate-summary";
 
