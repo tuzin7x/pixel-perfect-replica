@@ -25,7 +25,7 @@ export function snapshotDue(prev: { as_of: string; stage: string; score: number;
 }
 
 export async function recordIntegrity(db: Db, now = Date.now(), deadline = now + 15_000) {
-  const out = { matches: 0, snapshots: 0, entries: 0, settled: 0, errors: [] as string[] };
+  const out = { matches: 0, snapshots: 0, entries: 0, settled: 0, fixSnapshots: 0, errors: [] as string[] };
   // Module switches (Ajustes › Terminal e coleta, migration 0187). Settlement always runs.
   const { readFlags } = await import("./ops-control.server");
   const flags = await readFlags(db);
@@ -41,6 +41,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
   const { data: ms, error: me } = await db.from("matches").select("id,scheduled_at,status").in("id", ids.slice(0, 500))
     .gte("scheduled_at", new Date(now - WINDOW_AFTER_MS).toISOString()).lte("scheduled_at", new Date(now + WINDOW_BEFORE_MS).toISOString());
   if (me) throw new Error("matches: " + me.message);
+  const loadedForFix: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[] = [];
   for (const m of ms ?? []) {
     if (Date.now() > deadline - 2_000) { out.errors.push("sem_tempo"); break; }
     try {
@@ -48,6 +49,7 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
       if (!loaded) continue;
       out.matches++;
       const a = analyzeIntegrity(loaded.input, now);
+      loadedForFix.push({ id: m.id, loaded, stage: a.stage });
       const { data: last } = await db.from("integrity_snapshots").select("as_of,stage,score,total_usd")
         .eq("match_id", m.id).eq("model_version", INTEGRITY_MODEL_VERSION).order("as_of", { ascending: false }).limit(1);
       const prevRow = last?.[0] ?? null;
@@ -78,8 +80,39 @@ export async function recordIntegrity(db: Db, now = Date.now(), deadline = now +
       out.errors.push(`${m.id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  out.fixSnapshots = await recordFixSnapshots(db, loadedForFix, now).catch((e) => { out.errors.push("fix: " + String(e)); return 0; });
   out.settled = await settleIntegrityEntries(db, now, deadline).catch((e) => { out.errors.push("liquidação: " + String(e)); return 0; });
   return out;
+}
+
+/** Fix index history (migration 0195): a row when the level or score changed, or every 15 min while live. */
+export function fixSnapshotDue(prev: { as_of: string; score: number; level: string } | null, score: number, level: string, stage: string, now: number): boolean {
+  if (!prev) return score > 0;
+  if (prev.level !== level || prev.score !== score) return true;
+  return stage === "live" && now - Date.parse(prev.as_of) >= 15 * 60_000;
+}
+
+async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullable<Awaited<ReturnType<typeof loadIntegrityInput>>>; stage: string }[], now: number): Promise<number> {
+  if (!items.length) return 0;
+  const { fixScore, FIX_MODEL_VERSION } = await import("./engine/fix-score");
+  const { buildFixContexts, listIntegrityMatches } = await import("./integrity-monitor.server");
+  const rows = (await listIntegrityMatches(db, now)).filter((r) => items.some((i) => i.id === r.matchId));
+  const ctx = await buildFixContexts(db, rows, rows.map((r) => items.find((i) => i.id === r.matchId)?.loaded ?? null), now);
+  let n = 0;
+  for (const it of items) {
+    const row = rows.find((r) => r.matchId === it.id);
+    const f = fixScore(it.loaded.input, now, ctx.get(it.id) ?? { tier: row?.tier ?? null });
+    const { data: last } = await db.from("fix_snapshots").select("as_of,score,level").eq("match_id", it.id).eq("model_version", FIX_MODEL_VERSION)
+      .order("as_of", { ascending: false }).limit(1);
+    if (!fixSnapshotDue(last?.[0] ?? null, f.score, f.level, it.stage, now)) continue;
+    const { error } = await db.from("fix_snapshots").insert({
+      match_id: it.id, model_version: FIX_MODEL_VERSION, as_of: new Date(now).toISOString(), stage: it.stage, score: f.score, level: f.level,
+      side: f.side, reasons: f.reasons, total_usd: Math.round(f.totalUsd * 100) / 100, open_price_a: f.openA, fetched_at: new Date(now).toISOString(),
+    });
+    if (error) throw new Error(`fix_snapshots ${it.id}: ${error.message}`); // never a silent refusal
+    n++;
+  }
+  return n;
 }
 
 /** The entry rule of integrity-paper-v1 at the recording instant (same rule as `paperEntry`). */

@@ -1,19 +1,36 @@
 /**
- * Índice de fix v2 (owner 2026-11-23: "como analisar quando uma partida é suspeita de fix"). Eight red flags that
+ * Índice de fix v2 (owner 2026-11-23: "como analisar quando uma partida é suspeita de fix"). Twelve red flags that
  * sports-integrity units watch on betting markets, each worth points with a plain-language reason:
  *   1. money on the underdog, 2. a big single bet, 3. new wallets betting big, 4. coordinated wallets,
  *   5. pre-match price move toward the money, 6. one-sided map/handicap money, 7. volume unusual for the tier,
- *   8. several wallets switching sides.
+ *   8. several wallets switching sides, 9. elite wallets (public Polymarket profit), 10. accounts created together,
+ *   11. betting against the live score, 12. team history of suspicious matches.
  * Pure and deterministic. Display and alerting only: an indication, never proof, never a pick (R03/R04).
  * Settlement trades (97¢+/3¢-) are ignored everywhere.
  */
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 import { matchBettors } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v2";
+export const FIX_MODEL_VERSION = "fix-v3";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 export interface FixReason { key: string; points: number; text: string }
-export interface FixScore { version: string; score: number; level: FixLevel; side: Side | null; reasons: FixReason[] }
+export interface FixScore { version: string; score: number; level: FixLevel; side: Side | null; reasons: FixReason[]; totalUsd: number; openA: number | null }
+
+/** Public Polymarket reputation of a wallet (Data API v2 leaderboard + user-stats), when known. */
+export interface WalletIntel { username: string | null; pnl: number | null; volume: number | null; rankPnl: number | null; trades: number | null; joinedAt: number | null }
+export interface FixContext {
+  tier?: string | null;
+  /** Reputation of the wallets of this match (lower-case address). */
+  intel?: Map<string, WalletIntel>;
+  /** Typical money of a match of the same tier (median of recent matches), when known. */
+  baselineUsd?: number | null;
+  /** Earlier matches of these teams (30 days) that reached "Suspeita" or "Suspeita alta". */
+  teamHistory?: number;
+}
+/** Elite = clearly profitable track record on Polymarket. */
+export function isElite(i: WalletIntel | undefined): boolean {
+  return !!i && ((i.pnl ?? 0) >= 5_000 || ((i.rankPnl ?? Infinity) <= 2_000 && (i.pnl ?? 0) > 0));
+}
 
 export const FIX_LEVEL_LABEL: Record<FixLevel, string> = { normal: "Normal", atencao: "Atenção", suspeita: "Suspeita", alta: "Suspeita alta" };
 export function fixLevel(score: number): FixLevel {
@@ -23,7 +40,9 @@ export function fixLevel(score: number): FixLevel {
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 
-export function fixScore(input: IntegrityInput, asOf: number, tier: string | null = null): FixScore {
+export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixContext | string | null = null): FixScore {
+  const ctx: FixContext = typeof ctxOrTier === "string" || ctxOrTier === null ? { tier: ctxOrTier } : ctxOrTier;
+  const tier = ctx.tier ?? null;
   const name = (s: Side) => (s === "A" ? input.teamA : input.teamB);
   const fills = directionalFills(input, asOf).filter((f) => f.pA > 0.03 && f.pA < 0.97);
   const reasons: FixReason[] = [];
@@ -42,11 +61,11 @@ export function fixScore(input: IntegrityInput, asOf: number, tier: string | nul
   }
 
   // 2. Big single bet: one wallet, one transaction.
-  const bets = new Map<string, { usd: number; wallet: string; idx: number; cond: string; ts: number }>();
+  const bets = new Map<string, { usd: number; wallet: string; idx: number; cond: string; ts: number; price: number }>();
   for (const t of input.trades) {
     if (t.side !== "BUY" || t.ts > asOf || !(t.price > 0.03 && t.price < 0.97)) continue;
     const k = `${t.txHash ?? t.id}|${t.wallet}|${t.conditionId}|${t.outcomeIndex}`;
-    const b = bets.get(k) ?? { usd: 0, wallet: t.wallet, idx: t.outcomeIndex, cond: t.conditionId, ts: t.ts };
+    const b = bets.get(k) ?? { usd: 0, wallet: t.wallet, idx: t.outcomeIndex, cond: t.conditionId, ts: t.ts, price: t.price };
     b.usd += t.size * t.price; bets.set(k, b);
   }
   const allBets = [...bets.values()];
@@ -105,13 +124,43 @@ export function fixScore(input: IntegrityInput, asOf: number, tier: string | nul
     reasons.push({ key: "trocaram_de_lado", points: switched.length >= 6 ? 20 : 10, text: `${switched.length} carteiras trocaram de lado no meio do caminho${to ? ` (a maioria passou para ${name(to)})` : ""}.` });
   }
 
-  // 7. Volume unusual for the tier (low tiers rarely move this much money).
+  // 7. Volume unusual for the tier: 3x the typical match of the same tier (fixed US$ 20,000 in a low tier without a baseline).
+  const base = ctx.baselineUsd ?? null;
   const lowTier = !tier || ["c", "d"].includes(tier.toLowerCase());
-  if (lowTier && total >= 20_000) {
-    reasons.push({ key: "volume_tier", points: 10, text: `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
+  if (base !== null && base > 0 ? total >= Math.max(5_000, 3 * base) : lowTier && total >= 20_000) {
+    reasons.push({ key: "volume_tier", points: 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
+  }
+
+  // 9. Elite wallets (proven profit on Polymarket) entering big on the money side.
+  if (ctx.intel?.size) {
+    const elite = bettors.filter((b) => b.usd >= 300 && (!lead || b.holding === lead) && isElite(ctx.intel!.get(b.wallet.toLowerCase())));
+    if (elite.length) {
+      const e0 = ctx.intel.get(elite[0]!.wallet.toLowerCase())!;
+      reasons.push({ key: "elite", points: elite.length >= 2 ? 25 : 15, text: `${elite.length} carteira(s) elite (lucro comprovado na Polymarket) entraram com ${usd(elite.reduce((t, b) => t + b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}, ex.: ${e0.username ?? elite[0]!.wallet.slice(0, 8)} com ${usd(e0.pnl ?? 0)} de lucro.` });
+    }
+    // 10. Accounts created together: 3+ accounts opened within 48 h of each other (last 30 days) on the same side.
+    for (const sd of ["A", "B"] as const) {
+      const joined = bettors.filter((b) => b.holding === sd && b.usd >= 100).map((b) => ctx.intel!.get(b.wallet.toLowerCase())?.joinedAt ?? null)
+        .filter((j): j is number => j !== null && asOf - j <= 30 * 86_400_000).sort((x, y) => x - y);
+      let best = 0;
+      for (let i = 0, j = 0; i < joined.length; i++) { while (joined[i]! - joined[j]! > 48 * 3_600_000) j++; best = Math.max(best, i - j + 1); }
+      if (best >= 3) { reasons.push({ key: "contas_juntas", points: best >= 5 ? 25 : 20, text: `${best} contas criadas com menos de 48 h de diferença (no último mês) apostaram em ${name(sd)}. Pode ser a mesma pessoa ou grupo.` }); break; }
+    }
+  }
+
+  // 11. Betting against the live score: US$ 500+ bought at 15¢ or less during the match (a side the score says is losing).
+  const longshots = allBets.filter((b) => b.ts >= input.kickoffMs && b.usd >= 500 && b.price <= 0.15);
+  if (longshots.length) {
+    const tot = longshots.reduce((t, b) => t + b.usd, 0);
+    reasons.push({ key: "contra_placar", points: longshots.length >= 2 || tot >= 2_000 ? 20 : 15, text: `${longshots.length} aposta(s) somando ${usd(tot)} a 15¢ ou menos durante o jogo, num lado que o placar dava como perdido.` });
+  }
+
+  // 12. Team history: earlier matches of these teams that reached "Suspeita" in the last 30 days.
+  if ((ctx.teamHistory ?? 0) > 0) {
+    reasons.push({ key: "historico_time", points: ctx.teamHistory! >= 2 ? 15 : 10, text: `Um dos times já teve ${ctx.teamHistory} partida(s) com suspeita no último mês.` });
   }
 
   const score = Math.min(100, reasons.reduce((t, r) => t + r.points, 0));
   reasons.sort((x, y) => y.points - x.points);
-  return { version: FIX_MODEL_VERSION, score, level: fixLevel(score), side: score > 0 ? lead : null, reasons };
+  return { version: FIX_MODEL_VERSION, score, level: fixLevel(score), side: score > 0 ? lead : null, reasons, totalUsd: total, openA };
 }

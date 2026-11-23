@@ -411,9 +411,9 @@ function FixPanel({ fix }: { fix: Fix | undefined }) {
             <li key={x.key} className="flex gap-2"><span className={"shrink-0 font-mono text-xs font-black " + FIX_TEXT[level]}>+{x.points}</span><span>{x.text}</span></li>
           ))}
         </ul>
-      ) : <p className="mt-2 text-sm text-muted-foreground">Nenhum dos 8 sinais de fix apareceu nesta partida até agora.</p>}
+      ) : <p className="mt-2 text-sm text-muted-foreground">Nenhum dos 12 sinais de fix apareceu nesta partida até agora.</p>}
       <details className="mt-2 text-xs text-muted-foreground">
-        <summary className="cursor-pointer font-semibold">Como o 7x avalia (8 sinais)</summary>
+        <summary className="cursor-pointer font-semibold">Como o 7x avalia (12 sinais)</summary>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5">
           <li><b className="text-foreground">Dinheiro no azarão</b>: 60%+ do dinheiro no time que o mercado dava como mais fraco (+20 a +30).</li>
           <li><b className="text-foreground">Aposta grande isolada</b>: uma carteira apostando US$ 2.000+ de uma vez (+15; US$ 5.000+ = +25).</li>
@@ -421,8 +421,12 @@ function FixPanel({ fix }: { fix: Fix | undefined }) {
           <li><b className="text-foreground">Coordenação</b>: 3+ carteiras comprando o mesmo lado em menos de 5 min (+15; 5+ = +25).</li>
           <li><b className="text-foreground">Preço mexendo antes do jogo</b>: 8+ pontos nas 2 horas antes do início, junto com o dinheiro (+10; 15+ = +20).</li>
           <li><b className="text-foreground">Mapa ou handicap combinado</b>: um mapa com 75%+ do dinheiro num lado só (+10).</li>
-          <li><b className="text-foreground">Volume fora do normal</b>: US$ 20.000+ num torneio de nível baixo (+10).</li>
+          <li><b className="text-foreground">Volume fora do normal</b>: 3x o dinheiro normal de um jogo do mesmo nível (+10).</li>
           <li><b className="text-foreground">Várias carteiras trocaram de lado</b>: 3+ carteiras com US$ 100+ que viraram de time (+10; 6+ = +20).</li>
+          <li><b className="text-foreground">Carteira elite</b>: carteira com lucro comprovado na Polymarket (US$ 5.000+) entrando com US$ 300+ (+15; 2+ = +25).</li>
+          <li><b className="text-foreground">Contas criadas juntas</b>: 3+ contas abertas com menos de 48 h de diferença no mesmo lado (+20; 5+ = +25).</li>
+          <li><b className="text-foreground">Aposta contra o placar</b>: US$ 500+ a 15¢ ou menos durante o jogo, num lado que estava perdendo (+15/+20).</li>
+          <li><b className="text-foreground">Histórico do time</b>: um dos times já teve partida suspeita no último mês (+10; 2+ = +15).</li>
         </ol>
         <p className="mt-1">0–19 Normal · 20–39 Atenção · 40–59 Suspeita · 60+ Suspeita alta. Negócios de resgate (97¢+) não contam.</p>
       </details>
