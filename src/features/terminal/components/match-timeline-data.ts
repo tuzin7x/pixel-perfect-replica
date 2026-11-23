@@ -1,5 +1,5 @@
 import { conditionKey } from "@/lib/terminal-market-links";
-import { anomalyLabels } from "@/lib/terminal-anomalies";
+import { anomalyLabels } from "@/features/terminal/lib/terminal-anomalies";
 import { terminalMoney, terminalPercent } from "@/lib/pro-terminal-view";
 
 export type TimelineMap = {

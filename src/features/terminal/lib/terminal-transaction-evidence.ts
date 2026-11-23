@@ -1,5 +1,5 @@
-import { analyzeLargeMovements, DEFAULT_LARGE_TRADE_USD, normalizeLargeTradeThreshold, type LargeWalletTrade, type LargeMovementAnalysis, type LargeMovement } from "./terminal-large-movements";
-import { terminalTradeValue } from "./pro-terminal-view";
+import { analyzeLargeMovements, DEFAULT_LARGE_TRADE_USD, normalizeLargeTradeThreshold, type LargeWalletTrade, type LargeMovementAnalysis, type LargeMovement } from "@/lib/terminal-large-movements";
+import { terminalTradeValue } from "@/lib/pro-terminal-view";
 
 /** Keep small fills in the ledger for reconstruction, but not as dashboard opportunities. */
 export function relevantTerminalTrades<T extends LargeWalletTrade>(rows: readonly T[], asOf: number, minimumUsd = DEFAULT_LARGE_TRADE_USD): T[] {

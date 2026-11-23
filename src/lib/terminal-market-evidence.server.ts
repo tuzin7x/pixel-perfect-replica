@@ -1,7 +1,7 @@
 import { readTerminalConditionTrades, type Db } from "./pro-terminal-readers";
 import { readVerifiedTerminalLinks } from "./terminal-market-links.server";
 import { readArchivedTerminalLink } from "./terminal-market-archive.server";
-import { COMPOSITE_TRADE_WINDOW_MS, terminalCompositeScore } from "./terminal-composite-score";
+import { COMPOSITE_TRADE_WINDOW_MS, terminalCompositeScore } from "@/features/terminal/lib/terminal-composite-score";
 import { terminalNumber } from "./pro-terminal-view";
 
 const TICK_FIELDS =

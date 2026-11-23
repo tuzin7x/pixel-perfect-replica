@@ -1,4 +1,4 @@
-import { terminalNumber, terminalTradeValue } from "./pro-terminal-view";
+import { terminalNumber, terminalTradeValue } from "@/lib/pro-terminal-view";
 
 const MIN = 60_000;
 const BUCKET = 15 * MIN;

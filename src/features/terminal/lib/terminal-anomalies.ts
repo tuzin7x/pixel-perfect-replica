@@ -1,4 +1,4 @@
-import { conditionKey, uniqueConditionLinks, type ConditionLink } from "./terminal-market-links";
+import { conditionKey, uniqueConditionLinks, type ConditionLink } from "@/lib/terminal-market-links";
 
 export const anomalyLabels: Record<string, string> = {
   large_trade: "Operação grande",
