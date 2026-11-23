@@ -37,7 +37,7 @@ import {
   reconcileWalletTrades,
   type WalletObservedStep,
   type WalletReconciliation,
-} from "@/lib/wallet-reconciliation";
+} from "@/features/terminal/lib/wallet-reconciliation";
 import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { WalletCurrentHoldings } from "./wallet-current-holdings";
