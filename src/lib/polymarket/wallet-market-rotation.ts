@@ -1,11 +1,11 @@
 /** Deterministic rotation over the volume-ranked CS2 market catalog.
- * Keep the two highest-volume markets in every round and fairly rotate
- * the remaining three slots. One collector only polls five markets, so
- * this is NOT comprehensive or sub-second observation.
+ * The first markets of the ranked catalog (live or next 24 h, series first) stay in every round and the
+ * remaining slots rotate fairly. Ten markets per round (7x NEXT, 2026-11-23; was five): still NOT
+ * comprehensive or sub-second observation.
  */
 export const WALLET_ROTATION_MS = 5 * 60_000;
-export const WALLET_MARKETS_PER_ROUND = 5;
-export const WALLET_PINNED_MARKETS = 2;
+export const WALLET_MARKETS_PER_ROUND = 10;
+export const WALLET_PINNED_MARKETS = 4;
 
 export function selectRotatingWalletMarkets(
   games: readonly { marketId: string }[],
@@ -26,6 +26,7 @@ export function selectRotatingWalletMarkets(
   const periods = Math.ceil(tail.length / remainingSlots);
   const turn = Math.floor((Number.isFinite(now) ? now : 0) / WALLET_ROTATION_MS);
   const offset = ((turn % periods) + periods) % periods;
-  const window = tail.slice(offset * remainingSlots, (offset + 1) * remainingSlots);
+  // Wrap around the tail so every round fills all its slots (the last window used to be short).
+  const window = Array.from({ length: Math.min(remainingSlots, tail.length) }, (_, i) => tail[(offset * remainingSlots + i) % tail.length]!);
   return [...pinned, ...window];
 }

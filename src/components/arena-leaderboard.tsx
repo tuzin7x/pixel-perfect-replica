@@ -22,7 +22,7 @@ const PERIODS: ["all" | "30d" | "7d", string][] = [["all", "Geral"], ["30d", "30
 
 function Avatar({ e, size }: { e: LbEntry; size: number }) {
   if (e.isBot) return (
-    <span className="flex shrink-0 items-center justify-center rounded-full bg-[#101115] ring-2 ring-red-500/70 shadow-[0_0_18px_-2px_#ef4444]" style={{ width: size, height: size }}>
+    <span className="flex shrink-0 items-center justify-center rounded-full bg-card ring-2 ring-red-500/70 shadow-[0_0_18px_-2px_#ef4444]" style={{ width: size, height: size }}>
       <Monogram className="h-[74%] w-[74%] drop-shadow-[0_0_6px_#ef4444]" />
     </span>
   );

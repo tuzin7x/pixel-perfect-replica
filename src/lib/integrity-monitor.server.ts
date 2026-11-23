@@ -9,12 +9,15 @@ import {
   buildIntegrityTimeline,
   paperEntry,
   INTEGRITY_MODEL_VERSION,
+  PAPER_RULE,
   type IntegrityInput,
   type IntegrityMarket,
   type IntegrityTrade,
   type MarketKind,
   type Side,
   type WalletHistory,
+  type IntegrityUpdate,
+  type PaperEntry,
 } from "./engine/match-integrity";
 
 type Db = any;
@@ -291,46 +294,67 @@ export async function fetchSourceVolume(conditionIds: string[]): Promise<number 
   }
 }
 
+export interface ReportStep {
+  seq: number; asOf: number; stage: IntegrityUpdate["stage"]; score: number; verdict: IntegrityUpdate["analysis"]["verdict"];
+  newUsd: number | null; sections: IntegrityUpdate["sections"]; recorded: boolean;
+}
+
+/** Recorded snapshots first (what was known at that moment, migration 0185); a retrospective replay only
+ * where nothing was recorded yet, and labelled as such. */
 export async function readIntegrityReport(db: Db, matchId: string, now = Date.now()) {
   const loaded = await loadIntegrityInput(db, matchId, now);
   if (!loaded) return null;
-  loaded.input.sourceVolumeUsd = await fetchSourceVolume(
-    loaded.input.markets.map((m) => m.conditionId),
-  );
+  loaded.input.sourceVolumeUsd = await fetchSourceVolume(loaded.input.markets.map(m => m.conditionId));
   const timeline = buildIntegrityTimeline(loaded.input, now);
-  const entry = paperEntry(loaded.input, timeline, loaded.match.winner, now);
+  const current = timeline[timeline.length - 1]!.analysis;
+  const { data: snaps } = await db.from("integrity_snapshots").select("as_of,stage,score,verdict,total_usd,sections")
+    .eq("match_id", matchId).eq("model_version", INTEGRITY_MODEL_VERSION).order("as_of", { ascending: true }).limit(500);
+  const recorded: ReportStep[] = (snaps ?? []).map((r: any, i: number, all: any[]) => ({
+    seq: i + 1, asOf: Date.parse(r.as_of), stage: r.stage, score: r.score, verdict: r.verdict,
+    newUsd: i ? Math.max(0, Number(r.total_usd) - Number(all[i - 1].total_usd)) : null, sections: r.sections, recorded: true,
+  }));
+  const firstRecorded = recorded[0]?.asOf ?? Infinity;
+  const replay: ReportStep[] = timeline.filter((u) => u.asOf < firstRecorded).map((u) => ({
+    seq: 0, asOf: u.asOf, stage: u.stage, score: u.analysis.score, verdict: u.analysis.verdict, newUsd: u.newUsd, sections: u.sections, recorded: false,
+  }));
+  const steps = [...replay, ...recorded].map((s, i) => ({ ...s, seq: i + 1 }));
+  const { data: entryRows } = await db.from("integrity_paper_entries").select("*").eq("match_id", matchId).eq("version", PAPER_RULE.version).limit(1);
+  const stored = entryRows?.[0];
+  const entry = stored ? storedEntry(stored, loaded.input.kickoffMs) : paperEntry(loaded.input, timeline, loaded.match.winner, now);
+  return { version: INTEGRITY_MODEL_VERSION, match: loaded.match, gaps: loaded.gaps, steps, current, entry, entryRecorded: !!stored };
+}
+
+/** A stored entry in the shape of the engine's PaperEntry. */
+export function storedEntry(r: any, kickoffMs: number): PaperEntry {
+  const price = Number(r.price);
+  const cost = price + PAPER_RULE.feeRate * price * (1 - price);
+  const close = r.close_price == null ? null : Number(r.close_price);
   return {
-    version: INTEGRITY_MODEL_VERSION,
-    match: loaded.match,
-    gaps: loaded.gaps,
-    timeline,
-    entry,
+    version: r.version, matchId: r.match_id, conditionId: r.condition_id, marketLabel: r.market_label, side: r.side, team: r.team,
+    enteredAt: Date.parse(r.entered_at), stage: r.stage, score: r.score, price, stakeUsd: Number(r.stake_usd),
+    closePrice: close, clv: close == null || Date.parse(r.entered_at) >= kickoffMs ? null : close / cost - 1,
+    result: r.result === "void" ? "pending" : r.result, profitUsd: r.profit_usd == null ? null : Number(r.profit_usd),
   };
 }
 
-/** Board: the current reading of each linked match (no timeline). */
+/** Board: the current reading of each linked match, with the recorded simulated entry when there is one. */
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
   const rows = await listIntegrityMatches(db, now);
+  const ids = rows.slice(0, 40).map((r) => r.matchId);
+  const { data: entries } = ids.length
+    ? await db.from("integrity_paper_entries").select("*").in("match_id", ids).eq("version", PAPER_RULE.version)
+    : { data: [] };
+  const byMatch = new Map<string, any>((entries ?? []).map((e: any) => [e.match_id, e]));
   const out = [];
   for (const r of rows.slice(0, 40)) {
     const loaded = await loadIntegrityInput(db, r.matchId, now);
     if (!loaded) continue;
     const a = analyzeIntegrity(loaded.input, now);
-    const timeline = buildIntegrityTimeline(loaded.input, now, 24);
-    const entry = paperEntry(loaded.input, timeline, loaded.match.winner, now);
+    const stored = byMatch.get(r.matchId);
     out.push({
-      ...r,
-      winner: loaded.match.winner,
-      score: a.score,
-      verdict: a.verdict,
-      stage: a.stage,
-      focus: a.focus,
-      totalUsd: a.totalUsd,
-      topSignals: a.signals
-        .filter((s) => s.contribution > 0)
-        .slice(0, 3)
-        .map((s) => s.label),
-      entry,
+      ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd,
+      topSignals: a.signals.filter(s => s.contribution > 0).slice(0, 3).map(s => s.label),
+      entry: stored ? storedEntry(stored, loaded.input.kickoffMs) : null, entryRecorded: !!stored,
     });
   }
   return { version: INTEGRITY_MODEL_VERSION, rows: out };

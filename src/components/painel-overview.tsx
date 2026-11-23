@@ -336,7 +336,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
     <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       {/* main HUD */}
       <div className="rounded-2xl bg-gradient-to-br from-primary/70 via-rose-500/40 to-rose-400/50 p-px shadow-[0_0_40px_-12px_var(--primary)]">
-        <div className="relative h-full overflow-hidden rounded-2xl bg-[#101115]/95 p-5">
+        <div className="relative h-full overflow-hidden rounded-2xl bg-card/95 p-5">
           <svg aria-hidden="true" className="pointer-events-none absolute -right-16 -top-16 size-[340px] opacity-60" viewBox="0 0 200 200">
             <defs><radialGradient id="hudg" cx="50%" cy="50%" r="50%"><stop offset="0%" stopColor="rgba(168,85,247,0.35)" /><stop offset="100%" stopColor="transparent" /></radialGradient></defs>
             <circle cx="100" cy="100" r="98" fill="url(#hudg)" />
@@ -394,7 +394,7 @@ function HeroStats({ st, bo3, series, rows, liveCount, upcomingCount }: {
 function LastTenTile({ items, hits }: { items: { id: string; outcome: string }[]; hits: number }) {
   return (
     <div className="rounded-2xl bg-gradient-to-br from-emerald-400/60 to-green-700/20 p-px">
-      <div className="relative h-full overflow-hidden rounded-2xl bg-[#101115]/95 px-4 py-3.5">
+      <div className="relative h-full overflow-hidden rounded-2xl bg-card/95 px-4 py-3.5">
         <div aria-hidden="true" className="kpi-scan pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 bg-gradient-to-r from-transparent via-emerald-300/10 to-transparent" />
         <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Últimos {items.length || 10} palpites</p>
         <div className="mt-2 flex items-center gap-1.5" aria-label={`${hits} acertos nos últimos ${items.length} palpites`}>
@@ -415,7 +415,7 @@ function RingTile({ label, value, sub }: { label: string; value: number | null; 
   const r = 26, c = 2 * Math.PI * r, off = c * (1 - (value ?? 0));
   return (
     <div className="rounded-2xl bg-gradient-to-br from-rose-500/60 to-red-700/20 p-px">
-      <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-[#101115]/95 px-4 py-3.5">
+      <div className="relative flex h-full items-center gap-4 overflow-hidden rounded-2xl bg-card/95 px-4 py-3.5">
         <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden="true">
           <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" />
           <circle cx="32" cy="32" r={r} fill="none" stroke="url(#ringg)" strokeWidth="6" strokeLinecap="round"
@@ -435,7 +435,7 @@ function RingTile({ label, value, sub }: { label: string; value: number | null; 
 function GlowTile({ icon: Icon, grad, tone, label, value, sub, live }: { icon: typeof Zap; grad: string; tone: string; label: string; value: string; sub: string; live?: number }) {
   return (
     <div className={cn("rounded-xl bg-gradient-to-r p-px", grad)}>
-      <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-xl bg-[#101115]/95 px-4 py-3">
+      <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-xl bg-card/95 px-4 py-3">
         <div aria-hidden="true" className={cn("pointer-events-none absolute -left-6 top-1/2 size-20 -translate-y-1/2 rounded-full bg-gradient-to-r opacity-30 blur-2xl", grad)} />
         <span className={cn("relative flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/5 ring-1 ring-white/10", tone)}><Icon className="size-5 drop-shadow-[0_0_6px_currentColor]" aria-hidden="true" /></span>
         <span className="relative min-w-0 flex-1">

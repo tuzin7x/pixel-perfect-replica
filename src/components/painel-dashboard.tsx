@@ -544,7 +544,7 @@ export function Dashboard() {
     <LineOpenContext.Provider value={lineOpenings}>
     <AppShell wide>
       <div className="space-y-5">
-        <section aria-label="O que o 7x está fazendo" className="relative overflow-hidden rounded-2xl border border-border bg-[#101115] p-5 sm:p-7">
+        <section aria-label="O que o 7x está fazendo" className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-7">
           <div className="pointer-events-none absolute right-0 top-0 h-24 w-48 bg-gradient-to-bl from-red-500/[0.09] to-transparent" />
           <div className="relative flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-2xl">

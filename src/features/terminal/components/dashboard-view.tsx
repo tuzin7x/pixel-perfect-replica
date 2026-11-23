@@ -253,7 +253,7 @@ export function DashboardView() {
         />
       </div>
 
-      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-[#111318] p-4">
+      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-card p-4">
         <h3 className="text-sm font-bold">Como interpretar esta tela</h3>
         <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           <p><strong className="text-primary">1. Carteiras</strong><span className="mt-1 block text-muted-foreground">Quem movimentou pelo menos {terminalMoney(preferences.minTradeUsd)} no recorte registrado.</span></p>

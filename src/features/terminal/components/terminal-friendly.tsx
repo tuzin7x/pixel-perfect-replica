@@ -23,7 +23,7 @@ export function TerminalPageIntro({
   children?: ReactNode;
 }) {
   return (
-    <header className="intel-hero relative overflow-hidden rounded-2xl border border-border/70 bg-[#111318] px-5 py-6 sm:px-7 sm:py-7">
+    <header className="intel-hero relative overflow-hidden rounded-2xl border border-border/70 bg-card px-5 py-6 sm:px-7 sm:py-7">
       <div className="pointer-events-none absolute right-0 top-0 h-full w-1/3 bg-gradient-to-l from-primary/[0.08] to-transparent" />
       <div className="relative flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl space-y-2">

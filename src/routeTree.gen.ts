@@ -47,6 +47,7 @@ import { Route as ApiCronRunWalletTestRouteImport } from './routes/api/cron/run-
 import { Route as ApiCronWalletSyncRouteImport } from './routes/api/cron/wallet-sync'
 import { Route as ApiPublicLedgerChainRouteImport } from './routes/api/public/ledger-chain'
 import { Route as ApiWebhooksFirecrawlRankingRouteImport } from './routes/api/webhooks/firecrawl-ranking'
+import { Route as AuthenticatedProTerminalAlertasIndexRouteImport } from './routes/_authenticated/pro-terminal/alertas/index'
 import { Route as AuthenticatedProTerminalAnomalyIndexRouteImport } from './routes/_authenticated/pro-terminal/anomaly/index'
 import { Route as AuthenticatedProTerminalIntegridadeIndexRouteImport } from './routes/_authenticated/pro-terminal/integridade/index'
 import { Route as AuthenticatedProTerminalIntegridadeMatchIdRouteImport } from './routes/_authenticated/pro-terminal/integridade/$matchId'
@@ -269,6 +270,12 @@ const ApiWebhooksFirecrawlRankingRoute =
     path: '/api/webhooks/firecrawl-ranking',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AuthenticatedProTerminalAlertasIndexRoute =
+  AuthenticatedProTerminalAlertasIndexRouteImport.update({
+    id: '/alertas/',
+    path: '/alertas/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
 const AuthenticatedProTerminalAnomalyIndexRoute =
   AuthenticatedProTerminalAnomalyIndexRouteImport.update({
     id: '/anomaly/',
@@ -433,6 +440,7 @@ export interface FileRoutesByFullPath {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
   '/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
   '/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
@@ -490,6 +498,7 @@ export interface FileRoutesByTo {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/pro-terminal/alertas': typeof AuthenticatedProTerminalAlertasIndexRoute
   '/pro-terminal/anomaly': typeof AuthenticatedProTerminalAnomalyIndexRoute
   '/pro-terminal/integridade': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/pro-terminal/market-flow': typeof AuthenticatedProTerminalMarketFlowIndexRoute
@@ -551,6 +560,7 @@ export interface FileRoutesById {
   '/api/public/ledger/$day': typeof ApiPublicLedgerDayRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
+  '/_authenticated/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
   '/_authenticated/pro-terminal/anomaly/': typeof AuthenticatedProTerminalAnomalyIndexRoute
   '/_authenticated/pro-terminal/integridade/': typeof AuthenticatedProTerminalIntegridadeIndexRoute
   '/_authenticated/pro-terminal/market-flow/': typeof AuthenticatedProTerminalMarketFlowIndexRoute
@@ -612,6 +622,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/pro-terminal/alertas/'
     | '/pro-terminal/anomaly/'
     | '/pro-terminal/integridade/'
     | '/pro-terminal/market-flow/'
@@ -669,6 +680,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/pro-terminal/alertas'
     | '/pro-terminal/anomaly'
     | '/pro-terminal/integridade'
     | '/pro-terminal/market-flow'
@@ -729,6 +741,7 @@ export interface FileRouteTypes {
     | '/api/public/ledger/$day'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
+    | '/_authenticated/pro-terminal/alertas/'
     | '/_authenticated/pro-terminal/anomaly/'
     | '/_authenticated/pro-terminal/integridade/'
     | '/_authenticated/pro-terminal/market-flow/'
@@ -1035,6 +1048,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksFirecrawlRankingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/pro-terminal/alertas/': {
+      id: '/_authenticated/pro-terminal/alertas/'
+      path: '/alertas'
+      fullPath: '/pro-terminal/alertas/'
+      preLoaderRoute: typeof AuthenticatedProTerminalAlertasIndexRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/_authenticated/pro-terminal/anomaly/': {
       id: '/_authenticated/pro-terminal/anomaly/'
       path: '/anomaly'
@@ -1200,6 +1220,7 @@ interface AuthenticatedProTerminalRouteRouteChildren {
   AuthenticatedProTerminalMatchesMatchIdRoute: typeof AuthenticatedProTerminalMatchesMatchIdRoute
   AuthenticatedProTerminalSignalsValidationRoute: typeof AuthenticatedProTerminalSignalsValidationRoute
   AuthenticatedProTerminalWalletsAddressRoute: typeof AuthenticatedProTerminalWalletsAddressRoute
+  AuthenticatedProTerminalAlertasIndexRoute: typeof AuthenticatedProTerminalAlertasIndexRoute
   AuthenticatedProTerminalAnomalyIndexRoute: typeof AuthenticatedProTerminalAnomalyIndexRoute
   AuthenticatedProTerminalIntegridadeIndexRoute: typeof AuthenticatedProTerminalIntegridadeIndexRoute
   AuthenticatedProTerminalMarketFlowIndexRoute: typeof AuthenticatedProTerminalMarketFlowIndexRoute
@@ -1220,6 +1241,8 @@ const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteR
       AuthenticatedProTerminalSignalsValidationRoute,
     AuthenticatedProTerminalWalletsAddressRoute:
       AuthenticatedProTerminalWalletsAddressRoute,
+    AuthenticatedProTerminalAlertasIndexRoute:
+      AuthenticatedProTerminalAlertasIndexRoute,
     AuthenticatedProTerminalAnomalyIndexRoute:
       AuthenticatedProTerminalAnomalyIndexRoute,
     AuthenticatedProTerminalIntegridadeIndexRoute:

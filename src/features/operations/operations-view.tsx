@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Ban, CircleCheck, Eye, FlaskConical, Lock, RefreshCw, ShieldAlert, WalletCards } from "lucide-react";
-import { getCopytradeSimulation, getMyPolymarket } from "@/lib/operations.functions";
+import { getCopytradeSimulation, getMyOperationsSettings, getMyPolymarket, saveMyOperationsSettings } from "@/lib/operations.functions";
 import { addWatchedTerminalWallet } from "@/lib/pro-terminal.functions";
 import { DEFAULT_COPY_RULES, realTradingBlockers, type CopyDecision, type CopyRules } from "@/lib/engine/copytrade";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -28,6 +28,19 @@ function readLocal<T>(key: string, fallback: T): T {
 }
 function writeLocal(key: string, v: unknown) {
   try { window.localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: keep in memory */ }
+}
+
+/** Saved per user on the server (migration 0185); the browser copy is only a fallback while it loads. */
+function useOperationsSettings() {
+  const read = useServerFn(getMyOperationsSettings);
+  const save = useServerFn(saveMyOperationsSettings);
+  const client = useQueryClient();
+  const q = useQuery({ queryKey: ["operations", "settings"], queryFn: () => read(), staleTime: 5 * 60_000, meta: { persist: false } });
+  const m = useMutation({
+    mutationFn: (v: { address?: string | null; rules?: Partial<CopyRules> }) => save({ data: v }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["operations", "settings"] }),
+  });
+  return { settings: q.data, loaded: q.isSuccess || q.isError, save: m.mutate, saving: m.isPending, saveError: m.error as Error | null };
 }
 
 /** Region check from the viewer's own browser (the server's IP would not be the user's region). */
@@ -81,7 +94,12 @@ export function MyPolymarketView() {
   const { timezone } = useTerminalPreferences();
   const [address, setAddress] = useState("");
   const [draft, setDraft] = useState("");
-  useEffect(() => { const a = readLocal<string>(ADDRESS_KEY, ""); setAddress(a); setDraft(a); }, []);
+  const ops = useOperationsSettings();
+  useEffect(() => {
+    if (!ops.loaded) return;
+    const a = ops.settings?.address ?? readLocal<string>(ADDRESS_KEY, "");
+    setAddress(a); setDraft(a);
+  }, [ops.loaded, ops.settings?.address]);
   const read = useServerFn(getMyPolymarket);
   const q = useQuery({
     queryKey: ["operations", "account", address],
@@ -99,15 +117,15 @@ export function MyPolymarketView() {
         description="Saldo em posições, posições abertas e encerradas e as últimas operações da sua conta, lidos da API pública da Polymarket.">
         <p className="text-xs text-muted-foreground">Conexão só de leitura pelo endereço público. Para operar, a Polymarket exige assinatura da própria carteira, o que não é possível a partir do Brasil.</p>
       </TerminalPageIntro>
-      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); writeLocal(ADDRESS_KEY, a); }}>
+      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); writeLocal(ADDRESS_KEY, a); ops.save({ address: a }); }}>
         <label className="min-w-[16rem] flex-1 text-sm font-semibold">
           Endereço público da sua conta (0x…)
           <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off"
             className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm" aria-invalid={!!draft && !valid} />
-          <span className="mt-1 block text-xs font-normal text-muted-foreground">Na Polymarket: Perfil → copiar endereço. Fica guardado só neste navegador.</span>
+          <span className="mt-1 block text-xs font-normal text-muted-foreground">Na Polymarket: Perfil → copiar endereço. Fica salvo na sua conta do 7x (só o endereço público).</span>
         </label>
         <button type="submit" disabled={!valid} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Conectar (leitura)</button>
-        {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); writeLocal(ADDRESS_KEY, ""); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
+        {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); writeLocal(ADDRESS_KEY, ""); ops.save({ address: null }); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
       </form>
       <EligibilityCard connected={!!address} />
       {!address && <TerminalEmpty title="Nenhuma conta conectada">Informe o endereço público para ver posições e operações.</TerminalEmpty>}
@@ -194,8 +212,14 @@ export function CopytradeView() {
   const [rules, setRules] = useState<CopyRules>(DEFAULT_COPY_RULES);
   const [days, setDays] = useState(7);
   const [mode, setMode] = useState<"observar" | "simular">("simular");
-  useEffect(() => { setRules({ ...DEFAULT_COPY_RULES, ...readLocal<Partial<CopyRules>>(RULES_KEY, {}) }); }, []);
-  const update = (r: CopyRules) => { setRules(r); writeLocal(RULES_KEY, r); };
+  const ops = useOperationsSettings();
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (!ops.loaded) return;
+    const saved = ops.settings?.rules && Object.keys(ops.settings.rules).length ? ops.settings.rules : readLocal<Partial<CopyRules>>(RULES_KEY, {});
+    setRules({ ...DEFAULT_COPY_RULES, ...saved });
+  }, [ops.loaded, ops.settings?.rules]);
+  const update = (r: CopyRules) => { setRules(r); writeLocal(RULES_KEY, r); setDirty(true); };
   const sim = useServerFn(getCopytradeSimulation);
   const key = useMemo(() => JSON.stringify({ rules, days }), [rules, days]);
   const q = useQuery({ queryKey: ["operations", "copytrade", key], queryFn: () => sim({ data: { rules, days } }), staleTime: 60_000, meta: { persist: false } });
@@ -234,6 +258,12 @@ export function CopytradeView() {
         {add.isError && <p role="alert" className="w-full text-sm text-red-300">{String((add.error as Error).message)}</p>}
       </form>
       {mode === "simular" && <RulesForm rules={rules} onChange={update} />}
+      {mode === "simular" && dirty && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" disabled={ops.saving} onClick={() => ops.save({ rules }, { onSuccess: () => setDirty(false) })} className="min-h-10 rounded-lg bg-primary px-4 font-bold text-primary-foreground disabled:opacity-50">Salvar regras na minha conta</button>
+          {ops.saveError && <span role="alert" className="text-red-300">{ops.saveError.message}</span>}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         Período:
         {[1, 7, 30].map((n) => <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)} className={"min-h-9 rounded-lg border px-3 " + (days === n ? "border-primary/60 bg-primary/15" : "border-border")}>{n === 1 ? "24 h" : n + " dias"}</button>)}

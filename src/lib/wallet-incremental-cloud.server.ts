@@ -19,8 +19,9 @@ const scope = "cs2-wallet-incremental-v1";
 const budgetMs = 18_000;
 const checkpointConfig = {
   maxConcurrent: 1,
-  maxRequestsPerRound: 2,
-  maxRequestsPerMinute: 12,
+  // 7x NEXT (2026-11-23): 8 requests per 5-minute round, still far below the public Data API limits.
+  maxRequestsPerRound: 8,
+  maxRequestsPerMinute: 30,
   maxCheckpointBytes: 2_000_000,
 };
 const iso = (time: number) => new Date(time).toISOString();

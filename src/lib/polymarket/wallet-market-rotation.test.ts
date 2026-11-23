@@ -13,7 +13,7 @@ describe("market rotation", () => {
       selectRotatingWalletMarkets(games, i * WALLET_ROTATION_MS));
     for (const selected of selections) {
       expect(selected).toHaveLength(WALLET_MARKETS_PER_ROUND);
-      expect(selected.slice(0, WALLET_PINNED_MARKETS)).toEqual(ids.slice(0, 2));
+      expect(selected.slice(0, WALLET_PINNED_MARKETS)).toEqual(ids.slice(0, WALLET_PINNED_MARKETS));
       expect(new Set(selected).size).toBe(selected.length);
     }
     expect(new Set(selections.flat())).toEqual(new Set(ids));
