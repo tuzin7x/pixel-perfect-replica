@@ -181,12 +181,41 @@ export function MarketFlowView() {
         icon={Activity}
         eyebrow="Como o dinheiro está circulando"
         title="Fluxo de Mercado"
-        description="Escolha uma partida e veja as compras e vendas registradas de cada resultado, em ordem de tempo. Este fluxo é das carteiras observadas, não do mercado inteiro."
+        description="Analise volume e carteiras por partida, lado e mercado/mapa antes ou durante o jogo. Os valores representam as operações observadas, não o mercado inteiro."
       />
       <TerminalExplain title="O que significa fluxo líquido?">
-        É o valor comprado menos o valor vendido nas operações registradas. Uma compra não garante alta de preço,
-        e um fluxo positivo não é uma previsão. Cotação histórica só aparece quando a fonte confirma o token.
+        É o valor comprado menos o valor vendido nas operações registradas. O fluxo ajuda a observar
+        mudanças de mercado, mas não altera a previsão oficial do bot. Cotações só aparecem quando verificadas.
       </TerminalExplain>
+      <section aria-label="Atalhos de monitoramento por fase" className="space-y-2">
+        <p className="text-sm font-semibold">Acompanhe cada fase da partida</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {([
+            { title: "Pré-jogo · horas antes", period: "24h", phase: "upcoming", detail: "Volume e carteiras das últimas 24 horas." },
+            { title: "Pré-jogo · 15 minutos", period: "15m", phase: "upcoming", detail: "Entradas e mudanças observadas no recorte de 15 minutos." },
+            { title: "Ao vivo · 15 minutos", period: "15m", phase: "live", detail: "Operações recentes em partidas marcadas como ao vivo." },
+          ] as const).map(({ title, period, phase, detail }) => (
+            <button
+              type="button"
+              key={title}
+              aria-pressed={window === period && status === phase}
+              onClick={() => { setWindow(period); setStatus(phase); }}
+              className={"min-h-20 rounded-xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary " + (
+                window === period && status === phase
+                  ? "border-primary bg-primary/10"
+                  : "border-border/70 bg-card hover:bg-muted/60"
+              )}
+            >
+              <span className="block text-sm font-bold">{title}</span>
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{detail}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Os atalhos filtram o período e o status da partida. Não recuperam operações ausentes da fonte,
+          nem confirmam que o jogo começou no horário previsto. Reversões e resgates exigem registros próprios.
+        </p>
+      </section>
       <TerminalToolbar
         placeholder="Buscar mercado..."
         search={search}
