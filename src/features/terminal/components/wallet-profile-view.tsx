@@ -43,6 +43,7 @@ import { useTerminalLargeMovements } from "@/lib/use-terminal-large-movements";
 import { LargeMovementList } from "./large-movement-list";
 import { WalletCurrentHoldings } from "./wallet-current-holdings";
 import { WalletNetworkSection, WalletSummary } from "./wallet-summary";
+import { MarkSuspiciousButton } from "./match-bettors-panel";
 
 interface WalletProfileViewProps {
   address: string;
@@ -61,9 +62,10 @@ function FollowWalletActions({ address }: { address: string }) {
       <Button type="button" onClick={() => m.mutate()} disabled={m.isPending || m.isSuccess}>
         {m.isSuccess ? "Seguindo" : m.isPending ? "Salvando…" : "Seguir carteira"}
       </Button>
+      <MarkSuspiciousButton address={address} />
       <Link to="/operacoes/copytrade" className={friendlyAction}>Simular copytrade <ArrowRight className="size-3.5" aria-hidden="true" /></Link>
       {m.isError && <span role="alert" className="text-sm text-red-300">{(m.error as Error).message}</span>}
-      <span className="text-xs text-muted-foreground">Seguir só observa e simula; nenhuma ordem é enviada.</span>
+      <span className="text-xs text-muted-foreground">Seguir só observa e simula; nenhuma ordem é enviada. Marcada ou seguida, ela gera aviso quando entrar ou sair de um jogo.</span>
     </div>
   );
 }

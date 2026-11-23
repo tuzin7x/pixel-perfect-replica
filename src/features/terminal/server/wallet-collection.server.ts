@@ -127,6 +127,12 @@ export async function handleWalletCollection(
           console.warn("Real copytrade pass unavailable; collection retained.");
         }
         try {
+          const { detectWalletMatchEvents } = await import("@/lib/integrity-monitor.server");
+          await detectWalletMatchEvents(supabaseAdmin);
+        } catch {
+          console.warn("Suspicious wallet entry/exit detection unavailable; collection retained.");
+        }
+        try {
           const { sendTelegramAlerts } = await import("@/lib/alerts.server");
           await sendTelegramAlerts(supabaseAdmin);
         } catch {

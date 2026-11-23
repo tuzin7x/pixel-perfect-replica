@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { terminalKeys } from "@/lib/pro-terminal-view";
+import { SuspiciousWalletNotifier } from "@/features/terminal/components/suspicious-notifier";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal")({
   beforeLoad: async ({ context }) => {
@@ -13,5 +14,14 @@ export const Route = createFileRoute("/_authenticated/pro-terminal")({
       throw redirect({ to: "/painel", replace: true });
     }
   },
-  component: Outlet,
+  component: FixersLayout,
 });
+
+function FixersLayout() {
+  return (
+    <>
+      <SuspiciousWalletNotifier />
+      <Outlet />
+    </>
+  );
+}

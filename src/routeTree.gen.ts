@@ -37,6 +37,7 @@ import { Route as AuthenticatedOperacoesIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedOperacoesCopytradeRouteImport } from './routes/_authenticated/operacoes/copytrade'
 import { Route as AuthenticatedPartidasMatchIdRouteImport } from './routes/_authenticated/partidas.$matchId'
 import { Route as AuthenticatedProTerminalIndexRouteImport } from './routes/_authenticated/pro-terminal/index'
+import { Route as AuthenticatedProTerminalJogosRouteImport } from './routes/_authenticated/pro-terminal/jogos'
 import { Route as ApiAdminFaceitProbeRouteImport } from './routes/api/admin/faceit-probe'
 import { Route as ApiAdminOddspapiProbeRouteImport } from './routes/api/admin/oddspapi-probe'
 import { Route as ApiCronFaceitAutoVerifyRouteImport } from './routes/api/cron/faceit-auto-verify'
@@ -218,6 +219,12 @@ const AuthenticatedProTerminalIndexRoute =
   AuthenticatedProTerminalIndexRouteImport.update({
     id: '/',
     path: '/',
+    getParentRoute: () => AuthenticatedProTerminalRouteRoute,
+  } as any)
+const AuthenticatedProTerminalJogosRoute =
+  AuthenticatedProTerminalJogosRouteImport.update({
+    id: '/jogos',
+    path: '/jogos',
     getParentRoute: () => AuthenticatedProTerminalRouteRoute,
   } as any)
 const ApiAdminFaceitProbeRoute = ApiAdminFaceitProbeRouteImport.update({
@@ -421,6 +428,7 @@ export interface FileRoutesByFullPath {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
@@ -480,6 +488,7 @@ export interface FileRoutesByTo {
   '/updates': typeof AuthenticatedUpdatesRoute
   '/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
@@ -543,6 +552,7 @@ export interface FileRoutesById {
   '/_authenticated/updates': typeof AuthenticatedUpdatesRoute
   '/_authenticated/operacoes/copytrade': typeof AuthenticatedOperacoesCopytradeRoute
   '/_authenticated/partidas/$matchId': typeof AuthenticatedPartidasMatchIdRoute
+  '/_authenticated/pro-terminal/jogos': typeof AuthenticatedProTerminalJogosRoute
   '/api/admin/faceit-probe': typeof ApiAdminFaceitProbeRoute
   '/api/admin/oddspapi-probe': typeof ApiAdminOddspapiProbeRoute
   '/api/cron/faceit-auto-verify': typeof ApiCronFaceitAutoVerifyRoute
@@ -606,6 +616,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/operacoes/copytrade'
     | '/partidas/$matchId'
+    | '/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
     | '/api/cron/faceit-auto-verify'
@@ -665,6 +676,7 @@ export interface FileRouteTypes {
     | '/updates'
     | '/operacoes/copytrade'
     | '/partidas/$matchId'
+    | '/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
     | '/api/cron/faceit-auto-verify'
@@ -727,6 +739,7 @@ export interface FileRouteTypes {
     | '/_authenticated/updates'
     | '/_authenticated/operacoes/copytrade'
     | '/_authenticated/partidas/$matchId'
+    | '/_authenticated/pro-terminal/jogos'
     | '/api/admin/faceit-probe'
     | '/api/admin/oddspapi-probe'
     | '/api/cron/faceit-auto-verify'
@@ -990,6 +1003,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProTerminalIndexRouteImport
       parentRoute: typeof AuthenticatedProTerminalRouteRoute
     }
+    '/_authenticated/pro-terminal/jogos': {
+      id: '/_authenticated/pro-terminal/jogos'
+      path: '/jogos'
+      fullPath: '/pro-terminal/jogos'
+      preLoaderRoute: typeof AuthenticatedProTerminalJogosRouteImport
+      parentRoute: typeof AuthenticatedProTerminalRouteRoute
+    }
     '/api/admin/faceit-probe': {
       id: '/api/admin/faceit-probe'
       path: '/api/admin/faceit-probe'
@@ -1234,6 +1254,7 @@ const AuthenticatedOperacoesRouteRouteWithChildren =
   )
 
 interface AuthenticatedProTerminalRouteRouteChildren {
+  AuthenticatedProTerminalJogosRoute: typeof AuthenticatedProTerminalJogosRoute
   AuthenticatedProTerminalIndexRoute: typeof AuthenticatedProTerminalIndexRoute
   AuthenticatedProTerminalIntegridadeMatchIdRoute: typeof AuthenticatedProTerminalIntegridadeMatchIdRoute
   AuthenticatedProTerminalMatchesMatchIdRoute: typeof AuthenticatedProTerminalMatchesMatchIdRoute
@@ -1251,6 +1272,7 @@ interface AuthenticatedProTerminalRouteRouteChildren {
 
 const AuthenticatedProTerminalRouteRouteChildren: AuthenticatedProTerminalRouteRouteChildren =
   {
+    AuthenticatedProTerminalJogosRoute: AuthenticatedProTerminalJogosRoute,
     AuthenticatedProTerminalIndexRoute: AuthenticatedProTerminalIndexRoute,
     AuthenticatedProTerminalIntegridadeMatchIdRoute:
       AuthenticatedProTerminalIntegridadeMatchIdRoute,

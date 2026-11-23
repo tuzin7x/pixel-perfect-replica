@@ -13,10 +13,11 @@ Atualizado em 23/11/2026. Para cada tela visível: o que aconteceu no redesign. 
 | `/partidas-anteriores` | Partidas › Resultados | **ajustada**: título "Resultados de 2026", sem os números do bot pausado |
 | `/pro-terminal/matches` | Partidas › Com mercado na Polymarket | **redesenhada**: lista compacta (ao vivo primeiro, suspeita, dinheiro, um clique para analisar); agenda antiga em "Dados técnicos" |
 | `/partidas/$matchId` | página da partida | mantida (placar, mercado e previsão; o relatório de suspeita fica em Fixers) |
+| `/pro-terminal/jogos` | Fixers › Jogos (destino padrão) | **nova**: ao vivo e próximos como em Partidas, dinheiro, carteiras e suspeitas por jogo; um toque abre "Quem está apostando" |
 | `/pro-terminal/alertas` | Fixers › Alertas | **nova**: caixa de entrada com lido/não lido, agrupamento, aviso do navegador e faixa de atraso medido |
 | `/pro-terminal/anomaly` | Fixers › Radar | mantida com o tema novo; os casos já explicam "o que aconteceu / por que chamou atenção" |
 | `/pro-terminal/integridade` | Fixers › Suspeita por partida | **nova**: quadro por nota, entradas simuladas e "O monitor funciona?" |
-| `/pro-terminal/integridade/$matchId` | relatório da partida | **nova**: por que merece atenção, para onde foi o dinheiro, três fases, sinais, relatório passo a passo, laboratório do índice, ticket |
+| `/pro-terminal/integridade/$matchId` | relatório da partida | **nova**: por que merece atenção, quem está apostando (carteiras, lado, entradas/saídas, marcar suspeita), para onde foi o dinheiro, três fases, sinais, relatório passo a passo, laboratório do índice, ticket |
 | `/pro-terminal/market-flow` | Fixers › Fluxo do dinheiro | **redesenhada**: narrativa (onde entrou, 1/5/15 min, série e mapas, quem acompanhou); visão antiga em "Dados técnicos" |
 | `/pro-terminal/wallets` | Fixers › Carteiras | mantida (cartões "comprou/vendeu"), com a falha de leitura corrigida |
 | `/pro-terminal/wallets/$address` | perfil da carteira | **ampliada**: resumo com 5 perguntas, acerto contra o preço, carteiras que operam junto, seguir/copiar |

@@ -138,3 +138,10 @@ agente da Lovable).
 
 ## Bloqueios que dependem da dona
 - **Ordens reais e Telegram:** prontos; dependem só dos segredos no Lovable Cloud (ver Lote 5).
+
+## Lote 6 (23/11/2026): Jogos, quem aposta e aviso de carteira suspeita
+- **Fixers › Jogos** (`/pro-terminal/jogos`, destino padrão do Fixers): ao vivo, próximos (com "em X min") e encerrados recentes; dinheiro observado, carteiras e suspeitas por jogo. O quadro passou a ordenar ao vivo → próximos → encerrados antes do corte de 40.
+- **Quem está apostando** no relatório da partida (`engine/match-bettors.ts`, testado): cada carteira, lado atual, valor por time, situação (posicionada, saiu, nos dois lados), marcas (nova, grande, contra o fluxo, saiu antes do jogo, trocou de lado, marcada) e linha do tempo de entradas e saídas. Filtros "só suspeitas" e por time.
+- **Marcar como suspeita** no relatório e no perfil da carteira (`suspicious_wallets`, migração 0191, só admin).
+- **Aviso:** a cada coleta (5 min) `detectWalletMatchEvents` grava em `wallet_match_events` (append-only) quando uma carteira suspeita entra, aumenta, sai ou troca de lado num jogo ao vivo ou das próximas 6 h; vira alerta (urgente se marcada/seguida), Telegram quando ligado, e aviso na tela (e do navegador, com permissão) em qualquer página do Fixers.
+- Suspeita = marcada ou seguida, nova e grande, ou grande com troca de lado / saída antes do jogo. Fatos observados, não prova.

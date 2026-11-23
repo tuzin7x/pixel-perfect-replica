@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { isSuspicious, matchBettors } from "./match-bettors";
+import type { IntegrityInput, IntegrityTrade } from "./match-integrity";
+
+const K = Date.parse("2026-11-23T20:00:00Z");
+const S = "0x" + "1".repeat(64);
+let n = 0;
+const t = (p: Partial<IntegrityTrade>): IntegrityTrade => ({ id: String(n++), wallet: "w1", conditionId: S, side: "BUY", outcomeIndex: 0, size: 1000, price: 0.5, ts: K - 3_600_000, ...p });
+const input = (trades: IntegrityTrade[], walletHistory = {}): IntegrityInput => ({
+  matchId: "m", teamA: "A", teamB: "B", kickoffMs: K, trades, walletHistory,
+  markets: [{ conditionId: S, kind: "series", label: "Série", outcomeSide: ["A", "B"] }],
+});
+
+describe("matchBettors", () => {
+  it("tracks entry, exit before kickoff and tags a new big wallet", () => {
+    const r = matchBettors(input([t({ size: 4000 }), t({ side: "SELL", size: 4000, ts: K - 600_000 })], { w1: { firstSeenMs: K - 86_400_000, priorMatches: 0 } }), K);
+    const b = r.bettors[0]!;
+    expect(b.status).toBe("saiu");
+    expect(b.tags).toEqual(expect.arrayContaining(["nova", "grande", "saiu_antes_do_jogo"]));
+    expect(r.events.map((e) => e.kind)).toEqual(["saiu", "entrou"]);
+    expect(isSuspicious(b)).toBe(true);
+  });
+  it("detects a side switch and money against the flow", () => {
+    const r = matchBettors(input([
+      t({ wallet: "big", size: 10000 }), // 5000 toward A (leader)
+      t({ wallet: "w2", outcomeIndex: 0, size: 600 }), // w2 buys A (300)
+      t({ wallet: "w2", outcomeIndex: 0, side: "SELL", size: 600, ts: K - 3_000_000 }), // exits A
+      t({ wallet: "w2", outcomeIndex: 1, size: 3000, ts: K - 2_000_000 }), // then 1500 on B
+    ]), K);
+    const w2 = r.bettors.find((b) => b.wallet === "w2")!;
+    expect(r.leader).toBe("A");
+    expect(w2.holding).toBe("B");
+    expect(w2.tags).toContain("contra_o_fluxo");
+    expect(r.events.some((e) => e.wallet === "w2" && e.kind === "entrou")).toBe(true);
+  });
+  it("marks wallets from the suspicious list", () => {
+    const r = matchBettors(input([t({ wallet: "0xAbC", size: 100 })]), K, new Set(["0xabc"]));
+    expect(r.bettors[0]!.tags).toContain("marcada");
+    expect(isSuspicious(r.bettors[0]!)).toBe(true);
+  });
+});
