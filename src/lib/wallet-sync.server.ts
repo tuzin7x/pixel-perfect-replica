@@ -92,7 +92,9 @@ export function prioritizeWalletMarkets(candidates: readonly WalletMarketCandida
     if (/odd\/even/i.test(candidate.game.eventTitle ?? "") && !candidate.series) continue;
     const id = conditionKey(candidate.game.marketId);
     const prev = distinct.get(id);
-    if (!prev || candidate.volume > prev.volume) distinct.set(id, { ...candidate, game: { ...candidate.game, marketId: id } });
+    if (!prev || (candidate.series && !prev.series) || (candidate.series === prev.series && candidate.volume > prev.volume)) {
+      distinct.set(id, { ...candidate, game: { ...candidate.game, marketId: id } });
+    }
   }
   const start = (c: WalletMarketCandidate) => Date.parse(c.game.gameStartTime);
   const active = (c: WalletMarketCandidate) => {
