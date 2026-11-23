@@ -121,7 +121,7 @@ export function buildFixersPhaseReport(input: {
   movements: readonly LargeMovement[];
   minUsd: number;
   priceHistory?: readonly FixersVerifiedPricePoint[];
-  priceOutcomes?: readonly [string, string];
+  priceOutcomes?: readonly [string, string] | undefined;
 }): FixersReport {
   const conditionId = conditionKey(input.conditionId);
   const base: FixersReport = {
