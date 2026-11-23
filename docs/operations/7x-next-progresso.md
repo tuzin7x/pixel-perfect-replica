@@ -13,8 +13,8 @@ agente da Lovable).
   **não existe no código** (`REAL_TRADING_ENABLED = false`); a conta é lida pelo endereço público; copytrade só
   observa e simula. Não há contorno (VPN, conta de terceiros).
 - **Cor:** o main estava preto/vermelho (#1b90363); a dona pediu preto/roxo. O roxo voltou (`--primary #8b5cf6`);
-- **Cor (dona, 23/11, depois):** "não quero roxo mais". Escolheu preto com branco/cinza neutro: `--primary #ededef` com texto preto nos botões. A cor fica só para sinais: verde para lucro, vermelho para perda e erro, âmbar para alerta. O roxo saiu do tema e dos componentes; ficou só nos emblemas de patente da Arena, que estão ocultos.
   vermelho ficou só para erro (`--destructive`). Teste: `src/lib/theme-contract.test.ts`.
+- **Cor (dona, 23/11, depois):** "não quero roxo mais". Escolheu preto com branco/cinza neutro: `--primary #ededef` com texto preto nos botões. A cor fica só para sinais: verde para lucro, vermelho para perda e erro, âmbar para alerta. O roxo saiu do tema e dos componentes; ficou só nos emblemas de patente da Arena, que estão ocultos.
 
 ## Publicação
 - A Lovable está ligada à branch **`feature/7x-wallet-tracker-v2`**, não ao `main`. O fluxo é: PR → `main` → PR `main` → `feature/7x-wallet-tracker-v2` (avanço sem conflito) → sincronização da Lovable → `deploy_project`.
