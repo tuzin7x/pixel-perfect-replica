@@ -18,9 +18,13 @@ async function deriveKey(password: string, salt: Uint8Array, iterations: number)
 
 /** Normalizes and validates a private key (64 hex chars, optional 0x). Throws on anything else. */
 export function normalizePrivateKey(raw: string): `0x${string}` {
-  const k = raw.trim().toLowerCase().replace(/^0x/, "");
-  if (!/^[0-9a-f]{64}$/.test(k)) throw new Error("Chave inválida: devem ser 64 caracteres hexadecimais.");
-  return `0x${k}`;
+  const cleaned = raw.replace(/[\s"'`]/g, "");
+  const k = cleaned.toLowerCase().replace(/^0x/, "");
+  if (/^[0-9a-f]{64}$/.test(k)) return `0x${k}`;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k))
+    throw new Error("Isso é uma chave de API (formato xxxxxxxx-xxxx-…), não a chave privada. Use Configurações → Exportar chave privada.");
+  if (/^[0-9a-f]{40}$/.test(k)) throw new Error("Isso é um endereço de carteira, não a chave privada. A chave privada tem 0x e mais 64 caracteres.");
+  throw new Error(`Chave inválida: a chave privada tem 0x e mais 64 caracteres (0-9, a-f); foram colados ${cleaned.length}.`);
 }
 
 export function passwordProblem(p: string): string | null {
