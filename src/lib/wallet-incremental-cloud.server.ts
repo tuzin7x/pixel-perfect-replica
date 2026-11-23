@@ -542,5 +542,21 @@ export async function runWalletIncrementalCloud(
     if (finished.error)
       return { ...summary, status: "error" as const, reason: "incremental_run_log_unavailable" };
   }
+  // Optional notification bridge. The wallet ledger and checkpoint are already
+  // committed: a notification outage must not replay or reverse those writes.
+  // Existing managed wallet-sync cadence drives this; never add an Actions cron.
+  if ((status === "success" || status === "partial") &&
+      process.env.TERMINAL_WALLET_NOTIFICATIONS_ENABLED === "true") {
+    try {
+      const { deliverTerminalWalletNotifications } = await import("./terminal-alert-delivery.server");
+      await deliverTerminalWalletNotifications(
+        db as unknown as SupabaseClient<Database>,
+        Date.now(),
+        AbortSignal.timeout(3_000),
+      );
+    } catch (error) {
+      console.warn("terminal_notice_delivery_deferred", error instanceof Error ? error.message : "unknown");
+    }
+  }
   return summary;
 }
