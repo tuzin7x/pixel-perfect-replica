@@ -8,6 +8,7 @@ import type { AlertItem, AlertKind } from "@/lib/alerts.server";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalPageIntro, TerminalEmpty, friendlyCard } from "./terminal-friendly";
 import { TerminalState, terminalDate } from "./terminal-shared";
+import { LatencyStrip } from "./latency-strip";
 
 const KIND: Record<AlertKind, { label: string; icon: typeof Bell }> = {
   suspeita: { label: "Suspeita", icon: Siren },
@@ -64,6 +65,7 @@ export function AlertCenterView() {
           {perm === "denied" && <span className="text-xs text-muted-foreground">Avisos bloqueados nas configurações do navegador.</span>}
         </div>
       </TerminalPageIntro>
+      <LatencyStrip screenUpdatedAt={q.dataUpdatedAt || undefined} />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtro">
         {([["unread", "Não lidos"], ["all", "Todos"], ["suspeita", "Suspeita"], ["carteira", "Carteiras"], ["entrada", "Entradas"], ["coleta", "Coleta"]] as const).map(([k, label]) => (
           <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}

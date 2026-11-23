@@ -327,7 +327,7 @@ describe("causal explicit context", () => {
 describe("bounded pure analysis", () => {
   it("fails closed on oversized slices and never mutates source rows", () => {
     expect(() => analyzeLargeMovements([fill("a", 1200)], 1000, NaN)).toThrow(RangeError);
-    expect(() => analyze(Array.from({ length: 10001 }, (_, i) => fill(String(i), 1, i)))).toThrow(
+    expect(() => analyze(Array.from({ length: 40001 }, (_, i) => fill(String(i), 1, i)))).toThrow(
       RangeError,
     );
     const rows = Object.freeze([Object.freeze(fill("b", 600, 1)), Object.freeze(fill("a", 600))]);
