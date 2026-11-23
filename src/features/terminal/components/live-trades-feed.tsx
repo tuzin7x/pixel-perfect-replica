@@ -20,6 +20,9 @@ const MINS = [20, 100, 500] as const;
 /** "SÉRIE", "MAPA 1", "TOTAL DE MAPAS", "HANDICAP -1.5"… from the market title (`marketChip`). */
 const marketKey = (title: string | null | undefined) => (title ? marketChip(title) : "MERCADO");
 const marketLabel = (k: string) => (k === "SÉRIE" ? "Vencedor da série" : k === "MERCADO" ? "Outro mercado" : k.charAt(0) + k.slice(1).toLowerCase());
+/** Market chip next to the side (owner 2026-11-23: "não está especificando qual mercado"). */
+const marketChipText = (k: string) => (k === "SÉRIE" ? "SÉRIE" : k === "MERCADO" ? "OUTRO" : k);
+const marketTone = (k: string) => (k === "SÉRIE" ? "bg-primary/20 text-primary" : k.startsWith("MAPA") ? "bg-sky-500/20 text-sky-300" : k.startsWith("TOTAL") ? "bg-amber-500/20 text-amber-300" : "bg-fuchsia-500/20 text-fuchsia-300");
 const marketOrder = (k: string) => (k === "SÉRIE" ? 0 : k.startsWith("MAPA") ? 1 + Number(k.slice(5) || 0) : k.startsWith("TOTAL") ? 10 : k.startsWith("HANDICAP") ? 11 : 20);
 
 /**
@@ -127,12 +130,13 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
           <WalletChip address={t.wallet} label={t.alias} internal={false} />
           <span className={buy ? "text-emerald-300" : "text-red-300"}>{buy ? "comprou" : "vendeu"}</span>
           <b className="text-foreground">{t.outcome ?? "—"}</b>
+          <span className={"rounded px-1.5 py-px text-[10px] font-black uppercase tracking-wide " + marketTone(marketKey(t.market))}>{marketChipText(marketKey(t.market))}</span>
           <span className="text-muted-foreground">a {(t.price * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>
           {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
-          {marketLabel(marketKey(t.market))}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
-          {" · "}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
+          {showMatch && t.match ? <>{t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
+          {showMatch && t.match ? " · " : ""}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
         </p>
       </div>
       <div className="shrink-0 text-right">
