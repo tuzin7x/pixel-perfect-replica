@@ -70,7 +70,7 @@ function Landing() {
             Partidas monitoradas · {s ? `${s.live} jogo${s.live === 1 ? "" : "s"} ao vivo agora` : q.isError ? "dados ao vivo indisponíveis" : "conectando…"}
           </p>
           <h1 className="lp-up mt-5 max-w-2xl font-display text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl" style={{ animationDelay: "0.2s" }}>
-            Previsões de CS2 com{" "
+            Previsões de CS2 com{" "}
             <span className="bg-gradient-to-r from-[#ff8388] via-[#ff5058] to-[#f6f6f7] bg-clip-text text-transparent">dados verificáveis</span>.
           </h1>
           <p className="lp-up mt-5 max-w-xl text-base text-muted-foreground sm:text-lg" style={{ animationDelay: "0.3s" }}>
