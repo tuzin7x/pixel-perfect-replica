@@ -1693,3 +1693,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **A partir de agora o teste pré-registrado `integrity-paper-v1` conta só as entradas gravadas em `integrity_paper_entries`.** As recalculadas na tela não entram na leitura das 150.
 - **Coleta:** 10 mercados por rodada e 8 requisições por rodada; prioridade para jogos ao vivo ou das próximas 24 h. Rodízio corrigido: a última janela ficava com vagas vazias.
 - **PRs de refactor:** 25 integrados; #244 e #249 superados pelo redesign; 8 pendentes de rebase (#257, #263, #266, #267, #269, #270, #280, #281).
+
+## 2026-11-23 (~10h30 UTC): Claude — coleta de carteiras estava parada (checkpoint no limite) e foi religada
+- **Medição antes:** nas 6 h anteriores, 222 operações de 12 mercados; atraso entre operação e chegada p50 ≈ 4,5 h e p95 ≈ 40 h. Todas as rodadas recentes gravaram **zero** operações, com o erro `checkpoint_invalid_or_oversized`.
+- **Causa:** o checkpoint do coletor guardava o estado de todo mercado que o rodízio já visitou (92 mercados, 1,99 MB) e nunca descartava nenhum. Ao chegar perto do limite de 2 MB, qualquer atualização passava do teto e era recusada.
+- **Reparo operacional (dona autorizou religar a coleta):** o checkpoint foi enxugado no banco, mantendo só os mercados com página pendente (nenhum tinha). Nenhuma operação gravada foi tocada: o estado de cada mercado é refeito na próxima leitura, e a impressão digital no ledger impede duplicatas.
+- **Correção no código:** o controlador descarta os mercados que saíram da seleção e não têm página pendente. O teto de carga passou para 4 MB, só para conseguir carregar e podar um checkpoint antigo uma vez. Teste: `wallet-incremental.test.ts`.

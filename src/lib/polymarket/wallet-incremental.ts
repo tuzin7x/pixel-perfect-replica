@@ -467,8 +467,16 @@ export class WalletIncrementalController {
           throw new CheckpointConflict("checkpoint_create_conflict");
       } else
         checkpoint = validateWalletIncrementalCheckpoint(raw, this.options.scopeId, this.config);
-      if (this.conditionIds.some((id) => !checkpoint!.markets[id]))
+      // Prune markets that left the selection and hold no pending page (7x NEXT, 2026-11-23): the checkpoint
+      // kept every market the rotation ever visited, reached the size cap and every round failed with
+      // checkpoint_invalid_or_oversized. A market that comes back starts a fresh head read; the ledger
+      // fingerprint keeps the append idempotent, so nothing is duplicated.
+      const stale = Object.keys(checkpoint.markets).filter(
+        (id) => !this.conditionIds.includes(id) && !checkpoint!.markets[id]!.pending,
+      );
+      if (stale.length || this.conditionIds.some((id) => !checkpoint!.markets[id]))
         await update((next) => {
+          for (const id of stale) delete next.markets[id];
           for (const id of this.conditionIds) next.markets[id] ??= emptyMarket(this.now());
         });
       // Pending page is a write-ahead record. Recover it before issuing more API work.
