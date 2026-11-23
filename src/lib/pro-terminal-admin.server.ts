@@ -9,6 +9,12 @@ export async function assertTerminalAdmin(context: { supabase: any; userId: stri
   if (error || data !== true) throw new Error("Acesso restrito a administradores.");
 }
 
+/** Owner only (2026-11-23): Administração, member roles and anything that moves the owner's real money. */
+export async function assertOwner(context: { supabase: any; userId: string }) {
+  const { data, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "owner" });
+  if (error || data !== true) throw new Error("Acesso restrito ao dono do site.");
+}
+
 export async function addTerminalWallet(db: any, input: ReturnType<typeof validateTerminalWallet>) {
   const { data: existing, error: readError } = await db
     .from("wallet_addresses")

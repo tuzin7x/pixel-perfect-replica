@@ -5028,7 +5028,7 @@ export type Database = {
       wallet_incremental_preflight: { Args: never; Returns: Json }
     }
     Enums: {
-      app_role: "admin" | "user"
+      app_role: "admin" | "user" | "moderator" | "owner"
       match_format: "BO1" | "BO3" | "BO5"
       match_status: "upcoming" | "live" | "finished" | "cancelled" | "postponed"
       source_status:
@@ -5167,7 +5167,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "user"],
+      app_role: ["admin", "user", "moderator", "owner"],
       match_format: ["BO1", "BO3", "BO5"],
       match_status: ["upcoming", "live", "finished", "cancelled", "postponed"],
       source_status: [

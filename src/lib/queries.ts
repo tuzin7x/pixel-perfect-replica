@@ -37,7 +37,8 @@ export const currentUserQuery = queryOptions({
     return {
       id: auth.user.id,
       email: auth.user.email ?? "",
-      isAdmin: (roles ?? []).some((r) => r.role === "admin"),
+      isAdmin: (roles ?? []).some((r) => r.role === "admin" || r.role === "moderator" || r.role === "owner"),
+      isOwner: (roles ?? []).some((r) => r.role === "owner"),
       profile,
     };
   },

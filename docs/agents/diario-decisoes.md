@@ -1740,3 +1740,7 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - Pedido: abas do Fixers utilizáveis, jogos ao vivo e próximos como em Partidas, clicar no jogo e ver quem aposta, notificação quando carteira suspeita entra ou sai.
 - Feito: aba Jogos (destino padrão), seção "Quem está apostando" (`engine/match-bettors.ts`), marcação manual (`suspicious_wallets`), eventos append-only (`wallet_match_events`, migração 0191) detectados a cada coleta, alertas + Telegram + aviso na tela.
 - Regra de "suspeita" é descritiva (marcada/seguida, nova e ≥ US$ 1.000, ou ≥ US$ 1.000 com troca de lado/saída antes do jogo); não entra em palpite, índice ou ordem real.
+
+## 2026-11-23 (~18h30 UTC): dono — cargos admin, moderador e owner
+- Pedido: admin ou mod veem tudo do site (inclusive adicionar carteira), menos Administração; só a conta owner vê Administração.
+- Feito: migração 0192 (enum `moderator` e `owner`, `has_role('admin')` aceita os dois, conta que era admin vira owner); Administração, membros e dinheiro real só para owner; seletor "Acesso" em Administração › Membros. R60 no AGENTS.md.
