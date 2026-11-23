@@ -36,6 +36,7 @@ import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
 import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
+import { LiveOddsCard } from "@/components/live-odds-card";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -167,7 +168,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
   const {query:liveOdds,stream:oddsStream,feedAt:oddsFeedAt}=usePolymarketLiveQuotes();
   const quote=liveOdds.data?.quotes[match.id];
   const oddsUsable=marketCell(quote,match.id,Date.now()).kind==="odds";
-  const oddsView=<PolymarketMatchOddsView
+  // Redesigned live odds card (owner 2026-11-23); the old card stays for the no-quote states.
+  const oddsView=quote?<LiveOddsCard quote={quote} stream={oddsStream} feedAt={oddsFeedAt}
+    team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}/>:<PolymarketMatchOddsView
     quote={quote} stream={oddsStream} feedAt={oddsFeedAt}
     pending={liveOdds.isPending} error={liveOdds.isError}
     team1={match.team1?.name??"Equipe 1"}
@@ -412,10 +415,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
       {/* Phones (< md): the pick box sits above the odds card so the decision is in the
           first screen (designer review 2026-11-09: it was at y=969 on a 844-px screen).
           Same component and inputs as the summary box, which is shown from md up. */}
-      <BotPickBox className="md:hidden" botVisual={closedPick?closedPick.pick?.visual??null:earlyPick??mobilePick}
-        pending={closedPick?closedPick.pending:canPreviewElo && confirmedPregame.isLoading && !earlyPick}
-        failed={closedPick?closedPick.failed:canPreviewElo && confirmedPregame.isError} team1Name={match.team1?.name ?? "Equipe 1"}
-        cell={marketCell(quote, match.id, Date.now())} value={valueView} closed={closedPick?.pick} openLabel={openLabel}/>
+      {/* No picks on the match page (owner 2026-11-23: "tira tudo sobre palpites"). */}
 
       {(match.status==="live"||match.status==="upcoming")&&(oddsUsable?oddsView:
         // Space for the Polymarket card while its query loads (CLS review
@@ -449,7 +449,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
                   games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
-                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} earlyPick={earlyPick} openLabel={openLabel} full={false} />
+                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} earlyPick={earlyPick} openLabel={openLabel} full={false} hidePick />
               </SectionCard>
               <Button type="button" variant="outline" className="w-full gap-1.5" data-full-analysis-toggle=""
                 onClick={() => setFullView(true)}>
@@ -467,7 +467,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
               <TabsTrigger value="maps">Mapas</TabsTrigger>
               <TabsTrigger value="players">Jogadores</TabsTrigger>
               <TabsTrigger value="h2h">Confrontos</TabsTrigger>
-              <TabsTrigger value="model">Modelo</TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="space-y-2 pt-2">
               <SectionCard title="Resumo da partida" icon={<Swords className="size-3.5" />}>
@@ -476,23 +475,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
                   team1={{ id: match.team1_id, name: match.team1?.name ?? "Equipe 1" }}
                   team2={{ id: match.team2_id, name: match.team2?.name ?? "Equipe 2" }}
                   games={finished} h2h={h2h} insight={pregame} pending={canPreviewElo && confirmedPregame.isLoading} failed={canPreviewElo && confirmedPregame.isError}
-                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} earlyPick={earlyPick} openLabel={openLabel} />
+                  marketCellView={marketCell(quote, match.id, Date.now())} valueView={valueView} closedPick={closedPick} earlyPick={earlyPick} openLabel={openLabel} hidePick />
               </SectionCard>
-              {canPreviewElo&&pregame&&<PregameInsightPanel insight={pregame} tz={tz}
-                kickoffMs={kickoffMs} priceReadFailed={quote?.readFailed===true}
-                team1Name={match.team1?.name??"Equipe 1"}
-                team2Name={match.team2?.name??"Equipe 2"} />}
-              {canPreviewElo&&pregame&&<MarketAnalysisPanel
-                matchId={match.id}
-                status={match.status==="live"?"live":"upcoming"}
-                quote={quote} assessment={pregame.assessment}
-                team1={match.team1?.name??"Equipe 1"}
-                team2={match.team2?.name??"Equipe 2"}
-                score={{team1:match.team1_score,team2:match.team2_score}}/>}
-              <WhyPickPanel matchId={match.id} insight={pregame} tz={tz} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
-                pickName={pregame?unifiedPickVisual(botPickVisual({insight:pregame,team1:match.team1?.name??"Equipe 1",team2:match.team2?.name??"Equipe 2",
-                  live:match.status==="live",eligible:true}),mlPickView(pregame.mlForecast,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",fallbackPickSampleOk(pregame.form1,pregame.form2)),
-                  ensemblePickView(pregame.ensembleP1,match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2",pregame.agreementGate?.removed===true,fallbackPickSampleOk(pregame.form1,pregame.form2)))?.name??null:null}/>
               <MapOutlookPanel matchId={match.id} team1={match.team1?.name??"Equipe 1"} team2={match.team2?.name??"Equipe 2"}
                 live={match.status==="live"} score1={match.team1_score} score2={match.team2_score}/>
               {canPreviewElo&&confirmedPregame.isLoading&&
@@ -600,56 +584,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
               </SectionCard>
             </TabsContent>
 
-            <TabsContent value="model" className="space-y-4 pt-3">
-              <SectionCard title="Projeção quantitativa pré-jogo" icon={<Activity className="size-4" />}>
-                {savedPreMatch && savedOnSlots ? <div className="space-y-3">
-                  <p className="text-xs font-semibold text-primary">Previsão pré-jogo registrada</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-md bg-muted/20 p-3">
-                      <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team1,1)}</p>
-                    </div>
-                    <div className="rounded-md bg-muted/20 p-3">
-                      <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
-                      <p className="text-xl font-bold tabular-nums">{formatPct(savedOnSlots.team2,1)}</p>
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    Versão: {savedPreMatch.model_version_id} · Registrada em {formatDateTime(savedPreMatch.created_at,tz)}.
-                    Valores imutáveis, independentes de odds.
-                    {savedPreMatch.resolved_at?" Resultado avaliado.":" Aguardando resultado oficial."}
-                  </p>
-                </div> : canPreviewElo && eloPrediction?.sufficientData ? (
-                  <div className="space-y-4">
-                    <p className="text-xs leading-5 text-muted-foreground">
-                      Estimativa exploratória a partir de séries encerradas reais. Não usa odds, mas ainda não considera vetos nem alterações de escalação.
-                    </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-lg bg-muted/20 p-4">
-                        <p className="truncate text-xs text-muted-foreground">{match.team1?.name}</p>
-                        <p className="mt-1 text-2xl font-bold tabular-nums text-team-a">{formatPct(eloPrediction.probability1)}</p>
-                        <p className="text-xs text-muted-foreground">Elo {Math.round(eloPrediction.team1.rating)} · {eloPrediction.team1.games} jogos</p>
-                      </div>
-                      <div className="rounded-lg bg-muted/20 p-4">
-                        <p className="truncate text-xs text-muted-foreground">{match.team2?.name}</p>
-                        <p className="mt-1 text-2xl font-bold tabular-nums text-team-b">{formatPct(eloPrediction.probability2)}</p>
-                        <p className="text-xs text-muted-foreground">Elo {Math.round(eloPrediction.team2.rating)} · {eloPrediction.team2.games} jogos</p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Histórico total: {eloPrediction.historicalSamples} séries.
-                      Avaliações cronológicas disponíveis: {elo.data?.evaluationCount ?? 0}.
-                      Não é uma previsão registrada ou um sinal de aposta.
-                    </p>
-                  </div>
-                ) : canPreviewElo && coldStart ? (
-                  <ColdStartBox result={coldStart} team1={match.team1?.name ?? "Equipe 1"} team2={match.team2?.name ?? "Equipe 2"}
-                    games1={eloTeam1?.games ?? 0} games2={eloTeam2?.games ?? 0} samples={elo.data?.finishedCount ?? 0} />
-                ) : <Placeholder title={canPreviewElo ? "Ainda não há base para estimar a partida" : "Projeção disponível só antes do início"}
-                  detail={canPreviewElo ? "Nenhuma das equipes tem séries encerradas suficientes no histórico importado." :
-                    "Partidas encerradas, adiadas sem confirmação ou canceladas não recebem nova projeção."} />}
-              </SectionCard>
-            </TabsContent>
           </Tabs>
           </div>)}
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}

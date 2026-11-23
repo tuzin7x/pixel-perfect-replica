@@ -75,58 +75,30 @@ function renderPage() {
 const boxes = () => Array.from(document.querySelectorAll("[data-bot-pick-box]")).map((b) => (b.textContent ?? "").replace(/\s+/g, " "));
 
 describe("match page of a finished fixture", () => {
-  it("shows the pick recorded in the ledger, not 'Skippar'", async () => {
-    ledgerRows = [opinion];
-    renderPage();
-    await waitFor(() => expect(boxes().some((t) => t.includes("Alpha") && t.includes("74,2%"))).toBe(true));
-    expect(boxes().join(" | ")).not.toContain("Skippar");
-    expect(boxes().join(" | ")).toContain("acertou");
-    expect(ledgerReads).toHaveBeenCalled();
+  // Owner 2026-11-23: no picks on the match page, recorded or not (the ledger itself is untouched).
+  it("shows no pick box, with or without a recorded pick", async () => {
+    for (const rows of [[opinion], []]) {
+      ledgerRows = rows;
+      const { unmount } = renderPage();
+      expect(await screen.findByRole("button", { name: /Ver análise completa/ })).toBeTruthy();
+      expect(boxes()).toEqual([]);
+      expect(document.body.textContent).not.toContain("Sem palpite registrado");
+      unmount();
+    }
   });
 
-  it("without a recorded pick says so explicitly, never 'Skippar'", async () => {
-    ledgerRows = [];
-    renderPage();
-    await waitFor(() => expect(screen.getAllByText("Sem palpite registrado").length).toBeGreaterThan(0));
-    expect(boxes().join(" | ")).not.toContain("Skippar");
-  });
-
-  // Shape of the real row 5d44a79f (2026-11-07, published site): the forecast was recorded as
-  // The Last Resort 63,1% x DNK 36,9%; the provider then swapped team 1 <-> team 2 and the
-  // Modelo tab showed "DNK 63,1%". Here the snapshot's team 1 is Beta (t2), now in slot 2.
-  it("Modelo tab keeps each recorded number under its own team after the provider swaps the slots", async () => {
-    ledgerRows = [];
-    savedForecasts = [{
-      id: "forecast", match_id: MATCH_ID, is_pre_match: true, model_version_id: "elo-bo3-chronological-v1",
-      created_at: "2026-11-09T04:57:11Z", resolved_at: null,
-      team1_win_prob: 0.6311653026761107, team2_win_prob: 0.3688346973238893,
-      inputs_snapshot: { team1Id: "t2", team2Id: "t1", fixtureScheduledAt: "2026-11-09T16:00:00Z" },
-    }];
-    renderPage();
-    // Clean view by default (owner, 2026-11-16): the tabs live in the full analysis.
-    fireEvent.click(await screen.findByRole("button", { name: /Ver análise completa/ }));
-    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Modelo" }), { button: 0 });
-    const label = await screen.findByText("Previsão pré-jogo registrada");
-    const text = (label.parentElement?.textContent ?? "").replace(/\s+/g, " ");
-    expect(text).toContain("Alpha36,9%");
-    expect(text).toContain("Beta63,1%");
-    savedForecasts = [];
-  });
-
-  it("opens clean: pick and short summary only; the full analysis (tabs) mounts on demand and closes again", async () => {
+  it("opens clean: short summary only; the full analysis (tabs, no Modelo tab) mounts on demand and closes again", async () => {
     ledgerRows = [];
     const { container } = renderPage();
     expect(await screen.findByRole("button", { name: /Ver análise completa/ })).toBeTruthy();
     expect(container.querySelector("[data-clean-view]")).not.toBeNull();
-    expect(screen.queryByRole("tab", { name: "Modelo" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Mapas" })).toBeNull();
     expect(screen.queryByText("Histórico e equipes")).toBeNull();
-    const cleanText = (container.textContent ?? "").replace(/\s+/g, " ").length;
     fireEvent.click(screen.getByRole("button", { name: /Ver análise completa/ }));
-    expect(await screen.findByRole("tab", { name: "Modelo" })).toBeTruthy();
-    expect(screen.getByText("Histórico e equipes")).toBeTruthy();
-    const fullText = (container.textContent ?? "").replace(/\s+/g, " ").length;
-    expect(cleanText).toBeLessThan(fullText * 0.6);
-    fireEvent.click(screen.getByRole("button", { name: /Mostrar só o essencial/ }));
+    expect(await screen.findByRole("tab", { name: "Mapas" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Modelo" })).toBeNull();
+    expect(screen.getByText("Histórico e equipes")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Mostrar só o essencial/ }));
+    expect(screen.queryByRole("tab", { name: "Mapas" })).toBeNull();
   });
 });
