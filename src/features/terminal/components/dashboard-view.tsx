@@ -18,7 +18,7 @@ import {
   terminalKeys, terminalMoney, terminalTradeTotal,
   terminalWalletName, terminalShortId,
 } from "@/lib/pro-terminal-view";
-import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
+import { collectorHealth, elapsedLabel } from "@/features/terminal/lib/terminal-collector-health";
 import { terminalAlertTitle } from "@/lib/terminal-anomalies";
 import { recordedAction } from "@/lib/terminal-friendly-copy";
 import { verifiedConditionMarketLabels, uniqueConditionLinks, conditionKey } from "@/lib/terminal-market-links";

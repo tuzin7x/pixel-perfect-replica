@@ -1,5 +1,5 @@
-import { conditionKey } from "./terminal-market-links";
-import { terminalNumber } from "./pro-terminal-view";
+import { conditionKey } from "@/lib/terminal-market-links";
+import { terminalNumber } from "@/lib/pro-terminal-view";
 
 export type TerminalMarkerTrade = {
   id: string;
