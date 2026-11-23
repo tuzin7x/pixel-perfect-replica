@@ -34,7 +34,7 @@ export const getArenaLeaderboard = createServerFn({ method: "GET" })
       if (!os || os.length < 1000) break;
     }
     const [{ data: roles }, { data: titles }, { data: seen }] = await Promise.all([
-      db.from("user_roles").select("user_id").eq("role", "admin"),
+      db.from("user_roles").select("user_id").eq("role", "owner"),
       db.from("member_titles").select("user_id,title"),
       ids.length ? db.from("user_presence").select("user_id,last_seen_at").in("user_id", ids) : Promise.resolve({ data: [] }),
     ]);

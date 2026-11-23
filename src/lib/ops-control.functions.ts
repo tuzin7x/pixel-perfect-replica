@@ -22,8 +22,10 @@ export const setOpsFlag = createServerFn({ method: "POST" })
     return { key: input.key as FlagKey, enabled: input.enabled };
   })
   .handler(async ({ context, data }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    const { assertTerminalAdmin, assertOwner } = await import("./pro-terminal-admin.server");
+    // Switches that move the owner's real money stay with the owner; the rest is staff.
+    if (data.key === "real_trading" || data.key === "copytrade_real") await assertOwner(context);
+    else await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { setFlag } = await import("./ops-control.server");
     return setFlag(supabaseAdmin, context.userId, data.key, data.enabled);

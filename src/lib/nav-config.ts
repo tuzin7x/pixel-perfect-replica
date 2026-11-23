@@ -47,6 +47,8 @@ export type NavItem = {
   search?: Record<string, string>;
   visible?: boolean;
   adminOnly?: boolean;
+  /** Only the site owner (Administração). */
+  ownerOnly?: boolean;
   /** Short help shown as the tab's title. */
   hint?: string;
 };
@@ -137,7 +139,7 @@ export const WORKSPACES: Workspace[] = [
     tabs: [
       { to: "/configuracoes", label: "Preferências", icon: Settings },
       { to: "/pro-terminal/settings", label: "Terminal e coleta", icon: Activity, adminOnly: true },
-      { to: "/admin", label: "Administração", icon: ShieldCheck, adminOnly: true },
+      { to: "/admin", label: "Administração", icon: ShieldCheck, adminOnly: true, ownerOnly: true },
     ],
   },
 ];

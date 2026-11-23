@@ -109,7 +109,7 @@ export const getCommunity = createServerFn({ method: "POST" })
       : { data: [] };
     const who = new Map<string, any>((authors ?? []).map((a: any) => [a.user_id, a]));
     const [{ data: roles }, { data: titles }] = await Promise.all([
-      db.from("user_roles").select("user_id").eq("role", "admin"),
+      db.from("user_roles").select("user_id").eq("role", "owner"),
       db.from("member_titles").select("user_id,title"),
     ]);
     const owners = new Set<string>((roles ?? []).map((r: any) => r.user_id));

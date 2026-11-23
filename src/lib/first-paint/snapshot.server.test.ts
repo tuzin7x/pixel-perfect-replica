@@ -140,7 +140,7 @@ describe("loadFirstPaintSnapshot", () => {
     expect(await loadFirstPaintSnapshot(doc("/painel"), deps({ createDb: () => fakeDb(bare).db, verify: async () => ({ sub: OTHER, email: "" }) }).d)).toBeNull();
     // Control: a member without a profile row whose token IS the verified one is served.
     const served = await loadFirstPaintSnapshot(doc("/painel"), deps({ createDb: () => fakeDb(bare).db }).d);
-    expect(served?.seeds[0]).toEqual({ key: ["me"], data: { id: USER, email: "member@example.com", isAdmin: false, profile: null } });
+    expect(served?.seeds[0]).toEqual({ key: ["me"], data: { id: USER, email: "member@example.com", isAdmin: false, isOwner: false, profile: null } });
     // A read that answers a profile row that is not the verified user's (a filter ignored
     // somewhere below this module) is refused as well, whatever the token says.
     const wrongRow = () => {
