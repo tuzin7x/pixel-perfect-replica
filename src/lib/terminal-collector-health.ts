@@ -42,8 +42,8 @@ export function collectorHealth(run: CollectorRun, now: number): CollectorHealth
   };
   if (run.status === "success" && Number.isFinite(finished)) return {
     level: "live",
-    label: "LIVE",
-    detail: "Coleta recente concluída; não garante latência em segundos.",
+    label: "COLETA RECENTE",
+    detail: "Rodada recente concluída; não há confirmação de streaming de carteiras.",
   };
   return {
     level: "degraded",

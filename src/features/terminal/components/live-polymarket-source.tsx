@@ -27,8 +27,8 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
   const query = useQuery({
     queryKey: ["pro-terminal", "public-source-v2"],
     queryFn: () => load(),
-    staleTime: 20_000,
-    refetchInterval: 30_000,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
     refetchIntervalInBackground: false,
     retry: 1,
   });
@@ -67,7 +67,7 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
         <span>API consultada: <strong className="text-foreground">{checked ? terminalDate(checked, timezone) : "—"}</strong></span>
         <span>Mercados consultados: <strong className="text-foreground">{snapshot?.marketsChecked ?? "—"}</strong></span>
         <span>Última operação a partir de {terminalMoney(minimum)}: <strong className="text-foreground">{last ? since(last) : "não observada"}</strong></span>
-        <span>Próxima atualização da tela: a cada 30s, com a página aberta</span>
+        <span>Próxima consulta: a cada 15s, com esta seção aberta e visível</span>
       </div>
       {query.isPending && (
         <p role="status" className="text-sm text-muted-foreground">Buscando operações públicas atuais na Polymarket...</p>

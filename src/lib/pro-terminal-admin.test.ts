@@ -154,6 +154,35 @@ describe("operational status matches the actual 0180 schema", () => {
       }
     },
   );
+  it("exposes head/backfill latency independently without leaking traces", async () => {
+    const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
+    const row = {
+      run_started_at: "2026-11-22T21:00:00Z",
+      run_completed_at: "2026-11-22T21:00:05Z",
+      error_count: 0,
+      metadata: {
+        status: "partial", requestCount: 2, headRequests: 1, historyRequests: 1,
+        latency: {
+          sourceMs: { n: 3, p50: 2207000, p95: 2207000 },
+          headSourceMs: { n: 1, p50: 2400, p95: 2400 },
+          historySourceMs: { n: 2, p50: 2207000, p95: 2700000 },
+        },
+        traces: [{ privateAddress: "0x" + "f".repeat(40) }],
+      },
+    };
+    const query = {
+      select: () => query,
+      order: () => query,
+      limit: async () => ({ data: [row], error: null }),
+    };
+    const status = await readTerminalSyncStatus({ from: () => query } as any);
+    expect(status?.latency).toMatchObject({
+      head: { n: 1, p50: 2400 },
+      history: { n: 2, p50: 2207000 },
+    });
+    expect(status?.diagnostics).toMatchObject({ headRequests: 1, historyRequests: 1 });
+    expect(JSON.stringify(status)).not.toContain("privateAddress");
+  });
   it("keeps an explicit failed run distinct from partial and exposes only measured counters", async () => {
     const { readTerminalSyncStatus } = await import("./pro-terminal-admin.server");
     const row = {
