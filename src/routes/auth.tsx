@@ -103,8 +103,8 @@ function AuthPage() {
     <div className="relative min-h-screen overflow-hidden bg-[#08090c]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: "linear-gradient(rgba(255,91,98,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,91,98,.55) 1px,transparent 1px)", backgroundSize: "44px 44px" }} />
-        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-red-700/15 blur-[110px]" />
-        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-rose-700/10 blur-[110px]" style={{ animationDelay: "1.5s" }} />
+        <div className="lp-glow absolute -left-32 top-10 size-[460px] rounded-full bg-violet-700/15 blur-[110px]" />
+        <div className="lp-glow absolute -right-32 bottom-0 size-[420px] rounded-full bg-fuchsia-700/10 blur-[110px]" style={{ animationDelay: "1.5s" }} />
       </div>
       <div className="relative mx-auto grid min-h-screen max-w-7xl items-center gap-10 px-4 py-8 sm:px-6 lg:grid-cols-[1.1fr_minmax(0,26rem)]">
         {/* showcase */}

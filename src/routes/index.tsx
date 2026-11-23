@@ -36,8 +36,8 @@ function Landing() {
       {/* backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,91,98,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(255,91,98,.55) 1px,transparent 1px)", backgroundSize: "44px 44px", maskImage: "radial-gradient(ellipse 80% 60% at 50% 20%, #000 30%, transparent 75%)" }} />
-        <div className="lp-glow absolute -left-40 top-20 size-[520px] rounded-full bg-red-700/15 blur-[120px]" />
-        <div className="lp-glow absolute -right-40 top-60 size-[480px] rounded-full bg-rose-700/10 blur-[120px]" style={{ animationDelay: "1.5s" }} />
+        <div className="lp-glow absolute -left-40 top-20 size-[520px] rounded-full bg-violet-700/15 blur-[120px]" />
+        <div className="lp-glow absolute -right-40 top-60 size-[480px] rounded-full bg-fuchsia-700/10 blur-[120px]" style={{ animationDelay: "1.5s" }} />
         <img src={operatorImg} alt="" className="absolute right-0 top-0 hidden h-[900px] w-[60%] object-cover opacity-[0.22] lg:block"
           style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 40%, #000 25%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 40%, #000 25%, transparent 72%)" }} />
       </div>
@@ -119,9 +119,9 @@ function Landing() {
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
-            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
-              <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-red-400/10">0{i + 1}</span>
-              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9]/40 to-[#8b5cf6]/20 ring-1 ring-red-400/25">
+            <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-violet-400/40 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
+              <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-violet-400/10">0{i + 1}</span>
+              <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9]/40 to-[#8b5cf6]/20 ring-1 ring-violet-400/25">
                 <Icon className="size-5 text-[#c4b5fd]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
@@ -145,7 +145,7 @@ function Landing() {
             ))}
           </div>
         </div>
-        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-red-500/10 to-transparent p-7">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-violet-500/10 to-transparent p-7">
           <h3 className="font-display text-2xl font-black">Resultado por formato</h3>
           <p className="mt-2 text-sm text-muted-foreground">Números reais do placar oficial, atualizados ao vivo.</p>
           <div className="mt-5 space-y-4">

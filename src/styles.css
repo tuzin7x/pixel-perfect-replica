@@ -6,7 +6,7 @@
 
 /*
  * 7x Intelligence visual foundation.
- * Black/red identity; restrained color signifies interaction or actual status.
+ * Black/purple identity; restrained color signifies interaction or actual status.
  * The rest of the site keeps existing semantic CSS variables.
  */
 
@@ -391,7 +391,7 @@
 @keyframes lp-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 @property --lp-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes lp-border { to { --lp-angle: 360deg; } }
-.lp-orbit { background: conic-gradient(from 0deg, #8b5cf6, transparent 35%, #d83b45 55%, transparent 80%, #ff9ca0); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: lp-spin 6s linear infinite; }
+.lp-orbit { background: conic-gradient(from 0deg, #8b5cf6, transparent 35%, #d946ef 55%, transparent 80%, #c4b5fd); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); animation: lp-spin 6s linear infinite; }
 .lp-orbit-rev { border: 1px dashed rgba(255,80,88,0.38); animation: lp-spin 14s linear infinite reverse; }
 .lp-sweep::before { content: ""; position: absolute; inset: 0; background: conic-gradient(from 0deg, transparent 0 300deg, rgba(255,80,88,0.25) 360deg); animation: lp-sweep 3s linear infinite; }
 .lp-mono { animation: lp-float 4s ease-in-out infinite; }
@@ -401,7 +401,7 @@
 .lp-ping { transform-box: fill-box; transform-origin: center; animation: lp-ping 1.8s ease-out infinite; }
 .lp-marquee { animation: lp-marquee 40s linear infinite; }
 .lp-marquee:hover { animation-play-state: paused; }
-.lp-card { background: conic-gradient(from var(--lp-angle), #972331, #ff5a61, #2e131a, #972331); animation: lp-border 6s linear infinite; box-shadow: 0 0 70px -28px rgb(139 92 246 / 32%); }
+.lp-card { background: conic-gradient(from var(--lp-angle), #5b21b6, #a78bfa, #1e1033, #5b21b6); animation: lp-border 6s linear infinite; box-shadow: 0 0 70px -28px rgb(139 92 246 / 32%); }
 .lp-up { animation: lp-up 0.8s cubic-bezier(.2,.8,.2,1) both; }
 .lp-glow { animation: lp-glow 3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
@@ -417,7 +417,7 @@
 }
 
 
-/* 7x NOVA: systematic black / red identity. No new animation runtime. */
+/* 7x NOVA: systematic black / purple identity. No new animation runtime. */
 @layer base {
   :root {
     --radius: 0.75rem;
