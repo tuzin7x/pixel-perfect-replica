@@ -47,7 +47,7 @@ export function BotPickBox({ botVisual, pending, failed, team1Name, cell, value,
   </div>;
 }
 
-export function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView, closedPick = null, earlyPick = null, openLabel, full = true }: {
+export function MatchSummary({ tz, status, live, isLan, format, tournament, kickoff, team1, team2, games, h2h, insight, pending, failed = false, marketCellView, valueView, closedPick = null, earlyPick = null, openLabel, full = true, hidePick = false }: {
   tz: string; status: string; live:boolean; isLan: boolean | null; format: string | null; tournament: string | null;
   kickoff: string | null; team1: { id: string | null; name: string }; team2: { id: string | null; name: string };
   games: HistoricGame[]; h2h: HistoricGame[]; insight: PregameInsight | undefined; pending: boolean;
@@ -65,6 +65,8 @@ export function MatchSummary({ tz, status, live, isLan, format, tournament, kick
   /** Clean view (owner, 2026-11-16: "só o necessário"): no evidence text and no per-fact source line;
    * the full analysis shows both. */
   full?: boolean;
+  /** Match page without picks (owner 2026-11-23). */
+  hidePick?: boolean;
 }) {
   const botVisual=botPickVisual({
     insight,team1:team1.name,team2:team2.name,live,
@@ -85,10 +87,10 @@ export function MatchSummary({ tz, status, live, isLan, format, tournament, kick
     rank: insight ? { team1: insight.rank1?.position ?? null, team2: insight.rank2?.position ?? null, date: insight.rankingDate } : null });
   return <div className="space-y-2.5">
     {/* md+: the pick box leads the summary; phones get the same box above the odds card. */}
-    <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:(!insight&&earlyPick)||botVisual} pending={closedPick?closedPick.pending:pending&&!earlyPick}
-      failed={closedPick?closedPick.failed:failed} team1Name={team1.name} cell={marketCellView} value={valueView} closed={closedPick?.pick} openLabel={openLabel}/>
+    {!hidePick && <BotPickBox className="hidden md:block" botVisual={closedPick?closedPick.pick?.visual??null:(!insight&&earlyPick)||botVisual} pending={closedPick?closedPick.pending:pending&&!earlyPick}
+      failed={closedPick?closedPick.failed:failed} team1Name={team1.name} cell={marketCellView} value={valueView} closed={closedPick?.pick} openLabel={openLabel}/>}
     {/* Evidence detail sits outside the pick box: one label per pick (designer review 2026-11-09). */}
-    {full && pick.side && <EvidenceDetails pick={pick} leanOf={pick.tier === "lean" && botVisual ? { name: botVisual.name, percent: botVisual.percent } : null}/>}
+    {!hidePick && full && pick.side && <EvidenceDetails pick={pick} leanOf={pick.tier === "lean" && botVisual ? { name: botVisual.name, percent: botVisual.percent } : null}/>}
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <SummaryCell label="Torneio" value={tournament ?? "não disponível"} />
       <SummaryCell label="Formato" value={format ?? "não disponível"} />

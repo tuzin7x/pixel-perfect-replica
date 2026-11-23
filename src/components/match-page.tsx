@@ -5,8 +5,6 @@ import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/status";
 import { MatchLiveWorkspace } from "@/components/match-live-workspace";
 import { AwpyMatchReport } from "@/components/awpy-match-report";
-import { ArenaPickPanel } from "@/components/arena-pick-panel";
-import { AiPickExplainer } from "@/components/ai-pick-explainer";
 import { MapStatsPanel } from "@/components/map-stats-panel";
 import { PlayerFormPanel } from "@/components/player-form-panel";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
@@ -48,10 +46,8 @@ export function MatchPageView({ matchId }: { matchId: string }) {
         </p>
       )}
       <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} />
-      {me?.id&&<AiPickExplainer matchId={match.id}/>}
       {me?.id&&match.team1&&match.team2&&<MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>}
       {me?.id&&match.team1&&match.team2&&<PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>}
-      {me?.id&&<ArenaPickPanel match={match} tz={tz}/>}
       {match.status==="finished"&&<AwpyMatchReport matchId={match.id}/>}
     </AppShell>
   );

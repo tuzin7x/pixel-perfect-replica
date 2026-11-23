@@ -1754,3 +1754,4 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - Endereço da Polymarket conectado: só a linha do servidor de cada conta (a cópia no navegador era compartilhada entre contas no mesmo navegador). Conta real da dona (`getTradingStatus`) passa a ser só owner; as demais contas usam o cofre do navegador.
 - Migração 0194: cargo owner para uma segunda conta, pedido explícito do dono.
 - Correção no mesmo dia (dono): a conta real do servidor não é do cargo owner, é de uma pessoa só (`src/lib/real-account.ts`, `assertRealAccountHolder`). Qualquer outra conta, owner ou admin, opera só com a própria carteira.
+- Página da partida sem palpites (dono): saíram a caixa do 7x Bot, o palpite da Arena, o explicador do palpite e a aba Modelo. Os ledgers continuam intactos. Card de odds redesenhado (`live-odds-card.tsx`): times lado a lado, chance pelo preço, barra e destaque quando a odd mexe; mesma fonte CLOB/WebSocket.
