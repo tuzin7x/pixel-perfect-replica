@@ -10,6 +10,7 @@ import {
   type WindowFlow,
 } from "@/features/terminal/lib/live-market-board";
 import { terminalDate, WalletLink } from "./terminal-shared";
+import { FixersPhaseReport } from "./fixers-phase-report";
 
 type ReadState = "loading" | "error" | "ready" | "unlinked";
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
   timezone: string;
   minUsd: number;
   state: ReadState;
+  scheduledAt: string;
+  matchStatus: string;
   anomalyScore?: number | null | undefined;
 };
 
@@ -50,6 +53,7 @@ function FlowWindowCard({ flow }: { flow: WindowFlow }) {
 
 export function LiveMatchBoard({
   conditions, marketNames, trades, movements, asOf, timezone, minUsd, state, anomalyScore,
+  scheduledAt, matchStatus,
 }: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const selected = chosen && conditions.includes(chosen) ? chosen : conditions[0] ?? null;
@@ -196,6 +200,19 @@ export function LiveMatchBoard({
           <div className="grid gap-3 sm:grid-cols-3" aria-label="Compras observadas por intervalo">
             {snapshot.windows.map((flow) => <FlowWindowCard key={flow.minutes} flow={flow} />)}
           </div>
+
+          <FixersPhaseReport
+            key={selected}
+            conditionId={selected}
+            marketName={marketNames.get(conditionKey(selected)) ?? terminalShortId(selected)}
+            scheduledAt={scheduledAt}
+            matchStatus={matchStatus}
+            trades={trades}
+            movements={movements}
+            asOf={asOf}
+            timezone={timezone}
+            minUsd={minUsd}
+          />
 
           <Card className="space-y-3 rounded-2xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
