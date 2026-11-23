@@ -161,7 +161,9 @@ export function WalletListView() {
           const chip = marketChip(question || market?.eventTitle);
           const price = trade ? Number(trade.price) : NaN;
           const odd = Number.isFinite(price) && price > 0 && price < 1 ? 1 / price : null;
-          const buy = trade?.side === "BUY", sell = trade?.side === "SELL";
+          // A sell at >= 98c is collecting a decided market (the team already won), not leaving a bet.
+          const cashout = trade?.side === "SELL" && Number.isFinite(price) && price >= 0.98;
+          const buy = trade?.side === "BUY", sell = trade?.side === "SELL" && !cashout;
           const tone = buy ? "emerald" : sell ? "rose" : "zinc";
           return (
             <li key={w.id} className={`relative overflow-hidden rounded-xl border bg-card/70 ${buy ? "border-emerald-500/30" : sell ? "border-rose-500/30" : "border-border/60"}`}>
@@ -185,7 +187,7 @@ export function WalletListView() {
                 {trade ? (
                   <div className={`rounded-lg border px-3 py-2 ${buy ? "border-emerald-500/40 bg-emerald-500/[0.07]" : sell ? "border-rose-500/40 bg-rose-500/[0.07]" : "border-border"}`}>
                     <p className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-                      <span className={buy ? "text-emerald-300" : sell ? "text-rose-300" : "text-muted-foreground"}>{buy ? "Apostou em" : sell ? "Vendeu (saiu de)" : "Operou"}</span>
+                      <span className={buy ? "text-emerald-300" : sell ? "text-rose-300" : "text-muted-foreground"}>{buy ? "Apostou em" : sell ? "Vendeu (saiu de)" : cashout ? "Resgatou (já ganhou)" : "Operou"}</span>
                       <span className="rounded bg-foreground/10 px-1.5 py-0.5 text-foreground">{chip}</span>
                     </p>
                     <p className="mt-0.5 truncate text-lg font-black">{choice || "resultado não identificado"}</p>
@@ -218,6 +220,7 @@ export function WalletListView() {
       </ul>
       <p className="text-[11px] text-muted-foreground">
         "Apostou em" = comprou cotas desse time. "Vendeu (saiu de)" = vendeu cotas desse time, isto é, tirou dinheiro dele.
+        "Resgatou (já ganhou)" = vendeu a 98¢ ou mais, quando o resultado já estava decidido: é recolher o prêmio, não um sinal.
         Odd = 1 ÷ preço pago. Cada linha mostra a última operação acima do limite; o perfil tem o histórico completo.
       </p>
     </div>
