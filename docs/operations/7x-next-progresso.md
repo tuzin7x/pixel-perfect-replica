@@ -88,6 +88,7 @@ agente da Lovable).
 
 - **Auditoria:** migração 0186 (aditiva, aplicada e conferida) cria `operations_audit_log`, append-only e com leitura só para admin. Registra "conta/regras salvas" e "carteira seguida" com usuário e horário, sem nenhum segredo.
 - PRs do 7x NEXT fechados no GitHub depois da integração: #244–#286, num total de 26.
+- **Publicado:** lote 3 (deploy `74dddf92`) e auditoria (deploy `bb6494e4`), em 23/11 por volta das 11h UTC. Conferido no site: `/inicio`, `/painel` e `/partidas-anteriores` abrem sem erro no desktop e no celular.
 
 ## Bloqueios que dependem da dona
 - **Conferência visual das telas de admin** (Fixers, Operações, monitor, alertas): a conta de teste não é admin. Mudar papel de conta em produção é mudança de segurança: precisa de decisão da dona (ex.: tornar admin uma conta só de teste).
