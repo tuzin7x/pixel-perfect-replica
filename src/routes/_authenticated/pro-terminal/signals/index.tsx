@@ -1,5 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { SignalCenterView } from "@/features/terminal/components/signal-center-view";
 import { isTerminalMatchId } from "@/lib/pro-terminal-contracts";
@@ -21,13 +20,6 @@ function SignalCenterPage() {
   const search = Route.useSearch();
   return (
     <AppShell>
-      <Link
-        to="/pro-terminal"
-        className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Voltar à visão geral
-      </Link>
       <SignalCenterView matchId={search.match} />
     </AppShell>
   );
