@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import {
@@ -29,7 +29,9 @@ import { useTerminalLargeMovements, largeMovementLabels } from "@/lib/use-termin
 import { WalletLink, terminalDate } from "./terminal-shared";
 import { WalletTradeIntelligence } from "./wallet-trade-intelligence";
 import { LivePolymarketSource } from "./live-polymarket-source";
-import { TerminalLiveQuoteFeed } from "./terminal-live-quote-feed";
+const TerminalLiveQuoteFeed = lazy(() =>
+  import("./terminal-live-quote-feed").then(module => ({ default: module.TerminalLiveQuoteFeed })),
+);
 import { WalletPulseChart } from "./wallet-pulse-chart";
 import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
 
@@ -209,7 +211,7 @@ export function DashboardView() {
         <summary className="cursor-pointer text-sm font-semibold">
           Abrir preços CS2 em tempo real · WebSocket público
         </summary>
-        {showQuotes && <div className="mt-3"><TerminalLiveQuoteFeed /></div>}
+        {showQuotes && <div className="mt-3"><Suspense fallback={<p className="text-sm text-muted-foreground">Conectando aos mercados…</p>}><TerminalLiveQuoteFeed /></Suspense></div>}
         <p className="mt-2 text-xs text-muted-foreground">
           As cotações usam streaming enquanto a seção estiver aberta.
           O rastreamento de carteiras continua dependente da coleta e não é instantâneo.
