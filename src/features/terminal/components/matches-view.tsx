@@ -475,7 +475,7 @@ export function MatchesView() {
                     </div>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Recorte das operações armazenadas, não odds atuais, indicação de aposta ou prova de fraude.
+                    Recorte parcial de operações registradas: os valores não são cotações atuais nem confirmação de manipulação.
                   </p>
                 </div>
               )}
