@@ -32,11 +32,13 @@ agente da Lovable).
 | Início | **pronto, novo** | `/inicio`, login cai aqui |
 | Minha Polymarket (leitura) | **pronto, novo** | `/operacoes`, Data API v2 pública, região pelo navegador |
 | Copytrade observar/simular | **pronto, novo** | `/operacoes/copytrade`, `engine/copytrade.ts` (7 testes) |
+| Central de alertas | **pronto (lote 2)** | `/pro-terminal/alertas`: suspeita, carteiras, entradas simuladas e coleta; lido/não lido (`alert_reads`), aviso do navegador |
+| Coleta mais ampla | **pronto (lote 2)** | 10 mercados por rodada (antes 5), 8 requisições por rodada (antes 2), prioridade para jogos ao vivo e das próximas 24 h |
 | Copytrade/ordens reais | **bloqueado** | região close-only; executor não construído |
-| Relatórios persistidos (snapshots) | **ausente** | hoje são recalculados com corte por `received_at`; tabela append-only precisa migração |
-| Regras de copytrade no banco | **ausente** | hoje no navegador (localStorage); migração aditiva pendente |
-| Redesign interno de todas as telas | **parcial** | novos: Início, Operações, monitor; demais telas mantêm o layout do terminal |
-| 35 PRs de refactor (#244–#281) | **não integrados** | movimentos mecânicos de arquivo; reavaliar contra o redesign, muitos ficarão obsoletos |
+| Relatórios persistidos (snapshots) | **pronto (lote 2)** | migração 0185 aplicada; passo `integridade` do job de pesquisa grava `integrity_snapshots` e `integrity_paper_entries`; a tela marca "gravado no momento" × "reconstrução retrospectiva" |
+| Regras de copytrade e conta no banco | **pronto (lote 2)** | `copytrade_settings` por usuário (só endereço público e regras validadas) |
+| Redesign interno de todas as telas | **parcial** | novos: Início, Operações, monitor, alertas; demais telas do terminal com tema e navegação novos (cores fixas trocadas por tokens), layout interno vindo dos PRs #282–#287 |
+| 35 PRs de refactor (#244–#281) | **25 integrados, 2 superados, 8 pendentes** | integrados: 245–248, 250–256, 258–262, 264, 265, 271–279; superados pelo redesign: #244 (navegação) e #249 (landing); pendentes por depender de caminhos movidos depois: #257, #263, #266, #267, #269, #270 (leituras do navegador → servidor) e #280, #281 (coleta) |
 
 ## Navegação antes → depois
 - Painel → 7x Predict › Previsões · Validação (WinRate, Histórico, Laboratório) → subabas do 7x Predict.
@@ -52,10 +54,15 @@ agente da Lovable).
   horizontal no celular. **Não conferido visualmente:** telas de admin (Fixers, Operações, monitor), porque a
   conta de teste não é admin.
 
+## Lote 2 (23/11)
+- Migração **0185** (aditiva, aplicada e conferida: RLS ligado, sem escrita para usuários, gatilhos append-only).
+  Rollback: `DROP` das tabelas `integrity_snapshots`, `integrity_paper_entries`, `copytrade_settings`, `alert_reads`
+  e da função `guard_integrity_paper_entry`.
+- Gravação do monitor como passo `integridade` do job de pesquisa (agendador gerenciado, sem cron novo).
+- Coleta ampliada; central de alertas; preferências de Operações salvas por usuário; 25 PRs de refactor integrados.
+- Testes: `tsc` ok, `vitest` 2.926 ok, `vite build` ok.
+
 ## Próximos passos (priorizados)
-1. Migração aditiva: `integrity_snapshots` (append-only) para congelar o relatório e as entradas simuladas no
-   momento, e `copytrade_rules`/`copytrade_follows` por usuário.
-2. Coletor: ampliar para todos os mercados de CS2 das próximas 24 h e medir p50/p95 de atraso.
-3. Redesign interno das telas do terminal (radar, fluxo, carteira) no mesmo padrão do Início.
-4. Alert Center unificado (inbox lida/não lida) sobre `trade_anomalies` + mudanças do índice.
-5. Reavaliar os PRs de refactor #244–#281 e fechar os superados.
+1. Medir p50/p95 do atraso da coleta ampliada e a cobertura contra o volume da Polymarket.
+2. Rebasear os PRs #257, #263, #266, #267, #269, #270, #280 e #281 sobre o `main` atual (leituras via servidor).
+3. Redesign interno restante (radar, fluxo, perfil de carteira) com conferência visual por uma conta admin.
