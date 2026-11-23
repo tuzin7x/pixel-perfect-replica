@@ -99,6 +99,21 @@ export const readTerminalClaimsForView = createServerFn({ method: "POST" })
     return JSON.stringify(await readConditionClaims(context.supabase, data.conditionIds));
   });
 
+/** Full stored-history read, with the same complete-or-error page cap as before. */
+export const readTerminalFullTradesForView = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: { asOf: string }) => {
+    if (typeof input?.asOf !== "string" || !Number.isFinite(Date.parse(input.asOf)))
+      throw new Error("Data de referência inválida.");
+    return { asOf: input.asOf };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { readFullTerminalTrades } = await import("./pro-terminal-readers");
+    return JSON.stringify(await readFullTerminalTrades(context.supabase, data.asOf));
+  });
+
 /** Return only operational status to an authorized admin, never a service-role client or secret. */
 export const getTerminalSyncStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
