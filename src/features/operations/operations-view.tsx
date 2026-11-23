@@ -285,7 +285,7 @@ export function CopytradeView() {
             <section className="grid gap-3 sm:grid-cols-4" aria-label="Resultado da simulação">
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Cópias simuladas</p><p className="text-2xl font-black">{d.summary.copies}</p></div>
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Não copiadas</p><p className="text-2xl font-black">{d.summary.skipped}</p><p className="text-xs text-muted-foreground">{d.summary.missed} sem preço a tempo</p></div>
-              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Resultado (liquidadas: {d.summary.settled})</p><p className={"text-2xl font-black " + (d.summary.profitUsd >= 0 ? "text-emerald-300" : "text-red-300")}>{usd(d.summary.profitUsd)}</p><p className="text-xs text-muted-foreground">{d.summary.roi == null ? "sem liquidação" : `ROI ${(d.summary.roi * 100).toFixed(1)}%`}</p></div>
+              <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Resultado (liquidadas: {d.summary.settled})</p><p className={"text-2xl font-black " + (d.summary.settled === 0 || d.summary.profitUsd === 0 ? "" : d.summary.profitUsd > 0 ? "text-emerald-300" : "text-red-300")}>{usd(d.summary.profitUsd)}</p><p className="text-xs text-muted-foreground">{d.summary.roi == null ? "sem liquidação" : `ROI ${(d.summary.roi * 100).toFixed(1)}%`}</p></div>
               <div className={friendlySubcard}><p className="text-xs text-muted-foreground">Atraso médio até o preço</p><p className="text-2xl font-black">{d.summary.meanDelaySec == null ? "—" : Math.round(d.summary.meanDelaySec) + " s"}</p></div>
             </section>
           )}

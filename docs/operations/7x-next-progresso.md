@@ -90,6 +90,13 @@ agente da Lovable).
 - PRs do 7x NEXT fechados no GitHub depois da integração: #244–#286, num total de 26.
 - **Publicado:** lote 3 (deploy `74dddf92`) e auditoria (deploy `bb6494e4`), em 23/11 por volta das 11h UTC. Conferido no site: `/inicio`, `/painel` e `/partidas-anteriores` abrem sem erro no desktop e no celular.
 
+## Conferência das telas de admin (23/11)
+- A dona liberou a conta de teste ("mod"). Esse papel não existe no 7x: só há `admin` e `user`. Por isso, a conta recebeu `admin` **temporariamente**, só para a conferência, e o papel foi **revogado** ao final.
+- **Telas conferidas em produção, no desktop e no celular:** `/inicio`, Alertas, Suspeita por partida, Radar, Minha Polymarket e Copytrade. Todas abriram sem erro e com dados reais (35 partidas vinculadas no monitor).
+- **Corrigido:**
+  - rolagem lateral no celular, na lista "Onde mais entrou dinheiro" do Início e no filtro do Radar;
+  - o monitor agora lista as partidas da maior nota de suspeita para a menor, como pede a especificação;
+  - o resultado zerado do copytrade deixou de aparecer em verde.
+
 ## Bloqueios que dependem da dona
-- **Conferência visual das telas de admin** (Fixers, Operações, monitor, alertas): a conta de teste não é admin. Mudar papel de conta em produção é mudança de segurança: precisa de decisão da dona (ex.: tornar admin uma conta só de teste).
 - **Ordens reais e copytrade real:** fora de alcance enquanto a Polymarket for close-only para o Brasil. O executor não existe no código.
