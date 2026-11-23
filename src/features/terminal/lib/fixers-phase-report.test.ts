@@ -163,6 +163,20 @@ describe("Fixers evidence timeline per market", () => {
     expect(late.phases[1]?.price).toBeNull();
   });
 
+  it("explains when qualified wallets disagree with the overall observed buying flow", () => {
+    const rows = [
+      fill("a", -15, "BUY", "Equipe A", 1300),
+      fill("b", -12, "BUY", "Equipe B", 700, { wallet_id: "w2" }),
+      fill("c", -11, "BUY", "Equipe B", 700, { wallet_id: "w3" }),
+      fill("d", -10, "BUY", "Equipe B", 700, { wallet_id: "w4" }),
+    ];
+    const result = buildFixersPhaseReport({ ...input, trades: rows });
+    expect(result.phases[1]?.lead?.outcome).toBe("Equipe B");
+    expect(result.phases[1]?.walletFlow).toMatchObject({
+      outcome: "Equipe A", usd: 1300, direction: "divergente",
+    });
+    expect(result.phases[1]?.explanation.join(" ")).toContain("Divergência observada");
+  });
   it("never invents a score or market volume for an unlinked market", () => {
     const r = buildFixersPhaseReport({ ...input, conditionId: "invalid", trades: [] });
     expect(r.phases).toEqual([]);
