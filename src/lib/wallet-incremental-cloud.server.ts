@@ -22,7 +22,8 @@ const checkpointConfig = {
   // 7x NEXT (2026-11-23): 8 requests per 5-minute round, still far below the public Data API limits.
   maxRequestsPerRound: 8,
   maxRequestsPerMinute: 30,
-  maxCheckpointBytes: 2_000_000,
+  // Room to load an oversized checkpoint once so the controller can prune it (it stays far below after).
+  maxCheckpointBytes: 4_000_000,
 };
 const iso = (time: number) => new Date(time).toISOString();
 type CheckpointRow = {

@@ -388,3 +388,20 @@ describe("isolated wallet incremental collection", () => {
     expect(result.checkpoint).not.toHaveProperty("financialCoverage");
   });
 });
+
+describe("checkpoint pruning (7x NEXT, 2026-11-23)", () => {
+  it("drops markets that left the selection and hold no pending page, so the checkpoint stops growing", async () => {
+    const h = harness();
+    await h.create().runRound();
+    const other = "0x" + "e".repeat(64);
+    const pendingId = "0x" + "d".repeat(64);
+    const s = h.state;
+    s.markets[other] = { ...s.markets[condition]!, pending: null };
+    s.markets[pendingId] = { ...s.markets[condition]!, pending: s.markets[condition]!.pending ?? null };
+    h.state = s;
+    h.advance(60_000);
+    await h.create().runRound();
+    expect(Object.keys(h.state.markets)).toContain(condition);
+    expect(Object.keys(h.state.markets)).not.toContain(other);
+  });
+});
