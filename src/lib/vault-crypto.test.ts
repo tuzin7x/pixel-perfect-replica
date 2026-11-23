@@ -20,7 +20,10 @@ describe("browser vault crypto", () => {
   });
   it("validates keys and passwords", () => {
     expect(normalizePrivateKey("AB".repeat(32))).toBe(PK);
-    expect(() => normalizePrivateKey("0x123")).toThrow();
+    expect(() => normalizePrivateKey("0x123")).toThrow(/foram colados 5/);
+    expect(normalizePrivateKey(" 0x" + "ab".repeat(16) + "\n" + "ab".repeat(16) + " ")).toBe(PK);
+    expect(() => normalizePrivateKey("12345678-abcd-1234-abcd-1234567890ab")).toThrow(/chave de API/);
+    expect(() => normalizePrivateKey("0x" + "a".repeat(40))).toThrow(/endereço/);
     expect(passwordProblem("curta1")).not.toBeNull();
     expect(passwordProblem("semnumeroaqui")).not.toBeNull();
     expect(passwordProblem("boa senha 2026")).toBeNull();
