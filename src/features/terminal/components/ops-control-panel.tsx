@@ -12,7 +12,7 @@ const LABEL: Record<string, string> = {
   copytrade_sim: "Simulação de copytrade",
   alerts: "Central de alertas",
 };
-const ACTION: Record<string, string> = { flag_changed: "Módulo alterado", emergency_stop: "Botão de emergência", reprocess_run: "Verificação manual" };
+const ACTION: Record<string, string> = { flag_changed: "Módulo alterado", emergency_stop: "Botão de emergência", reprocess_run: "Verificação manual", limits_changed: "Limites alterados", real_order: "Ordem real" };
 const mb = (b: number) => (b / 1_048_576).toFixed(1).replace(".", ",") + " MB";
 
 /** Seção 15: switches, emergency lock, measured usage and audit — outside the daily path. */
@@ -37,22 +37,26 @@ export function OpsControlPanel() {
       {d && (
         <div className="mt-3 space-y-4">
           <div className="rounded-xl border border-red-500/40 bg-red-500/5 p-3">
-            <p className="font-semibold">Ordens reais: {d.realTrading.codeEnabled || d.realTrading.flag ? "LIGADAS" : "bloqueadas"}</p>
-            <p className="text-sm text-muted-foreground">Bloqueio no código (sem executor) e no banco (trava que não pode ser desligada pelo app). A Polymarket só permite fechar posições a partir do Brasil.</p>
+            <p className="font-semibold">Ordens reais: {d.realTrading.flag ? "LIGADAS" : "desligadas"}</p>
+            <p className="text-sm text-muted-foreground">Ligue e configure em Operações › Conta real. O botão de emergência desliga as ordens reais e o copytrade real na hora.</p>
             {!confirm ? (
               <button type="button" onClick={() => setConfirm(true)} className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-red-500/60 px-3 text-sm font-bold text-red-200">
                 <OctagonX className="size-4" aria-hidden="true" /> Botão de emergência
               </button>
             ) : (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                <span>Confirmar o bloqueio de novas ordens reais?</span>
+                <span>Desligar agora as ordens reais e o copytrade real?</span>
                 <button type="button" disabled={emergency.isPending} onClick={() => emergency.mutate()} className="min-h-10 rounded-lg bg-red-600 px-3 font-bold text-white">Bloquear agora</button>
                 <button type="button" onClick={() => setConfirm(false)} className="min-h-10 rounded-lg border border-border px-3">Cancelar</button>
               </div>
             )}
-            {emergency.data && <p role="status" className="mt-2 text-sm text-emerald-300">{emergency.data.blocked ? "Confirmado: nenhuma ordem real pode ser enviada (código e banco bloqueados). Registrado na auditoria." : "Atenção: o bloqueio não foi confirmado."}</p>}
+            {emergency.data && <p role="status" className="mt-2 text-sm text-emerald-300">{emergency.data.blocked ? "Confirmado: ordens reais e copytrade real desligados. Registrado na auditoria." : "Atenção: o bloqueio não foi confirmado."}</p>}
           </div>
 
+          <div className={friendlySubcard}>
+            <p className="text-sm font-semibold">Alertas por Telegram: {d.telegram ? <span className="text-emerald-300">ligado</span> : <span className="text-muted-foreground">não configurado</span>}</p>
+            {!d.telegram && <p className="text-xs text-muted-foreground">Crie um bot no Telegram com o @BotFather, mande uma mensagem para ele e descubra o seu chat id (por exemplo, com o @userinfobot). Depois, em Lovable Cloud → Secrets, cadastre <code>TELEGRAM_BOT_TOKEN</code> e <code>TELEGRAM_CHAT_ID</code>. Os alertas urgentes e importantes passam a chegar sozinhos, cada um uma vez só.</p>}
+          </div>
           <div>
             <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><ToggleLeft className="size-4" aria-hidden="true" /> Módulos</h3>
             <ul className="space-y-2">

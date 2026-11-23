@@ -74,12 +74,13 @@ export async function readOpsControl(db: Db, now = Date.now()) {
     db.from("feature_flags").select("key,enabled,note,updated_at"),
     db.from("wallet_sync_runs").select("run_started_at,duration_ms,error_count,trades_inserted,metadata").gte("run_started_at", new Date(now - 24 * 3_600_000).toISOString()).limit(400),
     db.rpc("ops_table_usage"),
-    db.from("operations_audit_log").select("action,details,at").in("action", ["flag_changed", "emergency_stop", "reprocess_run"]).order("at", { ascending: false }).limit(15),
+    db.from("operations_audit_log").select("action,details,at").in("action", ["flag_changed", "emergency_stop", "reprocess_run", "limits_changed", "real_order"]).order("at", { ascending: false }).limit(15),
   ]);
   const { REAL_TRADING_ENABLED } = await import("./engine/copytrade");
   return {
     flags, notes: Object.fromEntries((flagRows.data ?? []).map((r: any) => [r.key, { note: r.note, updatedAt: r.updated_at }])),
     realTrading: { codeEnabled: REAL_TRADING_ENABLED, flag: flags.real_trading },
+    telegram: !!(process.env["TELEGRAM_BOT_TOKEN"]?.trim() && process.env["TELEGRAM_CHAT_ID"]?.trim()),
     collector24h: summarizeRuns(runs.data ?? []),
     tables: (usage.data ?? []).map((t: any) => ({ name: t.table_name, bytes: Number(t.total_bytes), rows: Number(t.est_rows) })),
     audit: audit.data ?? [],
