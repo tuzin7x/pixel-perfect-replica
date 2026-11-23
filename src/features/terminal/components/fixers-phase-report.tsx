@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { terminalMoney } from "@/lib/pro-terminal-view";
 import { terminalDate, WalletLink } from "./terminal-shared";
@@ -23,7 +23,7 @@ type Props = {
 };
 
 function ReportSection({ number, title, children }: {
-  number: number; title: string; children: React.ReactNode;
+  number: number; title: string; children: ReactNode;
 }) {
   return <div className="space-y-1.5">
     <h5 className="text-sm font-bold"><span className="mr-2 text-emerald-400">{number}.</span>{title}</h5>
