@@ -9,6 +9,7 @@ import type { MoneyFlow, SideSplit } from "@/lib/engine/money-flow";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalEmpty, TerminalPageIntro, friendlyCard, friendlySubcard } from "./terminal-friendly";
 import { TerminalState, terminalDate } from "./terminal-shared";
+import { LatencyStrip } from "./latency-strip";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -124,6 +125,7 @@ export function MoneyFlowBoard() {
     <div className="space-y-5">
       <TerminalPageIntro eyebrow="Fixers" title="Fluxo do dinheiro" icon={Activity}
         description="Para qual time e mapa o dinheiro foi, o que mudou nos últimos minutos e se as grandes carteiras seguiram ou contrariaram o fluxo." />
+      <LatencyStrip screenUpdatedAt={q.dataUpdatedAt || undefined} />
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="as partidas" />
       {q.data && !rows.length && <TerminalEmpty title="Nenhuma partida com mercado vinculado">Quando uma partida de CS2 tiver mercado na Polymarket, o fluxo aparece aqui.</TerminalEmpty>}
       {rows.length > 0 && (

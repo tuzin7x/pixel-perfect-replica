@@ -25,3 +25,14 @@ export const markAlerts = createServerFn({ method: "POST" })
     const { markAlertsRead } = await import("./alerts.server");
     return markAlertsRead(supabaseAdmin, context.userId, data);
   });
+
+/** Latência medida (fonte, coletor, alerta) para exibir nas telas do Fixers. */
+export const getLatency = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readLatency } = await import("./alerts.server");
+    return readLatency(supabaseAdmin);
+  });
