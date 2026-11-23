@@ -35,6 +35,7 @@ export type FixersPhaseReport = {
   sellsUsd: number | null;
   grossUsd: number | null;
   lead: { outcome: string; amount: number; percentage: number } | null;
+  walletFlow: { direction: "alinhado" | "divergente"; outcome: string; usd: number } | null;
   price: { outcome: string; fromCents: number; toCents: number; changePp: number } | null;
   wallets: number;
   events: FixersEvidenceEvent[];
@@ -208,6 +209,27 @@ export function buildFixersPhaseReport(input: {
       if (top) lead = { outcome: top[0], amount: top[1], percentage: 100 * top[1] / buyTotal };
     }
 
+    // Descriptive comparison only: buys by qualified wallets vs buys in the
+    // observed market. It does not reconstruct net exposure or prove collusion.
+    const qualifiedWallets = new Set(
+      partMovements.flatMap(move => move.walletIds).concat(
+        part.filter(row => row.amount !== null && row.amount >= input.minUsd && row.walletId)
+          .map(row => row.walletId!),
+      ),
+    );
+    let walletFlow: FixersPhaseReport["walletFlow"] = null;
+    const selectedBuys = buyers.filter(row => row.walletId && qualifiedWallets.has(row.walletId));
+    if (lead && selectedBuys.length &&
+      selectedBuys.every(row => row.amount !== null && row.outcomeName !== null)) {
+      const byQualifiedSide = new Map<string, number>();
+      for (const row of selectedBuys)
+        byQualifiedSide.set(row.outcomeName!, (byQualifiedSide.get(row.outcomeName!) ?? 0) + row.amount!);
+      const first = [...byQualifiedSide].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0];
+      if (first && first[1] > 0) walletFlow = {
+        outcome: first[0], usd: first[1],
+        direction: first[0] === lead.outcome ? "alinhado" : "divergente",
+      };
+    }
     const events: FixersEvidenceEvent[] = partMovements.map(move => {
       const wallet = all.find(row => move.walletIds.includes(row.walletId ?? "") && row.at <= Date.parse(move.at));
       const value = Number.isFinite(move.valueUsd) && move.valueUsd >= 0 ? move.valueUsd : null;
@@ -334,6 +356,11 @@ export function buildFixersPhaseReport(input: {
         : "Nenhuma operação desta fase aparece na amostra recuperada.",
       lead ? `${lead.outcome} recebeu ${lead.percentage.toFixed(0)}% das compras com resultado verificado nesta fase.`
         : "Não é possível identificar o lado dominante com segurança nesta fase.",
+      walletFlow
+        ? walletFlow.direction === "alinhado"
+          ? `Carteiras relevantes e compras gerais apontam para ${walletFlow.outcome}, sem implicar posição líquida ou causalidade.`
+          : `Divergência observada: carteiras relevantes compraram mais ${walletFlow.outcome}, enquanto as compras gerais favoreceram ${lead?.outcome ?? "outro lado"}.`
+        : "Alinhamento entre carteiras relevantes e fluxo geral não verificável nesta etapa.",
       ...explanations,
       score === null
         ? "Índice indisponível por cobertura insuficiente; não se infere ausência de irregularidade."
@@ -343,7 +370,7 @@ export function buildFixersPhaseReport(input: {
       phase: window.phase, title: LABELS[window.phase],
       from: new Date(window.from).toISOString(), until: new Date(window.until).toISOString(),
       trades: part.length, buysUsd: buyTotal, sellsUsd: sellTotal, grossUsd: gross,
-      lead, price, wallets: wallets.size, events: events.slice(0, 12),
+      lead, walletFlow, price, wallets: wallets.size, events: events.slice(0, 12),
       score, verdict: verdict(score),
       scoreChange: score === null || previousScore === null ? null : score - previousScore,
       explanation, coverage,
