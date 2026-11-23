@@ -5,9 +5,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const getTradingStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    // The owner's own account (orders, limits, wallet): owner only (R60). Other accounts use their own wallet (/carteira).
-    const { assertOwner } = await import("./pro-terminal-admin.server");
-    await assertOwner(context);
+    // The server-side real account (orders, limits, wallet): only the person who holds it (src/lib/real-account.ts), never a role.
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readTradingStatus } = await import("./trading.server");
     return readTradingStatus(supabaseAdmin);
@@ -36,8 +36,8 @@ export const placeOrder = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ context, data }) => {
-    const { assertOwner } = await import("./pro-terminal-admin.server");
-    await assertOwner(context);
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { placeRealOrder } = await import("./trading.server");
     return placeRealOrder(supabaseAdmin, context.userId, {
@@ -54,8 +54,8 @@ export const cancelOrder = createServerFn({ method: "POST" })
     return i.id;
   })
   .handler(async ({ context, data }) => {
-    const { assertOwner } = await import("./pro-terminal-admin.server");
-    await assertOwner(context);
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { cancelRealOrder } = await import("./trading.server");
     return cancelRealOrder(supabaseAdmin, data);
@@ -88,8 +88,8 @@ export const saveLimits = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ context, data }) => {
-    const { assertOwner } = await import("./pro-terminal-admin.server");
-    await assertOwner(context);
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { saveTradingSettings } = await import("./trading.server");
     return saveTradingSettings(supabaseAdmin, context.userId, data);
@@ -102,8 +102,8 @@ export const approveCopyOrder = createServerFn({ method: "POST" })
     return i.id;
   })
   .handler(async ({ context, data }) => {
-    const { assertOwner } = await import("./pro-terminal-admin.server");
-    await assertOwner(context);
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { approveCopy } = await import("./trading.server");
     return approveCopy(supabaseAdmin, context.userId, data);

@@ -4,6 +4,7 @@ import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
 import { Link } from "@tanstack/react-router";
 import { currentUserQuery } from "@/lib/queries";
+import { holdsRealAccount } from "@/lib/real-account";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Ban, CircleCheck, Eye, FlaskConical, Lock, RefreshCw, ShieldAlert, WalletCards } from "lucide-react";
@@ -46,7 +47,7 @@ function Pill({ tone, children }: { tone: "fact" | "sim" | "blocked" | "ok"; chi
 }
 
 export function MyPolymarketView() {
-  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
+  const holder = holdsRealAccount(useQuery(currentUserQuery).data?.id);
   const { timezone } = useTerminalPreferences();
   const [address, setAddress] = useState("");
   const [draft, setDraft] = useState("");
@@ -83,7 +84,7 @@ export function MyPolymarketView() {
         <button type="submit" disabled={!valid} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Conectar (leitura)</button>
         {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); ops.save({ address: null }); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
       </form>
-      {isOwner ? <RealTradingPanel /> : <OwnWalletCard />}
+      {holder ? <RealTradingPanel /> : <OwnWalletCard />}
       {!address && <TerminalEmpty title="Nenhuma conta conectada">Informe o endereço público para ver posições e operações.</TerminalEmpty>}
       {address && <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="a sua conta" />}
       {d && (
@@ -163,7 +164,7 @@ function RulesForm({ rules, onChange }: { rules: CopyRules; onChange: (r: CopyRu
 }
 
 export function CopytradeView() {
-  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
+  const holder = holdsRealAccount(useQuery(currentUserQuery).data?.id);
   const { timezone } = useTerminalPreferences();
   const client = useQueryClient();
   const [rules, setRules] = useState<CopyRules>(DEFAULT_COPY_RULES);
@@ -199,7 +200,7 @@ export function CopytradeView() {
               <Icon className="size-4" aria-hidden="true" /> {label}
             </button>
           ))}
-          {isOwner && <RealCopyPill />}
+          {holder && <RealCopyPill />}
         </div>
       </TerminalPageIntro>
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (ADDRESS_RE.test(addr.trim())) add.mutate(); }}>
@@ -276,7 +277,7 @@ export function CopytradeView() {
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Simulação: nenhuma ordem foi enviada. O preço usado é a primeira operação observada no mesmo resultado depois de o 7x receber o sinal, mais 1¢ e a taxa da Polymarket; a coleta de operações é parcial, então oportunidades podem faltar.</p>
         </>
       )}
-      {isOwner && <RealCopyOrders />}
+      {holder && <RealCopyOrders />}
     </div>
   );
 }

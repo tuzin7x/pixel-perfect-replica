@@ -15,6 +15,12 @@ export async function assertOwner(context: { supabase: any; userId: string }) {
   if (error || data !== true) throw new Error("Acesso restrito ao dono do site.");
 }
 
+/** The person who holds the server-side real account (not a role): every order, limit and real-money switch. */
+export async function assertRealAccountHolder(context: { userId: string }) {
+  const { holdsRealAccount } = await import("./real-account");
+  if (!holdsRealAccount(context.userId)) throw new Error("Esta é a conta real de outra pessoa. Use a sua própria carteira em Carteira.");
+}
+
 /** Owner or admin (exact roles, not moderator): Administração and granting moderator. */
 export async function administratorRoles(userId: string): Promise<{ owner: boolean; admin: boolean }> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
