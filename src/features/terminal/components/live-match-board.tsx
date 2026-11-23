@@ -72,8 +72,8 @@ export function LiveMatchBoard({
           </p>
           <h3 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">O que o dinheiro está fazendo?</h3>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Compras públicas por resultado, carteiras relevantes e eventos observados nesta partida.
-            Leitura de mercado, separada dos palpites oficiais do Bot 7x.
+            Acompanhe o fluxo registrado por resultado, mercado ou mapa, com carteiras relevantes e eventos verificados.
+            A análise de anomalias é separada das previsões oficiais do Bot 7x.
           </p>
         </div>
         {score !== null && score >= 0 && score <= 100 && (
