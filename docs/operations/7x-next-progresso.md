@@ -99,5 +99,28 @@ agente da Lovable).
   - o monitor agora lista as partidas da maior nota de suspeita para a menor, como pede a especificação;
   - o resultado zerado do copytrade deixou de aparecer em verde.
 
+## Lote 4 (23/11): o que faltava dos prompts
+- **Redesign interno (3.5):**
+  - **Fluxo do dinheiro:** narrativa com onde entrou, 1/5/15 min, série e mapas, e carteiras que acompanharam ou contrariaram;
+  - **relatório da partida:** "Por que este jogo merece atenção?" e o fluxo no topo;
+  - **Partidas com mercado:** lista compacta;
+  - **Resultados, 7x Predict, página inicial e login:** texto atual (bot pausado; monitor de dinheiro).
+- **Carteiras (7):**
+  - resumo com as 5 perguntas;
+  - "acerta mais que o preço?" (`engine/wallet-edge.ts`, com intervalo de 95% e Bonferroni);
+  - carteiras que operam junto (`engine/wallet-network.ts`, só comportamento).
+- **Alertas e latência (8, 9):**
+  - agrupamento de 30 min, carteira nova, subida de 15 pontos no índice, coleta normalizada;
+  - faixa com atrasos medidos (fonte, coletor, alerta, última rodada, tela).
+- **Admin (15):** migração 0187 (aplicada e conferida), com chaves dos módulos, botão de emergência, verificação manual sem duplicatas, consumo de 24 h (requisições, 429, erros), tamanho das tabelas e auditoria.
+- **Lab e Validação (13):**
+  - Laboratório do índice com a conta completa e hipóteses alternativas;
+  - "O monitor funciona?" com resultados oficiais por faixa (Wilson 95%) e o placar das entradas simuladas.
+- **Correções encontradas no caminho:**
+  - a lista de Carteiras falhava com 11.608 operações em 24 h;
+  - os tetos de leitura foram de 10.000 para 40.000;
+  - visões técnicas recolhidas só buscam dados quando abertas.
+- **Ainda não feito:** integração autenticada da conta para encerrar posições (exige assinatura da carteira e autorização específica da dona) e canal externo de alertas (Telegram/e-mail exigem credenciais).
+
 ## Bloqueios que dependem da dona
 - **Ordens reais e copytrade real:** fora de alcance enquanto a Polymarket for close-only para o Brasil. O executor não existe no código.

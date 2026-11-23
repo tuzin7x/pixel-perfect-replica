@@ -36,3 +36,14 @@ export const getMoneyFlow = createServerFn({ method: "GET" })
     const { readMoneyFlow } = await import("./integrity-monitor.server");
     return readMoneyFlow(supabaseAdmin, data);
   });
+
+/** Validação do monitor: resultados oficiais por faixa de suspeita e placar das entradas simuladas. */
+export const getMonitorValidation = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readMonitorValidation } = await import("./integrity-monitor.server");
+    return readMonitorValidation(supabaseAdmin);
+  });
