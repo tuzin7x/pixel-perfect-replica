@@ -18,6 +18,13 @@ export type FixersEvidenceEvent = {
   usd: number | null;
   source: "fill" | "movement";
 };
+export type FixersVerifiedPricePoint = {
+  at: string;
+  knownAt?: string;
+  midpoint1: number | null;
+  midpoint2: number | null;
+  tradeable: boolean;
+};
 export type FixersPhaseReport = {
   phase: FixersPhase;
   title: string;
@@ -28,6 +35,7 @@ export type FixersPhaseReport = {
   sellsUsd: number | null;
   grossUsd: number | null;
   lead: { outcome: string; amount: number; percentage: number } | null;
+  price: { outcome: string; fromCents: number; toCents: number; changePp: number } | null;
   wallets: number;
   events: FixersEvidenceEvent[];
   score: number | null;
@@ -51,7 +59,7 @@ const FIFTEEN_MIN = 15 * 60_000;
 const LABELS: Record<FixersPhase, string> = {
   hours: "Horas antes · T−24h até T−30min",
   minutes: "Minutos antes · T−30min até o horário previsto",
-  live: "Após o horário previsto · partida ao vivo",
+  live: "Após o horário previsto · jogo ao vivo ou encerrado",
 };
 const MOVEMENT_LABELS: Record<LargeMovement["kind"], string> = {
   "large-buy": "Compra relevante",
@@ -111,6 +119,8 @@ export function buildFixersPhaseReport(input: {
   trades: readonly ObservedMarketTrade[];
   movements: readonly LargeMovement[];
   minUsd: number;
+  priceHistory?: readonly FixersVerifiedPricePoint[];
+  priceOutcomes?: readonly [string, string];
 }): FixersReport {
   const conditionId = conditionKey(input.conditionId);
   const base: FixersReport = {
@@ -167,6 +177,25 @@ export function buildFixersPhaseReport(input: {
     const sellTotal = usd(part, "SELL");
     const gross = usd(part);
     const wallets = new Set(part.flatMap(row => row.walletId ? [row.walletId] : []));
+    // Historical prices are used only when the server recorded when each
+    // verified observation was available. No retrospective future leakage.
+    const priceRows = (input.priceHistory ?? []).flatMap(point => {
+      const at = timestamp(point.at), known = timestamp(point.knownAt ?? "");
+      if (at === null || known === null ||
+        at < window.from || at > window.until || known > window.until ||
+        !point.tradeable || point.midpoint1 === null || point.midpoint2 === null ||
+        !(point.midpoint1 > 0 && point.midpoint1 < 1 &&
+          point.midpoint2 > 0 && point.midpoint2 < 1)) return [];
+      return [{ at, p: point.midpoint1 }];
+    }).sort((a, b) => a.at - b.at);
+    const firstQuote = priceRows[0], lastQuote = priceRows.at(-1);
+    const price = firstQuote && lastQuote && lastQuote.at > firstQuote.at
+      ? {
+          outcome: input.priceOutcomes?.[0] || "Resultado 1",
+          fromCents: firstQuote.p * 100, toCents: lastQuote.p * 100,
+          changePp: (lastQuote.p - firstQuote.p) * 100,
+        }
+      : null;
 
     const byOutcome = new Map<string, number>();
     let lead: FixersPhaseReport["lead"] = null;
@@ -243,22 +272,32 @@ export function buildFixersPhaseReport(input: {
     const known = cumulative.length > 0 && !sampleLimited &&
       cumulative.every(row => row.amount !== null && row.walletId !== null);
     let score: number | null = null;
-    let families = 0;
     const explanations: string[] = [];
     if (known) {
-      const categories = new Set(pastMovements.map(row => row.kind));
-      let raw = 0;
-      for (const type of categories) {
+      // Different events derived from the SAME trading-volume stream contribute
+      // at most one volume family. Otherwise a busy wallet would be counted as
+      // multiple independent proof sources.
+      const groups = new Map<string, number>();
+      const addGroup = (group: string, weight: number) =>
+        groups.set(group, Math.max(groups.get(group) ?? 0, weight));
+      for (const type of new Set(pastMovements.map(row => row.kind))) {
         const weight = MOVEMENT_WEIGHTS[type] ?? 0;
-        if (weight) {
-          raw += weight;
-          families++;
-          explanations.push(`${MOVEMENT_LABELS[type]}: evidência qualificada presente no histórico observado.`);
-        }
+        if (!weight) continue;
+        const group =
+          type === "large-buy" || type === "large-sell" ||
+          type === "accumulated-entry" || type === "burst" ? "volume" :
+          type === "side-switch" || type === "exposure-change" ||
+          type === "correlated" ? "wallet" : "context";
+        addGroup(group, weight);
+        explanations.push(`${MOVEMENT_LABELS[type]}: evento qualificado, sem inferência de causalidade.`);
       }
-      if (!categories.has("side-switch") && switches > 0) {
-        raw += 20; families++;
-        explanations.push("Vendas seguidas de compras de lado oposto pela mesma carteira.");
+      if (switches > 0) {
+        addGroup("wallet", 20);
+        explanations.push("Venda seguida de compra oposta observada pela mesma carteira, sem prova de liquidação integral.");
+      }
+      if (price && Math.abs(price.changePp) >= 5) {
+        addGroup("context", 14);
+        explanations.push(`Preço histórico verificado de ${price.outcome} variou ${price.changePp.toFixed(1)} ponto(s) percentual(is) nesta fase; a causa não é conhecida.`);
       }
       const totalBuys = cumulative.filter(row => row.side === "BUY");
       const allBuyUsd = usd(totalBuys);
@@ -269,14 +308,16 @@ export function buildFixersPhaseReport(input: {
         if (totals.size >= 2) {
           const largest = Math.max(...totals.values()) / allBuyUsd;
           if (largest >= 0.7) {
-            raw += largest >= 0.9 ? 18 : 12; families++;
+            addGroup("concentration", largest >= 0.9 ? 18 : 12);
             explanations.push(`Uma carteira concentra ${(largest * 100).toFixed(0)}% das compras verificáveis nesta amostra.`);
           }
         }
       }
-      if (families >= 3) raw += 10;
+      const familyCount = groups.size;
+      const raw = [...groups.values()].reduce((sum, value) => sum + value, 0) +
+        (familyCount >= 3 ? 10 : 0);
       score = Math.max(0, Math.min(100, Math.round(
-        families < 2 ? Math.min(raw, 19) : families < 3 ? Math.min(raw, 44) : raw,
+        familyCount < 2 ? Math.min(raw, 19) : familyCount < 3 ? Math.min(raw, 44) : raw,
       )));
     }
     const coverage = [
@@ -302,12 +343,12 @@ export function buildFixersPhaseReport(input: {
       phase: window.phase, title: LABELS[window.phase],
       from: new Date(window.from).toISOString(), until: new Date(window.until).toISOString(),
       trades: part.length, buysUsd: buyTotal, sellsUsd: sellTotal, grossUsd: gross,
-      lead, wallets: wallets.size, events: events.slice(0, 12),
+      lead, price, wallets: wallets.size, events: events.slice(0, 12),
       score, verdict: verdict(score),
       scoreChange: score === null || previousScore === null ? null : score - previousScore,
       explanation, coverage,
     });
-    if (score !== null) previousScore = score;
+    previousScore = score;
   }
   return { ...base, phases, current: phases.at(-1) ?? null, sampleLimited };
 }
