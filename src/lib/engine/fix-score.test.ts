@@ -31,13 +31,13 @@ describe("fix score v2", () => {
     expect(r.score).toBe(0);
   });
   it("flags several wallets switching sides", () => {
-    const trades = ["s1", "s2", "s3"].flatMap((w, i) => [
+    const trades = ["s1", "s2", "s3", "s4", "s5"].flatMap((w, i) => [
       t({ wallet: w, outcomeIndex: 1, price: 0.5, size: 400, txHash: "0xa" + i, ts: K - 7_000_000 }),
       t({ wallet: w, side: "SELL", outcomeIndex: 1, price: 0.5, size: 400, txHash: "0xb" + i, ts: K - 6_000_000 }),
       t({ wallet: w, outcomeIndex: 0, price: 0.5, size: 400, txHash: "0xc" + i, ts: K - 5_000_000 }),
     ]);
     const r = fixScore(input(trades), K + 1);
-    expect(r.reasons.find((x) => x.key === "trocaram_de_lado")?.text).toMatch(/3 carteiras trocaram de lado.*Alpha/);
+    expect(r.reasons.find((x) => x.key === "trocaram_de_lado")?.text).toMatch(/5 carteiras \(100% .*\) trocaram de lado, a maioria para Alpha/);
   });
   it("v3 signals: elite wallet, accounts created together, bet against the live score, tier baseline, team history", () => {
     const day = 86_400_000;
@@ -56,7 +56,13 @@ describe("fix score v2", () => {
     const keys = r.reasons.map((x) => x.key);
     expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
     expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
-    expect(r.version).toBe("fix-v3");
+    expect(r.version).toBe("fix-v4");
+  });
+  it("v4 ignores normal live trading: small live bursts, few side switches", () => {
+    const live = ["l1", "l2", "l3", "l4", "l5"].map((w, i) => t({ wallet: w, size: 600, price: 0.5, txHash: "0xl" + i, ts: K + 60_000 + i * 10_000 }));
+    expect(fixScore(input(live), K + 600_000).reasons.map((x) => x.key)).not.toContain("coordenacao");
+    const bigLive = ["b1", "b2", "b3"].map((w, i) => t({ wallet: w, size: 1_200, price: 0.5, txHash: "0xb" + i, ts: K + 60_000 + i * 10_000 }));
+    expect(fixScore(input(bigLive), K + 600_000).reasons.find((x) => x.key === "coordenacao")?.text).toMatch(/durante o jogo/);
   });
   it("levels", () => { expect([0, 20, 40, 60].map(fixLevel)).toEqual(["normal", "atencao", "suspeita", "alta"]); });
 });
