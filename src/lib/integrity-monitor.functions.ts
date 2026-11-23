@@ -104,5 +104,5 @@ export const getMatchDecision = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readMatchDecision } = await import("./integrity-monitor.server");
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`integrity-decision-v1:${data}`, { ttlMs: 15000, staleMs: 120000 }, () => readMatchDecision(supabaseAdmin, data));
+    return sharedCached(`integrity-decision-v1:${data}`, { ttlMs: 5000, staleMs: 60000 }, () => readMatchDecision(supabaseAdmin, data));
   });
