@@ -183,7 +183,7 @@ export function WalletTradeIntelligence({ trades, wallets, minimumUsd, timezone,
                   </a>
                 )}
               </div>
-              <MarketPriceTimeline conditionId={trade.condition_id} tokenId={trade.token_id} at={trade.timestamp} timezone={timezone} />
+              <MarketPriceTimeline conditionId={trade.condition_id} tokenId={trade.token_id} at={trade.timestamp} timezone={timezone} wallet={wallet?.address ?? null} />
               <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-border/50 pt-3 text-[11px] text-muted-foreground">
                 <span title={trade.condition_id}>Condição: {terminalShortId(trade.condition_id)}</span>
                 <span>Recebimento: {delay != null && delay >= 0 ? `${Math.round(delay / 1000)}s após operação` : "não medido"}</span>

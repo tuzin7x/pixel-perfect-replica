@@ -4,16 +4,18 @@ import { useServerFn } from "@tanstack/react-start";
 import { Activity, ChevronDown, ChevronUp } from "lucide-react";
 import {
   ResponsiveContainer, LineChart, CartesianGrid, XAxis, YAxis,
-  Line, ReferenceLine, Tooltip,
+  Line, ReferenceLine, ReferenceDot, Tooltip,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import { getTerminalMarketTimeline } from "@/lib/pro-terminal.functions";
+import { getTerminalMarketTimeline, getWalletMarketOperations } from "@/lib/pro-terminal.functions";
 
 type Props = {
   conditionId: string;
   tokenId: string | null | undefined;
   at: string;
   timezone: string;
+  /** When given, every buy and sell of this wallet in this market is marked on the chart. */
+  wallet?: string | null;
 };
 const formatTime = (ms: number, timezone: string) => {
   try {
@@ -26,7 +28,7 @@ const formatTime = (ms: number, timezone: string) => {
 };
 
 /** The order marker is correlation by time, NOT a causal inference. */
-export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Props) {
+export function MarketPriceTimeline({ conditionId, tokenId, at, timezone, wallet }: Props) {
   const [open, setOpen] = useState(false);
   const load = useServerFn(getTerminalMarketTimeline);
   const safeToken = typeof tokenId === "string" &&
@@ -40,6 +42,23 @@ export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Prop
   });
   const history = query.data?.history ?? [];
   const transaction = Date.parse(at);
+  const loadOps = useServerFn(getWalletMarketOperations);
+  const validWallet = typeof wallet === "string" && /^0x[0-9a-f]{40}$/i.test(wallet) && /^0x[0-9a-f]{64}$/i.test(conditionId);
+  const opsQuery = useQuery({
+    queryKey: ["pro-terminal", "wallet-market-ops", wallet, conditionId, at],
+    queryFn: () => loadOps({ data: { wallet: wallet!, conditionId, from: new Date(transaction - 6.5 * 3_600_000).toISOString(), to: new Date(transaction + 6.5 * 3_600_000).toISOString() } }),
+    enabled: open && validWallet && Number.isFinite(transaction),
+    staleTime: 60_000,
+    retry: 0,
+  });
+  // Plotted on THIS outcome's price scale: a fill on the other outcome sits at 1 - price.
+  const ops = (opsQuery.data?.operations ?? []).map((o) => {
+    const same = !tokenId || !o.tokenId || o.tokenId === tokenId;
+    return { ...o, t: Date.parse(o.at), y: same ? o.price : 1 - o.price, same };
+  }).filter((o) => Number.isFinite(o.t) && o.y >= 0 && o.y <= 1);
+  const first = history[0]?.t, last = history[history.length - 1]?.t;
+  const opsInChart = first != null && last != null ? ops.filter((o) => o.t >= first && o.t <= last) : [];
+  const buys = ops.filter((o) => o.side === "BUY").length, sells = ops.length - buys;
   const prior = [...history].reverse().find((p) => p.t <= transaction && transaction - p.t <= 15 * 60_000);
   const after = history.find((p) => p.t >= transaction && p.t - transaction <= 15 * 60_000);
   const delta = prior && after ? (after.p - prior.p) * 100 : null;
@@ -99,9 +118,42 @@ export function MarketPriceTimeline({ conditionId, tokenId, at, timezone }: Prop
                       label={{ value: "Operação", position: "insideTopLeft", fill: "#cbd5e1", fontSize: 10 }} />
                     <Line dataKey="p" type="linear" dot={false} stroke="#f36b4c"
                       strokeWidth={2.5} isAnimationActive={false} />
+                    {opsInChart.map((o, i) => (
+                      <ReferenceDot key={`${o.t}-${i}`} x={o.t} y={o.y} ifOverflow="discard" isFront
+                        shape={(props: { cx?: number; cy?: number }) => {
+                          const cx = props.cx ?? 0, cy = props.cy ?? 0, r = 7;
+                          const pts = o.side === "BUY" ? `${cx},${cy - r} ${cx - r},${cy + r * 0.8} ${cx + r},${cy + r * 0.8}` : `${cx},${cy + r} ${cx - r},${cy - r * 0.8} ${cx + r},${cy - r * 0.8}`;
+                          return <polygon points={pts} fill={o.side === "BUY" ? "#22c55e" : "#ef4444"} stroke="#0e1117" strokeWidth={1.5} fillOpacity={o.same ? 1 : 0.55} />;
+                        }} />
+                    ))}
                   </LineChart>
                 </ResponsiveContainer>
               </div>
+              {validWallet && (
+                <div className="space-y-1.5 text-xs">
+                  <p className="flex flex-wrap items-center gap-3">
+                    <span className="inline-flex items-center gap-1"><span className="text-emerald-400">▲</span> compra ({buys})</span>
+                    <span className="inline-flex items-center gap-1"><span className="text-red-400">▼</span> venda ({sells})</span>
+                    <span className="text-muted-foreground">desta carteira neste mercado, ±6 h</span>
+                    {opsQuery.isPending && <span className="text-muted-foreground">carregando operações…</span>}
+                    {opsQuery.isError && <span className="text-amber-300">operações indisponíveis</span>}
+                  </p>
+                  {ops.length > 0 && (
+                    <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-border/50 p-2 font-mono text-[11px]">
+                      {ops.map((o, i) => (
+                        <li key={`${o.t}-${i}`} className="flex flex-wrap gap-x-2">
+                          <span className="text-muted-foreground">{formatTime(o.t, timezone)}</span>
+                          <span className={o.side === "BUY" ? "font-bold text-emerald-400" : "font-bold text-red-400"}>{o.side === "BUY" ? "▲ comprou" : "▼ vendeu"}</span>
+                          <span>{o.outcome ?? "resultado"}{o.same ? "" : " (outro resultado)"}</span>
+                          <span>a {(o.price * 100).toFixed(1)}¢</span>
+                          <span>US$ {o.usd.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {ops.some((o) => !o.same) && <p className="text-[11px] text-muted-foreground">Marcadores mais claros: operação no outro resultado, desenhada em 1 − preço para ficar na mesma escala.</p>}
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span>Momento da operação: {formatTime(transaction, timezone)}</span>
                 <span className={delta == null ? "text-muted-foreground" : delta >= 0 ? "text-emerald-300" : "text-rose-300"}>
