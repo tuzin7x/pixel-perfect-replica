@@ -11,9 +11,13 @@ describe("live trade feed", () => {
     expect(out[0]!.price).toBeCloseTo(25 / 30);
   });
   it("flags a wallet that bought US$ 150+ in two transactions of the same match", () => {
-    const out = aggregateFills([f({ tx: "0x1", usd: 160 }), f({ tx: "0x2", usd: 200, ts: 2000 }), f({ wallet: "0xb", tx: "0x3", usd: 500 })]);
+    const out = aggregateFills([f({ tx: "0x1", usd: 160, size: 320 }), f({ tx: "0x2", usd: 200, size: 400, ts: 2000 }), f({ wallet: "0xb", tx: "0x3", usd: 500, size: 1000 })]);
     expect(out.filter((t) => t.wallet === "0xa").every((t) => t.repeatBig)).toBe(true);
     expect(out.find((t) => t.wallet === "0xb")!.repeatBig).toBe(false);
     expect(out[0]!.ts).toBe(2000);
+  });
+  it("never flags buys at 97¢+ (settlement after the result)", () => {
+    const out = aggregateFills([f({ tx: "0x1", usd: 300, size: 301 }), f({ tx: "0x2", usd: 300, size: 301 })]);
+    expect(out.every((t) => !t.repeatBig)).toBe(true);
   });
 });

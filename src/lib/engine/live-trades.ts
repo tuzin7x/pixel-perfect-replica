@@ -30,7 +30,8 @@ export function aggregateFills(fills: RawFill[], minUsd = FEED_MIN_USD, limit = 
   const bigBuys = new Map<string, number>();
   for (const t of all) {
     t.price = t.size > 0 ? t.usd / t.size : 0;
-    if (t.side === "BUY" && t.usd >= FEED_REPEAT_BIG_USD) bigBuys.set(`${t.matchId}|${t.wallet}`, (bigBuys.get(`${t.matchId}|${t.wallet}`) ?? 0) + 1);
+    // Buys at 97¢+ or 3¢- are settlement/redemption trades after the result is known, never a signal.
+    if (t.side === "BUY" && t.usd >= FEED_REPEAT_BIG_USD && t.price > 0.03 && t.price < 0.97) bigBuys.set(`${t.matchId}|${t.wallet}`, (bigBuys.get(`${t.matchId}|${t.wallet}`) ?? 0) + 1);
   }
   for (const t of all) t.repeatBig = (bigBuys.get(`${t.matchId}|${t.wallet}`) ?? 0) >= FEED_REPEAT_BIG_COUNT;
   return all.filter((t) => t.usd >= minUsd).sort((a, b) => b.ts - a.ts).slice(0, limit);

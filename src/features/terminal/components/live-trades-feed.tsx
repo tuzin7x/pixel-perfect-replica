@@ -6,6 +6,7 @@ import { Activity, Siren } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getLiveTrades } from "@/lib/integrity-monitor.functions";
 import { WalletChip } from "@/components/wallet-chip";
+import { marketChip } from "@/features/terminal/lib/terminal-friendly-copy";
 
 type Trade = NonNullable<Awaited<ReturnType<typeof getLiveTrades>>>["trades"][number];
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
@@ -112,7 +113,7 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
           {susp && <span className="inline-flex items-center gap-0.5 rounded bg-red-500/20 px-1.5 text-[10px] font-black text-red-300"><Siren className="size-3" aria-hidden="true" />{t.repeatBig ? "COMPRAS ALTAS REPETIDAS" : "SUSPEITA"}</span>}
         </p>
         <p className="truncate text-[11px] text-muted-foreground">
-          {t.market ?? "Mercado"}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
+          {t.market ? marketChip(t.market).toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "Mercado"}{showMatch && t.match ? <> · {t.matchId ? <Link to="/partidas/$matchId" params={{ matchId: t.matchId }} className="hover:underline">{t.match}</Link> : t.match}</> : null}
           {" · "}<a href={`https://polygonscan.com/tx/${t.tx}`} target="_blank" rel="noopener noreferrer" className="hover:underline">transação ↗</a>
         </p>
       </div>
