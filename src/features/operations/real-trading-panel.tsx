@@ -1,0 +1,303 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { KeyRound, ShieldCheck, Wallet } from "lucide-react";
+import { cancelOrder, getTradingStatus, saveLimits } from "@/lib/trading.functions";
+import { setOpsFlag } from "@/lib/ops-control.functions";
+
+const STATUS: Record<string, string> = {
+  detected: "detectada",
+  eligible: "elegível",
+  discarded: "descartada",
+  submitted: "enviada",
+  partially_filled: "executada em parte",
+  filled: "executada",
+  rejected: "recusada",
+  cancelled: "cancelada",
+  failed: "falhou",
+};
+const TONE: Record<string, string> = {
+  filled: "text-emerald-300",
+  partially_filled: "text-emerald-300",
+  submitted: "text-sky-300",
+  discarded: "text-muted-foreground",
+  rejected: "text-red-300",
+  failed: "text-red-300",
+  cancelled: "text-muted-foreground",
+};
+const usd = (x: number) => "US$ " + x.toFixed(2).replace(".", ",");
+
+export function useTradingStatus() {
+  const read = useServerFn(getTradingStatus);
+  return useQuery({
+    queryKey: ["trading-status"],
+    queryFn: () => read(),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+    meta: { persist: false },
+  });
+}
+
+/** Seções 10-12: conta real (dona, Colômbia). Real and simulated never look alike: this panel is the only real one. */
+export function RealTradingPanel() {
+  const q = useTradingStatus();
+  const client = useQueryClient();
+  const refresh = () => void client.invalidateQueries({ queryKey: ["trading-status"] });
+  const setFlag = useServerFn(setOpsFlag);
+  const flag = useMutation({
+    mutationFn: (v: { key: string; enabled: boolean }) => setFlag({ data: v }),
+    onSuccess: refresh,
+  });
+  const save = useServerFn(saveLimits);
+  const limits = useMutation({
+    mutationFn: (v: Parameters<typeof save>[0]["data"]) => save({ data: v }),
+    onSuccess: refresh,
+  });
+  const cancel = useServerFn(cancelOrder);
+  const cancelM = useMutation({
+    mutationFn: (id: string) => cancel({ data: { id } }),
+    onSuccess: refresh,
+  });
+  const d = q.data;
+  const [form, setForm] = useState<Record<string, number> | null>(null);
+  const f =
+    form ??
+    (d
+      ? {
+          maxOrderUsd: d.settings.maxOrderCents / 100,
+          maxDayUsd: d.settings.maxDayCents / 100,
+          maxPriceCents: Math.round(d.settings.maxPrice * 100),
+          maxSignalAgeS: d.settings.maxSignalAgeS,
+          copyMinSourceUsd: d.settings.copyMinSourceUsd,
+          maxDriftCents: Math.round(d.settings.maxPriceDrift * 100),
+        }
+      : null);
+  return (
+    <section
+      className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.04] p-4"
+      aria-label="Conta real"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <Wallet className="size-5" aria-hidden="true" /> Conta real na Polymarket
+        </h2>
+        <span className="rounded-full border border-emerald-500/60 px-2 py-0.5 text-[11px] font-bold uppercase text-emerald-200">
+          dinheiro real
+        </span>
+      </div>
+      {q.isLoading && <p className="mt-2 text-sm text-muted-foreground">Verificando a conta…</p>}
+      {q.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-300">
+          {(q.error as Error).message}
+        </p>
+      )}
+      {d && f && (
+        <div className="mt-3 space-y-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-xl border border-border/60 p-3">
+              <p className="text-xs text-muted-foreground">Carteira no servidor</p>
+              {d.secretsOk ? (
+                <p className="font-semibold text-emerald-300">configurada</p>
+              ) : (
+                <p className="font-semibold text-amber-300">não configurada</p>
+              )}
+              {d.account?.funder && (
+                <p className="truncate font-mono text-xs">{d.account.funder}</p>
+              )}
+              {d.account?.error && <p className="text-xs text-red-300">{d.account.error}</p>}
+            </div>
+            <div className="rounded-xl border border-border/60 p-3">
+              <p className="text-xs text-muted-foreground">País visto pela Polymarket (servidor)</p>
+              <p
+                className={
+                  "font-semibold " +
+                  (d.geo.blocked === false ? "text-emerald-300" : "text-amber-300")
+                }
+              >
+                {d.geo.country ?? "—"} ·{" "}
+                {d.geo.blocked === false
+                  ? "liberado"
+                  : d.geo.blocked
+                    ? "bloqueado para novas ordens"
+                    : "não confirmado"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border/60 p-3">
+              <p className="text-xs text-muted-foreground">Saldo em USDC</p>
+              <p className="font-semibold">
+                {d.account?.balanceUsd != null ? usd(d.account.balanceUsd) : "—"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Usado hoje: {usd(d.spentTodayCents / 100)} de {usd(d.settings.maxDayCents / 100)}
+              </p>
+            </div>
+          </div>
+
+          {!d.secretsOk && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <KeyRound className="size-4" aria-hidden="true" /> Para ligar as ordens reais
+              </p>
+              <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+                <li>
+                  Na Polymarket: Perfil → Configurações → <b>Exportar chave privada</b>. Copie
+                  também o <b>endereço do perfil</b> (onde ficam os fundos).
+                </li>
+                <li>
+                  No Lovable: Cloud → <b>Secrets</b> → adicione <code>POLYMARKET_PRIVATE_KEY</code>{" "}
+                  (a chave) e <code>POLYMARKET_FUNDER_ADDRESS</code> (o endereço).
+                </li>
+                <li>
+                  Volte aqui e ligue "Ordens reais". A chave nunca aparece no site, no banco nem nos
+                  registros.
+                </li>
+              </ol>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Nunca cole a chave em chat, e-mail ou formulário: só no campo de segredos do Lovable
+                Cloud.
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {(
+              [
+                ["real_trading", "Ordens reais pelo ticket", d.flags.real],
+                ["copytrade_real", "Copytrade real automático", d.flags.copy],
+              ] as const
+            ).map(([k, label, on]) => (
+              <div
+                key={k}
+                className="flex items-center justify-between gap-2 rounded-xl border border-border/60 p-3"
+              >
+                <span className="text-sm font-semibold">{label}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  aria-label={label}
+                  disabled={flag.isPending}
+                  onClick={() => flag.mutate({ key: k, enabled: !on })}
+                  className={
+                    "min-h-9 rounded-full border px-3 text-sm font-bold " +
+                    (on
+                      ? "border-emerald-500/60 text-emerald-300"
+                      : "border-border text-muted-foreground")
+                  }
+                >
+                  {on ? "Ligado" : "Desligado"}
+                </button>
+              </div>
+            ))}
+          </div>
+          {flag.isError && (
+            <p role="alert" className="text-sm text-red-300">
+              {(flag.error as Error).message}
+            </p>
+          )}
+
+          <form
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              limits.mutate(f as never);
+              setForm(null);
+            }}
+          >
+            {(
+              [
+                ["maxOrderUsd", "Máximo por ordem (US$)"],
+                ["maxDayUsd", "Máximo por dia (US$)"],
+                ["maxPriceCents", "Preço máximo de compra (¢)"],
+                ["maxDriftCents", "Copytrade: preço pode andar até (¢)"],
+                ["copyMinSourceUsd", "Copytrade: operação original mínima (US$)"],
+                ["maxSignalAgeS", "Copytrade: idade máxima do sinal (s)"],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="text-xs font-semibold">
+                {label}
+                <input
+                  type="number"
+                  value={f[k]}
+                  onChange={(e) => setForm({ ...f, [k]: Number(e.target.value) })}
+                  className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
+                />
+              </label>
+            ))}
+            <button
+              type="submit"
+              disabled={limits.isPending}
+              className="col-span-2 min-h-10 rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground sm:col-span-3"
+            >
+              <ShieldCheck className="mr-1 inline size-4" aria-hidden="true" />
+              Salvar limites
+            </button>
+            {limits.isError && (
+              <p role="alert" className="col-span-2 text-sm text-red-300">
+                {(limits.error as Error).message}
+              </p>
+            )}
+          </form>
+
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Ordens reais (as 30 mais recentes)</h3>
+            {d.orders.length ? (
+              <ul className="divide-y divide-border/60 rounded-xl border border-border/60 text-sm">
+                {d.orders.map(
+                  (o: {
+                    id: string;
+                    created_at: string;
+                    source: string;
+                    side: string;
+                    outcome: string | null;
+                    limit_price: number;
+                    amount_cents: number;
+                    status: string;
+                    reason: string | null;
+                    clob_order_id: string | null;
+                    avg_price: number | null;
+                  }) => (
+                    <li
+                      key={o.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                    >
+                      <span>
+                        {new Date(o.created_at).toLocaleString("pt-BR")} ·{" "}
+                        {o.source === "copytrade" ? "copytrade" : "manual"} ·{" "}
+                        {o.side === "BUY" ? "compra" : "venda"} {o.outcome ?? ""} ·{" "}
+                        {usd(o.amount_cents / 100)} até {Math.round(Number(o.limit_price) * 100)}¢
+                        {o.avg_price ? ` · médio ${(Number(o.avg_price) * 100).toFixed(1)}¢` : ""}
+                      </span>
+                      <span className={"font-semibold " + (TONE[o.status] ?? "")}>
+                        {STATUS[o.status] ?? o.status}
+                      </span>
+                      {o.reason && (
+                        <span className="basis-full text-xs text-muted-foreground">{o.reason}</span>
+                      )}
+                      {o.status === "submitted" && o.clob_order_id && (
+                        <button
+                          type="button"
+                          onClick={() => cancelM.mutate(o.id)}
+                          className="min-h-8 rounded-lg border border-border px-2 text-xs"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </li>
+                  ),
+                )}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nenhuma ordem real ainda.</p>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Cada ordem é conferida antes de sair: chaves ligadas, limites, país liberado pela
+            Polymarket e preço no livro. Ordens são do tipo "executa o que der até o preço limite";
+            o resto é cancelado. O botão de emergência em Ajustes desliga tudo na hora.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

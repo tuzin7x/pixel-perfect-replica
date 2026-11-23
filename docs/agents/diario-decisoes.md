@@ -1699,3 +1699,33 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Causa:** o checkpoint do coletor guardava o estado de todo mercado que o rodízio já visitou (92 mercados, 1,99 MB) e nunca descartava nenhum. Ao chegar perto do limite de 2 MB, qualquer atualização passava do teto e era recusada.
 - **Reparo operacional (dona autorizou religar a coleta):** o checkpoint foi enxugado no banco, mantendo só os mercados com página pendente (nenhum tinha). Nenhuma operação gravada foi tocada: o estado de cada mercado é refeito na próxima leitura, e a impressão digital no ledger impede duplicatas.
 - **Correção no código:** o controlador descarta os mercados que saíram da seleção e não têm página pendente. O teto de carga passou para 4 MB, só para conseguir carregar e podar um checkpoint antigo uma vez. Teste: `wallet-incremental.test.ts`.
+
+## 2026-11-23 (~13h15 UTC): Pesquisador semanal — item 1 (ev-filter) concluído sem vantagem; item 12 bloqueado
+- **Item 12 (escalação mudou):** só 1 de 100 jogos marcados ("roster_changed" = flag) nos tiers S/1/2/3. Com o bot pausado (p14), não há palpites novos, então a amostra não cresce. Fica bloqueado; nada foi lido.
+- **Item 1:** n = 165 palpites com odd real (03/11 a 22/11), divisão cronológica 60/40.
+  - **Validação:** escolheu odd 1,60–2,20 (ROI +16,7%, n = 30).
+  - **Teste, lido uma vez:** ROI −19,9% (IC95 −55,7% a +15,3%, n = 26); acerto 42,3% contra 54,0% implícito.
+- **Decisão:** nenhum filtro entra. Relatório em docs/research/ev-filter.md.
+- **Alternativa descartada:** adotar tier S/A/B por ter dado +3,4% no teste. Não foi o escolhido na validação, e usá-lo agora seria escolher olhando o teste.
+- **SQL:** `pregame_opinions` (`reference_odds > 1`, `outcome` won/lost), `ntile(10)` por `recorded_at`, ROI = média de w × odd − 1; bootstrap com `setseed(0.23)` e 4.000 reamostras.
+
+## 2026-11-23 (~15h UTC): dona — ordens reais liberadas (conta na Colômbia)
+- **Decisão da dona:** a conta dela está na Colômbia e acessa a Polymarket normalmente.
+  - **Login:** e-mail/Google (carteira proxy).
+  - **Limites:** US$ 10 por ordem e US$ 50 por dia.
+  - **Copytrade real:** automático dentro dos limites.
+- **Evidência:** pela lista oficial de restrições (docs.polymarket.com/api-reference/geoblock, revisada em 12/11), a Colômbia não aparece; o Brasil é close-only. A premissa anterior (R58, "Brasil, close-only") não vale para a conta dela.
+- **Implementação:**
+  - migração 0188 (aplicada e conferida): `trading_settings`, `real_orders` com idempotência e `real_order_events` append-only; a trava de 0187 sai e entra a chave `copytrade_real`;
+  - `trading.server.ts` usa o SDK oficial v2 (testado localmente: assinou uma ordem com chave descartável, sem enviar);
+  - guardas puras com 6 testes;
+  - ticket real com confirmação explícita;
+  - painel "Conta real" em Operações;
+  - copytrade automático no job da coleta (a cada 5 min).
+- **Salvaguardas:**
+  - a chave só existe como segredo do servidor;
+  - cada ordem consulta o geoblock da Polymarket para o local do servidor e não envia se estiver bloqueado ou sem resposta;
+  - o botão de emergência desliga tudo;
+  - as duas chaves começam desligadas.
+- **Alternativa descartada:** assinar no navegador. A dona usa conta de e-mail e quer o modo automático, que precisa de assinatura no servidor.
+- **Risco conhecido:** o servidor roda em Cloudflare Workers, e o país de saída pode variar. Se a Polymarket o vir num país close-only, as ordens automáticas são recusadas e registradas como "descartada".

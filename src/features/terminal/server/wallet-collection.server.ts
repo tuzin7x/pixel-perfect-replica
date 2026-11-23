@@ -118,6 +118,14 @@ export async function handleWalletCollection(
         } catch {
           console.warn("Wallet market link reconciliation unavailable; collection retained.");
         }
+        // Real copytrade (dona 2026-11-23): only when both switches are on and the wallet secret exists;
+        // a failure here never affects the collection.
+        try {
+          const { runRealCopytrade } = await import("@/lib/trading.server");
+          await runRealCopytrade(supabaseAdmin);
+        } catch {
+          console.warn("Real copytrade pass unavailable; collection retained.");
+        }
       }
       return result;
     }
