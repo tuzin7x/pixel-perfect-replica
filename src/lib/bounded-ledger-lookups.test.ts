@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 
 const mocks=vi.hoisted(()=>({insights:vi.fn(),strategies:vi.fn()}));
-vi.mock("./pregame-insights.server",()=>({computePregameInsights:mocks.insights}));
+vi.mock("@/lib/opinions/pregame-insights.server",()=>({computePregameInsights:mocks.insights}));
 vi.mock("./pick-display",()=>({pickDisplay:()=>({side:"team1"})}));
 vi.mock("./engine/bot-winrate",async original=>({
   ...await original<typeof import("./engine/bot-winrate")>(),selectBotStrategies:mocks.strategies,

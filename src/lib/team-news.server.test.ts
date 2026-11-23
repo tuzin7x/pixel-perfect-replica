@@ -128,7 +128,7 @@ describe("loadTeamNews", () => {
 describe("match news uses no paid search", () => {
   it("the news path has no Firecrawl call left", () => {
     expect(existsSync("src/lib/news-context.server.ts")).toBe(false);
-    for (const file of ["src/lib/pregame-insights.functions.ts", "src/lib/pregame-insights.server.ts", "src/lib/team-news.server.ts", "src/lib/engine/team-news.ts",
+    for (const file of ["src/lib/pregame-insights.functions.ts", "src/lib/opinions/pregame-insights.server.ts", "src/lib/team-news.server.ts", "src/lib/engine/team-news.ts",
       "src/components/team-news-block.tsx"]) {
       const text = readFileSync(file, "utf8");
       expect([file, /firecrawl|findFreshCS2Context/i.test(text)]).toEqual([file, false]);

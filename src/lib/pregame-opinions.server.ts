@@ -215,7 +215,7 @@ export async function recordPregameOpinions(db:Db,now=Date.now(),opts:{paused?:b
   const priceRead=(id:string)=>{const a=acquisition[id];return quotesRead&&a!==undefined&&!ACQUISITION_FAILURES.has(a as any);};
   let waitedForPriceRead=0;
   const {verifiedPolymarketMarket}=await import("./polymarket/pick-eligibility");
-  const {computePregameInsights}=await import("./pregame-insights.server");
+  const {computePregameInsights}=await import("@/lib/opinions/pregame-insights.server");
   for(let i=0;i<todo.length;i+=40){
     const slice=todo.slice(i,i+40);
     const {insights}=await computePregameInsights(db,{matchIds:slice.map((m:any)=>m.id),includeNews:false},now);
@@ -486,7 +486,7 @@ async function snapshotVersion(db:Db,now:number,budget:number,version:string,win
     if(todo.length>=budget)break;
   }
   if(!todo.length)return 0;
-  const {computePregameInsights}=await import("./pregame-insights.server");
+  const {computePregameInsights}=await import("@/lib/opinions/pregame-insights.server");
   let saved=0;
   for(let i=0;i<todo.length;i+=30){
     const slice=todo.slice(i,i+30);

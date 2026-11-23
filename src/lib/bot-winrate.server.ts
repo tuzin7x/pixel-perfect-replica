@@ -141,7 +141,7 @@ async function addFuturePicks(db:Db):Promise<number>{
   // A bot WinRate entry must match the EXACT same official qualification
   // shown on the dashboard. Never log an exploratory/low-grade Elo lean as a
   // "qualified" bot pick merely because it passed a weaker holdout gate.
-  const {computePregameInsights}=await import("./pregame-insights.server");
+  const {computePregameInsights}=await import("@/lib/opinions/pregame-insights.server");
   const official=await computePregameInsights(db,{
     matchIds:[...uniqueForecasts.keys()],includeNews:false,
   },now);
