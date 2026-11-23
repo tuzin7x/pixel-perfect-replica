@@ -7,7 +7,7 @@
  * Memory is bounded (the oldest client is dropped first) and per isolate, like the limiter it replaces.
  * Pure and client-safe; the route keeps CITO_PRO_ENABLED as its first check (R50).
  */
-import { createRateLimiter } from "./faceit-webhook";
+import { createRateLimiter } from "@/lib/ingestion/faceit-webhook";
 
 export const CITO_INVALID_PER_CLIENT = 30;
 export const CITO_DELIVERIES_PER_WINDOW = 600;

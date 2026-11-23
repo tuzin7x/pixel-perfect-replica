@@ -1,4 +1,4 @@
-import { saveWalletAnalytics } from "@/lib/wallet-analytics-write.server";
+import { saveWalletAnalytics } from "@/features/terminal/server/wallet-analytics-write.server";
 /**
  * 7x Wallet Sync Server — coleta e persistência de trades públicos da Polymarket
  *
@@ -19,7 +19,7 @@ import { fetchTradesByWallet, fetchTradesByCondition } from "@/lib/polymarket/wa
 import {
   buildWalletMovementAlerts,
   WALLET_MOVEMENT_SCORE_VERSION,
-} from "@/lib/wallet-alert-evidence";
+} from "@/features/terminal/lib/wallet-alert-evidence";
 import { conditionKey } from "@/lib/terminal-market-links";
 import { isSeriesWinnerMarket } from "@/lib/polymarket/market-data";
 import type { Database } from "@/integrations/supabase/types";
@@ -80,21 +80,32 @@ async function getSupabase(): Promise<ReturnType<typeof createClient<Database>>>
 
 type WalletMarketCandidate = { game: PolymarketCatalogGame; volume: number; series: boolean };
 
-/** Rank the finite discovery budget before querying trades. A repeated condition gets one slot. */
-export function prioritizeWalletMarkets(candidates: readonly WalletMarketCandidate[]) {
-  const ranked = candidates
-    .filter(({ volume }) => Number.isFinite(volume) && volume > 0)
-    .sort((a, b) => b.volume - a.volume || Number(b.series) - Number(a.series));
+/** Rank the finite discovery budget before querying trades. A repeated condition gets one slot.
+ * Since 2026-11-23 (7x NEXT): markets of games that are live or start within 24 h come first (series winner
+ * before map markets, nearest kickoff first), then the rest by volume; odd/even side markets never qualify. */
+export const WALLET_ACTIVE_BEFORE_MS = 24 * 3_600_000;
+export const WALLET_ACTIVE_AFTER_MS = 4 * 3_600_000;
+export function prioritizeWalletMarkets(candidates: readonly WalletMarketCandidate[], now = Date.now()) {
   const distinct = new Map<string, WalletMarketCandidate>();
-  for (const candidate of ranked) {
-    const { game } = candidate;
-    const id = conditionKey(game.marketId);
-    if (!distinct.has(id)) distinct.set(id, { ...candidate, game: { ...game, marketId: id } });
+  for (const candidate of candidates) {
+    if (!Number.isFinite(candidate.volume) || candidate.volume <= 0) continue;
+    if (/odd\/even/i.test(candidate.game.eventTitle ?? "") && !candidate.series) continue;
+    const id = conditionKey(candidate.game.marketId);
+    const prev = distinct.get(id);
+    if (!prev || candidate.volume > prev.volume) distinct.set(id, { ...candidate, game: { ...candidate.game, marketId: id } });
   }
-  // Keep the collection's volume-based scope. Prioritize within it for the discovery calls.
+  const start = (c: WalletMarketCandidate) => Date.parse(c.game.gameStartTime);
+  const active = (c: WalletMarketCandidate) => {
+    const t = start(c);
+    return Number.isFinite(t) && t <= now + WALLET_ACTIVE_BEFORE_MS && t >= now - WALLET_ACTIVE_AFTER_MS;
+  };
   return [...distinct.values()]
-    .slice(0, 20)
-    .sort((a, b) => Number(b.series) - Number(a.series))
+    .sort((a, b) =>
+      Number(active(b)) - Number(active(a)) ||
+      Number(b.series) - Number(a.series) ||
+      (active(a) && active(b) ? start(a) - start(b) : 0) ||
+      b.volume - a.volume)
+    .slice(0, 30)
     .map(({ game }) => game);
 }
 

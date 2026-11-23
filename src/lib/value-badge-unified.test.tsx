@@ -78,11 +78,12 @@ describe("one value reading for card, highlight and match page", () => {
     // The Painel page lives in components/painel-dashboard.tsx since performance v2 (2026-11-10).
     expect(src("src/components/painel-dashboard.tsx")).toContain("pickValueView(");
     expect(src("src/components/painel-overview.tsx")).toContain("<ValueBadge");
-    const page = src("src/components/match-live-workspace.tsx");
+    // The match page's summary box moved to match-live-summary.tsx (refactor stage 5, PR #274).
+    const page = src("src/components/match-live-workspace.tsx") + src("src/components/match-live-summary.tsx");
     expect(page).toContain("pickValueView(");
     expect(page).toContain("<ValueBadge");
     // No ad-hoc "% × odd" EV left in the highlight or the match page.
-    for (const p of ["src/components/painel-overview.tsx", "src/components/match-live-workspace.tsx"])
+    for (const p of ["src/components/painel-overview.tsx", "src/components/match-live-workspace.tsx", "src/components/match-live-summary.tsx"])
       expect(src(p)).not.toMatch(/percent\s*\/\s*100\)\s*\*\s*odd/);
   });
 });

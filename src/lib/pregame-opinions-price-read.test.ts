@@ -44,7 +44,7 @@ vi.mock("./polymarket/market-data.server", () => ({
 }));
 
 /* The models chose team1 with every input present (a decided pick, not a p10 wait). */
-vi.mock("./pregame-insights.server", () => ({
+vi.mock("@/lib/opinions/pregame-insights.server", () => ({
   computePregameInsights: async (_db: unknown, opts: { matchIds: string[] }) => ({
     insights: Object.fromEntries(opts.matchIds.map(mid => [mid, {
       assessment: {

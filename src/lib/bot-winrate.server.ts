@@ -10,7 +10,7 @@ import {prospectiveEloValidated} from "./engine/elo-prospective";
 import {ODDSMAKER_BO3_VERSION,validateBo3Evidence} from "./engine/odds-maker-bo3";
 import {pickDisplay} from "./pick-display";
 import {pickSettlementDecision} from "./engine/settlement";
-import {pendingLedgerPages} from "./pending-ledger-pages";
+import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
 
 type Db=any;
 export type BotRefreshStatus={
@@ -141,7 +141,7 @@ async function addFuturePicks(db:Db):Promise<number>{
   // A bot WinRate entry must match the EXACT same official qualification
   // shown on the dashboard. Never log an exploratory/low-grade Elo lean as a
   // "qualified" bot pick merely because it passed a weaker holdout gate.
-  const {computePregameInsights}=await import("./pregame-insights.server");
+  const {computePregameInsights}=await import("@/lib/opinions/pregame-insights.server");
   const official=await computePregameInsights(db,{
     matchIds:[...uniqueForecasts.keys()],includeNews:false,
   },now);

@@ -133,7 +133,7 @@ function AuthPage() {
             {stats?.winrate != null && <span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/30">WinRate {pct(stats.winrate)}</span>}
           </div>
           <div className="lp-card rounded-3xl p-[1.5px]">
-            <div className="rounded-3xl bg-[#111318]/95 p-6 backdrop-blur-xl sm:p-7">
+            <div className="rounded-3xl bg-card/95 p-6 backdrop-blur-xl sm:p-7">
               <Brand className="mb-5 hidden lg:flex" />
               {sent ? (
                 <div className="space-y-2">

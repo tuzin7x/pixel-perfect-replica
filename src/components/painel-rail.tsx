@@ -5,7 +5,7 @@ import { ArrowRight, CalendarDays, Check, ChevronRight, Coins, Gift, Trophy } fr
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
+import { getPregameOpinionHistory } from "@/lib/opinions/pregame-opinions.functions";
 import { getMyArenaPicks } from "@/lib/arena-picks.functions";
 import { computeArenaStats, pct } from "@/lib/arena/stats";
 import heroOperator from "@/assets/hero-operator.jpg";

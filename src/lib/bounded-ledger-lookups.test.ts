@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 
 const mocks=vi.hoisted(()=>({insights:vi.fn(),strategies:vi.fn()}));
-vi.mock("./pregame-insights.server",()=>({computePregameInsights:mocks.insights}));
+vi.mock("@/lib/opinions/pregame-insights.server",()=>({computePregameInsights:mocks.insights}));
 vi.mock("./pick-display",()=>({pickDisplay:()=>({side:"team1"})}));
 vi.mock("./engine/bot-winrate",async original=>({
   ...await original<typeof import("./engine/bot-winrate")>(),selectBotStrategies:mocks.strategies,
@@ -9,7 +9,7 @@ vi.mock("./engine/bot-winrate",async original=>({
 vi.mock("./valve-ranking.server",()=>({latestValveRanking:async()=>null}));
 vi.mock("./polymarket/market-data.server",()=>({getPolymarketQuotesForFixtures:async()=>({quotes:{}})}));
 vi.mock("./postgame-review.server",()=>({reviewSettledPicks:async()=>0}));
-import {resolveFinishedPredictions} from "./settlement.server";
+import {resolveFinishedPredictions} from "@/lib/settlement/settlement.server";
 import {refreshBotWinrate} from "./bot-winrate.server";
 
 const now="2026-11-05T12:00:00.000Z";

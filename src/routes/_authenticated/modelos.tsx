@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { Card } from "@/components/ui/card";
-import { getModelLab, type LabModel } from "@/lib/model-lab.functions";
+import { getModelLab, type LabModel } from "@/lib/research/model-lab.functions";
 import { MarketRealityBanner } from "@/components/market-reality-banner";
 import { QueryErrorNotice } from "@/components/query-error";
 import { cn } from "@/lib/utils";

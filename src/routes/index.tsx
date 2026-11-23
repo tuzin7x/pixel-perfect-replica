@@ -97,7 +97,7 @@ function Landing() {
               const I = Icon as typeof Radar;
               return (
                 <div key={String(l)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 backdrop-blur">
-                  <I className="size-4 text-[#ff858a]" aria-hidden="true" />
+                  <I className="size-4 text-primary-glow" aria-hidden="true" />
                   <dd><CountUp value={v as number | null} format={(n) => Math.round(n).toLocaleString("pt-BR")} className="mt-1 block font-display text-2xl font-black tabular-nums" /></dd>
                   <dt className="text-[11px] text-muted-foreground">{String(l)}</dt>
                 </div>
@@ -115,14 +115,14 @@ function Landing() {
 
       {/* how it works */}
       <section className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6">
-        <p className="text-center text-[11px] font-bold uppercase tracking-[0.3em] text-[#ff858a]">Como o 7x funciona</p>
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.3em] text-primary-glow">Como o 7x funciona</p>
         <h2 className="mt-2 text-center font-display text-3xl font-black tracking-tight sm:text-4xl">Transparente do começo ao fim</h2>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(({ icon: Icon, title, text }, i) => (
             <div key={title} className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] p-6 backdrop-blur transition hover:-translate-y-1 hover:border-red-400/40 hover:shadow-[0_0_40px_-12px_#8b5cf6]">
               <span className="absolute right-4 top-3 font-display text-5xl font-black text-white/[0.04] transition group-hover:text-red-400/10">0{i + 1}</span>
               <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#6d28d9]/40 to-[#8b5cf6]/20 ring-1 ring-red-400/25">
-                <Icon className="size-5 text-[#ffb4b6]" aria-hidden="true" />
+                <Icon className="size-5 text-[#c4b5fd]" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-bold">{title}</h3>
               <p className="mt-1.5 text-sm text-muted-foreground">{text}</p>
@@ -167,7 +167,7 @@ function Landing() {
       {/* final CTA */}
       <section className="relative z-10 mx-auto max-w-4xl px-4 pb-20 text-center sm:px-6">
         <div className="lp-card rounded-3xl p-[1.5px]">
-          <div className="rounded-3xl bg-[#111318]/95 px-6 py-12">
+          <div className="rounded-3xl bg-card/95 px-6 py-12">
             <div className="flex justify-center"><HeroLogo size={110} /></div>
             <h2 className="mt-6 font-display text-3xl font-black tracking-tight sm:text-4xl">Explore previsões e movimentações do mercado</h2>
             <p className="mx-auto mt-3 max-w-lg text-muted-foreground">Histórico auditável, partidas e carteiras monitoradas, além da Arena com coins virtuais.</p>

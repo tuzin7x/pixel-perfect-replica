@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
-import { buildWalletMovementAlerts, WALLET_MOVEMENT_SCORE_VERSION } from "./wallet-alert-evidence";
-import { findRecordedCrossPageSwitches, type RecordedSwitchTrade } from "./wallet-cross-page-switches";
+import { buildWalletMovementAlerts, WALLET_MOVEMENT_SCORE_VERSION } from "@/features/terminal/lib/wallet-alert-evidence";
+import { findRecordedCrossPageSwitches, type RecordedSwitchTrade } from "@/features/terminal/lib/wallet-cross-page-switches";
 import { WALLET_INCREMENTAL_LEASE_MS } from "./pro-terminal-contracts";
 import { DEFAULT_LARGE_TRADE_USD } from "./terminal-large-movements";
 import { anomalyEvidenceId, loadActiveCs2Markets, walletTradeKey } from "./wallet-sync.server";
@@ -19,8 +19,9 @@ const scope = "cs2-wallet-incremental-v1";
 const budgetMs = 18_000;
 const checkpointConfig = {
   maxConcurrent: 1,
-  maxRequestsPerRound: 2,
-  maxRequestsPerMinute: 12,
+  // 7x NEXT (2026-11-23): 8 requests per 5-minute round, still far below the public Data API limits.
+  maxRequestsPerRound: 8,
+  maxRequestsPerMinute: 30,
   maxCheckpointBytes: 2_000_000,
 };
 const iso = (time: number) => new Date(time).toISOString();

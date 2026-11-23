@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { applyMigration, sqlStatements } from "./migration-columns";
-import { INITIAL_SIGNAL_MIN_MOVE, INITIAL_SIGNAL_VERSION } from "./terminal-initial-signal";
+import { INITIAL_SIGNAL_MIN_MOVE, INITIAL_SIGNAL_VERSION } from "@/features/terminal/lib/terminal-initial-signal";
 import { QUOTE_STALE_MS } from "./polymarket/market-data";
 
 // Static contract checks complement the actual SQL/roles proof in

@@ -18,6 +18,7 @@ import {
   Activity,
   AlertCircle,
   Bell,
+  BellRing,
   Bot,
   BrainCircuit,
   FlaskConical,
@@ -99,8 +100,9 @@ export const WORKSPACES: Workspace[] = [
   {
     label: "Polymarket Fixers",
     adminOnly: true,
-    match: ["/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal"],
+    match: ["/pro-terminal/alertas", "/pro-terminal/integridade", "/pro-terminal/anomaly", "/pro-terminal/market-flow", "/pro-terminal/wallets", "/pro-terminal/signals", "/pro-terminal"],
     tabs: [
+      { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
       { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com movimentos fora do comum, mais intensas primeiro" },
       { to: "/pro-terminal/integridade", label: "Suspeita por partida", icon: Siren, hint: "Relatório passo a passo em três fases" },
       { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi" },

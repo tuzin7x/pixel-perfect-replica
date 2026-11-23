@@ -1687,3 +1687,9 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
   - "início" é o horário planejado (`scheduled_at`); um atraso real faz o começo do jogo cair em "minutos antes";
   - sem placar ao vivo por rodada na leitura;
   - as entradas são recalculadas na leitura, ainda não congeladas num ledger. Uma tabela append-only para congelá-las depende de migração aprovada pela dona.
+
+## 2026-11-23 (~05h UTC): Claude — lote 2 do 7x NEXT (pedido da dona: "termina então")
+- **Migração 0185 aplicada** (aditiva): `integrity_snapshots` (append-only), `integrity_paper_entries` (append-only, resultado preenchido uma vez pelo gatilho `guard_integrity_paper_entry`), `copytrade_settings` e `alert_reads` (por usuário; só o service role grava).
+- **A partir de agora o teste pré-registrado `integrity-paper-v1` conta só as entradas gravadas em `integrity_paper_entries`.** As recalculadas na tela não entram na leitura das 150.
+- **Coleta:** 10 mercados por rodada e 8 requisições por rodada; prioridade para jogos ao vivo ou das próximas 24 h. Rodízio corrigido: a última janela ficava com vagas vazias.
+- **PRs de refactor:** 25 integrados; #244 e #249 superados pelo redesign; 8 pendentes de rebase (#257, #263, #266, #267, #269, #270, #280, #281).

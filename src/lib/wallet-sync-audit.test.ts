@@ -13,7 +13,7 @@ vi.mock("@/lib/polymarket/wallet-engine", () => ({
   fetchTradesByCondition: stub.byCondition,
   fetchTradesByWallet: stub.byWallet,
 }));
-vi.mock("@/lib/wallet-analytics-write.server", () => ({ saveWalletAnalytics: stub.analytics }));
+vi.mock("@/features/terminal/server/wallet-analytics-write.server", () => ({ saveWalletAnalytics: stub.analytics }));
 import { runWalletSync } from "./wallet-sync.server";
 
 const condition = `0x${"a".repeat(64)}`;

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Gauge } from "lucide-react";
-import { getPregameOpinionHistory } from "@/lib/pregame-opinions.functions";
+import { getPregameOpinionHistory } from "@/lib/opinions/pregame-opinions.functions";
 import { cn } from "@/lib/utils";
 import { QueryErrorNotice } from "@/components/query-error";
 import { wilson } from "@/lib/engine/calibration";

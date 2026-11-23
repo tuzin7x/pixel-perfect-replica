@@ -3,7 +3,7 @@ import {useServerFn} from "@tanstack/react-start";
 import {Radar} from "lucide-react";
 import {Card} from "@/components/ui/card";
 import {Badge} from "@/components/ui/badge";
-import {getShadowScoreboard} from "@/lib/shadow-forecasts.functions";
+import {getShadowScoreboard} from "@/lib/research/shadow-forecasts.functions";
 import {isMarketReference} from "@/lib/engine/market-correction-shadow";
 
 const pct=(v:number|null)=>v===null?"—":(v*100).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";

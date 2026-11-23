@@ -111,7 +111,7 @@ it("fails closed on missing 0183 or unsafe 0181 across manual, managed and diagn
   expect(worker).not.toHaveBeenCalled();
 });
 
-it("automatically selects at most five verified CS2 conditions when explicitly opted in", async () => {
+it("automatically selects at most ten verified CS2 conditions when explicitly opted in (7x NEXT)", async () => {
   vi.stubEnv("WALLET_INCREMENTAL_CONDITIONS", "");
   vi.stubEnv("WALLET_INCREMENTAL_AUTO_DISCOVERY", "true");
   stubs.managed.mockResolvedValue(null);
@@ -140,7 +140,7 @@ it("automatically selects at most five verified CS2 conditions when explicitly o
   await worker.mock.calls[0]?.[0];
   expect(stubs.incremental).toHaveBeenCalledOnce();
   const selected = stubs.incremental.mock.calls[0]?.[1] as string[];
-  expect(selected.length).toBeLessThanOrEqual(5);
+  expect(selected.length).toBeLessThanOrEqual(10);
   expect(selected.length).toBeGreaterThan(0);
   expect(selected.slice(0, 2)).toEqual(ids.slice(0, 2));
   expect(new Set(selected).size).toBe(selected.length);

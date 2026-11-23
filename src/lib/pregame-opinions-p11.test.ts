@@ -37,7 +37,7 @@ vi.mock("./polymarket/market-data.server", () => ({
 type Ins = { eloP1?: number | null; side?: "team1" | "team2" | null; basis?: string; ml?: number | null; ens?: number | null; form?: [number, number] };
 let insightsBy: Record<string, Ins> = {};
 const form = (wins: number) => ({ played: 10, wins, last90Days: { played: 6 } });
-vi.mock("./pregame-insights.server", () => ({
+vi.mock("@/lib/opinions/pregame-insights.server", () => ({
   computePregameInsights: async (_db: unknown, opts: { matchIds: string[] }) => ({
     insights: Object.fromEntries(opts.matchIds.map(mid => {
       const c = insightsBy[mid] ?? {};

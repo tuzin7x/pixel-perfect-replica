@@ -1,6 +1,6 @@
 import {createHmac} from "node:crypto";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES} from "./faceit-webhook";
+import {FACEIT_WEBHOOK_HEADER,FACEIT_WEBHOOK_MAX_BYTES} from "@/lib/ingestion/faceit-webhook";
 
 const mocks=vi.hoisted(()=>({record:vi.fn(),persist:vi.fn(),handleFaceit:vi.fn()}));
 // Exercise the actual handlers without starting a router or connecting a DB.

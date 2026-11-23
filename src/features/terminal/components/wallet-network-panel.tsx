@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
-import { terminalWalletNetwork, type NetworkTrade } from "@/lib/terminal-wallet-network";
+import { terminalWalletNetwork, type NetworkTrade } from "@/features/terminal/lib/terminal-wallet-network";
 import { terminalDate, WalletLink } from "./terminal-shared";
 
 export function WalletNetworkPanel({

@@ -1,12 +1,12 @@
 import { Card } from "@/components/ui/card";
-import { movementHumanTitle, movementHumanExplanation, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { movementHumanTitle, movementHumanExplanation, recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
-import { terminalMovementHash } from "@/lib/terminal-deep-links";
+import { terminalMovementHash } from "@/features/terminal/lib/terminal-deep-links";
 import { terminalMoney, terminalShortId, terminalWalletName } from "@/lib/pro-terminal-view";
 import type { LargeMovement, LargeWalletTrade } from "@/lib/terminal-large-movements";
-import { terminalMovementEvidence } from "@/lib/terminal-transaction-evidence";
+import { terminalMovementEvidence } from "@/features/terminal/lib/terminal-transaction-evidence";
 import { largeMovementLabels } from "@/lib/use-terminal-large-movements";
 import { MatchLink, WalletLink, terminalDate } from "./terminal-shared";
 

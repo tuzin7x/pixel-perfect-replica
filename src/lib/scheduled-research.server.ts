@@ -150,6 +150,13 @@ export async function runScheduledResearch(opts: { receivedAt?: number; budgetMs
     const v = await import("./value-ledger.server");
     return `${await v.recordPaperBets(db)}/${await v.closePaperBets(db)}/${await v.settlePaperBets(db)}`;
   });
+  // Match-integrity monitor (7x NEXT, migration 0185): snapshot of each linked fixture as known now, the
+  // pre-registered simulated entry and its settlement. Display/evaluation only, never a pick or an order.
+  await step("integridade", async () => {
+    const r = await (await import("./integrity-recorder.server")).recordIntegrity(db, Date.now(), deadline);
+    for (const e of r.errors.slice(0, 3)) if (e !== "sem_tempo") issues.push("integridade: " + e);
+    return `${r.matches}p/${r.snapshots}s/${r.entries}e/${r.settled}l`;
+  });
   // The fictitious US$ 50 bankrolls were retired by the owner on 2026-11-11 (no display, no new
   // rows): their step is gone from this job. `bank_bets` stays as a sealed, append-only archive
   // and `bankrolls.server.ts` / `engine/bankrolls.ts` only document the rules of those rows.

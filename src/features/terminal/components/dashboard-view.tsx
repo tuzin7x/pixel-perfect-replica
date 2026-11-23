@@ -18,9 +18,9 @@ import {
   terminalKeys, terminalMoney, terminalTradeTotal,
   terminalWalletName, terminalShortId,
 } from "@/lib/pro-terminal-view";
-import { collectorHealth, elapsedLabel } from "@/lib/terminal-collector-health";
-import { terminalAlertTitle } from "@/lib/terminal-anomalies";
-import { recordedAction } from "@/lib/terminal-friendly-copy";
+import { collectorHealth, elapsedLabel } from "@/features/terminal/lib/terminal-collector-health";
+import { terminalAlertTitle } from "@/features/terminal/lib/terminal-anomalies";
+import { recordedAction } from "@/features/terminal/lib/terminal-friendly-copy";
 import { verifiedConditionMarketLabels, uniqueConditionLinks, conditionKey } from "@/lib/terminal-market-links";
 import { TerminalExplain, friendlyAction } from "./terminal-friendly";
 import { getTerminalSyncStatus } from "@/lib/pro-terminal.functions";
@@ -33,7 +33,7 @@ const TerminalLiveQuoteFeed = lazy(() =>
   import("./terminal-live-quote-feed").then(module => ({ default: module.TerminalLiveQuoteFeed })),
 );
 import { WalletPulseChart } from "@/features/terminal/components/wallet-pulse-chart";
-import { relevantTerminalTrades } from "@/lib/terminal-transaction-evidence";
+import { relevantTerminalTrades } from "@/features/terminal/lib/terminal-transaction-evidence";
 
 const tileStyle =
   "group block h-full rounded-2xl border border-border/75 bg-card p-4 transition-[border-color,background-color] hover:border-primary/30 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -253,7 +253,7 @@ export function DashboardView() {
         />
       </div>
 
-      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-[#111318] p-4">
+      <section aria-label="Como ler o monitoramento" className="rounded-xl border border-border/70 bg-card p-4">
         <h3 className="text-sm font-bold">Como interpretar esta tela</h3>
         <div className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           <p><strong className="text-primary">1. Carteiras</strong><span className="mt-1 block text-muted-foreground">Quem movimentou pelo menos {terminalMoney(preferences.minTradeUsd)} no recorte registrado.</span></p>

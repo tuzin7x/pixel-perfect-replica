@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { recordedAction, recordedMarketKind } from "@/lib/terminal-friendly-copy";
+import { recordedAction, recordedMarketKind } from "@/features/terminal/lib/terminal-friendly-copy";
 import { friendlyAction } from "./terminal-friendly";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
