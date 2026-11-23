@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
@@ -30,8 +30,16 @@ export function useAdminAlerts(enabled: boolean) {
   return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 30_000, refetchInterval: 60_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
 }
 
+export const NOTICE_SECONDS = 15;
+
 function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => void; onOpen: () => void }) {
   const w = item.wallet!;
+  const [left, setLeft] = useState(NOTICE_SECONDS);
+  useEffect(() => {
+    const t = window.setInterval(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  useEffect(() => { if (left <= 0) onClose(); }, [left, onClose]);
   const k = KIND[w.kind] ?? { label: w.kind.toUpperCase(), tone: "bg-red-500 text-white" };
   const profile = polymarketProfileUrl(w.address);
   return (
@@ -40,9 +48,13 @@ function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => vo
         <Siren className="size-4 text-red-300" aria-hidden="true" />
         <span className="text-xs font-black uppercase tracking-wider text-red-200">Carteira suspeita</span>
         <span className="ml-auto font-mono text-xs text-zinc-300">{hhmm(w.at)}</span>
+        <span className="flex size-7 items-center justify-center rounded-full border border-red-400/60 font-mono text-xs font-black text-red-100 tabular-nums" aria-label={`Fecha em ${Math.max(0, left)} segundos`}>{Math.max(0, left)}</span>
         <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex size-7 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10">
           <X className="size-4" aria-hidden="true" />
         </button>
+      </div>
+      <div className="h-1 bg-white/10" aria-hidden="true">
+        <div className="h-full bg-red-500 transition-[width] duration-1000 ease-linear" style={{ width: `${(Math.max(0, left) / NOTICE_SECONDS) * 100}%` }} />
       </div>
       <div className="space-y-2 px-3 py-3">
         <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-black ${k.tone}`}>{k.label}</span>
@@ -72,6 +84,27 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
   const navigate = useNavigate();
   const q = useAdminAlerts(enabled);
   const shown = useRef<Set<string> | null>(null);
+  // One notice on screen at a time (owner 2026-11-23): 15 s with a countdown, then the next in line.
+  const queue = useRef<Item[]>([]);
+  const showing = useRef(false);
+  const showNext = useCallback(() => {
+    const i = queue.current.shift();
+    if (!i) { showing.current = false; return; }
+    showing.current = true;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      toast.dismiss(i.key);
+      window.setTimeout(showNext, 400);
+    };
+    toast.custom(() => (
+      <SuspectToast item={i} onClose={close} onOpen={() => { close(); if (i.link) void navigate(i.link as never); }} />
+    ), { id: i.key, duration: Infinity, onDismiss: close });
+    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification(`Carteira suspeita · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
+    }
+  }, [navigate]);
   useEffect(() => {
     if (!q.data) return;
     if (!shown.current) {
@@ -80,18 +113,10 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
       shown.current = stored ?? new Set(q.data.items.filter((i) => i.wallet).sort((a, b) => b.at - a.at).slice(1).map((i) => i.key));
     }
     const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && Date.now() - i.wallet.at < 6 * 3_600_000)
-      .sort((a, b) => a.at - b.at).slice(-3);
-    for (const i of fresh) {
-      shown.current.add(i.key);
-      toast.custom((id) => (
-        <SuspectToast item={i} onClose={() => toast.dismiss(id)}
-          onOpen={() => { toast.dismiss(id); if (i.link) void navigate(i.link as never); }} />
-      ), { id: i.key, duration: i.priority === 1 ? Infinity : 60_000 });
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        try { new Notification(`Carteira suspeita · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
-      }
-    }
+      .sort((a, b) => a.at - b.at).slice(-10);
+    for (const i of fresh) { shown.current.add(i.key); queue.current.push(i); }
     saveShown(shown.current);
-  }, [q.data, navigate]);
+    if (!showing.current && queue.current.length) showNext();
+  }, [q.data, showNext]);
   return null;
 }
