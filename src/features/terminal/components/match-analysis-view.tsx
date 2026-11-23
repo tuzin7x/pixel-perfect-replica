@@ -184,7 +184,7 @@ export function MatchAnalysisView({ matchId }: { matchId: string }) {
                 Placar da série {match.team1_score} × {match.team2_score}
               </p>
             )}
-            <p className="text-xs text-muted-foreground">Os indicadores de mercado abaixo são observações, não recomendações de aposta.</p>
+            <p className="text-xs text-muted-foreground">Indicadores de fluxo e anomalia descrevem operações observadas; não são a previsão oficial do bot.</p>
           </Card>
           <LiveMatchBoard
             conditions={conditions}
