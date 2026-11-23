@@ -81,13 +81,13 @@ export function TerminalSelect({
   children: ReactNode;
 }) {
   return (
-    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+    <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm text-muted-foreground">
       {label}
       <select
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 max-w-full rounded-md border bg-background px-2 text-foreground"
+        className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2 text-foreground"
       >
         {children}
       </select>
