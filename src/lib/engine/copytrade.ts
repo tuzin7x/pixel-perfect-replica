@@ -15,7 +15,9 @@ export const COPY_MODE_LABEL = { observar: "Observar", simular: "Simular", real:
 export type CopyMode = keyof typeof COPY_MODE_LABEL;
 
 /** The executor for real orders is not built on purpose: nothing below can send an order. */
-export const REAL_TRADING_ENABLED = false as const;
+/** Dona 2026-11-23 (conta na Colômbia): the executor exists (`trading.server.ts`); each order is still gated by the
+ * switches, the US$ limits and Polymarket's geoblock answer. */
+export const REAL_TRADING_ENABLED = true as const;
 
 export interface CopyRules {
   /** Only copy original fills at least this large (US$). */
@@ -199,10 +201,10 @@ export function summarizeCopies(ds: CopyDecision[]): CopySummary {
 /** Real-order eligibility. Every reason is shown; none can be overridden from the interface. */
 export function realTradingBlockers(x: { geoblocked: boolean | null; country: string | null; accountConnected: boolean }): string[] {
   const out: string[] = [];
-  if (!REAL_TRADING_ENABLED) out.push("A execução real está desligada no código: nenhuma ordem pode ser enviada pelo 7x.");
   if (x.geoblocked === true) out.push(`A Polymarket bloqueia abrir posições a partir da sua região${x.country ? " (" + x.country + ")" : ""}.`);
   if (x.geoblocked === null) out.push("Não foi possível confirmar a sua região na Polymarket.");
   if (x.country === "BR") out.push("O Brasil é 'close-only' na Polymarket, também pela API: só é possível fechar posições.");
+  if (!REAL_TRADING_ENABLED) out.push("Execução real indisponível.");
   if (!x.accountConnected) out.push("Nenhuma conta conectada.");
   return out;
 }

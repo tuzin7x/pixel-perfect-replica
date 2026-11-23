@@ -2,16 +2,16 @@
 /**
  * Administração e controle de risco (7x NEXT seção 15, migration 0187):
  * - module switches (`feature_flags`) with an append-only audit (`operations_audit_log`);
- * - the emergency lock for real operations: `real_trading` can never be enabled (DB CHECK) and the code has no
- *   executor (`REAL_TRADING_ENABLED = false`); the button re-asserts the lock and records who pressed it;
+ * - the emergency stop: turns off `real_trading` and `copytrade_real` at once and records who pressed it
+ *   (real orders exist since 2026-11-23, `trading.server.ts`, each one gated by switches, limits and geoblock);
  * - measured usage: collector rounds, requests, HTTP 429, errors, and the size of the main tables;
  * - reprocessing without duplicates: one integrity pass now (snapshots are deduplicated by `snapshotDue` and
  *   `ignoreDuplicates`, entries by (match, version)).
  */
 type Db = any;
-export type FlagKey = "integrity_recorder" | "integrity_paper" | "copytrade_sim" | "alerts" | "real_trading";
-export const FLAG_KEYS: FlagKey[] = ["integrity_recorder", "integrity_paper", "copytrade_sim", "alerts", "real_trading"];
-const DEFAULTS: Record<FlagKey, boolean> = { integrity_recorder: true, integrity_paper: true, copytrade_sim: true, alerts: true, real_trading: false };
+export type FlagKey = "integrity_recorder" | "integrity_paper" | "copytrade_sim" | "alerts" | "real_trading" | "copytrade_real";
+export const FLAG_KEYS: FlagKey[] = ["integrity_recorder", "integrity_paper", "copytrade_sim", "alerts", "real_trading", "copytrade_real"];
+const DEFAULTS: Record<FlagKey, boolean> = { integrity_recorder: true, integrity_paper: true, copytrade_sim: true, alerts: true, real_trading: false, copytrade_real: false };
 
 /** Current switches; on a read failure the safe defaults apply (real trading always off). */
 export async function readFlags(db: Db): Promise<Record<FlagKey, boolean>> {
@@ -19,13 +19,15 @@ export async function readFlags(db: Db): Promise<Record<FlagKey, boolean>> {
   const { data, error } = await db.from("feature_flags").select("key,enabled");
   if (error) return out;
   for (const r of data ?? []) if ((FLAG_KEYS as string[]).includes(r.key)) out[r.key as FlagKey] = !!r.enabled;
-  out.real_trading = false;
   return out;
 }
 
 export async function setFlag(db: Db, userId: string, key: FlagKey, enabled: boolean) {
   if (!FLAG_KEYS.includes(key)) throw new Error("Módulo inválido.");
-  if (key === "real_trading" && enabled) throw new Error("Ordens reais não podem ser ligadas pelo 7x: a Polymarket só permite fechar posições a partir do Brasil e não existe executor.");
+  if ((key === "real_trading" || key === "copytrade_real") && enabled) {
+    const { secretsOk } = await import("./trading.server");
+    if (!secretsOk()) throw new Error("Cadastre primeiro os segredos POLYMARKET_PRIVATE_KEY e POLYMARKET_FUNDER_ADDRESS no Lovable Cloud.");
+  }
   const { error } = await db.from("feature_flags").update({ enabled, updated_by: userId, updated_at: new Date().toISOString() }).eq("key", key);
   if (error) throw new Error("Não foi possível salvar o módulo.");
   await db.from("operations_audit_log").insert({ user_id: userId, action: "flag_changed", details: { key, enabled } });
@@ -34,10 +36,10 @@ export async function setFlag(db: Db, userId: string, key: FlagKey, enabled: boo
 
 export async function emergencyStop(db: Db, userId: string) {
   const { REAL_TRADING_ENABLED } = await import("./engine/copytrade");
-  await db.from("feature_flags").update({ enabled: false, updated_by: userId, updated_at: new Date().toISOString() }).eq("key", "real_trading");
+  await db.from("feature_flags").update({ enabled: false, updated_by: userId, updated_at: new Date().toISOString() }).in("key", ["real_trading", "copytrade_real"]);
   const flags = await readFlags(db);
   await db.from("operations_audit_log").insert({ user_id: userId, action: "emergency_stop", details: { realTradingFlag: flags.real_trading, codeEnabled: REAL_TRADING_ENABLED } });
-  return { blocked: !flags.real_trading && !REAL_TRADING_ENABLED, flag: flags.real_trading, codeEnabled: REAL_TRADING_ENABLED, at: Date.now() };
+  return { blocked: !flags.real_trading && !flags.copytrade_real, flag: flags.real_trading, codeEnabled: REAL_TRADING_ENABLED, at: Date.now() };
 }
 
 export async function reprocessIntegrityNow(db: Db, userId: string) {

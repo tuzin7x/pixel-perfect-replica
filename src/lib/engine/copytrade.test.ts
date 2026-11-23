@@ -69,12 +69,12 @@ describe("copytrade simulation", () => {
   });
 });
 
-describe("real trading stays blocked", () => {
-  it("the code has no switch on and Brazil is close-only", () => {
-    expect(REAL_TRADING_ENABLED).toBe(false);
+describe("real trading eligibility", () => {
+  it("is blocked by Polymarket's geoblock and allowed from a permitted country with an account", () => {
+    expect(REAL_TRADING_ENABLED).toBe(true);
     const r = realTradingBlockers({ geoblocked: true, country: "BR", accountConnected: true });
-    expect(r.join(" ")).toMatch(/desligada no código/);
     expect(r.join(" ")).toMatch(/close-only/);
-    expect(realTradingBlockers({ geoblocked: false, country: "XX", accountConnected: true }).length).toBeGreaterThan(0);
+    expect(realTradingBlockers({ geoblocked: false, country: "CO", accountConnected: true })).toEqual([]);
+    expect(realTradingBlockers({ geoblocked: false, country: "CO", accountConnected: false }).length).toBe(1);
   });
 });

@@ -1708,3 +1708,24 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - **Decisão:** nenhum filtro entra. Relatório em docs/research/ev-filter.md.
 - **Alternativa descartada:** adotar tier S/A/B por ter dado +3,4% no teste. Não foi o escolhido na validação, e usá-lo agora seria escolher olhando o teste.
 - **SQL:** `pregame_opinions` (`reference_odds > 1`, `outcome` won/lost), `ntile(10)` por `recorded_at`, ROI = média de w × odd − 1; bootstrap com `setseed(0.23)` e 4.000 reamostras.
+
+## 2026-11-23 (~15h UTC): dona — ordens reais liberadas (conta na Colômbia)
+- **Decisão da dona:** a conta dela está na Colômbia e acessa a Polymarket normalmente.
+  - **Login:** e-mail/Google (carteira proxy).
+  - **Limites:** US$ 10 por ordem e US$ 50 por dia.
+  - **Copytrade real:** automático dentro dos limites.
+- **Evidência:** pela lista oficial de restrições (docs.polymarket.com/api-reference/geoblock, revisada em 12/11), a Colômbia não aparece; o Brasil é close-only. A premissa anterior (R58, "Brasil, close-only") não vale para a conta dela.
+- **Implementação:**
+  - migração 0188 (aplicada e conferida): `trading_settings`, `real_orders` com idempotência e `real_order_events` append-only; a trava de 0187 sai e entra a chave `copytrade_real`;
+  - `trading.server.ts` usa o SDK oficial v2 (testado localmente: assinou uma ordem com chave descartável, sem enviar);
+  - guardas puras com 6 testes;
+  - ticket real com confirmação explícita;
+  - painel "Conta real" em Operações;
+  - copytrade automático no job da coleta (a cada 5 min).
+- **Salvaguardas:**
+  - a chave só existe como segredo do servidor;
+  - cada ordem consulta o geoblock da Polymarket para o local do servidor e não envia se estiver bloqueado ou sem resposta;
+  - o botão de emergência desliga tudo;
+  - as duas chaves começam desligadas.
+- **Alternativa descartada:** assinar no navegador. A dona usa conta de e-mail e quer o modo automático, que precisa de assinatura no servidor.
+- **Risco conhecido:** o servidor roda em Cloudflare Workers, e o país de saída pode variar. Se a Polymarket o vir num país close-only, as ordens automáticas são recusadas e registradas como "descartada".

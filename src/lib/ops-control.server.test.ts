@@ -6,14 +6,17 @@ const db = (rows: { key: string; enabled: boolean }[] | null, error: unknown = n
 });
 
 describe("ops control (seção 15)", () => {
-  it("reads switches with safe defaults and never reports real trading on", async () => {
-    expect((await readFlags(db(null, { message: "x" }))).integrity_recorder).toBe(true);
+  it("reads switches with safe defaults (real trading off when the read fails)", async () => {
+    const d = await readFlags(db(null, { message: "x" }));
+    expect(d.integrity_recorder).toBe(true);
+    expect(d.real_trading).toBe(false);
+    expect(d.copytrade_real).toBe(false);
     const f = await readFlags(db([{ key: "copytrade_sim", enabled: false }, { key: "real_trading", enabled: true }]));
     expect(f.copytrade_sim).toBe(false);
-    expect(f.real_trading).toBe(false);
+    expect(f.real_trading).toBe(true);
   });
-  it("refuses to enable real trading", async () => {
-    await expect(setFlag(db([]), "u", "real_trading", true)).rejects.toThrow(/não podem ser ligadas/);
+  it("refuses to enable real trading before the wallet secrets exist", async () => {
+    await expect(setFlag(db([]), "u", "real_trading", true)).rejects.toThrow(/POLYMARKET_PRIVATE_KEY/);
   });
   it("summarizes the collector's runs, counting HTTP 429", () => {
     const s = summarizeRuns([
