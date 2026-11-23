@@ -189,7 +189,9 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     const total = g.reduce((s: number, x: any) => s + Number(x.usd), 0);
     const kinds = [...new Set(g.map((x: any) => KIND_TXT[x.kind] ?? x.kind))].join(", ");
     items.push({
-      key: `wme:${first.id}`, kind: "carteira", at: Date.parse(last.event_at), priority: marked ? 1 : 2,
+      // Keyed by the newest event of the group: stable when older events leave the 200-row window (they used to
+      // re-key the group and pop an old notice again), new only when the wallet really moved again.
+      key: `wme:${last.id}`, kind: "carteira", at: Date.parse(last.event_at), priority: marked ? 1 : 2,
       title: `${names.get(first.match_id) ?? "Partida"} · carteira suspeita ${KIND_TXT[top.kind] ?? top.kind}${top.kind === "saiu" ? " de" : " em"} ${top.team ?? top.side} (${usd(total)})`,
       detail: `Carteira ${String(first.wallet).slice(0, 6)}…${String(first.wallet).slice(-4)} (${(last.reasons ?? []).join(", ").replace(/_/g, " ")}): ${kinds} em ${g.length} operação(ões); agora em ${last.team ?? last.side}. Operação observada; não prova intenção.`,
       link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: first.match_id } },
