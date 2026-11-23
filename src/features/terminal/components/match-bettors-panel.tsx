@@ -16,11 +16,12 @@ const TAG: Record<string, { label: string; tone: string; hint: string }> = {
   contra_o_fluxo: { label: "contra o fluxo", tone: "border-zinc-400/50 text-zinc-200", hint: "Aposta no lado oposto ao da maioria do dinheiro" },
   saiu_antes_do_jogo: { label: "saiu antes do jogo", tone: "border-orange-500/50 text-orange-300", hint: "Vendeu tudo antes do início" },
   trocou_de_lado: { label: "trocou de lado", tone: "border-orange-500/50 text-orange-300", hint: "Estava num time e passou para o outro" },
+  compras_altas_repetidas: { label: "compras altas repetidas", tone: "border-red-500/60 text-red-300", hint: "Comprou US$ 150 ou mais em 2 ou mais transações neste jogo" },
 };
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };
 
 /** Important tags only ("nova" alone is noise: most wallets are new to the 7x). */
-const SHOWN_TAGS = ["marcada", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
+const SHOWN_TAGS = ["marcada", "compras_altas_repetidas", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
 export const MIN_EVENT_USD = 20;
 
 /** "Quem está apostando" (owner 2026-11-23, simplified): who, which team, how much, how long ago. */
@@ -45,7 +46,6 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
   const team = (s: "A" | "B" | null) => (!d || !s ? "—" : s === "A" ? d.match.teamA : d.match.teamB);
   const rows = (d?.bettors ?? []).filter((b) => filter === "all" || (filter === "susp" ? b.suspicious : b.holding === filter));
   const shown = more ? rows : rows.slice(0, 10);
-  const events = (d?.events ?? []).filter((e) => e.usd >= MIN_EVENT_USD).slice(0, 8);
   const suspCount = (d?.bettors ?? []).filter((b) => b.suspicious).length;
   const sum = (s: "A" | "B") => (d?.bettors ?? []).filter((b) => b.holding === s).reduce((t, b) => t + b.netUsd, 0);
   return (
@@ -105,21 +105,6 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
             <button type="button" onClick={() => setMore(!more)} className="mt-2 min-h-9 text-sm font-semibold text-muted-foreground hover:text-foreground">
               {more ? "Mostrar só as 10 maiores" : `Ver todas (${rows.length})`}
             </button>
-          )}
-          {events.length > 0 && (
-            <>
-              <h3 className="mt-4 text-xs font-bold uppercase tracking-wider text-muted-foreground">Últimos movimentos</h3>
-              <ol className="mt-2 space-y-1.5">
-                {events.map((e, i) => (
-                  <li key={`${e.wallet}:${e.ts}:${i}`} className={"flex flex-wrap items-center gap-x-2 text-sm " + (e.suspicious ? "text-red-100" : "")}>
-                    <span className="w-16 shrink-0 text-xs text-muted-foreground">{relativeTime(e.ts)}</span>
-                    <WalletChip address={e.wallet} label={e.alias} internal={false} />
-                    <span>{KIND[e.kind]} {e.kind === "saiu" ? "de" : "em"} <b>{team(e.side)}</b></span>
-                    <span className="ml-auto font-mono text-sm font-bold">{usd(e.usd)}</span>
-                  </li>
-                ))}
-              </ol>
-            </>
           )}
           <p className="mt-3 text-[11px] text-muted-foreground">Barra colorida = time em que a carteira está. Bandeira = marcar como suspeita (você recebe aviso quando ela entrar ou sair de um jogo). Fato observado, não prova.</p>
         </>

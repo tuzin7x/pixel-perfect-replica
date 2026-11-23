@@ -64,6 +64,24 @@ export const getMatchBettors = createServerFn({ method: "GET" })
     return sharedCached(`integrity-bettors-v1:${data}`, { ttlMs: 5000, staleMs: 0 }, () => readMatchBettors(supabaseAdmin, data));
   });
 
+/** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
+export const getLiveTrades = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { matchId?: string | null }) => {
+    const id = i?.matchId ?? null;
+    if (id !== null && !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Partida inválida.");
+    return { matchId: id };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readLiveTrades } = await import("./live-trades.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    // Memory only, 1,5 s: absorbs a burst of viewers refreshing on the same insert without delaying the feed.
+    return sharedCached(`live-trades-v1:${data.matchId ?? "all"}`, { ttlMs: 1500, memoryOnly: true }, () => readLiveTrades(supabaseAdmin, data.matchId));
+  });
+
 /** Marcar ou desmarcar uma carteira como suspeita (gera avisos quando ela entrar ou sair de um jogo). */
 export const markSuspiciousWallet = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
