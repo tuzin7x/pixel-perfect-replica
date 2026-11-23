@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from "vitest";
-import {findMaturedPicks} from "./bot-winrate.server";
-import {settlePregameOpinions} from "./pregame-opinions.server";
+import {findMaturedPicks} from "@/lib/bot-winrate.server";
+import {settlePregameOpinions} from "@/lib/pregame-opinions.server";
 import {resolveFinishedPredictions} from "./settlement.server";
 
 const kickoff="2026-11-02T19:30:00Z";

@@ -4,11 +4,11 @@
  * of FACEIT or model training. Writes only outcome columns allowed by the DB
  * triggers; probabilities, odds and stakes are never touched.
  */
-import {brierScore,logLoss} from "./engine/metrics";
-import {predictionResolution,staleJobsByType} from "./engine/settlement";
+import {brierScore,logLoss} from "@/lib/engine/metrics";
+import {predictionResolution,staleJobsByType} from "@/lib/engine/settlement";
 import {pendingLedgerPages} from "@/lib/settlement/pending-ledger-pages";
-import {errorText} from "./error-text";
-import {shadowStepOutput} from "./shadow-step-output";
+import {errorText} from "@/lib/error-text";
+import {shadowStepOutput} from "@/lib/shadow-step-output";
 
 type Db=any;
 export type SettlementRun={
@@ -119,18 +119,18 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
   await step("jobs",async()=>{out.staleJobsClosed=await reapStaleSyncJobs(db);},true);
   // Visible picks first: they are what the Bot WinRate counts.
   await step("palpites",async()=>{
-    const {settlePregameOpinions}=await import("./pregame-opinions.server");
+    const {settlePregameOpinions}=await import("@/lib/pregame-opinions.server");
     const stats={guardRefused:0};
     out.opinionsSettled=await settlePregameOpinions(db,stats);
     // A guard refusal is a TS/SQL divergence (or a fixture changed mid-run): never silent, job "partial".
     if(stats.guardRefused)out.issues.push("palpites: "+stats.guardRefused+" recusado(s) pelo gatilho guard_pregame_opinion; seguem pendentes (os demais foram liquidados)");
   },true);
   await step("bot_picks",async()=>{
-    const {findMaturedPicks}=await import("./bot-winrate.server");
+    const {findMaturedPicks}=await import("@/lib/bot-winrate.server");
     out.botPicksSettled=await findMaturedPicks(db);
   });
   await step("sinais",async()=>{
-    const {settleCatalogSignals}=await import("./bot-catalog-ledger.server");
+    const {settleCatalogSignals}=await import("@/lib/bot-catalog-ledger.server");
     out.catalogSettled=await settleCatalogSignals(db);
   });
   await step("previsões",async()=>{
@@ -142,13 +142,13 @@ export async function settlePendingLedgers(db:Db,opts:{deadline?:number;onStep?:
   });
   // Prediction Arena (users' virtual picks): last, cheapest when empty.
   await step("arena",async()=>{
-    const {settleArenaPicks}=await import("./arena-picks.server");
+    const {settleArenaPicks}=await import("@/lib/arena-picks.server");
     const r=await settleArenaPicks(db);
     out.arenaPicksSettled=r.settled+r.voided;
   });
   // Research-only shadow ledger: last, never blocks the visible ledgers.
   await step("shadow",async()=>{
-    const {settleShadowForecasts}=await import("./shadow-forecasts.server");
+    const {settleShadowForecasts}=await import("@/lib/shadow-forecasts.server");
     const r=await settleShadowForecasts(db);
     out.shadowSettled=r.settled+r.voided;
   });
@@ -167,19 +167,19 @@ export async function settleOfficialRecords(db:Db,opts:{skipSettle?:boolean}={})
   // Champion shadow BEFORE the pick (policy p6): the Elo pick freezes the
   // champion's own T-24h number, so the row must exist when the pick is recorded.
   await step("shadow_registro",async()=>{
-    const {recordShadowForecasts}=await import("./shadow-forecasts.server");
+    const {recordShadowForecasts}=await import("@/lib/shadow-forecasts.server");
     const r=await recordShadowForecasts(db);
     out.shadowRecorded=r.recorded;
     // A guard refusal (e.g. a TS/SQL divergence on confirmed reschedules) is never silent (R22).
     for(const i of shadowStepOutput(r).issues)out.issues.push("shadow_registro: "+i);
   });
   await step("registro",async()=>{
-    const {recordPregameOpinions}=await import("./pregame-opinions.server");
+    const {recordPregameOpinions}=await import("@/lib/pregame-opinions.server");
     const rec=await recordPregameOpinions(db);
     out.opinionsRecorded=rec.recorded;out.opinionsWaitedPriceRead=rec.waitedForPriceRead??0;
   });
   await step("analises",async()=>{
-    const {snapshotPregameAnalyses}=await import("./pregame-opinions.server");
+    const {snapshotPregameAnalyses}=await import("@/lib/pregame-opinions.server");
     out.analysesSnapshotted=await snapshotPregameAnalyses(db);
   });
   // V6/V7/map challengers, market snapshot and the odds series run in the

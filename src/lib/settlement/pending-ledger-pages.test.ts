@@ -2,7 +2,7 @@ import {describe,expect,it,vi} from "vitest";
 import {pendingLedgerPages} from "./pending-ledger-pages";
 import {findMaturedPicks} from "@/lib/bot-winrate.server";
 import {settlePregameOpinions} from "@/lib/pregame-opinions.server";
-import {resolveFinishedPredictions} from "@/lib/settlement.server";
+import {resolveFinishedPredictions} from "@/lib/settlement/settlement.server";
 import {settleCatalogSignals} from "@/lib/bot-catalog-ledger.server";
 
 const created="2026-11-02T18:00:00.123456+00:00";

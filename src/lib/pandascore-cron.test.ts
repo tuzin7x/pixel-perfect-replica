@@ -16,7 +16,7 @@ vi.mock("@/lib/engine/prediction-jobs.server",()=>({updatePredictionHistory:mock
 vi.mock("@/lib/providers/pandascore-titles.server",()=>({backfillPandascoreTournamentTitles:mocks.titles}));
 vi.mock("@/lib/bot-winrate.server",()=>({refreshBotWinrate:mocks.ledger}));
 vi.mock("@/lib/bot-catalog-ledger.server",()=>({refreshCatalogBotSignals:mocks.catalog}));
-vi.mock("@/lib/settlement.server",()=>({settleOfficialRecords:mocks.settle,reapStaleSyncJobs:mocks.reap,
+vi.mock("@/lib/settlement/settlement.server",()=>({settleOfficialRecords:mocks.settle,reapStaleSyncJobs:mocks.reap,
   settlePendingLedgers:mocks.early,mergeSettlementRuns:(a:any,b:any)=>({...a,...(b??{}),merged:true})}));
 import {Route} from "@/routes/api/cron/pandascore";
 import {Route as ManagedRoute} from "@/routes/api/public/jobs/cs2-sync";
