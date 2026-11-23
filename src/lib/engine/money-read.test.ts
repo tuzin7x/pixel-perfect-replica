@@ -27,4 +27,9 @@ describe("moneyRead", () => {
     const r = moneyRead({ ...base, last15: { A: 50, B: 900 } });
     expect(r.checks[1]).toMatchObject({ ok: false });
   });
+  it("does not compare the pregame Elo with an in-play price", () => {
+    const r = moneyRead({ ...base, live: true });
+    expect(r.edgePp).toBeNull();
+    expect(r.checks.some((c) => c.ok === null && c.text.includes("não considera o placar"))).toBe(true);
+  });
 });

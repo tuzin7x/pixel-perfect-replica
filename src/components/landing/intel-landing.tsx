@@ -82,7 +82,7 @@ export function IntelLanding() {
         <div className="hx-grid absolute inset-0 opacity-60" style={{ maskImage: "radial-gradient(ellipse 80% 60% at 50% 10%, #000 20%, transparent 75%)", WebkitMaskImage: "radial-gradient(ellipse 80% 60% at 50% 10%, #000 20%, transparent 75%)" }} />
         <img src={operatorImg} alt="" className="absolute right-0 top-0 hidden h-[860px] w-[62%] object-cover opacity-[0.28] grayscale contrast-125 lg:block"
           style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)" }} />
-        <div className="absolute right-0 top-0 hidden h-[860px] w-[62%] bg-[#ff1f3d] opacity-[0.10] mix-blend-color lg:block" />
+        <div className="absolute right-0 top-0 hidden h-[860px] w-[62%] bg-[#ff1f3d] opacity-[0.10] mix-blend-color lg:block" style={{ maskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)", WebkitMaskImage: "radial-gradient(ellipse 70% 70% at 70% 35%, #000 20%, transparent 72%)" }} />
         <div className="absolute -left-40 top-10 size-[520px] rounded-full bg-[#ff1f3d]/10 blur-[140px]" />
         <div className="hx-scan absolute inset-0" />
         <div className="hx-vignette absolute inset-0" />
