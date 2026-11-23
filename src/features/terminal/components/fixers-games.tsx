@@ -1,141 +1,323 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronRight, Gamepad2, Radio, Search, Users } from "lucide-react";
-import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
-import { VERDICT_LABEL, type Verdict } from "@/lib/engine/match-integrity";
+import { Bell, Check, ExternalLink, FileText, Minus, Radio, Search, Siren, Users } from "lucide-react";
+import { getIntegrityBoard, getMatchDecision } from "@/lib/integrity-monitor.functions";
+import { getAlerts } from "@/lib/alerts.functions";
+import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
+import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
+import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
+import { MatchLiveStatus } from "@/components/match-live-status";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
-import { TerminalEmpty, TerminalPageIntro } from "./terminal-friendly";
 import { TerminalState, terminalDate } from "./terminal-shared";
-import { SideBar } from "./money-flow-story";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
-const TONE: Record<Verdict, string> = {
-  baixa: "border-emerald-500/40 text-emerald-300",
-  moderada: "border-amber-500/40 text-amber-300",
-  alta: "border-orange-500/50 text-orange-300",
-  extremamente_alta: "border-red-500/60 text-red-300",
-};
+const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
 type Row = NonNullable<Awaited<ReturnType<typeof getIntegrityBoard>>>["rows"][number];
+type Filter = "all" | "live" | "upcoming" | "finished" | "susp";
+
+const RING: Record<Verdict, string> = { baixa: "#34d399", moderada: "#fbbf24", alta: "#fb923c", extremamente_alta: "#ff1f3d" };
+const READ_TONE: Record<MoneyRead["strength"], string> = {
+  forte: "border-emerald-500/60 bg-emerald-500/[0.06]",
+  moderada: "border-amber-500/50 bg-amber-500/[0.05]",
+  fraca: "border-zinc-500/40 bg-zinc-500/[0.04]",
+  dividido: "border-zinc-500/40 bg-zinc-500/[0.04]",
+  sem_dados: "border-border/60 bg-card/40",
+};
+const READ_LABEL: Record<MoneyRead["strength"], string> = { forte: "forte", moderada: "moderada", fraca: "fraca", dividido: "dividido", sem_dados: "sem dados" };
+const TAG: Record<string, string> = { marcada: "marcada", nova: "nova", grande: "grande", contra_o_fluxo: "contra o fluxo", saiu_antes_do_jogo: "saiu antes", trocou_de_lado: "trocou de lado" };
 
 function relative(ms: number, now: number) {
   const m = Math.round((ms - now) / 60_000);
-  if (m < -30) return "horário passou, ainda sem início";
+  if (m < -30) return "atrasada";
   if (m <= 0) return "começando";
   if (m < 60) return `em ${m} min`;
   const h = Math.floor(m / 60);
-  return h < 24 ? `em ${h} h ${m % 60 ? `${m % 60} min` : ""}`.trim() : `em ${Math.floor(h / 24)} dia(s)`;
+  return h < 24 ? `em ${h}h${m % 60 ? String(m % 60).padStart(2, "0") : ""}` : `em ${Math.floor(h / 24)} d`;
 }
 
-/** Fixers › Jogos (dona 2026-11-23): live and upcoming matches like the bot's Partidas; click → who is betting. */
+function ScoreRing({ score, verdict, size = 40 }: { score: number; verdict: Verdict; size?: number }) {
+  const r = size / 2 - 3, c = 2 * Math.PI * r;
+  return (
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title={`Índice de suspeita ${score}/100 (não é prova)`}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={3} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={RING[verdict]} strokeWidth={3} strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} strokeLinecap="round" />
+      </svg>
+      <span className="absolute font-mono text-xs font-bold tabular-nums">{score}</span>
+    </span>
+  );
+}
+
+function MiniBar({ A, B }: { A: number; B: number }) {
+  const t = A + B;
+  if (!(t > 0)) return <div className="h-1.5 rounded-full bg-muted" />;
+  return (
+    <div className="flex h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      <div className="bg-team-a" style={{ width: `${(A / t) * 100}%` }} />
+      <div className="bg-team-b" style={{ width: `${(B / t) * 100}%` }} />
+    </div>
+  );
+}
+
+/** Fixers › Ao vivo (owner 2026-11-23): list · decision card · notices, in one screen. */
 export function FixersGamesView() {
   const { timezone } = useTerminalPreferences();
   const read = useServerFn(getIntegrityBoard);
   const q = useQuery({ queryKey: ["integrity", "board"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false } });
   const [text, setText] = useState("");
-  const [showFinished, setShowFinished] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [picked, setPicked] = useState<string | null>(null);
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const now = Date.now();
-  const rows: Row[] = (q.data?.rows ?? []).filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())));
-  const live = rows.filter((r) => r.status === "live").sort((a, b) => b.score - a.score);
-  const upcoming = rows.filter((r) => r.status !== "live" && r.status !== "finished").sort((a, b) => a.kickoffMs - b.kickoffMs);
-  const finished = rows.filter((r) => r.status === "finished").sort((a, b) => b.kickoffMs - a.kickoffMs);
-  const suspTotal = [...live, ...upcoming].reduce((s, r) => s + (r.suspicious ?? 0), 0);
+  const all: Row[] = q.data?.rows ?? [];
+  const rank = (r: Row) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
+  const rows = all
+    .filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())))
+    .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
+    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? b.score - a.score : rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
+  const selected = (picked && all.find((r) => r.matchId === picked)) || rows[0] || null;
+  const live = all.filter((r) => r.status === "live").length;
+  const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
+  const susp = all.filter((r) => r.status !== "finished").reduce((s, r) => s + (r.suspicious ?? 0), 0);
   return (
-    <div className="space-y-5">
-      <TerminalPageIntro eyebrow="Fixers" title="Jogos" icon={Gamepad2}
-        description="Partidas ao vivo e as próximas com mercado na Polymarket. Toque num jogo para ver quem está apostando, em qual time e quanto.">
-        {q.data && (
-          <p className="text-sm">
-            <b>{live.length}</b> ao vivo · <b>{upcoming.length}</b> próxima(s) ·{" "}
-            <b className={suspTotal ? "text-red-300" : ""}>{suspTotal} carteira(s) suspeita(s)</b> nesses jogos
-          </p>
-        )}
-      </TerminalPageIntro>
-      <label className="relative block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar equipe ou campeonato" aria-label="Buscar equipe ou campeonato"
-          className="h-10 w-full rounded-xl border border-border bg-background pl-9 pr-3 text-sm" />
-      </label>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="flex items-center gap-2 text-xl font-black"><Radio className="size-5 text-red-400" aria-hidden="true" /> Ao vivo</h1>
+        <div className="flex flex-wrap gap-2 font-mono text-xs">
+          <span className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-red-200"><b>{live}</b> ao vivo</span>
+          <span className="rounded-md border border-border px-2 py-1"><b>{upcoming}</b> próximos</span>
+          <span className={"rounded-md border px-2 py-1 " + (susp ? "border-red-500/40 text-red-200" : "border-border")}><b>{susp}</b> carteiras suspeitas</span>
+        </div>
+      </div>
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="os jogos" />
       {q.data && (
-        <>
-          <GameGroup title="Ao vivo" rows={live} now={now} timezone={timezone} empty="Nenhum jogo com mercado ao vivo agora." />
-          <GameGroup title="Próximos" rows={upcoming} now={now} timezone={timezone} empty="Nenhum jogo com mercado ligado nas próximas horas." />
-          {finished.length > 0 && (
-            <div>
-              <button type="button" onClick={() => setShowFinished(!showFinished)} aria-expanded={showFinished}
-                className="min-h-10 text-sm font-semibold text-muted-foreground hover:text-foreground">
-                {showFinished ? "Ocultar encerrados" : `Ver encerrados recentes (${finished.length})`}
-              </button>
-              {showFinished && <GameGroup title="Encerrados" rows={finished} now={now} timezone={timezone} empty="" />}
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[22rem_minmax(0,1fr)_20rem]">
+          <aside className="order-2 min-w-0 space-y-2 xl:order-1" aria-label="Jogos">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Buscar equipe ou campeonato" aria-label="Buscar equipe ou campeonato"
+                className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm" />
+            </label>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtro">
+              {([["all", "Abertos"], ["live", "Ao vivo"], ["upcoming", "Próximos"], ["susp", "Com suspeitas"], ["finished", "Encerrados"]] as const).map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+                  className={"min-h-8 rounded-md border px-2.5 text-xs font-semibold " + (filter === k ? (k === "susp" || k === "live" ? "border-red-500/60 bg-red-500/15 text-red-100" : "border-primary/60 bg-primary/15") : "border-border text-muted-foreground")}>{l}</button>
+              ))}
             </div>
-          )}
-        </>
+            {!rows.length && <p className="rounded-lg border border-border/60 p-3 text-sm text-muted-foreground">Nenhum jogo neste filtro.</p>}
+            <ul className="space-y-1.5 xl:max-h-[calc(100vh-14rem)] xl:overflow-y-auto xl:pr-1">
+              {rows.map((r) => {
+                const on = selected?.matchId === r.matchId;
+                const d = r.directional ?? { A: 0, B: 0 };
+                return (
+                  <li key={r.matchId}>
+                    <button type="button" onClick={() => setPicked(r.matchId)} aria-current={on ? "true" : undefined}
+                      className={"grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg border p-2.5 text-left transition-colors " +
+                        (on ? "border-primary/70 bg-primary/10" : (r.suspicious ?? 0) > 0 ? "border-red-500/40 hover:bg-muted/40" : "border-border/60 hover:bg-muted/40")}>
+                      <ScoreRing score={r.score} verdict={r.verdict as Verdict} size={38} />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
+                            : r.status === "finished" ? <span>encerrado</span>
+                            : <span className="font-semibold text-foreground">{relative(r.kickoffMs, now)}</span>}
+                          <span className="truncate">{r.tournament ?? ""}</span>
+                        </span>
+                        <span className="block truncate text-sm font-semibold">{r.teamA} <span className="text-muted-foreground">x</span> {r.teamB}</span>
+                        <span className="mt-1 block"><MiniBar A={d.A} B={d.B} /></span>
+                        <span className="mt-1 flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">
+                          <span>{r.totalUsd > 0 ? usd(r.totalUsd) : "sem operações"}</span>
+                          <span>{r.wallets ?? 0} carteiras</span>
+                          {(r.suspicious ?? 0) > 0 && <span className="font-bold text-red-300">{r.suspicious} suspeita(s)</span>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+          <main className="order-1 min-w-0 xl:order-2">
+            {selected ? <DecisionCard key={selected.matchId} row={selected} timezone={timezone} /> : <p className="rounded-xl border border-border/60 p-6 text-sm text-muted-foreground">Nenhum jogo com mercado ligado agora.</p>}
+          </main>
+          <aside className="order-3 min-w-0" aria-label="Avisos"><NoticesFeed timezone={timezone} /></aside>
+        </div>
       )}
-      <p className="text-xs text-muted-foreground">
-        Atualiza a cada minuto; a coleta de operações roda a cada 5 min. Dinheiro = operações observadas pelo 7x, não o volume total do mercado.
-        Índice de suspeita de 0 a 100: indício, não prova.
-      </p>
+      <p className="text-xs text-muted-foreground">Dinheiro = operações observadas pelo 7x (amostra, não o volume total). O índice de 0 a 100 é indício, não prova. A leitura do dinheiro está em teste e não é recomendação de aposta.</p>
     </div>
   );
 }
 
-function GameGroup({ title, rows, now, timezone, empty }: { title: string; rows: Row[]; now: number; timezone: string; empty: string }) {
+function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
+  const read = useServerFn(getMatchDecision);
+  const q = useQuery({ queryKey: ["integrity", "decision", row.matchId], queryFn: () => read({ data: { matchId: row.matchId } }), staleTime: 20_000, refetchInterval: 45_000, meta: { persist: false } });
+  const { query: odds } = usePolymarketLiveQuotes();
+  const quote = odds.data?.quotes[row.matchId];
+  const d = q.data;
+  const mr = useMemo(() => d ? moneyRead({
+    teamA: d.match.teamA, teamB: d.match.teamB, overall: d.overall, last15: d.last15, priceOpenA: d.priceOpenA, priceNowA: d.priceNowA,
+    askA: quote?.team1?.ask ?? null, askB: quote?.team2?.ask ?? null, eloA: d.eloA, suspiciousOn: d.suspiciousOn, score: d.score,
+  }) : null, [d, quote?.team1?.ask, quote?.team2?.ask]);
+  const now = Date.now();
+  const sideName = mr?.side ? (mr.side === "A" ? row.teamA : row.teamB) : null;
   return (
-    <section aria-label={title}>
-      <h2 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted-foreground">
-        {title === "Ao vivo" && <Radio className="size-4 text-red-400" aria-hidden="true" />}
-        {title} <span className="font-normal">({rows.length})</span>
-      </h2>
-      {!rows.length ? (
-        empty ? <TerminalEmpty title={empty}>Novos jogos aparecem assim que o mercado é ligado à partida.</TerminalEmpty> : null
-      ) : (
-        <ul className="space-y-2">
-          {rows.map((r) => {
-            const d = r.directional ?? { A: 0, B: 0 };
-            return (
-              <li key={r.matchId}>
-                <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }} hash="quem-aposta"
-                  className={"group grid grid-cols-1 gap-3 rounded-2xl border bg-card/60 p-4 transition-colors hover:bg-muted/40 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] md:items-center " + ((r.suspicious ?? 0) > 0 ? "border-red-500/40" : "border-border/60")}>
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      {r.status === "live" ? (
-                        <span className="inline-flex items-center gap-1 font-bold text-red-300"><Radio className="size-3" aria-hidden="true" />ao vivo</span>
-                      ) : r.status === "finished" ? (
-                        <span>encerrado · {terminalDate(new Date(r.kickoffMs).toISOString(), timezone)}</span>
-                      ) : (
-                        <span>{terminalDate(new Date(r.kickoffMs).toISOString(), timezone)} · <b className="text-foreground">{relative(r.kickoffMs, now)}</b></span>
-                      )}
-                      {r.tournament && <span className="min-w-0 truncate">{r.tournament}</span>}
-                    </p>
-                    <p className="truncate text-base font-semibold">{r.teamA} <span className="text-muted-foreground">x</span> {r.teamB}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="mb-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span>{r.totalUsd > 0 ? `${usd(r.totalUsd)} observados` : "sem operações ainda"}</span>
-                      <span className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" />{r.wallets ?? 0} carteira(s)</span>
-                    </p>
-                    {r.totalUsd > 0 && <SideBar split={{ A: d.A, B: d.B, total: d.A + d.B, leader: null, leaderShare: null }} teamA={r.teamA} teamB={r.teamB} compact />}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                    {(r.suspicious ?? 0) > 0 && (
-                      <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-bold text-red-300">{r.suspicious} suspeita(s)</span>
-                    )}
-                    <span className={"rounded-full border px-2 py-0.5 text-xs font-bold " + TONE[r.verdict as Verdict]} title="Índice de suspeita (0-100), não é prova">
-                      {r.score} · {VERDICT_LABEL[r.verdict as Verdict]}
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 text-sm font-semibold">
-                      Quem aposta <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+    <article className="overflow-hidden rounded-xl border border-border/70 bg-card/70">
+      <header className="flex flex-wrap items-center gap-3 border-b border-border/60 p-4">
+        <ScoreRing score={row.score} verdict={row.verdict as Verdict} size={52} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="rounded bg-muted px-1.5 font-mono font-bold text-foreground">CS2</span>
+            {row.tier && <span>tier {row.tier.toUpperCase()}</span>}
+            <span>início {terminalDate(new Date(row.kickoffMs).toISOString(), timezone)}</span>
+            {d && <span>· {STAGE_LABEL[d.stage]}</span>}
+          </p>
+          <h2 className="truncate text-lg font-black">{row.teamA} <span className="text-muted-foreground">x</span> {row.teamB}{d?.match.format ? ` (${d.match.format})` : ""}</h2>
+          <p className="truncate text-xs text-muted-foreground">{row.tournament ?? ""}</p>
+        </div>
+        {row.status === "live"
+          ? <span className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-1.5 text-center font-mono text-sm font-black text-red-300">AO VIVO</span>
+          : <span className="rounded-lg border border-border px-3 py-1.5 text-center font-mono text-sm font-bold">{row.status === "finished" ? "encerrado" : relative(row.kickoffMs, now)}</span>}
+      </header>
+      <TerminalState loading={q.isLoading} error={q.isError} empty={!q.isLoading && !q.isError && !d} noun="a análise do jogo" />
+      {d && mr && (
+        <div className="space-y-3 p-4">
+          <section className={"rounded-xl border-2 p-4 " + READ_TONE[mr.strength]} aria-label="Leitura do dinheiro">
+            <p className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Leitura do dinheiro · <span className="text-foreground">{READ_LABEL[mr.strength]}</span>
+              <span className="rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-300">em teste · não é recomendação</span>
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 className="text-2xl font-black">{sideName ?? "Sem lado claro"}</h3>
+              {mr.oddsNow && <span className="font-mono text-xl font-bold">{mr.oddsNow.toFixed(2).replace(".", ",")}</span>}
+              {mr.share != null && <span className="text-sm text-muted-foreground">{Math.round(mr.share * 100)}% do dinheiro</span>}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+              {mr.fairOdds && <span className="rounded-full border border-border px-2 py-0.5">odd justa (Elo) {mr.fairOdds.toFixed(2).replace(".", ",")}</span>}
+              {mr.edgePp != null && <span className={"rounded-full border px-2 py-0.5 " + (mr.edgePp >= 0 ? "border-emerald-500/50 text-emerald-300" : "border-red-500/50 text-red-300")}>vantagem {mr.edgePp >= 0 ? "+" : ""}{mr.edgePp.toLocaleString("pt-BR")} pp</span>}
+              {d.suspiciousCount > 0 && <span className="rounded-full border border-red-500/50 px-2 py-0.5 text-red-300">{d.suspiciousCount} carteira(s) suspeita(s)</span>}
+              {!quote && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">sem livro de preços agora</span>}
+            </div>
+            <p className="mt-2 text-sm font-semibold">{mr.headline}.</p>
+          </section>
+
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <div className="min-w-0 space-y-3">
+              <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Por que esta leitura</h4>
+                <ul className="mt-2 space-y-1.5 text-sm">
+                  {mr.checks.map((c, i) => (
+                    <li key={i} className="flex gap-2">
+                      {c.ok === true ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-label="a favor" /> : c.ok === false ? <Minus className="mt-0.5 size-4 shrink-0 text-amber-400" aria-label="contra" /> : <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
+                      <span>{c.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                {d.signals.length > 0 && (
+                  <>
+                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">O que o índice de suspeita viu</h4>
+                    <ul className="mt-1.5 space-y-1 text-sm">
+                      {d.signals.map((s) => (
+                        <li key={s.key} className="flex gap-2"><span className={"mt-0.5 font-mono text-xs font-bold " + (s.up ? "text-red-300" : "text-emerald-300")}>{s.up ? "▲" : "▼"}</span><span><b>{s.label}.</b> <span className="text-muted-foreground">{s.interpretation}</span></span></li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+
+              <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"><Users className="size-3.5" aria-hidden="true" /> Maiores carteiras ({d.walletCount})</h4>
+                  <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} hash="quem-aposta" className="text-xs font-semibold hover:underline">Ver todas →</Link>
+                </div>
+                {d.topWallets.length ? (
+                  <ul className="mt-2 divide-y divide-border/50 text-sm">
+                    {d.topWallets.map((w) => (
+                      <li key={w.wallet} className={"flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
+                        <Link to="/pro-terminal/wallets/$address" params={{ address: w.wallet }} className="font-mono font-semibold hover:underline">{w.alias ?? short(w.wallet)}</Link>
+                        {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-bold text-red-300">SUSPEITA</span>}
+                        {w.tags.filter((t) => t !== "marcada").map((t) => <span key={t} className="rounded border border-border px-1 text-[10px] text-muted-foreground">{TAG[t] ?? t}</span>)}
+                        <span className="ml-auto font-mono text-xs">{usd(w.usd)} · {w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
+              </section>
+            </div>
+
+            <div className="min-w-0 space-y-3">
+              {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} />}
+              <section className="rounded-xl border border-border/60 p-3" aria-label="Dinheiro em tempo real">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Dinheiro recente</h4>
+                <ul className="mt-2 space-y-2">
+                  {d.windows.map((w) => {
+                    const t = w.A + w.B, lead = t > 0 ? (w.A >= w.B ? row.teamA : row.teamB) : null;
+                    return (
+                      <li key={w.minutes}>
+                        <p className="flex justify-between text-xs"><span className="text-muted-foreground">últimos {w.minutes} min</span><span className="font-semibold">{lead ? `${lead} ${Math.round((Math.max(w.A, w.B) / t) * 100)}%` : "—"}</span></p>
+                        <MiniBar A={w.A} B={w.B} />
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">{usd(w.A)} × {usd(w.B)} · {w.fills} operações</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              {quote?.marketUrl && (
+                <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ff1f3d] px-3 text-sm font-black text-black hover:bg-[#ff4d63]">
+                  Abrir na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
+                </a>
+              )}
+              <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
+                <FileText className="size-4" aria-hidden="true" /> Relatório completo
+              </Link>
+              {d.lastEvents.length > 0 && (
+                <section className="rounded-xl border border-border/60 p-3" aria-label="Últimas entradas e saídas">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Últimas entradas e saídas</h4>
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {d.lastEvents.map((e, i) => (
+                      <li key={i} className={e.suspicious ? "text-red-200" : ""}>
+                        <span className="text-muted-foreground">{new Date(e.ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>{" "}
+                        <span className="font-mono">{e.alias ?? short(e.wallet)}</span> {e.kind.replace(/_/g, " ")} {e.side === "A" ? row.teamA : row.teamB} · {usd(e.usd)}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          </div>
+        </div>
       )}
+    </article>
+  );
+}
+
+function NoticesFeed({ timezone }: { timezone: string }) {
+  const read = useServerFn(getAlerts);
+  const q = useQuery({ queryKey: ["alerts"], queryFn: () => read(), staleTime: 30_000, refetchInterval: 60_000, meta: { persist: false } });
+  const items = (q.data?.items ?? []).filter((i) => i.kind !== "coleta").slice(0, 25);
+  const TONE = { 1: "border-l-red-500", 2: "border-l-amber-500", 3: "border-l-zinc-600" } as const;
+  return (
+    <section className="rounded-xl border border-border/70 bg-card/70" aria-label="Avisos">
+      <div className="flex items-center justify-between border-b border-border/60 px-3 py-2.5">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold"><Bell className="size-4" aria-hidden="true" /> Avisos {q.data ? <span className="rounded bg-red-500/20 px-1.5 font-mono text-xs text-red-200">{q.data.unread}</span> : null}</h2>
+        <Link to="/pro-terminal/alertas" className="text-xs font-semibold hover:underline">Todos →</Link>
+      </div>
+      {q.isLoading && <p className="p-3 text-sm text-muted-foreground">Carregando…</p>}
+      {q.data && !items.length && <p className="p-3 text-sm text-muted-foreground">Nenhum aviso agora.</p>}
+      <ul className="divide-y divide-border/50 xl:max-h-[calc(100vh-14rem)] xl:overflow-y-auto">
+        {items.map((i) => (
+          <li key={i.key} className={"border-l-2 px-3 py-2 " + TONE[i.priority] + (i.read ? " opacity-60" : "")}>
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              {i.kind === "carteira" ? <Siren className="size-3" aria-hidden="true" /> : <Bell className="size-3" aria-hidden="true" />}
+              {terminalDate(new Date(i.at).toISOString(), timezone)}
+            </p>
+            {i.link ? (
+              <Link to={i.link.to as never} params={i.link.params as never} className="block text-sm font-semibold leading-snug hover:underline">{i.title}</Link>
+            ) : <p className="text-sm font-semibold leading-snug">{i.title}</p>}
+            <p className="line-clamp-2 text-xs text-muted-foreground">{i.detail}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

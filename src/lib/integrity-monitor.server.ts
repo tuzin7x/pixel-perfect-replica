@@ -487,3 +487,45 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
   }
   return { matches: rows.length, recorded };
 }
+
+/**
+ * Fixers decision card (owner 2026-11-23): everything the card needs for one match in one read. The live price and
+ * the live score come from the browser's book/sports feed; the read itself is computed by `engine/money-read.ts`.
+ */
+export async function readMatchDecision(db: Db, matchId: string, now = Date.now()) {
+  const { summarizeMoneyFlow } = await import("./engine/money-flow");
+  const { matchBettors, isSuspicious } = await import("./engine/match-bettors");
+  const loaded = await loadIntegrityInput(db, matchId, now);
+  if (!loaded) return null;
+  const a = analyzeIntegrity(loaded.input, now);
+  const flow = summarizeMoneyFlow(loaded.input, now);
+  const sets = await readSuspiciousSets(db);
+  const mb = matchBettors(loaded.input, now, sets.marked);
+  const [{ data: m }, { data: elo }] = await Promise.all([
+    db.from("matches").select("team1_id,format").eq("id", matchId).maybeSingle(),
+    db.from("shadow_forecasts").select("team1_id,team1_prob,created_at").eq("match_id", matchId).eq("model_version", "elo-series-v1/k24")
+      .order("created_at", { ascending: false }).limit(1),
+  ]);
+  const e = elo?.[0];
+  const eloA = e && m && e.team1_prob != null ? (e.team1_id === m.team1_id ? Number(e.team1_prob) : 1 - Number(e.team1_prob)) : null;
+  const susp = mb.bettors.filter((b) => isSuspicious(b, sets.followed));
+  const addrs = mb.bettors.slice(0, 40).map((b) => b.wallet);
+  const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
+  const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
+  const series = a.prices.find((p) => p.kind === "series") ?? a.prices[0] ?? null;
+  const w15 = flow.windows.find((w) => w.minutes === 15)?.split ?? { A: 0, B: 0 };
+  return {
+    match: { ...loaded.match, format: m?.format ?? null },
+    score: a.score, verdict: a.verdict, stage: a.stage, totalUsd: a.totalUsd,
+    overall: { A: flow.overall.A, B: flow.overall.B }, last15: { A: w15.A, B: w15.B },
+    windows: flow.windows.map((w) => ({ minutes: w.minutes, A: w.split.A, B: w.split.B, fills: w.fills })),
+    priceOpenA: series?.openA ?? null, priceNowA: series?.lastA ?? null, eloA,
+    suspiciousOn: { A: susp.filter((b) => b.holding === "A").length, B: susp.filter((b) => b.holding === "B").length },
+    signals: a.signals.filter((s) => Math.abs(s.contribution) > 0.05).sort((x, y) => y.contribution - x.contribution).slice(0, 6)
+      .map((s) => ({ key: s.key, label: s.label, up: s.contribution > 0, interpretation: s.interpretation })),
+    topWallets: mb.bettors.slice(0, 8).map((b) => ({ wallet: b.wallet, alias: alias.get(b.wallet) ?? null, holding: b.holding, usd: b.usd, status: b.status, tags: b.tags, suspicious: isSuspicious(b, sets.followed) })),
+    walletCount: mb.bettors.length, suspiciousCount: susp.length,
+    lastEvents: mb.events.slice(0, 6).map((ev) => ({ ...ev, suspicious: susp.some((b) => b.wallet === ev.wallet), alias: alias.get(ev.wallet) ?? null })),
+    gaps: loaded.gaps,
+  };
+}

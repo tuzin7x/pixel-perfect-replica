@@ -145,3 +145,9 @@ agente da Lovable).
 - **Marcar como suspeita** no relatório e no perfil da carteira (`suspicious_wallets`, migração 0191, só admin).
 - **Aviso:** a cada coleta (5 min) `detectWalletMatchEvents` grava em `wallet_match_events` (append-only) quando uma carteira suspeita entra, aumenta, sai ou troca de lado num jogo ao vivo ou das próximas 6 h; vira alerta (urgente se marcada/seguida), Telegram quando ligado, e aviso na tela (e do navegador, com permissão) em qualquer página do Fixers.
 - Suspeita = marcada ou seguida, nova e grande, ou grande com troca de lado / saída antes do jogo. Fatos observados, não prova.
+
+## Lote 7 (23/11/2026): 7x Intelligence v2 (fase 1)
+- **Página de entrada nova** (`components/landing/intel-landing.tsx`): visual preto/vermelho de terminal, sem o WinRate do bot pausado. Números públicos só agregados (`public-monitor.functions.ts`): ao vivo, próximos, operações e carteiras; a faixa lista jogos monitorados sem rótulo de suspeita. Login usa os mesmos números.
+- **Fixers › Ao vivo** (`/pro-terminal/jogos`): uma tela com lista, card de decisão e avisos.
+- **Leitura do dinheiro** (`engine/money-read.ts`, testado): lado do dinheiro, odd agora, odd justa pelo Elo e vantagem, checklist do porquê. "Forte" só quando os fatos concordam; nunca "aposte"; marcada "em teste".
+- Próxima fase: histórico de resultados com simulação, carteiras elite, gráfico da rede de carteiras, cards para compartilhar.

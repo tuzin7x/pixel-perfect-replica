@@ -89,3 +89,15 @@ export const getSuspiciousWallet = createServerFn({ method: "GET" })
     const { data: row } = await (supabaseAdmin as any).from("suspicious_wallets").select("address,note,created_at").eq("address", data).maybeSingle();
     return { marked: !!row, note: row?.note ?? null };
   });
+
+/** Fixers decision card for one match. */
+export const getMatchDecision = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readMatchDecision } = await import("./integrity-monitor.server");
+    return readMatchDecision(supabaseAdmin, data);
+  });
