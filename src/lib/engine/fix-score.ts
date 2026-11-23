@@ -11,7 +11,7 @@
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 import { matchBettors } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v3";
+export const FIX_MODEL_VERSION = "fix-v4";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 export interface FixReason { key: string; points: number; text: string }
 export interface FixScore { version: string; score: number; level: FixLevel; side: Side | null; reasons: FixReason[]; totalUsd: number; openA: number | null }
@@ -74,27 +74,38 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "aposta_grande", points: top.usd >= 5_000 ? 25 : 15, text: `Uma carteira apostou ${usd(top.usd)} de uma vez só (${top.wallet.slice(0, 6)}…${top.wallet.slice(-4)}).` });
   }
 
-  // 3. New wallets betting big on the money side.
+  // 3. New accounts betting big on the money side. Real account age (Polymarket join date, < 14 days) when known;
+  // the 7x "first seen" is not used (v4): the collector is recent, so almost every wallet looks new to it.
   const { bettors } = matchBettors(input, asOf);
-  const freshBig = bettors.filter((b) => b.tags.includes("nova") && b.usd >= 500 && (!lead || b.holding === lead));
+  const freshBig = ctx.intel?.size ? bettors.filter((b) => {
+    const j = ctx.intel!.get(b.wallet.toLowerCase())?.joinedAt;
+    return j !== null && j !== undefined && asOf - j <= 14 * 86_400_000 && b.usd >= 500 && (!lead || b.holding === lead);
+  }) : [];
   if (freshBig.length) {
-    reasons.push({ key: "carteiras_novas", points: freshBig.length >= 3 ? 20 : 10, text: `${freshBig.length} carteira(s) nova(s) (vistas pela 1ª vez há menos de 7 dias) apostaram ${usd(freshBig.reduce((t, b) => t + b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}.` });
+    reasons.push({ key: "carteiras_novas", points: freshBig.length >= 3 ? 20 : 10, text: `${freshBig.length} conta(s) criada(s) na Polymarket há menos de 14 dias apostaram ${usd(freshBig.reduce((t, b) => t + b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}.` });
   }
 
-  // 4. Coordination: 3+ different wallets buying the same side (US$ 150+ each) within 5 minutes.
+  // 4. Coordination (v4): before the match, 3+ wallets buying the same side (US$ 150+ each) within 5 minutes; during
+  // the match only US$ 500+ each within 2 minutes (bursts of small bets after each round are normal live trading).
   const sideBuys = new Map<string, Side>();
   for (const f of fills) sideBuys.set(`${f.wallet}|${f.ts}`, f.toward);
-  const big = allBets.filter((b) => b.usd >= 150).map((b) => ({ ...b, toward: sideBuys.get(`${b.wallet}|${b.ts}`) ?? null })).filter((b) => b.toward).sort((x, y) => x.ts - y.ts);
-  let cluster = 0, clusterSide: Side | null = null;
-  for (let i = 0, j = 0; i < big.length; i++) {
-    while (big[i]!.ts - big[j]!.ts > 5 * 60_000) j++;
-    for (const s of ["A", "B"] as const) {
-      const w = new Set(big.slice(j, i + 1).filter((b) => b.toward === s).map((b) => b.wallet)).size;
-      if (w > cluster) { cluster = w; clusterSide = s; }
+  const tagged = allBets.map((b) => ({ ...b, toward: sideBuys.get(`${b.wallet}|${b.ts}`) ?? null })).filter((b) => b.toward);
+  let cluster = 0, clusterSide: Side | null = null, clusterLive = false;
+  for (const live of [false, true]) {
+    const min = live ? 500 : 150, win = live ? 2 * 60_000 : 5 * 60_000;
+    const big = tagged.filter((b) => b.usd >= min && (live ? b.ts >= input.kickoffMs : b.ts < input.kickoffMs)).sort((x, y) => x.ts - y.ts);
+    for (let i = 0, j = 0; i < big.length; i++) {
+      while (big[i]!.ts - big[j]!.ts > win) j++;
+      for (const sd of ["A", "B"] as const) {
+        const w = new Set(big.slice(j, i + 1).filter((b) => b.toward === sd).map((b) => b.wallet)).size;
+        if (w > cluster) { cluster = w; clusterSide = sd; clusterLive = live; }
+      }
     }
   }
   if (cluster >= 3 && clusterSide) {
-    reasons.push({ key: "coordenacao", points: cluster >= 5 ? 25 : 15, text: `${cluster} carteiras diferentes compraram ${name(clusterSide)} (US$ 150+ cada) em menos de 5 minutos.` });
+    reasons.push({ key: "coordenacao", points: cluster >= 5 ? 25 : 15, text: clusterLive
+      ? `${cluster} carteiras diferentes compraram ${name(clusterSide)} (US$ 500+ cada) em menos de 2 minutos durante o jogo.`
+      : `${cluster} carteiras diferentes compraram ${name(clusterSide)} (US$ 150+ cada) em menos de 5 minutos antes do jogo.` });
   }
 
   // 5. Pre-match price move toward the money side in the 2 hours before kickoff.
@@ -116,18 +127,20 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
     reasons.push({ key: "mapa", points: 10, text: `${oneSided.label}: ${Math.round(oneSided.s * 100)}% de ${usd(oneSided.t)} foi para ${name(oneSided.lead)}. Combinar um mapa é mais comum que a série.` });
   }
 
-  // 8. Several wallets switched sides (owner 2026-11-23): many people turning at once suggests news / inside info.
+  // 8. Several wallets switched sides (v4): relative to the wallets of the match (flipping during a busy live match is
+  // normal hedging): 5+ wallets with US$ 100+ and at least 20% of the holders.
   const switched = bettors.filter((b) => b.tags.includes("trocou_de_lado") && b.usd >= 100);
-  if (switched.length >= 3) {
+  const holders = Math.max(1, bettors.filter((b) => b.usd >= 100).length);
+  if (switched.length >= 5 && switched.length / holders >= 0.2) {
     const toA = switched.filter((b) => b.holding === "A").length, toB = switched.filter((b) => b.holding === "B").length;
     const to: Side | null = toA === toB ? null : toA > toB ? "A" : "B";
-    reasons.push({ key: "trocaram_de_lado", points: switched.length >= 6 ? 20 : 10, text: `${switched.length} carteiras trocaram de lado no meio do caminho${to ? ` (a maioria passou para ${name(to)})` : ""}.` });
+    reasons.push({ key: "trocaram_de_lado", points: switched.length / holders >= 0.35 ? 20 : 10, text: `${switched.length} carteiras (${Math.round((switched.length / holders) * 100)}% das que apostaram US$ 100+) trocaram de lado${to ? `, a maioria para ${name(to)}` : ""}.` });
   }
 
   // 7. Volume unusual for the tier: 3x the typical match of the same tier (fixed US$ 20,000 in a low tier without a baseline).
   const base = ctx.baselineUsd ?? null;
   const lowTier = !tier || ["c", "d"].includes(tier.toLowerCase());
-  if (base !== null && base > 0 ? total >= Math.max(5_000, 3 * base) : lowTier && total >= 20_000) {
+  if (base !== null && base > 0 ? total >= Math.max(5_000, 4 * base) : lowTier && total >= 20_000) {
     reasons.push({ key: "volume_tier", points: 10, text: base ? `${usd(total)} nesta partida, ${Math.round(total / base)}x o normal de um jogo do mesmo nível (${usd(base)}).` : `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
   }
 
