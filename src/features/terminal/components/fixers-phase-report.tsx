@@ -2,6 +2,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { terminalMoney } from "@/lib/pro-terminal-view";
 import { terminalDate, WalletLink } from "./terminal-shared";
+import { conditionKey } from "@/lib/terminal-market-links";
+import type { TerminalMarketInspection } from "./market-evidence-panel";
 import type { LargeMovement } from "@/lib/terminal-large-movements";
 import type { ObservedMarketTrade } from "../lib/live-market-board";
 import {
@@ -20,6 +22,7 @@ type Props = {
   asOf: number;
   timezone: string;
   minUsd: number;
+  inspection?: TerminalMarketInspection | null;
 };
 
 function ReportSection({ number, title, children }: {
@@ -42,12 +45,16 @@ function State({ phase }: { phase: Phase }) {
 }
 
 export function FixersPhaseReport({
-  conditionId, marketName, scheduledAt, matchStatus, trades, movements, asOf, timezone, minUsd,
+  conditionId, marketName, scheduledAt, matchStatus, trades, movements, asOf, timezone, minUsd, inspection,
 }: Props) {
   const [phase, setPhase] = useState<FixersPhase | null>(null);
+  const verifiedPrice = inspection &&
+    conditionKey(inspection.conditionId) === conditionKey(conditionId) ? inspection : null;
   const report = useMemo(() => buildFixersPhaseReport({
     conditionId, scheduledAt, matchStatus, trades, movements, asOf, minUsd,
-  }), [conditionId, scheduledAt, matchStatus, trades, movements, asOf, minUsd]);
+    priceHistory: verifiedPrice?.history ?? [],
+    priceOutcomes: verifiedPrice?.outcomes,
+  }), [conditionId, scheduledAt, matchStatus, trades, movements, asOf, minUsd, verifiedPrice]);
   const active = report.phases.find(item => item.phase === phase) ?? report.current;
   return (
     <section className="space-y-4" aria-label="Relatório cronológico de suspeita do mercado">
@@ -109,7 +116,12 @@ export function FixersPhaseReport({
                     ? `${active.lead.outcome} concentra ${active.lead.percentage.toFixed(1)}% das compras observadas nesta etapa.`
                     : "Não há proporção por lado suficientemente verificável nesta etapa."}
                 </p>
-                <p>Preço/odd de mercado: não confirmado por este relatório. Preços de execução não são cotações atuais.</p>
+                <p>
+                  {active.price
+                    ? `Preço histórico verificado de ${active.price.outcome}: ${active.price.fromCents.toFixed(1)}¢ → ${active.price.toCents.toFixed(1)}¢ (${active.price.changePp >= 0 ? "+" : ""}${active.price.changePp.toFixed(1)} pp).`
+                    : "Preço/odd histórico indisponível para esta etapa. Consulte as evidências do mercado para verificar a série."}
+                  {" "}A cotação histórica não equivale ao preço executável atual.
+                </p>
               </ReportSection>
               <ReportSection number={2} title="Movimentações detectadas">
                 {!active.events.length && <p>Nenhum evento relevante foi identificado nos registros recuperados desta etapa.</p>}
