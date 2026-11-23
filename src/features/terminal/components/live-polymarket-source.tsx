@@ -141,7 +141,7 @@ export function LivePolymarketSource({ timezone }: { timezone: string }) {
                   <Clock3 className="size-3" aria-hidden="true" />{since(fill.at)} · {terminalDate(fill.at, timezone)}
                 </span>
               </div>
-              <MarketPriceTimeline conditionId={fill.conditionId} tokenId={fill.tokenId} at={fill.at} timezone={timezone} />
+              <MarketPriceTimeline conditionId={fill.conditionId} tokenId={fill.tokenId} at={fill.at} timezone={timezone} wallet={fill.wallet} />
               <div className="mt-3 flex flex-wrap gap-3 border-t border-border/60 pt-3 text-xs font-medium text-sky-300">
                 <Link to="/pro-terminal/market-flow" hash={`market-${fill.conditionId}`}
                   className={friendlyAction}>Ver fluxo deste mercado <ArrowUpRight className="size-3.5"/></Link>

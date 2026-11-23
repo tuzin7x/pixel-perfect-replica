@@ -443,7 +443,8 @@ export function MarketFlowView() {
                       {latest && (
                         <MarketPriceTimeline conditionId={id}
                           tokenId={(latest as {token_id?: string | null}).token_id}
-                          at={latest.timestamp} timezone={timezone}/>
+                          at={latest.timestamp} timezone={timezone}
+                          wallet={latest.wallet_id ? walletById.get(latest.wallet_id)?.address ?? null : null}/>
                       )}
                       <p className="text-[11px] text-muted-foreground">
                         Mercado {terminalShortId(id)}. O histórico é parcial; variação do preço não é atribuída automaticamente a uma carteira.

@@ -84,6 +84,7 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
     sampling: "five_markets_first_page_only",
   })),
   readTerminalMarketIdentities: vi.fn(async () => []),
+  getWalletMarketOperations: vi.fn(async () => ({ operations: [] })),
   readTerminalUnresolvedWalletAnomalies: vi.fn(async () => []),
   readTerminalListWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
   readTerminalListTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
