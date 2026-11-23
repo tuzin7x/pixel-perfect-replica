@@ -12,7 +12,6 @@ import { PlayerFormPanel } from "@/components/player-form-panel";
 import { currentUserQuery, matchQuery } from "@/lib/queries";
 import { DEFAULT_TZ } from "@/lib/format";
 import { useLiveStatus } from "@/lib/use-live-status";
-import { displayMatchStatus } from "@/lib/match-status";
 
 /**
  * The match page. It lives outside the route file (performance v2, 2026-11-10) so the server
@@ -24,10 +23,6 @@ export function MatchPageView({ matchId }: { matchId: string }) {
   const { data: me } = useQuery(currentUserQuery);
   const tz = me?.profile?.timezone ?? DEFAULT_TZ;
   const liveStatus = useLiveStatus(Boolean(me?.isAdmin), matchId);
-  const scheduledMs = match?.scheduled_at ? Date.parse(match.scheduled_at) : NaN;
-  const nearStart = match?.status === "upcoming" && Number.isFinite(scheduledMs)
-    && scheduledMs <= Date.now()+15*60_000 && scheduledMs >= Date.now()-6*60*60_000;
-  const citoEligible = (match && displayMatchStatus(match) === "live") || nearStart;
 
   if (!match) {
     return (
@@ -52,7 +47,7 @@ export function MatchPageView({ matchId }: { matchId: string }) {
           Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
         </p>
       )}
-      <MatchLiveWorkspace match={match} tz={tz} showCito={Boolean(me?.id && citoEligible)} />
+      <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} />
       {me?.id&&<AiPickExplainer matchId={match.id}/>}
       {me?.id&&match.team1&&match.team2&&<MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>}
       {me?.id&&match.team1&&match.team2&&<PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>}

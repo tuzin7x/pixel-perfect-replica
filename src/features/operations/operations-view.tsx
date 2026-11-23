@@ -3,6 +3,7 @@ import { WalletChip } from "@/components/wallet-chip";
 import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
 import { Link } from "@tanstack/react-router";
+import { currentUserQuery } from "@/lib/queries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Ban, CircleCheck, Eye, FlaskConical, Lock, RefreshCw, ShieldAlert, WalletCards } from "lucide-react";
@@ -13,27 +14,15 @@ import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalPageIntro, TerminalEmpty, friendlyCard, friendlySubcard } from "@/features/terminal/components/terminal-friendly";
 import { TerminalState, terminalDate } from "@/features/terminal/components/terminal-shared";
 
-const ADDRESS_KEY = "7x-my-polymarket-address";
-const RULES_KEY = "7x-copytrade-rules-v1";
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const usd = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "indisponível" : "US$ " + x.toLocaleString("pt-BR", { maximumFractionDigits: 2, minimumFractionDigits: Math.abs(x) < 100 ? 2 : 0 }));
 const cents = (p: number | null | undefined) => (p == null ? "—" : Math.round(p * 100) + "¢");
 const short = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 const iso = (ms: number) => new Date(ms).toISOString();
 
-function readLocal<T>(key: string, fallback: T): T {
-  try {
-    const v = window.localStorage.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeLocal(key: string, v: unknown) {
-  try { window.localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: keep in memory */ }
-}
 
-/** Saved per user on the server (migration 0185); the browser copy is only a fallback while it loads. */
+/** Saved per user on the server (migration 0185) only: each account has its own (owner 2026-11-23; the old browser
+ * copy was shared by every account signed in on the same browser). */
 function useOperationsSettings() {
   const read = useServerFn(getMyOperationsSettings);
   const save = useServerFn(saveMyOperationsSettings);
@@ -57,13 +46,14 @@ function Pill({ tone, children }: { tone: "fact" | "sim" | "blocked" | "ok"; chi
 }
 
 export function MyPolymarketView() {
+  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
   const { timezone } = useTerminalPreferences();
   const [address, setAddress] = useState("");
   const [draft, setDraft] = useState("");
   const ops = useOperationsSettings();
   useEffect(() => {
     if (!ops.loaded) return;
-    const a = ops.settings?.address ?? readLocal<string>(ADDRESS_KEY, "");
+    const a = ops.settings?.address ?? "";
     setAddress(a); setDraft(a);
   }, [ops.loaded, ops.settings?.address]);
   const read = useServerFn(getMyPolymarket);
@@ -83,7 +73,7 @@ export function MyPolymarketView() {
         description="Saldo em posições, posições abertas e encerradas e as últimas operações da sua conta, lidos da API pública da Polymarket.">
         <p className="text-xs text-muted-foreground">Leitura pelo endereço público. As ordens reais usam a carteira configurada no servidor (painel "Conta real" abaixo), dentro dos seus limites.</p>
       </TerminalPageIntro>
-      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); writeLocal(ADDRESS_KEY, a); ops.save({ address: a }); }}>
+      <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (!valid) return; const a = draft.trim().toLowerCase(); setAddress(a); ops.save({ address: a }); }}>
         <label className="min-w-[16rem] flex-1 text-sm font-semibold">
           Endereço público da sua conta (0x…)
           <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off"
@@ -91,9 +81,9 @@ export function MyPolymarketView() {
           <span className="mt-1 block text-xs font-normal text-muted-foreground">Na Polymarket: Perfil → copiar endereço. Fica salvo na sua conta do 7x (só o endereço público).</span>
         </label>
         <button type="submit" disabled={!valid} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50">Conectar (leitura)</button>
-        {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); writeLocal(ADDRESS_KEY, ""); ops.save({ address: null }); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
+        {address && <button type="button" onClick={() => { setAddress(""); setDraft(""); ops.save({ address: null }); }} className="min-h-10 rounded-lg border border-border px-3 text-sm">Desconectar</button>}
       </form>
-      <RealTradingPanel />
+      {isOwner ? <RealTradingPanel /> : <OwnWalletCard />}
       {!address && <TerminalEmpty title="Nenhuma conta conectada">Informe o endereço público para ver posições e operações.</TerminalEmpty>}
       {address && <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="a sua conta" />}
       {d && (
@@ -173,6 +163,7 @@ function RulesForm({ rules, onChange }: { rules: CopyRules; onChange: (r: CopyRu
 }
 
 export function CopytradeView() {
+  const isOwner = !!useQuery(currentUserQuery).data?.isOwner;
   const { timezone } = useTerminalPreferences();
   const client = useQueryClient();
   const [rules, setRules] = useState<CopyRules>(DEFAULT_COPY_RULES);
@@ -182,10 +173,10 @@ export function CopytradeView() {
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     if (!ops.loaded) return;
-    const saved = ops.settings?.rules && Object.keys(ops.settings.rules).length ? ops.settings.rules : readLocal<Partial<CopyRules>>(RULES_KEY, {});
+    const saved = ops.settings?.rules && Object.keys(ops.settings.rules).length ? ops.settings.rules : {};
     setRules({ ...DEFAULT_COPY_RULES, ...saved });
   }, [ops.loaded, ops.settings?.rules]);
-  const update = (r: CopyRules) => { setRules(r); writeLocal(RULES_KEY, r); setDirty(true); };
+  const update = (r: CopyRules) => { setRules(r); setDirty(true); };
   const sim = useServerFn(getCopytradeSimulation);
   const key = useMemo(() => JSON.stringify({ rules, days }), [rules, days]);
   const q = useQuery({ queryKey: ["operations", "copytrade", key], queryFn: () => sim({ data: { rules, days } }), staleTime: 60_000, meta: { persist: false } });
@@ -208,7 +199,7 @@ export function CopytradeView() {
               <Icon className="size-4" aria-hidden="true" /> {label}
             </button>
           ))}
-          <RealCopyPill />
+          {isOwner && <RealCopyPill />}
         </div>
       </TerminalPageIntro>
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (ADDRESS_RE.test(addr.trim())) add.mutate(); }}>
@@ -285,7 +276,7 @@ export function CopytradeView() {
           <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Simulação: nenhuma ordem foi enviada. O preço usado é a primeira operação observada no mesmo resultado depois de o 7x receber o sinal, mais 1¢ e a taxa da Polymarket; a coleta de operações é parcial, então oportunidades podem faltar.</p>
         </>
       )}
-      <RealCopyOrders />
+      {isOwner && <RealCopyOrders />}
     </div>
   );
 }
@@ -327,6 +318,17 @@ function RealCopyOrders() {
           ))}
         </ul>
       ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma ordem real de copytrade ainda.</p>}
+    </section>
+  );
+}
+
+/** Accounts other than the owner use their own wallet, kept only in their own browser (R58 opção B). */
+function OwnWalletCard() {
+  return (
+    <section className={friendlyCard} aria-label="Sua carteira">
+      <h2 className="flex items-center gap-2 font-bold"><WalletCards className="size-5" aria-hidden="true" /> Sua carteira para operar</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Cada conta tem a sua: a chave fica cifrada só no seu navegador, com a sua senha, e as ordens saem dele. Ninguém do 7x vê ou usa a sua carteira.</p>
+      <Link to="/carteira" className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground">Abrir minha carteira</Link>
     </section>
   );
 }

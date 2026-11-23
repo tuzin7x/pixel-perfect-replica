@@ -53,8 +53,8 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
     wsMessageAt: live.ws.messageAt, wsOpen: live.ws.status === "open" }, now, SPORTS_POLL_MS);
   const chip = !linked ? { text: "Sem fonte", variant: "muted" as const }
     : s?.ended ? { text: "Encerrada na fonte", variant: "muted" as const }
-    : fresh === "realtime" ? { text: "Tempo real", variant: "success" as const }
-    : fresh === "periodic" ? { text: "Consulta a cada 45 s", variant: "info" as const }
+    : fresh === "realtime" || live.ws.status === "open" ? { text: "Tempo real", variant: "success" as const }
+    : fresh === "periodic" ? { text: "Conectando ao tempo real", variant: "info" as const }
     : fresh === "stale" ? { text: "Atrasado", variant: "warning" as const }
     : { text: "Aguardando a fonte", variant: "muted" as const };
 
@@ -103,7 +103,7 @@ export function LiveStatusCard({ linked, view: live, now, team1, team2, tz, sour
         )}
         {linked && <LiveLog entries={live.state.entries} dropped={live.state.dropped} tz={tz} />}
         <p className="text-[10px] leading-4 text-muted-foreground">
-          {linked && <>Fonte: placar esportivo público da Polymarket ({fresh === "realtime" ? "canal em tempo real" : "consulta periódica; a fonte pode atrasar até ~5 min"}).{" "}</>}
+          {linked && <>Fonte: placar esportivo público da Polymarket ({fresh === "realtime" || live.ws.status === "open" ? "canal em tempo real" : "conectando ao canal em tempo real"}).{" "}</>}
           Abates, bomba e eventos dentro do round: sem fonte autorizada gratuita, nada é estimado. Só exibição: não muda palpite nem resultado.
           {linked && sourceUrl && <>{" "}<a className="inline-flex items-center gap-0.5 underline underline-offset-2" href={sourceUrl}
             target="_blank" rel="noopener noreferrer">Abrir na fonte<ExternalLink className="size-3" aria-hidden="true" /></a></>}

@@ -41,7 +41,7 @@ describe("live tracking panel (container)", () => {
     expect(h.fetch).toHaveBeenCalledWith(gammaEventUrl("1379578"), expect.objectContaining({ cache: "no-store" }));
     expect(screen.getByText("Mapa 2 de 3")).toBeTruthy();
     expect(screen.getByText("3 – 4")).toBeTruthy();
-    expect(screen.getByText("Consulta a cada 45 s")).toBeTruthy();
+    expect(screen.getByText("Tempo real")).toBeTruthy(); // channel open = real time (owner 2026-11-23)
     expect(h.channel.subscribe).toHaveBeenCalledTimes(1);
     expect(h.sub.l!.filter('{"gameId":1762448}')).toBe(true);
     expect(h.sub.l!.filter('{"gameId":5,"score":"2-1"}')).toBe(false);

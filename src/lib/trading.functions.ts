@@ -5,8 +5,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const getTradingStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
-    await assertTerminalAdmin(context);
+    // The owner's own account (orders, limits, wallet): owner only (R60). Other accounts use their own wallet (/carteira).
+    const { assertOwner } = await import("./pro-terminal-admin.server");
+    await assertOwner(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readTradingStatus } = await import("./trading.server");
     return readTradingStatus(supabaseAdmin);

@@ -35,7 +35,7 @@ import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
-import { CitoTestPanel } from "@/components/cito-test-panel";
+import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { matchHeading } from "@/lib/match-heading";
 import { displayMatchStatus, matchSeriesScore } from "@/lib/match-status";
@@ -120,7 +120,7 @@ function SectionCard({ title, eyebrow, children, icon }: {
 
 
 
-export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Match; tz: string; showCito?: boolean }) {
+export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false }: { match: Match; tz: string; showCito?: boolean; staff?: boolean }) {
   const [citoStream,setCitoStream]=useState<string|null>(null);
   const [citoEvent,setCitoEvent]=useState<{matchId:string;name:string}|null>(null);
   const setLiveEvent=useCallback((name:string)=>setCitoEvent({matchId:match.id,name}),[match.id]);
@@ -658,9 +658,9 @@ export function MatchLiveWorkspace({ match, tz, showCito = false }: { match: Mat
 
         <aside className="min-w-0 space-y-2.5">
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
-          {showCito && <CitoTestPanel compact
-            suggestedTeams={[match.team1?.name??"Equipe 1",match.team2?.name??"Equipe 2"]}
-            onOfficialStream={setCitoStream} onConfirmedLineups={saveLiveLineups} onEventName={setLiveEvent}/>}
+          {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
+              the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
+          {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
