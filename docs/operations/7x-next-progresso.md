@@ -86,6 +86,9 @@ agente da Lovable).
 - **Medição depois da correção** (4 rodadas, 10h35–10h55 UTC): 741 operações, 18 mercados, 0 erros. Atraso de chegada p50 ≈ 42 min e p95 ≈ 91 min, contra p50 ≈ 4,5 h e p95 ≈ 40 h antes. Ainda inclui a recuperação do atraso acumulado; remedir em regime normal.
 - **Monitor de integridade:** 18 relatórios gravados até 10h55 UTC; nenhuma entrada simulada ainda (nenhuma partida chegou a índice ≥ 45).
 
+- **Auditoria:** migração 0186 (aditiva, aplicada e conferida) cria `operations_audit_log`, append-only e com leitura só para admin. Registra "conta/regras salvas" e "carteira seguida" com usuário e horário, sem nenhum segredo.
+- PRs do 7x NEXT fechados no GitHub depois da integração: #244–#286, num total de 26.
+
 ## Bloqueios que dependem da dona
 - **Conferência visual das telas de admin** (Fixers, Operações, monitor, alertas): a conta de teste não é admin. Mudar papel de conta em produção é mudança de segurança: precisa de decisão da dona (ex.: tornar admin uma conta só de teste).
 - **Ordens reais e copytrade real:** fora de alcance enquanto a Polymarket for close-only para o Brasil. O executor não existe no código.
