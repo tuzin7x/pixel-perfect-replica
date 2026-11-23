@@ -47,13 +47,53 @@ export function suspicionAlerts(rows: { match_id: string; as_of: string; verdict
   return out;
 }
 
+/** Score jumps of 15+ points between two recorded checks (cooldown: one per match per hour). */
+export const RISE_POINTS = 15;
+export function scoreRiseAlerts(rows: { match_id: string; as_of: string; verdict: string; score: number }[], names: Map<string, string>): Omit<AlertItem, "read">[] {
+  const out: Omit<AlertItem, "read">[] = [];
+  const byMatch = new Map<string, typeof rows>();
+  for (const r of rows) byMatch.set(r.match_id, [...(byMatch.get(r.match_id) ?? []), r]);
+  for (const [id, list] of byMatch) {
+    const sorted = [...list].sort((a, b) => Date.parse(a.as_of) - Date.parse(b.as_of));
+    const seen = new Set<number>();
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1]!, cur = sorted[i]!;
+      if (cur.score - prev.score < RISE_POINTS) continue;
+      const hour = Math.floor(Date.parse(cur.as_of) / 3_600_000);
+      if (seen.has(hour)) continue;
+      seen.add(hour);
+      out.push({
+        key: `subida:${id}:${hour}`, kind: "suspeita", at: Date.parse(cur.as_of), priority: cur.score >= 45 ? 2 : 3,
+        title: `${names.get(id) ?? "Partida"} · índice subiu de ${prev.score} para ${cur.score}`,
+        detail: "Mudança relevante entre duas verificações gravadas. Abra o relatório para ver o que mudou. Não é prova de manipulação.",
+        link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: id } },
+      });
+    }
+  }
+  return out;
+}
+
+/** Wallet movements of the same wallet in the same match within 30 minutes become one alert (cooldown). */
+export interface WalletMove { id: string; wallet: string; walletLabel: string; matchId: string | null; condition: string | null; at: number; usd: number; kind: string; score: number; fresh: boolean }
+export function groupWalletMoves(moves: WalletMove[], windowMs = 30 * 60_000): WalletMove[][] {
+  const groups: WalletMove[][] = [];
+  const open = new Map<string, WalletMove[]>();
+  for (const m of [...moves].sort((a, b) => a.at - b.at)) {
+    const k = m.wallet + "|" + (m.matchId ?? m.condition ?? "");
+    const g = open.get(k);
+    if (g && m.at - g[0]!.at <= windowMs) g.push(m);
+    else { const ng = [m]; groups.push(ng); open.set(k, ng); }
+  }
+  return groups;
+}
+
 export async function readAlerts(db: Db, userId: string, now = Date.now(), hours = 72) {
   const since = new Date(now - hours * 3_600_000).toISOString();
   const gaps: string[] = [];
   const [anom, snaps, entries, runs, reads] = await Promise.all([
-    db.from("trade_anomalies").select("id,anomaly_type,score,detected_at,details,condition_id,match_id,wallet:wallet_addresses(address,alias)")
+    db.from("trade_anomalies").select("id,anomaly_type,score,detected_at,details,condition_id,match_id,wallet:wallet_addresses(address,alias,first_observed_at)")
       .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
-    db.from("integrity_snapshots").select("match_id,as_of,verdict,score").gte("as_of", since).in("verdict", ["alta", "extremamente_alta"]).limit(1000),
+    db.from("integrity_snapshots").select("match_id,as_of,verdict,score").gte("as_of", since).order("as_of", { ascending: true }).limit(5000),
     db.from("integrity_paper_entries").select("id,match_id,team,market_label,price,score,entered_at,result,profit_usd").gte("entered_at", since).limit(200),
     db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count,trades_inserted").order("run_started_at", { ascending: false }).limit(5),
     db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
@@ -66,19 +106,31 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     for (const m of ms ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
   }
   const items: Omit<AlertItem, "read">[] = [];
-  for (const a of anom.data ?? []) {
+  const moves: WalletMove[] = (anom.data ?? []).map((a: any) => {
     const d = a.details ?? {};
-    const who = a.wallet?.alias ?? (a.wallet?.address ? a.wallet.address.slice(0, 6) + "…" + a.wallet.address.slice(-4) : "carteira");
-    const value = Number(d.movementUsd ?? d.totalVolume ?? NaN);
-    const kind = MOVEMENT[String(d.movementKind ?? a.anomaly_type)] ?? "Movimento relevante";
+    const address: string = a.wallet?.address ?? "";
+    const firstSeen = a.wallet?.first_observed_at ? Date.parse(a.wallet.first_observed_at) : NaN;
+    const at = Date.parse(a.detected_at);
+    return {
+      id: a.id, wallet: address || String(a.id), walletLabel: a.wallet?.alias ?? (address ? address.slice(0, 6) + "…" + address.slice(-4) : "carteira"),
+      matchId: a.match_id ?? null, condition: a.condition_id ?? null, at, usd: Number(d.movementUsd ?? d.totalVolume ?? 0) || 0,
+      kind: MOVEMENT[String(d.movementKind ?? a.anomaly_type)] ?? "Movimento relevante", score: Number(a.score) || 0,
+      fresh: Number.isFinite(firstSeen) && at - firstSeen <= 24 * 3_600_000,
+    };
+  });
+  for (const g of groupWalletMoves(moves)) {
+    const first = g[0]!, total = g.reduce((s2, m) => s2 + m.usd, 0), top = Math.max(...g.map((m) => m.score));
+    const fresh = g.some((m) => m.fresh);
+    const match = first.matchId && names.get(first.matchId) ? names.get(first.matchId) + " · " : "";
     items.push({
-      key: `carteira:${a.id}`, kind: "carteira", at: Date.parse(a.detected_at), priority: a.score >= 80 ? 2 : 3,
-      title: `${a.match_id && names.get(a.match_id) ? names.get(a.match_id) + " · " : ""}${kind}${Number.isFinite(value) ? " de " + usd(value) : ""}`,
-      detail: `Carteira ${who}${d.transactionCount ? ` · ${d.transactionCount} transação(ões)` : ""}. Operação observada; não indica intenção nem manipulação.`,
-      link: a.wallet?.address ? { to: "/pro-terminal/wallets/$address", params: { address: a.wallet.address } } : null,
+      key: `carteira:${first.id}`, kind: "carteira", at: g[g.length - 1]!.at, priority: top >= 80 || (fresh && total >= 5_000) ? 2 : 3,
+      title: `${match}${fresh ? "Carteira nova: " : ""}${g.length > 1 ? `${g.length} movimentos somando ${usd(total)}` : `${first.kind}${total ? " de " + usd(total) : ""}`}`,
+      detail: `Carteira ${first.walletLabel}${fresh ? ", vista pela primeira vez nas últimas 24 h" : ""}. ${g.length > 1 ? "Agrupados por estarem na mesma partida em até 30 min. " : ""}Operação observada; não indica intenção nem manipulação.`,
+      link: first.wallet.startsWith("0x") ? { to: "/pro-terminal/wallets/$address", params: { address: first.wallet } } : null,
     });
   }
-  items.push(...suspicionAlerts(snaps.data ?? [], names));
+  items.push(...suspicionAlerts((snaps.data ?? []).filter((r: any) => RANK[r.verdict]! >= 2), names));
+  items.push(...scoreRiseAlerts(snaps.data ?? [], names));
   for (const e of entries.data ?? []) {
     items.push({
       key: `entrada:${e.id}`, kind: "entrada", at: Date.parse(e.entered_at), priority: 3,
@@ -101,6 +153,11 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       detail: "As telas do Fixers podem estar mostrando dados antigos. Veja Ajustes › Terminal e coleta.",
       link: { to: "/pro-terminal/settings" },
     });
+    else if (Number(run.error_count) === 0 && (runs.data ?? []).slice(1).some((r: any) => Number(r.error_count) > 0)) items.push({
+      key: `coleta:normal:${run.run_started_at}`, kind: "coleta", at: startedAt, priority: 3,
+      title: "Coleta voltou ao normal", detail: "A última rodada terminou sem erros depois de rodadas com falha.",
+      link: { to: "/pro-terminal/settings" },
+    });
     else if (Number(run.error_count) > 0) items.push({
       key: `coleta:erro:${run.run_started_at}`, kind: "coleta", at: startedAt, priority: 2,
       title: "A última rodada de coleta teve erros", detail: `${run.error_count} erro(s) na rodada; detalhes em Ajustes › Terminal e coleta.`,
@@ -121,4 +178,26 @@ export async function markAlertsRead(db: Db, userId: string, keys: string[]) {
   const { error } = await db.from("alert_reads").upsert(rows, { onConflict: "user_id,alert_key", ignoreDuplicates: true });
   if (error) throw new Error("Não foi possível marcar como lido.");
   return { marked: rows.length };
+}
+
+/** Seção 8: measured delays of the last hour (fills) and 6 hours (alerts), plus the collector's last round. */
+export async function readLatency(db: Db, now = Date.now()) {
+  const { pct } = await import("./engine/latency");
+  const [tr, an, run] = await Promise.all([
+    db.from("wallet_trades").select("timestamp,received_at,created_at").gte("created_at", new Date(now - 3_600_000).toISOString()).limit(5000),
+    db.from("trade_anomalies").select("detected_at,details").gte("detected_at", new Date(now - 6 * 3_600_000).toISOString()).limit(2000),
+    db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count").order("run_started_at", { ascending: false }).limit(1),
+  ]);
+  const t = (x: any) => (x ? Date.parse(x) : NaN);
+  const rows: any[] = tr.data ?? [];
+  const last = run.data?.[0];
+  return {
+    source: pct(rows.map((r) => t(r.received_at) - t(r.timestamp))),
+    collector: pct(rows.map((r) => t(r.created_at) - t(r.received_at))),
+    alert: pct((an.data ?? []).map((a: any) => t(a.detected_at) - t(a.details?.lastTradeAt))),
+    lastRunAgoMs: last ? now - t(last.run_completed_at ?? last.run_started_at) : null,
+    lastRunErrors: last ? Number(last.error_count) || 0 : null,
+    readAt: now,
+    errors: [tr.error, an.error, run.error].filter(Boolean).map((e: any) => e.message as string),
+  };
 }

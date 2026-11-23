@@ -68,8 +68,9 @@ const WINDOW_MS = 5 * 60_000;
 const CORRELATION_MS = 60_000;
 const PRICE_MOVE = 0.05;
 const EPS = 1e-8;
-const MAX_ROWS = 10_000;
-const MAX_CONTEXT = 20_000;
+// Same ceiling as the server readers (40 000 fills, 2026-11-23: 11 600 fills in 24 h broke the 10 000 cap).
+const MAX_ROWS = 40_000;
+const MAX_CONTEXT = 80_000;
 const MAX_EVIDENCE = 100_000;
 const MAX_USD = Number.MAX_SAFE_INTEGER / 100;
 const textOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -203,7 +204,7 @@ export function analyzeLargeMovements(
   if (!Number.isFinite(asOf))
     throw new RangeError("Corte temporal inválido para analisar movimentações.");
   if (trades.length > MAX_ROWS || context.length > MAX_CONTEXT)
-    throw new RangeError("Recorte excede 10.000 operações ou 20.000 observações de contexto.");
+    throw new RangeError("Recorte excede 40.000 operações ou 80.000 observações de contexto.");
   const minimum = normalizeLargeTradeThreshold(minimumUsd),
     meets = (amount: number) => amount + EPS >= minimum;
   const pairs = new Map<string, Pair>();
