@@ -185,7 +185,7 @@ export function buildFixersPhaseReport(input: {
       return {
         id: "move:" + move.id, at: move.at, source: "movement" as const,
         title: MOVEMENT_LABELS[move.kind],
-        fact: \`\${MOVEMENT_LABELS[move.kind]} no mercado verificado · \${value === null ? "valor incompleto" : value.toFixed(2) + " USD"} · \${move.walletIds.length} carteira(s)\`,
+        fact: `${MOVEMENT_LABELS[move.kind]} no mercado verificado · ${value === null ? "valor incompleto" : value.toFixed(2) + " USD"} · ${move.walletIds.length} carteira(s)`,
         meaning: move.kind === "side-switch"
           ? "Venda e compra de lados diferentes observadas; o inventário total e a motivação não foram comprovados."
           : "Evento qualificado pelo detector existente; sozinho não demonstra irregularidade.",
@@ -200,7 +200,7 @@ export function buildFixersPhaseReport(input: {
       events.push({
         id: "fill:" + fill.id, at: fill.timestamp, source: "fill",
         title: fill.side === "BUY" ? "Compra relevante" : "Venda relevante",
-        fact: \`\${fill.side === "BUY" ? "Compra" : "Venda"} de \${fill.amount.toFixed(2)} USD · \${fill.outcomeName ?? "resultado não identificado"}\`,
+        fact: `${fill.side === "BUY" ? "Compra" : "Venda"} de ${fill.amount.toFixed(2)} USD · ${fill.outcomeName ?? "resultado não identificado"}`,
         meaning: fill.side === "SELL"
           ? "Venda observada; não é possível confirmar cashout ou encerramento da posição por esta operação."
           : "Entrada registrada; valor elevado isolado não indica manipulação.",
@@ -229,7 +229,7 @@ export function buildFixersPhaseReport(input: {
           events.push({
             id: "switch:" + first.id + ":" + next.id, at: next.timestamp,
             source: "fill", title: "Mudança de lado observada",
-            fact: \`\${first.outcomeName} (venda) → \${next.outcomeName} (compra), mesma carteira e mercado\`,
+            fact: `${first.outcomeName} (venda) → ${next.outcomeName} (compra), mesma carteira e mercado`,
             meaning: "Sequência de duas execuções; não comprova fechamento completo ou intenção da carteira.",
             walletId: id,
             walletAddress: validWalletAddress(next.wallet?.address) ? next.wallet!.address : null,
@@ -253,7 +253,7 @@ export function buildFixersPhaseReport(input: {
         if (weight) {
           raw += weight;
           families++;
-          explanations.push(\`\${MOVEMENT_LABELS[type]}: evidência qualificada presente no histórico observado.\`);
+          explanations.push(`${MOVEMENT_LABELS[type]}: evidência qualificada presente no histórico observado.`);
         }
       }
       if (!categories.has("side-switch") && switches > 0) {
@@ -270,7 +270,7 @@ export function buildFixersPhaseReport(input: {
           const largest = Math.max(...totals.values()) / allBuyUsd;
           if (largest >= 0.7) {
             raw += largest >= 0.9 ? 18 : 12; families++;
-            explanations.push(\`Uma carteira concentra \${(largest * 100).toFixed(0)}% das compras verificáveis nesta amostra.\`);
+            explanations.push(`Uma carteira concentra ${(largest * 100).toFixed(0)}% das compras verificáveis nesta amostra.`);
           }
         }
       }
@@ -289,9 +289,9 @@ export function buildFixersPhaseReport(input: {
     if (part.some(row => row.amount === null)) coverage.unshift("Algumas operações não têm valor confiável em USD.");
     const explanation = [
       part.length
-        ? \`\${part.length} operação(ões) observada(s), de \${wallets.size} carteira(s) identificada(s).\`
+        ? `${part.length} operação(ões) observada(s), de ${wallets.size} carteira(s) identificada(s).`
         : "Nenhuma operação desta fase aparece na amostra recuperada.",
-      lead ? \`\${lead.outcome} recebeu \${lead.percentage.toFixed(0)}% das compras com resultado verificado nesta fase.\`
+      lead ? `${lead.outcome} recebeu ${lead.percentage.toFixed(0)}% das compras com resultado verificado nesta fase.`
         : "Não é possível identificar o lado dominante com segurança nesta fase.",
       ...explanations,
       score === null
