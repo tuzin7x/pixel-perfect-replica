@@ -64,6 +64,19 @@ export const getMatchBettors = createServerFn({ method: "GET" })
     return sharedCached(`integrity-bettors-v1:${data}`, { ttlMs: 5000, staleMs: 0 }, () => readMatchBettors(supabaseAdmin, data));
   });
 
+/** Mercados do jogo: dinheiro e % de carteiras por lado e maiores holders, em cada mercado (dona 2026-11-23). */
+export const getMatchMarkets = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readMatchMarkets } = await import("./integrity-monitor.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`integrity-markets-v1:${data}`, { ttlMs: 4000, memoryOnly: true }, () => readMatchMarkets(supabaseAdmin, data));
+  });
+
 /** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

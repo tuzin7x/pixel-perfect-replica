@@ -1,0 +1,101 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Layers } from "lucide-react";
+import { getMatchMarkets } from "@/lib/integrity-monitor.functions";
+import { WalletChip } from "@/components/wallet-chip";
+
+type Data = NonNullable<Awaited<ReturnType<typeof getMatchMarkets>>>;
+type Market = Data["markets"][number];
+const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+const pct = (x: number | null) => (x === null ? "—" : Math.round(x * 100) + "%");
+const num = (x: number) => Math.round(x).toLocaleString("pt-BR");
+const tone = (s: "A" | "B" | null, i: number) => (s === "A" ? "text-team-a" : s === "B" ? "text-team-b" : i === 0 ? "text-emerald-300" : "text-red-300");
+const bar = (s: "A" | "B" | null, i: number) => (s === "A" ? "bg-team-a" : s === "B" ? "bg-team-b" : i === 0 ? "bg-emerald-500" : "bg-red-500");
+
+/**
+ * "Mercados do jogo" (owner 2026-11-23): for every market of the match, money on each side, % of the wallets on
+ * each side and the top holders of each side (like the Polymarket "Top Holders" tab). Refreshed with the live
+ * trades (the realtime hook invalidates every "integrity" query on a new on-chain fill) and every 20 s.
+ */
+export function MatchMarketsPanel({ matchId }: { matchId: string }) {
+  const read = useServerFn(getMatchMarkets);
+  const q = useQuery({ queryKey: ["integrity", "markets", matchId], queryFn: () => read({ data: { matchId } }), staleTime: 3000, refetchInterval: 20_000, meta: { persist: false } });
+  const [pick, setPick] = useState<string | null>(null);
+  const markets = q.data?.markets ?? [];
+  const m: Market | null = markets.find((x) => x.conditionId === pick) ?? markets[0] ?? null;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-border/70 bg-card" aria-label="Mercados do jogo" data-match-markets="">
+      <header className="flex flex-wrap items-center gap-2 px-3 pt-3">
+        <h2 className="flex items-center gap-2 text-sm font-black"><Layers className="size-4 text-primary" aria-hidden="true" />Mercados do jogo</h2>
+        {markets.length > 0 && (
+          <select value={m?.conditionId ?? ""} onChange={(e) => setPick(e.target.value)} aria-label="Mercado"
+            className="ml-auto h-8 max-w-[14rem] rounded-full border border-border bg-background px-3 text-xs font-semibold">
+            {markets.map((x) => <option key={x.conditionId} value={x.conditionId}>{x.label}</option>)}
+          </select>
+        )}
+      </header>
+      {q.isLoading ? <p className="px-3 py-4 text-sm text-muted-foreground">Carregando mercados…</p>
+        : q.isError ? <p className="px-3 py-4 text-sm text-red-300">Não foi possível ler os mercados agora.</p>
+        : !m ? <p className="px-3 py-4 text-sm text-muted-foreground">Ainda não vimos operações nos mercados deste jogo.</p>
+        : <MarketBody m={m} />}
+      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Dinheiro = compras observadas em cada lado. Carteiras = quem ainda tem cotas daquele lado (compras − vendas). Fonte: blockchain + API da Polymarket; amostra observada pelo 7x.</p>
+    </section>
+  );
+}
+
+function MarketBody({ m }: { m: Market }) {
+  const a = m.sides[0]!, b = m.sides[1]!;
+  return (
+    <div className="space-y-3 p-3">
+      <div className="grid grid-cols-2 gap-2">
+        {m.sides.map((s, i) => (
+          <div key={s.index} className="rounded-xl border border-border/60 bg-background/40 p-2.5">
+            <p className={"truncate text-sm font-black " + tone(s.side, i)} title={s.name}>{s.name}</p>
+            <p className="mt-0.5 font-mono text-lg font-black tabular-nums">{usd(s.buyUsd)}</p>
+            <p className="text-[11px] text-muted-foreground"><b className="text-foreground">{pct(s.pctUsd)}</b> do dinheiro · <b className="text-foreground">{s.holders}</b> carteiras ({pct(s.pctHolders)})</p>
+          </div>
+        ))}
+      </div>
+      <Split label="Dinheiro" a={a.pctUsd} b={b.pctUsd} sa={a.side} sb={b.side} />
+      <Split label="Carteiras" a={a.pctHolders} b={b.pctHolders} sa={a.side} sb={b.side} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {m.sides.map((s, i) => (
+          <div key={s.index} className="min-w-0">
+            <p className="flex items-center justify-between border-b border-border/60 pb-1 text-xs font-bold">
+              <span className={"truncate " + tone(s.side, i)}>Maiores holders · {s.name}</span>
+              <span className="text-[10px] uppercase text-muted-foreground">cotas</span>
+            </p>
+            {s.top.length ? (
+              <ol className="mt-1 space-y-0.5">
+                {s.top.map((h, r) => (
+                  <li key={h.wallet} className={"flex items-center gap-2 rounded px-1 py-1 text-sm " + (h.marked ? "bg-red-500/10" : "")}>
+                    <span className="w-5 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
+                    <span className="min-w-0 flex-1 truncate"><WalletChip address={h.wallet} label={h.alias} internal={false} /></span>
+                    <span className="shrink-0 text-right">
+                      <span className={"block font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{num(h.shares)}</span>
+                      {h.avg !== null && <span className="block text-[10px] text-muted-foreground">média {(h.avg * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢</span>}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-1 text-xs text-muted-foreground">Ninguém segurando este lado agora.</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Split({ label, a, b, sa, sb }: { label: string; a: number | null; b: number | null; sa: "A" | "B" | null; sb: "A" | "B" | null }) {
+  if (a === null || b === null) return null;
+  return (
+    <div>
+      <p className="flex justify-between text-[11px] text-muted-foreground"><span>{label}</span><span>{pct(a)} × {pct(b)}</span></p>
+      <div className="mt-0.5 flex h-2 overflow-hidden rounded-full bg-muted">
+        <div className={bar(sa, 0) + " transition-[width] duration-700"} style={{ width: `${a * 100}%` }} />
+        <div className={bar(sb, 1) + " flex-1"} />
+      </div>
+    </div>
+  );
+}
