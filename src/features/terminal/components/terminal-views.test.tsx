@@ -95,6 +95,9 @@ vi.mock("@/lib/pro-terminal.functions", () => ({
         status: "OPEN", redeemable: false },
     ],
   })),
+  readTerminalDashboardWallets: vi.fn(async () => JSON.stringify(await (fixtures.readers.wallets as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardTrades: vi.fn(async () => JSON.stringify(await (fixtures.readers.trades as unknown as () => Promise<unknown>)())),
+  readTerminalDashboardAlerts: vi.fn(async () => JSON.stringify(await (fixtures.readers.individual as unknown as () => Promise<unknown>)())),
   getTerminalMarketTimeline: vi.fn(async () => ({ status: "no_history", history: [] })),
   readWatchedTerminalWallets: vi.fn(async () => fixtures.wallets),
   getTerminalSyncStatus: vi.fn(async () => {
@@ -244,6 +247,10 @@ describe("Terminal Pro — regressões independentes de interação", () => {
     show(<DashboardView />);
     await waitFor(() => expect(screen.getAllByText(/12,50/).length).toBeGreaterThan(0));
     expect(fixtures.readers.trades).toHaveBeenCalled();
+    const terminalFunctions = await import("@/lib/pro-terminal.functions");
+    expect(terminalFunctions.readTerminalDashboardTrades).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalDashboardWallets).toHaveBeenCalled();
+    expect(terminalFunctions.readTerminalDashboardAlerts).toHaveBeenCalled();
   });
 
   it("wallet search actually filters aliases and addresses", async () => {
