@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: state.from } }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("./radar-ranking", () => ({ RadarRanking: () => null }));
 vi.mock("@/lib/pro-terminal.functions", () => ({
   verifyTerminalArchivedLinks: vi.fn(),
   readTerminalPublicWalletPositions: state.readHoldings,
