@@ -64,6 +64,7 @@ const NOT_ENTITY: Record<string, string> = {
   trading_settings: "limites das ordens reais da dona (0188); configuração",
   real_orders: "ordens reais com chave de idempotência e estados (0188); registro operacional",
   real_order_events: "histórico append-only dos estados das ordens reais (0188)",
+  alert_deliveries: "alertas já enviados por canal externo (0189); evita repetição",
 };
 
 describe("provenance of entity tables (critério 6)", () => {
