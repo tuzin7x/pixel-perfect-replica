@@ -1,0 +1,117 @@
+/**
+ * Índice de fix v2 (owner 2026-11-23: "como analisar quando uma partida é suspeita de fix"). Eight red flags that
+ * sports-integrity units watch on betting markets, each worth points with a plain-language reason:
+ *   1. money on the underdog, 2. a big single bet, 3. new wallets betting big, 4. coordinated wallets,
+ *   5. pre-match price move toward the money, 6. one-sided map/handicap money, 7. volume unusual for the tier,
+ *   8. several wallets switching sides.
+ * Pure and deterministic. Display and alerting only: an indication, never proof, never a pick (R03/R04).
+ * Settlement trades (97¢+/3¢-) are ignored everywhere.
+ */
+import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
+import { matchBettors } from "./match-bettors";
+
+export const FIX_MODEL_VERSION = "fix-v2";
+export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
+export interface FixReason { key: string; points: number; text: string }
+export interface FixScore { version: string; score: number; level: FixLevel; side: Side | null; reasons: FixReason[] }
+
+export const FIX_LEVEL_LABEL: Record<FixLevel, string> = { normal: "Normal", atencao: "Atenção", suspeita: "Suspeita", alta: "Suspeita alta" };
+export function fixLevel(score: number): FixLevel {
+  return score >= 60 ? "alta" : score >= 40 ? "suspeita" : score >= 20 ? "atencao" : "normal";
+}
+
+const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
+
+export function fixScore(input: IntegrityInput, asOf: number, tier: string | null = null): FixScore {
+  const name = (s: Side) => (s === "A" ? input.teamA : input.teamB);
+  const fills = directionalFills(input, asOf).filter((f) => f.pA > 0.03 && f.pA < 0.97);
+  const reasons: FixReason[] = [];
+  const total = fills.reduce((t, f) => t + f.usd, 0);
+  const A = fills.filter((f) => f.toward === "A").reduce((t, f) => t + f.usd, 0);
+  const lead: Side | null = total > 0 ? (A >= total - A ? "A" : "B") : null;
+  const share = lead ? (lead === "A" ? A : total - A) / total : 0;
+
+  // 1. Money on the underdog: the side the market priced below 40% at the opening receives 60%+ of the money.
+  const series = fills.filter((f) => f.kind === "series");
+  const openA = median(series.slice(0, 5).map((f) => f.pA));
+  const underdog: Side | null = openA === null ? null : openA < 0.4 ? "A" : openA > 0.6 ? "B" : null;
+  if (lead && underdog === lead && share >= 0.6 && total >= 1_000) {
+    const pts = share >= 0.75 ? 30 : 20;
+    reasons.push({ key: "azarao", points: pts, text: `${Math.round(share * 100)}% do dinheiro (${usd(total * share)}) foi para ${name(lead)}, que o mercado dava como azarão (${Math.round((lead === "A" ? openA! : 1 - openA!) * 100)}% na abertura).` });
+  }
+
+  // 2. Big single bet: one wallet, one transaction.
+  const bets = new Map<string, { usd: number; wallet: string; idx: number; cond: string; ts: number }>();
+  for (const t of input.trades) {
+    if (t.side !== "BUY" || t.ts > asOf || !(t.price > 0.03 && t.price < 0.97)) continue;
+    const k = `${t.txHash ?? t.id}|${t.wallet}|${t.conditionId}|${t.outcomeIndex}`;
+    const b = bets.get(k) ?? { usd: 0, wallet: t.wallet, idx: t.outcomeIndex, cond: t.conditionId, ts: t.ts };
+    b.usd += t.size * t.price; bets.set(k, b);
+  }
+  const allBets = [...bets.values()];
+  const top = allBets.reduce<typeof allBets[number] | null>((x, b) => (!x || b.usd > x.usd ? b : x), null);
+  if (top && top.usd >= 2_000) {
+    reasons.push({ key: "aposta_grande", points: top.usd >= 5_000 ? 25 : 15, text: `Uma carteira apostou ${usd(top.usd)} de uma vez só (${top.wallet.slice(0, 6)}…${top.wallet.slice(-4)}).` });
+  }
+
+  // 3. New wallets betting big on the money side.
+  const { bettors } = matchBettors(input, asOf);
+  const freshBig = bettors.filter((b) => b.tags.includes("nova") && b.usd >= 500 && (!lead || b.holding === lead));
+  if (freshBig.length) {
+    reasons.push({ key: "carteiras_novas", points: freshBig.length >= 3 ? 20 : 10, text: `${freshBig.length} carteira(s) nova(s) (vistas pela 1ª vez há menos de 7 dias) apostaram ${usd(freshBig.reduce((t, b) => t + b.usd, 0))}${lead ? ` em ${name(lead)}` : ""}.` });
+  }
+
+  // 4. Coordination: 3+ different wallets buying the same side (US$ 150+ each) within 5 minutes.
+  const sideBuys = new Map<string, Side>();
+  for (const f of fills) sideBuys.set(`${f.wallet}|${f.ts}`, f.toward);
+  const big = allBets.filter((b) => b.usd >= 150).map((b) => ({ ...b, toward: sideBuys.get(`${b.wallet}|${b.ts}`) ?? null })).filter((b) => b.toward).sort((x, y) => x.ts - y.ts);
+  let cluster = 0, clusterSide: Side | null = null;
+  for (let i = 0, j = 0; i < big.length; i++) {
+    while (big[i]!.ts - big[j]!.ts > 5 * 60_000) j++;
+    for (const s of ["A", "B"] as const) {
+      const w = new Set(big.slice(j, i + 1).filter((b) => b.toward === s).map((b) => b.wallet)).size;
+      if (w > cluster) { cluster = w; clusterSide = s; }
+    }
+  }
+  if (cluster >= 3 && clusterSide) {
+    reasons.push({ key: "coordenacao", points: cluster >= 5 ? 25 : 15, text: `${cluster} carteiras diferentes compraram ${name(clusterSide)} (US$ 150+ cada) em menos de 5 minutos.` });
+  }
+
+  // 5. Pre-match price move toward the money side in the 2 hours before kickoff.
+  const preEnd = Math.min(asOf, input.kickoffMs);
+  const before = median(series.filter((f) => f.ts <= preEnd - 2 * 3_600_000).slice(-5).map((f) => f.pA));
+  const atStart = median(series.filter((f) => f.ts <= preEnd && f.ts > preEnd - 2 * 3_600_000).slice(-5).map((f) => f.pA));
+  if (lead && before !== null && atStart !== null) {
+    const move = (lead === "A" ? atStart - before : before - atStart) * 100;
+    if (move >= 8) reasons.push({ key: "preco_pre_jogo", points: move >= 15 ? 20 : 10, text: `Nas 2 horas antes do jogo o preço de ${name(lead)} subiu ${Math.round(move)} pontos, junto com o dinheiro.` });
+  }
+
+  // 6. Map / handicap money: fixers often throw one map, not the series.
+  const side = fills.filter((f) => f.kind === "map" || f.kind === "handicap");
+  const byMarket = new Map<string, { label: string; A: number; B: number }>();
+  for (const f of side) { const m = byMarket.get(f.conditionId) ?? { label: f.marketLabel, A: 0, B: 0 }; m[f.toward] += f.usd; byMarket.set(f.conditionId, m); }
+  const oneSided = [...byMarket.values()].map((m) => ({ ...m, t: m.A + m.B, s: Math.max(m.A, m.B) / Math.max(1, m.A + m.B), lead: (m.A >= m.B ? "A" : "B") as Side }))
+    .filter((m) => m.t >= 1_000 && m.s >= 0.75).sort((x, y) => y.t - x.t)[0];
+  if (oneSided && oneSided.t >= 0.3 * Math.max(1, total)) {
+    reasons.push({ key: "mapa", points: 10, text: `${oneSided.label}: ${Math.round(oneSided.s * 100)}% de ${usd(oneSided.t)} foi para ${name(oneSided.lead)}. Combinar um mapa é mais comum que a série.` });
+  }
+
+  // 8. Several wallets switched sides (owner 2026-11-23): many people turning at once suggests news / inside info.
+  const switched = bettors.filter((b) => b.tags.includes("trocou_de_lado") && b.usd >= 100);
+  if (switched.length >= 3) {
+    const toA = switched.filter((b) => b.holding === "A").length, toB = switched.filter((b) => b.holding === "B").length;
+    const to: Side | null = toA === toB ? null : toA > toB ? "A" : "B";
+    reasons.push({ key: "trocaram_de_lado", points: switched.length >= 6 ? 20 : 10, text: `${switched.length} carteiras trocaram de lado no meio do caminho${to ? ` (a maioria passou para ${name(to)})` : ""}.` });
+  }
+
+  // 7. Volume unusual for the tier (low tiers rarely move this much money).
+  const lowTier = !tier || ["c", "d"].includes(tier.toLowerCase());
+  if (lowTier && total >= 20_000) {
+    reasons.push({ key: "volume_tier", points: 10, text: `${usd(total)} num torneio de nível baixo (tier ${tier?.toUpperCase() ?? "?"}), bem acima do normal.` });
+  }
+
+  const score = Math.min(100, reasons.reduce((t, r) => t + r.points, 0));
+  reasons.sort((x, y) => y.points - x.points);
+  return { version: FIX_MODEL_VERSION, score, level: fixLevel(score), side: score > 0 ? lead : null, reasons };
+}
