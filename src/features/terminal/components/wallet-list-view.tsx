@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { relevantTerminalTrades } from "@/features/terminal/lib/terminal-transaction-evidence";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -176,9 +177,7 @@ export function WalletListView() {
                   </p>
                   <p className="mt-0.5 truncate text-base font-bold">{ev.match ?? (trade ? "Partida ainda não identificada" : "Sem operação nesta amostra")}</p>
                   <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                    <Link to="/pro-terminal/wallets/$address" params={{ address: w.address }} className="inline-flex items-center gap-1 font-mono font-semibold hover:underline">
-                      <Wallet className="size-3" aria-hidden="true"/>{terminalWalletName(w)}
-                    </Link>
+                    <WalletChip address={w.address} label={terminalWalletName(w)} />
                     {w.is_watched && <Badge variant="outline">seguida</Badge>}
                     {flagged.has(w.id) && <Badge variant="outline" className="border-amber-500/50 text-amber-300">alerta</Badge>}
                     <span className="text-muted-foreground">· volume {terminalMoney(total)}{evidence ? ` · maior ${terminalMoney(evidence.largestTradeUsd)}` : ""}</span>

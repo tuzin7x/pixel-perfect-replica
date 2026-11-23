@@ -25,6 +25,8 @@ import { DbStreamContext } from "@/lib/use-cs2-database-realtime";
 import { useNotifications } from "@/lib/use-social";
 import { unreadBadgeLabel } from "@/lib/social/notifications";
 import { NotificationBell } from "@/components/notification-bell";
+import { FixersAlertsBell } from "@/features/terminal/components/fixers-alerts-bell";
+import { SuspiciousWalletNotifier } from "@/features/terminal/components/suspicious-notifier";
 import { ProfileMenu } from "@/components/user-avatar";
 import { clearSessionMirror } from "@/lib/first-paint/session-mirror";
 import { SidebarNav, WorkspaceTabs, MOBILE_NAV_ITEMS } from "@/components/app-sidebar-nav";
@@ -114,6 +116,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
   return (
     <div className="hud-backdrop intel-shell min-h-screen">
       <WelcomeNotice />
+      <SuspiciousWalletNotifier enabled={!!me?.isAdmin} />
       {/* Top bar */}
       <header className="intel-topbar sticky top-0 z-40 border-b backdrop-blur-md">
         <div className="flex h-16 items-center gap-4 pr-3 md:pr-5">
@@ -128,6 +131,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               <span className="intel-live-dot" aria-hidden="true" />
               <span>{dbLive === "connected" ? "Dados conectados" : dbLive === "connecting" ? "Conectando dados" : "Dados reconectando"}</span>
             </span>
+            {me?.isAdmin && <FixersAlertsBell />}
             <NotificationBell privateHeader />
             <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} onSignOut={() => void signOut()} />
           </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -85,9 +86,7 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
                 <li key={b.wallet} className={"grid grid-cols-1 gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center " + (b.suspicious ? "bg-red-500/[0.04]" : "")}>
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-1.5 text-sm">
-                      <Link to="/pro-terminal/wallets/$address" params={{ address: b.wallet }} className="font-mono font-semibold hover:underline">
-                        {b.alias ?? short(b.wallet)}
-                      </Link>
+                      <WalletChip address={b.wallet} label={b.alias} />
                       {b.suspicious && <span className="rounded-full bg-red-500/15 px-1.5 text-[11px] font-bold text-red-300">suspeita</span>}
                       {b.followed && <span className="rounded-full border border-border px-1.5 text-[11px]">seguida</span>}
                       {b.tags.map((t) => (
@@ -122,7 +121,7 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
               {events.map((e, i) => (
                 <li key={`${e.wallet}:${e.ts}:${i}`} className="flex flex-wrap gap-x-1.5">
                   <span className="text-muted-foreground">{terminalDate(new Date(e.ts).toISOString(), timezone)}</span>
-                  <Link to="/pro-terminal/wallets/$address" params={{ address: e.wallet }} className="font-mono hover:underline">{e.alias ?? short(e.wallet)}</Link>
+                  <WalletChip address={e.wallet} label={e.alias} />
                   {e.suspicious && <span className="font-bold text-red-300">(suspeita)</span>}
                   <span><b>{KIND[e.kind]}</b> {e.kind === "saiu" ? "de" : "em"} {team(e.side)} · {usd(e.usd)} · {e.market}</span>
                 </li>

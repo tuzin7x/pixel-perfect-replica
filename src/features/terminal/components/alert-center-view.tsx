@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -94,8 +95,30 @@ export function AlertCenterView() {
                     <span className="text-muted-foreground">{terminalDate(iso(i.at), timezone)}</span>
                     {!i.read && <span className="rounded bg-primary/20 px-1.5 font-bold text-primary">novo</span>}
                   </p>
-                  <p className="mt-1 font-semibold">{i.title}</p>
-                  <p className="text-sm text-muted-foreground">{i.detail}</p>
+                  {i.wallet ? (
+                    <>
+                      <p className="mt-1 text-base font-black">{i.wallet.match}</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {([
+                          ["Hora", new Date(i.wallet.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })],
+                          ["O que fez", i.wallet.kind.replace(/_/g, " ")],
+                          ["Time · mercado", `${i.wallet.team ?? "?"} · ${i.wallet.market ?? "?"}`],
+                          ["Valor", "US$ " + i.wallet.usd.toLocaleString("pt-BR")],
+                        ] as const).map(([l, v]) => (
+                          <div key={l} className="rounded-lg bg-white/[0.04] px-2.5 py-1.5">
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{l}</p>
+                            <p className="truncate text-sm font-bold">{v}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs text-muted-foreground">Carteira <WalletChip address={i.wallet.address} />{i.wallet.reasons.length ? ` · ${i.wallet.reasons.join(", ").replace(/_/g, " ")}` : ""}</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-1 font-semibold">{i.title}</p>
+                      <p className="text-sm text-muted-foreground">{i.detail}</p>
+                    </>
+                  )}
                 </div>
                 <div className="flex shrink-0 gap-2">
                   {i.link && (

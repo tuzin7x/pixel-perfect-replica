@@ -104,7 +104,7 @@ describe("Signal Center", () => {
       target: { value: "85" },
     });
     expect(screen.queryByText("Equipe B", { exact: true })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ver operações após o sinal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quem apostou depois" }));
     expect(await screen.findByText(/Compra · Equipe A/)).toBeInTheDocument();
     expect(services.moves).toHaveBeenCalledWith({ data: { condition } });
     expect(services.record).not.toHaveBeenCalled();
