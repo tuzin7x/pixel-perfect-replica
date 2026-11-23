@@ -136,8 +136,10 @@ const MATCH_RELATIONS = `
   team2:teams!matches_team2_id_fkey(id,name),
   tournaments:tournaments(name,tier,is_lan)`;
 const WALLET_RELATION = "wallet:wallet_addresses(*,analytics:wallet_analytics(*))";
-const AGGREGATE_PAGE_SIZE = 500;
-const MAX_AGGREGATE_ROWS = 10_000;
+// 2026-11-23: the wider collector (10 markets per round) passed 11 600 fills in 24 h; 10 000 made the wallet
+// list fail. Pages of 1 000 (the PostgREST row cap) keep the round trips low.
+const AGGREGATE_PAGE_SIZE = 1_000;
+const MAX_AGGREGATE_ROWS = 40_000;
 
 function abortable(query: any, signal?: AbortSignal) {
   return signal ? query.abortSignal(signal) : query;

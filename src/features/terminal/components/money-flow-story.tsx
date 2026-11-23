@@ -20,15 +20,15 @@ export function SideBar({ split, teamA, teamB, compact = false }: { split: SideS
     <div className="min-w-0">
       {!compact && (
         <div className="mb-1 flex justify-between gap-2 text-xs">
-          <span className="min-w-0 truncate"><b>{teamA}</b> {usd(split.A)}</span>
-          <span className="min-w-0 truncate text-right">{usd(split.B)} <b>{teamB}</b></span>
+          <span className="min-w-0 truncate"><b className="text-team-a">{teamA}</b> {usd(split.A)}</span>
+          <span className="min-w-0 truncate text-right">{usd(split.B)} <b className="text-team-b">{teamB}</b></span>
         </div>
       )}
       <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" role="img"
         aria-label={`${teamA} ${Math.round(a * 100)}%, ${teamB} ${Math.round((1 - a) * 100)}%`}>
         {split.total > 0 && <>
-          <span className="h-full bg-sky-400" style={{ width: `${a * 100}%` }} />
-          <span className="h-full bg-orange-400" style={{ width: `${(1 - a) * 100}%` }} />
+          <span className="h-full bg-team-a" style={{ width: `${a * 100}%` }} />
+          <span className="h-full bg-team-b" style={{ width: `${(1 - a) * 100}%` }} />
         </>}
       </div>
     </div>

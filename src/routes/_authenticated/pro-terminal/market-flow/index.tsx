@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { AppShell } from '@/components/app-shell';
+import { LazyDetails } from '@/components/lazy-details';
 import { MarketFlowView } from '@/features/terminal/components/market-flow-view';
 import { MoneyFlowBoard } from '@/features/terminal/components/money-flow-story';
 
@@ -21,10 +22,9 @@ function MarketFlowPage() {
   return (
     <AppShell>
       <MoneyFlowBoard />
-      <details className='mt-8 rounded-2xl border border-border/60 bg-card/40 p-4'>
-        <summary className='cursor-pointer text-sm font-semibold text-muted-foreground'>Dados técnicos: todas as condições, filtros por fase e operações brutas</summary>
-        <div className='mt-4'><MarketFlowView /></div>
-      </details>
+      <LazyDetails className='mt-8 rounded-2xl border border-border/60 bg-card/40 p-4' summary='Dados técnicos: todas as condições, filtros por fase e operações brutas'>
+        <MarketFlowView />
+      </LazyDetails>
     </AppShell>
   );
 }

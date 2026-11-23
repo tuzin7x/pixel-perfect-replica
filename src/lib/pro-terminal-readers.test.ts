@@ -349,7 +349,7 @@ describe("Pro Terminal readers: real response and schema contracts", () => {
     expect(aborts).toContain(signal);
   });
   it("refuses oversized aggregates instead of publishing a partial total", async () => {
-    const rows = Array.from({ length: 10_001 }, (_, i) => ({
+    const rows = Array.from({ length: 40_001 }, (_, i) => ({
       id: String(i).padStart(6, "0"),
       timestamp: date,
     }));
