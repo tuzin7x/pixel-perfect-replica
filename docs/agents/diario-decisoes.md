@@ -1753,3 +1753,4 @@ Quem: Claude, a partir da avaliação v1 (rubrica `docs/agents/rubrica-avaliacao
 - Página da partida: card "Estatísticas ao vivo" da CitoAPI removido; ao vivo = canal Sports da Polymarket (chip "Tempo real" com o canal aberto), odds CLOB e, para a equipe, "Quem está apostando" do coletor. Estatísticas de jogos passados seguem PandaScore/Cito.
 - Endereço da Polymarket conectado: só a linha do servidor de cada conta (a cópia no navegador era compartilhada entre contas no mesmo navegador). Conta real da dona (`getTradingStatus`) passa a ser só owner; as demais contas usam o cofre do navegador.
 - Migração 0194: cargo owner para uma segunda conta, pedido explícito do dono.
+- Correção no mesmo dia (dono): a conta real do servidor não é do cargo owner, é de uma pessoa só (`src/lib/real-account.ts`, `assertRealAccountHolder`). Qualquer outra conta, owner ou admin, opera só com a própria carteira.
