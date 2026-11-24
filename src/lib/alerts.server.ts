@@ -185,8 +185,9 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
   }
   items.push(...fixAlerts(fixes.data ?? [], names));
   items.push(...eliteAlerts(elites.data ?? [], names));
-  items.push(...suspicionAlerts((snaps.data ?? []).filter((r: any) => RANK[r.verdict]! >= 2), names));
-  items.push(...scoreRiseAlerts(snaps.data ?? [], names));
+  // One index everywhere (owner 2026-11-24): the old 3-phase index keeps being recorded (integrity_snapshots) but no
+  // longer raises bell/Telegram alerts, which contradicted the fix index shown on the same screens.
+  void suspicionAlerts; void scoreRiseAlerts;
   for (const e of entries.data ?? []) {
     items.push({
       key: `entrada:${e.id}`, kind: "entrada", at: Date.parse(e.entered_at), priority: 3,
@@ -220,6 +221,15 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       link: { to: "/pro-terminal/settings" },
     });
   }
+  // Real-time collector down (owner 2026-11-24): no heartbeat for 5+ min. One alert per outage (keyed by the last beat).
+  const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
+  const beat = await readCollectorHeartbeat(db).catch(() => null);
+  if (beat !== null && now - beat > COLLECTOR_STALE_MS) items.push({
+    key: `coletor:parado:${beat}`, kind: "coleta", at: now, priority: 1,
+    title: "Coletor em tempo real parado",
+    detail: `O servidor do coletor não fala com o site há ${Math.round((now - beat) / 60_000)} min. As apostas chegam pela API da Polymarket, com uns 4 min de atraso, até ele voltar. Veja o guia do coletor (reiniciar no servidor: systemctl restart 7x-live).`,
+    link: { to: "/pro-terminal/settings" },
+  });
   // Suspicious wallets entering, adding to, leaving or switching side in a match (wallet_match_events, 0191).
   const { data: wev } = await db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
     .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200);

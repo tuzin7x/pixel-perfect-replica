@@ -81,7 +81,7 @@ export function ProfileMenu({
         />
         <span className="hidden max-w-[11rem] truncate text-sm font-bold md:inline">{nick}</span>
         {isAdmin && (
-          <span className="ml-2 rounded border px-1.5 py-0.5 text-[10px] font-semibold">{isOwner ? "Owner" : canAdministrate ? "Admin" : "Mod"}</span>
+          <span className="ml-2 hidden rounded border px-1.5 py-0.5 text-[10px] font-semibold sm:inline">{isOwner ? "Owner" : canAdministrate ? "Admin" : "Mod"}</span>
         )}
       </PopoverTrigger>
       <PopoverContent

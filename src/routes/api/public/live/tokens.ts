@@ -10,6 +10,8 @@ export const Route = createFileRoute("/api/public/live/tokens")({
         if (denied) return denied;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const tokens = await liveTokenMapCached(supabaseAdmin);
+        const { noteCollectorHeartbeat } = await import("@/lib/live-fills.server");
+        await noteCollectorHeartbeat(supabaseAdmin, tokens.length).catch(() => null);
         return Response.json({ status: "ok", tokens: tokens.map((t) => t.tokenId), at: new Date().toISOString() }, { headers: { "cache-control": "no-store" } });
       },
     },

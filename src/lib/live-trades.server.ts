@@ -14,7 +14,10 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   const scope = matchId ? rows.filter((r) => r.matchId === matchId)
     : rows.filter((r) => r.status === "live" || (r.kickoffMs <= now + 3_600_000 && r.kickoffMs >= now - 4 * 3_600_000)).slice(0, 25);
   const ids = matchId ? [matchId] : scope.map((r) => r.matchId);
-  if (!ids.length) return { trades: [], asOf: now };
+  const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
+  const beat = await readCollectorHeartbeat(db).catch(() => null);
+  const collectorUp = beat === null ? null : now - beat < COLLECTOR_STALE_MS;
+  if (!ids.length) return { trades: [], asOf: now, collectorUp };
   const since = new Date(now - WINDOW_MS).toISOString();
   const [{ data: lf }, { data: links }] = await Promise.all([
     db.from("live_fills").select("tx_hash,wallet,side,token_id,condition_id,outcome,size,usd,block_time,received_at,match_id")
@@ -53,7 +56,7 @@ export async function readLiveTrades(db: Db, matchId: string | null, now = Date.
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
   const label = new Map(rows.map((r) => [r.matchId, `${r.teamA} x ${r.teamB}`]));
   return {
-    asOf: now,
+    asOf: now, collectorUp,
     trades: trades.map((t) => ({
       ...t, alias: alias.get(t.wallet) ?? null, market: marketName.get(t.condition) || null,
       match: t.matchId ? label.get(t.matchId) ?? null : null,

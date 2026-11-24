@@ -11,3 +11,13 @@ describe("series ended on Polymarket", () => {
     expect(seriesEndedFromGamma({ outcomes: '["A","B"]', outcomePrices: '["0.6","0.4"]', events: [{ ended: true }] })).toEqual({ ended: true, leader: null, leaderPrice: null });
   });
 });
+
+import { isStaleLive } from "./series-ended";
+describe("stuck live fixtures", () => {
+  it("live 12 h+ after kickoff is stuck; finished or recent live is not", () => {
+    const now = Date.parse("2026-11-24T12:00:00Z");
+    expect(isStaleLive("live", Date.parse("2026-11-21T09:09:25Z"), now)).toBe(true);
+    expect(isStaleLive("live", now - 3 * 3_600_000, now)).toBe(false);
+    expect(isStaleLive("finished", Date.parse("2026-11-21T09:09:25Z"), now)).toBe(false);
+  });
+});
