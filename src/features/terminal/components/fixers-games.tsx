@@ -289,8 +289,8 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
 
           <div className="grid grid-cols-2 gap-2">
             {quote?.marketUrl ? (
-              <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ff1f3d] px-3 text-sm font-black text-black hover:bg-[#ff4d63]">
-                Abrir na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
+              <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold text-muted-foreground hover:bg-muted">
+                Ver na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
               </a>
             ) : <span />}
             <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">

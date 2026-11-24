@@ -437,6 +437,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
         liveOdds.isPending?<div aria-hidden="true" data-odds-placeholder=""
           className="min-h-[292px] animate-pulse rounded-lg border border-border/40 bg-muted/10 sm:min-h-[241px]"/>:null)}
 
+      {/* Every market of the match, Polymarket-style, right under the odds (owner 2026-11-24: "todos os mercados,
+          bem simplificado, igual betando na Polymarket"). A click bets at once. */}
+      {(match.status==="live"||match.status==="upcoming") && <MatchBetPanel matchId={match.id} />}
+
       {/* Live sports state of the linked Polymarket event (R52): display only, keyed by fixture so a
           different match starts from nothing; never the odds card and never a pick input. */}
       {(effectiveStatus==="live"||awaitingLive)&&<MatchLiveStatus key={match.id} quote={quote}
@@ -607,8 +611,6 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
-          {/* Bet any market of the match from your own wallet (owner 2026-11-24). */}
-          {(match.status==="live"||match.status==="upcoming") && <MatchBetPanel matchId={match.id} />}
           {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
           {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={12} compact />}

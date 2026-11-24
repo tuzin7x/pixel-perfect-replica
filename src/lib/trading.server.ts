@@ -176,11 +176,13 @@ export async function placeRealOrder(
   const ready = await walletReady(db, settings);
   const geo = ready.geo;
   const vps = settings.executor === "vps";
+  // Stockholm in test mode sends nothing: a manual order is refused with that reason instead of waiting forever.
+  const testMode = vps && ready.hb && ready.hb.mode !== "real";
   const amountCents = Math.round(a.amountUsd * 100);
   const g = guardOrder({
     realTrading: flags.real_trading,
     copytradeReal: (flags as any).copytrade_real ?? false,
-    secretsOk: ready.ok,
+    secretsOk: ready.ok && !testMode,
     geo,
     settings,
     spentTodayCents: spent,
@@ -205,7 +207,7 @@ export async function placeRealOrder(
     limit_price: a.limitPrice,
     amount_cents: Math.max(1, amountCents),
     status: g.ok ? "eligible" : "discarded",
-    reason: g.ok ? null : (vps && !ready.ok ? "Servidor de Estocolmo desligado ou sem a chave. " : "") + g.reasons.join(" "),
+    reason: g.ok ? null : (vps && !ready.ok ? "Servidor de Estocolmo desligado ou sem a chave. " : testMode ? "Servidor de Estocolmo em modo teste (LIVE_MODE=test): nenhuma ordem sai. " : "") + g.reasons.join(" "),
     geoblock: geo,
     executor: settings.executor,
   };

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Lock, Zap } from "lucide-react";
 import { finishMyRealOrder, getMyWallet, reserveMyRealOrder } from "@/lib/my-wallet.functions";
+import { getBetRoute, getRealOrder, placeOrder } from "@/lib/trading.functions";
 import { openKey } from "@/lib/vault-crypto";
 import { statusFromResponse } from "@/lib/engine/trading-guards";
 import type { BetTarget } from "./quick-bet";
@@ -17,7 +18,92 @@ const odd = (p: number | null) => (p && p > 0 && p < 1 ? (1 / p).toFixed(2).repl
 /** Price slack over the best offer, so a fast market still fills; never above the viewer's maximum price. */
 const SLACK = 0.02;
 
+/** Route: the real-account holder bets through the Stockholm server; everyone else from their own vault. */
 export function QuickBetTicket({ target, onDone }: { target: BetTarget; onDone: () => void }) {
+  const readRoute = useServerFn(getBetRoute);
+  const route = useQuery({ queryKey: ["bet-route"], queryFn: () => readRoute(), staleTime: 10_000, meta: { persist: false } });
+  if (route.isLoading) return <p className="p-3 text-sm text-muted-foreground">Abrindo…</p>;
+  if (route.data?.holder && route.data.executor === "vps") return <ServerTicket target={target} route={route.data} />;
+  return <VaultTicket target={target} onDone={onDone} />;
+}
+
+function useLiveAsk(tokenId: string, initial: number | null | undefined) {
+  const [ask, setAsk] = useState<number | null>(initial ?? null);
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => { const bt = await import("@/lib/browser-trading"); const a = await bt.bestAsk(tokenId); if (alive && a !== null) setAsk(a); };
+    void tick();
+    const t = window.setInterval(() => void tick(), 2500);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [tokenId]);
+  return ask;
+}
+
+type Route = Extract<Awaited<ReturnType<typeof getBetRoute>>, { holder: true }>;
+
+/** Owner's real account: the order is queued on the site and the Stockholm server sends it (key only there). */
+function ServerTicket({ target, route }: { target: BetTarget; route: Route }) {
+  const place = useServerFn(placeOrder);
+  const readOrder = useServerFn(getRealOrder);
+  const client = useQueryClient();
+  const ask = useLiveAsk(target.tokenId, target.price);
+  const maxOrder = Math.max(1, Math.floor(route.maxOrderCents / 100));
+  const [stake, setStake] = useState<number>(Math.min(5, maxOrder));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const limit = ask === null ? null : Math.min(route.maxPrice, Math.round((ask + SLACK) * 100) / 100);
+  const ready = route.alive && route.keyOk && route.mode === "real" && route.realTrading && route.geo.blocked === false;
+  const why = !route.alive ? "Servidor de Estocolmo desligado." : !route.keyOk ? "Servidor sem a chave." : route.mode !== "real" ? "Servidor em modo teste (LIVE_MODE=test): nenhuma ordem sai."
+    : !route.realTrading ? "\"Ordens reais\" desligado em Operações › Conta do 7x." : route.geo.blocked !== false ? "A Polymarket não liberou o país do servidor." : null;
+  const bet = async () => {
+    if (limit === null) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r: any = await place({ data: { tokenId: target.tokenId, conditionId: target.conditionId ?? null, outcome: target.outcome, side: "BUY", amountUsd: stake, limitPrice: limit, idempotencyKey: `${target.tokenId.slice(-12)}:${Date.now()}` } });
+      const o = r?.order;
+      if (!o || o.status === "discarded") { setMsg({ ok: false, text: o?.reason ?? "Não enviada." }); return; }
+      setMsg({ ok: true, text: "Enviando pelo servidor de Estocolmo…" });
+      const t0 = Date.now();
+      for (;;) {
+        await new Promise((res) => setTimeout(res, 700));
+        const cur: any = await readOrder({ data: { id: o.id } });
+        if (cur && !["eligible", "submitted"].includes(cur.status)) {
+          setMsg({ ok: cur.status === "filled" || cur.status === "partially_filled", text: `${STATUS[cur.status] ?? cur.status}${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}${cur.reason ? ": " + String(cur.reason).slice(0, 120) : ""}` });
+          break;
+        }
+        if (Date.now() - t0 > 20_000) { setMsg({ ok: false, text: "O servidor ainda não respondeu; veja em Operações › Conta do 7x." }); break; }
+      }
+      void client.invalidateQueries({ queryKey: ["bet-route"] });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Erro." }); } finally { setBusy(false); }
+  };
+  return (
+    <div>
+      <div className="border-b border-border/60 px-3 py-2">
+        <p className="truncate text-[11px] uppercase tracking-wider text-muted-foreground">{target.market}</p>
+        <p className="flex items-baseline justify-between gap-2"><b className="truncate">{target.outcome}</b><span className="font-mono text-lg font-black">{odd(ask)}</span></p>
+        <p className="text-[11px] text-muted-foreground">melhor oferta {cents(ask)} · saldo {route.balanceUsd != null ? "US$ " + route.balanceUsd.toFixed(2).replace(".", ",") : "—"}</p>
+      </div>
+      <div className="space-y-2 p-3">
+        <div className="flex flex-wrap gap-1">
+          {[1, 2, 5, 10, 25].filter((v) => v <= maxOrder).map((v) => (
+            <button key={v} type="button" onClick={() => setStake(v)} aria-pressed={stake === v}
+              className={"min-h-8 rounded-full border px-2.5 text-xs font-semibold " + (stake === v ? "border-primary/60 bg-primary/15" : "border-border text-muted-foreground")}>US$ {v}</button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Paga até {cents(limit)} por cota · retorno se ganhar ≈ <b className="text-foreground">US$ {limit ? (stake / limit).toFixed(2).replace(".", ",") : "—"}</b></p>
+        <button type="button" disabled={busy || !ready || limit === null} onClick={() => void bet()}
+          className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-[#ff1f3d] text-sm font-black text-black hover:bg-[#ff4d63] disabled:opacity-50">
+          <Zap className="size-4" aria-hidden="true" /> {busy ? "Enviando…" : `Comprar ${target.outcome} · US$ ${stake}`}
+        </button>
+        {why && <p className="text-[11px] text-amber-300">{why}</p>}
+        {msg && <p className={"text-xs " + (msg.ok ? "text-emerald-300" : "text-red-300")}>{msg.text}</p>}
+        <p className="text-[10px] text-muted-foreground">Dinheiro real da conta do 7x, enviado pelo servidor de Estocolmo (a chave fica só lá). Limite US$ {maxOrder} por ordem e US$ {(route.maxDayCents / 100).toFixed(0)} por dia.</p>
+      </div>
+    </div>
+  );
+}
+
+function VaultTicket({ target, onDone }: { target: BetTarget; onDone: () => void }) {
   const read = useServerFn(getMyWallet);
   const reserve = useServerFn(reserveMyRealOrder);
   const finish = useServerFn(finishMyRealOrder);
