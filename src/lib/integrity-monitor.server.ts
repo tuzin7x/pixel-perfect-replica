@@ -484,15 +484,19 @@ export async function readSuspiciousSets(db: Db) {
 /** Repeat offenders (owner 2026-11-24): genuinely suspicious in 2+ matches or in 1 "Suspeita alta" match, 60 days. Shared 60 s. */
 export async function readRepeatOffenders(db: Db, now = Date.now()): Promise<Set<string>> {
   const { sharedCached } = await import("./shared-cache.server");
-  const list = await sharedCached("repeat-offenders-v1", { ttlMs: 60_000, staleMs: 10 * 60_000 }, async () => {
+  const list = await sharedCached("repeat-offenders-v2", { ttlMs: 60_000, staleMs: 10 * 60_000 }, async () => {
     const since = new Date(now - 60 * 86_400_000).toISOString();
+    const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
     const [{ data: ev, error }, { data: hi }] = await Promise.all([
-      db.from("wallet_match_events").select("wallet,match_id,reasons").gte("event_at", since).limit(20000),
-      db.from("fix_snapshots").select("match_id").eq("level", "alta").gte("as_of", since).limit(5000),
+      db.from("wallet_match_events").select("wallet,match_id,reasons,side").gte("event_at", since).limit(20000),
+      // Only the current index version counts (the v3 rows over-fired, owner 2026-11-24), on the side it pointed to.
+      db.from("fix_snapshots").select("match_id,side,as_of").eq("level", "alta").eq("model_version", FIX_MODEL_VERSION).gte("as_of", since).order("as_of", { ascending: true }).limit(5000),
     ]);
     if (error) throw new Error("wallet_match_events: " + error.message);
     const { repeatOffenders } = await import("./engine/match-bettors");
-    return [...repeatOffenders(ev ?? [], new Set((hi ?? []).map((r: any) => r.match_id as string)))];
+    const high = new Map<string, string | null>();
+    for (const r of hi ?? []) high.set(r.match_id, r.side ?? null);
+    return [...repeatOffenders(ev ?? [], high)];
   });
   return new Set(list);
 }
@@ -519,7 +523,7 @@ export async function readWalletSuspicionHistory(db: Db, address: string) {
     const chunk = ids.slice(i, i + 200);
     const [{ data: ms }, { data: fx }] = await Promise.all([
       db.from("matches").select("id,status,scheduled_at,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name)").in("id", chunk),
-      db.from("fix_snapshots").select("match_id,score,level").in("match_id", chunk).limit(5000),
+      db.from("fix_snapshots").select("match_id,score,level").in("match_id", chunk).eq("model_version", (await import("./engine/fix-score")).FIX_MODEL_VERSION).limit(5000),
     ]);
     for (const m of ms ?? []) info.set(m.id, m);
     for (const f of fx ?? []) { const p = peak.get(f.match_id); if (!p || f.score > p.score) peak.set(f.match_id, { score: f.score, level: f.level }); }
