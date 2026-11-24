@@ -1,3 +1,4 @@
+import { MoneySplit } from "@/features/terminal/components/money-split";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -23,7 +24,7 @@ function SectionTitle({ icon: Icon, title, to, cta }: { icon: typeof Swords; tit
   );
 }
 
-function MatchLine({ m, timezone }: { m: MatchRow; timezone: string }) {
+function MatchLine({ m, timezone, money }: { m: MatchRow; timezone: string; money?: { A: number; B: number } | undefined }) {
   const live = m.status === "live";
   return (
     <li>
@@ -31,6 +32,7 @@ function MatchLine({ m, timezone }: { m: MatchRow; timezone: string }) {
         <span className="min-w-0">
           <span className="block truncate font-semibold">{m.team1?.name ?? "A definir"} x {m.team2?.name ?? "A definir"}</span>
           <span className="block truncate text-xs text-muted-foreground">{m.tournament?.name ?? "Torneio"}{m.format ? " · " + String(m.format).toUpperCase() : ""}</span>
+          {money && money.A + money.B > 0 && <span className="mt-1 block max-w-md"><MoneySplit teamA={m.team1?.name ?? "Time 1"} teamB={m.team2?.name ?? "Time 2"} A={money.A} B={money.B} compact /></span>}
         </span>
         <span className={"shrink-0 text-right text-xs " + (live ? "font-bold text-red-300" : "text-muted-foreground")}>
           {live ? <><CircleDot className="mr-1 inline size-3" aria-hidden="true" />ao vivo {m.team1_score ?? 0}–{m.team2_score ?? 0}</> : terminalDate(m.scheduled_at ?? null, timezone)}
@@ -55,6 +57,8 @@ export function HomeView() {
 
   const next = all.filter((m) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 15 * 60_000).slice(0, 6);
   const rows = board.data?.rows ?? [];
+  // Money on each side per match (owner 2026-11-24), from the same monitor board as Fixers.
+  const moneyOf = new Map(rows.map((r) => [r.matchId, r.directional ?? { A: 0, B: 0 }] as const));
   // Same index as the Fixers screens (fix index, owner 2026-11-24): one number everywhere.
   const fixOf = (r: (typeof rows)[number]) => r.fix?.score ?? 0;
   const attention = [...rows].filter((r) => fixOf(r) >= 20).sort((a, b) => fixOf(b) - fixOf(a)).slice(0, 4);
@@ -75,7 +79,7 @@ export function HomeView() {
           {matches.isError && <p role="alert" className="text-sm text-red-300">Não foi possível carregar as partidas.</p>}
           {!matches.isLoading && !live.length && !next.length && <p className="text-sm text-muted-foreground">Nenhuma partida ao vivo ou programada agora.</p>}
           <ul className="divide-y divide-border/50">
-            {[...live, ...next].slice(0, 8).map((m) => <MatchLine key={m.id} m={m} timezone={timezone} />)}
+            {[...live, ...next].slice(0, 8).map((m) => <MatchLine key={m.id} m={m} timezone={timezone} money={moneyOf.get(m.id)} />)}
           </ul>
         </section>
 
