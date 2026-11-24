@@ -35,7 +35,7 @@ export interface VaultInput { signerAddress: string; funderAddress: string; sign
 export function validateVault(v: VaultInput): VaultInput {
   const signer = String(v?.signerAddress ?? "").toLowerCase(), funder = String(v?.funderAddress ?? "").toLowerCase();
   if (!ADDR.test(signer) || !ADDR.test(funder)) throw new Error("Endereço inválido.");
-  if (![0, 1, 2].includes(Number(v.signatureType))) throw new Error("Tipo de conta inválido.");
+  if (![0, 1, 2, 3].includes(Number(v.signatureType))) throw new Error("Tipo de conta inválido.");
   for (const k of ["ciphertext", "iv", "salt"] as const) if (typeof v[k] !== "string" || !B64.test(v[k]) || v[k].length > 400) throw new Error("Cofre inválido.");
   if (!(Number(v.iterations) >= 100_000)) throw new Error("Cofre inválido.");
   // Defense in depth: refuse anything that looks like a raw private key (the browser must send ciphertext only).

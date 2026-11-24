@@ -203,7 +203,7 @@ export const saveMyServerKey = createServerFn({ method: "POST" })
     if (!/^[A-Za-z0-9+/=]{300,2000}$/.test(i?.sealed ?? "")) throw new Error("Chave lacrada inválida.");
     if (!/^[0-9a-f]{16}$/.test(i?.keyId ?? "")) throw new Error("Servidor inválido.");
     if (!/^0x[0-9a-fA-F]{40}$/.test(i?.funder ?? "")) throw new Error("Endereço da conta inválido (0x… com 40 caracteres).");
-    if (![0, 1, 2].includes(Number(i?.signatureType))) throw new Error("Tipo de conta inválido.");
+    if (![0, 1, 2, 3].includes(Number(i?.signatureType))) throw new Error("Tipo de conta inválido.");
     return { sealed: i.sealed, keyId: i.keyId, funder: i.funder, signatureType: Number(i.signatureType) };
   })
   .handler(async ({ context, data }) => {
