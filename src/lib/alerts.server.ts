@@ -10,7 +10,7 @@ import { FIX_MODEL_VERSION } from "./engine/fix-score";
  */
 type Db = any;
 
-export type AlertKind = "carteira" | "suspeita" | "entrada" | "coleta" | "copytrade";
+export type AlertKind = "carteira" | "suspeita" | "entrada" | "coleta" | "copytrade" | "relatorio";
 export interface AlertItem {
   key: string; kind: AlertKind; at: number; priority: 1 | 2 | 3; title: string; detail: string;
   link: { to: string; params?: Record<string, string> } | null; read: boolean;
@@ -221,6 +221,15 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       link: { to: "/pro-terminal/settings" },
     });
   }
+  // Final report of each ended match (owner 2026-11-24): once, when the series ends; Telegram for Suspeita and up.
+  try {
+    const { readFinalReports } = await import("./final-report.server");
+    for (const { report, at } of await readFinalReports(db, now, { hours: Math.min(hours, 24) })) items.push({
+      key: `relatorio:${report.matchId}`, kind: "relatorio", at, priority: report.priority,
+      title: report.title, detail: [report.headline, ...report.lines].join("\n"),
+      link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: report.matchId } },
+    });
+  } catch (e) { gaps.push("relatórios: " + (e instanceof Error ? e.message : "erro")); }
   // Real-time collector down (owner 2026-11-24): no heartbeat for 5+ min. One alert per outage (keyed by the last beat).
   const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
   const beat = await readCollectorHeartbeat(db).catch(() => null);

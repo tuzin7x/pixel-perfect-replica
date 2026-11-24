@@ -2,6 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { IntegrityReportView } from "@/features/terminal/components/integrity-view";
+import { FinalReportCard } from "@/features/terminal/components/final-report-card";
 import { isTerminalMatchId } from "@/lib/pro-terminal-contracts";
 
 export const Route = createFileRoute("/_authenticated/pro-terminal/integridade/$matchId")({
@@ -23,6 +24,7 @@ function IntegrityReportPage() {
         <ArrowLeft className="size-4" aria-hidden="true" />
         Voltar ao monitor
       </Link>
+      <div className="mb-3"><FinalReportCard matchId={matchId.toLowerCase()} /></div>
       <IntegrityReportView matchId={matchId.toLowerCase()} />
     </AppShell>
   );
