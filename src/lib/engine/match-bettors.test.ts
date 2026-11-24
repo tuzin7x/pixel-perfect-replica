@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSuspicious, matchBettors } from "./match-bettors";
+import { genuineSuspicion, isSuspicious, matchBettors, repeatOffenders } from "./match-bettors";
 import type { IntegrityInput, IntegrityTrade } from "./match-integrity";
 
 const K = Date.parse("2026-11-23T20:00:00Z");
@@ -12,6 +12,21 @@ const input = (trades: IntegrityTrade[], walletHistory = {}): IntegrityInput => 
 });
 
 describe("matchBettors", () => {
+  it("repeat offenders: genuine suspicion in 2+ matches or 1 high-fix match; 'reincidente' alone never feeds itself", () => {
+    const ev = (wallet: string, match_id: string, reasons: string[]) => ({ wallet, match_id, reasons });
+    const r = repeatOffenders([
+      ev("0xA", "m1", ["grande", "trocou_de_lado"]), ev("0xa", "m2", ["compras_altas_repetidas"]),
+      ev("0xB", "m1", ["compras_altas_repetidas"]),
+      ev("0xC", "m3", ["grande", "nova"]),
+      ev("0xD", "m1", ["reincidente"]), ev("0xD", "m2", ["reincidente", "seguida"]),
+    ], new Set(["m3"]));
+    expect([...r].sort()).toEqual(["0xa", "0xc"]);
+    expect(genuineSuspicion(["nova"])).toBe(false);
+    const b = matchBettors(input([t({ wallet: "0xa", size: 10, price: 0.5 })]), K, new Set(), r).bettors[0]!;
+    expect(b.tags).toContain("reincidente");
+    expect(isSuspicious(b)).toBe(true);
+  });
+
   it("flags repeated high buys (US$ 150+ in 2+ transactions) as suspicious; one order split in fills counts once", () => {
     const two = matchBettors(input([t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xa" }), t({ wallet: "w9", size: 400, price: 0.5, txHash: "0xb", ts: K - 3_000_000 })]), K);
     const w9 = two.bettors.find((b) => b.wallet === "w9")!;
