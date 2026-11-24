@@ -66,7 +66,8 @@ export function ScoreVsPrice({ snapshot, askA, askB, preA, team1, team2 }: {
 }) {
   const score = scoreWinProb(snapshot, preA);
   const market = marketChance(askA, askB);
-  const d = divergence(score, market);
+  // Without the opening price the score starts at 50%: any favourite would look "against the score", so no alarm.
+  const d = preA == null ? null : divergence(score, market);
   const pct = (x: number) => Math.round(x * 100) + "%";
   const lead = score >= 0.5 ? team1 : team2;
   const against = d && d.level !== "alinhado" ? (d.points < 0 ? team1 : team2) : null;
@@ -83,7 +84,8 @@ export function ScoreVsPrice({ snapshot, askA, askB, preA, team1, team2 }: {
           <p className="font-mono text-2xl font-black">{market === null ? "—" : pct(score >= 0.5 ? market : 1 - market)}</p><p className="truncate text-[11px]">{lead}</p></div>
       </div>
       <p className={"mx-3 mb-2.5 rounded-md border px-2 py-1 text-[11px] " + (d ? DIV_TONE[d.level] : "border-border text-muted-foreground")}>
-        {!d ? "Sem preço ao vivo agora para comparar."
+        {preA == null ? "Sem o preço de abertura nesta tela: a comparação com divergência fica no card do Fixers."
+          : !d ? "Sem preço ao vivo agora para comparar."
           : d.level === "alinhado" ? "Preço alinhado com o placar."
           : `Preço ${Math.abs(d.points)} pontos abaixo do placar para ${against}: o dinheiro está apostando contra o que o placar mostra${d.level === "forte" ? " (divergência forte)" : ""}.`}
       </p>
