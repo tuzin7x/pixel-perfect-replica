@@ -704,7 +704,21 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
   const { directionalFills } = await import("./engine/match-integrity");
   const lastFill = series ? directionalFills(loaded.input, now).filter((f) => f.conditionId === series.conditionId).reduce<{ ts: number; pA: number } | null>((x, f) => (!x || f.ts > x.ts ? { ts: f.ts, pA: f.pA } : x), null) : null;
   const w15 = flow.windows.find((w) => w.minutes === 15)?.split ?? { A: 0, B: 0 };
+  // Money on each side per market (owner 2026-11-24: "eu seleciono no filtro mapa 1, ML"); settlement trades out.
+  const perMarket = new Map<string, { key: string; label: string; order: number; A: number; B: number }>();
+  for (const f of directionalFills(loaded.input, now)) {
+    if (!(f.pA > 0.03 && f.pA < 0.97)) continue;
+    const mk = loaded.input.markets.find((x) => x.conditionId === f.conditionId);
+    const label = mk?.kind === "series" ? "Série (ML)" : mk?.kind === "map" && mk.mapNumber ? `Mapa ${mk.mapNumber}` : (mk?.label ?? f.marketLabel);
+    const order = mk?.kind === "series" ? 0 : mk?.kind === "map" ? (mk.mapNumber ?? 9) : 20;
+    const row = perMarket.get(f.conditionId) ?? { key: f.conditionId, label, order, A: 0, B: 0 };
+    row[f.toward] += f.usd;
+    perMarket.set(f.conditionId, row);
+  }
+  const byMarket = [...perMarket.values()].sort((x, y) => x.order - y.order || x.label.localeCompare(y.label))
+    .map(({ key, label, A, B }) => ({ key, label, A: Math.round(A * 100) / 100, B: Math.round(B * 100) / 100 }));
   return {
+    byMarket,
     match: { ...loaded.match, format: m?.format ?? null },
     score: a.score, verdict: a.verdict, stage: a.stage, totalUsd: a.totalUsd,
     overall: { A: flow.overall.A, B: flow.overall.B }, last15: { A: w15.A, B: w15.B },
