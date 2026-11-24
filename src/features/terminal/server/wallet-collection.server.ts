@@ -118,6 +118,14 @@ export async function handleWalletCollection(
         } catch {
           console.warn("Wallet market link reconciliation unavailable; collection retained.");
         }
+        // Map / totals / handicap markets of the same Polymarket event (dona 2026-11-24).
+        try {
+          const { linkEventSiblings } = await import("@/lib/event-sibling-links.server");
+          const { sharedCached } = await import("@/lib/shared-cache.server");
+          await sharedCached("event-siblings-run-v1", { ttlMs: 5 * 60_000 }, () => linkEventSiblings(supabaseAdmin));
+        } catch {
+          console.warn("Event sibling market linking unavailable; collection retained.");
+        }
         // Real copytrade (dona 2026-11-23): only when both switches are on and the wallet secret exists;
         // a failure here never affects the collection.
         try {

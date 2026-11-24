@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marketLabel, outcomeLabel, parseEventMarkets } from "./event-markets";
+import { marketLabel, outcomeLabel, parseEventMarkets, marketStatusOf } from "./event-markets";
 
 const c = (n: number) => "0x" + String(n).repeat(64).slice(0, 64);
 const mk = (n: number, group: string, question: string, outcomes: string[], extra: Record<string, unknown> = {}) => ({
@@ -33,5 +33,16 @@ describe("event markets", () => {
   it("ignores malformed markets", () => {
     expect(parseEventMarkets({ markets: [{ conditionId: "x", clobTokenIds: "[]" }] })).toEqual([]);
     expect(parseEventMarkets(null)).toEqual([]);
+  });
+});
+
+describe("marketStatusOf", () => {
+  it("ended market with a settled side names the winner", () => {
+    expect(marketStatusOf({ closed: true, outcomePrices: '["0","1"]' })).toEqual({ ended: true, winnerIndex: 1 });
+    expect(marketStatusOf({ acceptingOrders: false, outcomePrices: ["0.995", "0.005"] })).toEqual({ ended: true, winnerIndex: 0 });
+  });
+  it("an open market at 99¢ is not ended; an ended one without a settled price has no winner", () => {
+    expect(marketStatusOf({ closed: false, acceptingOrders: true, outcomePrices: '["0.99","0.01"]' })).toEqual({ ended: false, winnerIndex: null });
+    expect(marketStatusOf({ closed: true, outcomePrices: '["0.5","0.5"]' })).toEqual({ ended: true, winnerIndex: null });
   });
 });
