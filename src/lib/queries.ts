@@ -90,7 +90,7 @@ export const recentlyClosedMatchesQuery = queryOptions({
     const { data, error } = await supabase
       .from("matches")
       .select(
-        "id,status,scheduled_at,format,team1_score,team2_score,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name,logo_url),team2:teams!matches_team2_id_fkey(name,logo_url),tournament:tournaments(name)",
+        "id,status,scheduled_at,updated_at,format,team1_score,team2_score,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name,logo_url),team2:teams!matches_team2_id_fkey(name,logo_url),tournament:tournaments(name)",
       )
       .in("status", ["finished", "cancelled"])
       .gte("scheduled_at", since)

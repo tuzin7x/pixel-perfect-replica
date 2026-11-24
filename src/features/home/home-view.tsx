@@ -75,11 +75,12 @@ export function HomeView() {
   const pmEnded = usePolymarketEnded(true);
   const live = all.filter((m) => m.status === "live" && !pmEnded[m.id]);
   // Games that just ended stay on the list as "acabou" (owner 2026-11-24) instead of vanishing: first the ones the
-  // Polymarket (or its live channel) already ended, then the ones the official source closed in the last 3 h.
+  // Polymarket (or its live channel) already ended, then the ones the official source closed in the last 90 min.
   const closed = useQuery({ ...recentlyClosedMatchesQuery });
   const endedRows: { m: MatchRow; score: string | null }[] = [
     ...all.filter((m) => m.status === "live" && pmEnded[m.id] && !pmEnded[m.id]!.stale).map((m) => ({ m, score: null })),
-    ...((closed.data ?? []) as unknown as MatchRow[]).filter((m) => m.status === "finished" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 3 * 3_600_000)
+    // The official source closed it in the last 90 min (row update time; the start time says nothing about the end).
+    ...((closed.data ?? []) as unknown as (MatchRow & { updated_at?: string })[]).filter((m) => m.status === "finished" && Date.parse(m.updated_at ?? "") >= Date.now() - 90 * 60_000)
       .map((m) => ({ m, score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null })),
   ].slice(0, 4);
   const next = all.filter((m) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 15 * 60_000).slice(0, 6);
