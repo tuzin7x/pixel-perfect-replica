@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest # one-off hosted verification; no Lovable credits
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's Stockholm runner when ACTIONS_RUNNER=self-hosted (2026-11-24)
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
