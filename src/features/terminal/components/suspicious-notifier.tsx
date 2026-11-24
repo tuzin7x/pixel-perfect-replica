@@ -7,7 +7,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ArrowRight, Siren, X } from "lucide-react";
 import { getAlerts } from "@/lib/alerts.functions";
-import { polymarketProfileUrl } from "@/lib/polymarket-links";
+import { planNotices, NOTICE_MAX_PER_BATCH, type NoticeGroup, type NoticeMove } from "@/lib/engine/notice-throttle";
+import { muteNoticesFor, readNoticePrefs } from "@/lib/notice-prefs";
 
 type Item = NonNullable<Awaited<ReturnType<typeof getAlerts>>>["items"][number];
 const SHOWN_KEY = "7x-suspect-toasts-v1";
@@ -62,82 +63,86 @@ export function useAdminAlerts(enabled: boolean) {
   return useQuery({ queryKey: ["alerts"], queryFn: () => read(), enabled, staleTime: 15_000, refetchInterval: 30_000, refetchIntervalInBackground: false, retry: 0, meta: { persist: false } });
 }
 
-export const NOTICE_SECONDS = 15;
+export const NOTICE_SECONDS = 8;
 /** Only recent moves pop on screen (owner 2026-11-23); anything older stays in the bell. */
 export const NOTICE_MAX_AGE_MS = 10 * 60_000;
 
-function SuspectToast({ item, onClose, onOpen }: { item: Item; onClose: () => void; onOpen: () => void }) {
-  const w = item.wallet!;
+type Group = NoticeGroup<NoticeMove & { item: Item }>;
+const matchKeyOf = (i: Item) => String((i.link as { params?: { matchId?: string } } | undefined)?.params?.matchId ?? i.wallet!.match);
+
+/** One compact notice per match (several moves of the same match are summed), top-right, 8 s. */
+function SuspectToast({ group, onClose, onOpen }: { group: Group; onClose: () => void; onOpen: () => void }) {
+  const top = group.items[0]!.item, w = top.wallet!;
+  const n = group.items.length;
+  const elite = group.items.some((x) => x.kind === "elite");
   const [left, setLeft] = useState(NOTICE_SECONDS);
   useEffect(() => {
-    const t = window.setInterval(() => setLeft((n) => n - 1), 1000);
+    const t = window.setInterval(() => setLeft((x) => x - 1), 1000);
     return () => window.clearInterval(t);
   }, []);
   useEffect(() => { if (left <= 0) onClose(); }, [left, onClose]);
   const k = KIND[w.kind] ?? { label: w.kind.toUpperCase(), tone: "bg-red-500 text-white" };
-  const profile = polymarketProfileUrl(w.address);
   return (
-    <div className={"w-[min(92vw,380px)] overflow-hidden rounded-xl border text-zinc-100 " + (w.kind === "elite" ? "border-amber-400/70 bg-[#141006] shadow-[0_0_50px_-10px_rgba(251,191,36,0.7)]" : "border-red-500/60 bg-[#120708] shadow-[0_0_50px_-10px_rgba(255,31,61,0.8)]")}>
-      <div className="flex items-center gap-2 bg-gradient-to-r from-red-600/40 to-transparent px-3 py-2">
-        <Siren className={"size-4 " + (w.kind === "elite" ? "text-amber-300" : "text-red-300")} aria-hidden="true" />
-        <span className={"text-xs font-black uppercase tracking-wider " + (w.kind === "elite" ? "text-amber-200" : "text-red-200")}>{w.kind === "elite" ? "Dinheiro esperto" : "Carteira suspeita"}</span>
-        <span className="ml-auto font-mono text-xs text-zinc-300" title={hhmm(w.at)}>{relativeTime(w.at)}</span>
-        <span className="flex size-7 items-center justify-center rounded-full border border-red-400/60 font-mono text-xs font-black text-red-100 tabular-nums" aria-label={`Fecha em ${Math.max(0, left)} segundos`}>{Math.max(0, left)}</span>
+    <div className={"w-[min(92vw,340px)] overflow-hidden rounded-xl border text-zinc-100 " + (elite ? "border-amber-400/70 bg-[#141006]" : "border-red-500/60 bg-[#120708]")}>
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <Siren className={"size-4 " + (elite ? "text-amber-300" : "text-red-300")} aria-hidden="true" />
+        <span className={"text-[11px] font-black uppercase tracking-wider " + (elite ? "text-amber-200" : "text-red-200")}>{elite ? "Dinheiro esperto" : "Carteira suspeita"}</span>
+        <span className="ml-auto font-mono text-[11px] text-zinc-400" title={hhmm(group.at)}>{relativeTime(group.at)}</span>
         <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex size-7 items-center justify-center rounded-md text-zinc-300 hover:bg-white/10">
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="h-1 bg-white/10" aria-hidden="true">
+      <div className="h-0.5 bg-white/10" aria-hidden="true">
         <div className="h-full bg-red-500 transition-[width] duration-1000 ease-linear" style={{ width: `${(Math.max(0, left) / NOTICE_SECONDS) * 100}%` }} />
       </div>
-      <div className="space-y-2 px-3 py-3">
-        <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-black ${k.tone}`}>{k.label}</span>
-        <p className="text-base font-black leading-tight">{w.match}</p>
-        <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-2 text-center">
-          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Time</p><p className="text-sm font-bold leading-tight [overflow-wrap:anywhere]">{w.team ?? "—"}</p></div>
-          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Mercado</p><p className="truncate text-sm font-bold">{w.market ?? "—"}</p></div>
-          <div className="rounded-lg bg-white/5 px-2 py-1.5"><p className="text-[10px] uppercase text-zinc-400">Valor</p><p className="truncate text-sm font-bold text-red-200">{usd(w.usd)}</p></div>
-        </div>
-        <p className="text-xs text-zinc-400">
-          {profile ? <a href={profile} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-sky-300 hover:underline">{w.address.slice(0, 6)}…{w.address.slice(-4)} ↗</a> : null}
-          {w.reasons.length ? ` · ${w.reasons.join(", ").replace(/_/g, " ")}` : ""}{w.ops > 1 ? ` · ${w.ops} operações` : ""}
+      <button type="button" onClick={onOpen} className="block w-full space-y-1 px-3 py-2 text-left hover:bg-white/5">
+        <p className="truncate text-sm font-black">{w.match}</p>
+        <p className="text-xs text-zinc-300">
+          {n > 1
+            ? <>{n} movimentos · <b className="text-red-200">{usd(group.usd)}</b> · maior: {w.team ?? "—"} {usd(w.usd)}</>
+            : <><span className={`mr-1 rounded px-1 py-0.5 text-[10px] font-black ${k.tone}`}>{k.label}</span>{w.team ?? "—"} · {w.market ?? "—"} · <b className="text-red-200">{usd(w.usd)}</b></>}
         </p>
-        <button type="button" onClick={onOpen} className="flex min-h-9 w-full items-center justify-center gap-1 rounded-lg bg-red-500 text-sm font-black text-white hover:bg-red-400">
-          Ver o jogo <ArrowRight className="size-4" aria-hidden="true" />
-        </button>
+      </button>
+      <div className="flex border-t border-white/10 text-[11px] font-semibold">
+        <button type="button" onClick={onOpen} className="flex min-h-8 flex-1 items-center justify-center gap-1 hover:bg-white/5">Ver o jogo <ArrowRight className="size-3.5" aria-hidden="true" /></button>
+        <button type="button" onClick={() => { muteNoticesFor(3_600_000); onClose(); }} className="flex min-h-8 flex-1 items-center justify-center border-l border-white/10 text-zinc-400 hover:bg-white/5">Silenciar 1 h</button>
       </div>
     </div>
   );
 }
 
 /**
- * On-screen notice for every new suspicious-wallet event, on any page, for admins (owner 2026-11-23). Each notice is
- * shown once: closing it (or letting it expire) never brings it back; it stays in the header bell and in Alertas.
+ * On-screen notices of suspicious and elite wallets, on any page, for admins (owner 2026-11-23), without flooding
+ * (2026-11-24): one notice per match, a match pops at most once every 10 min, 2 per batch, "só importantes" or off in
+ * Ajustes, "Silenciar 1 h" on the notice. Every move still reaches the bell and Alertas.
  */
 export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
   const navigate = useNavigate();
   const q = useAdminAlerts(enabled);
   useFixersRealtime(enabled);
   const shown = useRef<Set<string> | null>(null);
-  // One notice on screen at a time (owner 2026-11-23): 15 s with a countdown, then the next in line.
-  const queue = useRef<Item[]>([]);
+  const lastByMatch = useRef(new Map<string, number>());
+  const queue = useRef<Group[]>([]);
   const showing = useRef(false);
   const showNext = useCallback(() => {
-    const i = queue.current.shift();
-    if (!i) { showing.current = false; return; }
+    const g = queue.current.shift();
+    if (!g) { showing.current = false; return; }
     showing.current = true;
     let closed = false;
+    const id = "notice:" + g.matchKey + ":" + g.at;
     const close = () => {
       if (closed) return;
       closed = true;
-      toast.dismiss(i.key);
+      toast.dismiss(id);
       window.setTimeout(showNext, 400);
     };
+    const link = g.items[0]!.item.link;
     toast.custom(() => (
-      <SuspectToast item={i} onClose={close} onOpen={() => { close(); if (i.link) void navigate(i.link as never); }} />
-    ), { id: i.key, duration: Infinity, onDismiss: close });
+      <SuspectToast group={g} onClose={close} onOpen={() => { close(); if (link) void navigate(link as never); }} />
+    ), { id, duration: Infinity, onDismiss: close, position: "top-right" });
+    const w = g.items[0]!.item.wallet!;
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      try { new Notification(`${i.wallet!.kind === "elite" ? "Carteira elite" : "Carteira suspeita"} · ${i.wallet!.match}`, { body: `${KIND[i.wallet!.kind]?.label ?? i.wallet!.kind} · ${i.wallet!.team ?? ""} · ${i.wallet!.market ?? ""} · ${usd(i.wallet!.usd)}`, tag: i.key }); } catch { /* blocked */ }
+      try { new Notification(`${w.kind === "elite" ? "Carteira elite" : "Carteira suspeita"} · ${w.match}`, { body: g.items.length > 1 ? `${g.items.length} movimentos · ${usd(g.usd)}` : `${KIND[w.kind]?.label ?? w.kind} · ${w.team ?? ""} · ${w.market ?? ""} · ${usd(w.usd)}`, tag: id }); } catch { /* blocked */ }
     }
   }, [navigate]);
   useEffect(() => {
@@ -147,10 +152,15 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
       // First visit on this browser: older events are already history; only the newest becomes a notice.
       shown.current = stored ?? new Set(q.data.items.filter((i) => i.wallet).sort((a, b) => b.at - a.at).slice(1).map((i) => i.key));
     }
-    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && Date.now() - i.wallet.at < NOTICE_MAX_AGE_MS)
-      .sort((a, b) => a.at - b.at).slice(-10);
-    for (const i of fresh) { shown.current.add(i.key); queue.current.push(i); }
+    const now = Date.now();
+    const fresh = q.data.items.filter((i) => i.wallet && !i.read && !shown.current!.has(i.key) && now - i.wallet.at < NOTICE_MAX_AGE_MS);
+    for (const i of fresh) shown.current.add(i.key);
     saveShown(shown.current);
+    const moves = fresh.map((i) => ({ key: i.key, matchKey: matchKeyOf(i), kind: i.wallet!.kind, usd: i.wallet!.usd, at: i.wallet!.at, item: i }));
+    const { show } = planNotices(moves, lastByMatch.current, now, readNoticePrefs());
+    for (const g of show) { lastByMatch.current.set(g.matchKey, now); queue.current.push(g); }
+    // Never a backlog: at most 2 waiting; the rest is in the bell.
+    queue.current = queue.current.slice(-NOTICE_MAX_PER_BATCH);
     if (!showing.current && queue.current.length) showNext();
   }, [q.data, showNext]);
   return null;

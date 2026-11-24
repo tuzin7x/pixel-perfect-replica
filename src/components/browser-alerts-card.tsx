@@ -1,7 +1,10 @@
 import { BellRing } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react";
 import { useBrowserAlertsToggle } from "@/lib/use-browser-alerts";
+import { NOTICE_PREFS_EVENT, readNoticePrefs, writeNoticePrefs } from "@/lib/notice-prefs";
+import type { NoticeMode } from "@/lib/engine/notice-throttle";
 
 /** Opt-in system notifications (suspicious-wallet notices) while the site is open; explains how to unblock a denied permission. */
 export function BrowserAlertsCard() {
@@ -32,6 +35,36 @@ export function BrowserAlertsCard() {
           <p className="mt-1 text-xs text-muted-foreground">No Windows, confira também se as notificações do navegador estão ligadas em Configurações › Sistema › Notificações.</p>
         </div>
       )}
+      <OnScreenNoticesChoice />
     </Card>
+  );
+}
+
+/** Avisos na tela (2026-11-24): todos, só os importantes (elite ou US$ 1.000+) ou desligados; o sino guarda tudo. */
+function OnScreenNoticesChoice() {
+  const [p, setP] = useState(() => (typeof window === "undefined" ? { mode: "todos" as NoticeMode, muteUntil: 0 } : readNoticePrefs()));
+  useEffect(() => {
+    const on = () => setP(readNoticePrefs());
+    window.addEventListener(NOTICE_PREFS_EVENT, on);
+    return () => window.removeEventListener(NOTICE_PREFS_EVENT, on);
+  }, []);
+  const muted = p.muteUntil > Date.now();
+  return (
+    <div className="mt-4 border-t border-border/60 pt-3">
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="font-semibold">Avisos na tela</span>
+        <select value={p.mode} onChange={(e) => writeNoticePrefs({ mode: e.target.value as NoticeMode, muteUntil: 0 })}
+          className="ml-auto h-9 rounded-md border border-border bg-background px-2 text-sm">
+          <option value="todos">Todos (um por jogo a cada 10 min)</option>
+          <option value="importantes">Só importantes (elite ou US$ 1.000+)</option>
+          <option value="desligado">Desligados</option>
+        </select>
+      </label>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {muted ? `Silenciados até ${new Date(p.muteUntil).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}. ` : ""}
+        Tudo continua no sino e em Fixers › Alertas.
+        {muted && <button type="button" className="ml-1 font-semibold text-primary hover:underline" onClick={() => writeNoticePrefs({ ...p, muteUntil: 0 })}>Voltar a mostrar</button>}
+      </p>
+    </div>
   );
 }
