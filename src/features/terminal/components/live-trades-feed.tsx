@@ -26,6 +26,25 @@ const marketChipText = (k: string) => (k === "SÉRIE" ? "SÉRIE" : k === "MERCAD
 const marketTone = (k: string) => (k === "SÉRIE" ? "bg-primary/20 text-primary" : k.startsWith("MAPA") ? "bg-sky-500/20 text-sky-300" : k.startsWith("TOTAL") ? "bg-amber-500/20 text-amber-300" : "bg-fuchsia-500/20 text-fuchsia-300");
 const marketOrder = (k: string) => (k === "SÉRIE" ? 0 : k.startsWith("MAPA") ? 1 + Number(k.slice(5) || 0) : k.startsWith("TOTAL") ? 10 : k.startsWith("HANDICAP") ? 11 : 20);
 
+/** Pure: one realtime `live_fills` row merged into the feed (same id and aggregation as the server's `aggregateFills`). */
+export function mergeLiveRow(trades: Trade[], r: any): Trade[] {
+  const wallet = String(r.wallet).toLowerCase(), token = String(r.token_id ?? ""), side = r.side === "SELL" ? "SELL" : "BUY";
+  const id = `${r.tx_hash}|${wallet}|${side}|${token}`;
+  const size = Number(r.size) || 0, usdv = Number(r.usd) || 0;
+  const ts = Date.parse(r.block_time ?? r.received_at ?? "") || Date.now();
+  const cur = trades.find((t) => t.id === id);
+  if (cur) {
+    const next = { ...cur, size: cur.size + size, usd: cur.usd + usdv, ts: Math.max(cur.ts, ts) };
+    next.price = next.size > 0 ? next.usd / next.size : cur.price;
+    return trades.map((t) => (t.id === id ? next : t));
+  }
+  const same = trades.find((t) => t.condition === String(r.condition_id).toLowerCase());
+  const row = { id, tx: r.tx_hash, wallet, side, condition: String(r.condition_id).toLowerCase(), outcome: r.outcome ?? null, token, size, usd: usdv,
+    price: size > 0 ? usdv / size : Number(r.price) || 0, ts, matchId: r.match_id ?? null, repeatBig: false, alias: null,
+    market: same?.market ?? null, match: same?.match ?? null, marked: false } as unknown as Trade;
+  return [row, ...trades];
+}
+
 /**
  * Live trades of one match (or of every live/upcoming match): each buy or sell of US$ 20+ appears by itself,
  * newest on top, sliding in. Realtime: the collector's insert into `live_fills` triggers a refetch (~1-3 s from
@@ -45,11 +64,18 @@ export function LiveTradesFeed({ matchId = null, title = "Operações ao vivo", 
     if (typeof window === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let ch: ReturnType<typeof supabase.channel> | null = null;
-    const bump = () => { if (!timer) timer = setTimeout(() => { timer = null; void client.invalidateQueries({ queryKey: key }); }, 700); };
+    // The new fill goes into the list at once from the realtime row itself (owner 2026-11-24, "instantâneo"); a full
+    // reread 1.5 s later reconciles names, tags and aggregation.
+    const bump = () => { if (!timer) timer = setTimeout(() => { timer = null; void client.invalidateQueries({ queryKey: key }); }, 1500); };
+    const insertNow = (payload: any) => {
+      const r = payload?.new;
+      if (!r || typeof r.tx_hash !== "string") return;
+      client.setQueryData(key, (old: any) => (old ? { ...old, trades: mergeLiveRow(old.trades ?? [], r) } : old));
+    };
     const start = () => {
       if (ch || document.visibilityState !== "visible") return;
       ch = supabase.channel(`trades-${matchId ?? "all"}-${Math.random().toString(36).slice(2, 8)}`)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_fills", ...(matchId ? { filter: `match_id=eq.${matchId}` } : {}) }, bump)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_fills", ...(matchId ? { filter: `match_id=eq.${matchId}` } : {}) }, (p: any) => { insertNow(p); bump(); })
         .subscribe();
     };
     const stop = () => { if (ch) { void supabase.removeChannel(ch); ch = null; } };

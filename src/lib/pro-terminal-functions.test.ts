@@ -51,7 +51,8 @@ vi.mock("./terminal-signals.server", () => ({
 const matchId = "e17f3b34-cd42-47ce-970a-ca877e00b195";
 const inputFor = (admin: boolean, error: unknown = null) => ({
   context: {
-    userId: "authenticated-user",
+    // A confirmed admin is remembered 60 s per user id (assertTerminalAdmin), so denied cases use another id.
+    userId: admin && !error ? "authenticated-admin" : "authenticated-user",
     supabase: { rpc: vi.fn().mockResolvedValue({ data: admin, error }) },
   },
   data: matchId,

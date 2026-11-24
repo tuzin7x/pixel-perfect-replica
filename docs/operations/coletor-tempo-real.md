@@ -2,6 +2,8 @@
 
 **O que faz:** lê da blockchain Polygon cada aposta (`OrderFilled`, bolsas CLOB V2 da Polymarket) nos mercados de CS2 que o 7x acompanha e manda ao site em ~1 s. Antes: ~4 min (API pública da Polymarket).
 
+**Versão 2.0.0 (24/11/2026):** assinatura em tempo real no nó da Polygon (`eth_subscribe logs`, `POLYGON_WS`, padrão `wss://polygon-bor-rpc.publicnode.com`): cada aposta chega ~0,6 s depois do bloco (antes ~3 s, consulta a cada 1,5 s). A consulta periódica continua como reserva; nada é enviado duas vezes (tx:logIndex). Atualizar: `curl -fsSL https://screenshot-to-story-504.lovable.app/api/public/live/collector -o /opt/7x-live/collector.mjs && systemctl restart 7x-live`.
+
 **Peças**
 - `services/live-collector/collector.mjs`: sem dependências, Node 18+. Guarda só o último bloco lido (`/var/lib/7x-live`). Não guarda chave de banco; só `LIVE_INGEST_TOKEN`.
 - Site: `/api/public/live/tokens` (quais tokens vigiar), `/api/public/live/fills` (recebe logs brutos; o site decodifica com `polymarket/live-fill-decode.ts`, filtra e grava `live_fills`, migração 0193), `/api/public/live/collector` (entrega o arquivo do coletor).

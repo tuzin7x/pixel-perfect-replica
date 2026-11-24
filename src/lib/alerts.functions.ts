@@ -9,9 +9,11 @@ export const getAlerts = createServerFn({ method: "GET" })
     await assertTerminalAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { readFlags } = await import("./ops-control.server");
-    if (!(await readFlags(supabaseAdmin)).alerts) return { items: [], unread: 0, gaps: ["A central de alertas está desligada em Ajustes › Terminal e coleta."], hours: 72 };
     const { readAlerts } = await import("./alerts.server");
-    return readAlerts(supabaseAdmin, context.userId);
+    // Flags and the bell in parallel (one round trip instead of two).
+    const [flags, alerts] = await Promise.all([readFlags(supabaseAdmin), readAlerts(supabaseAdmin, context.userId)]);
+    if (!flags.alerts) return { items: [], unread: 0, gaps: ["A central de alertas está desligada em Ajustes › Terminal e coleta."], hours: 72 };
+    return alerts;
   });
 
 export const markAlerts = createServerFn({ method: "POST" })
