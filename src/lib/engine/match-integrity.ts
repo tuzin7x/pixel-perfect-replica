@@ -474,18 +474,18 @@ export const PRIOR_LOGIT = -3.2;
 export const SIGNAL_LABEL: Record<SignalKey, string> = {
   volume_surge: "Volume acima do padrão da etapa anterior",
   one_sided: "Dinheiro concentrado em um lado",
-  concentration: "Poucas wallets carregam o fluxo",
+  concentration: "Poucas carteiras carregam o fluxo",
   underdog_money: "Dinheiro pesado no azarão",
   price_move: "Movimento forte de preço",
   late_timing: "Entrada tardia, perto do início",
-  fresh_wallets: "Wallets novas no nosso registro",
-  cross_market: "Mesmas wallets em série e mapas, mesmo lado",
+  fresh_wallets: "Carteiras novas no nosso registro",
+  cross_market: "Mesmas carteiras em série e mapas, mesmo lado",
   map_divergence: "Mapa contra a série",
-  wallet_alignment: "Wallets grandes confirmam o fluxo",
-  wallet_divergence: "Wallets grandes contrariam o fluxo",
-  reversals: "Reversões e trocas de lado de wallets grandes",
+  wallet_alignment: "Carteiras grandes confirmam o fluxo",
+  wallet_divergence: "Carteiras grandes contrariam o fluxo",
+  reversals: "Reversões e trocas de lado de carteiras grandes",
   live_contrarian: "Compra ao vivo de quem está perdendo",
-  broad_crowd: "Fluxo espalhado por muitas wallets",
+  broad_crowd: "Fluxo espalhado por muitas carteiras",
 };
 
 function sig(key: SignalKey, strength: number, facts: string[], interpretation: string): Signal {
@@ -587,11 +587,11 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
             .slice(0, 3)
             .map(([w, v]) => shortWallet(w) + " " + usd(v))
             .join(", ")})`,
-          `${byW.size} wallets distintas apostaram em ${F}`,
+          `${byW.size} carteiras distintas apostaram em ${F}`,
         ],
         top3 >= 0.75
-          ? "Poucas wallets movem quase todo o dinheiro: padrão típico de quem tem informação ou de uma operação coordenada."
-          : "Há concentração, mas o fluxo não depende só de duas ou três wallets.",
+          ? "Poucas carteiras movem quase todo o dinheiro: padrão típico de quem tem informação ou de uma operação coordenada."
+          : "Há concentração, mas o fluxo não depende só de duas ou três carteiras.",
       );
       if (g.strength > 0) signals.push(g);
       if (byW.size >= 40 && top3 < 0.35)
@@ -599,7 +599,7 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
           sig(
             "broad_crowd",
             (0.35 - top3) / 0.2 + 0.5,
-            [`${byW.size} wallets em ${F}; as 3 maiores somam só ${pct(top3)}`],
+            [`${byW.size} carteiras em ${F}; as 3 maiores somam só ${pct(top3)}`],
             "Muita gente pequena no mesmo lado parece opinião do público, não informação privilegiada. Isso reduz a suspeita.",
           ),
         );
@@ -683,7 +683,7 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
             [
               `${pct(share)} do dinheiro em ${F} (${usd(fresh)}) veio de ${freshW.length} wallet(s) sem jogo anterior no nosso registro: ${freshW.slice(0, 3).map(shortWallet).join(", ")}`,
             ],
-            "Wallets recém-criadas para um único jogo escondem a origem do dinheiro. Ressalva: 'nova' quer dizer nova no que o 7x já coletou.",
+            "Carteiras recém-criadas para um único jogo escondem a origem do dinheiro. Ressalva: 'nova' quer dizer nova no que o 7x já coletou.",
           ),
         );
     }
@@ -749,9 +749,9 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
             "wallet_alignment",
             (share - 0.7) / 0.3,
             [
-              `Wallets grandes: ${usd(withF)} líquidos em ${F} contra ${usd(against)} no outro lado`,
+              `Carteiras grandes: ${usd(withF)} líquidos em ${F} contra ${usd(against)} no outro lado`,
             ],
-            "As wallets grandes estão do mesmo lado do fluxo geral: o movimento é coerente.",
+            "As carteiras grandes estão do mesmo lado do fluxo geral: o movimento é coerente.",
           ),
         );
       else if (share <= 0.4)
@@ -760,9 +760,9 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
             "wallet_divergence",
             (0.4 - share) / 0.4,
             [
-              `Wallets grandes: ${usd(against)} líquidos em ${team(other(focus))}, contra o fluxo geral em ${F}`,
+              `Carteiras grandes: ${usd(against)} líquidos em ${team(other(focus))}, contra o fluxo geral em ${F}`,
             ],
-            "As wallets grandes apostam contra a maioria. O sinal fica ambíguo, o que reduz a suspeita sobre o lado do fluxo.",
+            "As carteiras grandes apostam contra a maioria. O sinal fica ambíguo, o que reduz a suspeita sobre o lado do fluxo.",
           ),
         );
     }
@@ -779,7 +779,7 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
               (e) =>
                 `${shortWallet(e.wallet)}: ${e.kind === "reversao" ? "reverteu" : "trocou de lado"} para ${e.side ? team(e.side) : "?"} com ${usd(e.usd)} (${e.marketLabel})`,
             ),
-          "Wallets grandes mudando de lado mostram que algo mudou na leitura delas; pode ser informação nova ou só gestão de risco.",
+          "Carteiras grandes mudando de lado mostram que algo mudou na leitura delas; pode ser informação nova ou só gestão de risco.",
         ),
       );
     // 12. live: buying the side that is losing (price below 35% at the time)
@@ -804,9 +804,9 @@ export function analyzeIntegrity(input: IntegrityInput, asOf: number): Integrity
           "live_contrarian",
           ((top3 - 0.6) / 0.4) * 0.6 + Math.min(0.4, Math.log10(v / (5 * MIN_STAGE_USD)) * 0.4),
           [
-            `Ao vivo: ${usd(v)} comprados em ${team(s)} a 5-30% de preço; 3 wallets somam ${pct(top3)}`,
+            `Ao vivo: ${usd(v)} comprados em ${team(s)} a 5-30% de preço; 3 carteiras somam ${pct(top3)}`,
           ],
-          "Poucas wallets comprando muito de quem está perdendo durante o jogo só faz sentido com convicção de virada; é um padrão de quem sabe o fim do jogo. Sem o placar ao vivo na leitura, pesa como sinal, não como prova.",
+          "Poucas carteiras comprando muito de quem está perdendo durante o jogo só faz sentido com convicção de virada; é um padrão de quem sabe o fim do jogo. Sem o placar ao vivo na leitura, pesa como sinal, não como prova.",
         ),
       );
     }
@@ -951,7 +951,7 @@ function movement(a: IntegrityAnalysis, prev: IntegrityAnalysis | null): ReportS
     facts.push(
       `Wallet ${shortWallet(e.wallet)} ${KIND[e.kind]}${e.side ? " · " + (e.side === "A" ? a.teamA : a.teamB) : ""} · ${usd(e.usd)} · ${e.marketLabel} (${STAGE_LABEL[e.stage]})`,
     );
-  if (evs.length > 8) facts.push(`… e mais ${evs.length - 8} movimento(s) de wallets grandes.`);
+  if (evs.length > 8) facts.push(`… e mais ${evs.length - 8} movimento(s) de carteiras grandes.`);
   return { title: "Movimentação detectada", facts, interpretation: [] };
 }
 
@@ -976,8 +976,8 @@ function interpretation(a: IntegrityAnalysis, prev: IntegrityAnalysis | null): R
   );
   const align = a.signals.find((s) => s.key === "wallet_alignment"),
     div = a.signals.find((s) => s.key === "wallet_divergence");
-  if (align) lines.push("As wallets grandes confirmam o movimento.");
-  else if (div) lines.push("As wallets grandes contrariam o movimento: a leitura fica ambígua.");
+  if (align) lines.push("As carteiras grandes confirmam o movimento.");
+  else if (div) lines.push("As carteiras grandes contrariam o movimento: a leitura fica ambígua.");
   const pm = a.signals.find((s) => s.key === "price_move");
   lines.push(
     pm

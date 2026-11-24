@@ -269,7 +269,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0 space-y-3">
               <FixPanel fix={row.fix} />
               <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
@@ -284,7 +284,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
                 </ul>
                 {d.signals.length > 0 && (
                   <>
-                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">O que o índice de suspeita viu</h4>
+                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Padrões que o 7x viu no dinheiro</h4>
                     <ul className="mt-1.5 space-y-1 text-sm">
                       {d.signals.map((s) => (
                         <li key={s.key} className="flex gap-2"><span className={"mt-0.5 font-mono text-xs font-bold " + (s.up ? "text-red-300" : "text-emerald-300")}>{s.up ? "▲" : "▼"}</span><span><b>{s.label}.</b> <span className="text-muted-foreground">{s.interpretation}</span></span></li>

@@ -185,8 +185,9 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
   }
   items.push(...fixAlerts(fixes.data ?? [], names));
   items.push(...eliteAlerts(elites.data ?? [], names));
-  items.push(...suspicionAlerts((snaps.data ?? []).filter((r: any) => RANK[r.verdict]! >= 2), names));
-  items.push(...scoreRiseAlerts(snaps.data ?? [], names));
+  // One index everywhere (owner 2026-11-24): the old 3-phase index keeps being recorded (integrity_snapshots) but no
+  // longer raises bell/Telegram alerts, which contradicted the fix index shown on the same screens.
+  void suspicionAlerts; void scoreRiseAlerts;
   for (const e of entries.data ?? []) {
     items.push({
       key: `entrada:${e.id}`, kind: "entrada", at: Date.parse(e.entered_at), priority: 3,
