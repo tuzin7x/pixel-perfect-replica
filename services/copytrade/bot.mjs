@@ -10,7 +10,7 @@
 // e com a Polymarket dizendo que este servidor pode operar (geoblock). Nada disso é contornado.
 import WebSocketPkg from "ws";
 
-const VERSION = "copytrade-1.2.1";
+const VERSION = "copytrade-1.3.0";
 const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
 const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
 const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
@@ -33,8 +33,8 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 const lc = (s) => String(s ?? "").toLowerCase();
 
 // ---------- site ----------
-async function site(path, body) {
-  const res = await fetch(`${SITE}/api/public/exec/${path}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(8000) });
+async function site(path, body, timeoutMs = 8000) {
+  const res = await fetch(`${SITE}/api/public/exec/${path}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(timeoutMs) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${path} HTTP ${res.status} ${j.reason ?? ""}`);
   return j;
@@ -277,6 +277,30 @@ async function onTrade(t) {
 
 // ---------- manual orders queued on the site ----------
 const claiming = new Set();
+// ---------- instant manual orders (long-poll, 1.3.0) ----------
+// One request always open on the site: an order is handed over (already claimed) the moment it is queued.
+async function waitLoop() {
+  for (;;) {
+    const principalReady = LIVE && keyOk && geo.blocked === false;
+    const readyUsers = LIVE && geo.blocked === false ? [...others.entries()].filter(([, a]) => a.keyOk).map(([u]) => u) : [];
+    try {
+      const r = await site("wait", { principalReady, readyUsers, holdMs: 20_000 }, 25_000);
+      if (r.order) void execute(r.order, Date.now());
+      else if (!principalReady && !readyUsers.length) await sleep(2000);
+    } catch (e) { log("espera:", e.message); await sleep(1500); }
+  }
+}
+async function execute(q, t0) {
+  const principal = !q.userId || q.userId === cfg?.principalUserId;
+  const acc = principal ? null : others.get(q.userId);
+  let res;
+  try { res = await sendFak(q.tokenId, q.side, q.amountCents / 100, q.limitPrice, acc); } catch (e) { res = { error: e.message }; }
+  const status = statusOf(res);
+  log(`MANUAL ${status}: ${q.outcome ?? q.tokenId} US$ ${(q.amountCents / 100).toFixed(2)} em ${Date.now() - t0} ms`, res?.errorMsg || res?.error || "");
+  try { await site("report", { kind: "result", id: q.id, status, clobOrderId: res?.orderID ?? null, ...fills(res, q.side), reason: res?.errorMsg || res?.error || null, response: res }); }
+  catch (e) { log("relato da ordem falhou:", e.message); }
+}
+
 async function manual(q) {
   if (claiming.has(q.id)) return;
   claiming.add(q.id);
@@ -375,9 +399,11 @@ async function main() {
   setInterval(() => void refreshGeo(), 60_000);
   setInterval(() => void refreshOthers(), 60_000);
   setInterval(() => { const cut = Date.now() - 3_600_000; for (const [k, at] of seen) if (at < cut) seen.delete(k); }, 600_000);
+  void waitLoop();
+  // Heartbeat, switches, follows and the queued-order fallback; orders themselves arrive by the long-poll.
   for (;;) {
     try { await pullConfig(); } catch (e) { log("site:", e.message); }
-    await sleep(2000);
+    await sleep(10_000);
   }
 }
 main();

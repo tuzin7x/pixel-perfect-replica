@@ -81,7 +81,7 @@ function ServerTicket({ target, route }: { target: BetTarget; route: Route }) {
       setMsg({ ok: true, text: "Enviando…" });
       const t0 = Date.now();
       for (;;) {
-        await new Promise((res) => setTimeout(res, 500));
+        await new Promise((res) => setTimeout(res, 200));
         const cur: any = await readOrder({ data: { id: o.id } });
         if (cur && !["eligible", "submitted"].includes(cur.status)) {
           setMsg({ ok: cur.status === "filled" || cur.status === "partially_filled", text: `${STATUS[cur.status] ?? cur.status}${cur.avg_price ? ` a ${cents(Number(cur.avg_price))}` : ""}${cur.reason ? ": " + String(cur.reason).slice(0, 120) : ""}` });
