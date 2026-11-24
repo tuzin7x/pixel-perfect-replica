@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {BOT_MODES,type BotMode} from "@/lib/engine/bot-winrate";
 import {missingBotLedgerSchema} from "@/lib/bot-ledger-errors";
 import {gradeEvidence,type EvidenceLevel} from "@/lib/engine/evidence-level";

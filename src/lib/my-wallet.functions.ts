@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { ReserveInput, VaultInput } from "./my-wallet.server";
 
 /** Minha carteira (opção B): every signed-in user, scoped to their own rows. The server never sees a key. */

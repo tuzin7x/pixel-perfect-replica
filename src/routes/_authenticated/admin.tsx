@@ -18,6 +18,7 @@ import { MapDataProbePanel } from "@/components/map-data-probe-panel";
 import { DataCoveragePanel } from "@/components/data-coverage-panel";
 import { MlAdminPanel } from "@/components/ml-admin-panel";
 import { MembersAdminPanel } from "@/components/members-admin-panel";
+import { AccountApprovalsPanel } from "@/components/account-approvals-panel";
 import { SystemHealthPanel } from "@/components/system-health-panel";
 import { ModelQualityPanel } from "@/components/model-quality-panel";
 import { ActivePlayersPanel } from "@/components/active-players-panel";
@@ -151,6 +152,7 @@ function Admin() {
       </div>
 
       {/* What needs action first (designer review 2026-11-09). */}
+      <AccountApprovalsPanel />
       <SystemHealthPanel />
       <ModelQualityPanel />
       <MembersAdminPanel />

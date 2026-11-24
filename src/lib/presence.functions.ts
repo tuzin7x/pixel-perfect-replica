@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Heartbeat: stamps the caller's last_seen_at with the server clock. */
 export const pingPresence = createServerFn({ method: "POST" })

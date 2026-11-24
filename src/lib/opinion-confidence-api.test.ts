@@ -2,6 +2,7 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 
 vi.mock("@tanstack/react-start",()=>({createServerFn:()=>({middleware:()=>({validator:()=>({handler:(fn:unknown)=>fn})})})}));
 vi.mock("@/integrations/supabase/auth-middleware",()=>({requireSupabaseAuth:{}}));
+vi.mock("@/lib/approved-auth",()=>({requireSupabaseAuth:{}}));
 vi.mock("@/integrations/supabase/client.server",()=>({supabaseAdmin:{from:()=>({
   select:()=>({or:()=>({order:()=>({limit:async()=>({data:[],error:null})})})}),
 })}}));

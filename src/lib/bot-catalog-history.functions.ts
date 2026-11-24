@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {BOT_MODES,type BotMode} from "./engine/bot-winrate";
 
 const PERIODS=["7d","30d","90d","all"] as const;

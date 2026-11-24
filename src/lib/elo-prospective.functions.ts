@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { loadProspectiveElo, type EloProspectiveResult } from "@/lib/elo-prospective.server";
 
 export type EloProspectiveAccess = { access: "restricted" } | ({ access: "admin" } & EloProspectiveResult);

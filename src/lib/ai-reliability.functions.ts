@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {auditResolvedForecast,gradeAiReliability,type ReliabilityOverview,type ScoredPrediction} from "@/lib/engine/reliability-grade";
 const int=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:0;
 export type AiReliabilityDiagnostics=ReliabilityOverview&{

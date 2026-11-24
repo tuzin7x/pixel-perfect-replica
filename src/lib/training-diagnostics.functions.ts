@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {buildEloReport} from "@/lib/engine/elo";
 import {trainLearningModel} from "@/lib/engine/learning";
 import {compareChronologicalElo,type ChallengerReport} from "@/lib/engine/elo-challenger";

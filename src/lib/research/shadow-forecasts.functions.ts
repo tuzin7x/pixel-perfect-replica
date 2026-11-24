@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {shadowScoreboard,SHADOW_CHAMPION,SHADOW_CHALLENGER,SHADOW_V6,SHADOW_V7,SHADOW_CHALLENGERS,SHADOW_MIN_N,type ShadowScoreboard} from "@/lib/engine/shadow-forecast";
 
 import {marketBenchmark,MARKET_MIN_EDGE,MARKET_MIN_N,type ModelVsMarket} from "@/lib/engine/market-benchmark";

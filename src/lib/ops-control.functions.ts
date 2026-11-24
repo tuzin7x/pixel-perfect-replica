@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { FlagKey } from "./ops-control.server";
 
 const KEYS = ["integrity_recorder", "integrity_paper", "copytrade_sim", "alerts", "real_trading"];

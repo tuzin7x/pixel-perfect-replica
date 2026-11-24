@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Admin-only, read-only probe: which map-level fields does the current
  * PandaScore plan return? Stores nothing; 2 requests at most. */

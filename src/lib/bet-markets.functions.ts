@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /**
  * Every Polymarket market of a fixture with its outcome tokens (owner 2026-11-24: "betar em qualquer mercado do jogo").

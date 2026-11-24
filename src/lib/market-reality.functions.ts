@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { marketScoreboard, type MarketScoreboard } from "@/lib/engine/market-scoreboard";
 import { closePForTeam, closeSourceCounts, type ClosingSource } from "@/lib/engine/market-close";
 import { pickedSideProbability } from "@/lib/engine/value-ledger";
