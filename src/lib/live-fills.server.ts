@@ -68,10 +68,10 @@ export async function ingestLiveLogs(db: Db, logs: RawLog[], now = Date.now()) {
       source_url: `https://polygonscan.com/tx/${f.txHash}`, fetched_at: new Date(now).toISOString(),
     });
   }
-  if (!rows.length) return { received: logs.length, decoded, stored: 0, matches: [] as string[] };
+  if (!rows.length) return { received: logs.length, decoded, stored: 0, matches: [] as string[], rows };
   const { error } = await db.from("live_fills").upsert(rows, { onConflict: "tx_hash,log_index", ignoreDuplicates: true });
   if (error) throw new Error("live_fills: " + error.message);
-  return { received: logs.length, decoded, stored: rows.length, matches: [...new Set(rows.map((r) => r.match_id as string))] };
+  return { received: logs.length, decoded, stored: rows.length, matches: [...new Set(rows.map((r) => r.match_id as string))], rows };
 }
 
 /**

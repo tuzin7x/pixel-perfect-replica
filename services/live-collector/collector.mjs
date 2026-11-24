@@ -7,6 +7,10 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
 const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
+// Push subscription (2026-11-24, "instantâneo"): the node sends each OrderFilled log the moment its block is out,
+// instead of the collector asking every 1.5 s. The polling loop below stays as the backup (same logs are skipped).
+const WS_RPC = process.env.POLYGON_WS || "wss://polygon-bor-rpc.publicnode.com";
+const VERSION = "coletor-2.0.0";
 const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
 const STATE_DIR = process.env.STATE_DIRECTORY || "/var/lib/7x-live";
 const STATE = `${STATE_DIR}/last-block`;
@@ -47,6 +51,46 @@ async function refreshTokens() {
 }
 
 const pending = [];
+// Logs already sent (tx:logIndex), so the push and the backup polling never post the same log twice.
+const sent = new Map();
+const idOf = (l) => `${l.transactionHash}:${l.logIndex}`;
+function remember(l) { sent.set(idOf(l), Date.now()); if (sent.size > 50_000) { const cut = Date.now() - 600_000; for (const [k, t] of sent) if (t < cut) sent.delete(k); } }
+function take(l) {
+  if (l.removed || sent.has(idOf(l)) || !(DRY || tokens.has(tokenOf(l)))) return false;
+  remember(l);
+  pending.push({ address: l.address, topics: l.topics, data: l.data, transactionHash: l.transactionHash, logIndex: l.logIndex,
+    blockNumber: l.blockNumber, blockTimestamp: l.blockTimestamp });
+  return true;
+}
+let flushing = null;
+function flushSoon() {
+  // One post at a time; logs arriving meanwhile go in the next post (a few ms later).
+  if (flushing) return;
+  flushing = (async () => { try { while (pending.length) await flush(); } catch (e) { log("envio:", e.message); } finally { flushing = null; } })();
+}
+
+function subscribe() {
+  if (typeof WebSocket === "undefined") { log("WebSocket indisponível neste Node: só a consulta periódica"); return; }
+  let ws;
+  try { ws = new WebSocket(WS_RPC); } catch (e) { log("assinatura:", e.message); setTimeout(subscribe, 3000); return; }
+  let alive = Date.now();
+  const watchdog = setInterval(() => { if (Date.now() - alive > 30_000) { try { ws.close(); } catch { /* reopen below */ } } }, 5000);
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_subscribe", params: ["logs", { address: EXCHANGES, topics: [TOPIC] }] }));
+    ws.send(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "eth_subscribe", params: ["newHeads"] }));
+    log("assinatura em tempo real ligada");
+  };
+  ws.onmessage = (ev) => {
+    alive = Date.now();
+    let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : ev.data.toString()); } catch { return; }
+    const r = m?.params?.result;
+    if (!r || !r.transactionHash) return; // heads only keep the watchdog alive
+    if (take(r)) flushSoon();
+  };
+  ws.onclose = () => { clearInterval(watchdog); log("assinatura caiu; reconectando"); setTimeout(subscribe, 2000); };
+  ws.onerror = () => { try { ws.close(); } catch { /* onclose reconnects */ } };
+}
+
 async function flush() {
   if (DRY) {
     const newest = Math.max(...pending.map((l) => Number(BigInt(l.blockTimestamp || "0x0")) * 1000));
@@ -63,7 +107,7 @@ async function flush() {
     const j = await res.json();
     pending.splice(0, batch.length);
     const newest = Math.max(...batch.map((l) => Number(BigInt(l.blockTimestamp || "0x0")) * 1000));
-    log(`enviados ${batch.length} · gravados ${j.stored} · jogos ${j.matches?.length ?? 0} · atraso ${newest ? ((Date.now() - newest) / 1000).toFixed(1) + " s" : "?"}`);
+    log(`enviados ${batch.length} · gravados ${j.stored} · jogos ${j.matches?.length ?? 0} · atraso ${newest ? ((Date.now() - newest) / 1000).toFixed(1) + " s" : "<1 s (bloco sem horário)"}`);
   }
 }
 
@@ -76,7 +120,9 @@ let last = Number(readFileSafe() || 0);
 function readFileSafe() { try { return readFileSync(STATE, "utf8").trim(); } catch { return ""; } }
 
 async function main() {
-  log(`coletor 7x iniciado · site ${SITE} · rpc ${RPC}`);
+  log(`coletor 7x ${VERSION} iniciado · site ${SITE} · rpc ${RPC} · push ${WS_RPC}`);
+  try { await refreshTokens(); } catch (e) { log("tokens:", e.message); }
+  subscribe();
   for (;;) {
     try {
       if (Date.now() - tokensAt > 60_000) await refreshTokens();
@@ -87,9 +133,8 @@ async function main() {
       if (head > last) {
         const from = last + 1, to = Math.min(head, last + MAX_RANGE);
         const logs = await rpc("eth_getLogs", [{ fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16), address: EXCHANGES, topics: [TOPIC] }]);
-        for (const l of logs) if (DRY || tokens.has(tokenOf(l))) pending.push({ address: l.address, topics: l.topics, data: l.data,
-          transactionHash: l.transactionHash, logIndex: l.logIndex, blockNumber: l.blockNumber, blockTimestamp: l.blockTimestamp });
-        if (pending.length) await flush();
+        for (const l of logs) take(l);
+        if (pending.length) { flushSoon(); await flushing; }
         last = to;
         writeFileSync(STATE, String(last));
         if (to < head) continue; // catching up: no pause
