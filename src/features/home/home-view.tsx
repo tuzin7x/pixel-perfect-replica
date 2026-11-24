@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ArrowRight, Bot, CircleDot, Clock, Siren, Swords, WalletCards } from "lucide-react";
-import { currentUserQuery, matchesQuery, recentlyClosedMatchesQuery, type MatchRow } from "@/lib/queries";
+import { currentUserQuery, matchesQuery, type MatchRow } from "@/lib/queries";
 import { getIntegrityBoard } from "@/lib/integrity-monitor.functions";
 import { getMyOperationsSettings, getMyPolymarket } from "@/lib/operations.functions";
 import { LiveTradesFeed } from "@/features/terminal/components/live-trades-feed";
@@ -32,8 +32,8 @@ function SectionTitle({ icon: Icon, title, to, cta }: { icon: typeof Swords; tit
   );
 }
 
-function MatchLine({ m, timezone, ended }: { m: MatchRow; timezone: string; ended?: { score: string | null } }) {
-  const live = m.status === "live" && !ended;
+function MatchLine({ m, timezone }: { m: MatchRow; timezone: string }) {
+  const live = m.status === "live";
   return (
     <li>
       <Link to="/partidas/$matchId" params={{ matchId: m.id }} className="flex min-h-12 items-center justify-between gap-3 rounded-xl px-2 py-2 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -41,8 +41,8 @@ function MatchLine({ m, timezone, ended }: { m: MatchRow; timezone: string; ende
           <span className="block truncate font-semibold">{m.team1?.name ?? "A definir"} x {m.team2?.name ?? "A definir"}</span>
           <span className="block truncate text-xs text-muted-foreground">{m.tournament?.name ?? "Torneio"}{m.format ? " · " + String(m.format).toUpperCase() : ""}</span>
         </span>
-        <span className={"shrink-0 text-right text-xs " + (ended ? "font-bold text-emerald-300" : live ? "font-bold text-red-300" : "text-muted-foreground")}>
-          {ended ? <>acabou{ended.score ? " " + ended.score : ""}</> : live ? <><CircleDot className="mr-1 inline size-3" aria-hidden="true" />ao vivo {m.team1_score ?? 0}–{m.team2_score ?? 0}</> : terminalDate(m.scheduled_at ?? null, timezone)}
+        <span className={"shrink-0 text-right text-xs " + (live ? "font-bold text-red-300" : "text-muted-foreground")}>
+          {live ? <><CircleDot className="mr-1 inline size-3" aria-hidden="true" />ao vivo {m.team1_score ?? 0}–{m.team2_score ?? 0}</> : terminalDate(m.scheduled_at ?? null, timezone)}
         </span>
       </Link>
     </li>
@@ -74,15 +74,7 @@ export function HomeView() {
   // A series Polymarket already ended leaves the live list at once (owner 2026-11-23), before PandaScore closes it.
   const pmEnded = usePolymarketEnded(true);
   const live = all.filter((m) => m.status === "live" && !pmEnded[m.id]);
-  // Games that just ended stay on the list as "acabou" (owner 2026-11-24) instead of vanishing: first the ones the
-  // Polymarket (or its live channel) already ended, then the ones the official source closed in the last 90 min.
-  const closed = useQuery({ ...recentlyClosedMatchesQuery });
-  const endedRows: { m: MatchRow; score: string | null }[] = [
-    ...all.filter((m) => m.status === "live" && pmEnded[m.id] && !pmEnded[m.id]!.stale).map((m) => ({ m, score: null })),
-    // The official source closed it in the last 90 min (row update time; the start time says nothing about the end).
-    ...((closed.data ?? []) as unknown as (MatchRow & { updated_at?: string })[]).filter((m) => m.status === "finished" && Date.parse(m.updated_at ?? "") >= Date.now() - 90 * 60_000)
-      .map((m) => ({ m, score: m.team1_score != null && m.team2_score != null ? `${m.team1_score}–${m.team2_score}` : null })),
-  ].slice(0, 4);
+
   const next = all.filter((m) => m.status === "upcoming" && Date.parse(m.scheduled_at ?? "") >= Date.now() - 15 * 60_000).slice(0, 6);
   const rows = board.data?.rows ?? [];
   // Same index as the Fixers screens (fix index, owner 2026-11-24): one number everywhere.
@@ -114,9 +106,7 @@ export function HomeView() {
           {matches.isError && <p role="alert" className="text-sm text-red-300">Não foi possível carregar as partidas.</p>}
           {!matches.isLoading && !live.length && !next.length && <p className="text-sm text-muted-foreground">Nenhuma partida ao vivo ou programada agora.</p>}
           <ul className="divide-y divide-border/50">
-            {live.slice(0, 8).map((m) => <MatchLine key={m.id} m={m} timezone={timezone} />)}
-            {endedRows.map(({ m, score }) => <MatchLine key={m.id} m={m} timezone={timezone} ended={{ score }} />)}
-            {next.slice(0, Math.max(0, 8 - live.length - endedRows.length)).map((m) => <MatchLine key={m.id} m={m} timezone={timezone} />)}
+            {[...live, ...next].slice(0, 8).map((m) => <MatchLine key={m.id} m={m} timezone={timezone} />)}
           </ul>
         </section>
 
