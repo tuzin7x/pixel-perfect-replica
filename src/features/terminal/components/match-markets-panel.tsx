@@ -32,7 +32,7 @@ export function MatchMarketsPanel({ matchId }: { matchId: string }) {
         {markets.length > 0 && (
           <select value={m?.conditionId ?? ""} onChange={(e) => setPick(e.target.value)} aria-label="Mercado"
             className="ml-auto h-8 max-w-[14rem] rounded-full border border-border bg-background px-3 text-xs font-semibold">
-            {markets.map((x) => <option key={x.conditionId} value={x.conditionId}>{x.label}</option>)}
+            {markets.map((x) => <option key={x.conditionId} value={x.conditionId}>{x.label}{x.ended ? " · encerrado" : ""}</option>)}
           </select>
         )}
       </header>
@@ -48,8 +48,16 @@ export function MatchMarketsPanel({ matchId }: { matchId: string }) {
 function MarketBody({ m }: { m: Market }) {
   const [view, setView] = useState<"entradas" | "holders">("entradas");
   const a = m.sides[0]!, b = m.sides[1]!;
+  const winner = m.winnerIndex === null ? null : m.sides[m.winnerIndex] ?? null;
   return (
     <div className="space-y-3 p-3">
+      {m.ended && (
+        <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm" data-market-ended="">
+          <b>{/^Mapa \d+/.test(m.label) ? m.label.replace(/ · vencedor$/, "") + " encerrado" : m.label + " · encerrado"}</b>
+          {winner ? <> · vencedor <b className={tone(winner.side, winner.index)}>{winner.name}</b></> : " · aguardando o resultado oficial"}
+          <span className="block text-[11px] text-muted-foreground">Volume que entrou neste mercado: <b className="text-foreground">{usd(a.buyUsd + b.buyUsd)}</b></span>
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {m.sides.map((s, i) => (
           <div key={s.index} className="rounded-xl border border-border/60 bg-background/40 p-2.5">
