@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { OctagonX, RefreshCw, ShieldCheck, ToggleLeft } from "lucide-react";
-import { getOpsControl, pressEmergencyStop, runIntegrityNow, setOpsFlag } from "@/lib/ops-control.functions";
+import { getOpsControl, pressEmergencyStop, runIntegrityNow, sendTelegramTest, setOpsFlag } from "@/lib/ops-control.functions";
 import { humanMs } from "@/lib/engine/latency";
 import { friendlyCard, friendlySubcard } from "./terminal-friendly";
 
@@ -28,6 +28,8 @@ export function OpsControlPanel() {
   const [confirm, setConfirm] = useState(false);
   const emergency = useMutation({ mutationFn: () => stop(), onSuccess: () => { setConfirm(false); refresh(); } });
   const reprocess = useMutation({ mutationFn: () => run(), onSuccess: refresh });
+  const tgTest = useServerFn(sendTelegramTest);
+  const telegram = useMutation({ mutationFn: () => tgTest() });
   const d = q.data;
   return (
     <section className={friendlyCard} aria-label="Administração e controle de risco">
@@ -55,6 +57,14 @@ export function OpsControlPanel() {
 
           <div className={friendlySubcard}>
             <p className="text-sm font-semibold">Alertas por Telegram: {d.telegram ? <span className="text-emerald-300">ligado</span> : <span className="text-muted-foreground">não configurado</span>}</p>
+            {d.telegram && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button type="button" disabled={telegram.isPending} onClick={() => telegram.mutate()} className="min-h-9 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-muted disabled:opacity-60">
+                  {telegram.isPending ? "Enviando…" : "Enviar mensagem de teste"}
+                </button>
+                {telegram.data && <span role="status" className={"text-xs " + (telegram.data.ok ? "text-emerald-300" : "text-red-300")}>{telegram.data.ok ? "Enviada: confira no Telegram." : telegram.data.reason}</span>}
+              </div>
+            )}
             {!d.telegram && <p className="text-xs text-muted-foreground">Crie um bot no Telegram com o @BotFather, mande uma mensagem para ele e descubra o seu chat id (por exemplo, com o @userinfobot). Depois, em Lovable Cloud → Secrets, cadastre <code>TELEGRAM_BOT_TOKEN</code> e <code>TELEGRAM_CHAT_ID</code>. Os alertas urgentes e importantes passam a chegar sozinhos, cada um uma vez só.</p>}
           </div>
           <div>
