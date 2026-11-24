@@ -10,7 +10,7 @@
 // e com a Polymarket dizendo que este servidor pode operar (geoblock). Nada disso é contornado.
 import WebSocketPkg from "ws";
 
-const VERSION = "copytrade-1.2.0";
+const VERSION = "copytrade-1.2.1";
 const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
 const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
 const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
@@ -64,6 +64,13 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, pri
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const ROBOT_DIR = process.env.ROBOT_KEY_DIR || "/var/lib/7x-copytrade";
 let robotPriv = null, robotPub = null;
+// Accounts Polymarket asked to sign as "deposit wallet" (type 3), kept on disk so a restart never repeats the refused
+// first attempt (each one costs a refused order, a new API key and a resend: ~10 s on the first sale).
+const DEPOSIT_FILE = `${ROBOT_DIR}/deposit-wallets.json`;
+function depositSet() { try { return new Set(JSON.parse(readFileSync(DEPOSIT_FILE, "utf8"))); } catch { return new Set(); } }
+function rememberDeposit(funder) {
+  try { const s = depositSet(); s.add(lc(funder)); mkdirSync(ROBOT_DIR, { recursive: true, mode: 0o700 }); writeFileSync(DEPOSIT_FILE, JSON.stringify([...s]), { mode: 0o600 }); } catch { /* next time */ }
+}
 function robotKeys() {
   if (robotPriv) return { id: robotPub.id, spki: robotPub.spki };
   const file = `${ROBOT_DIR}/robot-key.pem`;
@@ -95,6 +102,7 @@ function syncAccounts(list) {
       if (a.keyId === robotKeys().id) { const o = openSealed(a.sealed); pk = String(o.k || "").trim(); funder = String(o.f || funder).trim(); sig = Number(o.s ?? sig); }
       ok = /^(0x)?[0-9a-fA-F]{64}$/.test(pk) && /^0x[0-9a-fA-F]{40}$/.test(funder);
     } catch { ok = false; }
+    if (ok && depositSet().has(lc(funder))) sig = 3;
     others.set(a.userId, { stamp: a.updatedAt, pk, funder, sig, clob: null, signer: null, keyOk: ok, balanceUsd: null });
     log(`conta ${a.userId.slice(0, 8)}…: ${ok ? "chave lida" : "chave NÃO lida (peça para colar de novo no site)"}`);
   }
@@ -126,6 +134,7 @@ async function sendFak(tokenId, side, amountUsd, limitPrice, acc = null) {
   if (!wantsDepositWallet(res) || cur === 3) return res;
   log(`conta ${acc ? "extra" : "principal"}: Polymarket pediu "deposit wallet"; mudando para o tipo 3 e reenviando`);
   if (acc) { acc.sig = 3; acc.clob = null; } else { SIG_TYPE = 3; clob = null; }
+  rememberDeposit(acc ? acc.funder : FUNDER);
   return sendFakOnce(tokenId, side, amountUsd, limitPrice, acc);
 }
 async function sendFakOnce(tokenId, side, amountUsd, limitPrice, acc = null) {
@@ -276,12 +285,13 @@ async function manual(q) {
     const principal = !q.userId || q.userId === cfg?.principalUserId;
     const acc = principal ? null : others.get(q.userId);
     if (!LIVE || geo.blocked !== false || (principal ? !keyOk : !acc?.keyOk)) return; // stays queued; the site shows why
+    const t0 = Date.now();
     const c = await site("claim", { id: q.id });
     if (!c.claimed) return;
     let res;
     try { res = await sendFak(q.tokenId, q.side, q.amountCents / 100, q.limitPrice, acc); } catch (e) { res = { error: e.message }; }
     const status = statusOf(res);
-    log(`MANUAL ${status}: ${q.outcome ?? q.tokenId} US$ ${(q.amountCents / 100).toFixed(2)}`, res?.errorMsg || res?.error || "");
+    log(`MANUAL ${status}: ${q.outcome ?? q.tokenId} US$ ${(q.amountCents / 100).toFixed(2)} em ${Date.now() - t0} ms`, res?.errorMsg || res?.error || "");
     await site("report", { kind: "result", id: q.id, status, clobOrderId: res?.orderID ?? null, ...fills(res, q.side), reason: res?.errorMsg || res?.error || null, response: res });
   } catch (e) { log("ordem manual falhou:", e.message); } finally { setTimeout(() => claiming.delete(q.id), 60_000); }
 }
@@ -353,6 +363,8 @@ async function chain() {
 
 // ---------- main ----------
 async function main() {
+  // A "deposit wallet" learned earlier signs as type 3 from the start (the client below is built once, at boot).
+  if (keyOk && depositSet().has(lc(FUNDER))) SIG_TYPE = 3;
   log(`copytrade 7x ${VERSION} · ${LIVE ? "MODO REAL" : "modo teste (nenhuma ordem é enviada)"} · site ${SITE}`);
   if (keyOk) { try { await client(); log(`carteira: assinante ${signer} · fundos em ${FUNDER}`); } catch (e) { log("carteira:", e.message); } }
   else log("sem chave: só observa e registra o que faria");
