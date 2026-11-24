@@ -33,6 +33,11 @@ export interface IntegrityMatchRow {
   markets: number;
   team1Id?: string | null;
   team2Id?: string | null;
+  /** Last change of the DB row (for a finished fixture: about when the official source closed it). */
+  updatedMs?: number | null;
+  /** Display only: when the 7x first saw the series ended (Polymarket, or a stuck fixture). */
+  endedAtMs?: number | null;
+  endedBy?: "polymarket" | "travado";
 }
 
 const norm = (s: string) =>
@@ -103,7 +108,7 @@ export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<In
   const { data: ms, error: me } = await db
     .from("matches")
     .select(
-      "id,scheduled_at,status,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
+      "id,scheduled_at,status,updated_at,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name,tier)",
     )
     .in("id", ids.slice(0, 300))
     .gte("scheduled_at", new Date(now - 14 * 86_400_000).toISOString())
@@ -122,6 +127,7 @@ export async function listIntegrityMatches(db: Db, now = Date.now()): Promise<In
     markets: byMatch.get(m.id) ?? 0,
     team1Id: m.team1_id ?? null,
     team2Id: m.team2_id ?? null,
+    updatedMs: m.updated_at ? Date.parse(m.updated_at) : null,
   }));
 }
 
@@ -395,10 +401,16 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
   const rank = (r: IntegrityMatchRow) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
   // A series Polymarket already ended, or a fixture stuck "live" 12 h after kickoff, is shown as ended (display only,
   // R52; owner 2026-11-24): it leaves the live lists of every Fixers screen at once. The DB row is never touched.
-  const { readPolymarketEnded } = await import("./polymarket-ended.server");
-  const pm = await readPolymarketEnded(db).catch(() => ({ ended: {} as Record<string, { stale?: true }> }));
-  const listed = (await listIntegrityMatches(db, now)).map((r) => (r.status === "live" && pm.ended[r.matchId]
-    ? { ...r, status: "finished", endedBy: pm.ended[r.matchId]!.stale ? ("travado" as const) : ("polymarket" as const) } : r));
+  const { readPolymarketEnded, endedFirstSeen } = await import("./polymarket-ended.server");
+  const [pm, seen] = await Promise.all([
+    readPolymarketEnded(db).catch(() => ({ ended: {} as Record<string, { stale?: true; at?: number }> })),
+    endedFirstSeen(db),
+  ]);
+  const listed: IntegrityMatchRow[] = (await listIntegrityMatches(db, now)).map((r) => {
+    const e = r.status === "live" ? pm.ended[r.matchId] : undefined;
+    if (e) return { ...r, status: "finished", endedBy: e.stale ? "travado" : "polymarket", endedAtMs: e.at ?? now };
+    return r.status === "finished" ? { ...r, endedAtMs: seen[r.matchId] ?? r.updatedMs ?? null } : r;
+  });
   const rows = listed.sort((a, b) =>
     rank(a) - rank(b) || (rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   // Live and upcoming in full; only the 12 most recent finished fixtures.
