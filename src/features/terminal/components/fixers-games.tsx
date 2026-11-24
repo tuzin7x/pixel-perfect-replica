@@ -308,7 +308,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
           </div>
 
           {row.status !== "finished" && <MatchBetPanel matchId={row.matchId} />}
-          {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} />}
+          {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} preMatchA={row.fix?.openA ?? null} />}
 
           <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
             <div className="flex items-center justify-between gap-2">
