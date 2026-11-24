@@ -70,7 +70,7 @@ export function RadarRanking() {
                           {s.maxBet.market && <span className="rounded border border-border px-1 text-[10px]">{s.maxBet.market}</span>}
                         </p>
                         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          <WalletChip address={s.maxBet.wallet} internal={false} />
+                          <WalletChip address={s.maxBet.wallet} />
                           {s.bigBets > 0 && <span className="rounded bg-red-500/20 px-1.5 font-black text-red-300">{s.bigBets} aposta{s.bigBets > 1 ? "s" : ""} de {usd(BIG_BET_USD)}+</span>}
                         </p>
                       </>
