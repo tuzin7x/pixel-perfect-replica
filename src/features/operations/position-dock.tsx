@@ -8,7 +8,10 @@ import { getBetRoute, getRealOrder, placeOrder } from "@/lib/trading.functions";
 import { finishMyRealOrder, getMyWallet, reserveMyRealOrder } from "@/lib/my-wallet.functions";
 import { parseOpenPositions, sellLimit, type OpenPosition } from "@/lib/engine/open-positions";
 import { parseCs2Period, parseCs2Score } from "@/lib/polymarket/sports-live";
-import { sportsChannel } from "@/lib/polymarket/sports-live-socket";
+import { createSportsChannel, sportsChannel } from "@/lib/polymarket/sports-live-socket";
+import { officialGameId } from "@/lib/polymarket/market-data";
+import { applyMarketFrame, parseMarketFrames } from "@/lib/polymarket/ws-market";
+import type { CLOBBook } from "@/lib/polymarket/market-data";
 import { statusFromResponse } from "@/lib/engine/trading-guards";
 
 const QuickBetTicket = lazy(() => import("./quick-bet-ticket").then((m) => ({ default: m.QuickBetTicket })));
@@ -46,33 +49,19 @@ function usePositions(address: string | null, pinned: boolean) {
   });
 }
 
+/** While the box is pinned the site tab is usually hidden, and the page's shared Sports channel pauses when hidden:
+ * the pinned box keeps its own channel that ignores visibility (one extra socket, only while pinned). */
+let pinnedSports: ReturnType<typeof createSportsChannel> | null = null;
+const pinnedChannel = () => (pinnedSports ??= createSportsChannel({ now: () => Date.now(), rand: () => Math.random(), doc: null, makeSocket: (u) => new WebSocket(u) }));
 /** Last time the live Sports channel updated each event's score (the Gamma read is older than that). */
 const wsAt = new Map<string, number>();
-type Score = { a: string; b: string; maps: { a: number; b: number }; rounds: { a: number; b: number } | null; map: number | null; bestOf: number; live: boolean; ended: boolean };
+type Score = { gameId: string | null; a: string; b: string; maps: { a: number; b: number }; rounds: { a: number; b: number } | null; map: number | null; bestOf: number; live: boolean; ended: boolean };
 
 /** Official Polymarket sports state of the position's event (series in maps, current map, rounds when published).
  * The Gamma read is cached up to ~5 min by the source, so the live Sports channel (seconds) updates it in between. */
 function useScore(slug: string, pinned: boolean) {
   const client = useQueryClient();
-  useEffect(() => {
-    if (!/^[\w-]{3,200}$/.test(slug) || typeof window === "undefined") return;
-    return sportsChannel().subscribe({
-      filter: (raw) => raw.includes(slug),
-      onMessage: (msg) => {
-        const m = msg as Record<string, unknown> | null;
-        if (!m || m.slug !== slug) return;
-        const sc = parseCs2Score(m.score);
-        if (!sc) return;
-        if (client.getQueryData(["position-score", slug])) wsAt.set(slug, Date.now());
-        client.setQueryData<Score | null>(["position-score", slug], (old) => old ? {
-          ...old, maps: sc.maps, rounds: sc.rounds, bestOf: sc.bestOf,
-          map: parseCs2Period(m.period, sc.bestOf) ?? old.map,
-          live: typeof m.live === "boolean" ? m.live : old.live, ended: typeof m.ended === "boolean" ? m.ended : old.ended,
-        } : old);
-      },
-    });
-  }, [slug, client]);
-  return useQuery({
+  const q = useQuery({
     queryKey: ["position-score", slug],
     enabled: /^[\w-]{3,200}$/.test(slug),
     queryFn: async (): Promise<Score | null> => {
@@ -85,13 +74,77 @@ function useScore(slug: string, pinned: boolean) {
       const s = parseCs2Score(e?.score);
       if (!e || !s) return null;
       const teams: any[] = Array.isArray(e.teams) ? e.teams : [];
-      return { a: String(teams[0]?.name ?? "Time A"), b: String(teams[1]?.name ?? "Time B"), maps: s.maps, rounds: s.rounds,
+      return { gameId: officialGameId(e.gameId) ?? null, a: String(teams[0]?.name ?? "Time A"), b: String(teams[1]?.name ?? "Time B"), maps: s.maps, rounds: s.rounds,
         map: parseCs2Period(e.period, s.bestOf), bestOf: s.bestOf, live: e.live === true, ended: e.ended === true };
     },
     refetchInterval: () => (pinned || document.visibilityState === "visible" ? 10_000 : false),
     staleTime: 8_000,
     meta: { persist: false },
   });
+  // The Sports channel (seconds) names the game by its official id only; home = the event's teams[0] = side "a".
+  const gameId = q.data?.gameId ?? null;
+  useEffect(() => {
+    if (!gameId || typeof window === "undefined") return;
+    return (pinned ? pinnedChannel() : sportsChannel()).subscribe({
+      filter: (raw) => raw.includes(gameId),
+      onMessage: (msg) => {
+        const m = msg as Record<string, unknown> | null;
+        if (!m || officialGameId(m.gameId) !== gameId) return;
+        const sc = parseCs2Score(m.score);
+        if (!sc) return;
+        wsAt.set(slug, Date.now());
+        client.setQueryData<Score | null>(["position-score", slug], (old) => old ? {
+          ...old, maps: sc.maps, rounds: sc.rounds, bestOf: sc.bestOf,
+          map: parseCs2Period(m.period, sc.bestOf) ?? old.map,
+          live: typeof m.live === "boolean" ? m.live : old.live, ended: typeof m.ended === "boolean" ? m.ended : old.ended,
+        } : old);
+      },
+    });
+  }, [gameId, slug, client, pinned]);
+  return q;
+}
+
+/**
+ * Live best bid of the open positions' tokens from the public CLOB market channel (the positions API is minutes
+ * behind): the price you would sell at now. Read-only; one socket for the box, only while positions exist.
+ */
+function useLiveBids(tokens: string[]): Map<string, number> {
+  const [bids, setBids] = useState<Map<string, number>>(new Map());
+  const key = [...tokens].sort().join(",");
+  useEffect(() => {
+    if (!key || typeof window === "undefined" || typeof WebSocket === "undefined") return;
+    const allow = new Set(key.split(","));
+    const books = new Map<string, CLOBBook>();
+    let ws: WebSocket | null = null, ping: ReturnType<typeof setInterval> | null = null, retry: ReturnType<typeof setTimeout> | null = null, stopped = false;
+    const best = (b: CLOBBook | undefined) => { const xs = (b?.bids ?? []).map((l) => Number(l.price)).filter((p) => p > 0 && p < 1); return xs.length ? Math.max(...xs) : null; };
+    const open = () => {
+      if (stopped) return;
+      const sock = new WebSocket("wss://ws-subscriptions-clob.polymarket.com/ws/market");
+      ws = sock;
+      sock.onopen = () => {
+        sock.send(JSON.stringify({ type: "market", assets_ids: [...allow], custom_feature_enabled: true }));
+        ping = setInterval(() => { if (sock.readyState === WebSocket.OPEN) sock.send("PING"); }, 10_000);
+      };
+      sock.onmessage = (ev: MessageEvent) => {
+        if (typeof ev.data !== "string" || ev.data === "PONG") return;
+        const changed = parseMarketFrames(ev.data).flatMap((fr) => applyMarketFrame(books, fr, allow, Date.now()));
+        if (!changed.length) return;
+        setBids((prev) => { const next = new Map(prev); for (const t of changed) { const b = best(books.get(t)); if (b !== null) next.set(t, b); } return next; });
+      };
+      sock.onclose = () => { if (ping) clearInterval(ping); ping = null; if (!stopped) retry = setTimeout(open, 3000); };
+      sock.onerror = () => { try { sock.close(); } catch { /* closed */ } };
+    };
+    open();
+    return () => { stopped = true; if (retry) clearTimeout(retry); if (ping) clearInterval(ping); try { ws?.close(); } catch { /* closed */ } };
+  }, [key]);
+  return bids;
+}
+
+/** The position re-priced at the live best bid (value, result), when the channel has it. */
+function withLivePrice(p: OpenPosition, bid: number | undefined): OpenPosition {
+  if (bid === undefined || !(bid > 0)) return p;
+  const valueUsd = p.size * bid, cost = p.size * p.avgPrice;
+  return { ...p, curPrice: bid, valueUsd, pnlUsd: valueUsd - cost, pnlPct: cost > 0 ? (valueUsd - cost) / cost : p.pnlPct };
 }
 
 /** Sell the whole position now (best bid less 2¢): holder through Stockholm, everyone else from their own vault. */
@@ -115,7 +168,7 @@ function useSell(p: OpenPosition) {
         if (!o || o.status === "discarded") { setState({ busy: false, msg: o?.reason ?? "Não enviada.", ok: false }); return; }
         const t0 = Date.now();
         for (;;) {
-          await new Promise((res) => setTimeout(res, 500));
+          await new Promise((res) => setTimeout(res, 200));
           const cur: any = await readOrder({ data: { id: o.id } });
           if (cur && !["eligible", "submitted"].includes(cur.status)) {
             const ok = cur.status === "filled" || cur.status === "partially_filled";
@@ -374,7 +427,8 @@ export function PositionDock() {
   const [pinned, setPinned] = useState(false);
   const [hidden, setHidden] = useState<string | null>(null);
   const q = usePositions(address, pinned);
-  const positions = q.data ?? [];
+  const live = useLiveBids((q.data ?? []).map((p) => p.tokenId));
+  const positions = (q.data ?? []).map((p) => withLivePrice(p, live.get(p.tokenId)));
   const pip = usePip(useCallback(() => setPinned(false), []));
   const client = useQueryClient();
   const vpip = useVideoPip((ctx, w) => paintPositions(ctx, w, positions, client), useCallback(() => setPinned(false), []));
