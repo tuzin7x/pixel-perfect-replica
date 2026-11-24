@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SidebarNav, WorkspaceTabs } from "./app-sidebar-nav";
 import { destinationFor, workspaceFor } from "@/lib/nav-config";
@@ -25,7 +25,11 @@ describe("navigation by task (redesign 2026-11-23)", () => {
   it("the Fixers workspace keeps every old terminal page reachable as a sub-tab", () => {
     route.pathname = "/pro-terminal/wallets";
     render(<WorkspaceTabs isAdmin />);
-    for (const label of ["Radar", "Suspeita por partida", "Fluxo do dinheiro", "Carteiras", "Sinais", "Resumo técnico"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    for (const label of ["Ao vivo", "Alertas", "Resultados", "Radar", "Carteiras", "Para seguir"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    // Secondary pages behind "Mais" (owner 2026-11-24: shorter tab bar), still one click away.
+    expect(screen.queryByRole("link", { name: "Sinais" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mais" }));
+    for (const label of ["Fluxo do dinheiro", "Sinais", "Resumo técnico"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Carteiras" })).toHaveAttribute("aria-current", "page");
   });
   it("members without the admin role never see Fixers or admin tabs, and see Operações (Minha carteira)", () => {
