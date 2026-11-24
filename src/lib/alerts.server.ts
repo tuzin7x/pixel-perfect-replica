@@ -139,26 +139,51 @@ export function groupWalletMoves(moves: WalletMove[], windowMs = 30 * 60_000): W
   return groups;
 }
 
-export async function readAlerts(db: Db, userId: string, now = Date.now(), hours = 72) {
+/**
+ * The bell (owner 2026-11-24, "tudo em milissegundos"): it runs on every page, so the viewer-independent part is built
+ * once and shared 4 s in memory between the staff online, every independent read runs in ONE parallel round, and only
+ * the viewer's "read" marks are read per request.
+ */
+export async function readAlerts(db: Db, userId: string, now = Date.now(), hours = 72, fresh = false) {
+  const { sharedCached } = await import("./shared-cache.server");
+  const [shared, reads] = await Promise.all([
+    fresh ? alertItems(db, now, hours) : sharedCached(`alerts-shared-v2:${hours}`, { ttlMs: 4_000, memoryOnly: true }, () => alertItems(db, Date.now(), hours)),
+    db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
+  ]);
+  const read = new Set((reads.data ?? []).map((r: any) => r.alert_key as string));
+  const list = shared.items.map((i) => ({ ...i, read: read.has(i.key) }))
+    .sort((a, b) => Number(a.read) - Number(b.read) || a.priority - b.priority || b.at - a.at);
+  return { items: list, unread: list.filter((i) => !i.read).length, gaps: shared.gaps, hours };
+}
+
+async function alertItems(db: Db, now: number, hours: number): Promise<{ items: Omit<AlertItem, "read">[]; gaps: string[] }> {
   const since = new Date(now - hours * 3_600_000).toISOString();
   const gaps: string[] = [];
-  const [anom, snaps, entries, runs, reads, fixes, elites] = await Promise.all([
+  const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
+  const { readFinalReports } = await import("./final-report.server");
+  const [anom, entries, runs, fixes, elites, finals, pendRes, beat, wevRes, roRes] = await Promise.all([
     db.from("trade_anomalies").select("id,anomaly_type,score,detected_at,details,condition_id,match_id,wallet:wallet_addresses(address,alias,first_observed_at)")
       .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
-    db.from("integrity_snapshots").select("match_id,as_of,verdict,score").gte("as_of", since).order("as_of", { ascending: true }).limit(5000),
     db.from("integrity_paper_entries").select("id,match_id,team,market_label,price,score,entered_at,result,profit_usd").gte("entered_at", since).limit(200),
     db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count,trades_inserted").order("run_started_at", { ascending: false }).limit(5),
-    db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
     // Fix index v3 (migration 0195): first time a match reaches "Suspeita alta".
     db.from("fix_snapshots").select("match_id,as_of,score,reasons").eq("level", "alta").eq("model_version", FIX_MODEL_VERSION).gte("as_of", since).order("as_of", { ascending: true }).limit(2000),
     // Smart money (migration 0196): entries of elite wallets.
     db.from("elite_entries").select("id,match_id,wallet,username,pnl,market,team,usd,entered_at").gte("entered_at", since).order("entered_at", { ascending: true }).limit(2000),
+    readFinalReports(db, now, { hours: Math.min(hours, 24) }).then((r) => ({ ok: true as const, r }), (e) => ({ ok: false as const, e })),
+    db.from("account_approvals").select("user_id,email,requested_at").eq("status", "pending").limit(20).then((r: any) => r, () => ({ data: [] })),
+    readCollectorHeartbeat(db).catch(() => null),
+    db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
+      .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200),
+    db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
+      .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50),
   ]);
-  for (const [name, r] of [["carteiras", anom], ["suspeita", snaps], ["entradas", entries], ["coleta", runs]] as const) if (r.error) gaps.push(`${name}: ${r.error.message}`);
-  const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(snaps.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean)])];
+  for (const [name, r] of [["carteiras", anom], ["entradas", entries], ["coleta", runs]] as const) if (r.error) gaps.push(`${name}: ${r.error.message}`);
+  const wev = wevRes.data ?? [];
+  const matchIds = [...new Set([...(elites.data ?? []).map((r: any) => r.match_id), ...(fixes.data ?? []).map((r: any) => r.match_id), ...(entries.data ?? []).map((r: any) => r.match_id), ...(anom.data ?? []).map((r: any) => r.match_id).filter(Boolean), ...wev.map((e: any) => e.match_id)])];
   const names = new Map<string, string>();
   if (matchIds.length) {
-    const { data: ms } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 300));
+    const { data: ms } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", matchIds.slice(0, 400));
     for (const m of ms ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
   }
   const items: Omit<AlertItem, "read">[] = [];
@@ -224,26 +249,22 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     });
   }
   // Final report of each ended match (owner 2026-11-24): once, when the series ends; Telegram for Suspeita and up.
-  try {
-    const { readFinalReports } = await import("./final-report.server");
-    for (const { report, at } of await readFinalReports(db, now, { hours: Math.min(hours, 24) })) items.push({
+  if (finals.ok) {
+    for (const { report, at } of finals.r) items.push({
       key: `relatorio:${report.matchId}`, kind: "relatorio", at, priority: report.priority,
       title: report.title, detail: [report.headline, ...report.lines].join("\n"),
       link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: report.matchId } },
     });
-  } catch (e) { gaps.push("relatórios: " + (e instanceof Error ? e.message : "erro")); }
+  } else gaps.push("relatórios: " + (finals.e instanceof Error ? finals.e.message : "erro"));
   // Closed site (owner 2026-11-24): every sign-up waiting for approval is an urgent notice.
-  try {
-    const { data: pend } = await db.from("account_approvals").select("user_id,email,requested_at").eq("status", "pending").limit(20);
-    for (const r of pend ?? []) items.push({
+  {
+    for (const r of (pendRes as any).data ?? []) items.push({
       key: `aprovacao:${r.user_id}`, kind: "coleta", at: Date.parse(r.requested_at), priority: 1,
       title: "Cadastro novo aguardando aprovação", detail: `${r.email ?? "conta nova"} criou conta e só entra no site depois que você aprovar em Administração › Aprovações.`,
       link: { to: "/admin" },
     });
-  } catch { /* the approvals table still answers in Administração */ }
+  }
   // Real-time collector down (owner 2026-11-24): no heartbeat for 5+ min. One alert per outage (keyed by the last beat).
-  const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
-  const beat = await readCollectorHeartbeat(db).catch(() => null);
   if (beat !== null && now - beat > COLLECTOR_STALE_MS) items.push({
     key: `coletor:parado:${beat}`, kind: "coleta", at: now, priority: 1,
     title: "Coletor em tempo real parado",
@@ -251,14 +272,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     link: { to: "/pro-terminal/settings" },
   });
   // Suspicious wallets entering, adding to, leaving or switching side in a match (wallet_match_events, 0191).
-  const { data: wev } = await db.from("wallet_match_events").select("id,match_id,wallet,kind,side,team,market,usd,reasons,event_at")
-    .gte("detected_at", since).order("detected_at", { ascending: false }).limit(200);
   const KIND_TXT: Record<string, string> = { entrou: "entrou", aumentou: "aumentou a aposta", saiu: "saiu", trocou_de_lado: "trocou de lado" };
-  const evMatchIds = [...new Set((wev ?? []).map((e: any) => e.match_id as string).filter((x: string) => !names.has(x)))];
-  if (evMatchIds.length) {
-    const { data: ms2 } = await db.from("matches").select("id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name)").in("id", evMatchIds.slice(0, 200));
-    for (const m of ms2 ?? []) names.set(m.id, `${m.team1?.name ?? "?"} x ${m.team2?.name ?? "?"}`);
-  }
   // Group per match + wallet within 30 min, so a burst of fills is one notification.
   const groups: any[][] = [];
   for (const e of [...(wev ?? [])].sort((a: any, b: any) => Date.parse(a.event_at) - Date.parse(b.event_at))) {
@@ -284,9 +298,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     });
   }
   // Real copies waiting for the owner's approval (automatic server geoblocked) and real orders that failed.
-  const { data: ro } = await db.from("real_orders").select("id,created_at,status,outcome,amount_cents,limit_price,reason,source")
-    .gte("created_at", since).in("status", ["detected", "rejected", "failed", "filled"]).order("created_at", { ascending: false }).limit(50);
-  for (const o of ro ?? []) {
+  for (const o of roRes.data ?? []) {
     const v = `US$ ${(Number(o.amount_cents) / 100).toFixed(2)} em ${o.outcome ?? "?"} até ${Math.round(Number(o.limit_price) * 100)}¢`;
     items.push({
       key: `real:${o.id}:${o.status}`, kind: "copytrade", at: Date.parse(o.created_at), priority: o.status === "filled" ? 3 : 1,
@@ -295,7 +307,6 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       link: { to: "/operacoes" },
     });
   }
-  const read = new Set((reads.data ?? []).map((r: any) => r.alert_key as string));
   const seen = new Set<string>();
   // One-click bet on the notice (owner 2026-11-24): the token each wallet last BOUGHT in that match.
   try {
@@ -314,10 +325,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       }
     }
   } catch { /* the notice still shows; only the one-click bet is missing */ }
-  const list = items.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)))
-    .map((i) => ({ ...i, read: read.has(i.key) }))
-    .sort((a, b) => Number(a.read) - Number(b.read) || a.priority - b.priority || b.at - a.at);
-  return { items: list, unread: list.filter((i) => !i.read).length, gaps, hours };
+  return { items: items.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true))), gaps };
 }
 
 export async function markAlertsRead(db: Db, userId: string, keys: string[]) {
@@ -360,7 +368,7 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   if (!token || !chat) return { sent: 0, skipped: "sem_credenciais" };
   const { readFlags } = await import("./ops-control.server");
   if (!(await readFlags(db)).alerts) return { sent: 0, skipped: "desligado" };
-  const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2);
+  const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2, true);
   // The owner's choices in the bot menu (/start): categories, importance and pause.
   const { readTgPrefs } = await import("./telegram-bot.server");
   const { wants } = await import("./engine/telegram-menu");

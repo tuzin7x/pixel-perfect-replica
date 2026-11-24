@@ -1,12 +1,18 @@
 import { validateTerminalWallet, WALLET_INCREMENTAL_LEASE_MS } from "./pro-terminal-contracts";
 
 /** Global watchlist writes are server-only and admin-only; never modify stored trade history. */
+// Speed (owner 2026-11-24): every staff server call checked the role in the database first (one extra round trip).
+// A "yes" is kept 60 s in this server's memory; a "no" is never kept, and removing a role takes effect within 60 s.
+const staffOk = new Map<string, number>();
 export async function assertTerminalAdmin(context: { supabase: any; userId: string }) {
+  const at = staffOk.get(context.userId);
+  if (at && Date.now() - at < 60_000) return;
   const { data, error } = await context.supabase.rpc("has_role", {
     _user_id: context.userId,
     _role: "admin",
   });
-  if (error || data !== true) throw new Error("Acesso restrito a administradores.");
+  if (error || data !== true) { staffOk.delete(context.userId); throw new Error("Acesso restrito a administradores."); }
+  staffOk.set(context.userId, Date.now());
 }
 
 /** Owner only (2026-11-23): Administração, member roles and anything that moves the owner's real money. */
