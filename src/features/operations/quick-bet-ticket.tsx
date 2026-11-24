@@ -53,7 +53,8 @@ function ServerTicket({ target, route }: { target: BetTarget; route: Route }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const limit = ask === null ? null : Math.min(route.maxPrice, Math.round((ask + SLACK) * 100) / 100);
   const ready = route.alive && route.keyOk && route.mode === "real" && route.realTrading && route.geo.blocked === false;
-  const why = !route.alive ? "Servidor de Estocolmo desligado." : !route.keyOk ? "Servidor sem a chave." : route.mode !== "real" ? "Servidor em modo teste (LIVE_MODE=test): nenhuma ordem sai."
+  const tooHigh = ask !== null && ask > route.maxPrice;
+  const why = tooHigh ? `Preço ${cents(ask)} acima do seu máximo (${Math.round(route.maxPrice * 100)}¢); mude em Operações › Conta do 7x.` : !route.alive ? "Servidor de Estocolmo desligado." : !route.keyOk ? "Servidor sem a chave." : route.mode !== "real" ? "Servidor em modo teste (LIVE_MODE=test): nenhuma ordem sai."
     : !route.realTrading ? "\"Ordens reais\" desligado em Operações › Conta do 7x." : route.geo.blocked !== false ? "A Polymarket não liberou o país do servidor." : null;
   const bet = async () => {
     if (limit === null) return;
@@ -91,7 +92,7 @@ function ServerTicket({ target, route }: { target: BetTarget; route: Route }) {
           ))}
         </div>
         <p className="text-xs text-muted-foreground">Paga até {cents(limit)} por cota · retorno se ganhar ≈ <b className="text-foreground">US$ {limit ? (stake / limit).toFixed(2).replace(".", ",") : "—"}</b></p>
-        <button type="button" disabled={busy || !ready || limit === null} onClick={() => void bet()}
+        <button type="button" disabled={busy || !ready || limit === null || tooHigh} onClick={() => void bet()}
           className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-[#ff1f3d] text-sm font-black text-black hover:bg-[#ff4d63] disabled:opacity-50">
           <Zap className="size-4" aria-hidden="true" /> {busy ? "Enviando…" : `Comprar ${target.outcome} · US$ ${stake}`}
         </button>
@@ -166,6 +167,7 @@ function VaultTicket({ target, onDone }: { target: BetTarget; onDone: () => void
   );
   const maxPrice = Number(lim?.max_price ?? 0.9);
   const limit = ask === null ? null : Math.min(maxPrice, Math.round((ask + SLACK) * 100) / 100);
+  const tooHighV = ask !== null && ask > maxPrice;
   const cents100 = Math.round(stake * 100);
   const bet = async () => {
     if (limit === null) return;
@@ -204,10 +206,11 @@ function VaultTicket({ target, onDone }: { target: BetTarget; onDone: () => void
         <p className="text-xs text-muted-foreground">
           Paga até {cents(limit)} por cota · retorno se ganhar ≈ <b className="text-foreground">US$ {limit ? (stake / limit).toFixed(2).replace(".", ",") : "—"}</b>
         </p>
-        <button type="button" disabled={busy || limit === null || !(stake >= 1) || stake > maxOrder} onClick={() => void bet()}
+        <button type="button" disabled={busy || limit === null || tooHighV || !(stake >= 1) || stake > maxOrder} onClick={() => void bet()}
           className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md bg-[#ff1f3d] text-sm font-black text-black hover:bg-[#ff4d63] disabled:opacity-50">
           <Zap className="size-4" aria-hidden="true" /> {busy ? "Enviando…" : `Comprar ${target.outcome} · US$ ${stake}`}
         </button>
+        {tooHighV && <p className="text-[11px] text-amber-300">Preço {cents(ask)} acima do seu máximo ({Math.round(maxPrice * 100)}¢); mude em Operações › Minha carteira.</p>}
         {stake > maxOrder && <p className="text-[11px] text-amber-300">Acima do seu limite por ordem (US$ {maxOrder}); mude em Operações › Minha carteira.</p>}
         {msg && <p className={"text-xs " + (msg.ok ? "text-emerald-300" : "text-red-300")}>{msg.text}</p>}
         <p className="text-[10px] text-muted-foreground">Dinheiro real, da sua carteira. A ordem sai do seu navegador direto para a Polymarket; o que não encontrar oferta até esse preço é cancelado.</p>
