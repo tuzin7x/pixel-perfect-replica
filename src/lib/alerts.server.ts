@@ -361,7 +361,11 @@ export async function sendTelegramAlerts(db: Db, now = Date.now()) {
   const { readFlags } = await import("./ops-control.server");
   if (!(await readFlags(db)).alerts) return { sent: 0, skipped: "desligado" };
   const { items } = await readAlerts(db, "00000000-0000-0000-0000-000000000000", now, 2);
-  const due = items.filter((i) => i.priority <= 2);
+  // The owner's choices in the bot menu (/start): categories, importance and pause.
+  const { readTgPrefs } = await import("./telegram-bot.server");
+  const { wants } = await import("./engine/telegram-menu");
+  const prefs = await readTgPrefs(db).catch(() => null);
+  const due = items.filter((i) => (prefs ? wants(prefs, i, now) : i.priority <= 2));
   if (!due.length) return { sent: 0 };
   const { data: done } = await db.from("alert_deliveries").select("alert_key").eq("channel", "telegram").in("alert_key", due.map((i) => i.key));
   const already = new Set((done ?? []).map((d: any) => d.alert_key as string));

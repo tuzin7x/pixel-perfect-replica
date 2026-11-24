@@ -78,6 +78,7 @@ import { Route as ApiPublicLedgerDayRouteImport } from './routes/api/public/ledg
 import { Route as ApiPublicLiveCollectorRouteImport } from './routes/api/public/live/collector'
 import { Route as ApiPublicLiveFillsRouteImport } from './routes/api/public/live/fills'
 import { Route as ApiPublicLiveTokensRouteImport } from './routes/api/public/live/tokens'
+import { Route as ApiPublicTelegramWebhookRouteImport } from './routes/api/public/telegram/webhook'
 import { Route as ApiPublicWebhooksCitoRouteImport } from './routes/api/public/webhooks/cito'
 import { Route as ApiPublicWebhooksFaceitRouteImport } from './routes/api/public/webhooks/faceit'
 
@@ -452,6 +453,12 @@ const ApiPublicLiveTokensRoute = ApiPublicLiveTokensRouteImport.update({
   path: '/api/public/live/tokens',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicTelegramWebhookRoute =
+  ApiPublicTelegramWebhookRouteImport.update({
+    id: '/api/public/telegram/webhook',
+    path: '/api/public/telegram/webhook',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicWebhooksCitoRoute = ApiPublicWebhooksCitoRouteImport.update({
   id: '/api/public/webhooks/cito',
   path: '/api/public/webhooks/cito',
@@ -524,6 +531,7 @@ export interface FileRoutesByFullPath {
   '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
   '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
   '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
+  '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -594,6 +602,7 @@ export interface FileRoutesByTo {
   '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
   '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
   '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
+  '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/pro-terminal/alertas': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -668,6 +677,7 @@ export interface FileRoutesById {
   '/api/public/live/collector': typeof ApiPublicLiveCollectorRoute
   '/api/public/live/fills': typeof ApiPublicLiveFillsRoute
   '/api/public/live/tokens': typeof ApiPublicLiveTokensRoute
+  '/api/public/telegram/webhook': typeof ApiPublicTelegramWebhookRoute
   '/api/public/webhooks/cito': typeof ApiPublicWebhooksCitoRoute
   '/api/public/webhooks/faceit': typeof ApiPublicWebhooksFaceitRoute
   '/_authenticated/pro-terminal/alertas/': typeof AuthenticatedProTerminalAlertasIndexRoute
@@ -742,6 +752,7 @@ export interface FileRouteTypes {
     | '/api/public/live/collector'
     | '/api/public/live/fills'
     | '/api/public/live/tokens'
+    | '/api/public/telegram/webhook'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/alertas/'
@@ -812,6 +823,7 @@ export interface FileRouteTypes {
     | '/api/public/live/collector'
     | '/api/public/live/fills'
     | '/api/public/live/tokens'
+    | '/api/public/telegram/webhook'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/pro-terminal/alertas'
@@ -885,6 +897,7 @@ export interface FileRouteTypes {
     | '/api/public/live/collector'
     | '/api/public/live/fills'
     | '/api/public/live/tokens'
+    | '/api/public/telegram/webhook'
     | '/api/public/webhooks/cito'
     | '/api/public/webhooks/faceit'
     | '/_authenticated/pro-terminal/alertas/'
@@ -931,6 +944,7 @@ export interface RootRouteChildren {
   ApiPublicLiveCollectorRoute: typeof ApiPublicLiveCollectorRoute
   ApiPublicLiveFillsRoute: typeof ApiPublicLiveFillsRoute
   ApiPublicLiveTokensRoute: typeof ApiPublicLiveTokensRoute
+  ApiPublicTelegramWebhookRoute: typeof ApiPublicTelegramWebhookRoute
   ApiPublicWebhooksCitoRoute: typeof ApiPublicWebhooksCitoRoute
   ApiPublicWebhooksFaceitRoute: typeof ApiPublicWebhooksFaceitRoute
 }
@@ -1420,6 +1434,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicLiveTokensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/telegram/webhook': {
+      id: '/api/public/telegram/webhook'
+      path: '/api/public/telegram/webhook'
+      fullPath: '/api/public/telegram/webhook'
+      preLoaderRoute: typeof ApiPublicTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/webhooks/cito': {
       id: '/api/public/webhooks/cito'
       path: '/api/public/webhooks/cito'
@@ -1591,6 +1612,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicLiveCollectorRoute: ApiPublicLiveCollectorRoute,
   ApiPublicLiveFillsRoute: ApiPublicLiveFillsRoute,
   ApiPublicLiveTokensRoute: ApiPublicLiveTokensRoute,
+  ApiPublicTelegramWebhookRoute: ApiPublicTelegramWebhookRoute,
   ApiPublicWebhooksCitoRoute: ApiPublicWebhooksCitoRoute,
   ApiPublicWebhooksFaceitRoute: ApiPublicWebhooksFaceitRoute,
 }
