@@ -33,6 +33,7 @@ import {
   friendlySubcard,
 } from "./terminal-friendly";
 import { TerminalState, terminalDate } from "./terminal-shared";
+import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 
 const VERDICT_TONE: Record<Verdict, string> = {
   baixa: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
@@ -92,13 +93,14 @@ const BOARD_GLOW: Record<Verdict, string> = {
   extremamente_alta: "border-red-500/70 shadow-[0_0_50px_-16px_rgba(255,31,61,1)]",
 };
 
-function BigRing({ score, verdict }: { score: number; verdict: Verdict }) {
+const FIX_RING: Record<FixLevel, string> = { normal: "#22c55e", atencao: "#eab308", suspeita: "#f97316", alta: "#ef4444" };
+function BigRing({ score, color }: { score: number; color: string }) {
   const size = 64, r = 27, c = 2 * Math.PI * r;
   return (
-    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title="Índice de suspeita 0-100 (indício, não prova)">
+    <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }} title="Índice de fix 0-100 (indício, não prova)">
       <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle cx={32} cy={32} r={r} fill="none" stroke="currentColor" strokeOpacity={0.12} strokeWidth={5} />
-        <circle cx={32} cy={32} r={r} fill="none" stroke={BOARD_RING[verdict]} strokeWidth={5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} />
+        <circle cx={32} cy={32} r={r} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, score) / 100)} />
       </svg>
       <span className="absolute text-lg font-black tabular-nums">{score}</span>
     </span>
@@ -116,17 +118,20 @@ export function IntegrityBoardView() {
   });
   const rows = q.data?.rows ?? [];
   const [only, setOnly] = useState<"alert" | "all">("all");
-  const shown = (only === "alert" ? rows.filter((r) => r.score >= 45) : rows);
-  const high = rows.filter((r) => r.score >= 45).length;
+  // One index everywhere (owner 2026-11-24): this page reads the fix index, most suspicious first.
+  const fixOf = (r: (typeof rows)[number]) => r.fix?.score ?? 0;
+  const sorted = [...rows].sort((a, b) => fixOf(b) - fixOf(a));
+  const shown = (only === "alert" ? sorted.filter((r) => fixOf(r) >= 40) : sorted);
+  const high = rows.filter((r) => fixOf(r) >= 40).length;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-black"><Siren className="size-6 text-red-400" aria-hidden="true" /> Suspeita por partida</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Quanto mais alto o número, mais o dinheiro desse jogo foge do normal. É indício, não prova.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-black"><Siren className="size-6 text-red-400" aria-hidden="true" /> Resultados</h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">O índice de fix acerta? Primeiro o placar do índice e da simulação; depois cada partida, da mais suspeita para a menos. É indício, não prova.</p>
         </div>
         <div className="flex gap-2" role="group" aria-label="Filtro">
-          {([["all", `Todas (${rows.length})`], ["alert", `Só alta suspeita (${high})`]] as const).map(([k, l]) => (
+          {([["all", `Todas (${rows.length})`], ["alert", `Só Suspeita ou mais (${high})`]] as const).map(([k, l]) => (
             <button key={k} type="button" onClick={() => setOnly(k)} aria-pressed={only === k}
               className={"min-h-10 rounded-full border px-4 text-sm font-bold " + (only === k ? (k === "alert" ? "border-red-500/70 bg-red-500/15 text-red-100" : "border-primary bg-primary/15") : "border-border text-muted-foreground")}>
               {l}
@@ -134,6 +139,8 @@ export function IntegrityBoardView() {
           ))}
         </div>
       </div>
+      <FixValidationPanel />
+      <h2 className="text-lg font-black">Partidas analisadas</h2>
       <TerminalState loading={q.isLoading} error={q.isError} empty={false} noun="o monitor" />
       {!q.isLoading && !q.isError && !shown.length && (
         <TerminalEmpty title="Nenhuma partida nesta lista">O monitor lê só partidas com mercado da Polymarket ligado e operações coletadas.</TerminalEmpty>
@@ -149,14 +156,14 @@ export function IntegrityBoardView() {
               <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: r.matchId }}
                 className={"group block h-full rounded-2xl border bg-card/70 p-4 transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " + BOARD_GLOW[r.verdict as Verdict]}>
                 <div className="flex items-start gap-3">
-                  <BigRing score={r.score} verdict={r.verdict as Verdict} />
+                  <BigRing score={fixOf(r)} color={FIX_RING[r.fix?.level ?? "normal"]} />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                       {r.status === "live" ? <span className="inline-flex items-center gap-1 text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />ao vivo</span>
                         : <span>{terminalDate(iso(r.kickoffMs), timezone)}</span>}
                     </p>
                     <p className="mt-0.5 text-lg font-black leading-tight">{r.teamA} <span className="text-muted-foreground">x</span> {r.teamB}</p>
-                    <p className="mt-0.5 text-xs font-bold" style={{ color: BOARD_RING[r.verdict as Verdict] }}>{VERDICT_LABEL[r.verdict as Verdict]}</p>
+                    <p className="mt-0.5 text-xs font-bold" style={{ color: FIX_RING[r.fix?.level ?? "normal"] }}>{FIX_LEVEL_LABEL[r.fix?.level ?? "normal"]}{r.status === "finished" && r.winner ? ` · ${r.winner === "A" ? r.teamA : r.teamB} venceu` : ""}</p>
                   </div>
                 </div>
                 {focusName && (
@@ -174,10 +181,10 @@ export function IntegrityBoardView() {
                     )}
                   </div>
                 )}
-                {r.topSignals.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {r.topSignals.slice(0, 3).map((x) => <span key={x} className="rounded-full border border-border/80 px-2 py-0.5 text-[11px]">{x}</span>)}
-                  </div>
+                {(r.fix?.reasons.length ?? 0) > 0 && (
+                  <ul className="mt-3 space-y-1 text-xs text-muted-foreground">
+                    {r.fix!.reasons.slice(0, 2).map((x) => <li key={x.key} className="line-clamp-2">+{x.points} {x.text}</li>)}
+                  </ul>
                 )}
                 <p className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                   <span>{usd(r.totalUsd)} observados · {r.wallets ?? 0} carteiras{(r.suspicious ?? 0) > 0 ? <b className="text-red-300"> · {r.suspicious} suspeita(s)</b> : null}</span>
@@ -188,7 +195,6 @@ export function IntegrityBoardView() {
           );
         })}
       </ul>
-      <FixValidationPanel />
       <details className="rounded-2xl border border-border/60 bg-card/40 p-4">
         <summary className="cursor-pointer text-sm font-bold">O monitor funciona? (entradas simuladas e validação)</summary>
         <p className="mt-2 text-xs text-muted-foreground">{DISCLAIMER} Regra simulada {PAPER_RULE.version}: {usd(PAPER_RULE.stakeUsd)} no lado do dinheiro quando o índice passa de {PAPER_RULE.minScore}; lida só com 150 entradas.</p>

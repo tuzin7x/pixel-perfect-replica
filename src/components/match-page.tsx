@@ -4,7 +4,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/status";
-import { MatchLiveWorkspace } from "@/components/match-live-workspace";
+import { MatchLiveWorkspace, MoreOnDemand } from "@/components/match-live-workspace";
 import { AwpyMatchReport } from "@/components/awpy-match-report";
 import { MapStatsPanel } from "@/components/map-stats-panel";
 import { PlayerFormPanel } from "@/components/player-form-panel";
@@ -49,8 +49,10 @@ export function MatchPageView({ matchId }: { matchId: string }) {
       {/* Final report of the bot when the game ended (owner 2026-11-24: "quando clicar aparece o relatório"). */}
       {me?.isAdmin && match.status !== "upcoming" && <div className="mb-3 empty:hidden"><FinalReportCard matchId={match.id} /></div>}
       <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} />
-      {me?.id&&match.team1&&match.team2&&<MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>}
-      {me?.id&&match.team1&&match.team2&&<PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>}
+      {me?.id&&match.team1&&match.team2&&<div className="mt-3"><MoreOnDemand label="Estatísticas de jogos anteriores (mapas e jogadores)">
+        <MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>
+        <PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>
+      </MoreOnDemand></div>}
       {match.status==="finished"&&<AwpyMatchReport matchId={match.id}/>}
     </AppShell>
   );

@@ -28,13 +28,6 @@ type Row = NonNullable<Awaited<ReturnType<typeof getIntegrityBoard>>>["rows"][nu
 type Filter = "all" | "live" | "upcoming" | "finished" | "susp";
 
 const RING: Record<Verdict, string> = { baixa: "#34d399", moderada: "#fbbf24", alta: "#fb923c", extremamente_alta: "#ff1f3d" };
-const READ_TONE: Record<MoneyRead["strength"], string> = {
-  forte: "border-emerald-500/60 bg-emerald-500/[0.06]",
-  moderada: "border-amber-500/50 bg-amber-500/[0.05]",
-  fraca: "border-zinc-500/40 bg-zinc-500/[0.04]",
-  dividido: "border-zinc-500/40 bg-zinc-500/[0.04]",
-  sem_dados: "border-border/60 bg-card/40",
-};
 const READ_LABEL: Record<MoneyRead["strength"], string> = { forte: "forte", moderada: "moderada", fraca: "fraca", dividido: "dividido", sem_dados: "sem dados" };
 const TAG: Record<string, string> = { reincidente: "reincidente", marcada: "marcada", nova: "nova", grande: "grande", contra_o_fluxo: "contra o fluxo", saiu_antes_do_jogo: "saiu antes", trocou_de_lado: "trocou de lado" };
 
@@ -49,6 +42,7 @@ function relative(ms: number, now: number) {
 
 type Fix = { score: number; level: FixLevel; reasons: { key: string; points: number; text: string }[] };
 const FIX_COLOR: Record<FixLevel, string> = { normal: "#22c55e", atencao: "#eab308", suspeita: "#f97316", alta: "#ef4444" };
+const FIX_BOX: Record<FixLevel, string> = { normal: "border-border/60", atencao: "border-yellow-500/40", suspeita: "border-orange-500/50 bg-orange-500/[0.05]", alta: "border-red-500/60 bg-red-500/[0.06]" };
 const FIX_TEXT: Record<FixLevel, string> = { normal: "text-emerald-300", atencao: "text-yellow-300", suspeita: "text-orange-300", alta: "text-red-300" };
 /** Fix index v2 ring (0-100) coloured by level (owner 2026-11-23). */
 function FixRing({ fix, size = 40 }: { fix: Fix | undefined; size?: number }) {
@@ -240,6 +234,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
   }) : null, [d, quote?.team1?.ask, quote?.team2?.ask, row.status]);
   const now = Date.now();
   const sideName = mr?.side ? (mr.side === "A" ? row.teamA : row.teamB) : null;
+  const [more, setMore] = useState(false);
   const leanName = mr?.lean ? (mr.lean === "A" ? row.teamA : row.teamB) : null;
   return (
     <article className="overflow-hidden rounded-xl border border-border/70 bg-card/70">
@@ -262,114 +257,115 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
       <TerminalState loading={q.isLoading} error={q.isError} empty={!q.isLoading && !q.isError && !d} noun="a análise do jogo" />
       {d && mr && (
         <div className="space-y-3 p-4">
-          <section className={"rounded-xl border-2 p-4 " + READ_TONE[mr.strength]} aria-label="Leitura do dinheiro">
+          {row.status === "finished" && <FinalReportCard matchId={row.matchId} />}
+          {/* One summary per game, HeroFixeds-style (owner 2026-11-24: "muita informação, confuso"): level of the fix
+              index, the side of the money, the prices and at most 4 reasons. Everything else is under "Mais detalhes". */}
+          <section className={"rounded-xl border-2 p-4 " + FIX_BOX[row.fix?.level ?? "normal"]} aria-label="Resumo do jogo">
             <p className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Leitura do dinheiro · <span className="text-foreground">{READ_LABEL[mr.strength]}</span>
-              <span className="rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-300">em teste · não é recomendação</span>
+              Resumo do 7x
+              <span className="rounded border border-amber-500/40 px-1.5 text-[10px] normal-case text-amber-300">em teste · indício, não prova</span>
             </p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h3 className="text-2xl font-black">{sideName ?? (leanName ? <>{leanName} <span className="text-base font-semibold text-muted-foreground">(inclinação leve)</span></> : "Sem lado claro")}</h3>
-              {mr.oddsNow && <span className="font-mono text-xl font-bold">{mr.oddsNow.toFixed(2).replace(".", ",")}</span>}
-              {mr.share != null && <span className="text-sm text-muted-foreground">{Math.round(mr.share * 100)}% do dinheiro</span>}
-            </div>
+            <h3 className="mt-1 text-xl font-black sm:text-2xl">
+              {row.fix && <span className={FIX_TEXT[row.fix.level]}>{FIX_LEVEL_LABEL[row.fix.level]} {row.fix.score}/100</span>}
+              {row.fix && <span className="text-muted-foreground"> · </span>}
+              {sideName || leanName ? <>dinheiro em {sideName ?? leanName}</> : "dinheiro dividido"}
+            </h3>
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-              {mr.fairOdds && <span className="rounded-full border border-border px-2 py-0.5">odd justa (Elo) {mr.fairOdds.toFixed(2).replace(".", ",")}</span>}
-              {mr.edgePp != null && <span className={"rounded-full border px-2 py-0.5 " + (mr.edgePp >= 0 ? "border-emerald-500/50 text-emerald-300" : "border-red-500/50 text-red-300")}>vantagem {mr.edgePp >= 0 ? "+" : ""}{mr.edgePp.toLocaleString("pt-BR")} pp</span>}
+              {mr.share != null && <span className="rounded-full border border-border px-2 py-0.5">{Math.round(mr.share * 100)}% do dinheiro</span>}
+              {mr.oddsNow && <span className="rounded-full border border-border px-2 py-0.5">odd agora <b className="font-mono">{mr.oddsNow.toFixed(2).replace(".", ",")}</b></span>}
+              {mr.fairOdds && <span className="rounded-full border border-border px-2 py-0.5">odd justa {mr.fairOdds.toFixed(2).replace(".", ",")}</span>}
               {d.suspiciousCount > 0 && <span className="rounded-full border border-red-500/50 px-2 py-0.5 text-red-300">{d.suspiciousCount} carteira(s) suspeita(s)</span>}
-              {!quote && <span className="rounded-full border border-border px-2 py-0.5 text-muted-foreground">sem livro de preços agora</span>}
             </div>
-            <p className="mt-2 text-sm font-semibold">{mr.headline}.</p>
+            {row.fix && row.fix.reasons.length > 0 ? (
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {row.fix.reasons.slice(0, 4).map((x) => (
+                  <li key={x.key} className="flex gap-2"><span className={"w-7 shrink-0 font-mono text-xs font-black " + FIX_TEXT[row.fix!.level]}>+{x.points}</span><span>{x.text}</span></li>
+                ))}
+              </ul>
+            ) : <p className="mt-3 text-sm text-muted-foreground">Nenhum sinal de fix neste jogo até agora.</p>}
             {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
-          <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_17rem]">
-            <div className="min-w-0 space-y-3">
-              {row.status === "finished" && <FinalReportCard matchId={row.matchId} />}
-              <FixPanel fix={row.fix} />
-              <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Por que esta leitura</h4>
-                <ul className="mt-2 space-y-1.5 text-sm">
-                  {mr.checks.map((c, i) => (
-                    <li key={i} className="flex gap-2">
-                      {c.ok === true ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-label="a favor" /> : c.ok === false ? <Minus className="mt-0.5 size-4 shrink-0 text-amber-400" aria-label="contra" /> : <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
-                      <span>{c.text}</span>
-                    </li>
-                  ))}
-                </ul>
-                {d.signals.length > 0 && (
-                  <>
-                    <h4 className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Padrões que o 7x viu no dinheiro</h4>
-                    <ul className="mt-1.5 space-y-1 text-sm">
-                      {d.signals.map((s) => (
-                        <li key={s.key} className="flex gap-2"><span className={"mt-0.5 font-mono text-xs font-bold " + (s.up ? "text-red-300" : "text-emerald-300")}>{s.up ? "▲" : "▼"}</span><span><b>{s.label}.</b> <span className="text-muted-foreground">{s.interpretation}</span></span></li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </section>
+          <div className="grid grid-cols-2 gap-2">
+            {quote?.marketUrl ? (
+              <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ff1f3d] px-3 text-sm font-black text-black hover:bg-[#ff4d63]">
+                Abrir na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
+              </a>
+            ) : <span />}
+            <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
+              <FileText className="size-4" aria-hidden="true" /> Relatório completo
+            </Link>
+          </div>
 
-              <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"><Users className="size-3.5" aria-hidden="true" /> Maiores carteiras ({d.walletCount})</h4>
-                  <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} hash="quem-aposta" className="text-xs font-semibold hover:underline">Ver todas →</Link>
-                </div>
-                {d.topWallets.length ? (
-                  <ul className="mt-2 divide-y divide-border/50 text-sm">
-                    {d.topWallets.slice(0, 5).map((w) => (
-                      <li key={w.wallet} className={"grid grid-cols-[4px_minmax(0,1fr)_auto] items-center gap-2 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
-                        <span aria-hidden="true" className={"h-7 rounded " + (w.holding === "A" ? "bg-team-a" : w.holding === "B" ? "bg-team-b" : "bg-zinc-600")} />
-                        <span className="min-w-0">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <WalletChip address={w.wallet} label={w.alias} />
-                            {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-black text-red-300">SUSPEITA</span>}
-                          </span>
-                          {/* Where it bet (owner 2026-11-23): which markets and how much on each side. */}
-                          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
-                            {(w.markets ?? []).slice(0, 4).map((m) => <span key={m} className="rounded border border-border px-1">{m}</span>)}
-                            {w.toA > 1 && <span><b className="text-team-a">{row.teamA}</b> {usd(w.toA)}</span>}
-                            {w.toB > 1 && <span><b className="text-team-b">{row.teamB}</b> {usd(w.toB)}</span>}
-                          </span>
-                        </span>
-                        <span className="text-right">
-                          <span className="block font-mono text-sm font-black">{usd(w.usd)}</span>
-                          <span className="block truncate text-[11px] text-muted-foreground">{w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
-                        </span>
+          {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} />}
+
+          <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"><Users className="size-3.5" aria-hidden="true" /> Maiores carteiras ({d.walletCount})</h4>
+              <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} hash="quem-aposta" className="text-xs font-semibold hover:underline">Ver todas →</Link>
+            </div>
+            {d.topWallets.length ? (
+              <ul className="mt-2 divide-y divide-border/50 text-sm">
+                {d.topWallets.slice(0, 5).map((w) => (
+                  <li key={w.wallet} className={"grid grid-cols-[4px_minmax(0,1fr)_auto] items-center gap-2 py-1.5 " + (w.suspicious ? "text-red-100" : "")}>
+                    <span aria-hidden="true" className={"h-7 rounded " + (w.holding === "A" ? "bg-team-a" : w.holding === "B" ? "bg-team-b" : "bg-zinc-600")} />
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <WalletChip address={w.wallet} label={w.alias} />
+                      {w.suspicious && <span className="rounded bg-red-500/20 px-1 text-[10px] font-black text-red-300">SUSPEITA</span>}
+                    </span>
+                    <span className="text-right">
+                      <span className="block font-mono text-sm font-black">{usd(w.usd)}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{w.holding ? (w.holding === "A" ? row.teamA : row.teamB) : "saiu"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
+          </section>
+
+          <LiveTradesFeed matchId={row.matchId} title="Últimas operações" max={10} compact />
+
+          <details className="rounded-xl border border-border/60" onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Mais detalhes: mercados, holders, dinheiro por minuto e como o 7x avalia</summary>
+            {more && (
+              <div className="space-y-3 border-t border-border/60 p-3">
+                <MatchMarketsPanel matchId={row.matchId} />
+                <section aria-label="Dinheiro em tempo real">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Dinheiro recente</h4>
+                  <ul className="mt-2 space-y-2">
+                    {d.windows.map((w) => {
+                      const t = w.A + w.B, lead = t > 0 ? (w.A >= w.B ? row.teamA : row.teamB) : null;
+                      return (
+                        <li key={w.minutes}>
+                          <p className="flex justify-between text-xs"><span className="text-muted-foreground">últimos {w.minutes} min</span><span className="font-semibold">{lead ? `${lead} ${Math.round((Math.max(w.A, w.B) / t) * 100)}%` : "—"}</span></p>
+                          <MiniBar A={w.A} B={w.B} />
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">{usd(w.A)} × {usd(w.B)} · {w.fills} operações</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+                <section aria-label="Leitura do dinheiro">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Leitura do dinheiro · {READ_LABEL[mr.strength]}</h4>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    {mr.checks.map((c, i) => (
+                      <li key={i} className="flex gap-2">
+                        {c.ok === true ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" aria-label="a favor" /> : c.ok === false ? <Minus className="mt-0.5 size-4 shrink-0 text-amber-400" aria-label="contra" /> : <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground" aria-hidden="true" />}
+                        <span>{c.text}</span>
                       </li>
                     ))}
                   </ul>
-                ) : <p className="mt-2 text-sm text-muted-foreground">Nenhuma carteira observada ainda.</p>}
-              </section>
-              <MatchMarketsPanel matchId={row.matchId} />
-              <LiveTradesFeed matchId={row.matchId} title="Operações ao vivo" max={25} compact />
-            </div>
-
-            <div className="min-w-0 space-y-3">
-              {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} />}
-              <section className="rounded-xl border border-border/60 p-3" aria-label="Dinheiro em tempo real">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Dinheiro recente</h4>
-                <ul className="mt-2 space-y-2">
-                  {d.windows.map((w) => {
-                    const t = w.A + w.B, lead = t > 0 ? (w.A >= w.B ? row.teamA : row.teamB) : null;
-                    return (
-                      <li key={w.minutes}>
-                        <p className="flex justify-between text-xs"><span className="text-muted-foreground">últimos {w.minutes} min</span><span className="font-semibold">{lead ? `${lead} ${Math.round((Math.max(w.A, w.B) / t) * 100)}%` : "—"}</span></p>
-                        <MiniBar A={w.A} B={w.B} />
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">{usd(w.A)} × {usd(w.B)} · {w.fills} operações</p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-              {quote?.marketUrl && (
-                <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ff1f3d] px-3 text-sm font-black text-black hover:bg-[#ff4d63]">
-                  Abrir na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
-                </a>
-              )}
-              <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
-                <FileText className="size-4" aria-hidden="true" /> Relatório completo
-              </Link>
-            </div>
-          </div>
+                </section>
+                {row.fix && row.fix.reasons.length > 4 && (
+                  <section aria-label="Outros sinais">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Outros sinais de fix</h4>
+                    <ul className="mt-2 space-y-1.5 text-sm">{row.fix.reasons.slice(4).map((x) => <li key={x.key} className="flex gap-2"><span className="w-7 shrink-0 font-mono text-xs font-black">+{x.points}</span><span>{x.text}</span></li>)}</ul>
+                  </section>
+                )}
+                <FixExplainer />
+              </div>
+            )}
+          </details>
         </div>
       )}
     </article>
@@ -407,26 +403,12 @@ function NoticesFeed({ timezone }: { timezone: string }) {
   );
 }
 
-/** Índice de fix v2: score, level and the plain-language reasons (owner 2026-11-23). */
-function FixPanel({ fix }: { fix: Fix | undefined }) {
-  if (!fix) return null;
-  const level = fix.level;
+/** How the fix index works (the 12 signals), shown under "Mais detalhes". */
+function FixExplainer() {
   return (
-    <section className={"rounded-xl border-2 p-3 " + (level === "alta" ? "border-red-500/60 bg-red-500/[0.06]" : level === "suspeita" ? "border-orange-500/50 bg-orange-500/[0.05]" : level === "atencao" ? "border-yellow-500/40" : "border-border/60")} aria-label="Índice de fix">
-      <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Índice de fix</h4>
-        <span className={"font-mono text-lg font-black " + FIX_TEXT[level]}>{fix.score}/100</span>
-        <span className={"rounded px-1.5 py-0.5 text-[11px] font-black uppercase " + FIX_TEXT[level]}>{FIX_LEVEL_LABEL[level]}</span>
-        <span className="ml-auto rounded border border-amber-500/40 px-1.5 text-[10px] text-amber-300">em teste · indício, não prova</span>
-      </div>
-      {fix.reasons.length ? (
-        <ul className="mt-2 space-y-1.5 text-sm">
-          {fix.reasons.map((x) => (
-            <li key={x.key} className="flex gap-2"><span className={"shrink-0 font-mono text-xs font-black " + FIX_TEXT[level]}>+{x.points}</span><span>{x.text}</span></li>
-          ))}
-        </ul>
-      ) : <p className="mt-2 text-sm text-muted-foreground">Nenhum dos 12 sinais de fix apareceu nesta partida até agora.</p>}
-      <details className="mt-2 text-xs text-muted-foreground">
+    <section aria-label="Como o 7x avalia">
+      <div className="text-xs text-muted-foreground">
+      <details className="text-xs text-muted-foreground" open>
         <summary className="cursor-pointer font-semibold">Como o 7x avalia (12 sinais)</summary>
         <ol className="mt-1 list-decimal space-y-0.5 pl-5">
           <li><b className="text-foreground">Dinheiro no azarão</b>: 60%+ do dinheiro no time que o mercado dava como mais fraco (+20 a +30).</li>
@@ -444,6 +426,7 @@ function FixPanel({ fix }: { fix: Fix | undefined }) {
         </ol>
         <p className="mt-1">0–19 Normal · 20–39 Atenção · 40–59 Suspeita · 60+ Suspeita alta. Negócios de resgate (97¢+) não contam.</p>
       </details>
+      </div>
     </section>
   );
 }

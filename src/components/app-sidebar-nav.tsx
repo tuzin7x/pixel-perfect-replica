@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { NAV_CATEGORIES, destinationFor, workspaceFor } from "@/lib/nav-config";
@@ -41,14 +42,19 @@ export function SidebarNav({ isAdmin }: { unread?: number; isAdmin: boolean }) {
 /** Contextual sub-tabs of the current workspace, at the top of the content (desktop and phone). */
 export function WorkspaceTabs({ isAdmin, isOwner = false }: { isAdmin: boolean; isOwner?: boolean }) {
   const path = usePath();
+  const [open, setOpen] = useState(false);
   const w = workspaceFor(path);
   if (!w || (w.adminOnly && !isAdmin)) return null;
   const tabs = w.tabs.filter((t) => (!t.adminOnly || isAdmin) && (!t.ownerOnly || isOwner));
   if (tabs.length < 2) return null;
   const activeTab = [...tabs].sort((a, b) => b.to.length - a.to.length).find((t) => path === t.to || path.startsWith(t.to + "/"));
+  // Secondary pages stay one click away behind "Mais" (shown open while you are on one of them).
+  const extra = tabs.filter((t) => t.more);
+  const showMore = open || !!activeTab?.more;
+  const visible = tabs.filter((t) => !t.more || showMore);
   return (
     <nav aria-label={`Seções de ${w.label}`} className="mb-5 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-      {tabs.map((t) => {
+      {visible.map((t) => {
         const on = activeTab?.to === t.to;
         return (
           <Link
@@ -67,6 +73,12 @@ export function WorkspaceTabs({ isAdmin, isOwner = false }: { isAdmin: boolean; 
           </Link>
         );
       })}
+      {extra.length > 0 && !activeTab?.more && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={showMore}
+          className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border border-border/70 px-3.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+          {showMore ? "Menos" : "Mais"}
+        </button>
+      )}
     </nav>
   );
 }

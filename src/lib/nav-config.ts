@@ -52,6 +52,8 @@ export type NavItem = {
   ownerOnly?: boolean;
   /** Short help shown as the tab's title. */
   hint?: string;
+  /** Secondary page: listed behind "Mais" so the tab bar stays short (owner 2026-11-24). */
+  more?: boolean;
 };
 
 export type NavCategory = {
@@ -107,13 +109,13 @@ export const WORKSPACES: Workspace[] = [
     tabs: [
       { to: "/pro-terminal/jogos", label: "Ao vivo", icon: Gamepad2, hint: "Jogos, leitura do dinheiro e avisos numa tela só" },
       { to: "/pro-terminal/alertas", label: "Alertas", icon: BellRing, hint: "Tudo o que merece atenção, com lido e não lido" },
-      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Carteiras com lucro comprovado entrando em CS2" },
-      { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com movimentos fora do comum, mais intensas primeiro" },
-      { to: "/pro-terminal/integridade", label: "Suspeita por partida", icon: Siren, hint: "Relatório passo a passo em três fases" },
-      { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi" },
+      { to: "/pro-terminal/integridade", label: "Resultados", icon: Siren, hint: "O índice acerta? Placar, simulação e partidas analisadas" },
+      { to: "/pro-terminal/anomaly", label: "Radar", icon: AlertCircle, hint: "Partidas com as maiores apostas e mais gente no mesmo lado" },
       { to: "/pro-terminal/wallets", label: "Carteiras", icon: Rocket, hint: "Quem movimentou valores relevantes" },
-      { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores" },
-      { to: "/pro-terminal", label: "Resumo técnico", icon: LayoutDashboard, hint: "Visão geral do coletor e das carteiras" },
+      { to: "/pro-terminal/elite", label: "Para seguir", icon: Crown, hint: "Carteiras com lucro comprovado entrando em CS2" },
+      { to: "/pro-terminal/market-flow", label: "Fluxo do dinheiro", icon: Activity, hint: "Para qual lado e mapa o dinheiro foi", more: true },
+      { to: "/pro-terminal/signals", label: "Sinais", icon: Bell, hint: "Primeiro sinal e mudanças posteriores", more: true },
+      { to: "/pro-terminal", label: "Resumo técnico", icon: LayoutDashboard, hint: "Visão geral do coletor e das carteiras", more: true },
     ],
   },
   {

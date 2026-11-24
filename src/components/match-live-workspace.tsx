@@ -606,9 +606,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
-          {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} max={40} />}
-          {staff && (match.status==="live"||match.status==="upcoming") && <MatchMarketsPanel matchId={match.id} />}
+          {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
+          {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={12} compact />}
+          {staff && (match.status==="live"||match.status==="upcoming") && <MoreOnDemand label="Mercados do jogo e maiores holders"><MatchMarketsPanel matchId={match.id} /></MoreOnDemand>}
           {fullView && <Card className="overflow-hidden">
             <div className="flex items-center justify-between border-b bg-muted/10 px-3 py-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold"><Activity className="size-3.5 text-primary"/>Histórico e equipes</span>
@@ -648,5 +649,16 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
         </aside>
       </div>
     </div>
+  );
+}
+
+/** A closed box that mounts its content (and its reads) only when opened (owner 2026-11-24: less on screen). */
+export function MoreOnDemand({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="rounded-xl border border-border/60 bg-card" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">{label}</summary>
+      {open && <div className="border-t border-border/60 p-2">{children}</div>}
+    </details>
   );
 }
