@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {ENRICHED_MODEL_VERSION} from "./engine/enriched-learning";
 
 export type AiEnrichmentStatus={

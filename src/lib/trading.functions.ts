@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Ordens reais na conta da dona (2026-11-23). Admin only; the wallet key never leaves the server. */
 export const getTradingStatus = createServerFn({ method: "GET" })

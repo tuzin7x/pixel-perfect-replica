@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Signed-in read: current lineup of both teams with each player's latest
  * FACEIT snapshot (Elo, level, last-20 form) taken BEFORE kickoff. Verified

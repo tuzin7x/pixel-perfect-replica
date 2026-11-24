@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { teamMapStats, compareMapPools, vetoTendencies, activeMapPool, probableVeto, MAP_STATS_DAYS, type MapResultRow, type VetoRow } from "@/lib/engine/map-stats";
 import { teamKey } from "@/lib/team-key";
 

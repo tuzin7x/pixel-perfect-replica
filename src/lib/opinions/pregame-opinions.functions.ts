@@ -1,6 +1,6 @@
 import { consensusElite } from "@/lib/engine/consensus";
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import type {EvidenceLevel} from "@/lib/engine/evidence-level";
 import {summarizeByFormat,ledgerCoverage,type FormatSummary} from "@/lib/engine/ledger-summary";
 import {filterOpinions,opinionStats,statsByKind,statsByProbabilityBand,recordedOpinionProbability,statusMatches,winrateSeries,

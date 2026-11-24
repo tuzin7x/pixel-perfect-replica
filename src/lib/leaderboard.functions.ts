@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { ownerMax } from "@/lib/staff";
 import { leaderboardEntry, sortLeaderboard, type LbPick, type LbSort } from "@/lib/social/leaderboard";
 

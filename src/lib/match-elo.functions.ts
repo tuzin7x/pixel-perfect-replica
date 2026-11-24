@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { MatchEloSlice } from "@/lib/elo-report-view";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i;

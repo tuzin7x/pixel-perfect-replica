@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {assessFaceit,assessFixtureFreshness,assessJob,assessOddsFeed,assessSettlementBacklog,
   worstState,type HealthCheck,type HealthState,type RunRow} from "@/lib/engine/integration-health";
 import {lineupCoverage,type RosterObservation} from "@/lib/engine/lineup-asof";

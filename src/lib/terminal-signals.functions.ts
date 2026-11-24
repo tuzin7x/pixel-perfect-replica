@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { validateTerminalMatch } from "./pro-terminal-contracts";
 
 export const listTerminalSignals = createServerFn({ method: "GET" })

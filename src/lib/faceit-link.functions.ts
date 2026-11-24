@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 type Kind="team"|"player";
 const idPattern=/^[a-f0-9]{8}-[a-f0-9-]{27,36}$/i;
 async function assertAdmin(context:{supabase:any;userId:string}){

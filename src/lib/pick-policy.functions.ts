@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { PolicySummary } from "@/lib/engine/pick-policy-backtest";
 
 export type PickPolicyResult =

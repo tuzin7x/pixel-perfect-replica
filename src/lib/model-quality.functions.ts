@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { SINGLE_MODEL } from "@/lib/engine/single-model";
 import { paperCoverage, type PaperCoverage } from "@/lib/engine/value-ledger";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { calibrationReport, chosenSideProbability, policyRank, type CalibReport, type CalibRow } from "@/lib/engine/calibration";
 import { dataQualityIssues, type DqIssue } from "@/lib/engine/data-quality";
 import retroRef from "@/lib/research/retro-reference.json";

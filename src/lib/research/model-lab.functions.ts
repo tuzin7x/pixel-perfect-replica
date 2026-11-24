@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { calibrationReport, chosenSideProbability, type CalibReport } from "@/lib/engine/calibration";
 import { SHADOW_CHAMPION, SHADOW_CHALLENGERS } from "@/lib/engine/shadow-forecast";
 import { labBoard, type LabEntry } from "@/lib/engine/lab-board";

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { validateTerminalMarketIdentityRequest } from "./terminal-market-identity.server";
 import { validateTerminalMarketTimelineRequest } from "./terminal-market-timeline.server";
 import { validatePublicPositionInput } from "@/features/terminal/lib/terminal-public-positions";

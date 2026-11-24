@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Busca manual restrita ao administrador: nunca expõe a chave de API ao navegador. */
 export const searchCS2WebSources = createServerFn({ method: "POST" })

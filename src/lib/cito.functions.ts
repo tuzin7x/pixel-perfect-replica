@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 // Access is limited to signed-in users by requireSupabaseAuth.
  // No client ever sees the provider key; all calls remain on the backend.

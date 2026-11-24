@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** Admin overview of the ML platform: registry, runs, latest prospective evaluation. */
 export const getMlOverview = createServerFn({ method: "GET" })

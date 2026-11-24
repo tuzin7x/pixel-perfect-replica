@@ -10,6 +10,18 @@ import { MATCH_SELECT, readBoardMatches, readDataSources, readMatch, readMatchOp
  * round-trip on every client-side navigation. Auth events clear this cache.
  * RLS continues to authorize every database request independently.
  */
+/** Closed site (owner 2026-11-24): the signed-in account's approval, read from its own row (RLS). */
+export const accountApprovalQuery = (userId: string) => queryOptions({
+  queryKey: ["auth", "approval", userId],
+  staleTime: 30_000,
+  retry: false,
+  queryFn: async (): Promise<"approved" | "pending" | "rejected"> => {
+    const { data, error } = await (supabase as any).from("account_approvals").select("status").eq("user_id", userId).maybeSingle();
+    if (error) return "pending";
+    return data?.status === "approved" ? "approved" : data?.status === "rejected" ? "rejected" : "pending";
+  },
+});
+
 export const verifiedAuthUserQuery = queryOptions({
   queryKey: ["auth", "verified_user"],
   staleTime: 60_000,

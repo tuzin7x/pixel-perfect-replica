@@ -73,6 +73,10 @@ export const Route = createFileRoute("/_authenticated")({
     if (!user) {
       throw redirect({ to: "/auth", search: { redirect: location.href } });
     }
+    // Closed site: an account the owner has not approved yet only sees the waiting page.
+    const { accountApprovalQuery } = await import("@/lib/queries");
+    const status = await context.queryClient.ensureQueryData(accountApprovalQuery(user.id));
+    if (status !== "approved") throw redirect({ to: "/aguardando" });
     return { user };
   },
   component: AuthenticatedLayout,

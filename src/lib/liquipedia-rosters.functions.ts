@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { validLiquipediaId } from "./providers/liquipedia";
 
 /** Read-only setup list: no provider requests, research jobs or model writes. */

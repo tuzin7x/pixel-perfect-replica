@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AguardandoRouteImport } from './routes/aguardando'
 import { Route as AuditoriaRouteImport } from './routes/auditoria'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as McpRouteImport } from './routes/mcp'
@@ -87,6 +88,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AguardandoRoute = AguardandoRouteImport.update({
+  id: '/aguardando',
+  path: '/aguardando',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuditoriaRoute = AuditoriaRouteImport.update({
@@ -459,6 +465,7 @@ const ApiPublicWebhooksFaceitRoute = ApiPublicWebhooksFaceitRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/aguardando': typeof AguardandoRoute
   '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/aguardando': typeof AguardandoRoute
   '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
@@ -601,6 +609,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/aguardando': typeof AguardandoRoute
   '/auditoria': typeof AuditoriaRoute
   '/auth': typeof AuthRoute
   '/mcp': typeof McpRoute
@@ -674,6 +683,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/aguardando'
     | '/auditoria'
     | '/auth'
     | '/mcp'
@@ -745,6 +755,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/aguardando'
     | '/auditoria'
     | '/auth'
     | '/mcp'
@@ -815,6 +826,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/aguardando'
     | '/auditoria'
     | '/auth'
     | '/mcp'
@@ -888,6 +900,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AguardandoRoute: typeof AguardandoRoute
   AuditoriaRoute: typeof AuditoriaRoute
   AuthRoute: typeof AuthRoute
   McpRoute: typeof McpRoute
@@ -936,6 +949,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aguardando': {
+      id: '/aguardando'
+      path: '/aguardando'
+      fullPath: '/aguardando'
+      preLoaderRoute: typeof AguardandoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auditoria': {
@@ -1539,6 +1559,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AguardandoRoute: AguardandoRoute,
   AuditoriaRoute: AuditoriaRoute,
   AuthRoute: AuthRoute,
   McpRoute: McpRoute,

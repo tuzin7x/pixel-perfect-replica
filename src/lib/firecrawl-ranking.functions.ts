@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /** A logged-in user sees only authorized, validated ranking snapshots. */
 export const getMonitoredRankings = createServerFn({method:"GET"})

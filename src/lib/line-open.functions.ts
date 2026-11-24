@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { firstExecutableMids, type LineOpen } from "@/lib/line-open";
 
 /** Signed-in read of each fixture's opening line (first executable Polymarket tick per team),
