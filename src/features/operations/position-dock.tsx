@@ -8,6 +8,7 @@ import { getBetRoute, getRealOrder, placeOrder } from "@/lib/trading.functions";
 import { finishMyRealOrder, getMyWallet, reserveMyRealOrder } from "@/lib/my-wallet.functions";
 import { parseOpenPositions, sellLimit, type OpenPosition } from "@/lib/engine/open-positions";
 import { parseCs2Period, parseCs2Score } from "@/lib/polymarket/sports-live";
+import { sportsChannel } from "@/lib/polymarket/sports-live-socket";
 import { statusFromResponse } from "@/lib/engine/trading-guards";
 
 const QuickBetTicket = lazy(() => import("./quick-bet-ticket").then((m) => ({ default: m.QuickBetTicket })));
@@ -45,14 +46,39 @@ function usePositions(address: string | null, pinned: boolean) {
   });
 }
 
+/** Last time the live Sports channel updated each event's score (the Gamma read is older than that). */
+const wsAt = new Map<string, number>();
 type Score = { a: string; b: string; maps: { a: number; b: number }; rounds: { a: number; b: number } | null; map: number | null; bestOf: number; live: boolean; ended: boolean };
 
-/** Official Polymarket sports state of the position's event (series in maps, current map, rounds when published). */
+/** Official Polymarket sports state of the position's event (series in maps, current map, rounds when published).
+ * The Gamma read is cached up to ~5 min by the source, so the live Sports channel (seconds) updates it in between. */
 function useScore(slug: string, pinned: boolean) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!/^[\w-]{3,200}$/.test(slug) || typeof window === "undefined") return;
+    return sportsChannel().subscribe({
+      filter: (raw) => raw.includes(slug),
+      onMessage: (msg) => {
+        const m = msg as Record<string, unknown> | null;
+        if (!m || m.slug !== slug) return;
+        const sc = parseCs2Score(m.score);
+        if (!sc) return;
+        if (client.getQueryData(["position-score", slug])) wsAt.set(slug, Date.now());
+        client.setQueryData<Score | null>(["position-score", slug], (old) => old ? {
+          ...old, maps: sc.maps, rounds: sc.rounds, bestOf: sc.bestOf,
+          map: parseCs2Period(m.period, sc.bestOf) ?? old.map,
+          live: typeof m.live === "boolean" ? m.live : old.live, ended: typeof m.ended === "boolean" ? m.ended : old.ended,
+        } : old);
+      },
+    });
+  }, [slug, client]);
   return useQuery({
     queryKey: ["position-score", slug],
     enabled: /^[\w-]{3,200}$/.test(slug),
     queryFn: async (): Promise<Score | null> => {
+      // The live channel is fresher than the cached Gamma read: keep its score while it is talking.
+      const cur = client.getQueryData<Score | null>(["position-score", slug]);
+      if (cur && Date.now() - (wsAt.get(slug) ?? 0) < 60_000) return cur;
       const r = await fetch(`https://gamma-api.polymarket.com/events?slug=${encodeURIComponent(slug)}`, { cache: "no-store" });
       if (!r.ok) return null;
       const e = (await r.json())?.[0];
