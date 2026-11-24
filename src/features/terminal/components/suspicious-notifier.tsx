@@ -175,7 +175,8 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
 
 /** "Bet" on the notice (owner 2026-11-24): the side the wallet bought, its odd now, one click per amount. */
 function ToastBet({ tokenId, outcome, onUse }: { tokenId: string; outcome: string; onUse: () => void }) {
-  const { bet, ready, maxOrderUsd, hasVault, server } = useOneClickBet();
+  const { bet, ready, hasVault, server } = useOneClickBet();
+  const [typed, setTyped] = useState("");
   const [ask, setAsk] = useState<number | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [res, setRes] = useState<{ ok: boolean; text: string; needUnlock?: boolean } | null>(null);
@@ -187,7 +188,8 @@ function ToastBet({ tokenId, outcome, onUse }: { tokenId: string; outcome: strin
     return () => { alive = false; window.clearInterval(t); };
   }, [tokenId]);
   if (!ready) return null;
-  const amounts = [1, 2, 5, 10].filter((v) => v <= Math.max(1, maxOrderUsd));
+  const amounts = [5, 10, 25];
+  const go = async (v: number) => { if (!(v >= 1)) return; onUse(); setBusy(v); setRes(null); try { setRes(await bet({ tokenId, outcome }, v)); } catch (e) { setRes({ ok: false, text: e instanceof Error ? e.message : "Erro." }); } finally { setBusy(null); } };
   const odd = ask && ask > 0 && ask < 1 ? (1 / ask).toFixed(2).replace(".", ",") : "—";
   return (
     <div className="border-t border-white/10 px-3 py-2">
@@ -200,14 +202,19 @@ function ToastBet({ tokenId, outcome, onUse }: { tokenId: string; outcome: strin
       {!server && !hasVault ? (
         <a href="/carteira" className="mt-1 block text-[11px] font-semibold text-sky-300 hover:underline">Guarde sua chave para apostar daqui →</a>
       ) : (
-        <div className="mt-1.5 grid grid-cols-4 gap-1">
+        <div className="mt-1.5 grid grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.4fr)] gap-1">
           {amounts.map((v) => (
-            <button key={v} type="button" disabled={busy !== null || !ask}
-              onClick={async () => { onUse(); setBusy(v); setRes(null); try { setRes(await bet({ tokenId, outcome }, v)); } catch (e) { setRes({ ok: false, text: e instanceof Error ? e.message : "Erro." }); } finally { setBusy(null); } }}
+            <button key={v} type="button" disabled={busy !== null || !ask} onClick={() => void go(v)}
               className="min-h-8 rounded-md bg-white/10 text-xs font-black hover:bg-[#ff1f3d] hover:text-black disabled:opacity-50">
-              {busy === v ? "…" : `US$ ${v}`}
+              {busy === v ? "…" : `$${v}`}
             </button>
           ))}
+          {/* Any amount (owner 2026-11-24: "quando aparecer um alerta eu digito quanto eu quero"). */}
+          <form className="flex min-w-0 overflow-hidden rounded-md border border-white/20" onSubmit={(e) => { e.preventDefault(); void go(Number(typed.replace(",", "."))); }}>
+            <input value={typed} onChange={(e) => setTyped(e.target.value.replace(/[^0-9.,]/g, ""))} inputMode="decimal" placeholder="US$" aria-label="Valor da aposta em US$"
+              onFocus={onUse} className="w-full min-w-0 bg-transparent px-1.5 text-xs font-bold outline-none" />
+            <button type="submit" disabled={busy !== null || !ask || !(Number(typed.replace(",", ".")) >= 1)} className="bg-[#ff1f3d] px-1.5 text-[10px] font-black text-black disabled:opacity-40">BET</button>
+          </form>
         </div>
       )}
       {res && <p className={"mt-1 text-[11px] " + (res.ok ? "text-emerald-300" : "text-red-300")}>{res.text}{res.needUnlock && <> · <a href="/carteira" className="underline">abrir carteira</a></>}</p>}

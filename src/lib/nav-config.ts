@@ -55,6 +55,8 @@ export type NavItem = {
   hint?: string;
   /** Secondary page: listed behind "Mais" so the tab bar stays short (owner 2026-11-24). */
   more?: boolean;
+  /** Shows the signed-in user's name instead of the label (owner 2026-11-24: "o nome de usuário de cada conta"). */
+  userLabel?: boolean;
 };
 
 export type NavCategory = {
@@ -125,7 +127,7 @@ export const WORKSPACES: Workspace[] = [
     match: ["/carteira", "/operacoes"],
     tabs: [
       { to: "/carteira", label: "Minha carteira", icon: WalletCards, hint: "Sua conta, cifrada com a sua senha, e a cópia automática" },
-      { to: "/operacoes", label: "Conta do 7x", icon: WalletCards, adminOnly: true },
+      { to: "/operacoes", label: "Minha conta", icon: WalletCards, adminOnly: true, userLabel: true },
       { to: "/operacoes/copytrade", label: "Copytrade (análise)", icon: Rocket, adminOnly: true },
     ],
   },
