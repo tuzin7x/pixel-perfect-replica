@@ -415,7 +415,7 @@ export async function readIntegrityBoard(db: Db, now = Date.now()) {
     const loaded = loadedAll[k];
     if (!loaded) continue;
     const a = analyzeIntegrity(loaded.input, now);
-    const suspicious = matchBettors(loaded.input, now, sets.marked).bettors.filter((b) => isSuspicious(b, sets.followed)).length;
+    const suspicious = matchBettors(loaded.input, now, sets.marked, sets.repeat).bettors.filter((b) => isSuspicious(b, sets.followed)).length;
     const stored = byMatch.get(r.matchId);
     out.push({
       ...r, winner: loaded.match.winner, score: a.score, verdict: a.verdict, stage: a.stage, focus: a.focus, totalUsd: a.totalUsd, directional: a.directional,
@@ -468,15 +468,75 @@ export async function readMonitorValidation(db: Db) {
 
 /** Admin-marked suspicious wallets and followed wallets, lowercased. */
 export async function readSuspiciousSets(db: Db) {
-  const [s, f] = await Promise.all([
+  const [s, f, repeat] = await Promise.all([
     db.from("suspicious_wallets").select("address,note"),
     db.from("wallet_addresses").select("address").eq("is_watched", true).limit(500),
+    readRepeatOffenders(db).catch(() => new Set<string>()),
   ]);
   return {
+    repeat,
     marked: new Set<string>((s.data ?? []).map((r: any) => String(r.address).toLowerCase())),
     notes: new Map<string, string>((s.data ?? []).map((r: any) => [String(r.address).toLowerCase(), r.note ?? ""])),
     followed: new Set<string>((f.data ?? []).map((r: any) => String(r.address).toLowerCase())),
   };
+}
+
+/** Repeat offenders (owner 2026-11-24): genuinely suspicious in 2+ matches or in 1 "Suspeita alta" match, 60 days. Shared 60 s. */
+export async function readRepeatOffenders(db: Db, now = Date.now()): Promise<Set<string>> {
+  const { sharedCached } = await import("./shared-cache.server");
+  const list = await sharedCached("repeat-offenders-v1", { ttlMs: 60_000, staleMs: 10 * 60_000 }, async () => {
+    const since = new Date(now - 60 * 86_400_000).toISOString();
+    const [{ data: ev, error }, { data: hi }] = await Promise.all([
+      db.from("wallet_match_events").select("wallet,match_id,reasons").gte("event_at", since).limit(20000),
+      db.from("fix_snapshots").select("match_id").eq("level", "alta").gte("as_of", since).limit(5000),
+    ]);
+    if (error) throw new Error("wallet_match_events: " + error.message);
+    const { repeatOffenders } = await import("./engine/match-bettors");
+    return [...repeatOffenders(ev ?? [], new Set((hi ?? []).map((r: any) => r.match_id as string)))];
+  });
+  return new Set(list);
+}
+
+/** Every match where a wallet was flagged as suspicious, with the reasons, money, side and how the match ended. */
+export async function readWalletSuspicionHistory(db: Db, address: string) {
+  const w = address.toLowerCase();
+  const { genuineSuspicion } = await import("./engine/match-bettors");
+  const { data: ev, error } = await db.from("wallet_match_events").select("match_id,kind,team,side,market,usd,reasons,event_at").eq("wallet", w).order("event_at", { ascending: false }).limit(1000);
+  if (error) throw new Error("Histórico indisponível.");
+  const by = new Map<string, any>();
+  for (const e of ev ?? []) {
+    const m = by.get(e.match_id) ?? { matchId: e.match_id, first: e.event_at, last: e.event_at, usd: 0, events: 0, reasons: new Set<string>(), kinds: new Set<string>(), teams: new Set<string>(), markets: new Set<string>(), genuine: false };
+    m.events++; m.usd += Number(e.usd) || 0; m.first = e.event_at < m.first ? e.event_at : m.first; m.last = e.event_at > m.last ? e.event_at : m.last;
+    for (const r of e.reasons ?? []) m.reasons.add(r);
+    m.kinds.add(e.kind); if (e.team) m.teams.add(e.team); if (e.market) m.markets.add(e.market);
+    if (genuineSuspicion(e.reasons ?? [])) m.genuine = true;
+    by.set(e.match_id, m);
+  }
+  const ids = [...by.keys()];
+  const info = new Map<string, any>();
+  const peak = new Map<string, { score: number; level: string }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const [{ data: ms }, { data: fx }] = await Promise.all([
+      db.from("matches").select("id,status,scheduled_at,winner_team_id,team1_id,team2_id,team1:teams!matches_team1_id_fkey(name),team2:teams!matches_team2_id_fkey(name),tournament:tournaments(name)").in("id", chunk),
+      db.from("fix_snapshots").select("match_id,score,level").in("match_id", chunk).limit(5000),
+    ]);
+    for (const m of ms ?? []) info.set(m.id, m);
+    for (const f of fx ?? []) { const p = peak.get(f.match_id); if (!p || f.score > p.score) peak.set(f.match_id, { score: f.score, level: f.level }); }
+  }
+  const matches = [...by.values()].map((m) => {
+    const x = info.get(m.matchId);
+    const winner = x?.winner_team_id ? (x.winner_team_id === x.team1_id ? x.team1?.name : x.winner_team_id === x.team2_id ? x.team2?.name : null) : null;
+    return {
+      matchId: m.matchId, match: x ? `${x.team1?.name ?? "?"} x ${x.team2?.name ?? "?"}` : "Partida", tournament: x?.tournament?.name ?? null,
+      status: x?.status ?? null, kickoff: x?.scheduled_at ?? null, winner, first: m.first, last: m.last, usd: m.usd, events: m.events,
+      reasons: [...m.reasons].filter((r) => r !== "reincidente" && r !== "seguida"), kinds: [...m.kinds], teams: [...m.teams], markets: [...m.markets],
+      genuine: m.genuine, fix: peak.get(m.matchId) ?? null,
+      backedWinner: winner ? [...m.teams].includes(winner) : null,
+    };
+  }).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+  const repeat = await readRepeatOffenders(db);
+  return { address: w, repeatOffender: repeat.has(w), matches, genuineMatches: matches.filter((m) => m.genuine).length };
 }
 
 /** "Quem está apostando" in one match: every observed wallet, its side and money, tags and entry/exit timeline. */
@@ -485,7 +545,7 @@ export async function readMatchBettors(db: Db, matchId: string, now = Date.now()
   const loaded = await loadIntegrityInput(db, matchId, now);
   if (!loaded) return null;
   const sets = await readSuspiciousSets(db);
-  const r = matchBettors(loaded.input, now, sets.marked);
+  const r = matchBettors(loaded.input, now, sets.marked, sets.repeat);
   const addrs = r.bettors.slice(0, 200).map((b) => b.wallet);
   const { data: ws } = addrs.length ? await db.from("wallet_addresses").select("address,alias").in("address", addrs) : { data: [] };
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
@@ -538,7 +598,7 @@ export async function detectWalletMatchEvents(db: Db, now = Date.now(), deadline
     if (Date.now() > deadline - 2_000) break;
     const loaded = await loadIntegrityInput(db, row.matchId, now);
     if (!loaded) continue;
-    const r = matchBettors(loaded.input, now, sets.marked);
+    const r = matchBettors(loaded.input, now, sets.marked, sets.repeat);
     const byWallet = new Map(r.bettors.map((b) => [b.wallet, b]));
     // One event per fill: a side switch, exit or entry outranks the "aumentou" of the same fill.
     const PRI: Record<string, number> = { trocou_de_lado: 0, saiu: 1, entrou: 2, aumentou: 3 };
@@ -605,7 +665,7 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
   const a = analyzeIntegrity(loaded.input, now);
   const flow = summarizeMoneyFlow(loaded.input, now);
   const sets = await readSuspiciousSets(db);
-  const mb = matchBettors(loaded.input, now, sets.marked);
+  const mb = matchBettors(loaded.input, now, sets.marked, sets.repeat);
   const [{ data: m }, { data: elo }] = await Promise.all([
     db.from("matches").select("team1_id,format").eq("id", matchId).maybeSingle(),
     db.from("shadow_forecasts").select("team1_id,team1_prob,created_at").eq("match_id", matchId).eq("model_version", "elo-series-v1/k24")

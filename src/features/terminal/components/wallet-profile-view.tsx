@@ -44,6 +44,7 @@ import { LargeMovementList } from "./large-movement-list";
 import { WalletCurrentHoldings } from "./wallet-current-holdings";
 import { WalletNetworkSection, WalletSummary } from "./wallet-summary";
 import { MarkSuspiciousButton } from "./match-bettors-panel";
+import { WalletSuspicionHistory } from "./wallet-suspicion-history";
 
 interface WalletProfileViewProps {
   address: string;
@@ -185,6 +186,7 @@ export function WalletProfileView({ address }: WalletProfileViewProps) {
         description="Explore cada compra e venda, os mercados negociados e as posições que conseguimos reconstruir. Operações observadas não são o saldo completo da conta."
       />
       <FollowWalletActions address={address} />
+      <WalletSuspicionHistory address={address} />
       <Button
         variant="outline"
         disabled={query.isFetching || recent.isFetching || ledger.isFetching}

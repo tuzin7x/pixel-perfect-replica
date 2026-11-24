@@ -113,6 +113,21 @@ export const getFixPaper = createServerFn({ method: "GET" })
     return sharedCached("fix-paper-v1", { ttlMs: 60_000, staleMs: 600_000 }, () => readFixPaper(supabaseAdmin));
   });
 
+/** Histórico de suspeita de uma carteira: cada partida em que foi suspeita (dona 2026-11-24). */
+export const getWalletSuspicionHistory = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { address: string }) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(i?.address ?? "")) throw new Error("Carteira inválida.");
+    return { address: i.address.toLowerCase() };
+  })
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readWalletSuspicionHistory } = await import("./integrity-monitor.server");
+    return readWalletSuspicionHistory(supabaseAdmin, data.address);
+  });
+
 /** Feed ao vivo de operações de US$ 20+ (um jogo ou todos os jogos ao vivo/próximos), dona 2026-11-23. */
 export const getLiveTrades = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

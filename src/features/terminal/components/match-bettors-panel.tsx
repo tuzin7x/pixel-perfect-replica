@@ -11,6 +11,7 @@ import { relativeTime } from "@/lib/relative-time";
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
 const TAG: Record<string, { label: string; tone: string; hint: string }> = {
   marcada: { label: "marcada", tone: "border-red-500/60 text-red-300", hint: "Você marcou esta carteira como suspeita" },
+  reincidente: { label: "reincidente", tone: "border-red-500 bg-red-500/20 text-red-200", hint: "Já foi suspeita em 2+ partidas, ou numa partida com Suspeita alta no índice de fix" },
   nova: { label: "nova", tone: "border-amber-500/50 text-amber-300", hint: "Vista pelo 7x pela primeira vez há menos de 7 dias" },
   grande: { label: "grande", tone: "border-sky-500/50 text-sky-300", hint: "US$ 1.000 ou mais neste jogo" },
   contra_o_fluxo: { label: "contra o fluxo", tone: "border-zinc-400/50 text-zinc-200", hint: "Aposta no lado oposto ao da maioria do dinheiro" },
@@ -21,7 +22,7 @@ const TAG: Record<string, { label: string; tone: string; hint: string }> = {
 const KIND: Record<string, string> = { entrou: "entrou", aumentou: "aumentou", saiu: "saiu", trocou_de_lado: "trocou de lado" };
 
 /** Important tags only ("nova" alone is noise: most wallets are new to the 7x). */
-const SHOWN_TAGS = ["marcada", "compras_altas_repetidas", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
+const SHOWN_TAGS = ["marcada", "reincidente", "compras_altas_repetidas", "grande", "trocou_de_lado", "saiu_antes_do_jogo", "contra_o_fluxo"] as const;
 export const MIN_EVENT_USD = 20;
 
 /** "Quem está apostando" (owner 2026-11-23, simplified): who, which team, how much, how long ago. */
@@ -72,7 +73,7 @@ export function MatchBettorsPanel({ matchId }: { matchId: string }) {
             <ul className="mt-3 divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60">
               {shown.map((b) => {
                 const marked = b.tags.includes("marcada");
-                const tags = SHOWN_TAGS.filter((t) => t !== "marcada" && b.tags.includes(t));
+                const tags = SHOWN_TAGS.filter((t) => t !== "marcada" && b.tags.includes(t)).sort((x) => (x === "reincidente" ? -1 : 0));
                 return (
                   <li key={b.wallet} className={"grid grid-cols-[4px_minmax(0,1fr)_auto] items-center gap-3 py-2 pr-2 " + (b.suspicious ? "bg-red-500/[0.06]" : "")}
                     title={`${b.fills} operação(ões) · US$ ${Math.round(b.toA)} em ${d.match.teamA}, US$ ${Math.round(b.toB)} em ${d.match.teamB}`}>

@@ -81,6 +81,8 @@ vi.mock("@/features/terminal/components/match-markets-panel", () => ({ MatchMark
 vi.mock("./radar-ranking", () => ({ RadarRanking: () => null }));
 vi.mock("./fix-validation-panel", () => ({ FixValidationPanel: () => null }));
 vi.mock("@/features/terminal/components/fix-validation-panel", () => ({ FixValidationPanel: () => null }));
+vi.mock("./wallet-suspicion-history", () => ({ WalletSuspicionHistory: () => null }));
+vi.mock("@/features/terminal/components/wallet-suspicion-history", () => ({ WalletSuspicionHistory: () => null }));
 vi.mock("@/features/terminal/components/radar-ranking", () => ({ RadarRanking: () => null }));
 vi.mock("@/features/terminal/components/latency-target-setting", () => ({ LatencyTargetSetting: () => null }));
 vi.mock("@/lib/pro-terminal.functions", () => ({

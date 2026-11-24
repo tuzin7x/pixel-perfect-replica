@@ -12,7 +12,7 @@ export const REPEAT_BIG_COUNT = 2;
 /** A wallet is "fresh" when the 7x first saw it at most this long before its first fill in this match. */
 export const FRESH_MS = 7 * 86_400_000;
 
-export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "compras_altas_repetidas";
+export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "compras_altas_repetidas" | "reincidente";
 export interface BettorEvent { wallet: string; kind: "entrou" | "aumentou" | "saiu" | "trocou_de_lado"; side: Side; usd: number; ts: number; market: string }
 export interface Bettor {
   wallet: string;
@@ -30,7 +30,7 @@ export interface Bettor {
   tags: BettorTag[];
 }
 
-export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<string> = new Set()): { bettors: Bettor[]; events: BettorEvent[]; leader: Side | null } {
+export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<string> = new Set(), repeat: Set<string> = new Set()): { bettors: Bettor[]; events: BettorEvent[]; leader: Side | null } {
   const fills = directionalFills(input, asOf);
   // Direction of each raw fill: + toward its team when BUY, toward the other when SELL. For "holding" we track
   // net exposure per side: a BUY of team X adds to X; a SELL of team X's outcome removes from X.
@@ -84,6 +84,7 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     if (holding === null && w.last < input.kickoffMs && w.peak >= 50) tags.push("saiu_antes_do_jogo");
     if (w.switched) tags.push("trocou_de_lado");
     if (marked.has(wallet.toLowerCase())) tags.push("marcada");
+    if (repeat.has(wallet.toLowerCase())) tags.push("reincidente");
     if ([...(buysByTx.get(wallet)?.values() ?? [])].filter((v) => v >= REPEAT_BIG_USD).length >= REPEAT_BIG_COUNT) tags.push("compras_altas_repetidas");
     return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags };
   }).sort((a, b) => b.usd - a.usd);
@@ -92,8 +93,32 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
 
 /** Suspicious = marked by an admin, followed, or new-and-big, or switched side / left before kickoff with big money. */
 export function isSuspicious(b: Bettor, followed: Set<string> = new Set()): boolean {
-  if (b.tags.includes("marcada") || followed.has(b.wallet.toLowerCase())) return true;
+  if (b.tags.includes("marcada") || b.tags.includes("reincidente") || followed.has(b.wallet.toLowerCase())) return true;
   if (b.tags.includes("nova") && b.tags.includes("grande")) return true;
   if (b.tags.includes("compras_altas_repetidas")) return true;
   return b.tags.includes("grande") && (b.tags.includes("trocou_de_lado") || b.tags.includes("saiu_antes_do_jogo"));
+}
+
+/**
+ * Suspicion the wallet earned by its own behaviour in a match (owner 2026-11-24), from the tags stored with each event:
+ * marked, repeated high buys, or big money with a side switch / early exit / a fresh wallet. "reincidente" and
+ * "seguida" never count here, so a repeat offender does not grow its own history just by entering new matches.
+ */
+export function genuineSuspicion(tags: readonly string[]): boolean {
+  const t = new Set(tags);
+  return t.has("marcada") || t.has("compras_altas_repetidas") || (t.has("grande") && (t.has("trocou_de_lado") || t.has("saiu_antes_do_jogo") || t.has("nova")));
+}
+
+/** Repeat offenders: genuinely suspicious in 2+ matches, or in 1 match that reached "Suspeita alta" on the fix index. */
+export function repeatOffenders(events: { wallet: string; match_id: string; reasons: readonly string[] }[], highFixMatches: Set<string>): Set<string> {
+  const by = new Map<string, Set<string>>();
+  for (const e of events) {
+    if (!genuineSuspicion(e.reasons ?? [])) continue;
+    const w = e.wallet.toLowerCase();
+    const s = by.get(w) ?? new Set<string>();
+    s.add(e.match_id); by.set(w, s);
+  }
+  const out = new Set<string>();
+  for (const [w, ms] of by) if (ms.size >= 2 || [...ms].some((m) => highFixMatches.has(m))) out.add(w);
+  return out;
 }
