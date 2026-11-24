@@ -108,3 +108,41 @@ export const approveCopyOrder = createServerFn({ method: "POST" })
     const { approveCopy } = await import("./trading.server");
     return approveCopy(supabaseAdmin, context.userId, data);
   });
+
+/**
+ * How this viewer's manual bets leave (owner 2026-11-24): the real-account holder through the Stockholm server
+ * (her key lives only there); everyone else from their own browser vault (R58). Never errors for other users.
+ */
+export const getBetRoute = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { holdsRealAccount } = await import("./real-account");
+    if (!holdsRealAccount(context.userId)) return { holder: false as const };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readSettings, walletReady, spentTodayCents } = await import("./trading.server");
+    const { readFlags } = await import("./ops-control.server");
+    const settings = await readSettings(supabaseAdmin);
+    const [ready, flags, spent] = await Promise.all([walletReady(supabaseAdmin, settings), readFlags(supabaseAdmin), spentTodayCents(supabaseAdmin)]);
+    const hb = ready.hb;
+    return {
+      holder: true as const, executor: settings.executor,
+      alive: !!hb && Date.now() - hb.at < 30_000, mode: hb?.mode ?? null, keyOk: !!hb?.keyOk,
+      geo: ready.geo, balanceUsd: hb?.balanceUsd ?? null, realTrading: !!flags.real_trading,
+      maxOrderCents: settings.maxOrderCents, maxDayCents: settings.maxDayCents, maxPrice: settings.maxPrice, spentTodayCents: spent,
+    };
+  });
+
+/** One real order of the holder (the ticket follows it until the server reports the result). */
+export const getRealOrder = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((i: { id: string }) => {
+    if (!/^[0-9a-f-]{36}$/i.test(i?.id ?? "")) throw new Error("Ordem inválida.");
+    return i.id;
+  })
+  .handler(async ({ context, data }) => {
+    const { assertRealAccountHolder } = await import("./pro-terminal-admin.server");
+    await assertRealAccountHolder(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: o } = await (supabaseAdmin as any).from("real_orders").select("id,status,reason,filled_size,avg_price,amount_cents,sent_at,created_at,updated_at").eq("id", data).maybeSingle();
+    return o ?? null;
+  });
