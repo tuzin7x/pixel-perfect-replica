@@ -7,6 +7,7 @@ import {
 } from "@/lib/my-wallet.functions";
 import { normalizePrivateKey, openKey, passwordProblem, sealKey } from "@/lib/vault-crypto";
 import { guardOrder, statusFromResponse } from "@/lib/engine/trading-guards";
+import { ServerAccountCard } from "./server-account-card";
 import { TerminalPageIntro, friendlyCard, friendlySubcard } from "@/features/terminal/components/terminal-friendly";
 
 const usd = (c: number) => "US$ " + (c / 100).toFixed(2).replace(".", ",");
@@ -32,6 +33,7 @@ export function MyWalletView() {
         description="Opere e copie carteiras com a sua própria conta da Polymarket. A chave fica cifrada com uma senha que só você sabe: nem o 7x consegue abrir.">
         <p className="text-xs text-muted-foreground">As ordens são assinadas e enviadas do seu navegador. Elas só funcionam onde a Polymarket permite abrir posições a partir da sua conexão.</p>
       </TerminalPageIntro>
+      <ServerAccountCard />
       {q.isLoading && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {q.isError && <p role="alert" className="text-sm text-red-300">{(q.error as Error).message}</p>}
       {d && !d.vault && <CreateVault />}
