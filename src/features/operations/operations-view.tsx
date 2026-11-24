@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { WalletChip } from "@/components/wallet-chip";
-import { RealTradingPanel, useTradingStatus } from "./real-trading-panel";
+import { CopytradeRealSettings, RealTradingPanel, useTradingStatus } from "./real-trading-panel";
 import { unfollowTerminalWallet } from "@/lib/pro-terminal.functions";
 import { Link } from "@tanstack/react-router";
 import { currentUserQuery } from "@/lib/queries";
@@ -203,6 +203,7 @@ export function CopytradeView() {
           {holder && <RealCopyPill />}
         </div>
       </TerminalPageIntro>
+      {holder && <CopytradeRealSettings />}
       <form className={friendlyCard + " flex flex-wrap items-end gap-3"} onSubmit={(e) => { e.preventDefault(); if (ADDRESS_RE.test(addr.trim())) add.mutate(); }}>
         <label className="min-w-[16rem] flex-1 text-sm font-semibold">
           Seguir uma carteira

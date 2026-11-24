@@ -40,7 +40,7 @@ export function SidebarNav({ isAdmin }: { unread?: number; isAdmin: boolean }) {
 }
 
 /** Contextual sub-tabs of the current workspace, at the top of the content (desktop and phone). */
-export function WorkspaceTabs({ isAdmin, isOwner = false }: { isAdmin: boolean; isOwner?: boolean }) {
+export function WorkspaceTabs({ isAdmin, isOwner = false, userName = null }: { isAdmin: boolean; isOwner?: boolean; userName?: string | null }) {
   const path = usePath();
   const [open, setOpen] = useState(false);
   const w = workspaceFor(path);
@@ -69,7 +69,7 @@ export function WorkspaceTabs({ isAdmin, isOwner = false }: { isAdmin: boolean; 
             )}
           >
             <t.icon className="size-4" aria-hidden="true" />
-            {t.label}
+            {t.userLabel && userName ? userName : t.label}
           </Link>
         );
       })}
