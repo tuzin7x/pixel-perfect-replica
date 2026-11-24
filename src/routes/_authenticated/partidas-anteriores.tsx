@@ -9,6 +9,8 @@ import {Badge} from "@/components/ui/badge";
 import {supabase} from "@/integrations/supabase/client";
 import {formatDateTime} from "@/lib/format";
 import { friendlyErrorMessage } from "@/lib/friendly-error";
+import { matchesQuery } from "@/lib/queries";
+import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 
 const PAGE_SIZE=50;
 const FROM="2026-01-01T00:00:00.000Z";
@@ -67,6 +69,29 @@ async function read2026Archive(page:number,team:string){
   return {rows:(data??[]).map((m:any)=>({...m,bot:picks.get(m.id)??null})),count:count??0};
 }
 
+/**
+ * Games that just ended (owner 2026-11-24: they leave the live screens and come here): the Polymarket or its live
+ * channel already ended the series, the official source has not closed it yet. Click opens the match and its report.
+ */
+function JustEnded(){
+  const {data}=useQuery(matchesQuery);
+  const ended=usePolymarketEnded(true);
+  const rows=(data??[]).filter(m=>m.status==="live"&&ended[m.id]&&!ended[m.id]!.stale);
+  if(!rows.length)return null;
+  return <Card className="mb-5 p-4" aria-label="Acabaram agora">
+    <h2 className="text-sm font-black">Acabaram agora</h2>
+    <p className="text-xs text-muted-foreground">A Polymarket já encerrou a série; o resultado oficial chega em seguida. Clique para ver o relatório.</p>
+    <ul className="mt-2 divide-y divide-border/50">
+      {rows.map(m=>{const e=ended[m.id]!;return <li key={m.id}>
+        <Link to="/partidas/$matchId" params={{matchId:m.id}} className="flex min-h-12 items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-accent/60">
+          <span className="min-w-0"><span className="block truncate font-semibold">{m.team1?.name??"A definir"} x {m.team2?.name??"A definir"}</span>
+            <span className="block truncate text-xs text-muted-foreground">{m.tournament?.name??"Torneio"}</span></span>
+          <span className="shrink-0 rounded bg-emerald-500/15 px-2 py-0.5 text-xs font-black text-emerald-300">acabou{e.leader?` · ${e.leader}`:""}</span>
+        </Link></li>;})}
+    </ul>
+  </Card>;
+}
+
 function PastMatches2026(){
   const {q}=Route.useSearch();
   const [draft,setDraft]=useState(q??"");
@@ -82,6 +107,7 @@ function PastMatches2026(){
   return <AppShell>
     <PageHeader eyebrow="Partidas encerradas" title="Resultados de 2026"
       description="Resultados oficiais de Counter-Strike disponíveis na PandaScore. Todas as equipes e campeonatos da fonte, sem corte por ranking ou tier."/>
+    {page===0&&!term&&<JustEnded/>}
     <Card className="mb-5 space-y-3 p-4">
       <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e=>{
         e.preventDefault();setPage(0);setTerm(draft.trim());

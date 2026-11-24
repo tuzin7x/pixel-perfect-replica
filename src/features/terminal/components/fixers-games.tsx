@@ -116,8 +116,8 @@ export function FixersGamesView() {
   const prefetch = (id: string) => void client.prefetchQuery({ queryKey: ["integrity", "decision", id], queryFn: () => decide({ data: { matchId: id } }), staleTime: 10_000 });
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const now = Date.now();
-  // A series that ends shows as "ACABOU" for 90 min instead of vanishing (owner 2026-11-24); the official Sports
-  // channel ends it on screen the moment it publishes the end (usePolymarketEnded), before the 20 s board refresh.
+  // A series that ends leaves the open list at once (owner 2026-11-24: "só os jogos ao vivo"; it goes to Partidas,
+  // where its final report opens): the official Sports channel ends it the moment it publishes the end.
   const pmEnded = usePolymarketEnded(true);
   const all: Row[] = (q.data?.rows ?? []).map((r) => {
     const e = r.status === "live" ? pmEnded[r.matchId] : undefined;
@@ -127,11 +127,10 @@ export function FixersGamesView() {
   const rank = (r: Row) => (r.status === "live" ? 0 : justEnded(r) ? 1 : r.status === "finished" ? 3 : 2);
   const rows = all
     .filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())))
-    .filter((r) => filter === "all" ? r.status !== "finished" || justEnded(r) : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
+    .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
     .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) : rank(a) === 1 ? (b.endedAtMs ?? 0) - (a.endedAtMs ?? 0) : rank(a) === 3 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   const selected = (picked && all.find((r) => r.matchId === picked)) || rows[0] || null;
   const live = all.filter((r) => r.status === "live").length;
-  const endedNow = all.filter(justEnded).length;
   const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
   const susp = all.filter((r) => r.status !== "finished").reduce((s, r) => s + (r.suspicious ?? 0), 0);
   return (
@@ -145,7 +144,6 @@ export function FixersGamesView() {
         </button>
         <div className="flex flex-wrap gap-2 font-mono text-xs">
           <span className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-red-200"><b>{live}</b> ao vivo</span>
-          {endedNow > 0 && <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-emerald-200"><b>{endedNow}</b> acabaram agora</span>}
           <span className="rounded-md border border-border px-2 py-1"><b>{upcoming}</b> próximos</span>
           <span className={"rounded-md border px-2 py-1 " + (susp ? "border-red-500/40 text-red-200" : "border-border")}><b>{susp}</b> carteiras suspeitas</span>
         </div>

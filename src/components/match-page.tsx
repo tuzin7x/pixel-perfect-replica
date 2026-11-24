@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { FinalReportCard } from "@/features/terminal/components/final-report-card";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -45,6 +46,8 @@ export function MatchPageView({ matchId }: { matchId: string }) {
           Atualização do status ao vivo indisponível: {liveStatus.error instanceof Error ? liveStatus.error.message : "consulte a Administração"}.
         </p>
       )}
+      {/* Final report of the bot when the game ended (owner 2026-11-24: "quando clicar aparece o relatório"). */}
+      {me?.isAdmin && match.status !== "upcoming" && <div className="mb-3 empty:hidden"><FinalReportCard matchId={match.id} /></div>}
       <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} />
       {me?.id&&match.team1&&match.team2&&<MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>}
       {me?.id&&match.team1&&match.team2&&<PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>}
