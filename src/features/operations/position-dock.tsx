@@ -271,14 +271,14 @@ function useVideoPip(draw: (ctx: CanvasRenderingContext2D, w: number) => number,
   const open = useCallback(async () => {
     if (ref.current) return;
     const canvas = document.createElement("canvas");
-    canvas.width = 640;
+    canvas.width = 1260;
     const paint = () => {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       const h = drawRef.current(ctx, canvas.width);
       if (canvas.height !== h) { canvas.height = h; drawRef.current(ctx, canvas.width); }
     };
-    canvas.height = 220;
+    canvas.height = 600;
     paint();
     const video = document.createElement("video");
     video.muted = true;
@@ -301,35 +301,65 @@ function useVideoPip(draw: (ctx: CanvasRenderingContext2D, w: number) => number,
 
 /** Canvas picture of the positions for the video pin (same data as the cards, read from the query cache). */
 function paintPositions(ctx: CanvasRenderingContext2D, w: number, positions: OpenPosition[], client: QueryClient): number {
-  const list = positions.slice(0, 4);
-  const H = 56 + list.length * 170;
+  // Drawn at 3x a 420 px design (sharp when the browser enlarges the pinned window); the top 34 px stay clear
+  // for the controls the browser draws over a pinned video.
+  const S = w / 420, list = positions.slice(0, 3);
+  const TOP = 34, HEAD = 34, CARD = 150, GAP = 8;
+  const H = Math.round((TOP + HEAD + list.length * (CARD + GAP) + 6) * S);
   if (ctx.canvas.height !== H) return H;
-  ctx.fillStyle = "#0b0b0f"; ctx.fillRect(0, 0, w, H);
-  ctx.fillStyle = "#ff1f3d"; ctx.beginPath(); ctx.arc(26, 28, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.font = "bold 26px system-ui, sans-serif"; ctx.textBaseline = "middle";
-  ctx.fillText(`Minhas posições (${positions.length})`, 44, 28);
-  const total = positions.reduce((t, p) => t + p.valueUsd, 0);
-  ctx.textAlign = "right"; ctx.fillStyle = "#a1a1aa"; ctx.font = "24px ui-monospace, monospace"; ctx.fillText(usd(total), w - 20, 28); ctx.textAlign = "left";
+  ctx.setTransform(S, 0, 0, S, 0, 0);
+  const W = 420;
+  const font = (px: number, weight = 600, mono = false) => `${weight} ${px}px ${mono ? "ui-monospace, SFMono-Regular, Menlo, monospace" : "Inter, system-ui, -apple-system, Segoe UI, sans-serif"}`;
+  const text = (t: string, x: number, y: number, o: { px: number; w?: number; mono?: boolean; color?: string; align?: CanvasTextAlign; max?: number }) => {
+    ctx.font = font(o.px, o.w ?? 600, o.mono); ctx.fillStyle = o.color ?? "#f4f4f5"; ctx.textAlign = o.align ?? "left";
+    let s = t;
+    if (o.max) while (s.length > 1 && ctx.measureText(s).width > o.max) s = s.slice(0, -2) + "…";
+    ctx.fillText(s, x, y);
+  };
+  const box = (x: number, y: number, bw: number, bh: number, r: number, fill: string, stroke?: string) => {
+    ctx.beginPath();
+    if (typeof (ctx as any).roundRect === "function") (ctx as any).roundRect(x, y, bw, bh, r); else ctx.rect(x, y, bw, bh);
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+  };
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#09090b"; ctx.fillRect(0, 0, W, H / S);
+  // Header (below the browser's controls).
+  const hy = TOP + HEAD / 2;
+  ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(18, hy, 4, 0, Math.PI * 2); ctx.fill();
+  text(`Minhas posições (${positions.length})`, 30, hy, { px: 14, w: 700 });
+  text(usd(positions.reduce((t, p) => t + p.valueUsd, 0)), W - 14, hy, { px: 13, mono: true, color: "#a1a1aa", align: "right" });
   list.forEach((p, i) => {
-    const y = 56 + i * 170;
-    ctx.fillStyle = "#16161d"; ctx.fillRect(12, y + 6, w - 24, 158);
+    const y = TOP + HEAD + i * (CARD + GAP);
+    box(10, y, W - 20, CARD, 12, "#131318", "#27272a");
     const sc = client.getQueryData<Score | null>(["position-score", p.eventSlug]) ?? null;
-    ctx.textAlign = "center";
+    // Score strip.
+    box(18, y + 8, W - 36, 50, 9, "#000000");
     if (sc) {
-      ctx.fillStyle = "#fff"; ctx.font = "bold 40px ui-monospace, monospace"; ctx.fillText(`${sc.maps.a} : ${sc.maps.b}`, w / 2, y + 36);
-      ctx.font = "bold 22px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.fillText(sc.a.slice(0, 18), w / 2 - 70, y + 36);
-      ctx.textAlign = "left"; ctx.fillText(sc.b.slice(0, 18), w / 2 + 70, y + 36);
-      ctx.textAlign = "center"; ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif";
-      ctx.fillText(sc.ended ? "Encerrado" : `${sc.map ? `Mapa ${sc.map} de ${sc.bestOf}` : `MD${sc.bestOf}`}${sc.rounds && !sc.ended ? ` · ${sc.rounds.a}–${sc.rounds.b} rounds` : ""}`, w / 2, y + 68);
-    } else { ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif"; ctx.fillText(p.title.slice(0, 50), w / 2, y + 40); }
-    ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "bold 26px system-ui, sans-serif"; ctx.fillText(p.outcome.slice(0, 28), 28, y + 104);
-    ctx.textAlign = "right"; ctx.font = "bold 30px ui-monospace, monospace"; ctx.fillText(odd(p.curPrice), w - 28, y + 104);
-    const up = p.pnlUsd >= 0;
-    ctx.textAlign = "left"; ctx.fillStyle = "#a1a1aa"; ctx.font = "20px system-ui, sans-serif";
-    ctx.fillText(`${cents(p.avgPrice)} → ${cents(p.curPrice)} · vale ${usd(p.valueUsd)}`, 28, y + 142);
-    ctx.textAlign = "right"; ctx.fillStyle = up ? "#6ee7b7" : "#fca5a5"; ctx.font = "bold 22px system-ui, sans-serif";
-    ctx.fillText(`${up ? "+" : ""}${usd(p.pnlUsd)}${p.pnlPct !== null ? ` (${up ? "+" : ""}${Math.round(p.pnlPct * 100)}%)` : ""}`, w - 28, y + 142);
+      ctx.font = font(22, 800, true);
+      const gap = ctx.measureText(`${sc.maps.a} : ${sc.maps.b}`).width / 2 + 12;
+      text(sc.a, W / 2 - gap, y + 25, { px: 13, w: 700, color: "#fb923c", align: "right", max: 140 });
+      text(`${sc.maps.a} : ${sc.maps.b}`, W / 2, y + 25, { px: 22, w: 800, mono: true, align: "center" });
+      text(sc.b, W / 2 + gap, y + 25, { px: 13, w: 700, color: "#60a5fa", max: 140 });
+      const sub = sc.ended ? "Encerrado" : `${sc.map ? `Mapa ${sc.map} de ${sc.bestOf}` : `MD${sc.bestOf}`}${sc.rounds && !sc.ended ? ` · ${sc.rounds.a}–${sc.rounds.b} rounds` : ""}`;
+      ctx.font = font(11, 500);
+      const half = ctx.measureText(sub).width / 2;
+      if (sc.live && !sc.ended) { ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(W / 2 - half - 2, y + 46, 3, 0, Math.PI * 2); ctx.fill(); }
+      text(sub, W / 2 + 5, y + 46, { px: 11, w: 500, color: "#a1a1aa", align: "center" });
+    } else text(p.title, W / 2, y + 33, { px: 12, w: 500, color: "#a1a1aa", align: "center", max: W - 60 });
+    // Side and odd.
+    text(p.title.replace(/^Counter-Strike:\s*/i, ""), 22, y + 72, { px: 10, w: 500, color: "#71717a", max: W - 44 });
+    text(p.outcome, 22, y + 92, { px: 16, w: 800, max: W - 120 });
+    text(odd(p.curPrice), W - 22, y + 92, { px: 20, w: 800, mono: true, align: "right" });
+    // Figures.
+    const up = p.pnlUsd >= 0, cols = [22, 150, 290];
+    const lab = ["cotas", "vale", "resultado"];
+    lab.forEach((l, k) => text(l, cols[k]!, y + 114, { px: 10, w: 500, color: "#71717a" }));
+    text(`${p.size.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} · ${cents(p.avgPrice)} → ${cents(p.curPrice)}`, cols[0]!, y + 131, { px: 12, w: 700, mono: true, max: 125 });
+    text(usd(p.valueUsd), cols[1]!, y + 131, { px: 12, w: 700, mono: true });
+    text(`${up ? "+" : ""}${usd(p.pnlUsd)}${p.pnlPct !== null ? ` (${up ? "+" : ""}${Math.round(p.pnlPct * 100)}%)` : ""}`, cols[2]!, y + 131, { px: 12, w: 800, color: up ? "#34d399" : "#f87171", max: W - cols[2]! - 18 });
   });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.textAlign = "left";
   return H;
 }
