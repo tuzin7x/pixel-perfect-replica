@@ -217,7 +217,12 @@ describe("isolation (display only)", () => {
     for (const f of ["src/lib/polymarket/sports-live.ts", "src/lib/polymarket/sports-live-socket.ts", "src/lib/polymarket/use-sports-live.ts", "src/components/match-live-status.tsx"]) {
       const src = readFileSync(join(process.cwd(), f), "utf8");
       const imports = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]!);
-      for (const i of imports) expect(i, f + " imports " + i).not.toMatch(/engine\/|settle|pregame|opinion|ledger|supabase|\.server|functions|query-persist|react-query/);
+      // engine/live-win-prob is the display-only "Placar × preço" math (owner 2026-11-24): pure, no pick, no record.
+      for (const i of imports.filter((x) => x !== "@/lib/engine/live-win-prob")) expect(i, f + " imports " + i).not.toMatch(/engine\/|settle|pregame|opinion|ledger|supabase|\.server|functions|query-persist|react-query/);
+    }
+    const math = readFileSync(join(process.cwd(), "src/lib/engine/live-win-prob.ts"), "utf8");
+    expect([...math.matchAll(/from\s+"([^"]+)"/g)]).toEqual([]); // imports nothing at all
+    for (const f of [] as string[]) {
     }
   });
 });

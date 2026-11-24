@@ -99,9 +99,11 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
   const rows = (await listIntegrityMatches(db, now)).filter((r) => items.some((i) => i.id === r.matchId));
   const ctx = await buildFixContexts(db, rows, rows.map((r) => items.find((i) => i.id === r.matchId)?.loaded ?? null), now);
   let n = 0;
+  const live: { input: (typeof items)[number]["loaded"]["input"]; preA: number | null }[] = [];
   for (const it of items) {
     const row = rows.find((r) => r.matchId === it.id);
     const f = fixScore(it.loaded.input, now, ctx.get(it.id) ?? { tier: row?.tier ?? null });
+    if (it.stage === "live") live.push({ input: it.loaded.input, preA: f.openA });
     const { data: last } = await db.from("fix_snapshots").select("as_of,score,level").eq("match_id", it.id).eq("model_version", FIX_MODEL_VERSION)
       .order("as_of", { ascending: false }).limit(1);
     if (!fixSnapshotDue(last?.[0] ?? null, f.score, f.level, it.stage, now)) continue;
@@ -125,6 +127,11 @@ async function recordFixSnapshots(db: Db, items: { id: string; loaded: NonNullab
         if (pe) throw new Error(`fix_paper_entries ${it.id}: ${pe.message}`);
       }
     }
+  }
+  // "Placar × preço" in test (migration 0199): one row per live match per run; a failure never stops the fix history.
+  if (live.length) {
+    const { recordScorePrice } = await import("./score-price.server");
+    await recordScorePrice(db, live, now).catch(() => 0);
   }
   return n;
 }
