@@ -17,7 +17,7 @@ describe("navigation by task (redesign 2026-11-23)", () => {
   it("five destinations plus Ajustes, one active at a time", () => {
     route.pathname = "/pro-terminal/wallets";
     render(<SidebarNav isAdmin />);
-    for (const label of ["Início", "Partidas", "Fixers", "Operações", "7x Predict", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    for (const label of ["Ao vivo", "Histórico", "Fixers", "Operações", "7x Predict", "Ajustes"]) expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(6);
     const active = screen.getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page");
     expect(active.map((a) => a.textContent)).toEqual(["Fixers"]);

@@ -27,7 +27,7 @@ export const placeOrder = createServerFn({ method: "POST" })
     }) => {
       if (!/^\d{10,90}$/.test(i?.tokenId ?? "")) throw new Error("Token inválido.");
       if (i.side !== "BUY" && i.side !== "SELL") throw new Error("Lado inválido.");
-      if (!(Number(i.amountUsd) >= 1 && Number(i.amountUsd) <= 1000))
+      if (!(Number(i.amountUsd) >= 1 && Number(i.amountUsd) <= 1_000_000))
         throw new Error("Valor inválido.");
       if (!(Number(i.limitPrice) > 0 && Number(i.limitPrice) < 1))
         throw new Error("Preço inválido.");
