@@ -59,6 +59,7 @@ export function ServerAccountCard() {
           <label className="block text-xs font-semibold">Como você entra na Polymarket
             <select value={sig} onChange={(e) => setSig(Number(e.target.value))} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm">
               <option value={1}>E-mail ou Google</option>
+              <option value={3}>Conta nova da Polymarket (deposit wallet)</option>
               <option value={2}>Carteira do navegador (MetaMask)</option>
             </select>
           </label>
@@ -66,6 +67,7 @@ export function ServerAccountCard() {
             {saveM.isPending ? "Trancando e enviando…" : d.robot ? "Guardar no servidor" : "Servidor desligado agora"}
           </button>
           {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
+          <p className="text-[11px] text-muted-foreground">Se escolher o tipo errado, o robô troca sozinho para "conta nova" quando a Polymarket pedir.</p>
           <p className="text-[11px] text-muted-foreground">A chave fica no servidor da dona do 7x (ela tem acesso ao servidor). Use uma conta só para isso, com o valor que você vai apostar.</p>
         </form>
       ) : (
