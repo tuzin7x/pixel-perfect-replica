@@ -13,6 +13,8 @@ export interface RawFill {
 }
 export interface FeedTrade {
   id: string; tx: string; wallet: string; side: "BUY" | "SELL"; condition: string; outcome: string | null;
+  /** Outcome token (a manual bet from the feed buys the same token). */
+  token: string;
   size: number; usd: number; price: number; ts: number; matchId: string | null;
   /** This wallet bought US$ 150+ in 2+ transactions of the same match (within the read window). */
   repeatBig: boolean;
@@ -24,7 +26,7 @@ export function aggregateFills(fills: RawFill[], minUsd = FEED_MIN_USD, limit = 
     const id = `${f.tx}|${f.wallet}|${f.side}|${f.token}`;
     const cur = by.get(id);
     if (cur) { cur.size += f.size; cur.usd += f.usd; cur.ts = Math.max(cur.ts, f.ts); }
-    else by.set(id, { id, tx: f.tx, wallet: f.wallet, side: f.side, condition: f.condition, outcome: f.outcome, size: f.size, usd: f.usd, price: 0, ts: f.ts, matchId: f.matchId, repeatBig: false });
+    else by.set(id, { id, tx: f.tx, wallet: f.wallet, side: f.side, condition: f.condition, outcome: f.outcome, token: f.token, size: f.size, usd: f.usd, price: 0, ts: f.ts, matchId: f.matchId, repeatBig: false });
   }
   const all = [...by.values()];
   const bigBuys = new Map<string, number>();

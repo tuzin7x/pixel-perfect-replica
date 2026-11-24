@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+// 7x Intelligence · copytrade em tempo real (servidor do dono em Estocolmo, 2026-11-24).
+// Vê a compra de uma carteira seguida no Bitcoin 5 minutos e manda a ordem na hora, com a chave que fica SÓ neste
+// servidor (/etc/7x-copytrade.env). O site liga/desliga (Operações › Copytrade), escolhe as carteiras e os limites e
+// mostra cada cópia; ele nunca recebe a chave. Duas fontes, a mais rápida vence:
+//   1) canal de negociações em tempo real da Polymarket (RTDS), que publica o negócio no momento do casamento;
+//   2) a blockchain Polygon (OrderFilled das bolsas CLOB V2), filtrada pelos endereços seguidos, como reserva.
+// Modo TESTE por padrão (LIVE_MODE=test): decide tudo e registra no site como "teria comprado", sem mandar ordem.
+// Ordem real só com LIVE_MODE=live no servidor E "Ordens reais" + "Copytrade real" ligados no site, dentro dos limites,
+// e com a Polymarket dizendo que este servidor pode operar (geoblock). Nada disso é contornado.
+import WebSocketPkg from "ws";
+
+const VERSION = "copytrade-1.0.0";
+const SITE = (process.env.SITE_URL || "https://screenshot-to-story-504.lovable.app").replace(/\/$/, "");
+const TOKEN = process.env.LIVE_INGEST_TOKEN || "";
+const RPC = process.env.POLYGON_RPC || "https://polygon-bor-rpc.publicnode.com";
+const RTDS = process.env.RTDS_URL || "wss://ws-live-data.polymarket.com";
+const LIVE = process.env.LIVE_MODE === "live";
+const PK = (process.env.POLYMARKET_PRIVATE_KEY || "").trim();
+const FUNDER = (process.env.POLYMARKET_FUNDER_ADDRESS || "").trim();
+const SIG_TYPE = Number(process.env.POLYMARKET_SIGNATURE_TYPE || 1);
+const CLOB = "https://clob.polymarket.com";
+const GAMMA = "https://gamma-api.polymarket.com";
+const TOPIC = "0xd543adfd945773f1a62f74f0ee55a5e3b9b1a28262980ba90b1a89f2ea84d8ee";
+const EXCHANGES = ["0xe111180000d2663c0091e4f400237545b87b996b", "0xe2222d279d744050d28e00520010520000310f59", "0xe3333700ca9d93003f00f0f71f8515005f6c00aa"];
+const WS = globalThis.WebSocket ?? WebSocketPkg;
+
+if (TOKEN.length < 24) { console.error("LIVE_INGEST_TOKEN ausente ou curto demais."); process.exit(1); }
+const keyOk = /^(0x)?[0-9a-fA-F]{64}$/.test(PK) && /^0x[0-9a-fA-F]{40}$/.test(FUNDER);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const lc = (s) => String(s ?? "").toLowerCase();
+
+// ---------- site ----------
+async function site(path, body) {
+  const res = await fetch(`${SITE}/api/public/exec/${path}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(8000) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${path} HTTP ${res.status} ${j.reason ?? ""}`);
+  return j;
+}
+
+// ---------- wallet (key only here) ----------
+let clob = null, signer = null;
+async function client() {
+  if (clob) return clob;
+  if (!keyOk) throw new Error("chave não configurada neste servidor");
+  const { ClobClient } = await import("@polymarket/clob-client-v2");
+  const { createWalletClient, http } = await import("viem");
+  const { privateKeyToAccount } = await import("viem/accounts");
+  const { polygon } = await import("viem/chains");
+  const account = privateKeyToAccount((PK.startsWith("0x") ? PK : "0x" + PK));
+  const wallet = createWalletClient({ account, chain: polygon, transport: http() });
+  const l1 = new ClobClient({ host: CLOB, chain: 137, signer: wallet, signatureType: SIG_TYPE, funderAddress: FUNDER });
+  const creds = await l1.createOrDeriveApiKey();
+  clob = new ClobClient({ host: CLOB, chain: 137, signer: wallet, creds, signatureType: SIG_TYPE, funderAddress: FUNDER });
+  signer = account.address;
+  return clob;
+}
+const tickCache = new Map();
+async function sendFak(tokenId, side, amountUsd, limitPrice) {
+  const c = await client();
+  const { OrderType, Side } = await import("@polymarket/clob-client-v2");
+  let meta = tickCache.get(tokenId);
+  if (!meta) { meta = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]); tickCache.set(tokenId, meta); }
+  const amount = side === "BUY" ? amountUsd : Math.floor((amountUsd / limitPrice) * 100) / 100;
+  return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount, side: side === "BUY" ? Side.BUY : Side.SELL, orderType: OrderType.FAK },
+    { tickSize: meta[0], negRisk: meta[1] }, OrderType.FAK);
+}
+function statusOf(res) {
+  if (!res || res.error || res.success === false || (res.errorMsg && String(res.errorMsg).length)) return "rejected";
+  const st = lc(res.status);
+  if (st === "matched") return "filled";
+  if (st === "unmatched") return "cancelled";
+  return "submitted";
+}
+const fills = (res, side) => {
+  const making = Number(res?.makingAmount), taking = Number(res?.takingAmount);
+  return { filledSize: side === "BUY" ? (Number.isFinite(taking) ? taking : null) : (Number.isFinite(making) ? making : null),
+    avgPrice: side === "BUY" && making > 0 && taking > 0 ? making / taking : null };
+};
+
+// ---------- state from the site ----------
+let cfg = null, cfgAt = 0, spentLocal = 0;
+let geo = { blocked: null, country: null, region: null }, balanceUsd = null;
+const feeds = { rtds: "conectando", chain: "conectando", rtdsLastMsg: 0, copies: 0, lastLatencyMs: null };
+async function refreshGeo() {
+  try { const r = await fetch("https://polymarket.com/api/geoblock", { signal: AbortSignal.timeout(5000) }); const j = await r.json(); geo = { blocked: typeof j.blocked === "boolean" ? j.blocked : null, country: j.country ?? null, region: j.region ?? null }; }
+  catch { geo = { blocked: null, country: null, region: null }; }
+  if (keyOk) try { const b = await (await client()).getBalanceAllowance({ asset_type: "COLLATERAL" }); balanceUsd = b?.balance != null ? Number(b.balance) / 1e6 : null; } catch { /* next round */ }
+}
+async function pullConfig() {
+  const next = await site("config", { mode: LIVE ? "real" : "teste", keyOk, signer, funder: keyOk ? FUNDER : null, geo, balanceUsd, version: VERSION,
+    feeds: { rtds: feeds.rtds, chain: feeds.chain, copies: feeds.copies, lastLatencyMs: feeds.lastLatencyMs, btcTokens: btc.size } });
+  cfg = next; cfgAt = Date.now(); spentLocal = 0;
+  follows = new Set(cfg.follows ?? []);
+  for (const q of cfg.queued ?? []) void manual(q);
+}
+
+// ---------- Bitcoin 5-minute markets (they roll every 300 s) ----------
+const btc = new Map(); // tokenId -> { slug, outcome, conditionId }
+async function refreshBtc() {
+  const now = Math.floor(Date.now() / 1000), base = now - (now % 300);
+  for (const ts of [base - 300, base, base + 300, base + 600]) {
+    const slug = `btc-updown-5m-${ts}`;
+    if ([...btc.values()].some((m) => m.slug === slug)) continue;
+    try {
+      const r = await fetch(`${GAMMA}/events?slug=${slug}`, { signal: AbortSignal.timeout(6000) });
+      const ev = (await r.json())?.[0];
+      const m = ev?.markets?.[0];
+      if (!m) continue;
+      const tokens = JSON.parse(m.clobTokenIds ?? "[]"), outcomes = JSON.parse(m.outcomes ?? "[]");
+      tokens.forEach((t, i) => btc.set(String(t), { slug, outcome: outcomes[i] ?? null, conditionId: lc(m.conditionId), endTs: ts + 300 }));
+    } catch { /* retry next round */ }
+  }
+  for (const [t, m] of btc) if (m.endTs < now - 600) btc.delete(t);
+}
+
+// ---------- copy decision ----------
+let follows = new Set();
+const seen = new Map(); // dedupe across both feeds
+async function onTrade(t) {
+  // t: { wallet, tokenId, side, price, usd, tx, ts, source }
+  if (t.side !== "BUY" || !follows.has(t.wallet)) return;
+  const mkt = btc.get(t.tokenId);
+  const markets = cfg?.markets ?? ["btc5m"];
+  if (!mkt || !markets.includes("btc5m")) return;
+  const key = `${t.tx}|${t.wallet}|${t.tokenId}`;
+  if (seen.has(key)) return;
+  seen.set(key, Date.now());
+  const detectedAt = Date.now();
+  const s = cfg?.settings;
+  if (!s || Date.now() - cfgAt > 15_000) return log("sem configuração recente do site; cópia ignorada", key);
+  const reasons = [];
+  if (!cfg.switches.realTrading) reasons.push("Ordens reais desligadas no site.");
+  if (!cfg.switches.copytradeReal) reasons.push("Copytrade real desligado no site.");
+  if (!keyOk) reasons.push("Chave não configurada no servidor.");
+  if (geo.blocked !== false) reasons.push(geo.blocked ? `A Polymarket bloqueia ordens a partir deste servidor (${geo.country}).` : "País não confirmado pela Polymarket.");
+  if (t.usd < s.copyMinSourceUsd) return; // too small to copy: not even recorded
+  const ageS = Math.round((Date.now() - t.ts) / 1000);
+  if (ageS > s.maxSignalAgeS) reasons.push(`Sinal velho demais (${ageS} s).`);
+  const left = s.maxDayCents - cfg.spentTodayCents - spentLocal;
+  const amountCents = Math.min(s.maxOrderCents, left);
+  if (amountCents < 100) reasons.push("Limite do dia atingido.");
+  const limit = Math.min(s.maxPrice, Math.round((t.price + s.maxPriceDrift) * 100) / 100);
+  if (!(limit > 0 && limit < 1) || t.price > s.maxPrice) reasons.push(`Preço acima do máximo (${Math.round(s.maxPrice * 100)}¢).`);
+  const base = { kind: "copy", idempotencyKey: `vps:${t.tx}:${t.wallet}:${t.tokenId}`.slice(0, 200), sourceRef: `${t.wallet}@${t.tx}`, tokenId: t.tokenId,
+    conditionId: mkt.conditionId, outcome: mkt.outcome, side: "BUY", limitPrice: limit, amountCents: Math.max(1, amountCents), marketSlug: mkt.slug,
+    detectedAt, geo };
+  if (reasons.length || !LIVE) {
+    const why = reasons.length ? reasons.join(" ") : `Modo teste: teria comprado ${mkt.outcome} por US$ ${(amountCents / 100).toFixed(2)} até ${Math.round(limit * 100)}¢.`;
+    log("não enviada:", why, `(${t.source}, ${Date.now() - t.ts} ms após o negócio)`);
+    return site("report", { ...base, status: "discarded", reason: why, response: { latencyMs: Date.now() - t.ts, source: t.source } }).catch((e) => log("relato falhou:", e.message));
+  }
+  spentLocal += amountCents;
+  let res;
+  const sentAt = Date.now();
+  try { res = await sendFak(t.tokenId, "BUY", amountCents / 100, limit); } catch (e) { res = { error: e.message }; }
+  const status = statusOf(res);
+  if (status === "rejected" || status === "cancelled") spentLocal -= amountCents;
+  feeds.copies++; feeds.lastLatencyMs = sentAt - t.ts;
+  log(`CÓPIA ${status}: ${mkt.outcome} US$ ${(amountCents / 100).toFixed(2)} até ${Math.round(limit * 100)}¢ · ${sentAt - t.ts} ms após o negócio (${t.source})`, res?.errorMsg || res?.error || "");
+  await site("report", { ...base, status, sentAt, clobOrderId: res?.orderID ?? null, ...fills(res, "BUY"), reason: res?.errorMsg || res?.error || null,
+    response: { ...res, latencyMs: sentAt - t.ts, source: t.source } }).catch((e) => log("relato falhou:", e.message));
+}
+
+// ---------- manual orders queued on the site ----------
+const claiming = new Set();
+async function manual(q) {
+  if (claiming.has(q.id)) return;
+  claiming.add(q.id);
+  try {
+    if (!LIVE || !keyOk || geo.blocked !== false) return; // stays queued; the site shows why the server is not ready
+    const c = await site("claim", { id: q.id });
+    if (!c.claimed) return;
+    let res;
+    try { res = await sendFak(q.tokenId, q.side, q.amountCents / 100, q.limitPrice); } catch (e) { res = { error: e.message }; }
+    const status = statusOf(res);
+    log(`MANUAL ${status}: ${q.outcome ?? q.tokenId} US$ ${(q.amountCents / 100).toFixed(2)}`, res?.errorMsg || res?.error || "");
+    await site("report", { kind: "result", id: q.id, status, clobOrderId: res?.orderID ?? null, ...fills(res, q.side), reason: res?.errorMsg || res?.error || null, response: res });
+  } catch (e) { log("ordem manual falhou:", e.message); } finally { setTimeout(() => claiming.delete(q.id), 60_000); }
+}
+
+// ---------- feed 1: RTDS (real-time trades) ----------
+function rtds() {
+  let ws, ping, watchdog;
+  const open = () => {
+    try { ws = new WS(RTDS); } catch (e) { feeds.rtds = "erro"; return setTimeout(open, 3000); }
+    ws.onopen = () => {
+      feeds.rtds = "conectado"; feeds.rtdsLastMsg = Date.now();
+      ws.send(JSON.stringify({ action: "subscribe", subscriptions: [{ topic: "activity", type: "trades" }] }));
+      ping = setInterval(() => { try { ws.send("PING"); } catch { /* reconnect below */ } }, 5000);
+      watchdog = setInterval(() => { if (Date.now() - feeds.rtdsLastMsg > 30_000) { try { ws.close(); } catch { /* */ } } }, 5000);
+    };
+    ws.onmessage = (ev) => {
+      feeds.rtdsLastMsg = Date.now();
+      const raw = typeof ev.data === "string" ? ev.data : ev.data?.toString?.() ?? "";
+      if (!raw || raw[0] !== "{") return;
+      let m; try { m = JSON.parse(raw); } catch { return; }
+      const p = m.payload ?? m;
+      const wallet = lc(p.proxyWallet ?? p.user ?? p.wallet);
+      const tokenId = String(p.asset ?? p.asset_id ?? p.tokenId ?? "");
+      if (!wallet || !tokenId || !follows.has(wallet)) return;
+      const price = Number(p.price), size = Number(p.size);
+      if (!(price > 0 && price < 1 && size > 0)) return;
+      let ts = Number(p.timestamp ?? m.timestamp ?? Date.now()); if (ts < 1e12) ts *= 1000;
+      void onTrade({ wallet, tokenId, side: String(p.side).toUpperCase() === "SELL" ? "SELL" : "BUY", price, usd: price * size, tx: lc(p.transactionHash ?? p.transaction_hash ?? `rtds-${ts}`), ts, source: "tempo real" });
+    };
+    ws.onclose = () => { feeds.rtds = "reconectando"; clearInterval(ping); clearInterval(watchdog); setTimeout(open, 1500); };
+    ws.onerror = () => { try { ws.close(); } catch { /* */ } };
+  };
+  open();
+}
+
+// ---------- feed 2: Polygon logs filtered by followed makers ----------
+let rpcId = 0;
+async function rpc(method, params) {
+  const res = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }), signal: AbortSignal.timeout(8000) });
+  const j = await res.json(); if (j.error) throw new Error(`${method}: ${j.error.message}`); return j.result;
+}
+function decode(l) {
+  const d = l.data || "0x"; if (d.length < 2 + 64 * 5) return null;
+  const w = (i) => BigInt("0x" + d.slice(2 + i * 64, 2 + (i + 1) * 64));
+  const side = w(0) === 0n ? "BUY" : "SELL", token = w(1).toString(), makerAmt = Number(w(2)) / 1e6, takerAmt = Number(w(3)) / 1e6;
+  const tokens = side === "BUY" ? takerAmt : makerAmt, usd = side === "BUY" ? makerAmt : takerAmt;
+  if (!(tokens > 0 && usd > 0)) return null;
+  return { wallet: "0x" + String(l.topics[2]).slice(-40).toLowerCase(), tokenId: token, side, price: usd / tokens, usd, tx: lc(l.transactionHash),
+    ts: l.blockTimestamp ? Number(BigInt(l.blockTimestamp)) * 1000 : Date.now(), source: "blockchain" };
+}
+async function chain() {
+  let last = 0;
+  for (;;) {
+    try {
+      const head = Number(BigInt(await rpc("eth_blockNumber", []))) - 1;
+      if (!last || head - last > 300) last = head - 2;
+      const list = [...follows];
+      if (head > last && list.length) {
+        const to = Math.min(head, last + 10);
+        const logs = await rpc("eth_getLogs", [{ fromBlock: "0x" + (last + 1).toString(16), toBlock: "0x" + to.toString(16), address: EXCHANGES,
+          topics: [TOPIC, null, list.map((a) => "0x" + a.slice(2).padStart(64, "0"))] }]);
+        for (const l of logs) { const t = decode(l); if (t) void onTrade(t); }
+        last = to; feeds.chain = "conectado";
+      } else if (!list.length) last = head;
+    } catch (e) { if (!/invalid block range|header not found/i.test(e.message)) { feeds.chain = "erro"; log("blockchain:", e.message); } }
+    await sleep(800);
+  }
+}
+
+// ---------- main ----------
+async function main() {
+  log(`copytrade 7x ${VERSION} · ${LIVE ? "MODO REAL" : "modo teste (nenhuma ordem é enviada)"} · site ${SITE}`);
+  if (keyOk) { try { await client(); log(`carteira: assinante ${signer} · fundos em ${FUNDER}`); } catch (e) { log("carteira:", e.message); } }
+  else log("sem chave: só observa e registra o que faria");
+  await refreshGeo(); log(`Polymarket vê este servidor como ${geo.country ?? "?"} · ${geo.blocked === false ? "liberado" : geo.blocked ? "BLOQUEADO (nenhuma ordem sai)" : "não confirmado"}`);
+  await refreshBtc();
+  rtds(); void chain();
+  setInterval(() => void refreshBtc(), 20_000);
+  setInterval(() => void refreshGeo(), 60_000);
+  setInterval(() => { const cut = Date.now() - 3_600_000; for (const [k, at] of seen) if (at < cut) seen.delete(k); }, 600_000);
+  for (;;) {
+    try { await pullConfig(); } catch (e) { log("site:", e.message); }
+    await sleep(2000);
+  }
+}
+main();
