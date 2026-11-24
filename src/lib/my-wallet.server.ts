@@ -24,7 +24,7 @@ export async function readMyWallet(db: Db, userId: string, now = Date.now()) {
 }
 
 export async function spentToday(db: Db, userId: string, now = Date.now()) {
-  const { data } = await db.from("user_real_orders").select("amount_cents,status,created_at").eq("user_id", userId)
+  const { data } = await db.from("user_real_orders").select("amount_cents,status,created_at").eq("user_id", userId).eq("source", "copytrade")
     .gte("created_at", new Date(dayStartUtc(now)).toISOString()).in("status", ["detected", "submitted", "partially_filled", "filled"]);
   // A reservation ("detected") counts for 2 minutes, so two tabs cannot both spend the same budget.
   return (data ?? []).filter((r: any) => r.status !== "detected" || now - Date.parse(r.created_at) < 120_000)
@@ -97,9 +97,10 @@ export async function reserveMyOrder(db: Db, userId: string, r: ReserveInput, no
   const lim = { ...DEFAULT_COPY, ...(s ?? {}) };
   const spent = await spentToday(db, userId, now);
   const reasons: string[] = [];
-  if (r.amountCents > lim.max_order_cents) reasons.push(`Acima do seu limite por ordem (US$ ${(lim.max_order_cents / 100).toFixed(2)}).`);
-  if (spent + r.amountCents > lim.max_day_cents) reasons.push(`Passaria do seu limite do dia (US$ ${(lim.max_day_cents / 100).toFixed(2)}).`);
-  if (r.side === "BUY" && r.limitPrice > Number(lim.max_price)) reasons.push(`Preço acima do seu máximo (${Math.round(Number(lim.max_price) * 100)}¢).`);
+  // Limits bind the automatic copies only; a manual bet is the user's own decision (owner 2026-11-24).
+  if (r.source === "copytrade" && r.amountCents > lim.max_order_cents) reasons.push(`Acima do seu limite por ordem (US$ ${(lim.max_order_cents / 100).toFixed(2)}).`);
+  if (r.source === "copytrade" && spent + r.amountCents > lim.max_day_cents) reasons.push(`Passaria do seu limite do dia (US$ ${(lim.max_day_cents / 100).toFixed(2)}).`);
+  if (r.source === "copytrade" && r.side === "BUY" && r.limitPrice > Number(lim.max_price)) reasons.push(`Preço acima do seu máximo (${Math.round(Number(lim.max_price) * 100)}¢).`);
   const row = {
     user_id: userId, idempotency_key: r.idempotencyKey, source: r.source, source_ref: r.sourceRef ?? null, condition_id: r.conditionId ?? null,
     token_id: r.tokenId, outcome: r.outcome ?? null, side: r.side, limit_price: r.limitPrice, amount_cents: r.amountCents,

@@ -24,7 +24,6 @@ import {
   Crown,
   FlaskConical,
   Gamepad2,
-  Home,
   LayoutDashboard,
   Medal,
   MessagesSquare,
@@ -39,6 +38,8 @@ import {
   Trophy,
   WalletCards,
 } from "lucide-react";
+import { History } from "lucide-react";
+import { LiveDotIcon } from "@/components/live-dot-icon";
 
 export type NavItem = {
   to: string;
@@ -76,8 +77,9 @@ export type Workspace = {
 };
 
 export const NAV_CATEGORIES: NavCategory[] = [
-  { label: "Início", icon: Home, items: [{ to: "/inicio", label: "Início", icon: Home }] },
-  { label: "Partidas", icon: Swords, items: [{ to: "/partidas-anteriores", label: "Partidas", icon: Swords }] },
+  // Owner 2026-11-24: the home is "Ao vivo" with a blinking red live signal; finished matches are "Histórico".
+  { label: "Ao vivo", icon: LiveDotIcon, items: [{ to: "/inicio", label: "Ao vivo", icon: LiveDotIcon }] },
+  { label: "Histórico", icon: History, items: [{ to: "/partidas-anteriores", label: "Histórico", icon: History }] },
   {
     label: "Fixers",
     icon: Siren,
@@ -95,7 +97,7 @@ export const NAV_CATEGORIES: NavCategory[] = [
 
 export const WORKSPACES: Workspace[] = [
   {
-    label: "Partidas",
+    label: "Histórico",
     match: ["/partidas-anteriores", "/pro-terminal/matches"],
     tabs: [
       { to: "/partidas-anteriores", label: "Resultados", icon: Swords },
@@ -165,7 +167,7 @@ export function destinationFor(path: string): string | undefined {
   if (w?.label === "Operações") return "/carteira";
   if (w?.label === "7x Predict") return "/painel";
   if (w?.label === "Ajustes") return "/configuracoes";
-  if (w?.label === "Partidas" || path.startsWith("/partidas/")) return "/partidas-anteriores";
+  if (w?.label === "Histórico" || path.startsWith("/partidas/")) return "/partidas-anteriores";
   if (path.startsWith("/inicio")) return "/inicio";
   return undefined;
 }

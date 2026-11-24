@@ -2,8 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 /**
- * Every Polymarket market of a fixture with its outcome tokens (owner 2026-11-24: "betar em qualquer mercado do jogo").
- * Public market metadata from the official Gamma identity read; viewer-independent, shared 60 s (R33). The bet itself
+ * Every Polymarket market of a fixture with its outcome tokens (owner 2026-11-24: "betar em qualquer mercado do jogo",
+ * "mapa 1, 2, todos os outros"): the event of the linked market, read from the public Gamma API; viewer-independent,
+ * shared 20 s (R33). The bet itself
  * leaves the viewer's own browser vault (R58); this only says which tokens exist.
  */
 export const getMatchBetMarkets = createServerFn({ method: "GET" })
@@ -14,24 +15,27 @@ export const getMatchBetMarkets = createServerFn({ method: "GET" })
   })
   .handler(async ({ data }) => {
     const { sharedCached } = await import("./shared-cache.server");
-    return sharedCached(`bet-markets-v1:${data}`, { ttlMs: 60_000, staleMs: 10 * 60_000 }, async () => {
+    return sharedCached(`bet-markets-v2:${data}`, { ttlMs: 20_000, staleMs: 10 * 60_000 }, async () => {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { parseEventMarkets } = await import("./polymarket/event-markets");
       const db = supabaseAdmin as any;
-      const { data: links } = await db.from("match_market_links").select("condition_id,market_name").eq("match_id", data).limit(30);
-      const names = new Map<string, string>((links ?? []).map((l: any) => [String(l.condition_id).toLowerCase(), String(l.market_name ?? "").replace(/^Counter-Strike:\s*/i, "")]));
-      const conds = [...names.keys()];
+      const { data: links } = await db.from("match_market_links").select("condition_id").eq("match_id", data).limit(30);
+      const conds = [...new Set<string>((links ?? []).map((l: any) => String(l.condition_id).toLowerCase()))].slice(0, 20);
       if (!conds.length) return [];
-      const { fetchTerminalMarketIdentities } = await import("./terminal-market-identity.server");
-      const out: { conditionId: string; market: string; outcomes: { name: string; tokenId: string }[] }[] = [];
-      for (let i = 0; i < conds.length; i += 20) {
-        const ids = await fetchTerminalMarketIdentities(conds.slice(i, i + 20), Date.now()).catch(() => []);
-        for (const m of ids) {
-          const c = m.conditionId.toLowerCase();
-          out.push({ conditionId: c, market: names.get(c) || c.slice(0, 10), outcomes: m.clobTokenIds.map((t, k) => ({ name: m.outcomes[k] ?? `Opção ${k + 1}`, tokenId: String(t) })) });
-        }
+      const get = async (url: string) => {
+        const r = await fetch(url, { signal: AbortSignal.timeout(5_000), headers: { accept: "application/json" } });
+        if (!r.ok) throw new Error(`gamma ${r.status}`);
+        return r.json();
+      };
+      // The linked market names its event; the event holds every market of the match (maps, totals, handicaps).
+      const linked: any[] = await get(`https://gamma-api.polymarket.com/markets?${conds.map((c) => `condition_ids=${c}`).join("&")}`);
+      const slugs = [...new Set((Array.isArray(linked) ? linked : []).flatMap((m) => (m?.events ?? []).map((e: any) => String(e?.slug ?? ""))).filter((x) => /^[\w-]{3,200}$/.test(x)))].slice(0, 3);
+      const seen = new Set<string>();
+      const out = [];
+      for (const slug of slugs) {
+        const evs = await get(`https://gamma-api.polymarket.com/events?slug=${encodeURIComponent(slug)}`);
+        for (const m of parseEventMarkets(Array.isArray(evs) ? evs[0] : null)) if (!seen.has(m.conditionId)) { seen.add(m.conditionId); out.push(m); }
       }
-      // Series first, then maps in order, then the rest.
-      const rank = (s: string) => (/\(BO\d\)/i.test(s) ? 0 : /map(a)?\s*(\d)/i.test(s) ? 1 + Number(/(\d)/.exec(s)?.[1] ?? 9) : 20);
-      return out.sort((a, b) => rank(a.market) - rank(b.market) || a.market.localeCompare(b.market));
+      return out;
     });
   });

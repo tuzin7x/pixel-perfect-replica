@@ -102,6 +102,7 @@ export async function spentTodayCents(db: Db, now = Date.now()): Promise<number>
     .from("real_orders")
     .select("amount_cents,status")
     .gte("created_at", new Date(dayStartUtc(now)).toISOString())
+    .eq("source", "copytrade") // the day budget binds copies only; manual bets have no limit (owner 2026-11-24)
     .in("status", ["eligible", "submitted", "partially_filled", "filled"]);
   return (data ?? []).reduce((s: number, r: any) => s + (Number(r.amount_cents) || 0), 0);
 }
