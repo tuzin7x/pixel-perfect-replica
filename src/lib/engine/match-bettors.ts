@@ -109,16 +109,22 @@ export function genuineSuspicion(tags: readonly string[]): boolean {
   return t.has("marcada") || t.has("compras_altas_repetidas") || (t.has("grande") && (t.has("trocou_de_lado") || t.has("saiu_antes_do_jogo") || t.has("nova")));
 }
 
-/** Repeat offenders: genuinely suspicious in 2+ matches, or in 1 match that reached "Suspeita alta" on the fix index. */
-export function repeatOffenders(events: { wallet: string; match_id: string; reasons: readonly string[] }[], highFixMatches: Set<string>): Set<string> {
+/**
+ * Repeat offenders: genuinely suspicious in 2+ matches, or in 1 match that reached "Suspeita alta" on the current fix
+ * index ON the side the index pointed to (map match -> side; a null side or a Set entry accepts any side).
+ */
+export function repeatOffenders(events: { wallet: string; match_id: string; reasons: readonly string[]; side?: string | null }[], highFixMatches: Set<string> | Map<string, string | null>): Set<string> {
   const by = new Map<string, Set<string>>();
+  const onHigh = new Set<string>();
   for (const e of events) {
     if (!genuineSuspicion(e.reasons ?? [])) continue;
     const w = e.wallet.toLowerCase();
     const s = by.get(w) ?? new Set<string>();
     s.add(e.match_id); by.set(w, s);
+    const hi = highFixMatches instanceof Map ? highFixMatches.has(e.match_id) && (highFixMatches.get(e.match_id) == null || highFixMatches.get(e.match_id) === e.side) : highFixMatches.has(e.match_id);
+    if (hi) onHigh.add(w);
   }
   const out = new Set<string>();
-  for (const [w, ms] of by) if (ms.size >= 2 || [...ms].some((m) => highFixMatches.has(m))) out.add(w);
+  for (const [w, ms] of by) if (ms.size >= 2 || onHigh.has(w)) out.add(w);
   return out;
 }

@@ -1,3 +1,4 @@
+import { FIX_MODEL_VERSION } from "./engine/fix-score";
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped PostgREST rows (new 0185 tables) */
 /**
  * Alert center (7x NEXT): one inbox derived on read from what is already recorded, never a new judgement:
@@ -147,7 +148,7 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
     db.from("wallet_sync_runs").select("run_started_at,run_completed_at,error_count,trades_inserted").order("run_started_at", { ascending: false }).limit(5),
     db.from("alert_reads").select("alert_key").eq("user_id", userId).limit(5000),
     // Fix index v3 (migration 0195): first time a match reaches "Suspeita alta".
-    db.from("fix_snapshots").select("match_id,as_of,score,reasons").eq("level", "alta").gte("as_of", since).order("as_of", { ascending: true }).limit(2000),
+    db.from("fix_snapshots").select("match_id,as_of,score,reasons").eq("level", "alta").eq("model_version", FIX_MODEL_VERSION).gte("as_of", since).order("as_of", { ascending: true }).limit(2000),
     // Smart money (migration 0196): entries of elite wallets.
     db.from("elite_entries").select("id,match_id,wallet,username,pnl,market,team,usd,entered_at").gte("entered_at", since).order("entered_at", { ascending: true }).limit(2000),
   ]);
