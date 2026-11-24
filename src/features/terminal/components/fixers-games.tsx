@@ -34,7 +34,7 @@ type Filter = "all" | "live" | "upcoming" | "finished" | "susp";
 
 const RING: Record<Verdict, string> = { baixa: "#34d399", moderada: "#fbbf24", alta: "#fb923c", extremamente_alta: "#ff1f3d" };
 const READ_LABEL: Record<MoneyRead["strength"], string> = { forte: "forte", moderada: "moderada", fraca: "fraca", dividido: "dividido", sem_dados: "sem dados" };
-const TAG: Record<string, string> = { reincidente: "reincidente", marcada: "marcada", nova: "nova", grande: "grande", contra_o_fluxo: "contra o fluxo", saiu_antes_do_jogo: "saiu antes", trocou_de_lado: "trocou de lado" };
+const TAG: Record<string, string> = { reincidente: "reincidente", marcada: "marcada", nova: "conta nova", grande: "grande", contra_o_fluxo: "contra o fluxo", saiu_antes_do_jogo: "saiu antes", trocou_de_lado: "trocou de lado" };
 
 function relative(ms: number, now: number) {
   const m = Math.round((ms - now) / 60_000);

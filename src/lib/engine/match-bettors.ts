@@ -9,8 +9,21 @@ export const BIG_USD = 1_000;
 /** Owner 2026-11-23: buying several times with high values (US$ 150+ per transaction, 2 or more) is reported as suspicious. */
 export const REPEAT_BIG_USD = 150;
 export const REPEAT_BIG_COUNT = 2;
-/** A wallet is "fresh" when the 7x first saw it at most this long before its first fill in this match. */
+/** A wallet is "fresh" when the 7x first saw it at most this long before its first fill in this match (only when the
+ * real join date is not available). */
 export const FRESH_MS = 7 * 86_400_000;
+/** Owner 2026-11-24: an account created on Polymarket in the last 4 months is a "conta nova". */
+export const NEW_ACCOUNT_DAYS = 120;
+export const NEW_ACCOUNT_MS = NEW_ACCOUNT_DAYS * 86_400_000;
+
+/** Age of a Polymarket account in pt-BR ("hoje", "1 dia", "12 dias", "3 meses", "2 anos"). */
+export function accountAge(joinedAt: number, now: number): string {
+  const d = Math.max(0, Math.floor((now - joinedAt) / 86_400_000));
+  if (d === 0) return "hoje";
+  if (d < 60) return d === 1 ? "1 dia" : `${d} dias`;
+  if (d < 730) return `${Math.floor(d / 30)} meses`;
+  return `${Math.floor(d / 365)} anos`;
+}
 
 export type BettorTag = "nova" | "grande" | "contra_o_fluxo" | "saiu_antes_do_jogo" | "trocou_de_lado" | "marcada" | "compras_altas_repetidas" | "reincidente";
 export interface BettorEvent { wallet: string; kind: "entrou" | "aumentou" | "saiu" | "trocou_de_lado"; side: Side; usd: number; ts: number; market: string }
@@ -28,6 +41,8 @@ export interface Bettor {
   lastTs: number;
   markets: string[];
   tags: BettorTag[];
+  /** Polymarket join date (ms) when known. */
+  joinedAt: number | null;
 }
 
 export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<string> = new Set(), repeat: Set<string> = new Set()): { bettors: Bettor[]; events: BettorEvent[]; leader: Side | null } {
@@ -78,7 +93,10 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     const usd = w.A + w.B;
     const tags: BettorTag[] = [];
     const h = input.walletHistory?.[wallet];
-    if (h && w.first - h.firstSeenMs <= FRESH_MS) tags.push("nova");
+    const joinedAt = input.walletJoined?.[wallet] ?? input.walletJoined?.[wallet.toLowerCase()] ?? null;
+    // Real account age when the profile was read; the 7x "first seen" only without it.
+    if (joinedAt !== null) { if (asOf - joinedAt <= NEW_ACCOUNT_MS) tags.push("nova"); }
+    else if (!input.walletJoined && h && w.first - h.firstSeenMs <= FRESH_MS) tags.push("nova");
     if (usd >= BIG_USD) tags.push("grande");
     if (leader && holding && holding !== leader) tags.push("contra_o_fluxo");
     if (holding === null && w.last < input.kickoffMs && w.peak >= 50) tags.push("saiu_antes_do_jogo");
@@ -86,7 +104,7 @@ export function matchBettors(input: IntegrityInput, asOf: number, marked: Set<st
     if (marked.has(wallet.toLowerCase())) tags.push("marcada");
     if (repeat.has(wallet.toLowerCase())) tags.push("reincidente");
     if ([...(buysByTx.get(wallet)?.values() ?? [])].filter((v) => v >= REPEAT_BIG_USD).length >= REPEAT_BIG_COUNT) tags.push("compras_altas_repetidas");
-    return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags };
+    return { wallet, toA: w.A, toB: w.B, usd, holding, netUsd: net, status, fills: w.fills, firstTs: w.first, lastTs: w.last, markets: [...w.markets], tags, joinedAt };
   }).sort((a, b) => b.usd - a.usd);
   return { bettors, events: events.sort((a, b) => b.ts - a.ts), leader };
 }
