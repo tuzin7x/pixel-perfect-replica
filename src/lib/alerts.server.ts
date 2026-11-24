@@ -232,6 +232,15 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
       link: { to: "/pro-terminal/integridade/$matchId", params: { matchId: report.matchId } },
     });
   } catch (e) { gaps.push("relatórios: " + (e instanceof Error ? e.message : "erro")); }
+  // Closed site (owner 2026-11-24): every sign-up waiting for approval is an urgent notice.
+  try {
+    const { data: pend } = await db.from("account_approvals").select("user_id,email,requested_at").eq("status", "pending").limit(20);
+    for (const r of pend ?? []) items.push({
+      key: `aprovacao:${r.user_id}`, kind: "coleta", at: Date.parse(r.requested_at), priority: 1,
+      title: "Cadastro novo aguardando aprovação", detail: `${r.email ?? "conta nova"} criou conta e só entra no site depois que você aprovar em Administração › Aprovações.`,
+      link: { to: "/admin" },
+    });
+  } catch { /* the approvals table still answers in Administração */ }
   // Real-time collector down (owner 2026-11-24): no heartbeat for 5+ min. One alert per outage (keyed by the last beat).
   const { readCollectorHeartbeat, COLLECTOR_STALE_MS } = await import("./live-fills.server");
   const beat = await readCollectorHeartbeat(db).catch(() => null);

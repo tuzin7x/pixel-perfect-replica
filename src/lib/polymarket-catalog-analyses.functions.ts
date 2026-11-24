@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import {researchGammaGames,type CatalogResearchRow} from "./polymarket/catalog-research.server";
 

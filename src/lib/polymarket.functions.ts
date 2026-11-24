@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {getPolymarketQuotesForFixtures,getPolymarketCs2Catalog} from "./polymarket/market-data.server";
 import type {LocalFixture} from "./polymarket/market-data";
 import {effectiveFixtureStatus,scheduleState} from "./schedule-board";

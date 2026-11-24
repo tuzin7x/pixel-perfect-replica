@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ownerMax } from "@/lib/staff";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { missingRelation, type NotificationRow } from "@/lib/social/notifications";
 import { buildLeaderboard, communityErrorMessage, validAvatarPath, validatePostBody, type LeaderEntry } from "@/lib/social/community";
 

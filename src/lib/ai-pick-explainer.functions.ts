@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 
 /**
  * Pick explanation (audit 2026-11-13). Deterministic and free: built by `buildPickReport` from the

@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 
 export type ManualSettlementResult={
   status:"success"|"partial";settled:number;resolved:number;issues:string[];finishedAt:string;

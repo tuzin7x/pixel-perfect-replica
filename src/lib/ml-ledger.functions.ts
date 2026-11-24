@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { mlLedgerStats, mlEvolution } from "@/lib/engine/ml-pick";
 
 /** Signed-in: real (prospective) results of the ML model's recorded forecasts,

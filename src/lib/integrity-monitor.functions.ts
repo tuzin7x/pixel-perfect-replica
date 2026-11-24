@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { validateTerminalMatch } from "./pro-terminal-contracts";
 
 /** Monitor de integridade (p14): leitura do quadro de partidas. Admin only, like the rest of the Pro Terminal. */

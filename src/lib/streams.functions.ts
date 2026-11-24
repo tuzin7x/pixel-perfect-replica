@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { parseOfficialStream } from "@/lib/streams";
 
 type StreamResult = { url: string; platform: "YouTube" | "Twitch" | "Kick"; language: string | null };

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 export type JobHealth = { jobType: string; lastAt: string | null; lastStatus: string | null; lastOkAt: string | null;
   runs24h: number; errors24h: number; avgSeconds: number | null };

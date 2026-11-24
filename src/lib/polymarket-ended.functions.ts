@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { PolymarketEnded } from "@/lib/polymarket-ended.server";
 
 /** Live fixtures already ended on Polymarket or stuck "live" (display only, R52); see polymarket-ended.server. */

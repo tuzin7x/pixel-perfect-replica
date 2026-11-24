@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 
 /** Authenticated read, not a raw third-party data feed. */
 export const getCitoRankings=createServerFn({method:"GET"})

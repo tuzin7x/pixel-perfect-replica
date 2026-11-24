@@ -1,5 +1,5 @@
 import {createServerFn} from "@tanstack/react-start";
-import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
+import {requireSupabaseAuth} from "@/lib/approved-auth";
 import {validateAwpyDemoReport,type AwpyPlayer} from "./awpy-report";
 
 export type SavedAwpyReport={

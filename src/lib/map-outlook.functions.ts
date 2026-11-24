@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { SHADOW_CHAMPION, SHADOW_MAP_V2_VERSION } from "@/lib/engine/shadow-forecast";
 import { researchDisplayGate, type DisplayGate } from "@/lib/engine/research-display-gate";
 

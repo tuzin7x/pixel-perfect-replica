@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { PROVIDERS, PROVIDER_ENV } from "@/lib/providers/registry";
 
 async function assertAdmin(context: { supabase: any; userId: string }) {

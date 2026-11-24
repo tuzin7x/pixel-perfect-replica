@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- new 0185 tables are not in the generated types yet */
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import type { CopyRules } from "./engine/copytrade";
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;

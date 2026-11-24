@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 
 export const CITO_WEBHOOK_URL = "https://screenshot-to-story-504.lovable.app/api/public/webhooks/cito";
 

@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireSupabaseAuth } from "@/lib/approved-auth";
 import { ARENA_RULES_VERSION, AVATARS, STARTING_XP, arenaErrorMessage, validateNickname, type AvatarId } from "@/lib/arena/rules";
 
 export type ArenaProfile = {
