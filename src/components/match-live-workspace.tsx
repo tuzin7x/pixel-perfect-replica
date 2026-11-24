@@ -36,6 +36,7 @@ import { pregamePickEligible } from "@/lib/schedule-board";
 import { MapOutlookPanel } from "@/components/map-outlook-panel";
 import { pickClasses } from "@/components/pick-card";
 import type { PregameInsight } from "@/lib/engine/pregame";
+import { PolymarketLink } from "@/components/polymarket-link";
 import { MatchBettorsPanel } from "@/features/terminal/components/match-bettors-panel";
 import { LiveOddsCard } from "@/components/live-odds-card";
 import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
@@ -361,6 +362,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
           disabled={favorites.isPending} onClick={() => favorites.toggleMatch(match.id)}>
           {isFavorite ? "★ Nos favoritos" : "☆ Favoritar partida"}
         </Button>
+        <PolymarketLink url={quote?.marketUrl} className="h-11 sm:h-7" />
       </div>
       <Card className="overflow-hidden border-primary/15">
         <div className="flex items-start justify-between gap-3 border-b bg-muted/20 px-3 py-3 sm:px-4">
