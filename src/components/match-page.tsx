@@ -48,11 +48,10 @@ export function MatchPageView({ matchId }: { matchId: string }) {
       )}
       {/* Final report of the bot when the game ended (owner 2026-11-24: "quando clicar aparece o relatório"). */}
       {me?.isAdmin && match.status !== "upcoming" && <div className="mb-3 empty:hidden"><FinalReportCard matchId={match.id} /></div>}
-      <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} />
-      {me?.id&&match.team1&&match.team2&&<div className="mt-3"><MoreOnDemand label="Estatísticas de jogos anteriores (mapas e jogadores)">
+      <MatchLiveWorkspace match={match} tz={tz} staff={Boolean(me?.isAdmin)} leftFooter={me?.id&&match.team1&&match.team2?<MoreOnDemand label="Estatísticas de jogos anteriores (mapas e jogadores)">
         <MapStatsPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name} tz={tz}/>
         <PlayerFormPanel matchId={match.id} team1={match.team1.name} team2={match.team2.name}/>
-      </MoreOnDemand></div>}
+      </MoreOnDemand>:undefined} />
       {match.status==="finished"&&<AwpyMatchReport matchId={match.id}/>}
     </AppShell>
   );
