@@ -56,7 +56,9 @@ export function RealTradingPanel() {
   const setFlag = useServerFn(setOpsFlag);
   const flag = useMutation({
     mutationFn: (v: { key: string; enabled: boolean }) => setFlag({ data: v }),
-    onSuccess: refresh,
+    // One click turns it on: the switch shows the new state at once (owner 2026-11-24: "clicar 500 vezes").
+    onMutate: (v) => client.setQueryData(["trading-status"], (old: any) => old ? { ...old, flags: { ...old.flags, [v.key === "real_trading" ? "real" : "copy"]: v.enabled } } : old),
+    onSettled: refresh,
   });
   const save = useServerFn(saveLimits);
   const limits = useMutation({
@@ -149,7 +151,7 @@ export function RealTradingPanel() {
               </p>
             </div>
             <div className="rounded-xl border border-border/60 p-3">
-              <p className="text-xs text-muted-foreground">Saldo em USDC</p>
+              <p className="text-xs text-muted-foreground">Saldo</p>
               <p className="font-semibold">
                 {d.account?.balanceUsd != null ? usd(d.account.balanceUsd) : "—"}
               </p>
@@ -198,11 +200,10 @@ export function RealTradingPanel() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2">
             {(
               [
-                ["real_trading", "Ordens reais pelo ticket", d.flags.real],
-                ["copytrade_real", "Copytrade real automático", d.flags.copy],
+                ["real_trading", "Apostas reais (manual)", d.flags.real],
               ] as const
             ).map(([k, label, on]) => (
               <div
@@ -235,48 +236,6 @@ export function RealTradingPanel() {
             </p>
           )}
 
-          <form
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              limits.mutate(f as never);
-              setForm(null);
-            }}
-          >
-            {(
-              [
-                ["maxOrderUsd", "Máximo por ordem (US$)"],
-                ["maxDayUsd", "Máximo por dia (US$)"],
-                ["maxPriceCents", "Preço máximo de compra (¢)"],
-                ["maxDriftCents", "Copytrade: preço pode andar até (¢)"],
-                ["copyMinSourceUsd", "Copytrade: operação original mínima (US$)"],
-                ["maxSignalAgeS", "Copytrade: idade máxima do sinal (s)"],
-              ] as const
-            ).map(([k, label]) => (
-              <label key={k} className="text-xs font-semibold">
-                {label}
-                <input
-                  type="number"
-                  value={f[k]}
-                  onChange={(e) => setForm({ ...f, [k]: Number(e.target.value) })}
-                  className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
-                />
-              </label>
-            ))}
-            <button
-              type="submit"
-              disabled={limits.isPending}
-              className="col-span-2 min-h-10 rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground sm:col-span-3"
-            >
-              <ShieldCheck className="mr-1 inline size-4" aria-hidden="true" />
-              Salvar limites
-            </button>
-            {limits.isError && (
-              <p role="alert" className="col-span-2 text-sm text-red-300">
-                {(limits.error as Error).message}
-              </p>
-            )}
-          </form>
 
           {approveM.isError && (
             <p role="alert" className="text-sm text-red-300">
@@ -352,6 +311,90 @@ export function RealTradingPanel() {
           </p>
         </div>
       )}
+    </section>
+  );
+}
+
+
+/**
+ * Copytrade real (owner 2026-11-24: "copytrade é na outra aba"): its switch and its limits live in the Copytrade tab.
+ * The limits bind the automatic copies only (R58): the per-order value is the size of each copy.
+ */
+export function CopytradeRealSettings() {
+  const q = useTradingStatus();
+  const client = useQueryClient();
+  const refresh = () => void client.invalidateQueries({ queryKey: ["trading-status"] });
+  const setFlag = useServerFn(setOpsFlag);
+  const flag = useMutation({
+    mutationFn: (v: { key: string; enabled: boolean }) => setFlag({ data: v }),
+    onMutate: (v) => client.setQueryData(["trading-status"], (old: any) => old ? { ...old, flags: { ...old.flags, copy: v.enabled } } : old),
+    onSettled: refresh,
+  });
+  const save = useServerFn(saveLimits);
+  const limits = useMutation({ mutationFn: (v: Parameters<typeof save>[0]["data"]) => save({ data: v }), onSuccess: refresh });
+  const d = q.data;
+  const [form, setForm] = useState<Record<string, number> | null>(null);
+  const f = form ?? (d ? {
+    maxOrderUsd: d.settings.maxOrderCents / 100, maxDayUsd: d.settings.maxDayCents / 100,
+    maxPriceCents: Math.round(d.settings.maxPrice * 100), maxSignalAgeS: d.settings.maxSignalAgeS,
+    copyMinSourceUsd: d.settings.copyMinSourceUsd, maxDriftCents: Math.round(d.settings.maxPriceDrift * 100),
+  } : null);
+  if (!d || !f) return null;
+  const on = !!d.flags.copy;
+  return (
+    <section className="space-y-3 rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/[0.04] p-4" aria-label="Copytrade real">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">Copytrade real (automático)</h2>
+        <button type="button" role="switch" aria-checked={on} aria-label="Copytrade real automático" disabled={flag.isPending}
+          onClick={() => flag.mutate({ key: "copytrade_real", enabled: !on })}
+          className={"min-h-9 rounded-full border px-3 text-sm font-bold " + (on ? "border-emerald-500/60 text-emerald-300" : "border-border text-muted-foreground")}>
+          {on ? "Ligado" : "Desligado"}
+        </button>
+      </div>
+      {flag.isError && <p role="alert" className="text-sm text-red-300">{(flag.error as Error).message}</p>}
+      <p className="text-xs text-muted-foreground">Copia sozinho as compras das carteiras seguidas, pelo servidor de Estocolmo. Os limites abaixo valem só para as cópias; suas apostas manuais não têm limite.</p>
+          <form
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              limits.mutate(f as never);
+              setForm(null);
+            }}
+          >
+            {(
+              [
+                ["maxOrderUsd", "Valor de cada cópia (US$)"],
+                ["maxDayUsd", "Máximo por dia nas cópias (US$)"],
+                ["maxPriceCents", "Preço máximo da cópia (¢)"],
+                ["maxDriftCents", "Preço pode andar até (¢)"],
+                ["copyMinSourceUsd", "Copiar só compras a partir de (US$)"],
+                ["maxSignalAgeS", "Idade máxima do sinal (s)"],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className="text-xs font-semibold">
+                {label}
+                <input
+                  type="number"
+                  value={f[k]}
+                  onChange={(e) => setForm({ ...f, [k]: Number(e.target.value) })}
+                  className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm"
+                />
+              </label>
+            ))}
+            <button
+              type="submit"
+              disabled={limits.isPending}
+              className="col-span-2 min-h-10 rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground sm:col-span-3"
+            >
+              <ShieldCheck className="mr-1 inline size-4" aria-hidden="true" />
+              Salvar limites das cópias
+            </button>
+            {limits.isError && (
+              <p role="alert" className="col-span-2 text-sm text-red-300">
+                {(limits.error as Error).message}
+              </p>
+            )}
+          </form>
     </section>
   );
 }

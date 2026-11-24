@@ -30,15 +30,14 @@ export function useOneClickBet() {
   const client = useQueryClient();
   const server = !!(route.data?.holder && route.data.executor === "vps");
   const maxOrderUsd = server ? Math.floor(Number((route.data as any).maxOrderCents) / 100) : Math.floor(Number(wallet.data?.copy?.max_order_cents ?? 0) / 100);
-  const maxPrice = server ? Number((route.data as any).maxPrice) : Number(wallet.data?.copy?.max_price ?? 0.9);
   const hasVault = !!wallet.data?.vault;
 
   const bet = useCallback(async (t: OneClickTarget, amountUsd: number): Promise<OneClickResult> => {
     const bt = await import("@/lib/browser-trading");
     const ask = await bt.bestAsk(t.tokenId);
     if (ask === null) return { ok: false, text: "Sem oferta neste lado agora." };
-    const limit = Math.min(maxPrice, Math.round((ask + SLACK) * 100) / 100);
-    if (ask > maxPrice) return { ok: false, text: `Preço ${Math.round(ask * 100)}¢ acima do seu máximo.` };
+    // Manual bet: no price ceiling of the copies (owner 2026-11-24: "tira esses limites").
+    const limit = Math.min(0.99, Math.round((ask + SLACK) * 100) / 100);
     if (server) {
       const r: any = await place({ data: { tokenId: t.tokenId, conditionId: t.conditionId ?? null, outcome: t.outcome, side: "BUY", amountUsd, limitPrice: limit, idempotencyKey: `1c:${t.tokenId.slice(-12)}:${Date.now()}` } });
       const o = r?.order;
@@ -70,7 +69,7 @@ export function useOneClickBet() {
     await finish({ data: { id: r.id, status, reason: res?.errorMsg || res?.error || null, clobOrderId: res?.orderID ?? null, response: res ? { status: res.status ?? null, orderID: res.orderID ?? null, makingAmount: res.makingAmount ?? null, takingAmount: res.takingAmount ?? null } : null } });
     bt.notifySession();
     return { ok: status === "filled" || status === "partially_filled", text: `${STATUS[status] ?? status}${res?.errorMsg || res?.error ? ": " + String(res.errorMsg || res.error).slice(0, 100) : ""}` };
-  }, [server, maxPrice, hasVault, place, readOrder, reserve, finish, client]);
+  }, [server, hasVault, place, readOrder, reserve, finish, client]);
 
   return { bet, ready: route.isSuccess && wallet.isSuccess, server, maxOrderUsd, hasVault };
 }

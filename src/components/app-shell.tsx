@@ -184,7 +184,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
             wide ? "max-w-[1760px]" : "max-w-7xl md:px-8 md:py-8",
           )}
         >
-          <WorkspaceTabs isAdmin={!!me?.isAdmin} isOwner={!!me?.canAdministrate} />
+          <WorkspaceTabs isAdmin={!!me?.isAdmin} isOwner={!!me?.canAdministrate} userName={(me?.profile as { display_name?: string | null } | null | undefined)?.display_name ?? null} />
           {children}
         </main>
       </div>
