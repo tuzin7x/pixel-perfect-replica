@@ -1,4 +1,5 @@
 import { FixSteps } from "./fix-steps";
+import { PlayerFormPanel } from "./player-form-panel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { relativeTime } from "@/lib/relative-time";
 import { WalletChip } from "@/components/wallet-chip";
@@ -308,6 +309,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
           </div>
 
           {row.status !== "finished" && <MatchBetPanel matchId={row.matchId} />}
+          <PlayerFormPanel matchId={row.matchId} />
           {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} preMatchA={row.fix?.openA ?? null} />}
 
           <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
