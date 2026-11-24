@@ -188,3 +188,19 @@ export const getMatchDecision = createServerFn({ method: "GET" })
     const { sharedCached } = await import("./shared-cache.server");
     return sharedCached(`integrity-decision-v1:${data}`, { ttlMs: 5000, staleMs: 60000 }, () => readMatchDecision(supabaseAdmin, data));
   });
+
+/** Relatório final de uma partida encerrada (dona 2026-11-24); null enquanto o jogo não acabou. */
+export const getFinalReport = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readFinalReports } = await import("./final-report.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`final-report-v1:${data}`, { ttlMs: 30_000, staleMs: 120_000, memoryOnly: true }, async () => {
+      const [r] = await readFinalReports(supabaseAdmin, Date.now(), { matchIds: [data] });
+      return r ? { ...r.report, at: r.at } : null;
+    });
+  });

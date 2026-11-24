@@ -4,7 +4,17 @@
  * Display only (R52): it hides the series from the live lists and labels it ended; never a result, a settlement,
  * a winner_team_id or a statistic (those stay with the official source and the DB trigger).
  */
-export interface SeriesEnded { ended: true; leader: string | null; leaderPrice: number | null; stale?: true }
+export interface SeriesEnded { ended: true; leader: string | null; leaderPrice: number | null; stale?: true; /** first time the 7x saw it ended (ms) */ at?: number }
+
+/** Pure: the series is over when the source says so OR one side already has the maps it needs ("0-2|Bo3"). */
+export function seriesOverByScore(score: unknown, endedFlag: unknown): boolean {
+  if (endedFlag === true) return true;
+  if (typeof score !== "string") return false;
+  const m = /\|(\d)-(\d)\|Bo([135])$/i.exec(score.trim());
+  if (!m) return false;
+  const need = (Number(m[3]) + 1) / 2;
+  return Number(m[1]) >= need || Number(m[2]) >= need;
+}
 
 /** A fixture PandaScore keeps "live" 12 h after kickoff (a BO5 lasts ~8 h) is stuck: no source updates it anymore. */
 export const STALE_LIVE_MS = 12 * 3_600_000;
@@ -21,7 +31,7 @@ export function seriesEndedFromGamma(market: unknown): SeriesEnded | null {
   if (!market || typeof market !== "object") return null;
   const m = market as Record<string, unknown>;
   const ev = Array.isArray(m.events) ? (m.events[0] as Record<string, unknown> | undefined) : undefined;
-  if (ev?.ended !== true && m.closed !== true) return null;
+  if (!seriesOverByScore(ev?.score, ev?.ended) && m.closed !== true) return null;
   const labels = pair(m.outcomes), prices = pair(m.outcomePrices)?.map(Number) as [number, number] | undefined;
   let leader: string | null = null, leaderPrice: number | null = null;
   if (labels && prices && prices.every(Number.isFinite)) {

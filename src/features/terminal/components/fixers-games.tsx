@@ -11,13 +11,18 @@ import { STAGE_LABEL, type Verdict } from "@/lib/engine/match-integrity";
 import { moneyRead, type MoneyRead } from "@/lib/engine/money-read";
 import { FIX_LEVEL_LABEL, type FixLevel } from "@/lib/engine/fix-score";
 import { usePolymarketLiveQuotes } from "@/lib/polymarket/use-live-odds";
+import { usePolymarketEnded } from "@/lib/use-polymarket-ended";
 import { MatchLiveStatus } from "@/components/match-live-status";
 import { LiveTradesFeed } from "./live-trades-feed";
 import { MatchMarketsPanel } from "./match-markets-panel";
+import { FinalReportCard } from "./final-report-card";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalState, terminalDate } from "./terminal-shared";
 
 const usd = (x: number) => "US$ " + Math.round(x).toLocaleString("pt-BR");
+/** A game that just ended stays on the open list, marked "ACABOU", for 90 min. */
+const JUST_ENDED_MS = 90 * 60_000;
+const ago = (ms: number, now: number) => { const m = Math.max(0, Math.round((now - ms) / 60_000)); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`; };
 const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
 type Row = NonNullable<Awaited<ReturnType<typeof getIntegrityBoard>>>["rows"][number];
 type Filter = "all" | "live" | "upcoming" | "finished" | "susp";
@@ -111,14 +116,22 @@ export function FixersGamesView() {
   const prefetch = (id: string) => void client.prefetchQuery({ queryKey: ["integrity", "decision", id], queryFn: () => decide({ data: { matchId: id } }), staleTime: 10_000 });
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const now = Date.now();
-  const all: Row[] = q.data?.rows ?? [];
-  const rank = (r: Row) => (r.status === "live" ? 0 : r.status === "finished" ? 2 : 1);
+  // A series that ends shows as "ACABOU" for 90 min instead of vanishing (owner 2026-11-24); the official Sports
+  // channel ends it on screen the moment it publishes the end (usePolymarketEnded), before the 20 s board refresh.
+  const pmEnded = usePolymarketEnded(true);
+  const all: Row[] = (q.data?.rows ?? []).map((r) => {
+    const e = r.status === "live" ? pmEnded[r.matchId] : undefined;
+    return e ? { ...r, status: "finished", endedBy: e.stale ? "travado" : "polymarket", endedAtMs: e.at ?? now } as Row : r;
+  });
+  const justEnded = (r: Row) => r.status === "finished" && r.endedBy !== "travado" && r.endedAtMs != null && now - r.endedAtMs < JUST_ENDED_MS;
+  const rank = (r: Row) => (r.status === "live" ? 0 : justEnded(r) ? 1 : r.status === "finished" ? 3 : 2);
   const rows = all
     .filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())))
-    .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
-    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) : rank(a) === 2 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
+    .filter((r) => filter === "all" ? r.status !== "finished" || justEnded(r) : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
+    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) : rank(a) === 1 ? (b.endedAtMs ?? 0) - (a.endedAtMs ?? 0) : rank(a) === 3 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   const selected = (picked && all.find((r) => r.matchId === picked)) || rows[0] || null;
   const live = all.filter((r) => r.status === "live").length;
+  const endedNow = all.filter(justEnded).length;
   const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
   const susp = all.filter((r) => r.status !== "finished").reduce((s, r) => s + (r.suspicious ?? 0), 0);
   return (
@@ -132,6 +145,7 @@ export function FixersGamesView() {
         </button>
         <div className="flex flex-wrap gap-2 font-mono text-xs">
           <span className="rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-red-200"><b>{live}</b> ao vivo</span>
+          {endedNow > 0 && <span className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-emerald-200"><b>{endedNow}</b> acabaram agora</span>}
           <span className="rounded-md border border-border px-2 py-1"><b>{upcoming}</b> próximos</span>
           <span className={"rounded-md border px-2 py-1 " + (susp ? "border-red-500/40 text-red-200" : "border-border")}><b>{susp}</b> carteiras suspeitas</span>
         </div>
@@ -165,6 +179,7 @@ export function FixersGamesView() {
                       <span className="min-w-0">
                         <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted-foreground">
                           {r.status === "live" ? <span className="inline-flex items-center gap-1 font-bold text-red-300"><span className="size-1.5 animate-pulse rounded-full bg-red-400" />AO VIVO</span>
+                            : justEnded(r) ? <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 font-black text-emerald-300">ACABOU{r.winner ? ` · ${r.winner === "A" ? r.teamA : r.teamB} venceu` : ""} · {ago(r.endedAtMs!, now)}</span>
                             : r.status === "finished" ? <span title={(r as any).endedBy === "travado" ? "A fonte oficial ainda não fechou este jogo; 12 h depois do início ele sai da lista ao vivo." : (r as any).endedBy === "polymarket" ? "A Polymarket já encerrou a série; a fonte oficial ainda não fechou." : undefined}>{(r as any).endedBy === "travado" ? "sem atualização" : "encerrado"}</span>
                             : <span className="font-semibold text-foreground">{relative(r.kickoffMs, now)}</span>}
                           <span className="min-w-0 truncate">{r.tournament ?? ""}</span>
@@ -244,7 +259,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
         </div>
         {row.status === "live"
           ? <span className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-1.5 text-center font-mono text-sm font-black text-red-300">AO VIVO</span>
-          : <span className="rounded-lg border border-border px-3 py-1.5 text-center font-mono text-sm font-bold">{row.status === "finished" ? "encerrado" : relative(row.kickoffMs, now)}</span>}
+          : <span className="rounded-lg border border-border px-3 py-1.5 text-center font-mono text-sm font-bold">{row.status === "finished" ? (row.endedBy === "travado" ? "sem atualização" : "ACABOU") : relative(row.kickoffMs, now)}</span>}
       </header>
       <TerminalState loading={q.isLoading} error={q.isError} empty={!q.isLoading && !q.isError && !d} noun="a análise do jogo" />
       {d && mr && (
@@ -271,6 +286,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
 
           <div className="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_17rem]">
             <div className="min-w-0 space-y-3">
+              {row.status === "finished" && <FinalReportCard matchId={row.matchId} />}
               <FixPanel fix={row.fix} />
               <section className="rounded-xl border border-border/60 p-3" aria-label="Por quê">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Por que esta leitura</h4>

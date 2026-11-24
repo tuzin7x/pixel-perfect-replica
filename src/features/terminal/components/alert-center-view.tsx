@@ -4,7 +4,7 @@ import { WalletChip } from "@/components/wallet-chip";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, BellRing, Check, CheckCheck, CircleAlert, Siren, Wallet, Workflow } from "lucide-react";
+import { Bell, BellRing, Check, CheckCheck, CircleAlert, FileText, Siren, Wallet, Workflow } from "lucide-react";
 import { getAlerts, markAlerts } from "@/lib/alerts.functions";
 import type { AlertItem, AlertKind } from "@/lib/alerts.server";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
@@ -18,6 +18,7 @@ const KIND: Record<AlertKind, { label: string; icon: typeof Bell }> = {
   entrada: { label: "Entrada simulada", icon: Workflow },
   coleta: { label: "Coleta", icon: CircleAlert },
   copytrade: { label: "Conta real", icon: Wallet },
+  relatorio: { label: "Relatório final", icon: FileText },
 };
 const PRIORITY = { 1: "Urgente", 2: "Importante", 3: "Informativo" } as const;
 const PRIORITY_TONE = { 1: "border-red-500/50 text-red-200", 2: "border-amber-500/50 text-amber-200", 3: "border-border text-muted-foreground" } as const;
@@ -119,7 +120,7 @@ export function AlertCenterView() {
                   ) : (
                     <>
                       <p className="mt-1 font-semibold">{i.title}</p>
-                      <p className="text-sm text-muted-foreground">{i.detail}</p>
+                      <p className="whitespace-pre-line text-sm text-muted-foreground">{i.detail}</p>
                     </>
                   )}
                 </div>

@@ -21,3 +21,14 @@ describe("stuck live fixtures", () => {
     expect(isStaleLive("finished", Date.parse("2026-11-21T09:09:25Z"), now)).toBe(false);
   });
 });
+
+import { seriesOverByScore } from "./series-ended";
+describe("series over by score", () => {
+  it("ended flag or the maps a side needs", () => {
+    expect(seriesOverByScore("000-000|0-2|Bo3", false)).toBe(true);
+    expect(seriesOverByScore("013-009|1-1|Bo3", false)).toBe(false);
+    expect(seriesOverByScore("000-000|1-0|Bo1", null)).toBe(true);
+    expect(seriesOverByScore("000-000|2-2|Bo5", false)).toBe(false);
+    expect(seriesOverByScore(null, true)).toBe(true);
+  });
+});
