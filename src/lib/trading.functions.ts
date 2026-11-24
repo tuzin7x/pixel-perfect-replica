@@ -128,6 +128,7 @@ export const getBetRoute = createServerFn({ method: "GET" })
       holder: true as const, executor: settings.executor,
       alive: !!hb && Date.now() - hb.at < 30_000, mode: hb?.mode ?? null, keyOk: !!hb?.keyOk,
       geo: ready.geo, balanceUsd: hb?.balanceUsd ?? null, realTrading: !!flags.real_trading,
+      funder: typeof (hb as any)?.funder === "string" && /^0x[0-9a-fA-F]{40}$/.test((hb as any).funder) ? String((hb as any).funder).toLowerCase() : null,
       maxOrderCents: settings.maxOrderCents, maxDayCents: settings.maxDayCents, maxPrice: settings.maxPrice, spentTodayCents: spent,
     };
   });

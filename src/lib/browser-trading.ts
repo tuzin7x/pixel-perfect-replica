@@ -69,3 +69,22 @@ export async function buyFak(tokenId: string, amountUsd: number, limitPrice: num
   const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
   return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: amountUsd, side: Side.BUY, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
 }
+
+export async function bestBid(tokenId: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://clob.polymarket.com/book?token_id=${tokenId}`);
+    if (!r.ok) return null;
+    const b = await r.json();
+    const bids = (b.bids ?? []).map((l: any) => Number(l.price)).filter((p: number) => p > 0 && p < 1);
+    return bids.length ? Math.max(...bids) : null;
+  } catch { return null; }
+}
+
+/** FAK sale of `shares` at no less than limitPrice (sells what it can, cancels the rest). */
+export async function sellFak(tokenId: string, shares: number, limitPrice: number): Promise<any> {
+  if (!session) throw new Error("Cofre bloqueado.");
+  const { OrderType, Side } = await import("@polymarket/clob-client-v2");
+  const c = session.client;
+  const [tickSize, negRisk] = await Promise.all([c.getTickSize(tokenId), c.getNegRisk(tokenId)]);
+  return c.createAndPostMarketOrder({ tokenID: tokenId, price: limitPrice, amount: Math.floor(shares * 100) / 100, side: Side.SELL, orderType: OrderType.FAK }, { tickSize, negRisk }, OrderType.FAK);
+}
