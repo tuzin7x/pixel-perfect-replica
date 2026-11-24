@@ -4,7 +4,8 @@ import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-q
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { setMyNickname } from "@/lib/arena.functions";
-import { PROFILE_CARD_KEY } from "@/lib/use-social";
+import { PROFILE_CARD_KEY, useProfileCard } from "@/lib/use-social";
+import { ProfilePhotoEditor } from "@/components/profile-photo-editor";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { BrowserAlertsCard } from "@/components/browser-alerts-card";
@@ -30,6 +31,12 @@ export const Route = createFileRoute("/_authenticated/configuracoes")({
   loader: ({ context }) => context.queryClient.ensureQueryData(currentUserQuery),
   component: Settings,
 });
+
+/** Plain nickname from any name: accents removed, spaces dropped, only letters, digits, _ . - (3 to 20 chars). */
+function nicknameFrom(name: string): string | null {
+  const v = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "").replace(/[^A-Za-z0-9_.-]/g, "").replace(/^[_.-]+/, "").slice(0, 20);
+  return v.length >= 3 ? v : null;
+}
 
 const TIMEZONES = ["America/Sao_Paulo", "America/Manaus", "America/Fortaleza", "America/Noronha", "Europe/Lisbon", "UTC"];
 
@@ -61,6 +68,7 @@ function Settings() {
     }
   };
 
+  const card = useProfileCard();
   const renameNick = useServerFn(setMyNickname);
   const save = useMutation({
     mutationFn: async () => {
@@ -70,8 +78,10 @@ function Settings() {
         .update({ display_name: name, timezone: tz, preferences: prefs })
         .eq("id", me.id);
       if (error) throw error;
-      // The name shown in the header and lists is the profile nickname: keep both the same (owner 2026-11-23).
-      if (name.trim()) await renameNick({ data: { nickname: name.trim() } });
+      // The name shown in the header and lists is the profile nickname: keep both the same (owner 2026-11-23). Any name
+      // is accepted (owner 2026-11-24, every account); the nickname is its plain version (no spaces or accents).
+      const nick = nicknameFrom(name);
+      if (nick) await renameNick({ data: { nickname: nick } }).catch((e: Error) => { toast.warning(`Nome salvo; o apelido das listas não mudou: ${e.message}`); });
     },
     onSuccess: () => {
       toast.success("Preferências salvas.");
@@ -85,9 +95,15 @@ function Settings() {
     <AppShell>
       <PageHeader eyebrow="Conta" title="Configurações" description="Datas são armazenadas em UTC e exibidas no fuso escolhido." />
       <Card className="max-w-xl space-y-6 p-6">
-        <div className="space-y-1.5">
-          <Label htmlFor="name">Nome</Label>
-          <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+        {/* Photo and name for every account, with or without a role (owner 2026-11-24). */}
+        <div className="flex flex-col items-center gap-4 border-b pb-5 sm:flex-row sm:items-start" aria-label="Foto e nome">
+          <ProfilePhotoEditor avatarId={card.data?.avatarId ?? "mira"} avatarPath={card.data?.avatarPath ?? null} rank={null}
+            ready={!!card.data?.photoReady && !card.isError} />
+          <div className="w-full min-w-0 flex-1 space-y-1.5">
+            <Label htmlFor="name">Nome</Label>
+            <Input id="name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+            <p className="text-xs text-muted-foreground">É o nome que aparece no topo e nas listas. Clique na câmera para trocar a foto (PNG, JPG ou WEBP, até 2 MB).</p>
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label>Fuso horário</Label>

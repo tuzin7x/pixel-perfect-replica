@@ -76,6 +76,6 @@ describe("nickname rules", () => {
   });
   it("translates database errors", () => {
     expect(arenaErrorMessage({ code: "23505" })).toBe("Este apelido já está em uso.");
-    expect(arenaErrorMessage({ message: "arena_nickname_cooldown" })).toContain("7 dias");
+    expect(arenaErrorMessage({ message: "arena_nickname_cooldown" })).toContain("tente de novo");
   });
 });
