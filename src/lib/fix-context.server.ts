@@ -52,7 +52,8 @@ export async function walletIntelMany(addresses: string[], limit = 6): Promise<M
 /** Matches (30 days) that reached Suspeita/Suspeita alta, by team id. */
 export async function suspiciousByTeam(db: Db, now = Date.now()): Promise<Map<string, Set<string>>> {
   const out = new Map<string, Set<string>>();
-  const { data: snaps } = await db.from("fix_snapshots").select("match_id").in("level", ["suspeita", "alta"])
+  const { FIX_MODEL_VERSION } = await import("./engine/fix-score");
+  const { data: snaps } = await db.from("fix_snapshots").select("match_id").in("level", ["suspeita", "alta"]).eq("model_version", FIX_MODEL_VERSION)
     .gte("as_of", new Date(now - 30 * 86_400_000).toISOString()).limit(5000);
   const ids = [...new Set((snaps ?? []).map((s: any) => s.match_id as string))];
   for (let k = 0; k < ids.length; k += 200) {

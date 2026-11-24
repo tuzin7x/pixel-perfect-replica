@@ -22,6 +22,9 @@ describe("matchBettors", () => {
     ], new Set(["m3"]));
     expect([...r].sort()).toEqual(["0xa", "0xc"]);
     expect(genuineSuspicion(["nova"])).toBe(false);
+    // High-fix path only on the side the index pointed to.
+    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["compras_altas_repetidas"], side: "A" }], new Map([["m9", "B"]]))]).toEqual([]);
+    expect([...repeatOffenders([{ wallet: "0xE", match_id: "m9", reasons: ["compras_altas_repetidas"], side: "B" }], new Map([["m9", "B"]]))]).toEqual(["0xe"]);
     const b = matchBettors(input([t({ wallet: "0xa", size: 10, price: 0.5 })]), K, new Set(), r).bettors[0]!;
     expect(b.tags).toContain("reincidente");
     expect(isSuspicious(b)).toBe(true);
