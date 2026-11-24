@@ -91,9 +91,8 @@ export function LiveOddsCard({ quote, team1, team2, stream, feedAt = null }: {
       )}
       <footer className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-[11px] text-muted-foreground">
         <span>{valid ? `Atualizado ${formatAge(age)}` : "Livro sem preço confiável agora: nenhuma odd mostrada"}</span>
-        <a href={quote.marketUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
-          Abrir na Polymarket <ExternalLink className="size-3" aria-hidden="true" />
-        </a>
+        {/* Betting happens inside the site (owner 2026-11-24): no link that sends the viewer to Polymarket. */}
+        <span className="font-semibold text-primary">Clique numa odd para apostar aqui</span>
       </footer>
     </section>
   );

@@ -287,12 +287,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             {d.lastTrade && <LastTrade t={d.lastTrade} teamA={row.teamA} teamB={row.teamB} />}
           </section>
 
-          <div className="grid grid-cols-2 gap-2">
-            {quote?.marketUrl ? (
-              <a href={quote.marketUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold text-muted-foreground hover:bg-muted">
-                Ver na Polymarket <ExternalLink className="size-4" aria-hidden="true" />
-              </a>
-            ) : <span />}
+          <div className="grid grid-cols-1 gap-2">
             <Link to="/pro-terminal/integridade/$matchId" params={{ matchId: row.matchId }} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-sm font-semibold hover:bg-muted">
               <FileText className="size-4" aria-hidden="true" /> Relatório completo
             </Link>
