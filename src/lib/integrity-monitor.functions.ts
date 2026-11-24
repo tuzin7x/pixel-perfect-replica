@@ -204,3 +204,16 @@ export const getFinalReport = createServerFn({ method: "GET" })
       return r ? { ...r.report, at: r.at } : null;
     });
   });
+
+/** Player form from FACEIT (owner 2026-11-24, in test): each player's normal and the map lines against it. */
+export const getPlayerForm = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator(validateTerminalMatch)
+  .handler(async ({ context, data }) => {
+    const { assertTerminalAdmin } = await import("./pro-terminal-admin.server");
+    await assertTerminalAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { readPlayerForm } = await import("./player-form.server");
+    const { sharedCached } = await import("./shared-cache.server");
+    return sharedCached(`player-form-v1:${data}`, { ttlMs: 90_000, staleMs: 10 * 60_000 }, () => readPlayerForm(supabaseAdmin, data));
+  });
