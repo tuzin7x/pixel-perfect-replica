@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   secrets:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'ubuntu-latest' }} # owner's Stockholm runner when ACTIONS_RUNNER=self-hosted (2026-11-24)
     timeout-minutes: 20
     steps:
       - name: Checkout all history for audit
