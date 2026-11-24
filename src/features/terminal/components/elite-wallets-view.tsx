@@ -30,7 +30,7 @@ export function EliteWalletsView() {
                     <li key={w.wallet} className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
                       <span className={"flex size-8 items-center justify-center rounded-full font-mono text-sm font-black " + (i < 3 ? "bg-amber-400/20 text-amber-300" : "bg-muted text-muted-foreground")}>{i + 1}</span>
                       <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-2"><b className="truncate">{w.username ?? "sem nome"}</b><WalletChip address={w.wallet} internal={false} /></p>
+                        <p className="flex flex-wrap items-center gap-2"><b className="truncate">{w.username ?? "sem nome"}</b><WalletChip address={w.wallet} /></p>
                         <p className="text-xs text-muted-foreground">
                           {w.entries} entrada(s) em {w.matches} jogo(s) · {usd(w.usd)} em CS2
                           {settled ? <> · séries: <b className="text-emerald-300">{w.won}</b> acerto(s), <b className="text-red-300">{w.lost}</b> erro(s)</> : null}

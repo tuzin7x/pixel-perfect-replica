@@ -81,7 +81,7 @@ function MarketBody({ m }: { m: Market }) {
                     <li key={e.wallet + e.ts} className={"rounded px-1 py-1 text-sm " + (e.marked ? "bg-red-500/10" : "")}>
                       <p className="flex items-center gap-2">
                         <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
-                        <span className="min-w-0 flex-1 truncate"><WalletChip address={e.wallet} label={e.alias} internal={false} /></span>
+                        <span className="min-w-0 flex-1 truncate"><WalletChip address={e.wallet} label={e.alias} /></span>
                         <span className={"shrink-0 font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{usd(e.usd)}</span>
                       </p>
                       <p className="pl-6 text-[11px] text-muted-foreground">
@@ -96,7 +96,7 @@ function MarketBody({ m }: { m: Market }) {
                 {s.top.map((h, r) => (
                   <li key={h.wallet} className={"flex items-center gap-2 rounded px-1 py-1 text-sm " + (h.marked ? "bg-red-500/10" : "")}>
                     <span className="w-4 shrink-0 text-center font-mono text-[11px] font-black text-muted-foreground">{r + 1}</span>
-                    <span className="min-w-0 flex-1 truncate"><WalletChip address={h.wallet} label={h.alias} internal={false} /></span>
+                    <span className="min-w-0 flex-1 truncate"><WalletChip address={h.wallet} label={h.alias} /></span>
                     <span className="shrink-0 text-right">
                       <span className={"block font-mono text-sm font-black tabular-nums " + tone(s.side, i)}>{usd(h.cost)}</span>
                       <span className="block text-[10px] text-muted-foreground">{num(h.shares)} cotas{h.avg !== null ? ` · média ${(h.avg * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}¢` : ""}</span>

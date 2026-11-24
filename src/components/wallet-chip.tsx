@@ -1,13 +1,16 @@
-import { Link } from "@tanstack/react-router";
-import { ExternalLink, ScanSearch } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { polymarketProfileUrl } from "@/lib/polymarket-links";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+const WalletActionsMenu = lazy(() => import("./wallet-actions-menu").then((m) => ({ default: m.WalletActionsMenu })));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 /**
  * Every wallet on screen is clickable (owner 2026-11-23): the name opens the wallet's public Polymarket profile,
- * where its bets are; the small magnifier opens the 7x profile (history, edge, network).
+ * where its bets are. The small "⋯" (2026-11-24) opens the actions from anywhere: follow, mark as suspicious,
+ * 7x analysis, Polymarket profile, so tracking a wallet never needs a specific path. `internal={false}` hides it.
  */
 export function WalletChip({ address, label, className, internal = true }: { address: string; label?: string | null; className?: string; internal?: boolean }) {
   const url = polymarketProfileUrl(address);
@@ -20,10 +23,17 @@ export function WalletChip({ address, label, className, internal = true }: { add
         <span className="truncate">{name}</span><ExternalLink className="size-3 shrink-0" aria-hidden="true" />
       </a>
       {internal && (
-        <Link to="/pro-terminal/wallets/$address" params={{ address: address.toLowerCase() }} title="Ver análise desta carteira no 7x"
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ScanSearch className="size-3.5" aria-hidden="true" /><span className="sr-only">Análise no 7x</span>
-        </Link>
+        <Popover>
+          <PopoverTrigger title="Seguir, marcar ou analisar esta carteira"
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground">
+            <MoreHorizontal className="size-4" aria-hidden="true" /><span className="sr-only">Ações da carteira</span>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0">
+            <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Carregando…</p>}>
+              <WalletActionsMenu address={address} />
+            </Suspense>
+          </PopoverContent>
+        </Popover>
       )}
     </span>
   );

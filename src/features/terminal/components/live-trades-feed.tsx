@@ -129,7 +129,7 @@ function TradeRow({ t, now, isNew, showMatch }: { t: Trade; now: number; isNew: 
       <span aria-hidden="true" className="size-7 shrink-0 rounded-full" style={{ background: `linear-gradient(135deg, hsl(${h} 80% 55%), hsl(${(h + 90) % 360} 80% 45%))` }} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">
-          <WalletChip address={t.wallet} label={t.alias} internal={false} />
+          <WalletChip address={t.wallet} label={t.alias} />
           <span className={buy ? "text-emerald-300" : "text-red-300"}>{buy ? "comprou" : "vendeu"}</span>
           <b className="text-foreground">{t.outcome ?? "—"}</b>
           <span className={"rounded px-1.5 py-px text-[10px] font-black uppercase tracking-wide " + marketTone(marketKey(t.market))}>{marketChipText(marketKey(t.market))}</span>
