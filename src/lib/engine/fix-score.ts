@@ -11,7 +11,7 @@
 import { directionalFills, type IntegrityInput, type Side } from "./match-integrity";
 import { accountAge, matchBettors, NEW_ACCOUNT_MS } from "./match-bettors";
 
-export const FIX_MODEL_VERSION = "fix-v6";
+export const FIX_MODEL_VERSION = "fix-v7";
 export type FixLevel = "normal" | "atencao" | "suspeita" | "alta";
 /** Kind of evidence (v5): money alone never makes a suspicion; "alta" needs two kinds besides money. */
 export type FixEvidence = "dinheiro" | "direcao" | "quem" | "historico" | "jogo";
@@ -73,6 +73,26 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
   if (lead && underdog === lead && share >= 0.6 && total >= 1_000 * k) {
     const pts = share >= 0.75 ? 30 : 20;
     reasons.push({ key: "azarao", evidence: "direcao", points: pts, text: `${Math.round(share * 100)}% do dinheiro (${usd(total * share)}) foi para ${name(lead)}, que o mercado dava como azarão (${Math.round((lead === "A" ? openA! : 1 - openA!) * 100)}% na abertura).` });
+  }
+
+  // 1b. (v7, owner 2026-11-24) A balanced opening (40-60%) but the money placed BEFORE the match went one way. Live
+  // money is left out: buying the side the score already favours is normal. Map / handicap markets count too.
+  const preFills = fills.filter((f) => f.ts < input.kickoffMs);
+  const preTotal = preFills.reduce((t, f) => t + f.usd, 0);
+  const preA = preFills.filter((f) => f.toward === "A").reduce((t, f) => t + f.usd, 0);
+  const preLead: Side | null = preTotal > 0 ? (preA >= preTotal - preA ? "A" : "B") : null;
+  const preShare = preLead ? (preLead === "A" ? preA : preTotal - preA) / preTotal : 0;
+  // Breadth: 3+ wallets on that side, and still one-sided without its biggest wallet (one whale is "aposta grande").
+  const preByWallet = new Map<string, number>();
+  for (const f of preFills) if (f.toward === preLead) preByWallet.set(f.wallet, (preByWallet.get(f.wallet) ?? 0) + f.usd);
+  const preTop = Math.max(0, ...preByWallet.values());
+  const preLeadUsd = preTotal * preShare;
+  const shareWithoutTop = preTotal - preTop > 0 ? (preLeadUsd - preTop) / (preTotal - preTop) : 0;
+  const balancedOneSided = openA !== null && underdog === null && preLead !== null && preShare >= 0.75 && preTotal >= 500 * k
+    && preByWallet.size >= 3 && shareWithoutTop >= 0.65;
+  if (balancedOneSided) {
+    reasons.push({ key: "desequilibrio_pre", evidence: "direcao", points: preShare >= 0.85 ? 25 : 20,
+      text: `Jogo parelho na abertura (${input.teamA} ${Math.round(openA! * 100)}% × ${Math.round((1 - openA!) * 100)}% ${input.teamB}), mas ${Math.round(preShare * 100)}% do dinheiro apostado antes do jogo (${usd(preTotal * preShare)} de ${usd(preTotal)}) foi para ${name(preLead!)}.` });
   }
 
   // 2. Big single bet: one wallet, one transaction.
@@ -196,6 +216,9 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
   }
 
   // 5 (step). Did the game confirm the money? The money side, an underdog at the opening, won the series.
+  if (ctx.winner && balancedOneSided && ctx.winner === preLead && !(lead && underdog === lead)) {
+    reasons.push({ key: "jogo_confirmou", evidence: "jogo", points: 15, text: `${name(preLead!)}, lado de ${Math.round(preShare * 100)}% do dinheiro de antes do jogo num confronto parelho, venceu a série.` });
+  }
   if (ctx.winner && lead && underdog === lead && ctx.winner === lead && share >= 0.6) {
     reasons.push({ key: "jogo_confirmou", evidence: "jogo", points: 10, text: `${name(lead)}, azarão na abertura e lado do dinheiro, venceu a série.` });
   }
@@ -216,7 +239,7 @@ export function fixScore(input: IntegrityInput, asOf: number, ctxOrTier: FixCont
   return { version: FIX_MODEL_VERSION, score, level, side: score > 0 ? lead : null, reasons, totalUsd: total, openA, steps };
 }
 
-const STEP_KEYS: Record<number, string[]> = { 2: ["aposta_grande", "volume_tier"], 3: ["carteiras_novas", "coordenacao", "contas_juntas", "trocaram_de_lado", "elite"], 4: ["azarao", "preco_pre_jogo", "mapa", "contra_placar"], 5: ["jogo_confirmou", "historico_time"] };
+const STEP_KEYS: Record<number, string[]> = { 2: ["aposta_grande", "volume_tier"], 3: ["carteiras_novas", "coordenacao", "contas_juntas", "trocaram_de_lado", "elite"], 4: ["azarao", "desequilibrio_pre", "preco_pre_jogo", "mapa", "contra_placar"], 5: ["jogo_confirmou", "historico_time"] };
 
 /** The same six steps for every match, each with what it found (owner 2026-11-24). */
 function fixSteps(a: { reasons: FixReason[]; tier: string | null; k: number; total: number; base: number | null; lead: Side | null; underdog: Side | null; openA: number | null; name: (s: Side) => string; finished: boolean; level: FixLevel; kinds: number; need: number; capNote: string | null }): FixStep[] {

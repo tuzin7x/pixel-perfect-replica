@@ -57,7 +57,7 @@ describe("fix score v2", () => {
     expect(keys).toEqual(expect.arrayContaining(["elite", "contas_juntas", "contra_placar", "volume_tier", "historico_time"]));
     expect(r.reasons.find((x) => x.key === "elite")!.text).toMatch(/sharp/);
     expect(r.reasons.find((x) => x.key === "elite")!.points).toBeLessThan(0); // v5: proven bettors lower the suspicion
-    expect(r.version).toBe("fix-v6");
+    expect(r.version).toBe("fix-v7");
     // v6: accounts up to 4 months old on the money side are "contas novas", with their ages.
     const nova = r.reasons.find((x) => x.key === "carteiras_novas");
     expect(nova?.points).toBe(20);
@@ -94,4 +94,25 @@ describe("fix score v2", () => {
     expect(won.reasons.map((x) => x.key)).toContain("jogo_confirmou");
   });
   it("levels", () => { expect([0, 20, 40, 60].map(fixLevel)).toEqual(["normal", "atencao", "suspeita", "alta"]); });
+  it("v7: balanced opening but the pre-match money went one way (MEIA NOITE x RED case), confirmed by the result", () => {
+    // Opening 55 x 45; before the match 87% of the money (US$ 1.235 x 182) on Beta; live buys at 60-97c chase the score.
+    const trades = [
+      ...Array.from({ length: 5 }, (_, i) => t({ wallet: "o" + i, price: 0.55, size: 2, ts: K - 8 * 3_600_000 + i })),
+      ...Array.from({ length: 12 }, (_, i) => t({ wallet: "r" + i, outcomeIndex: 1, price: 0.45, size: 230, txHash: "0xr" + i, ts: K - 5 * 3_600_000 + i * 600_000 })),
+      ...Array.from({ length: 4 }, (_, i) => t({ wallet: "m" + i, price: 0.55, size: 80, txHash: "0xm" + i, ts: K - 4 * 3_600_000 + i * 60_000 })),
+      ...Array.from({ length: 20 }, (_, i) => t({ wallet: "l" + i, outcomeIndex: 1, price: 0.85, size: 400, txHash: "0xl" + i, ts: K + 1_800_000 + i * 60_000 })),
+    ];
+    const live = fixScore(input(trades), K + 3 * 3_600_000, { tier: "d" });
+    const d = live.reasons.find((x) => x.key === "desequilibrio_pre");
+    expect(d?.points).toBe(25);
+    expect(d?.text).toMatch(/Jogo parelho na abertura \(Alpha 55% × 45% Beta\).*Beta/);
+    expect(live.side).toBe("B");
+    const done = fixScore(input(trades), K + 3 * 3_600_000, { tier: "d", winner: "B" });
+    expect(done.reasons.map((x) => x.key)).toEqual(expect.arrayContaining(["desequilibrio_pre", "jogo_confirmou"]));
+    expect(done.score).toBeGreaterThanOrEqual(40);
+    expect(done.level).toBe("suspeita");
+    // Same money on a match that opened 50 x 50 but was spread on both sides: nothing.
+    const spread = fixScore(input([t({ wallet: "x", price: 0.5, size: 1000 }), t({ wallet: "y", outcomeIndex: 1, price: 0.5, size: 1000 })]), K + 1, "d");
+    expect(spread.reasons.find((x) => x.key === "desequilibrio_pre")).toBeUndefined();
+  });
 });
