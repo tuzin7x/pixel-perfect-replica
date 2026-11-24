@@ -25,8 +25,12 @@ export async function readFlags(db: Db): Promise<Record<FlagKey, boolean>> {
 export async function setFlag(db: Db, userId: string, key: FlagKey, enabled: boolean) {
   if (!FLAG_KEYS.includes(key)) throw new Error("Módulo inválido.");
   if ((key === "real_trading" || key === "copytrade_real") && enabled) {
-    const { secretsOk } = await import("./trading.server");
-    if (!secretsOk()) throw new Error("Cadastre primeiro os segredos POLYMARKET_PRIVATE_KEY e POLYMARKET_FUNDER_ADDRESS no Lovable Cloud.");
+    const { readSettings, walletReady } = await import("./trading.server");
+    const settings = await readSettings(db).catch(() => null);
+    const ready = settings ? (await walletReady(db, settings).catch(() => ({ ok: false }))).ok : false;
+    if (!ready) throw new Error(settings?.executor === "vps"
+      ? "Ligue primeiro o servidor de Estocolmo com a chave (guia: docs/operations/copytrade-estocolmo.md)."
+      : "Cadastre primeiro os segredos POLYMARKET_PRIVATE_KEY e POLYMARKET_FUNDER_ADDRESS no Lovable Cloud.");
   }
   const { error } = await db.from("feature_flags").update({ enabled, updated_by: userId, updated_at: new Date().toISOString() }).eq("key", key);
   if (error) throw new Error("Não foi possível salvar o módulo.");

@@ -71,7 +71,8 @@ async function client() {
   return cached;
 }
 
-export async function readSettings(db: Db): Promise<TradingSettings> {
+export type ServerTradingSettings = TradingSettings & { executor: "site" | "vps"; copyMarkets: string[] };
+export async function readSettings(db: Db): Promise<ServerTradingSettings> {
   const { data } = await db.from("trading_settings").select("*").eq("id", true).maybeSingle();
   const s = data ?? {};
   return {
@@ -81,7 +82,19 @@ export async function readSettings(db: Db): Promise<TradingSettings> {
     maxSignalAgeS: Number(s.max_signal_age_s ?? 600),
     copyMinSourceUsd: Number(s.copy_min_source_usd ?? 1000),
     maxPriceDrift: Number(s.max_price_drift ?? 0.03),
+    // Owner 2026-11-24: orders run on the Stockholm server by default (the key lives only there).
+    executor: s.executor === "site" ? "site" : "vps",
+    copyMarkets: Array.isArray(s.copy_markets) ? s.copy_markets.map(String) : ["btc5m"],
   };
+}
+
+/** Is the wallet able to send right now? Site secrets, or the Stockholm executor alive with its key. */
+export async function walletReady(db: Db, settings: ServerTradingSettings) {
+  if (settings.executor === "site") return { ok: secretsOk(), geo: await serverGeoblock(), hb: null };
+  const { readExecHeartbeat, execAlive } = await import("./exec-bridge.server");
+  const hb = await readExecHeartbeat(db);
+  const alive = execAlive(hb);
+  return { ok: alive && !!hb?.keyOk, geo: alive && hb ? { blocked: hb.geo.blocked, country: hb.geo.country, region: hb.geo.region } : { blocked: null, country: null, region: null }, hb };
 }
 
 export async function spentTodayCents(db: Db, now = Date.now()): Promise<number> {
@@ -89,7 +102,7 @@ export async function spentTodayCents(db: Db, now = Date.now()): Promise<number>
     .from("real_orders")
     .select("amount_cents,status")
     .gte("created_at", new Date(dayStartUtc(now)).toISOString())
-    .in("status", ["submitted", "partially_filled", "filled"]);
+    .in("status", ["eligible", "submitted", "partially_filled", "filled"]);
   return (data ?? []).reduce((s: number, r: any) => s + (Number(r.amount_cents) || 0), 0);
 }
 
@@ -154,18 +167,20 @@ export async function placeRealOrder(
     .maybeSingle();
   if (existing) return { order: existing, duplicate: true };
   const { readFlags } = await import("./ops-control.server");
-  const [flags, settings, spent, geo, best] = await Promise.all([
+  const [flags, settings, spent, best] = await Promise.all([
     readFlags(db),
     readSettings(db),
     spentTodayCents(db, now),
-    serverGeoblock(),
     bestPrice(a.tokenId, a.side),
   ]);
+  const ready = await walletReady(db, settings);
+  const geo = ready.geo;
+  const vps = settings.executor === "vps";
   const amountCents = Math.round(a.amountUsd * 100);
   const g = guardOrder({
     realTrading: flags.real_trading,
     copytradeReal: (flags as any).copytrade_real ?? false,
-    secretsOk: secretsOk(),
+    secretsOk: ready.ok,
     geo,
     settings,
     spentTodayCents: spent,
@@ -190,8 +205,9 @@ export async function placeRealOrder(
     limit_price: a.limitPrice,
     amount_cents: Math.max(1, amountCents),
     status: g.ok ? "eligible" : "discarded",
-    reason: g.ok ? null : g.reasons.join(" "),
+    reason: g.ok ? null : (vps && !ready.ok ? "Servidor de Estocolmo desligado ou sem a chave. " : "") + g.reasons.join(" "),
     geoblock: geo,
+    executor: settings.executor,
   };
   const { data: ins, error } = await db.from("real_orders").insert(row).select("*").single();
   if (error) {
@@ -216,6 +232,8 @@ export async function placeRealOrder(
       details: { id: ins.id, status: ins.status, source: a.source },
     });
   if (!g.ok) return { order: ins, duplicate: false };
+  // Stockholm executor: the order waits in the queue; the server claims and sends it within ~1 s.
+  if (vps) return { order: ins, duplicate: false, queued: true };
 
   // Send: FAK market order (fills what it can up to the limit price, cancels the rest).
   let res: any;
@@ -316,22 +334,24 @@ export async function cancelRealOrder(db: Db, orderId: string) {
 /** Status for the screens: never returns a secret, only whether it exists and public addresses. */
 export async function readTradingStatus(db: Db, now = Date.now()) {
   const { readFlags } = await import("./ops-control.server");
-  const [flags, settings, spent, geo, orders] = await Promise.all([
+  const [flags, settings, spent, orders] = await Promise.all([
     readFlags(db),
     readSettings(db),
     spentTodayCents(db, now),
-    serverGeoblock(),
     db
       .from("real_orders")
       .select(
-        "id,created_at,source,side,outcome,limit_price,amount_cents,status,reason,clob_order_id,filled_size,avg_price,condition_id",
+        "id,created_at,source,side,outcome,limit_price,amount_cents,status,reason,clob_order_id,filled_size,avg_price,condition_id,executor,market_slug,detected_at,sent_at,response",
       )
       .order("created_at", { ascending: false })
       .limit(30),
   ]);
-  const ok = secretsOk();
+  const ready = await walletReady(db, settings);
+  const geo = ready.geo;
+  const ok = ready.ok;
   let account: any = null;
-  if (ok) {
+  if (ready.hb) account = { signer: ready.hb.signer, funder: ready.hb.funder, balanceUsd: ready.hb.balanceUsd };
+  if (settings.executor === "site" && ok) {
     try {
       const { client: c, signer } = await client();
       const bal = await c.getBalanceAllowance({ asset_type: "COLLATERAL" });
@@ -350,6 +370,8 @@ export async function readTradingStatus(db: Db, now = Date.now()) {
     spentTodayCents: spent,
     geo,
     secretsOk: ok,
+    executor: settings.executor,
+    vps: ready.hb ? { at: ready.hb.at, mode: ready.hb.mode, keyOk: ready.hb.keyOk, alive: Date.now() - ready.hb.at < 30_000, feeds: ready.hb.feeds, version: ready.hb.version } : null,
     account,
     orders: orders.data ?? [],
   };
@@ -384,6 +406,8 @@ export async function runRealCopytrade(db: Db, now = Date.now()) {
   if (!flags.real_trading || !flags.copytrade_real || !secretsOk())
     return { checked: 0, placed: 0, skipped: "desligado" };
   const settings = await readSettings(db);
+  // The Stockholm executor copies on its own, in real time; this 1-minute path stays off then (no double copy).
+  if (settings.executor === "vps") return { checked: 0, placed: 0, skipped: "executor_vps" };
   const { data: ws } = await db
     .from("wallet_addresses")
     .select("id,address")

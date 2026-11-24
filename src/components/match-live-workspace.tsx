@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MatchBetPanel } from "@/features/operations/match-bet-panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/status";
 import { getOfficialMatchStreams } from "@/lib/streams.functions";
@@ -606,6 +607,8 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false 
           <StreamPanel key={match.id} matchId={match.id} officialUrl={citoStream} />
           {/* Live data only from Polymarket (owner 2026-11-23): the CitoAPI live card left the page; staff see
               the bettors of this match from the on-chain collector. Past statistics stay PandaScore/Cito. */}
+          {/* Bet any market of the match from your own wallet (owner 2026-11-24). */}
+          {(match.status==="live"||match.status==="upcoming") && <MatchBetPanel matchId={match.id} />}
           {/* Simpler order (owner 2026-11-24): who is betting, the last operations, then the markets on demand. */}
           {staff && (match.status==="live"||match.status==="upcoming") && <MatchBettorsPanel matchId={match.id} />}
           {staff && (match.status==="live"||match.status==="upcoming") && <LiveTradesFeed matchId={match.id} title="Últimas operações" max={12} compact />}

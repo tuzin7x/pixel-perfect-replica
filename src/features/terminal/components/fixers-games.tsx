@@ -16,6 +16,7 @@ import { MatchLiveStatus } from "@/components/match-live-status";
 import { LiveTradesFeed } from "./live-trades-feed";
 import { MatchMarketsPanel } from "./match-markets-panel";
 import { FinalReportCard } from "./final-report-card";
+import { MatchBetPanel } from "@/features/operations/match-bet-panel";
 import { useTerminalPreferences } from "@/lib/use-terminal-preferences";
 import { TerminalState, terminalDate } from "./terminal-shared";
 
@@ -297,6 +298,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
             </Link>
           </div>
 
+          {row.status !== "finished" && <MatchBetPanel matchId={row.matchId} />}
           {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} />}
 
           <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">

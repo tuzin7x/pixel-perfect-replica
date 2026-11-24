@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { WalletBalanceChip } from "@/components/wallet-balance-chip";
 import { WelcomeNotice } from "@/components/welcome-notice";
 import { usePresenceHeartbeat } from "@/lib/use-presence";
 import { useBrowserAlerts } from "@/lib/use-browser-alerts";
@@ -131,6 +132,7 @@ export function AppShell({ children, wide = false }: { children: ReactNode; wide
               <span className="intel-live-dot" aria-hidden="true" />
               <span>{dbLive === "connected" ? "Dados conectados" : dbLive === "connecting" ? "Conectando dados" : "Dados reconectando"}</span>
             </span>
+            {me?.id && <WalletBalanceChip />}
             {me?.isAdmin && <FixersAlertsBell />}
             <NotificationBell privateHeader />
             <ProfileMenu email={me?.email ?? null} isAdmin={!!me?.isAdmin} isOwner={!!me?.isOwner} canAdministrate={!!me?.canAdministrate} onSignOut={() => void signOut()} />

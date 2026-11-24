@@ -110,11 +110,22 @@ export function RealTradingPanel() {
         <div className="mt-3 space-y-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border border-border/60 p-3">
-              <p className="text-xs text-muted-foreground">Carteira no servidor</p>
-              {d.secretsOk ? (
+              <p className="text-xs text-muted-foreground">{d.executor === "vps" ? "Servidor de Estocolmo" : "Carteira no servidor"}</p>
+              {d.executor === "vps" ? (
+                !d.vps?.alive ? <p className="font-semibold text-amber-300">desligado</p>
+                  : <p className={"font-semibold " + (d.vps.keyOk ? "text-emerald-300" : "text-amber-300")}>
+                      ligado · {d.vps.mode === "real" ? "modo real" : "modo teste"}{d.vps.keyOk ? "" : " · sem chave"}
+                    </p>
+              ) : d.secretsOk ? (
                 <p className="font-semibold text-emerald-300">configurada</p>
               ) : (
                 <p className="font-semibold text-amber-300">não configurada</p>
+              )}
+              {d.executor === "vps" && d.vps?.alive && d.vps.feeds && (
+                <p className="text-[11px] text-muted-foreground">
+                  tempo real: {String(d.vps.feeds.rtds ?? "—")} · blockchain: {String(d.vps.feeds.chain ?? "—")}
+                  {d.vps.feeds.lastLatencyMs != null ? ` · última cópia ${Math.round(Number(d.vps.feeds.lastLatencyMs))} ms após o negócio` : ""}
+                </p>
               )}
               {d.account?.funder && (
                 <p className="truncate font-mono text-xs">{d.account.funder}</p>
@@ -148,7 +159,20 @@ export function RealTradingPanel() {
             </div>
           </div>
 
-          {!d.secretsOk && (
+          {d.executor === "vps" && !d.secretsOk && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <KeyRound className="size-4" aria-hidden="true" /> Para ligar o copytrade no servidor de Estocolmo
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                O bot roda 24 h no seu servidor (pode desligar o PC) e copia as carteiras seguidas no Bitcoin 5 minutos,
+                com a chave guardada só lá. Siga o guia <code>docs/operations/copytrade-estocolmo.md</code>: são 4 comandos
+                no terminal do servidor. Ele começa em <b>modo teste</b> (só registra o que faria); o modo real é você
+                quem liga, no servidor e aqui ("Ordens reais" + "Copytrade real").
+              </p>
+            </div>
+          )}
+          {d.executor !== "vps" && !d.secretsOk && (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
               <p className="flex items-center gap-1.5 font-semibold">
                 <KeyRound className="size-4" aria-hidden="true" /> Para ligar as ordens reais
