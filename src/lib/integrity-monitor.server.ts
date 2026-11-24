@@ -393,7 +393,7 @@ export async function mapLimit<T, R>(items: readonly T[], n: number, fn: (t: T) 
  */
 export async function readIntegrityBoardCached(db: Db) {
   const { sharedCached } = await import("./shared-cache.server");
-  return sharedCached("integrity-board-v8", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
+  return sharedCached("integrity-board-v9", { ttlMs: 20_000, staleMs: 10 * 60_000 }, () => readIntegrityBoard(db));
 }
 
 export async function readIntegrityBoard(db: Db, now = Date.now()) {
