@@ -606,7 +606,7 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
           {/* Without a usable odd the book card goes below the summary so the pick stays above the fold (designer review 2026-11-09). */}
           {(match.status==="live"||match.status==="upcoming")&&!oddsUsable&&!quote&&oddsView}
           {/* Left column carries the on-demand panels so both columns end aligned (owner 2026-11-24: "alinhadinho"). */}
-          {staff && (match.status==="live"||match.status==="upcoming") && <MoreOnDemand label="Mercados do jogo e maiores holders"><MatchMarketsPanel matchId={match.id} /></MoreOnDemand>}
+          {staff && (match.status==="live"||match.status==="upcoming") && <MoreOnDemand label="Mercados do jogo e maiores holders" defaultOpen><MatchMarketsPanel matchId={match.id} /></MoreOnDemand>}
           {leftFooter}
         </div>
 
@@ -660,10 +660,10 @@ export function MatchLiveWorkspace({ match, tz, showCito = false, staff = false,
 }
 
 /** A closed box that mounts its content (and its reads) only when opened (owner 2026-11-24: less on screen). */
-export function MoreOnDemand({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function MoreOnDemand({ label, children, defaultOpen = false }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <details className="rounded-xl border border-border/60 bg-card" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="rounded-xl border border-border/60 bg-card" open={defaultOpen || undefined} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">{label}</summary>
       {open && <div className="border-t border-border/60 p-2">{children}</div>}
     </details>
