@@ -6,6 +6,7 @@ import { getMatchBetMarkets } from "@/lib/bet-markets.functions";
 import { QuickBet } from "./quick-bet";
 
 const odd = (p: number | null | undefined) => (p && p > 0 && p < 1 ? (1 / p).toFixed(2).replace(".", ",") : "—");
+const cents = (p: number | null | undefined) => (p && p > 0 && p < 1 ? Math.round(p * 100) + "¢" : "—");
 
 /** Best offer of each outcome token, read from the public CLOB book every 4 s while the panel is on screen. */
 function useAsks(tokens: string[]) {
@@ -49,20 +50,21 @@ export function MatchBetPanel({ matchId }: { matchId: string }) {
     <section className="overflow-hidden rounded-2xl border border-border/70 bg-card" aria-label="Apostar neste jogo">
       <header className="flex items-center gap-2 px-3 pt-3">
         <Zap className="size-4 text-[#ff1f3d]" aria-hidden="true" />
-        <h2 className="text-sm font-black">Apostar neste jogo</h2>
-        <span className="ml-auto text-[10px] text-muted-foreground">clique numa odd</span>
+        <h2 className="text-sm font-black">Mercados do jogo · apostar</h2>
+        <span className="ml-auto text-[10px] text-muted-foreground">clique no preço para apostar</span>
       </header>
       {q.isLoading ? <p className="p-3 text-sm text-muted-foreground">Carregando mercados…</p> : (
         <ul className="divide-y divide-border/50">
           {markets.map((m) => (
-            <li key={m.conditionId} className="px-3 py-2.5">
-              <p className="mb-1.5 truncate text-xs font-semibold text-muted-foreground" title={m.market}>{m.market}</p>
+            <li key={m.conditionId} className="grid grid-cols-1 items-center gap-2 px-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              <p className="min-w-0 text-sm font-semibold leading-tight" title={m.market}>{m.market.replace(/\s*-\s*[^-]*$/, "")}</p>
               <div className="grid grid-cols-2 gap-2">
                 {m.outcomes.map((o, i) => (
                   <QuickBet key={o.tokenId} target={{ tokenId: o.tokenId, outcome: o.name, market: m.market, conditionId: m.conditionId, price: asks[o.tokenId] ?? null }}
-                    className={"flex min-h-11 items-center justify-between gap-2 rounded-lg border px-2.5 text-left transition-colors hover:border-[#ff1f3d]/70 hover:bg-[#ff1f3d]/10 " + (i === 0 ? "border-team-a/40" : "border-team-b/40")}>
-                    <span className="min-w-0 truncate text-sm font-semibold">{o.name}</span>
-                    <span className="shrink-0 font-mono text-base font-black tabular-nums">{odd(asks[o.tokenId])}</span>
+                    className={"flex min-h-11 flex-col items-center justify-center rounded-lg px-2 text-center font-bold transition-colors " +
+                      (i === 0 ? "bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25" : "bg-red-500/15 text-red-200 hover:bg-red-500/25")}>
+                    <span className="max-w-full truncate text-xs">{o.name} <b className="font-mono">{cents(asks[o.tokenId])}</b></span>
+                    <span className="font-mono text-[10px] opacity-75">odd {odd(asks[o.tokenId])}</span>
                   </QuickBet>
                 ))}
               </div>
@@ -70,7 +72,7 @@ export function MatchBetPanel({ matchId }: { matchId: string }) {
           ))}
         </ul>
       )}
-      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Dinheiro real da sua carteira (Operações › Minha carteira). Odd = 1 ÷ melhor oferta de compra agora.</p>
+      <p className="px-3 pb-2.5 text-[10px] text-muted-foreground">Preço = melhor oferta de compra agora (¢ por cota; paga US$ 1 se ganhar). Dinheiro real da sua carteira.</p>
     </section>
   );
 }

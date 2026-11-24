@@ -9,6 +9,7 @@ import { ArrowRight, Siren, X } from "lucide-react";
 import { getAlerts } from "@/lib/alerts.functions";
 import { planNotices, NOTICE_MAX_PER_BATCH, type NoticeGroup, type NoticeMove } from "@/lib/engine/notice-throttle";
 import { muteNoticesFor, readNoticePrefs } from "@/lib/notice-prefs";
+import { useOneClickBet } from "@/features/operations/use-one-click-bet";
 
 type Item = NonNullable<Awaited<ReturnType<typeof getAlerts>>>["items"][number];
 const SHOWN_KEY = "7x-suspect-toasts-v1";
@@ -76,14 +77,19 @@ function SuspectToast({ group, onClose, onOpen }: { group: Group; onClose: () =>
   const n = group.items.length;
   const elite = group.items.some((x) => x.kind === "elite");
   const [left, setLeft] = useState(NOTICE_SECONDS);
+  // Countdown pauses while the mouse is on the notice or after a bet (so the result can be read).
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
   useEffect(() => {
+    if (paused || held) return;
     const t = window.setInterval(() => setLeft((x) => x - 1), 1000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [paused, held]);
   useEffect(() => { if (left <= 0) onClose(); }, [left, onClose]);
   const k = KIND[w.kind] ?? { label: w.kind.toUpperCase(), tone: "bg-red-500 text-white" };
   return (
-    <div className={"w-[min(92vw,340px)] overflow-hidden rounded-xl border text-zinc-100 " + (elite ? "border-amber-400/70 bg-[#141006]" : "border-red-500/60 bg-[#120708]")}>
+    <div onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      className={"w-[min(92vw,340px)] overflow-hidden rounded-xl border text-zinc-100 " + (elite ? "border-amber-400/70 bg-[#141006]" : "border-red-500/60 bg-[#120708]")}>
       <div className="flex items-center gap-2 px-3 py-1.5">
         <Siren className={"size-4 " + (elite ? "text-amber-300" : "text-red-300")} aria-hidden="true" />
         <span className={"text-[11px] font-black uppercase tracking-wider " + (elite ? "text-amber-200" : "text-red-200")}>{elite ? "Dinheiro esperto" : "Carteira suspeita"}</span>
@@ -103,6 +109,7 @@ function SuspectToast({ group, onClose, onOpen }: { group: Group; onClose: () =>
             : <><span className={`mr-1 rounded px-1 py-0.5 text-[10px] font-black ${k.tone}`}>{k.label}</span>{w.team ?? "—"} · {w.market ?? "—"} · <b className="text-red-200">{usd(w.usd)}</b></>}
         </p>
       </button>
+      {w.tokenId && w.kind !== "saiu" && <ToastBet tokenId={w.tokenId} outcome={w.outcome ?? w.team ?? "este lado"} onUse={() => setHeld(true)} />}
       <div className="flex border-t border-white/10 text-[11px] font-semibold">
         <button type="button" onClick={onOpen} className="flex min-h-8 flex-1 items-center justify-center gap-1 hover:bg-white/5">Ver o jogo <ArrowRight className="size-3.5" aria-hidden="true" /></button>
         <button type="button" onClick={() => { muteNoticesFor(3_600_000); onClose(); }} className="flex min-h-8 flex-1 items-center justify-center border-l border-white/10 text-zinc-400 hover:bg-white/5">Silenciar 1 h</button>
@@ -164,4 +171,46 @@ export function SuspiciousWalletNotifier({ enabled }: { enabled: boolean }) {
     if (!showing.current && queue.current.length) showNext();
   }, [q.data, showNext]);
   return null;
+}
+
+/** "Bet" on the notice (owner 2026-11-24): the side the wallet bought, its odd now, one click per amount. */
+function ToastBet({ tokenId, outcome, onUse }: { tokenId: string; outcome: string; onUse: () => void }) {
+  const { bet, ready, maxOrderUsd, hasVault, server } = useOneClickBet();
+  const [ask, setAsk] = useState<number | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [res, setRes] = useState<{ ok: boolean; text: string; needUnlock?: boolean } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => { const bt = await import("@/lib/browser-trading"); const a = await bt.bestAsk(tokenId); if (alive) setAsk(a); };
+    void tick();
+    const t = window.setInterval(() => void tick(), 3000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [tokenId]);
+  if (!ready) return null;
+  const amounts = [1, 2, 5, 10].filter((v) => v <= Math.max(1, maxOrderUsd));
+  const odd = ask && ask > 0 && ask < 1 ? (1 / ask).toFixed(2).replace(".", ",") : "—";
+  return (
+    <div className="border-t border-white/10 px-3 py-2">
+      <p className="flex items-center gap-1.5 text-xs">
+        <span className="rounded bg-[#ff1f3d] px-1.5 py-0.5 text-[10px] font-black text-black">BET</span>
+        <b className="truncate">{outcome}</b>
+        <span className="ml-auto font-mono text-sm font-black">{odd}</span>
+        <span className="font-mono text-[10px] text-zinc-400">{ask ? Math.round(ask * 100) + "¢" : ""}</span>
+      </p>
+      {!server && !hasVault ? (
+        <a href="/carteira" className="mt-1 block text-[11px] font-semibold text-sky-300 hover:underline">Guarde sua chave para apostar daqui →</a>
+      ) : (
+        <div className="mt-1.5 grid grid-cols-4 gap-1">
+          {amounts.map((v) => (
+            <button key={v} type="button" disabled={busy !== null || !ask}
+              onClick={async () => { onUse(); setBusy(v); setRes(null); try { setRes(await bet({ tokenId, outcome }, v)); } catch (e) { setRes({ ok: false, text: e instanceof Error ? e.message : "Erro." }); } finally { setBusy(null); } }}
+              className="min-h-8 rounded-md bg-white/10 text-xs font-black hover:bg-[#ff1f3d] hover:text-black disabled:opacity-50">
+              {busy === v ? "…" : `US$ ${v}`}
+            </button>
+          ))}
+        </div>
+      )}
+      {res && <p className={"mt-1 text-[11px] " + (res.ok ? "text-emerald-300" : "text-red-300")}>{res.text}{res.needUnlock && <> · <a href="/carteira" className="underline">abrir carteira</a></>}</p>}
+    </div>
+  );
 }

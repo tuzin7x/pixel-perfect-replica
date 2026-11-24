@@ -15,7 +15,9 @@ export interface AlertItem {
   key: string; kind: AlertKind; at: number; priority: 1 | 2 | 3; title: string; detail: string;
   link: { to: string; params?: Record<string, string> } | null; read: boolean;
   /** Suspicious-wallet events: the facts the on-screen notice shows (time, match, market, team, value, wallet). */
-  wallet?: { address: string; match: string; market: string | null; team: string | null; usd: number; kind: string; at: number; ops: number; reasons: string[] };
+  wallet?: { address: string; match: string; market: string | null; team: string | null; usd: number; kind: string; at: number; ops: number; reasons: string[];
+    /** Outcome token the wallet last bought in this match (for the one-click bet on the notice). */
+    tokenId?: string | null; outcome?: string | null; matchId?: string | null };
 }
 
 const RANK: Record<string, number> = { baixa: 0, moderada: 1, alta: 2, extremamente_alta: 3 };
@@ -286,6 +288,23 @@ export async function readAlerts(db: Db, userId: string, now = Date.now(), hours
   }
   const read = new Set((reads.data ?? []).map((r: any) => r.alert_key as string));
   const seen = new Set<string>();
+  // One-click bet on the notice (owner 2026-11-24): the token each wallet last BOUGHT in that match.
+  try {
+    const wi = items.filter((i) => i.wallet && (i.link as any)?.params?.matchId && Date.now() - i.wallet.at < 3_600_000);
+    const mids = [...new Set(wi.map((i) => String((i.link as any).params.matchId)))];
+    const ws = [...new Set(wi.map((i) => i.wallet!.address.toLowerCase()))];
+    if (mids.length && ws.length) {
+      const { data: lf } = await db.from("live_fills").select("match_id,wallet,token_id,outcome,received_at").in("match_id", mids.slice(0, 100)).in("wallet", ws.slice(0, 200))
+        .eq("side", "BUY").order("received_at", { ascending: false }).limit(2000);
+      const last = new Map<string, { token: string; outcome: string | null }>();
+      for (const r of lf ?? []) { const k = `${r.match_id}|${r.wallet}`; if (!last.has(k)) last.set(k, { token: String(r.token_id), outcome: r.outcome ?? null }); }
+      for (const i of wi) {
+        const mid = String((i.link as any).params.matchId);
+        const hit = last.get(`${mid}|${i.wallet!.address.toLowerCase()}`);
+        i.wallet = { ...i.wallet!, matchId: mid, tokenId: hit?.token ?? null, outcome: hit?.outcome ?? null };
+      }
+    }
+  } catch { /* the notice still shows; only the one-click bet is missing */ }
   const list = items.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)))
     .map((i) => ({ ...i, read: read.has(i.key) }))
     .sort((a, b) => Number(a.read) - Number(b.read) || a.priority - b.priority || b.at - a.at);
