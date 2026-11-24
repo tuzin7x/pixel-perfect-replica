@@ -50,6 +50,9 @@ jobs:
           cache-dependency-path: ml/requirements.txt
       - run: pip install -r ml/requirements.txt
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.job == 'sports-capture') }}
+      - uses: actions/setup-node@v4 # self-hosted runner has Node 18; vite needs >= 20.19
+        with:
+          node-version: "22"
       - uses: oven-sh/setup-bun@v2
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.job == 'sports-capture' }}
       - name: Tests (no leakage, symmetry, promotion rule)
