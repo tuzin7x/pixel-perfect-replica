@@ -1,4 +1,5 @@
 import { FixSteps } from "./fix-steps";
+import { PolymarketLink } from "@/components/polymarket-link";
 import { MoneySplit } from "./money-split";
 import { PlayerFormPanel } from "./player-form-panel";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -285,6 +286,7 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
           <h2 className="truncate text-lg font-black">{row.teamA} <span className="text-muted-foreground">x</span> {row.teamB}{d?.match.format ? ` (${d.match.format})` : ""}</h2>
           <p className="truncate text-xs text-muted-foreground">{row.tournament ?? ""}</p>
         </div>
+        <PolymarketLink url={quote?.marketUrl} className="min-h-9" />
         {row.status === "live"
           ? <span className="rounded-lg border border-red-500/60 bg-red-500/10 px-3 py-1.5 text-center font-mono text-sm font-black text-red-300">AO VIVO</span>
           : <span className="rounded-lg border border-border px-3 py-1.5 text-center font-mono text-sm font-bold">{row.status === "finished" ? (row.endedBy === "travado" ? "sem atualização" : "ACABOU") : relative(row.kickoffMs, now)}</span>}
