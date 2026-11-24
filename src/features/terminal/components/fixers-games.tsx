@@ -335,6 +335,9 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
           <PlayerFormPanel matchId={row.matchId} />
           {row.status === "live" && quote && <MatchLiveStatus quote={quote} team1={row.teamA} team2={row.teamB} tz={timezone} preMatchA={row.fix?.openA ?? null} />}
 
+          {/* Markets, money per side and top entries/holders always visible (owner 2026-11-24). */}
+          <MatchMarketsPanel matchId={row.matchId} />
+
           <section className="rounded-xl border border-border/60 p-3" aria-label="Carteiras">
             <div className="flex items-center justify-between gap-2">
               <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground"><Users className="size-3.5" aria-hidden="true" /> Maiores carteiras ({d.walletCount})</h4>
@@ -362,10 +365,9 @@ function DecisionCard({ row, timezone }: { row: Row; timezone: string }) {
           <LiveTradesFeed matchId={row.matchId} title="Últimas operações" max={10} compact />
 
           <details className="rounded-xl border border-border/60" onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}>
-            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Mais detalhes: mercados, holders, dinheiro por minuto e como o 7x avalia</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-semibold">Mais detalhes: dinheiro por minuto, sinais e como o 7x avalia</summary>
             {more && (
               <div className="space-y-3 border-t border-border/60 p-3">
-                <MatchMarketsPanel matchId={row.matchId} />
                 <section aria-label="Dinheiro em tempo real">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Dinheiro recente</h4>
                   <ul className="mt-2 space-y-2">
