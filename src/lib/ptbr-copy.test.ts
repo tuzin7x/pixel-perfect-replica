@@ -67,7 +67,8 @@ describe("visible copy is pt-BR (designer v1)", () => {
   it("side menu labels", async () => {
     const src = readFileSync("src/lib/nav-config.ts", "utf8");
     const labels = [...src.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
-    expect(labels).toContain("Início");
+    expect(labels).toContain("Ao vivo");
+    expect(labels).toContain("Histórico");
     expect(labels).toContain("7x Predict");
     expect(labels).toContain("Novidades");
     expect(labels).toContain("Histórico e testes");

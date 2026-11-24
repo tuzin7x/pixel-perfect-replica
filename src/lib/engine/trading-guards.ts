@@ -51,14 +51,18 @@ export function guardOrder(g: GuardInput): GuardResult {
   if (g.geo.blocked === null)
     r.push("Não foi possível confirmar o país pela Polymarket; ordem não enviada.");
   if (!Number.isInteger(g.amountCents) || g.amountCents <= 0) r.push("Valor inválido.");
-  if (g.amountCents > s.maxOrderCents)
-    r.push(`Acima do limite por ordem (US$ ${(s.maxOrderCents / 100).toFixed(2)}).`);
-  if (g.spentTodayCents + g.amountCents > s.maxDayCents)
-    r.push(
-      `Passaria do limite do dia (US$ ${(s.maxDayCents / 100).toFixed(2)}; já usados US$ ${(g.spentTodayCents / 100).toFixed(2)}).`,
-    );
+  // Size and price limits bind the automatic copies only; a manual bet is the owner's own decision of any size
+  // (owner 2026-11-24: "tira o limite"). The day budget counts copies only.
+  if (g.source === "copytrade") {
+    if (g.amountCents > s.maxOrderCents)
+      r.push(`Acima do limite por ordem (US$ ${(s.maxOrderCents / 100).toFixed(2)}).`);
+    if (g.spentTodayCents + g.amountCents > s.maxDayCents)
+      r.push(
+        `Passaria do limite do dia (US$ ${(s.maxDayCents / 100).toFixed(2)}; já usados US$ ${(g.spentTodayCents / 100).toFixed(2)}).`,
+      );
+  }
   if (!(g.limitPrice > 0 && g.limitPrice < 1)) r.push("Preço limite inválido.");
-  if (g.side === "BUY" && g.limitPrice > s.maxPrice)
+  if (g.source === "copytrade" && g.side === "BUY" && g.limitPrice > s.maxPrice)
     r.push(`Preço acima do máximo permitido (${Math.round(s.maxPrice * 100)}¢).`);
   if (g.bestPrice == null) r.push("Livro sem ofertas agora.");
   else if (g.side === "BUY" && g.bestPrice > g.limitPrice + 1e-9)

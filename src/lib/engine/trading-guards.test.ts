@@ -35,14 +35,17 @@ describe("guardOrder", () => {
     );
     expect(guardOrder({ ...base, geo: { blocked: null, country: null } }).ok).toBe(false);
   });
-  it("enforces US$ 10 per order and US$ 50 per day", () => {
-    expect(guardOrder({ ...base, amountCents: 1001 }).ok).toBe(false);
-    expect(guardOrder({ ...base, spentTodayCents: 4500, amountCents: 600 }).ok).toBe(false);
-    expect(guardOrder({ ...base, spentTodayCents: 4000, amountCents: 1000 }).ok).toBe(true);
+  it("enforces the per-order and per-day limits on copies only; a manual bet has no size limit", () => {
+    const c: GuardInput = { ...base, source: "copytrade", signalAgeS: 60, sourcePrice: 0.54, sourceUsd: 1500 };
+    expect(guardOrder({ ...c, amountCents: 1001 }).ok).toBe(false);
+    expect(guardOrder({ ...c, spentTodayCents: 4500, amountCents: 600 }).ok).toBe(false);
+    expect(guardOrder({ ...c, spentTodayCents: 4000, amountCents: 1000 }).ok).toBe(true);
+    expect(guardOrder({ ...base, amountCents: 500_000, spentTodayCents: 900_000 }).ok).toBe(true);
   });
   it("refuses a buy when the best ask is above the limit or the limit above the max price", () => {
     expect(guardOrder({ ...base, bestPrice: 0.56 }).ok).toBe(false);
-    expect(guardOrder({ ...base, limitPrice: 0.95, bestPrice: 0.94 }).ok).toBe(false);
+    expect(guardOrder({ ...base, source: "copytrade", signalAgeS: 60, sourcePrice: 0.94, sourceUsd: 1500, limitPrice: 0.95, bestPrice: 0.94 }).ok).toBe(false);
+    expect(guardOrder({ ...base, limitPrice: 0.95, bestPrice: 0.94 }).ok).toBe(true);
     expect(guardOrder({ ...base, bestPrice: null }).ok).toBe(false);
   });
   it("copytrade needs the switch, a fresh signal, a big enough source and little price drift", () => {

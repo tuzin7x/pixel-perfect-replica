@@ -259,6 +259,7 @@ Cada seção `### Rnn` vale como se estivesse no `AGENTS.md`. Antes de mexer em 
   - **Cada ordem:** passa pelas chaves `real_trading` (ticket) e `copytrade_real` (automático) e pelos limites de `trading_settings` (padrão da dona: US$ 10 por ordem e US$ 50 por dia; preço máximo 90¢; para copytrade, operação original ≥ US$ 1.000, sinal ≤ 10 min, preço andou ≤ 3¢). Também passa pela resposta de geoblock da Polymarket para o local do servidor: bloqueado ou sem resposta = não envia, sem contornar. E tem chave de idempotência persistida (`real_orders`) e histórico append-only (`real_order_events`).
   - **Tipo de ordem:** FAK com preço limite, pelo SDK oficial `@polymarket/clob-client-v2` (HTTP por fetch).
   - **Emergência:** o botão desliga as duas chaves.
+  - **Aposta manual sem limite (dona, 2026-11-24, "tira o limite"):** os limites por ordem, por dia e o preço máximo valem só para as cópias automáticas (que usam o limite por ordem como tamanho da cópia); a aposta manual, na conta real e no cofre de cada usuário, tem qualquer valor. O orçamento do dia conta só as cópias. Continuam valendo as chaves `real_trading`/`copytrade_real`, a resposta de país da Polymarket e a chave de idempotência.
 
 - **Outros usuários (dona, 2026-11-23, opção B):**
   - Cada usuário pode ter a própria carteira em Operações › Minha carteira (`/carteira`).
