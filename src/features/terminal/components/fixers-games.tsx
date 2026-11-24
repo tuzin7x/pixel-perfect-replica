@@ -147,11 +147,13 @@ export function FixersGamesView() {
     return e ? { ...r, status: "finished", endedBy: e.stale ? "travado" : "polymarket", endedAtMs: e.at ?? now } as Row : r;
   });
   const justEnded = (r: Row) => r.status === "finished" && r.endedBy !== "travado" && r.endedAtMs != null && now - r.endedAtMs < JUST_ENDED_MS;
-  const rank = (r: Row) => (r.status === "live" ? 0 : justEnded(r) ? 1 : r.status === "finished" ? 3 : 2);
+  // Order (owner 2026-11-24): open games with an alert (Atenção or above) first, then live, then upcoming by time.
+  const alert = (r: Row) => r.status !== "finished" && (r.fix?.level ?? "normal") !== "normal";
+  const rank = (r: Row) => (alert(r) ? 0 : r.status === "live" ? 1 : justEnded(r) ? 2 : r.status === "finished" ? 4 : 3);
   const rows = all
     .filter((r) => !text.trim() || norm(`${r.teamA} ${r.teamB} ${r.tournament ?? ""}`).includes(norm(text.trim())))
     .filter((r) => filter === "all" ? r.status !== "finished" : filter === "susp" ? (r.suspicious ?? 0) > 0 || (r.fix?.score ?? 0) >= 40 : filter === "upcoming" ? r.status !== "live" && r.status !== "finished" : r.status === filter)
-    .sort((a, b) => rank(a) - rank(b) || (a.status === "live" ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) : rank(a) === 1 ? (b.endedAtMs ?? 0) - (a.endedAtMs ?? 0) : rank(a) === 3 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
+    .sort((a, b) => rank(a) - rank(b) || (rank(a) <= 1 ? (b.fix?.score ?? 0) - (a.fix?.score ?? 0) || a.kickoffMs - b.kickoffMs : rank(a) === 2 ? (b.endedAtMs ?? 0) - (a.endedAtMs ?? 0) : rank(a) === 4 ? b.kickoffMs - a.kickoffMs : a.kickoffMs - b.kickoffMs));
   const selected = (picked && all.find((r) => r.matchId === picked)) || rows[0] || null;
   const live = all.filter((r) => r.status === "live").length;
   const upcoming = all.filter((r) => r.status !== "live" && r.status !== "finished").length;
