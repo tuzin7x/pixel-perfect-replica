@@ -736,6 +736,27 @@ export async function readMatchDecision(db: Db, matchId: string, now = Date.now(
 }
 
 /** Per-market money, % of wallets and top holders of each side, for every market of the match (owner 2026-11-23). */
+/** Ended / winner of each market from the public Gamma read, shared 30 s per set of markets (viewer-independent). */
+async function marketStatuses(conds: string[]) {
+  const ids = [...new Set(conds.map((c) => c.toLowerCase()))].filter((c) => /^0x[0-9a-f]{64}$/.test(c)).sort().slice(0, 40);
+  if (!ids.length) return new Map<string, { ended: boolean; winnerIndex: 0 | 1 | null }>();
+  const { sharedCached } = await import("./shared-cache.server");
+  const { marketStatusOf } = await import("./polymarket/event-markets");
+  const { createHash } = await import("node:crypto");
+  const key = "market-status-v1:" + createHash("sha256").update(ids.join(",")).digest("hex").slice(0, 24);
+  const rows = await sharedCached(key, { ttlMs: 30_000, staleMs: 5 * 60_000 }, async () => {
+    const out: [string, { ended: boolean; winnerIndex: 0 | 1 | null }][] = [];
+    for (let i = 0; i < ids.length; i += 20) {
+      const r = await fetch(`https://gamma-api.polymarket.com/markets?closed=any&limit=50&${ids.slice(i, i + 20).map((c) => `condition_ids=${c}`).join("&")}`, { signal: AbortSignal.timeout(5_000), headers: { accept: "application/json" } });
+      if (!r.ok) throw new Error(`gamma ${r.status}`);
+      const arr = await r.json();
+      for (const m of Array.isArray(arr) ? arr : []) out.push([String(m?.conditionId ?? "").toLowerCase(), marketStatusOf(m)]);
+    }
+    return out;
+  });
+  return new Map(rows);
+}
+
 export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()) {
   const { marketHolders } = await import("./engine/market-holders");
   const loaded = await loadIntegrityInput(db, matchId, now);
@@ -747,9 +768,11 @@ export async function readMatchMarkets(db: Db, matchId: string, now = Date.now()
     readSuspiciousSets(db),
   ]);
   const alias = new Map<string, string | null>((ws ?? []).map((w: any) => [w.address, w.alias ?? null]));
+  const status = await marketStatuses(markets.map((m) => m.conditionId)).catch(() => new Map<string, { ended: boolean; winnerIndex: 0 | 1 | null }>());
   return {
     match: { teamA: loaded.match.teamA, teamB: loaded.match.teamB },
-    markets: markets.map((m) => ({ ...m, sides: m.sides.map((s) => ({ ...s,
+    markets: markets.map((m) => ({ ...m, ended: status.get(m.conditionId.toLowerCase())?.ended ?? false, winnerIndex: status.get(m.conditionId.toLowerCase())?.winnerIndex ?? null,
+      sides: m.sides.map((s) => ({ ...s,
       top: s.top.map((h) => ({ ...h, alias: alias.get(h.wallet) ?? null, marked: sets.marked.has(h.wallet.toLowerCase()) })),
       entries: s.entries.map((e) => ({ ...e, alias: alias.get(e.wallet) ?? null, marked: sets.marked.has(e.wallet.toLowerCase()) })) })) })),
   };
