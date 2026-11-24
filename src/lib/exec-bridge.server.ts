@@ -74,6 +74,36 @@ export async function execConfig(db: Db, body: any, now = Date.now()) {
   };
 }
 
+/**
+ * Long-poll (owner 2026-11-24, "o mais rápido possível"): the robot keeps one request open; the moment a manual order
+ * it can send is queued, it is claimed here (eligible -> submitted, once) and returned in the same answer, so no
+ * polling gap and no separate claim round trip. `principalReady` / `readyUsers` say which accounts the robot can send
+ * for right now (key read, real mode, Polymarket not blocking it); other orders stay queued for the site to explain.
+ */
+export const EXEC_WAIT_MAX_MS = 20_000;
+export async function execWait(db: Db, body: any, now = () => Date.now(), sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))) {
+  const { REAL_ACCOUNT_USER_ID } = await import("./real-account");
+  const ready = new Set<string>((Array.isArray(body?.readyUsers) ? body.readyUsers : []).filter((u: unknown) => typeof u === "string" && /^[0-9a-f-]{36}$/i.test(u)).map((u: string) => u.toLowerCase()));
+  if (body?.principalReady === true) ready.add(REAL_ACCOUNT_USER_ID.toLowerCase());
+  const hold = Math.min(EXEC_WAIT_MAX_MS, Math.max(0, Number(body?.holdMs) || EXEC_WAIT_MAX_MS));
+  const end = now() + hold;
+  if (!ready.size) { await sleep(Math.min(hold, 5_000)); return { order: null }; }
+  for (;;) {
+    const t = now();
+    const { data: rows } = await db.from("real_orders").select("id,token_id,side,limit_price,amount_cents,outcome,condition_id,requested_by")
+      .eq("executor", "vps").eq("status", "eligible").eq("source", "manual")
+      .gte("created_at", new Date(t - 120_000).toISOString()).order("created_at", { ascending: true }).limit(5);
+    for (const o of rows ?? []) {
+      const owner = String(o.requested_by ?? REAL_ACCOUNT_USER_ID).toLowerCase();
+      if (!ready.has(owner)) continue;
+      if (!(await execClaim(db, o.id, t))) continue; // another executor took it
+      return { order: { id: o.id, userId: o.requested_by ?? null, tokenId: o.token_id, side: o.side, limitPrice: Number(o.limit_price), amountCents: Number(o.amount_cents), outcome: o.outcome, conditionId: o.condition_id } };
+    }
+    if (now() + 300 > end) return { order: null };
+    await sleep(300);
+  }
+}
+
 /** Claim a queued manual order (eligible -> submitted) so it is sent once, even with two executors. */
 export async function execClaim(db: Db, id: string, now = Date.now()) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;

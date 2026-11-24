@@ -68,6 +68,7 @@ import { Route as ApiPublicExecClaimRouteImport } from './routes/api/public/exec
 import { Route as ApiPublicExecConfigRouteImport } from './routes/api/public/exec/config'
 import { Route as ApiPublicExecPackageRouteImport } from './routes/api/public/exec/package'
 import { Route as ApiPublicExecReportRouteImport } from './routes/api/public/exec/report'
+import { Route as ApiPublicExecWaitRouteImport } from './routes/api/public/exec/wait'
 import { Route as ApiPublicJobsAgentsRouteImport } from './routes/api/public/jobs/agents'
 import { Route as ApiPublicJobsCs2SyncRouteImport } from './routes/api/public/jobs/cs2-sync'
 import { Route as ApiPublicJobsResearchRouteImport } from './routes/api/public/jobs/research'
@@ -402,6 +403,11 @@ const ApiPublicExecReportRoute = ApiPublicExecReportRouteImport.update({
   path: '/api/public/exec/report',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicExecWaitRoute = ApiPublicExecWaitRouteImport.update({
+  id: '/api/public/exec/wait',
+  path: '/api/public/exec/wait',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsAgentsRoute = ApiPublicJobsAgentsRouteImport.update({
   id: '/api/public/jobs/agents',
   path: '/api/public/jobs/agents',
@@ -521,6 +527,7 @@ export interface FileRoutesByFullPath {
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
   '/api/public/exec/package': typeof ApiPublicExecPackageRoute
   '/api/public/exec/report': typeof ApiPublicExecReportRoute
+  '/api/public/exec/wait': typeof ApiPublicExecWaitRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -592,6 +599,7 @@ export interface FileRoutesByTo {
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
   '/api/public/exec/package': typeof ApiPublicExecPackageRoute
   '/api/public/exec/report': typeof ApiPublicExecReportRoute
+  '/api/public/exec/wait': typeof ApiPublicExecWaitRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -667,6 +675,7 @@ export interface FileRoutesById {
   '/api/public/exec/config': typeof ApiPublicExecConfigRoute
   '/api/public/exec/package': typeof ApiPublicExecPackageRoute
   '/api/public/exec/report': typeof ApiPublicExecReportRoute
+  '/api/public/exec/wait': typeof ApiPublicExecWaitRoute
   '/api/public/jobs/agents': typeof ApiPublicJobsAgentsRoute
   '/api/public/jobs/cs2-sync': typeof ApiPublicJobsCs2SyncRoute
   '/api/public/jobs/research': typeof ApiPublicJobsResearchRoute
@@ -742,6 +751,7 @@ export interface FileRouteTypes {
     | '/api/public/exec/config'
     | '/api/public/exec/package'
     | '/api/public/exec/report'
+    | '/api/public/exec/wait'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -813,6 +823,7 @@ export interface FileRouteTypes {
     | '/api/public/exec/config'
     | '/api/public/exec/package'
     | '/api/public/exec/report'
+    | '/api/public/exec/wait'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -887,6 +898,7 @@ export interface FileRouteTypes {
     | '/api/public/exec/config'
     | '/api/public/exec/package'
     | '/api/public/exec/report'
+    | '/api/public/exec/wait'
     | '/api/public/jobs/agents'
     | '/api/public/jobs/cs2-sync'
     | '/api/public/jobs/research'
@@ -934,6 +946,7 @@ export interface RootRouteChildren {
   ApiPublicExecConfigRoute: typeof ApiPublicExecConfigRoute
   ApiPublicExecPackageRoute: typeof ApiPublicExecPackageRoute
   ApiPublicExecReportRoute: typeof ApiPublicExecReportRoute
+  ApiPublicExecWaitRoute: typeof ApiPublicExecWaitRoute
   ApiPublicJobsAgentsRoute: typeof ApiPublicJobsAgentsRoute
   ApiPublicJobsCs2SyncRoute: typeof ApiPublicJobsCs2SyncRoute
   ApiPublicJobsResearchRoute: typeof ApiPublicJobsResearchRoute
@@ -1364,6 +1377,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicExecReportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/exec/wait': {
+      id: '/api/public/exec/wait'
+      path: '/api/public/exec/wait'
+      fullPath: '/api/public/exec/wait'
+      preLoaderRoute: typeof ApiPublicExecWaitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/agents': {
       id: '/api/public/jobs/agents'
       path: '/api/public/jobs/agents'
@@ -1602,6 +1622,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicExecConfigRoute: ApiPublicExecConfigRoute,
   ApiPublicExecPackageRoute: ApiPublicExecPackageRoute,
   ApiPublicExecReportRoute: ApiPublicExecReportRoute,
+  ApiPublicExecWaitRoute: ApiPublicExecWaitRoute,
   ApiPublicJobsAgentsRoute: ApiPublicJobsAgentsRoute,
   ApiPublicJobsCs2SyncRoute: ApiPublicJobsCs2SyncRoute,
   ApiPublicJobsResearchRoute: ApiPublicJobsResearchRoute,
